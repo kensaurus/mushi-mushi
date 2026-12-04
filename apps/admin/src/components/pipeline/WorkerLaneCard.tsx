@@ -22,6 +22,7 @@ import { laneRunStatus, runOutcomeStatus } from './pipelineRunStatus'
 import {
   durationLabel,
   LANE_MODES,
+  laneCapturesOnly,
   laneCountsLine,
   laneRuns,
   MIN_SEVERITY_OPTIONS,
@@ -325,7 +326,10 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   }
   const last = lane.queue.length - 1
   // Conflicts and audit lanes find their own work; they read no queue (the server refuses one).
-  const takesQueue = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
+  // Takes "Captures only": captures and first-time user tests, never a report. Its queue shows
+  // only while reports queued before the switch still wait, so they can be moved or removed.
+  const capturesOnly = laneCapturesOnly(lane)
+  const takesQueue = (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill') && (!capturesOnly || lane.queue.length > 0)
   // Takes "Queue only": the lane never takes a report on its own (the server's claim route).
   const queueOnly = c.mode === 'fix' && lane.minSeverity === 'queue_only'
 
@@ -448,7 +452,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             ))}
           </SelectField>
           <p className="text-2xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
-            {queueOnly
+            {capturesOnly
+              ? 'Screens captures and first-time user tests only. It never fixes code, and no report can be sent here.'
+              : queueOnly
               ? 'Only the reports you queue below. It never takes a new report on its own, whatever its severity.'
               : 'Worst first, one report per duplicate group. Reports you queue below go whatever their severity.'}
           </p>
@@ -526,7 +532,11 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         <p className="text-2xs font-medium text-fg-secondary">
           Queue ({lane.queue.length}{dupeCount > 0 ? `, ${dupeCount} with the same title as one above` : ''}): taken first, top to bottom
         </p>
-        {c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
+        {capturesOnly ? (
+          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
+            This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.
+          </p>
+        ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
           <p className="text-2xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
         )}
         {lane.queue.length === 0 ? (

@@ -475,6 +475,22 @@ describe('POST /v1/worker/claim', () => {
     expect(other.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(1) } })
   })
 
+  it('"Captures only" takes no code work: no fresh report and no queued one (2026-12-04)', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' }), report(2, { severity: 'low' })] })
+    const lane = s.db.table('work_lanes').find((l) => l.id === s.laneA)!
+    lane.min_severity = 'captures_only'
+    lane.concurrency = 4
+    // A report queued before the lane was switched stays where it is.
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(2), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const none = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(none.body.data.claim).toBeNull()
+    expect(none.body.data.reason).toMatch(/captures and first-time user tests only/)
+    expect(s.db.table('work_claims').filter((w) => w.lane_id === s.laneA)).toEqual([])
+    // Another lane of the same app with no such setting still takes the fresh critical.
+    const other = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(other.body.data.claim).toMatchObject({ report: { id: R(1) } })
+  })
+
   it('fixes a duplicate group once: no sibling while one is claimed or already fixing', async () => {
     const s = await registered({
       reports: [
@@ -631,6 +647,22 @@ describe('console routes', () => {
     expect(s.db.table('work_lanes').find((l) => l.id === s.laneA)!.min_severity).toBe('queue_only')
     const bad = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { min_severity: 'queued' }, vars: { authMethod: 'jwt' } })
     expect(bad.status).toBe(400)
+  })
+
+  it('PATCH sets "Captures only", and no report may be queued on such a lane', async () => {
+    const s = await registered({ reports: [report(1)] })
+    const ok = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { min_severity: 'captures_only' }, vars: jwt })
+    expect(ok.status).toBe(200)
+    expect(ok.body.data.minSeverity).toBe('captures_only')
+    for (const body of [{ reportIds: [R(1)], append: true }, { reportIds: [R(1)], front: true }, { reportIds: [R(1)] }]) {
+      const res = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body, vars: jwt })
+      expect(res.status, JSON.stringify(body)).toBe(409)
+      expect(res.body.error.message).toMatch(/takes captures only/)
+    }
+    expect(queueOf(s, s.laneA)).toEqual([])
+    // Emptying the queue is still allowed.
+    const clear = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body: { reportIds: [] }, vars: jwt })
+    expect(clear.status).toBe(200)
   })
 
   it('a closed report in the queue never counts toward the cap, and the next write drops it', async () => {

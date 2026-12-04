@@ -248,7 +248,7 @@ export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 export function laneTaking(lane: WorkerLane, host: WorkerHost | undefined, now: number = Date.now()): boolean {
   const c = lane.config
   if (!host || !host.online || host.revoked) return false
-  if (c.paused || c.drain || c.mode !== 'fix') return false
+  if (c.paused || c.drain || c.mode !== 'fix' || laneCapturesOnly(lane)) return false
   return !(c.stop_at && Date.parse(c.stop_at) <= now)
 }
 
@@ -260,7 +260,8 @@ export function laneTaking(lane: WorkerLane, host: WorkerHost | undefined, now: 
 export function myLanesFor(data: WorkLanesData | null | undefined, projectId: string, modes: readonly LaneMode[] = ['fix']): WorkerLane[] {
   if (!data || !Array.isArray(data.lanes) || !Array.isArray(data.hosts)) return []
   const mine = new Set(data.hosts.filter((h) => h.mine && !h.revoked).map((h) => h.id))
-  return data.lanes.filter((l) => l.projectId === projectId && mine.has(l.hostId) && modes.includes(l.config.mode))
+  // A "Captures only" lane takes no report, so it is never offered as a place to send one.
+  return data.lanes.filter((l) => l.projectId === projectId && mine.has(l.hostId) && modes.includes(l.config.mode) && !laneCapturesOnly(l))
 }
 
 /** The 7-day line under a lane's name, in the words of what its mode does. */
@@ -431,14 +432,24 @@ type MinSeverity = 'critical' | 'high' | 'medium'
  * someone queued for it, never a new one (2026-12-04: "Critical only" still took a fresh
  * critical test report). The server's claim route enforces it.
  */
-export type LaneTakes = MinSeverity | 'queue_only'
+export type LaneTakes = MinSeverity | 'queue_only' | 'captures_only'
 export const MIN_SEVERITY_OPTIONS: ReadonlyArray<{ value: LaneTakes | ''; label: string }> = [
   { value: '', label: 'Every severity' },
   { value: 'medium', label: 'Medium and worse' },
   { value: 'high', label: 'High and worse' },
   { value: 'critical', label: 'Critical only' },
   { value: 'queue_only', label: 'Queue only (nothing new)' },
+  { value: 'captures_only', label: 'Captures only (no code)' },
 ]
+
+/**
+ * Takes "Captures only": the lane runs Screens captures and first-time user tests, never code
+ * work, and takes no report (2026-12-04: a capture machine with no sandbox). The server's claim
+ * route, queue routes and the work_claims trigger enforce it.
+ */
+export function laneCapturesOnly(lane: Pick<WorkerLane, 'minSeverity'>): boolean {
+  return lane.minSeverity === 'captures_only'
+}
 
 /** Change one lane setting (only the verbs that changed). */
 export async function patchLane(laneId: string, patch: LaneSettings): Promise<WriteResult> {

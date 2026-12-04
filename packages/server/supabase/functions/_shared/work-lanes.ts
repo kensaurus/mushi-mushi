@@ -159,13 +159,29 @@ export type MinSeverity = (typeof MIN_SEVERITIES)[number]
  * (2026-12-04: "Critical only" still took a fresh critical test report).
  */
 const QUEUE_ONLY = 'queue_only' as const
-const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY] as const
+/**
+ * `captures_only` (migration 20261204720000): the lane runs Screens captures
+ * and first-time user tests, and never code work: no fix, conflict or audit
+ * claim, and no report may be queued for it. For a machine that drives an
+ * emulator but has no sandbox (2026-12-04: the capture worker needed the
+ * app-wide "Pause: Coding agents" as its only guard).
+ */
+const CAPTURES_ONLY = 'captures_only' as const
+const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY, CAPTURES_ONLY] as const
 type LaneTakes = (typeof LANE_TAKES)[number]
 
 /** True when the lane takes only its queue: the claim reads no ranked report at all. */
 export function takesQueueOnly(minSeverity: string | null | undefined): boolean {
   return minSeverity === QUEUE_ONLY
 }
+
+/** True when the lane takes captures and first-time user tests only: never code work, never a queued report. */
+export function takesCapturesOnly(minSeverity: string | null | undefined): boolean {
+  return minSeverity === CAPTURES_ONLY
+}
+
+/** The refusal for queueing a report on a captures-only lane (queue routes, report filing, fix together). */
+export const CAPTURES_ONLY_QUEUE_REFUSAL = 'That lane takes captures only and never fixes code. Send the reports to another lane, or change its Takes setting.'
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const

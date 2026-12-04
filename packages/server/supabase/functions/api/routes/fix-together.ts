@@ -26,6 +26,7 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { invokeFixWorker } from '../../_shared/dispatch.ts'
 import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
+import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -67,6 +68,7 @@ interface LaneRow {
   project_id: string
   host_id: string
   mode: string
+  min_severity?: string | null
 }
 
 /** The caller's own fix lanes for the app, with whether their machine takes combined fixes. */
@@ -74,8 +76,9 @@ async function myFixLanes(db: Db, projectId: string, userId: string): Promise<Ar
   const { data: hosts, error } = await db.from('work_hosts').select('id, takes').eq('owner_user_id', userId).is('revoked_at', null)
   if (error || !hosts?.length) return []
   const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) && h.takes.includes(FIX_TOGETHER_TAKE)]))
-  const { data: lanes } = await db.from('work_lanes').select('id, name, project_id, host_id, mode').eq('project_id', projectId).in('host_id', [...takes.keys()])
-  return ((lanes ?? []) as LaneRow[]).filter((l) => l.mode === 'fix').map((l) => ({ ...l, together: takes.get(l.host_id) === true }))
+  const { data: lanes } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).in('host_id', [...takes.keys()])
+  // A "Captures only" lane never fixes code: it is not a lane to fix with.
+  return ((lanes ?? []) as LaneRow[]).filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity)).map((l) => ({ ...l, together: takes.get(l.host_id) === true }))
 }
 
 async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response> {

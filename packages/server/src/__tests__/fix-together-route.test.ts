@@ -111,6 +111,18 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     expect(s.db.table('fix_dispatch_jobs')).toHaveLength(0)
   })
 
+  it('never picks a "Captures only" lane: it fixes no code', async () => {
+    const s = setup({
+      reports: [report(1), report(2)],
+      work_hosts: [{ id: 'h1', owner_user_id: U, takes: ['fix_together'], revoked_at: null }],
+      work_lanes: [{ id: 'l1', name: 'cap-glot', project_id: P, host_id: 'h1', mode: 'fix', min_severity: 'captures_only' }],
+    })
+    expect((await s.post({ reportIds: [R(1), R(2)] })).body.data.via).toBe('cloud')
+    const asked = await s.post({ reportIds: [R(1), R(2)], via: 'worker', laneId: 'l1' })
+    expect(asked.status).toBe(404)
+    expect(s.db.table('work_queue')).toHaveLength(0)
+  })
+
   it('says how to update a worker that fixes one report at a time', async () => {
     const s = setup({
       reports: [report(1), report(2)],

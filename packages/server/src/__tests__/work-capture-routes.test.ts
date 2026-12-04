@@ -292,3 +292,21 @@ describe('signed-in pages of a website', () => {
     expect(s.db.tables.ux_runs![0]!.has_account).toBe(false)
   })
 })
+
+// Takes "Captures only" (2026-12-04): a machine that drives an emulator with no sandbox
+// takes captures on that lane and never code work, with no app-wide pause.
+describe('a lane that takes captures only', () => {
+  it('takes a queued capture, then no code work, and says why', async () => {
+    const s = setup({ ux_runs: [queued()], reports: [{ id: '00000000-0000-0000-0000-000000000091', project_id: GLOT, status: 'classified', severity: 'critical', lane: 'bug', created_at: '2026-12-04T00:00:00Z' }] })
+    const { laneId } = await register(s.app, ['screens_capture'])
+    s.db.tables.work_lanes!.find((l) => l.id === laneId)!.min_severity = 'captures_only'
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(first.body.data.claim).toMatchObject({ kind: 'capture' })
+    await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: first.body.data.claim.id }, body: { outcome: 'failed', failureKind: 'infra', detail: 'test' } })
+
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(next.body.data.claim).toBeNull()
+    expect(next.body.data.reason).toMatch(/captures and first-time user tests only/)
+    expect(s.db.tables.work_claims!.map((c) => c.kind)).toEqual(['capture'])
+  })
+})

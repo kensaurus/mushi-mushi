@@ -98,6 +98,8 @@ import {
   type AttemptLite,
   type LaneConfig,
   type MinSeverity,
+  CAPTURES_ONLY_QUEUE_REFUSAL,
+  takesCapturesOnly,
   takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
@@ -715,6 +717,12 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
+  // Takes "Captures only": captures and first-time user tests above, never
+  // code work, whatever the lane's mode. The work_claims insert trigger
+  // refuses a code claim on such a lane too (migration 20261204720000).
+  if (takesCapturesOnly(lane.min_severity)) {
+    return c.json({ ok: true, data: { claim: null, reason: 'Nothing to work on: this lane takes captures and first-time user tests only, and none is waiting.' } })
+  }
   // Safety stops and kill switches (ADR 0092): no code work while the app,
   // or this lane, is stopped. Captures and first-time user tests above change
   // no code, so they still run. The work_claims insert trigger refuses it too.
@@ -1323,9 +1331,11 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
     return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
   }
-  // 23514: the min_severity check from before migration 20261204430000 refuses "queue_only".
-  if ((error as { code?: string } | null)?.code === '23514' && takesQueueOnly(parsed.value.min_severity)) {
-    return err(c, 'NOT_READY', '"Queue only" needs a database update that is not applied yet. Try again after the next release.', 503)
+  // 23514: the min_severity check from before migration 20261204430000 refuses "queue_only",
+  // and before 20261204720000 "captures_only".
+  if ((error as { code?: string } | null)?.code === '23514' && (takesQueueOnly(parsed.value.min_severity) || takesCapturesOnly(parsed.value.min_severity))) {
+    const name = takesQueueOnly(parsed.value.min_severity) ? 'Queue only' : 'Captures only'
+    return err(c, 'NOT_READY', `"${name}" needs a database update that is not applied yet. Try again after the next release.`, 503)
   }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
   await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
@@ -1387,6 +1397,7 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (reportIds.length && !QUEUE_MODES.includes(lane.mode)) {
     return err(c, 'LANE_MODE', `This lane is in ${lane.mode} mode and takes no reports from a queue. Switch its mode, or send the reports to a fix lane.`, 409)
   }
+  if (reportIds.length && takesCapturesOnly(lane.min_severity)) return err(c, 'LANE_MODE', CAPTURES_ONLY_QUEUE_REFUSAL, 409)
   const userId = c.get('userId') as string
   let ids = reportIds
   let skippedClosed = 0

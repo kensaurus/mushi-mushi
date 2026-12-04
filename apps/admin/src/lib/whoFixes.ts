@@ -20,7 +20,7 @@
 
 import type { RunStatus } from '../components/signal/StatusMark'
 import { consoleDate } from './format'
-import { laneTaking, workerAgentLabel, type WorkerHost, type WorkerLane, type WorkLanesData } from './workers'
+import { laneCapturesOnly, laneTaking, workerAgentLabel, type WorkerHost, type WorkerLane, type WorkLanesData } from './workers'
 
 export const WHO_FIXES_PATH = '/v1/admin/who-fixes'
 
@@ -266,7 +266,8 @@ export function whoFixesRows(data: WhoFixesData, lanes: WorkLanesData | null | u
   const accounts = new Map(data.accounts.map((a) => [a.id, a]))
   const hosts = new Map((lanes?.hosts ?? []).map((h) => [h.id, h]))
   const rows = data.apps.map((app): WhoFixesRow => {
-    const appLanes = (lanes?.lanes ?? []).filter((l) => l.projectId === app.projectId && l.config.mode === 'fix')
+    // A "Captures only" lane fixes nothing, so it is not one of the app's fixers.
+    const appLanes = (lanes?.lanes ?? []).filter((l) => l.projectId === app.projectId && l.config.mode === 'fix' && !laneCapturesOnly(l))
     const local = appLanes.map((l) => laneFixer(l, hosts.get(l.hostId), now))
     const spend = app.spendDownBy ? accounts.get(app.spendDownBy) : undefined
     const spendFixer: Fixer[] = app.spendDownBy

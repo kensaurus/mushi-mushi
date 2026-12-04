@@ -32,6 +32,7 @@
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { CAPTURES_ONLY_QUEUE_REFUSAL, takesCapturesOnly } from './work-lanes.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -213,11 +214,12 @@ export async function laneForQueue(
   laneId: string,
   who: { projectId: string; userId: string; apiKeyId?: string | null },
 ): Promise<{ lane: QueueLane } | { error: string; status: 404 | 409 | 503 }> {
-  const { data: lane, error } = await db.from('work_lanes').select('id, project_id, host_id, mode').eq('id', laneId).maybeSingle()
+  const { data: lane, error } = await db.from('work_lanes').select('id, project_id, host_id, mode, min_severity').eq('id', laneId).maybeSingle()
   if (error) return missingTable(error) ? { error: 'No local worker is registered yet.', status: 404 } : { error: 'Could not read the lane. Try again in a minute.', status: 503 }
-  const row = lane as { id: string; project_id: string; host_id: string; mode?: string } | null
+  const row = lane as { id: string; project_id: string; host_id: string; mode?: string; min_severity?: string | null } | null
   if (!row || row.project_id !== who.projectId) return { error: 'That lane does not serve this app.', status: 404 }
   if (row.mode && !QUEUE_MODES.includes(row.mode)) return { error: `That lane is in ${row.mode} mode and takes no reports from a queue.`, status: 409 }
+  if (takesCapturesOnly(row.min_severity)) return { error: CAPTURES_ONLY_QUEUE_REFUSAL, status: 409 }
   let q = db.from('work_hosts').select('id').eq('id', row.host_id).eq('owner_user_id', who.userId).is('revoked_at', null)
   if (who.apiKeyId) q = q.eq('api_key_id', who.apiKeyId)
   const { data: host, error: hostErr } = await q.maybeSingle()

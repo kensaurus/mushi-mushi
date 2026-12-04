@@ -106,6 +106,9 @@ describe('lane modes and the console settings (P3)', () => {
     // Takes "Queue only" (2026-12-04) is the same setting.
     expect(parseLaneSettings({ min_severity: 'queue_only' })).toEqual({ ok: true, value: { min_severity: 'queue_only' } })
     for (const bad of ['queue', 'QUEUE_ONLY']) expect(parseLaneSettings({ min_severity: bad }).ok, bad).toBe(false)
+    // And "Captures only" (2026-12-04).
+    expect(parseLaneSettings({ min_severity: 'captures_only' })).toEqual({ ok: true, value: { min_severity: 'captures_only' } })
+    expect(parseLaneSettings({ min_severity: 'captures' }).ok).toBe(false)
     expect(parseLaneVerbs({ ...FULL, min_severity: 'high' }).ok).toBe(false)
   })
 

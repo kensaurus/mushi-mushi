@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, myLanesFor, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -808,5 +808,38 @@ describe('Takes: Queue only (2026-12-04 P7)', () => {
     state.data = { ...data }
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
     expect(q('worker-lane-l1-takes-hint')!.textContent).toContain('never takes a new report')
+  })
+})
+
+describe('Takes: Captures only (2026-12-04)', () => {
+  it('offers "Captures only (no code)", saves it, and says the lane fixes no code and takes no report', async () => {
+    const data = fixture()
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const select = q('worker-lane-l1-min-severity') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toContain('Captures only (no code)')
+    await act(async () => {
+      select.value = 'captures_only'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { min_severity: 'captures_only' } }])
+    data.lanes[0]!.minSeverity = 'captures_only'
+    data.lanes[0]!.queue = []
+    state.data = { ...data }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
+    expect(q('worker-lane-l1-takes-hint')!.textContent).toContain('never fixes code')
+    // No empty queue to fill: nothing can be sent here.
+    expect(document.body.textContent).not.toContain('Empty: the lane takes the worst open reports first')
+  })
+
+  it('shows reports queued before the switch with what to do, and is never offered as a place to send reports', async () => {
+    const data = fixture()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    data.lanes[0]!.queue = [{ reportId: 'r1', title: 'x', severity: null, status: 'classified', source: 'console', position: 0 }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l1-queue-captures-only')!.textContent).toContain('Remove them, or send them to another lane')
+    expect(myLanesFor(data, data.lanes[0]!.projectId).map((l) => l.id)).not.toContain('l1')
+    expect(laneTaking(data.lanes[0]!, data.hosts.find((h) => h.id === data.lanes[0]!.hostId), NOW)).toBe(false)
   })
 })
