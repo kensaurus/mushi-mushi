@@ -496,6 +496,11 @@ describe('checkCursorSignIn', () => {
       expect(cursorKeySignIn(await fetchCursorKeyAccount(key, slow as unknown as typeof fetch))).toMatchObject({ state: 'unknown', detail: 'timed out after 20 s' })
     })
 
+    it('a fine-grained key without the "Agents" permission says which permission to add', () => {
+      expect(cursorKeySignIn({ status: 403, email: null })).toMatchObject({ state: 'signed_out', detail: expect.stringContaining('"Agents" permission') })
+      expect(cursorKeySignIn({ status: 401, email: null }).detail).toMatch(/wrong, expired or deleted/)
+    })
+
     it('never puts the key on a command line or in the answer', async () => {
       const run = statusSaysOut()
       const r = await checkAgentSignIn('cursor', run, noWait, { cursorApiKey: true, env, fetchImpl: me({ status: 403, body: { error: key } }) as unknown as typeof fetch })

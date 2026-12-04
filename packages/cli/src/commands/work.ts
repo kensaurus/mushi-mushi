@@ -1617,7 +1617,10 @@ export async function fetchCursorKeyAccount(key: string, fetchImpl: typeof fetch
  */
 export function cursorKeySignIn(a: CursorKeyAnswer): { state: AgentSignIn; detail: string; output: string } {
   if ('error' in a) return { state: 'unknown', detail: a.error, output: '' }
-  if (a.status === 401 || a.status === 403) return { state: 'signed_out', detail: `Cursor refused the API key (HTTP ${a.status})`, output: '' }
+  if (a.status === 401) return { state: 'signed_out', detail: 'Cursor refused the API key (HTTP 401): it is wrong, expired or deleted', output: '' }
+  // A fine-grained key with only "Cursor CLI and SDK" runs the agent but may not read its own account
+  // (P4, 2026-12-04): the worker cannot tell whose credits it spends, so it says which permission to add.
+  if (a.status === 403) return { state: 'signed_out', detail: 'Cursor refused the API key (HTTP 403): give the key the "Agents" permission too, so the worker can read which account it spends', output: '' }
   if (a.status !== 200) return { state: 'unknown', detail: `Cursor answered HTTP ${a.status}`, output: '' }
   return { state: 'signed_in', detail: 'logged in (API key)', output: a.email ? `Logged in as ${a.email} (API key)` : 'Logged in (API key)' }
 }
