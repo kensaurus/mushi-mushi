@@ -15,7 +15,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from '../components/lessons/LessonsStatsTypes'
 
-const mocks = vi.hoisted(() => ({ stats: null as LessonsStats | null, clusters: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({ stats: null as LessonsStats | null, clusters: [] as unknown[], lessons: [] as unknown[] }))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../lib/usePageData', () => ({
@@ -23,6 +23,7 @@ vi.mock('../lib/usePageData', () => ({
     const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }
     if (path === '/v1/admin/lessons/stats') return { ...base, data: mocks.stats }
     if (path?.startsWith('/v1/admin/clusters')) return { ...base, data: mocks.clusters }
+    if (path === '/v1/admin/lessons?limit=100') return { ...base, data: mocks.lessons }
     return { ...base, data: [] }
   },
 }))
@@ -36,6 +37,7 @@ vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 
 import { LessonsPage } from './LessonsPage'
 import { ToastProvider } from '../lib/toast'
+import { apiFetch } from '../lib/supabase'
 
 function cluster(id: string, size: number, extra: Record<string, unknown> = {}) {
   return {
@@ -171,5 +173,49 @@ describe('LessonsPage round-2 sweep', () => {
     await render('/lessons?tab=lessons')
     const status = host.querySelector('[data-testid="page-status"]')
     expect([...(status?.querySelectorAll('dt') ?? [])].map((d) => d.textContent)).not.toContain('In patterns')
+  })
+})
+
+// 2026-12-04: a waiting lesson offered "Retire", with no confirm, no reason and no way back.
+describe('LessonsPage reject a waiting lesson', () => {
+  const waiting = {
+    id: 'l-wait', rule_text: 'Grant the app role access to every table', anti_pattern: null, severity: 'warn', frequency: 3,
+    last_reinforced_at: '2026-12-01T00:00:00Z', retired_at: null, approved_at: null, cluster_id: null, summary_paragraph: null,
+  }
+  afterEach(() => {
+    mocks.lessons = []
+  })
+
+  it('says Reject, asks first with an optional reason, and offers Undo', async () => {
+    mocks.lessons = [waiting]
+    const fetchMock = vi.mocked(apiFetch)
+    fetchMock.mockClear()
+    await render('/lessons?tab=lessons')
+    const reject = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Reject')
+    expect(reject, 'a waiting row says Reject, not Retire').toBeTruthy()
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Retire')).toBe(false)
+    await act(async () => reject!.click())
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Reject this lesson?')
+    const box = document.body.querySelector('textarea') as HTMLTextAreaElement
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    await act(async () => {
+      setValue.call(box, 'Widens database grants.')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const confirm = document.body.querySelector('button[data-primary]') as HTMLButtonElement
+    expect(confirm.textContent).toContain('Reject')
+    await act(async () => confirm.click())
+    expect(fetchMock).toHaveBeenCalledWith('/v1/admin/lessons/l-wait', {
+      method: 'PATCH',
+      body: JSON.stringify({ retired: true, reason: 'Widens database grants.' }),
+    })
+    expect(document.body.textContent).toContain('Lesson rejected')
+    const undo = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Undo')) as HTMLButtonElement
+    await act(async () => undo.click())
+    expect(fetchMock).toHaveBeenLastCalledWith('/v1/admin/lessons/l-wait', {
+      method: 'PATCH',
+      body: JSON.stringify({ retired: false, reason: 'Undo' }),
+    })
   })
 })

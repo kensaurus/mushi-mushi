@@ -33,7 +33,9 @@ import {
   ErrorAlert,
   RelativeTime,
   SegmentedControl,
+  Textarea,
 } from '../components/ui'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LessonsStatusBanner } from '../components/lessons/LessonsStatusBanner'
 import { LessonsSnapshotStrip, lessonsNothingYet } from '../components/lessons/LessonsSnapshotStrip'
 import { LessonsReadout } from '../components/lessons/LessonsReadout'
@@ -43,7 +45,7 @@ import {
   type LessonsStats,
   type LessonsTabId,
 } from '../components/lessons/LessonsStatsTypes'
-import { LessonRuleRows, lessonWaitsForApproval } from '../components/lessons/LessonRuleRows'
+import { LessonRuleRows, lessonRemoveVerb, lessonWaitsForApproval } from '../components/lessons/LessonRuleRows'
 import { LessonApproveBar } from '../components/lessons/LessonApproveBar'
 import { approveLessons, approveManyResultLines, type ApproveManyResult } from '../components/lessons/lessonApproveMany'
 import { Drawer } from '../components/Drawer'
@@ -149,6 +151,9 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
   const [manyResult, setManyResult] = useState<ApproveManyResult | null>(null)
   const toast = useToast()
   const [showRetired, setShowRetired] = useState<'active' | 'retired'>('active')
+  // Reject or Retire asks first, with an optional reason for the audit log, and offers Undo (2026-12-04).
+  const [confirmRemove, setConfirmRemove] = useState<Lesson | null>(null)
+  const [removeReason, setRemoveReason] = useState('')
 
   const { data: retiredData, reload: reloadRetired } = usePageData<{ data: Lesson[] }>(
     showRetired === 'retired' ? '/v1/admin/lessons?limit=100&retired=true' : null,
@@ -158,21 +163,30 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     ? listRows(data)
     : listRows(retiredData)
 
-  const handleRetire = useCallback(async (id: string, currentlyRetired: boolean) => {
+  const handleRetire = useCallback(async function handleRetire(
+    id: string,
+    currentlyRetired: boolean,
+    opts: { reason?: string; verb?: 'Reject' | 'Retire' } = {},
+  ): Promise<void> {
     setRetiring(id)
+    const done = currentlyRetired ? 'restored' : opts.verb === 'Reject' ? 'rejected' : 'retired'
     try {
       const res = await apiFetch(`/v1/admin/lessons/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ retired: !currentlyRetired }),
+        body: JSON.stringify({ retired: !currentlyRetired, ...(opts.reason ? { reason: opts.reason } : {}) }),
       })
       if (!res.ok) {
-        toast.error(
-          currentlyRetired ? 'Could not restore lesson' : 'Could not retire lesson',
-          apiErrorText(res.error, 'Try again in a moment.'),
-        )
+        toast.error(`Could not mark the lesson ${done}`, apiErrorText(res.error, 'Try again in a moment.'))
         return
       }
-      toast.success(currentlyRetired ? 'Lesson restored' : 'Lesson retired')
+      if (currentlyRetired) {
+        toast.success('Lesson restored')
+      } else {
+        toast.success(`Lesson ${done}`, 'It is under Retired now.', {
+          label: 'Undo',
+          onClick: () => void handleRetire(id, true, { reason: 'Undo' }),
+        })
+      }
       // Both lists change: the row leaves one view and joins the other.
       reload()
       reloadRetired()
@@ -239,7 +253,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     <div>
       <div className="mb-2 flex items-center justify-between gap-4 flex-wrap">
         <p className="min-w-0 flex-1 basis-64 text-xs text-fg-muted" title="Your editor can read these rules with the lessons.query MCP tool.">
-          Retire a rule that no longer applies.
+          Approve what agents may read. Reject or retire the rest.
         </p>
         <SegmentedControl
           value={showRetired}
@@ -280,7 +294,14 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           rows={[...lessons].sort((x, y) => y.frequency - x.frequency)}
           retiring={retiring}
           canEdit={canEditProject}
-          onRetire={(l) => handleRetire(l.id, !!l.retired_at)}
+          onRetire={(l) => {
+            if (l.retired_at) {
+              void handleRetire(l.id, true)
+              return
+            }
+            setRemoveReason('')
+            setConfirmRemove(l)
+          }}
           onOpen={setSelectedLesson}
           approving={approving}
           onApprove={(l) => handleApprove(l.id)}
@@ -348,16 +369,51 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
                 disabled={!canEditProject}
                 title={canEditProject ? undefined : 'Viewers can read lessons but cannot change them.'}
                 onClick={() => {
-                  handleRetire(selectedLesson.id, !!selectedLesson.retired_at)
+                  if (selectedLesson.retired_at) void handleRetire(selectedLesson.id, true)
+                  else {
+                    setRemoveReason('')
+                    setConfirmRemove(selectedLesson)
+                  }
                   setSelectedLesson(null)
                 }}
               >
-                {selectedLesson.retired_at ? 'Restore lesson' : 'Retire lesson'}
+                {`${lessonRemoveVerb(selectedLesson)} lesson`}
               </Btn>
             </div>
           </div>
         </Drawer>
       )}
+
+      {confirmRemove && (() => {
+        const verb = lessonRemoveVerb(confirmRemove) === 'Reject' ? 'Reject' : 'Retire'
+        return (
+          <ConfirmDialog
+            title={`${verb} this lesson?`}
+            body={
+              verb === 'Reject'
+                ? 'Agents never read it. It moves to Retired, where you can restore it.'
+                : 'Agents stop reading it. It moves to Retired, where you can restore it.'
+            }
+            details={<span className="line-clamp-3">{confirmRemove.rule_text}</span>}
+            confirmLabel={verb}
+            tone="danger"
+            loading={retiring === confirmRemove.id}
+            onCancel={() => setConfirmRemove(null)}
+            onConfirm={async () => {
+              await handleRetire(confirmRemove.id, false, { reason: removeReason.trim() || undefined, verb })
+              setConfirmRemove(null)
+            }}
+          >
+            <Textarea
+              label="Why (optional, kept in the audit log)"
+              value={removeReason}
+              maxLength={500}
+              rows={2}
+              onChange={(e) => setRemoveReason(e.target.value)}
+            />
+          </ConfirmDialog>
+        )
+      })()}
     </div>
   )
 }

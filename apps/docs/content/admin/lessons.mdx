@@ -104,7 +104,8 @@ A pattern of 2 reports isn't reliable enough to write a codebase rule: it reads
 Your active coding rules as dense rows, the most-seen first. Each row shows the
 severity as a glyph (▲ critical, ◆ warning, ■ note), a **seen N×** bar on one scale for
 the whole list, the rule clamped to two lines (**More** expands it in place, with what to
-avoid), when it was last seen, and **Retire**.
+avoid), when it was last seen, and **Retire** (**Reject** on a lesson still waiting for
+approval).
 
 **›** opens the detail drawer with the full content:
 
@@ -121,8 +122,15 @@ Use **Retire** when:
 - The rule is generating false positives — the agent is avoiding good patterns.
 - A newer, more specific lesson supersedes it.
 
-Retired lessons are hidden from injection but preserved. Use the **Active / Retired**
-toggle to review them and restore if needed.
+Use **Reject** on a waiting lesson no agent should read: it is too generic, it steers
+agents toward a security decision, or it is a one-time task rather than a lasting rule.
+
+**Reject** and **Retire** ask first and take an optional reason, which goes to the audit
+log with who did it (`lesson.rejected`, `lesson.retired`; restoring is `lesson.restored`).
+The message that follows has **Undo**.
+
+Retired and rejected lessons are hidden from injection but preserved. Use the **Active /
+Retired** toggle to review them and restore if needed.
 
 ---
 
@@ -180,7 +188,7 @@ agent still has to read and follow it.
 
 ```bash
 GET   /v1/admin/lessons?limit=100
-PATCH /v1/admin/lessons/:id          { "retired": true }
+PATCH /v1/admin/lessons/:id          { "retired": true, "reason": "optional, audited" }
 GET   /v1/admin/clusters?limit=100&status=candidate
 POST  /v1/admin/clusters/:id/promote
 POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }

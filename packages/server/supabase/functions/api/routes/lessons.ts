@@ -322,6 +322,8 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
   // ─── Retire / update a lesson ─────────────────────────────────────────────
   const patchLessonSchema = z.object({
     retired: z.boolean().optional(),
+    /** Why a person rejected, retired or restored it; kept in the audit row only. */
+    reason: z.string().trim().max(500).optional(),
     rule_text: z.string().min(1).max(500).optional(),
     severity: z.enum(['info', 'warn', 'critical']).optional(),
   })
@@ -343,6 +345,30 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     const updates: Record<string, unknown> = {}
     if (body.data.retired !== undefined) {
+      // Rejecting a waiting lesson, retiring an approved one and restoring either
+      // change what agents read: the audit row is written first, with the
+      // person's reason (2026-12-04: a waiting lesson was "retired" with no trace).
+      const { data: before, error: readErr } = await db
+        .from('lessons')
+        .select('rule_text, approved_at, retired_at')
+        .eq('id', idParsed.value)
+        .maybeSingle()
+      if (readErr) return dbError(c, readErr)
+      const prev = before as { rule_text: string | null; approved_at: string | null; retired_at: string | null } | null
+      const action = !body.data.retired ? 'lesson.restored' : prev?.approved_at ? 'lesson.retired' : 'lesson.rejected'
+      const refused = await requireAudit(c, db, {
+        projectId: rowAccess.projectId,
+        actorId: userId,
+        action,
+        resourceType: 'lesson',
+        resourceId: idParsed.value,
+        metadata: {
+          rule_text: String(prev?.rule_text ?? '').slice(0, 200),
+          reason: body.data.reason || null,
+          was_approved: !!prev?.approved_at,
+        },
+      })
+      if (refused) return refused
       updates.retired_at = body.data.retired ? new Date().toISOString() : null
     }
     if (body.data.rule_text !== undefined) updates.rule_text = body.data.rule_text

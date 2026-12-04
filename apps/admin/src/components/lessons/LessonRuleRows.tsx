@@ -36,6 +36,16 @@ export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 
   return !row.retired_at && !row.approved_at
 }
 
+/**
+ * The row's second action, named for what it does (2026-12-04: a waiting lesson
+ * offered "Retire", as if it had been in use): Reject a waiting lesson, Retire
+ * an approved one, Restore a retired one.
+ */
+export function lessonRemoveVerb(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): 'Reject' | 'Retire' | 'Restore' {
+  if (row.retired_at) return 'Restore'
+  return lessonWaitsForApproval(row) ? 'Reject' : 'Retire'
+}
+
 /** @internal Exported for tests. A rule's severity as a glyph tone and a word. */
 export function lessonSeverity(severity: string): { tone: SignalTone; word: string } {
   if (severity === 'critical') return { tone: 'danger', word: 'Critical' }
@@ -155,10 +165,18 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               variant="ghost"
               className="shrink-0"
               disabled={retiring === r.id || !canEdit}
-              title={canEdit ? (r.retired_at ? 'Use this rule again' : 'Stop using this rule') : 'Viewers can read lessons but cannot change them.'}
+              title={
+                canEdit
+                  ? r.retired_at
+                    ? 'Use this rule again'
+                    : waiting
+                      ? 'Agents never read this lesson'
+                      : 'Stop using this rule'
+                  : 'Viewers can read lessons but cannot change them.'
+              }
               onClick={() => onRetire(r)}
             >
-              {r.retired_at ? 'Restore' : 'Retire'}
+              {lessonRemoveVerb(r)}
             </Btn>
             <button
               type="button"

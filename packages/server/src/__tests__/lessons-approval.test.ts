@@ -289,3 +289,30 @@ describe('what agents read', () => {
     expect(r.json.data).toMatchObject({ waitingApproval: 1, topPriority: 'lessons_waiting', topPriorityTo: '/lessons?tab=lessons' })
   })
 })
+
+// 2026-12-04: a waiting lesson could only be "retired", with no reason and no trace in the audit log.
+describe('rejecting, retiring and restoring a lesson', () => {
+  it('rejecting a waiting lesson writes lesson.rejected with the reason, then retires it', async () => {
+    const r = await call('PATCH', `/v1/admin/lessons/${L_WAIT}`, {}, { retired: true, reason: 'Widens database grants.' })
+    expect(r.status).toBe(200)
+    expect(byId(L_WAIT).retired_at).toEqual(expect.any(String))
+    expect(audit()).toHaveLength(1)
+    expect(audit()[0]).toMatchObject({ action: 'lesson.rejected', actor_id: USER, resource_type: 'lesson', resource_id: L_WAIT })
+    expect(audit()[0].metadata).toMatchObject({ reason: 'Widens database grants.', was_approved: false })
+  })
+
+  it('retiring an approved lesson is lesson.retired; restoring is lesson.restored', async () => {
+    expect((await call('PATCH', `/v1/admin/lessons/${L_OK}`, {}, { retired: true })).status).toBe(200)
+    expect((await call('PATCH', `/v1/admin/lessons/${L_RETIRED}`, {}, { retired: false, reason: 'Undo' })).status).toBe(200)
+    expect(byId(L_RETIRED).retired_at).toBeNull()
+    expect(audit().map((a) => a.action)).toEqual(['lesson.retired', 'lesson.restored'])
+    expect(audit()[0].metadata).toMatchObject({ reason: null, was_approved: true })
+  })
+
+  it('when the audit store is down nothing changes', async () => {
+    state.auditDown = true
+    const r = await call('PATCH', `/v1/admin/lessons/${L_WAIT}`, {}, { retired: true })
+    expect(r.status).toBe(503)
+    expect(byId(L_WAIT).retired_at).toBeNull()
+  })
+})
