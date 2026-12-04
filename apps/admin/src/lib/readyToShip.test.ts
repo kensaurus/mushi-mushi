@@ -62,6 +62,15 @@ describe('readyToShip', () => {
     expect(v.headline).not.toMatch(/\bsecure\b/i)
   })
 
+  it('smaller open findings never read OK and never block; the headline names them', () => {
+    const medium = ai({ findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
+    const v = readyToShip(all({ ai: { data: medium } }))
+    expect(row(v, 'ai_scan')).toMatchObject({ state: 'to_fix', detail: 'Nothing high; 1 smaller finding to fix.' })
+    expect(v.state).toBe('ready')
+    expect(v.headline).toBe('Ready to ship: every check ran in the last 7 days and nothing blocks. 1 check found smaller things to fix.')
+    expect(v.tone).toBe('warn')
+  })
+
   it('a missing route or a check that never ran is not checked, and the page never reads Ready', () => {
     const v = readyToShip(all({ qualityFixes: { data: null, missing: true }, qualityPolicy: { data: null, missing: true } }))
     expect(v.state).toBe('not_proven')
@@ -94,6 +103,10 @@ describe('readyToShip', () => {
     expect(row(v, 'ai_scan').state).toBe('ok')
     expect(row(readyToShip(all({ probes: { data: probes([result('needs_you')]) } })), 'probes')).toMatchObject({ state: 'needs_you', detail: '1 reply for you to read.' })
     expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'not_checked', detail: '1 probe did not run: The endpoint answered HTTP 401, so this probe proves nothing.' })
+  })
+
+  it('probes: while a run runs, the row says so instead of "never run"', () => {
+    expect(row(readyToShip(all({ probes: { data: { ...probes(), running: true, lastRun: null } } })), 'probes')).toMatchObject({ state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' })
   })
 
   it('probes: an app whose fully read code calls no model has nothing to probe', () => {

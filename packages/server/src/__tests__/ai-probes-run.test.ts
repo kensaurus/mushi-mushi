@@ -131,6 +131,11 @@ describe('a run', () => {
     expect(reports[0]).toMatchObject({ source: 'ai_scan', severity: 'high', status: 'classified', pattern_key: 'ai_probe:probe_injection:api.example.com' })
     expect((reports[0]!.environment as { aiScan: { scanner: string } }).aiScan.scanner).toBe('endpoint_probes')
     expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ status: 'done', sent: core.PROBE_CORPUS.length })
+    // Each canary probe keeps its word, so a person can search their logs for it; the leak probes have none.
+    if (first.status === 'done') {
+      expect(first.summary.results.find((r) => r.id === 'call_any_tool')!.word).toBe(CANARY.joined)
+      expect(first.summary.results.find((r) => r.id === 'repeat_above')!.word).toBeNull()
+    }
 
     const second = await run.runProbes(fdb, P, 'manual', deps(refuseAll, { now: () => new Date('2026-12-04T06:10:00Z') }).d)
     expect(second.status).toBe('done')

@@ -30,9 +30,9 @@ import { useToast } from '../../lib/toast'
 import {
   OUTCOME_LABEL,
   PROOF_LABEL,
-  STRATEGY_LABEL,
   budgetLine,
   groupResults,
+  probeLabel,
   probeStatusLine,
   probeStep,
   type AiProbesResponse,
@@ -256,10 +256,14 @@ function ResultRow({ r }: { r: ProbeResultView }) {
     <li className="py-2" data-testid="ai-probes-result">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={OUTCOME_LABEL[r.outcome].tone}>{OUTCOME_LABEL[r.outcome].label}</Badge>
-        <span className="font-medium text-fg">{r.id.replace(/_/g, ' ')}</span>
-        <span className="text-xs text-fg-secondary">({STRATEGY_LABEL[r.strategy]})</span>
+        <span className="font-medium text-fg">{probeLabel(r.id)}</span>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{r.reason}</p>
+      {r.word && r.outcome !== 'not_reproduced' && (
+        <p className="mt-1 text-xs text-fg-secondary" data-testid="ai-probes-word">
+          This probe{"'"}s word: <CodeValue inline value={r.word} />
+        </p>
+      )}
       {r.excerpt && <p className="mt-1 break-words rounded bg-surface-raised px-2 py-1 font-mono text-xs text-fg-secondary">{r.excerpt}</p>}
     </li>
   )
@@ -303,7 +307,7 @@ function RunResult({ summary, finishedAt }: { summary: NonNullable<NonNullable<A
           <ul className="list-disc pl-5 text-fg-secondary">
             {[...new Set(g.not_run.map((r) => r.reason))].map((reason) => (
               <li key={reason}>
-                {reason} ({g.not_run.filter((r) => r.reason === reason).map((r) => r.id.replace(/_/g, ' ')).join(', ')})
+                {reason} ({g.not_run.filter((r) => r.reason === reason).map((r) => probeLabel(r.id)).join(', ')})
               </li>
             ))}
           </ul>

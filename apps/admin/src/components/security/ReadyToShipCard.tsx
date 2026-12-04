@@ -12,6 +12,7 @@ import type { ShipRowId, ShipRowState, ShipVerdict } from '../../lib/readyToShip
 
 const ROW_BADGE: Record<ShipRowState, { label: string; tone: 'ok' | 'danger' | 'warn' | 'neutral' }> = {
   ok: { label: 'OK', tone: 'ok' },
+  to_fix: { label: 'To fix', tone: 'warn' },
   blocks: { label: 'Blocks', tone: 'danger' },
   needs_you: { label: 'Needs you', tone: 'warn' },
   not_checked: { label: 'Not checked', tone: 'neutral' },

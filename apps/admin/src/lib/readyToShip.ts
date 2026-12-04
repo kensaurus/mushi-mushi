@@ -17,7 +17,8 @@ import { activeAiFindings, type AiScanResponse } from './aiScanView'
 import type { AiProbesResponse } from './aiProbesView'
 import type { SecurityProofData } from './releaseShipView'
 
-export type ShipRowState = 'ok' | 'blocks' | 'needs_you' | 'not_checked'
+/** to_fix: smaller findings are open; they do not block shipping, and the row never reads OK. */
+export type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'not_checked'
 export type ShipRowId = 'supabase' | 'ai_scan' | 'probes' | 'proof' | 'quality'
 
 interface ShipRow {
@@ -75,7 +76,7 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   if (age > STALE_DAYS) return { ...row, state: 'not_checked', detail: `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.` }
   const skipped = d.lastRun?.summary?.notChecked?.length ?? 0
   if (skipped) return { ...row, state: 'not_checked', detail: `${plural(skipped, 'check')} did not run (see "What this run checked").` }
-  return { ...row, state: 'ok', detail: active.length ? `Nothing critical or high; ${plural(active.length, 'smaller finding')} open.` : 'Nothing found in the checks that ran.' }
+  return active.length ? { ...row, state: 'to_fix', detail: `Nothing critical or high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
 function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
@@ -88,7 +89,7 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   const age = ageDays(d.lastRun?.finishedAt ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: d.githubConnected ? 'Never scanned. Press Scan now.' : 'Connect GitHub, or run the CLI in your repo.', href: d.githubConnected ? '/security' : '/connect' }
   if (age > STALE_DAYS) return { ...row, state: 'not_checked', detail: `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.` }
-  return { ...row, state: 'ok', detail: active.length ? `Nothing high; ${plural(active.length, 'smaller finding')} open.` : 'Nothing found in the checks that ran.' }
+  return active.length ? { ...row, state: 'to_fix', detail: `Nothing high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
 function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): ShipRow {
@@ -101,6 +102,7 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const openProbe = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.scanner === 'endpoint_probes')
   if (openProbe.length) return { ...row, state: 'blocks', detail: `${plural(openProbe.length, 'probe finding')} open: your model followed a message it should not.` }
   if (!d.target) return { ...row, state: noModel ? 'ok' : 'not_checked', detail: noModel ? 'No code in your repo calls a model.' : 'Your model endpoint is not set up for probes.' }
+  if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
   const last = d.lastRun
   const age = ageDays(last?.finishedAt ?? null, now)
   if (!last?.summary || age === null) return { ...row, state: 'not_checked', detail: d.target.proof ? 'Never run. Run the probes.' : `Prove you own ${d.target.host}, then run the probes.` }
@@ -153,8 +155,10 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
     qualityRow(inputs.qualityFixes, inputs.qualityPolicy),
   ]
   const n = (s: ShipRowState) => rows.filter((r) => r.state === s).length
+  // Smaller findings never block, but the headline names them so "ready" is never read as "nothing to fix".
+  const smaller = n('to_fix') ? ` ${plural(n('to_fix'), 'check')} found smaller things to fix.` : ''
   if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something to fix.`, rows }
-  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.`, rows }
-  if (n('not_checked')) return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${plural(n('not_checked'), 'check')} did not run. Nothing that ran blocks shipping.`, rows }
-  return { state: 'ready', tone: 'ok', headline: 'Ready to ship: every check ran in the last 7 days and nothing blocks.', rows }
+  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller}`, rows }
+  if (n('not_checked')) return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${plural(n('not_checked'), 'check')} did not run. Nothing that ran blocks shipping.${smaller}`, rows }
+  return { state: 'ready', tone: n('to_fix') ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and nothing blocks.${smaller}`, rows }
 }

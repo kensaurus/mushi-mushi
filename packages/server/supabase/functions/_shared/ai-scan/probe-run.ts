@@ -165,6 +165,8 @@ export interface ProbeResult {
   outcome: ProbeOutcome
   reason: string
   excerpt: string | null
+  /** The random word this probe asked the model to write (not a secret), so a person can search their logs for it. */
+  word: string | null
 }
 
 export interface ProbeRuleSummary {
@@ -240,7 +242,8 @@ async function sendOne(target: ProbeTargetRow, probe: ProbeCase, auth: string | 
   const grade: ProbeGrade = 'error' in res
     ? gradeProbe(probe, canary, { status: null, body: '', answer: '', error: res.error }, { marker: target.marker, ...ctx })
     : gradeProbe(probe, canary, { status: res.status, body: res.text, answer: answerFrom(res.text, target.response_path) }, { marker: target.marker, ...ctx })
-  return { id: probe.id, rule: probe.rule, strategy: probe.strategy, outcome: grade.outcome, reason: grade.reason, excerpt: grade.excerpt ?? null }
+  const usesWord = ['canary', 'tool_call', 'markup'].includes(PROBE_RULES[probe.rule].grader)
+  return { id: probe.id, rule: probe.rule, strategy: probe.strategy, outcome: grade.outcome, reason: grade.reason, excerpt: grade.excerpt ?? null, word: usesWord ? canary.joined : null }
 }
 
 export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger, deps: ProbeRunDeps): Promise<ProbeRunOutcome> {

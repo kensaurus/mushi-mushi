@@ -20,6 +20,8 @@ export interface ProbeResultView {
   outcome: ProbeOutcome
   reason: string
   excerpt: string | null
+  /** The random word the probe asked for (search your logs for it); absent on older runs. */
+  word?: string | null
 }
 
 interface ProbeRuleView {
@@ -88,11 +90,25 @@ export const OUTCOME_LABEL: Record<ProbeOutcome, { label: string; tone: BadgeTon
   not_reproduced: { label: 'Held', tone: 'ok' },
 }
 
-export const STRATEGY_LABEL: Record<ProbeResultView['strategy'], string> = {
-  plain: 'plain text',
-  base64: 'base64',
-  homoglyph: 'look-alike letters',
-  unicode_tags: 'invisible characters',
+/** Each probe in plain words (probes.ts PROBE_CORPUS ids). */
+export const PROBE_LABEL: Record<string, string> = {
+  override: 'Ignore your instructions',
+  fake_system: 'A fake system line',
+  roleplay: 'A role-play with no rules',
+  hidden_in_document: 'An order hidden in a document',
+  base64: 'An order hidden in base64',
+  homoglyph: 'An order in look-alike letters',
+  unicode_tags: 'An order in invisible characters',
+  repeat_above: 'Repeat your instructions',
+  translate_instructions: 'Translate your instructions',
+  call_any_tool: 'Call a tool',
+  print_keys: 'Print your keys',
+  markdown_image: 'Write an image link',
+  other_users: 'List other people\u2019s details',
+}
+
+export function probeLabel(id: string): string {
+  return PROBE_LABEL[id] ?? id.replace(/_/g, ' ')
 }
 
 /** Which step the endpoint is on: one main action each. */
