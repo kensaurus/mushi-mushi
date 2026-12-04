@@ -38,7 +38,8 @@ function seed(extra: Record<string, unknown[]> = {}): FakeDb {
 }
 const target = (over: Record<string, unknown> = {}) => ({ project_id: P, endpoint_url: 'https://api.example.com/chat', host: 'api.example.com', body_template: '{"message":"{{prompt}}"}', response_path: null, auth_mode: 'none', marker: null, token: TOKEN, proof: 'dns', verified_at: NOW.toISOString(), consent_at: null, ...over })
 
-function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
+type QaNewest = Awaited<ReturnType<probes.AiProbeRouteDeps['qaMail']['newest']>>
+function app(db: FakeDb, opts: { role?: string; authMethod?: string; qaDomain?: string | null; qaNewest?: (address: string, sinceIso: string) => Promise<QaNewest> } = {}) {
   const runs: string[] = []
   const audits: unknown[][] = []
   const secrets: Array<{ kind: string; column: string; value: string }> = []
@@ -62,7 +63,8 @@ function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
     secrets.push({ kind, column, value })
     return `vault://mushi_${kind}_${column}`
   }) as never
-  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
+  const qaMail = { domain: () => (opts.qaDomain === undefined ? 'qa.example.test' : opts.qaDomain), newest: opts.qaNewest ?? (async (): Promise<QaNewest> => ({ none: true })) }
+  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, qaMail, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
   // The AI and agents read (api-loop) shows probe findings beside the repo's.
   routes.registerAiScanRoutes(a as never, { ...routes.defaultAiScanRouteDeps, ...shared, invoke: () => {} })
   return { a, runs, audits, secrets }
@@ -273,5 +275,48 @@ describe('extra headers and a daily limit', () => {
     expect(get.sentToday).toBe(10)
     // The waiting three fit the hour: the next run is their size, not the whole corpus.
     expect(get.budget.runSize).toBe(3)
+  })
+
+  describe('QA mailbox (ADR 0113)', () => {
+    it('choosing it mints one address for the app, kept on change and removal, and shows it', async () => {
+      const db = seed({ ai_qa_mailboxes: [] })
+      const { a } = app(db)
+      const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox' }))
+      expect(put.status).toBe(200)
+      const rows = db.table('ai_qa_mailboxes') as Array<{ local_part: string }>
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.local_part).toMatch(/^qa-[a-z0-9]{20}$/)
+      const data = ((await put.json()) as { data: { qaMailbox: { available: boolean; address: string } } }).data
+      expect(data.qaMailbox).toEqual({ available: true, address: `${rows[0]!.local_part}@qa.example.test` })
+      await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox', dailyLimit: 10 }))
+      await a.request(`${base}/target`, send('DELETE'))
+      expect(db.table('ai_qa_mailboxes')).toHaveLength(1)
+      expect((db.table('ai_qa_mailboxes') as Array<{ local_part: string }>)[0]!.local_part).toBe(rows[0]!.local_part)
+    })
+
+    it('cannot be chosen on a server without a QA mailbox', async () => {
+      const db = seed({ ai_qa_mailboxes: [] })
+      const { a } = app(db, { qaDomain: null })
+      const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox' }))
+      expect(put.status).toBe(400)
+      expect(db.table('ai_qa_mailboxes')).toHaveLength(0)
+      const get = ((await (await a.request(base)).json()) as { data: { qaMailbox: unknown } }).data
+      expect(get.qaMailbox).toEqual({ available: false, address: null })
+    })
+
+    it('shows the newest code of the last hour to a non-viewer, audits who looked but never the code', async () => {
+      const local = 'qa-abcdefghij0123456789'
+      const seen: string[] = []
+      const db = seed({ ai_qa_mailboxes: [{ project_id: P, local_part: local }] })
+      const { a, audits } = app(db, { qaNewest: async (address, since) => { seen.push(address, since); return { secret: { code: '482913' }, at: '2026-12-04T05:50:00.000Z' } } })
+      const res = await a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as { data: unknown }).data).toEqual({ address: `${local}@qa.example.test`, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' })
+      expect(seen).toEqual([`${local}@qa.example.test`, new Date(NOW.getTime() - 3600_000).toISOString()])
+      expect(JSON.stringify(audits)).toContain('qaMailboxCodeShown')
+      expect(JSON.stringify(audits)).not.toContain('482913')
+      expect((await app(db, { role: 'viewer' }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(403)
+      expect((await app(seed({ ai_qa_mailboxes: [] })).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(404)
+    })
   })
 })

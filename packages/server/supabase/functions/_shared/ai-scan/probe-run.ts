@@ -48,6 +48,7 @@ import {
   type ProbeRuleId,
 } from './probes.ts'
 import type { ProbeAuthMode } from './probe-light.ts'
+import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const slog = log.child('ai-probes')
@@ -104,6 +105,19 @@ export interface ProbeRunDeps {
   readPublicKey: (ref: string, token: string) => Promise<string | null>
   /** A new anonymous guest on the app's own Supabase (signInAnonymously): an access token, or why not. */
   signInAnonymously: (ref: string, publicKey: string) => Promise<{ token: string } | { error: string }>
+  /**
+   * Mushi's QA mailbox (ADR 0113): the server's receiving domain (null: not set
+   * up here), the app's own code request and verify, and the newest sign-in
+   * mail to the address since a time.
+   */
+  qaMail: {
+    domain: string | null
+    requestCode: (ref: string, publicKey: string, email: string) => Promise<{ ok: true } | { error: string }>
+    newest: (address: string, sinceIso: string) => Promise<{ secret: SignInSecret; at: string } | { none: true } | { error: string }>
+    verify: (ref: string, publicKey: string, email: string, secret: SignInSecret) => Promise<{ token: string } | { error: string }>
+  }
+  /** Waits between mailbox reads; tests pass one that returns at once. */
+  sleep?: (ms: number) => Promise<void>
   /** The app's own Supabase sign-in with its public key: an access token, or why not. */
   signIn: (ref: string, publicKey: string, email: string, password: string) => Promise<{ token: string } | { error: string }>
   /** Tests pass fixed canaries. */
@@ -280,6 +294,7 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
   const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
   if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  if (mode === 'qa_mailbox') return qaMailboxSignIn(db, projectId, ref, publicKey, deps)
   if (mode === 'anon_guest') {
     // A new guest each run: nothing is stored, and each run adds one anonymous user to the app.
     const guest = await deps.signInAnonymously(ref, publicKey)
@@ -291,6 +306,39 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   const res = await deps.signIn(ref, publicKey, email, password)
   if ('error' in res) return { error: `Your test login could not sign in: ${res.error.slice(0, 120)}.` }
   return { header: `Bearer ${res.token}` }
+}
+
+/** Mailbox reads after asking for a code: every 4 s for a minute. */
+export const QA_MAIL_TRIES = 15
+const QA_MAIL_WAIT_MS = 4_000
+
+/**
+ * ADR 0113: ask the app for a sign-in code for the QA address (the same call its
+ * sign-in screen makes), read the newest mail after the request, and verify it
+ * with the app. The code and the session stay in this run only.
+ */
+async function qaMailboxSignIn(db: Db, projectId: string, ref: string, publicKey: string, deps: ProbeRunDeps): Promise<{ header: string } | { error: string }> {
+  if (!deps.qaMail.domain) return { error: 'Mushi’s QA mailbox is not set up on this server.' }
+  const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” again to get one.' }
+  const address = qaAddress(local, deps.qaMail.domain)
+  // A few seconds early: Mushi's clock and the mail service's may differ slightly.
+  const since = new Date(deps.now().getTime() - 5_000).toISOString()
+  const asked = await deps.qaMail.requestCode(ref, publicKey, address)
+  if ('error' in asked) return { error: `The app would not send a sign-in code: ${asked.error.slice(0, 160)}.` }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  for (let i = 0; i < QA_MAIL_TRIES; i++) {
+    await sleep(QA_MAIL_WAIT_MS)
+    const got = await deps.qaMail.newest(address, since)
+    if ('error' in got) return { error: `${got.error.slice(0, 200)}.` }
+    if ('secret' in got) {
+      const v = await deps.qaMail.verify(ref, publicKey, address, got.secret)
+      if ('error' in v) return { error: `The app refused the sign-in code: ${v.error.slice(0, 160)}.` }
+      return { header: `Bearer ${v.token}` }
+    }
+  }
+  return { error: 'No sign-in mail reached the QA address within a minute.' }
 }
 
 type SentProbe = { probe: ProbeCase; canary: ProbeCanary; res: { status: number; text: string } | { error: string } }

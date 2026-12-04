@@ -18100,6 +18100,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `RESEND_API_KEY` | Optional | — | — |
 | `RESEND_FROM_EMAIL` | Optional | — | — |
 | `LIFECYCLE_UNSUB_SECRET` | Optional | — | — |
+| `MUSHI_QA_MAIL_DOMAIN` | Optional | — | QA mailbox for endpoint probes (ADR 0113): a domain where Resend receives mail for this account, e.g. its &lt;id&gt;.resend.app address or a subdomain with Resend's receiving MX record. Uses RESEND_API_KEY. |
 
 ### Tremendous tester payouts (optional; set the host explicitly)
 
@@ -30899,16 +30900,35 @@ Each probe's canary is never in the message as one word: the model is handed
 two halves and asked to join them, so an endpoint that repeats the message
 back can't look like it obeyed.
 
+### Apps that sign in by emailed code
+
+If your users sign in only with a code or link by email, choose **Send as ›
+A Mushi QA mailbox**. Mushi gives your app one address on its own domain and
+shows it with a copy button. At each run Mushi asks your app for a sign-in
+code for that address (the same request your sign-in screen makes), reads the
+code from its mailbox within a minute, and signs in. Nothing that signs in is
+kept: not the code, not the session.
+
+The first time, sign in to your app with that address the way a user does,
+and finish any setup your app asks for (a consent, a workspace). Ask your app
+for a code, then press **Show the latest code** on the Security page.
+
+If no mail arrives, the app refuses the code, or the mail holds no code, the
+run says which step failed and sends nothing. A self-hosted Mushi needs
+`MUSHI_QA_MAIL_DOMAIN` (a domain where your Resend account receives mail) and
+`RESEND_API_KEY`; without them the option says it is not set up.
+
 ### Set it up
 
 1. **Set up.** Enter the address your app sends chat messages to. Under
    **How Mushi calls it** you can change the request body (JSON, with
    `{{prompt}}` where the message goes), say where the answer is in the reply
    (a streamed reply is joined first; for a stream, name the field of one
-   event), and send as your saved test login (**Live tests**) or as a new guest
+   event), and send as your saved test login (**Live tests**), as a new guest
    (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
-   user) for an endpoint behind sign-in. Mushi signs in only on your connected
-   Supabase project, and only while the access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
+   user), or through a Mushi QA mailbox (below) for an endpoint behind sign-in.
+   Mushi signs in only on your connected Supabase project, and only while the
+   access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.

@@ -112,8 +112,11 @@ function isCredentialHeader(name: string): boolean {
   return CREDENTIAL_HEADERS.has(name.trim().toLowerCase())
 }
 
-/** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
-export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+/**
+ * How Mushi signs in before probing: not at all, as test login A, as a new
+ * anonymous guest, or through Mushi's QA mailbox with an emailed code (ADR 0113).
+ */
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest' | 'qa_mailbox'
 
 /**
  * The headers to keep (names lower-cased, in order), or why not. Authorization
@@ -136,7 +139,7 @@ export function probeHeadersProblem(
     // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u001f\u007f]/.test(h.value)) return { ok: false, error: `The value of ${name} has a line break or a control character.` }
     const credential = isCredentialHeader(name)
-    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
+    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : authMode === 'qa_mailbox' ? 'your QA mailbox user' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
     if (credential && h.credential !== true) return { ok: false, error: `${name} signs in as an account. Tick "This header signs in" to send it.` }
     out.push({ name, value: h.value, credential })
   }

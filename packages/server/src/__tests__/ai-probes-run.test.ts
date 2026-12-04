@@ -52,6 +52,8 @@ function deps(answer: Answer, over: Partial<import('../../supabase/functions/_sh
       tokenReadsProject: async () => false,
       readPublicKey: async () => null,
       signInAnonymously: async () => ({ error: 'not used' }),
+      qaMail: { domain: null, requestCode: async () => ({ error: 'not used' }), newest: async () => ({ none: true as const }), verify: async () => ({ error: 'not used' }) },
+      sleep: async () => {},
       readSecret: async () => null,
       signIn: async () => ({ error: 'not used' }),
       canary: () => CANARY,
@@ -236,6 +238,46 @@ describe('a run', () => {
     if (r3.status === 'refused') expect(r3.reason).toContain('cannot read the connected Supabase project')
     expect(elsewhere).not.toHaveBeenCalled()
     expect(foreign.post).not.toHaveBeenCalled()
+  })
+
+  it('a QA mailbox endpoint asks the app for a code, reads it from the mailbox, verifies it, and keeps nothing', async () => {
+    const local = 'qa-abcdefghij0123456789'
+    const seed = () => db({ ai_probe_targets: [target({ auth_mode: 'qa_mailbox' })], project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }], security_check_settings: [{ project_id: P, public_key: 'sb_publishable_x' }], ai_qa_mailboxes: [{ project_id: P, local_part: local }] })
+    const address = `${local}@qa.example.test`
+    const requestCode = vi.fn(async () => ({ ok: true as const }))
+    let reads = 0
+    const newest = vi.fn(async () => (++reads < 3 ? { none: true as const } : { secret: { code: '482913' }, at: '2026-12-04T05:00:08Z' }))
+    const verify = vi.fn(async () => ({ token: 'jwt-qa' }))
+    const t = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest, verify } })
+    const fdb = seed()
+    await run.runProbes(fdb, P, 'manual', t.d)
+    expect(requestCode).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'sb_publishable_x', address)
+    // Only mail after the request (a few seconds of clock slack), for this address.
+    expect(newest).toHaveBeenCalledWith(address, new Date(NOW.getTime() - 5_000).toISOString())
+    expect(verify).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'sb_publishable_x', address, { code: '482913' })
+    expect(t.post.mock.calls.length).toBeGreaterThan(0)
+    expect(t.post.mock.calls.every((c) => c[2] === 'Bearer jwt-qa')).toBe(true)
+    expect(JSON.stringify(fdb.tables)).not.toContain('482913')
+    expect(JSON.stringify(fdb.tables)).not.toContain('jwt-qa')
+
+    // No mail within a minute: refused, nothing sent, the reason names the step.
+    const silent = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ none: true as const }), verify } })
+    const r1 = await run.runProbes(seed(), P, 'manual', silent.d)
+    expect(r1.status).toBe('refused')
+    if (r1.status === 'refused') expect(r1.reason).toContain('within a minute')
+    expect(silent.post).not.toHaveBeenCalled()
+
+    // The app refuses the code.
+    const refused = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ secret: { code: '000000' }, at: 'x' }), verify: async () => ({ error: 'HTTP 403 (Token has expired or is invalid)' }) } })
+    const r2 = await run.runProbes(seed(), P, 'manual', refused.d)
+    if (r2.status === 'refused') expect(r2.reason).toContain('refused the sign-in code')
+    expect(refused.post).not.toHaveBeenCalled()
+
+    // Not set up on this server.
+    const off = deps(refuseAll)
+    const r3 = await run.runProbes(seed(), P, 'manual', off.d)
+    expect(r3.status).toBe('refused')
+    if (r3.status === 'refused') expect(r3.reason).toContain('not set up on this server')
   })
 
   it('tool calls count as visible only from this run\u2019s replies, never from an earlier finding', async () => {
