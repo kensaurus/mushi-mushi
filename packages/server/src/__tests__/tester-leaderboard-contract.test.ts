@@ -1,11 +1,14 @@
 /**
  * FILE: tester-leaderboard-contract.test.ts
  * PURPOSE: The public tester leaderboard (materialized view
- *          tester_leaderboard_30d) is accepted as public on purpose in the
- *          security check (ADR 0095). That holds only while:
+ *          tester_leaderboard_30d) is served by the API, which shows it to
+ *          anyone. That holds only while:
  *          - the view lists testers who chose a public handle, and no one else;
- *          - anon and signed-in users read it through column grants that
- *            leave out tester_id, and no later migration grants the table.
+ *          - anon and signed-in users cannot read the matview or its
+ *            projection directly (20261204100000): a materialized view has no
+ *            row level security, so it is read with the service role only.
+ *            Before that, they read it through column grants that left out
+ *            tester_id (20260922000011).
  *          These tests read the migrations in order and fail if either changes.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -36,24 +39,25 @@ describe('tester_leaderboard_30d stays a list of opted-in public handles', () =>
     expect(where, latest.name).not.toMatch(/\bor\b/i)
   })
 
-  it('anon and signed-in users read it through column grants that leave out tester_id', () => {
-    const grants: Array<{ name: string; cols: string[] | null }> = []
-    for (const m of migrations) {
-      const sql = code(m.sql)
-      const re = /grant\s+(select|all)(?:\s+privileges)?\s*(\(([^)]*)\))?\s+on\s+(?:table\s+)?public\.tester_leaderboard_30d\s+to\s+([^;]+);/gi
-      for (const g of sql.matchAll(re)) {
-        if (!/\b(anon|authenticated|public)\b/i.test(g[4]!)) continue
-        grants.push({ name: m.name, cols: g[3] ? g[3].split(',').map((c) => c.trim().toLowerCase()) : null })
+  it('anon and signed-in users cannot read it, or its projection, after the latest migration that touches them', () => {
+    for (const obj of ['tester_leaderboard_30d', 'tester_leaderboard_30d_public']) {
+      // Every grant or revoke on the object that names a client role, in migration order.
+      const events: Array<{ name: string; kind: 'grant' | 'revoke'; cols: string[] | null }> = []
+      for (const m of migrations) {
+        const sql = code(m.sql)
+        const re = new RegExp(`\\b(grant|revoke)\\s+(select|all)(?:\\s+privileges)?\\s*(\\(([^)]*)\\))?\\s+on\\s+(?:table\\s+)?public\\.${obj}\\s+(?:to|from)\\s+([^;]+);`, 'gi')
+        for (const g of sql.matchAll(re)) {
+          if (!/\b(anon|authenticated|public)\b/i.test(g[5]!)) continue
+          events.push({ name: m.name, kind: g[1]!.toLowerCase() as 'grant' | 'revoke', cols: g[4] ? g[4].split(',').map((c) => c.trim().toLowerCase()) : null })
+        }
       }
+      expect(events.length, obj).toBeGreaterThan(0)
+      const last = events[events.length - 1]!
+      expect(last.kind, `${obj}: ${last.name} grants it to a client role`).toBe('revoke')
+      // A whole-object revoke also takes the column grants.
+      expect(last.cols, `${obj}: ${last.name} revokes only some columns`).toBeNull()
+      // Re-creating the matview takes the schema's default grants, so the revoke must come after its latest definition.
+      if (obj === 'tester_leaderboard_30d') expect(last.name > defs[defs.length - 1]!.name, `${last.name} is older than ${defs[defs.length - 1]!.name}`).toBe(true)
     }
-    expect(grants.length).toBeGreaterThan(0)
-    const last = grants[grants.length - 1]!
-    expect(last.cols, `${last.name} grants the whole matview`).not.toBeNull()
-    expect(last.cols, last.name).not.toContain('tester_id')
-    // A table-wide grant made after the column grants would reopen tester_id.
-    expect(grants.filter((g) => g.cols === null && g.name > last.name)).toEqual([])
-    // Re-creating the matview takes the schema's default grants (the whole object), so the
-    // column grants must come after its latest definition.
-    expect(last.name > defs[defs.length - 1]!.name, `${last.name} is older than ${defs[defs.length - 1]!.name}`).toBe(true)
   })
 })
