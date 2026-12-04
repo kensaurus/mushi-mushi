@@ -9,6 +9,9 @@
  *          is supply-chain drift and an npx registry check on every launch.
  *          The discovery card's packagePin stays the exact version (it names
  *          the build its metadata came from; sync-mcp-discovery-card.mjs).
+ *          EXACT_PINNED_FILES (the Cursor plugin mcp.json and the root
+ *          .mcp.json) stay on that exact version: both are installed as an
+ *          npx command, and `@latest` or a caret range is an unpinned package.
  *
  *          Run locally:  node scripts/sync-mcp-pin.mjs
  *          --check mode: exits 1 if any file is out of sync (used in CI)
@@ -60,10 +63,11 @@ const PINNED_FILES = [
   'packages/mcp/README.md',
 ]
 
-// Exact pins (ADR 0075): the Cursor plugin bundle installs this into every
-// user's editor, and a marketplace security review flags an `npx -y` that
-// is not pinned to one build. Everywhere else takes the caret range.
-const EXACT_PINNED_FILES = ['packages/cursor-plugin/mcp.json']
+// Exact pins (ADR 0075): the Cursor plugin bundle and the root .mcp.json
+// (cursor.directory auto-detection) install this into an editor as `npx -y`.
+// A security review flags a spec that is not one build (`mcp_unpinned`:
+// `@latest` and caret ranges both fail). Everywhere else takes the caret range.
+const EXACT_PINNED_FILES = ['packages/cursor-plugin/mcp.json', '.mcp.json']
 
 // The hosted MCP's generated catalog copy reports this version in serverInfo
 // and the server card. Only its packagePin field is rewritten: the rest of the

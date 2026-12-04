@@ -12,6 +12,9 @@
  *   3. The MCP registry icon URL named a git-ignored PNG, so it 404ed.
  * The last block runs the linter over the real committed files, so a
  * regression in any of them fails here as well as in CI's plugin check.
+ * The root `.mcp.json` stdio server must be an exact `@mushi-mushi/mcp`
+ * version: `@latest` is the `mcp_unpinned` finding, and a caret range is
+ * not a pin. `scripts/sync-mcp-pin.mjs` keeps that exact pin on release.
  */
 
 import assert from 'node:assert/strict'
@@ -243,6 +246,21 @@ describe('committed files', () => {
       const doc = JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'))
       assert.deepEqual(lintMcpConfig(doc, { allowPlaceholderHosts: rel.endsWith('.example') }), [], rel)
     }
+  })
+
+  it('pins root .mcp.json mushi-stdio to the exact @mushi-mushi/mcp version', () => {
+    const { version } = JSON.parse(readFileSync(resolve(ROOT, 'packages/mcp/package.json'), 'utf8'))
+    const doc = JSON.parse(readFileSync(resolve(ROOT, '.mcp.json'), 'utf8'))
+    const args = doc.mcpServers['mushi-stdio'].args
+    assert.ok(Array.isArray(args), 'mushi-stdio args')
+    assert.equal(
+      args.find((arg) => typeof arg === 'string' && arg.startsWith('@mushi-mushi/mcp@')),
+      `@mushi-mushi/mcp@${version}`,
+    )
+    const sync = readFileSync(resolve(ROOT, 'scripts/sync-mcp-pin.mjs'), 'utf8')
+    const list = sync.match(/const EXACT_PINNED_FILES = \[([\s\S]*?)\]/)
+    assert.ok(list, 'EXACT_PINNED_FILES is missing')
+    assert.match(list[1], /'\.mcp\.json'/)
   })
 
   it('the Cursor manifest passes its own lint', () => {
