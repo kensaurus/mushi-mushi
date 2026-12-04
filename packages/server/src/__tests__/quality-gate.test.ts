@@ -154,6 +154,21 @@ describe('screen scores', () => {
     expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('pass')
   })
 
+  // 2026-12-04: a screen with no earlier score used to pass with a note; missing evidence is never a pass.
+  it('a scored screen with no earlier score is not checked, never a pass, and names it', () => {
+    const r = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 7, after: 7 }, { path: '/new', before: null, after: 8 }] }))
+    const screens = r.checks.find((c) => c.id === 'screens')!
+    expect(screens.status).toBe('not_checked')
+    expect(screens.label).toBe('Screens: 1 of 2 not compared')
+    expect(screens.detail).toContain('/new has no earlier score to compare with')
+    expect(r.notChecked.join(' ')).toContain('/new has no earlier score')
+    // With no user test either, a person looks.
+    expect(r.verdict).toBe('needs_you')
+    const strict = evaluateQuality(input({ files: ui, policy: { ...P, requireScreens: true }, scores: [{ path: '/new', before: null, after: 8 }], journeys: [{ goal: 'see it', reached: true, stalledAt: null }] }))
+    expect(strict.checks.find((c) => c.id === 'screens')!.status).toBe('needs_person')
+    expect(strict.verdict).toBe('needs_you')
+  })
+
   it('no after-score is "not checked" and is listed; with no user test either, a person looks (was: ship)', () => {
     // Changed 2026-12-04 (ADR 0102 follow-up): a screen change nothing checked is not a pass.
     const unchecked = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 8, after: null }] }))

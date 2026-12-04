@@ -602,11 +602,23 @@ export function screensCheck(scores: readonly ScreenScore[], ui: boolean, policy
     }
   }
   const compared = scored.filter((s) => s.before !== null).length
+  // Missing evidence is never a pass (ADR 0102): a scored screen with no earlier score was not compared,
+  // so the check is Not checked and lists them (2026-12-04: it used to pass with a note).
+  if (compared < scored.length) {
+    const missing = scored.filter((s) => s.before === null).map((s) => s.path)
+    return {
+      id: 'screens',
+      status: policy.requireScreens ? 'needs_person' : 'not_checked',
+      label: `Screens: ${missing.length} of ${scored.length} not compared`,
+      detail: `${missing.length === 1 ? `${missing[0]} has` : `${missing.length} screens (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}) have`} no earlier score to compare with, so Mushi could not tell whether this change made ${missing.length === 1 ? 'it' : 'them'} worse.${compared > 0 ? ` The other ${compared} kept or raised their score.` : ''}`,
+      evidence,
+    }
+  }
   return {
     id: 'screens',
     status: 'pass',
     label: `Screens: ${scored.length} scored, none worse`,
-    detail: compared < scored.length ? `${scored.length - compared} of them had no earlier score to compare with.` : 'Every scored screen kept or raised its score.',
+    detail: 'Every scored screen kept or raised its score.',
     evidence,
   }
 }
