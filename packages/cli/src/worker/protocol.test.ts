@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
 import { hostGate, memAvailableGb, pastStop } from './guards.js'
-import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs } from './install.js'
+import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs, workerKeyStore } from './install.js'
 import { stopHint } from './daemon.js'
 
 const P1 = '67a6453c-375d-41d7-833a-b33471159442'
@@ -253,5 +253,19 @@ describe('a first-time user test the console queued (ADR 0053 amendment)', () =>
     expect('answer' in r && r.answer.wake).toEqual([LANE])
     const older = parseHeartbeatAnswer({ guards: GUARDS, lanes: [] })
     expect('answer' in older && older.answer.wake).toEqual([])
+  })
+})
+
+// Host k (2026-12-04): installed from a WSL shell, the key went to a keychain the systemd user
+// service could not reach, and the daemon stopped with "No worker key".
+describe('workerKeyStore', () => {
+  it('keeps the worker key in the 0600 file on Linux, where the service runs without a keychain', () => {
+    expect(workerKeyStore('linux', true)).toBe('file')
+    expect(workerKeyStore('linux', false)).toBe('file')
+  })
+  it('keeps the OS keychain on macOS and Windows when it works, else the file', () => {
+    expect(workerKeyStore('darwin', true)).toBe('keychain')
+    expect(workerKeyStore('win32', true)).toBe('keychain')
+    expect(workerKeyStore('win32', false)).toBe('file')
   })
 })

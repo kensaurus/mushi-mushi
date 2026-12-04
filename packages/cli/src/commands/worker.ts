@@ -36,7 +36,7 @@ import { runProc } from './work.js'
 import { assertWorkerKey, readWorkerKey } from '../worker/daemon.js'
 import { openSandbox, parseSandboxSetting, saveClaudeToken } from '../worker/sandbox.js'
 import { flagLines, type WorkerFlagView } from '../worker/flags-view.js'
-import { parseLanesConf, SYSTEMD_UNIT_NAME, systemdUnit, WINDOWS_STARTUP_FILE, WINDOWS_TASK_NAME, windowsStartupScript, windowsTaskArgs, windowsWorkerLogPath } from '../worker/install.js'
+import { parseLanesConf, SYSTEMD_UNIT_NAME, systemdUnit, WINDOWS_STARTUP_FILE, WINDOWS_TASK_NAME, windowsStartupScript, windowsTaskArgs, windowsWorkerLogPath, workerKeyStore } from '../worker/install.js'
 import { loadWorkerConfig, MODEL_RE, validateWorkerConfig, WORKER_CONFIG_PATH, WORKER_KEY_PATH, type LocalLane, type WorkerConfig } from '../worker/protocol.js'
 
 const UNIT_PATH = join(process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'systemd', 'user', SYSTEMD_UNIT_NAME)
@@ -176,7 +176,8 @@ export function registerWorkerCommands(program: Command): void {
           : 'Sandbox: on (bubblewrap). Without a working one, lanes take no work. Sign the agent in for it once: mushi worker sandbox-login --agent ' + (cfg.agent ?? 'cursor'),
       )
       const keySource = process.env['MUSHI_WORKER_KEY'] ? 'MUSHI_WORKER_KEY' : opts.keyStdin ? 'stdin' : `a new worker key for ${projectIds.length} app(s), made with your CLI login`
-      console.log(`\nKey: ${keySource}; stored in ${isKeychainEnabled() ? 'the OS keychain' : `${WORKER_KEY_PATH} (mode 0600; no keychain here)`}. It can only take reports and record their fixes.`)
+      const keyStore = workerKeyStore(platform, isKeychainEnabled())
+      console.log(`\nKey: ${keySource}; stored in ${keyStore === 'keychain' ? 'the OS keychain' : `${WORKER_KEY_PATH} (mode 0600${platform === 'linux' ? ', where the background service can read it' : '; no keychain here'})`}. It can only take reports and record their fixes.`)
       if (service?.kind === 'systemd') {
         console.log(`\nService: ${UNIT_PATH}\n${service.unit.replace(/^/gm, '  ')}`)
         console.log(`Then: systemctl --user daemon-reload && systemctl --user enable --now ${SYSTEMD_UNIT_NAME}`)
@@ -217,10 +218,12 @@ export function registerWorkerCommands(program: Command): void {
 
       mkdirSync(dirname(WORKER_CONFIG_PATH), { recursive: true })
       writeFileSync(WORKER_CONFIG_PATH, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 })
-      if (trySaveWorkerKey(key)) {
+      if (keyStore === 'keychain' && trySaveWorkerKey(key)) {
         if (existsSync(WORKER_KEY_PATH)) rmSync(WORKER_KEY_PATH)
         console.log('Saved the worker key in the OS keychain.')
       } else {
+        // The daemon reads the keychain before this file: an older key left there would win.
+        if (keyStore === 'file') tryDeleteWorkerKey()
         writeFileSync(WORKER_KEY_PATH, `${key}\n`, { mode: 0o600 })
         chmodSync(WORKER_KEY_PATH, 0o600)
         console.log(`Saved the worker key in ${WORKER_KEY_PATH} (mode 0600).`)
