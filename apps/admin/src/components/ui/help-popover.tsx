@@ -29,7 +29,7 @@ const HELP_POPOVER_WIDTH = 400
 
 /** @public Shared with Home's "How Mushi works" (wave 2, feat/project-home). */
 export interface HelpPopoverProps {
-  /** Visible trigger text; hidden below `sm`, where the "?" glyph stays. */
+  /** Visible trigger text, shown at every width next to the "?" glyph. */
   label?: string
   /** Heading inside the popover. */
   title: string
@@ -63,7 +63,7 @@ export function HelpPopover({
         aria-haspopup="dialog"
         data-testid="help-popover-trigger"
         onClick={() => setOpen((v) => !v)}
-        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md border border-edge-subtle px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
+        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-edge-subtle px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
       >
         <span
           aria-hidden="true"
@@ -71,7 +71,7 @@ export function HelpPopover({
         >
           ?
         </span>
-        <span className="hidden sm:inline">{label}</span>
+        <span>{label}</span>
         {unread ? (
           <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" />
         ) : null}

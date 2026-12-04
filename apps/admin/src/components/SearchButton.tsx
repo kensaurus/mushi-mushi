@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/components/SearchButton.tsx
- * PURPOSE: Compact header trigger for the command palette. Shows the
- *          Cmd/Ctrl+K affordance so the shortcut is discoverable —
- *          palettes that hide behind an undocumented hotkey never get
- *          used, no matter how good they are.
+ * PURPOSE: Header trigger for the command palette. The visible word is
+ *          "Search" at every width, and the accessible name contains that
+ *          word (a name of "Open command palette" did not). The shortcut
+ *          hint stays beside it from xl up.
  */
 
 import { useEffect, useState } from 'react'
@@ -30,9 +30,10 @@ export function SearchButton() {
     <button
       type="button"
       onClick={open}
-      aria-label="Open command palette"
-      // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01); desktop unchanged.
-      className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 xl:w-auto xl:min-w-36 rounded-sm border border-edge-subtle bg-surface-raised/50 px-0 xl:px-2 text-xs text-fg-muted hover:text-fg hover:border-edge motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
+      aria-label="Search"
+      // max-sm: 40 px tall on phones (28 px at 390 CSS px, live walk 2026-12-01).
+      // Width follows the word "Search" so a fixed icon box does not clip it.
+      className="inline-flex items-center justify-center gap-1.5 h-7 max-sm:h-10 max-sm:min-w-10 xl:min-w-36 rounded-sm border border-edge-subtle bg-surface-raised/50 px-2 text-xs text-fg-muted hover:text-fg hover:border-edge motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
     >
       <svg
         viewBox="0 0 24 24"
@@ -45,8 +46,8 @@ export function SearchButton() {
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3-3" strokeLinecap="round" />
       </svg>
-      <span className="hidden xl:inline">Search</span>
-      <span className="hidden xl:flex items-center gap-0.5 text-2xs text-fg-muted">
+      <span>Search</span>
+      <span className="hidden xl:flex items-center gap-0.5 text-2xs text-fg-muted" aria-hidden="true">
         <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
         <Kbd>K</Kbd>
       </span>

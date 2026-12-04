@@ -1,10 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * The copy-link control in every page header showed only a chain icon
- * (Mushi report 3d5c1f99). It must carry a visible action label, copy the
- * filtered URL on click and say "Copied" once the write succeeds. Layout in
- * a narrow header is checked in a real browser: CopyViewLinkButton.browser.test.tsx.
+ * The copy-link control shows the same sentence as its name: "Copy link to
+ * this page", or "Copy link to this filtered view" when the URL has a filter.
+ * It copies that URL on click and says "Copied" once the write succeeds.
+ * Layout in a narrow header is checked in a real browser:
+ * CopyViewLinkButton.browser.test.tsx.
  */
 
 import { act, createElement, type ReactNode } from 'react'
@@ -37,11 +38,12 @@ afterEach(() => {
 })
 
 describe('CopyViewLinkButton', () => {
-  it('shows a visible "Copy link" label next to the icon', () => {
+  it('shows the page-link sentence as visible text', () => {
+    window.history.replaceState(null, '', '/settings?project=p1')
     act(() => root.render(createElement(CopyViewLinkButton)))
     const button = container.querySelector('button')
-    expect(button?.getAttribute('aria-label')).toMatch(/^Copy link to this /)
-    expect(button?.textContent?.trim()).toBe('Copy link')
+    expect(button?.getAttribute('aria-label')).toBe('Copy link to this page')
+    expect(button?.textContent?.trim()).toBe('Copy link to this page')
   })
 
   // Whether the wider labelled button still fits a crowded header is a layout
@@ -68,7 +70,7 @@ describe('CopyViewLinkButton', () => {
     })
     expect(writeText).toHaveBeenCalledWith(filteredUrl)
     // Not confirmed until the clipboard write resolves.
-    expect(button.textContent?.trim()).toBe('Copy link')
+    expect(button.textContent?.trim()).toBe('Copy link to this filtered view')
 
     await act(async () => {
       resolveWrite()

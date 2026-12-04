@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * FILE: apps/admin/src/components/CopyViewLinkButton.browser.test.tsx
- * PURPOSE: The copy-link button now carries a visible "Copy link" label
- *          (Mushi report 3d5c1f99), so it is wider than the old 28×28 icon.
+ * PURPOSE: The copy-link button carries its full name as visible text
+ *          ("Copy link to this page" on an unfiltered URL), so it is wider
+ *          than the old icon.
  *          This proves, in a real browser, that a crowded page header still
  *          fits at narrow widths: the whole button and every neighbouring
  *          action stay inside the header, nothing overlaps, the label is not
@@ -188,7 +189,7 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
     expect(m.headerOverflowX, 'header scrolls sideways').toBeLessThanOrEqual(0)
 
     // The labelled button: visible, whole, one line, a full 28px target.
-    expect(m.copyText).toBe('Copy link')
+    expect(m.copyText).toBe('Copy link to this page')
     expect(m.copyClipped, 'label clipped inside the button').toBe(false)
     expect(m.copy.bottom - m.copy.top).toBeGreaterThanOrEqual(28)
     expect(m.copy.right - m.copy.left).toBeGreaterThanOrEqual(m.copyLabel.right - m.copyLabel.left + 16)

@@ -1076,10 +1076,11 @@ export function Layout({ children }: { children: ReactNode }) {
                   variant="ghost"
                   size="sm"
                   onClick={() => setActivityOpen(true)}
-                  aria-label={activityUnread > 0 ? `Live activity, ${activityUnread} unread` : 'Live activity'}
-                  className="relative h-8 w-8 p-0 border-0"
+                  aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
+                  className="relative border-0"
                 >
                   <IconBell className="h-3.5 w-3.5" />
+                  <span>Activity</span>
                   {activityUnread > 0 && (
                     <span
                       aria-hidden
@@ -1096,10 +1097,11 @@ export function Layout({ children }: { children: ReactNode }) {
                   variant="ghost"
                   size="sm"
                   onClick={() => setHotkeysOpen(true)}
-                  aria-label="Open keyboard shortcuts"
-                  className="h-8 w-8 p-0 border-0"
+                  aria-label="Shortcuts"
+                  className="border-0"
                 >
                   <span aria-hidden className="font-mono text-xs leading-none">?</span>
+                  <span>Shortcuts</span>
                 </Btn>
               </Tooltip>
               <AskMushiLauncherButton

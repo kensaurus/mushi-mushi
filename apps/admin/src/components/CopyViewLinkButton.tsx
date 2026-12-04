@@ -2,10 +2,11 @@
  * FILE: apps/admin/src/components/CopyViewLinkButton.tsx
  * PURPOSE: One-click share for the current filtered admin view.
  *
- * A compact 28px-tall chrome button: link glyph plus a short visible
- * "Copy link" label (an icon alone did not say what it does; Mushi report
- * 3d5c1f99). The tooltip adds the detail ("Copy link to this filtered
- * view") and we flip to a check + "Copied" in green for ~1.5s on success.
+ * A compact chrome button: link glyph plus the same sentence as its name
+ * ("Copy link to this page", or "Copy link to this filtered view" when the
+ * URL has a filter). A short "Copy link" left that filtered-view control
+ * unexplained (Mushi report 946aacd7; the icon-only form was 3d5c1f99).
+ * We flip to a check + "Copied" in green for ~1.5s on success.
  * `whitespace-nowrap` + `shrink-0` keep the label on one line and the target
  * at full size in crowded headers (the old wide pill wrapped there); the
  * header's action row wraps instead, so on a phone help + Copy link move to
@@ -88,7 +89,7 @@ export function CopyViewLinkButton() {
             </>
           )}
         </svg>
-        <span>{copied ? 'Copied' : 'Copy link'}</span>
+        <span>{copied ? 'Copied' : label}</span>
       </button>
     </Tooltip>
   )
