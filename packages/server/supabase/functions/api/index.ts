@@ -749,6 +749,8 @@ forwardToApiLoop([
 ]);
 registerPdcaRoutes(app);
 registerMcpAdminRoutes(app);
+// Connected apps (mcp-connections.ts): served by api-ext (api size budget, 2026-12-04).
+forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);
@@ -971,10 +973,10 @@ registerSlackEventsRoutes(app);
 registerTelegramAdminRoutes(app);
 registerIntakeVoiceRoutes(app);
 registerPushRoutes(app);
-// Sentry issue import (sentry-import.ts): served by api-loop (api size budget, 2026-11-30).
-forwardToApiLoop(['/v1/admin/projects/:id/sentry/import']);
-// Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-loop too.
-forwardToApiLoop(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
+// Sentry issue import (sentry-import.ts): served by api-ext (api-loop size budget, 2026-12-04).
+forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
+// Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
+forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
 registerReportFileRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not
@@ -1022,6 +1024,8 @@ forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webho
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The security check for Supabase apps (ADR 0095); api size budget.
 forwardToApiLoop(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
+// The AI and agents scan (ADR 0101): agent skills, MCP configs, model calls; api size budget.
+forwardToApiLoop(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

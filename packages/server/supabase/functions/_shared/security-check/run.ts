@@ -28,6 +28,8 @@ import type { getServiceClient } from '../db.ts'
 import { log } from '../logger.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
+import { SEC_OPEN_STATUSES } from './read.ts'
+import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import {
   applyAuthSettings,
@@ -63,10 +65,12 @@ const slog = log.child('security-check')
 export const SECURITY_CHECK_SOURCE = 'security_check'
 const MCP_URL = 'https://mcp.supabase.com/mcp'
 const REF_RE = /^[a-z0-9]{20}$/
-export const SEC_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened', 'fixing', 'in_progress'] as const
+export { SEC_OPEN_STATUSES }
 /** Merged by a fix, waiting for the re-test to prove it. */
 const MERGED_STATUS = 'fixed'
 const PROVEN_STATUSES = ['verified', 'resolved']
+/** A fix is running on the report: a scan never closes it under the fix. */
+const FIX_RUNNING = ['fixing', 'in_progress']
 /** New reports per run; the rest are listed on the page and filed next run. */
 export const MAX_NEW_REPORTS = 25
 export const RUN_LEASE_SEC = 600
@@ -127,7 +131,29 @@ export interface SecurityRunSummary {
   /** One line for the page: never "secure". */
   sentence: string
   warnings: string[]
+  /**
+   * What the live tests had to work with this run, so the page says what
+   * happened instead of guessing: the public key's source ('supabase' read
+   * through the app's token, 'saved' in the settings, null when there was
+   * none) and, when there was none, why.
+   */
+  liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
 }
+
+/**
+ * Why the app's token could not hand Mushi the public key, in plain words.
+ *
+ * @internal Exported for tests only.
+ */
+export function publicKeyProblem(toolError: string | null, listed: boolean): string {
+  if (toolError && /permission|forbidden|unauthori[sz]ed|\b40[13]\b/i.test(toolError)) {
+    return "Your Supabase access token is not allowed to read this project's API keys, so Mushi has no public key to test with."
+  }
+  if (toolError) return `Mushi could not read this project's API keys (${toolError.slice(0, 120)}), so it has no public key to test with.`
+  return listed ? 'The only key Supabase listed is a secret key, which Mushi never tests with.' : 'Supabase listed no enabled publishable key for this project.'
+}
+
+const ADD_KEY = 'Paste the publishable (anon) key under Security › Live tests, and the live tests run on the next scan.'
 
 // ── Live MCP ─────────────────────────────────────────────────────────────────
 
@@ -255,6 +281,18 @@ interface ExistingRow {
   severity: string | null
   environment: Record<string, unknown> | null
   custom_metadata: Record<string, unknown> | null
+  closed_reason?: string | null
+}
+
+/** custom_metadata with any "fix later" choice removed: a finding that comes back is open now. */
+function withoutLater(meta: Record<string, unknown> | null): Record<string, unknown> {
+  const m = { ...(meta ?? {}) }
+  const sc = m.security_check
+  if (sc && typeof sc === 'object' && 'later' in (sc as Record<string, unknown>)) {
+    const { later: _later, ...rest } = sc as Record<string, unknown>
+    m.security_check = rest
+  }
+  return m
 }
 
 async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
@@ -324,22 +362,28 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
 
   // ── 4. Live tests ─────────────────────────────────────────────────────────
   let target: ProbeTarget | null = null
+  const live: NonNullable<SecurityRunSummary['liveTests']> = { on: liveTests, publicKey: null, problem: null }
   if (!liveTests) {
     for (const c of ['anon_read', 'anon_list', 'cross_user_read', 'served_keys'] as const) notChecked.push({ check: c, reason: 'Live tests are turned off for this app.' })
   } else {
     let key: string | null = null
     const keysRes = await mcp.tool('get_publishable_keys', {})
     key = keysRes.error ? null : pickPublicKey(keysRes.text)
+    if (key) live.publicKey = 'supabase'
+    // Say why, not just "no key": a token without access to API keys was reported as a missing key.
+    else live.problem = publicKeyProblem(keysRes.error, Boolean(!keysRes.error && keysRes.text && /api_key/.test(keysRes.text)))
     if (!key && typeof settings.public_key === 'string') {
       try {
         assertPublicKey(settings.public_key)
         key = settings.public_key
+        live.publicKey = 'saved'
+        live.problem = null
       } catch {
         warnings.push('The saved public key is a secret key, so it was not used. Replace it with the publishable (anon) key.')
       }
     }
     if (key) target = { ref, publicKey: key }
-    else for (const c of ['anon_read', 'anon_list', 'cross_user_read'] as const) notChecked.push({ check: c, reason: 'Mushi has no publishable key for this project. Add it under Security › Live tests.' })
+    else for (const c of ['anon_read', 'anon_list', 'cross_user_read'] as const) notChecked.push({ check: c, reason: `${live.problem} ${ADD_KEY}` })
   }
 
   // Anonymous sign-ins make "any signed-in user" mean anyone (read only when it matters).
@@ -359,7 +403,9 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     for (const f of byPriority) {
       if (n >= MAX_PROBES) break
       if (f.probe === 'anon_read' && (f.target.kind === 'table' || f.target.kind === 'view')) {
-        f.evidence = await anonReadProbe(target, f.target.name, deps.probeFetch, deps.now, selectOf.get(f.target.name) ?? '*')
+        // Nothing filters a definer view, a materialized view or a table with RLS off: empty means empty.
+        const unfiltered = f.ruleId === 'view_bypasses_rls' || f.ruleId === 'rls_off_exposed'
+        f.evidence = await anonReadProbe(target, f.target.name, deps.probeFetch, deps.now, selectOf.get(f.target.name) ?? '*', { unfiltered })
         n++
       } else if (f.probe === 'anon_list' && f.target.kind === 'bucket') {
         f.evidence = await anonListProbe(target, f.target.name, deps.probeFetch, deps.now)
@@ -428,7 +474,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   // ── 6/7. Reports ──────────────────────────────────────────────────────────
   const { data: existingData, error: exErr } = await db
     .from('reports')
-    .select('id, status, pattern_key, severity, environment, custom_metadata')
+    .select('id, status, pattern_key, severity, environment, custom_metadata, closed_reason')
     .eq('project_id', projectId)
     .eq('source', SECURITY_CHECK_SOURCE)
     .is('parent_report_id', null)
@@ -448,6 +494,18 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...(f.target.kind === 'advisor' && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     const prev = newest.get(f.key) ?? null
     if (f.accepted) {
+      // An acceptance saved through the API or MCP (not the console's button) left its report open,
+      // and the page counted it as an open finding. Close it the way the console's accept does.
+      // A rule turned off is not an acceptance of this finding: its report stays as it is.
+      // Never while a fix is running: that report closes when the fix ends, on a later scan.
+      if (prev && overrides.rules?.[f.ruleId]?.enabled !== false && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status) && !FIX_RUNNING.includes(prev.status)) {
+        await db.from('reports').update({
+          status: 'dismissed',
+          closed_reason: 'working_as_intended',
+          updated_at: nowIso,
+          custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { accepted: { reason: f.accepted.reason, at: f.accepted.at ?? null, runId } } },
+        }).eq('id', prev.id).eq('status', prev.status)
+      }
       summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'accepted' })
       continue
     }
@@ -456,6 +514,24 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       // Fresh evidence and severity on the open report.
       await db.from('reports').update({ severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
       summaryFindings.push({ ...base, reportId: prev.id, state: 'open' })
+      continue
+    }
+    // An advisor lint accepted for named targets that now names more: its report was dismissed by
+    // the acceptance, and staying dismissed would hide the new targets. Reopen it.
+    const newSince = Array.isArray(f.facts.newSinceAccepted) ? (f.facts.newSinceAccepted as string[]) : []
+    // Also a report accepted as works-as-intended whose acceptance is gone (a person reopened it, or
+    // it was dismissed by an acceptance that no longer covers it): staying dismissed would hide it for good.
+    // A report a person dismissed on its own page (no acceptance marker) stays as they left it.
+    const acceptanceGone = prev?.status === 'dismissed' && prev.closed_reason === 'working_as_intended' && Boolean(((prev.custom_metadata ?? {}) as { security_check?: { accepted?: unknown } }).security_check?.accepted)
+    if (prev && prev.status === 'dismissed' && (f.facts.acceptanceLapsed === true || acceptanceGone)) {
+      const { data: moved } = await db
+        .from('reports')
+        .update({ status: 'reopened', closed_reason: null, reopened_at: nowIso, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...withoutLater(prev.custom_metadata), regressed: { at: nowIso, from_status: 'dismissed', runId, ...(f.facts.acceptanceLapsed === true ? { newSinceAccepted: newSince.slice(0, 20) } : { acceptanceRemoved: true }) } } })
+        .eq('id', prev.id)
+        .eq('status', 'dismissed')
+        .select('id')
+      if (moved && (moved as unknown[]).length) reopened++
+      summaryFindings.push({ ...base, reportId: prev.id, state: 'reopened' })
       continue
     }
     if (prev && prev.status === 'dismissed') {
@@ -475,7 +551,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     if (prev && PROVEN_STATUSES.includes(prev.status)) {
       const { data: moved } = await db
         .from('reports')
-        .update({ status: 'reopened', severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, runId } } })
+        .update({ status: 'reopened', reopened_at: nowIso, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...withoutLater(prev.custom_metadata), regressed: { at: nowIso, from_status: prev.status, runId } } })
         .eq('id', prev.id)
         .eq('status', prev.status)
         .select('id')
@@ -549,13 +625,21 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     if (moved && (moved as unknown[]).length) closed.push({ reportId: r.id, key: r.pattern_key, proof })
   }
 
-  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed')
+  // A finding a person set for later is real but not counted as open; the sentence names it apart.
+  const laterIds = new Set(existing.filter((r) => putOffUntil(r.custom_metadata, new Date(nowIso))).map((r) => r.id))
+  const isLater = (f: SummaryFinding) => f.state === 'open' && f.reportId !== null && laterIds.has(f.reportId)
+  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && !isLater(f))
+  const laterCount = summaryFindings.filter(isLater).length
+  const laterPart = laterCount ? ` ${laterCount} set for later.` : ''
+  const noLiveTest = !live.on ? 'Live tests are turned off for this app.' : !target ? live.problem : null
   const sentence = open.length
-    ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.`
-    : emptyResultSentence(notChecked)
+    ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.${laterPart}${noLiveTest ? ` None was tested live: ${noLiveTest}` : ''}`
+    : laterCount
+      ? `Nothing open now.${laterPart}`
+      : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
-  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings }
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings, liveTests: live }
 }
 
 /**

@@ -37,6 +37,13 @@ describe('mushi-mushi/eslint', () => {
     expect(mod.recommended).toBe(mod.default.configs.recommended)
   })
 
+  it('ships the rules once: the ESM entry loads the CommonJS build', () => {
+    const esm = readFileSync(dist('eslint.js'), 'utf-8')
+    expect(esm.length).toBeLessThan(1_000)
+    expect(esm).not.toMatch(/no-dead-handler/)
+    expect(readFileSync(dist('eslint.cjs'), 'utf-8')).toMatch(/no-dead-handler/)
+  })
+
   it('bundles the plugin instead of importing it (it is no longer published)', () => {
     for (const file of ['eslint.js', 'eslint.cjs', 'eslint.d.ts', 'eslint.d.cts']) {
       expect(readFileSync(dist(file), 'utf-8')).not.toMatch(/from ['"]eslint-plugin-mushi-mushi|require\(['"]eslint-plugin-mushi-mushi/)

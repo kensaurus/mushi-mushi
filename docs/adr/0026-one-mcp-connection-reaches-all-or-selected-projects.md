@@ -31,8 +31,9 @@ strategy doc's grant table (Option B) is not needed.
 
 - **The consent page offers three grants.**
   - *All my projects* mints an account key (label `mcp-oauth-account`) that
-    reaches every project the user can reach, now and later. It is the
-    default when the user can see more than one project.
+    reaches every project the user can reach, now and later. It was the
+    default when the user could see more than one project; since 2026-12-04
+    it is never preselected (ADR 0097 point 9).
   - *Only the projects I pick* mints an account key limited to the ticked
     projects (label `mcp-oauth-selected`).
   - *One project* mints a project key (label `mcp-oauth`), as before. It

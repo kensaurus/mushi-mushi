@@ -308,6 +308,22 @@ and marks its report Fixed.
 merge stay listed above the table with GitHub's reason and a
 **Merge them when ready** button.
 
+#### Fixes you fold into a batch yourself
+
+You can also fold fix PRs into your own batch PR and close them. Put a
+`Mushi report: <id>` line in the batch PR's description for each report, or
+comment `Folded into #<batch>` on each fix PR you close. When the batch
+merges, Mushi Mushi finds each fix's lines in the merged code and marks the
+report Fixed. **Refresh from GitHub** on the fix checks it now.
+
+If you changed a fix while folding it, Mushi Mushi may not recognise it.
+Its row says **PR #N closed without merging. Shipped in another PR? Link
+it**, and the bug's page shows the same form, whatever the bug's status
+(even one you already marked Fixed). Enter the batch PR's number under
+**Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
+PR is merged and names the fix. The row and the bug's page then say
+**Shipped in PR #N**, linked to that PR.
+
 ### Prerequisites
 
 | Requirement | Why |

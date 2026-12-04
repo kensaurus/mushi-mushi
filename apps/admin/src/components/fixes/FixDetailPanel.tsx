@@ -21,6 +21,8 @@ import { RelativeTime } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { describeCiRefresh, type CiRefreshResult } from '../../lib/fixRetry'
+import { canLinkShippedIn } from '../../lib/shippedIn'
+import { ShippedInForm, ShippedInLink } from './ShippedInForm'
 import * as Sentry from '@sentry/react'
 
 interface InventoryActionSummary {
@@ -140,6 +142,8 @@ export function FixDetailPanel({
             {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} ↗`}
           </a>
         )}
+        {/* The merged PR its change shipped in, when its own PR closed unmerged (F1). */}
+        <ShippedInLink fix={fix} />
         {fix.pr_url && (
           <button
             type="button"
@@ -171,6 +175,8 @@ export function FixDetailPanel({
           </a>
         )}
       </div>
+
+      {canLinkShippedIn(fix) && <ShippedInForm fixId={fix.id} prNumber={fix.pr_number} onLinked={onRefreshed} />}
 
       {fix.pr_url && CLOUD_FIX_AGENTS.has(fix.agent) && <FixGateChecklist fixId={fix.id} />}
 
@@ -279,3 +285,4 @@ export function FixDetailPanel({
     </div>
   )
 }
+

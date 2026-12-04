@@ -36,6 +36,8 @@ export interface PullFacts {
   url: string
   baseRef: string
   headRef: string | null
+  /** The merge commit on the base branch, once merged. */
+  mergeSha?: string | null
 }
 
 export class ShipGithub {
@@ -148,6 +150,32 @@ export class ShipGithub {
     })
   }
 
+  /** A file's text at a commit (up to 1 MB); null when it is gone, too big or not read. */
+  fileAt(repo: string, path: string, ref: string): Promise<string | null> {
+    return this.once(`file:${repo}@${ref}:${path}`, async () => {
+      const r = await this.call(`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`)
+      if (r.status !== 200 || r.body?.encoding !== 'base64' || typeof r.body?.content !== 'string') return null
+      try {
+        const bin = atob(r.body.content.replace(/\s+/g, ''))
+        return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)))
+      } catch {
+        return null
+      }
+    })
+  }
+
+  /** A PR's conversation comments with their author's role (one page of 100, newest last); null when not read. */
+  comments(repo: string, n: number): Promise<Array<{ body: string; author_association: string }> | null> {
+    return this.once(`comments:${repo}#${n}`, async () => {
+      const r = await this.call(`/repos/${repo}/issues/${n}/comments?per_page=100`)
+      if (r.status !== 200 || !Array.isArray(r.body)) return null
+      return (r.body as Array<{ body?: unknown; author_association?: unknown } | null>).map((c) => ({
+        body: typeof c?.body === 'string' ? c.body : '',
+        author_association: typeof c?.author_association === 'string' ? c.author_association : '',
+      }))
+    })
+  }
+
   /** A PR's added lines per file; null when not read. */
   addedLines(repo: string, n: number, maxPages = 3): Promise<AddedLines | null> {
     return this.once(`files:${repo}#${n}`, async () => {
@@ -179,9 +207,10 @@ export function toPullFacts(p: any): PullFacts | null {
     url: typeof p.html_url === 'string' ? p.html_url : '',
     baseRef: typeof p.base?.ref === 'string' ? p.base.ref : '',
     headRef: typeof p.head?.ref === 'string' ? p.head.ref : null,
+    mergeSha: typeof p.merge_commit_sha === 'string' ? p.merge_commit_sha : null,
   }
 }
 
 export function toMerged(p: PullFacts): MergedPrFacts {
-  return { number: p.number, title: p.title, body: p.body, url: p.url, mergedAt: p.mergedAt, baseRef: p.baseRef, headRef: p.headRef }
+  return { number: p.number, title: p.title, body: p.body, url: p.url, mergedAt: p.mergedAt, baseRef: p.baseRef, headRef: p.headRef, mergeSha: p.mergeSha ?? null }
 }

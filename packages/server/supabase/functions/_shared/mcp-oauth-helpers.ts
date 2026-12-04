@@ -140,13 +140,13 @@ export function resourceAsksReadOnly(resource: string | null | undefined): boole
 }
 
 /**
- * The key scopes an approval grants (ADR 0097). Write scopes need the request
- * to ask for them AND the approver to allow them. `allowWrite` undefined is a
- * console from before the opt-in: it keeps the old behaviour, except for a
- * read-only (chat) URL, where write is never implied.
+ * The key scopes an approval grants (ADR 0097, G18). Write scopes need the
+ * request to ask for them AND the approver to tick write (`allowWrite` true).
+ * Absent means read only on every URL: write is never implied, so a console
+ * that does not send the choice cannot grant it by default; a read-only
+ * (chat) URL is read only unless ticked, like any other.
  */
-export function approvedKeyScopes(requestedScope: string | null | undefined, resource: string | null | undefined, allowWrite: boolean | undefined): string[] {
+export function approvedKeyScopes(requestedScope: string | null | undefined, allowWrite: boolean | undefined): string[] {
   const requested = mapOAuthScopeToKeyScopes(requestedScope)
-  const grantWrite = allowWrite ?? !resourceAsksReadOnly(resource)
-  return grantWrite ? requested : ['mcp:read']
+  return allowWrite === true ? requested : ['mcp:read']
 }

@@ -17,7 +17,9 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 - Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
-- Fix the open findings from the top with **Fix it**. A coding agent opens a pull request with the migration.
+- Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
+- Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
+- Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
 - After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 
 ## What it checks
@@ -30,7 +32,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
 | Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium. With anonymous sign-ins on, scored like a public read: High when it has personal-looking columns | High, with two test logins |
 | Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
-| View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
+| View skips row level security | A view that runs as its owner, or a materialized view (it keeps a copy of its rows and has no row level security), that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
 | Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
@@ -58,6 +60,10 @@ Live tests run only against the Supabase project you connected (`https://.supaba
 | Anonymous sign-ins | `GET /auth/v1/settings` with only the public key, and only when a signed-in finding depends on it | Whether anonymous sign-ins and sign-up are on. If both are, anyone can get a signed-in session without an email, so a signed-in finding is scored like a public read and says so |
 | Secret keys in your live site | Reads your site's page and its own scripts: the `deploy.targets` URLs in `mushi.recipe.json`, else the site you set up for Site watch | The file, the line and a fingerprint of the key. Never the key |
 
+A view or a table with nothing filtering it that holds no rows right now can't
+prove anything: the read test says it can't say, never that the finding did not
+reproduce.
+
 Turn live tests off under **Security › Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
 test.
@@ -82,6 +88,16 @@ pipeline. The finding carries a proposed migration:
 
 - For a table with a user column, it turns on row level security and adds policies that check `auth.uid()` against that column, in one migration, so your app keeps working.
 - For a table with no user column, it does not guess. Turning on row level security without a policy blocks every request from your app, so a person writes that policy.
+- For a materialized view, it revokes it from the client roles, and also revokes every view that reads it, so none is left broken.
+- For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
+- An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
+
+**Fix all** starts one fix for each open finding whose proposed migration
+changes something. It asks first, with the count. Findings it leaves alone are
+on the result with the reason: a fix is already running, an INFO lint has
+nothing to fix, or the draft is only commented-out advice and needs your
+choice (fix that one on its own, or accept it). Each fix is its own pull
+request for you to review.
 
 ## Proving it closed
 
@@ -92,6 +108,8 @@ pipeline. The finding carries a proposed migration:
 | Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
+| Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
+| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new. **Reopen** it under Closed to undo |
 
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
@@ -100,13 +118,35 @@ the security check's own re-test does.
 
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
-app**. Mushi records the table, view or bucket as accepted for this app, with
-your reason, in the audit log, and dismisses the report as "works as
-intended". Later runs list it on the page and file no report for it.
+app**. For many at once, tick them, write one reason, and press **Accept N as
+meant to be**. Mushi records each table, view, bucket or advisor lint as
+accepted for this app, with your reason, in the audit log, and closes its
+report as "works as intended" in the same step. Later runs list it on the page
+and file no report for it. The result panel says which were accepted and
+which were skipped and why (a fix is running, it is already accepted, or the
+latest scan does not list what an advisor lint names: scan again first).
+
+To undo, open **Closed**, find it, and press **Reopen**. It counts as open
+again, and the next scan re-tests it.
+
+### Fix later
+
+Some findings are real but can wait, for example until your users move to a
+new app version. Tick them (or open **Meant to be this way?** on one), say
+why, pick when it comes back (30 days to a year), and press **Fix later**.
+They stay on the page under **Set for later**, are not counted as open, and
+come back open on that day. The status line never says "nothing found" while
+one waits. **Bring back now** ends the wait early. Past a year, accept it
+instead.
+
+An acceptance saved through the settings API instead of the button is applied
+on the next run: the open report is dismissed the same way. An accepted
+advisor lint covers the functions or tables it named when you accepted it. If
+it names a new one later, the report opens again and says which.
 
 Accepting is a person's choice, so it never shows as **Closed, proven**. Only
-a person in a console session can accept a finding or turn a rule off; API
-keys and editor agents cannot.
+a person in a console session can accept a finding, put it off, reopen it, or
+turn a rule off; API keys and editor agents cannot.
 
 ## From your editor (MCP)
 
@@ -115,10 +155,107 @@ keys and editor agents cannot.
 | `run_security_check` | `mcp:write` | Starts a check now (at most 6 an hour per app) |
 | `list_security_findings` | `mcp:read` | The findings, their states, evidence and proposed migrations |
 | `verify_fix` | `mcp:write` | Re-tests one finding after its fix merged |
+| `run_ai_scan` | `mcp:write` | Scans the connected GitHub repo for AI and agent risks now (at most 6 an hour per app) |
+| `list_ai_scan_findings` | `mcp:read` | The AI and agents findings, their states, files and lines, and what the last scan read |
 
 ## What Mushi needs
 
 The Supabase access token the app already connected with (one project;
-Database and Advisors at Read). Mushi reads the publishable key with it. If
-the token can't read the key, save your publishable key under
-**Security › Live tests**. Mushi refuses a secret key there.
+Database and Advisors at Read). Mushi reads the publishable key with it. A
+read-only token is often not allowed to read the project's API keys. Then no
+live test runs, and the page says so: the status line says "None was tested
+live", and **Live tests** says "no public key" with Supabase's reason. Save
+your publishable key under **Security › Live tests** and the next scan runs
+the live tests. Mushi refuses a secret key there. **Live tests** says "public
+key read from Supabase" only when the last run really used a key it read
+there.
+
+## AI and agents
+
+The same page has a second section, **AI and agents**. It checks the parts of
+an AI-built app that no database check sees, with fixed rules and no AI model:
+
+| Scanner | What it looks for |
+| --- | --- |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
+| Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
+
+Each finding names the file and line, why it matters, the fix, and its OWASP
+ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+A static scan proves nothing live, so nothing here is ever **Critical**.
+
+### Run it
+
+- **From your repo or CI** (the whole repo, nothing leaves your machine without
+  `--push`):
+
+  ```bash
+  npx mushi-mushi security scan           # print the findings
+  npx mushi-mushi security scan --push    # send rule, file, line and label to Mushi
+  npx mushi-mushi security scan --user    # also your own ~/.claude.json, ~/.cursor/mcp.json, ~/.claude/skills (printed, never sent)
+  ```
+
+  `--push` needs a project key with the `mcp:write` scope (the public SDK key is
+  refused). It never sends your code or a tool description. Exit code 1 when a
+  finding to fix is high (`--fail-on medium` or `none` to change that).
+- **From the console:** with a GitHub repo connected, the page's one **Scan
+  now** also scans the repo (with only GitHub connected, it runs this scan
+  alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
+  300 source files, likeliest model callers first. In a bigger repo the
+  model-call part is partial; run the CLI in CI for all of it.
+
+### MCP tool pins
+
+`mushi security scan --list-tools` starts the MCP servers in **your own**
+configs, lists their tools and checks each description for hidden orders
+(hidden characters, `` tags, "do not tell the user", reading
+credential files, changing how another tool behaves). A repo's own MCP config
+is started only with `--trust-repo-servers`: a cloned repo's config is someone
+else's command.
+
+A pin is the SHA-256 of a tool's name, description and input schema.
+`--approve-tools` saves them in `~/.mushi/mcp-pins.json`; a later change to any
+of them is a high finding. For the team: push a run with `--list-tools
+--trust-repo-servers --push`, then press **Approve these tools** on the page.
+
+### Bugs, guesses and "closed"
+
+- A fact at medium or above becomes a bug with **Fix it**, like any other
+  finding. **Fix all** starts one fix per open finding and lists any that could
+  not start, with the reason. Guesses (injection wording, the server combination, request text in
+  the system prompt, output into HTML or code, tools that run commands) and low
+  findings are listed under **Worth a look** and never filed.
+- A finding closes as **Closed, proven** only when a complete re-scan no longer
+  finds it: the CLI at the repo root, or a GitHub scan that read every file. A
+  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
+  still finds it, the row says **Merged, still found**. A model-call finding in
+  a repo with more than 300 source files can only be closed by the CLI in CI,
+  and the row says so. An agent saying "already fixed" never closes it.
+- While a scan runs, the page refreshes by itself. When it finishes, **What
+  the last AI and agents scan read** says what the scan closed (with the proof),
+  what it filed new and what came back, then what it read and what it skipped,
+  and why.
+- **Meant to be this way?** accepts one finding for this app, with a reason,
+  in the audit log. A rule turned off stops new reports and never closes one.
+
+### Token use
+
+**Token use** (open it under the AI and agents section, or `mushi security
+tokens`) shows where this app's model calls went in the last 30 days, per stage:
+calls, share of spend, input tokens (median and p95), how much input was read
+from the prompt cache, the models used and the failure rate. It comes from
+Mushi's own record of each call; no model reads it. It suggests, with the number
+that triggered it:
+
+- prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
+  and less than 10% is read from the cache;
+- trimming context, when a stage's p95 input is over 20,000 tokens and three
+  times its median;
+- trying a smaller model on the stage's golden set, when a top model writes
+  short answers (median 300 tokens or less). Mushi never switches a model for
+  you;
+- fixing the cause first, when 10% or more of a stage's calls fail.
+
+A stage needs at least 20 calls in the window before it gets a suggestion.

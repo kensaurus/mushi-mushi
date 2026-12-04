@@ -14,8 +14,9 @@
  *
  *          Since 2026-11-30 (api and api-ext over their upload budgets) it
  *          also serves rarely called groups from both: from `api` the live-site
- *          watch, store review and store reviews as reports, recipe connectors
- *          and the Sentry issue import; from `api-ext` known holes in
+ *          watch, store review and store reviews as reports and recipe
+ *          connectors (the Sentry groups went to `api-ext` on 2026-12-04, for
+ *          this function's own budget); from `api-ext` known holes in
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051).
  *
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
@@ -57,10 +58,9 @@ import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
-import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
-import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
+import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
@@ -113,10 +113,10 @@ registerSiteWatchRoutes(app)
 registerStoreOpsRoutes(app)
 registerStoreReviewIntakeRoutes(app)
 registerConnectorRoutes(app)
-registerSentryImportRoutes(app)
-registerSentryPolicyRoutes(app)
 registerVulnerabilityRoutes(app)
 registerSecurityCheckRoutes(app)
+// ADR 0101: the AI and agents scan, on the Security page.
+registerAiScanRoutes(app)
 registerRepoHousekeepingRoutes(app)
 // Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
 registerRepoDiagramRoutes(app)

@@ -416,6 +416,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     }
   }
 
+  /** The run folders' size for the heartbeat, in GB to one decimal (measured off the heartbeat path). */
+  function sandboxDisk(): { diskGb?: number; diskCapGb?: number } {
+    const d = deps.sandbox?.disk?.()
+    if (!d) return {}
+    return { diskGb: Math.round((d.bytes / 1024 ** 3) * 10) / 10, diskCapGb: Math.round((d.capBytes / 1024 ** 3) * 10) / 10 }
+  }
+
   function heartbeatBody() {
     const now = deps.now()
     return {
@@ -438,7 +445,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         // The switch the console asked for, with its approve link while that is the step: the server keeps it for the owner only.
         ...(deps.cursorLogin?.report() ? { cursorLogin: deps.cursorLogin.report() } : {}),
         // Where the agents run (ADR 0087): the console shows it in plain words.
-        ...(deps.sandboxStatus ? { sandbox: { state: deps.sandboxStatus.state, detail: cleanLine(deps.sandboxStatus.detail) ?? '' } } : {}),
+        ...(deps.sandboxStatus ? { sandbox: { state: deps.sandboxStatus.state, detail: cleanLine(deps.sandboxStatus.detail) ?? '', ...sandboxDisk() } } : {}),
       },
       lanes: lanes.map((l) => {
         const { agentMs, ...counts } = l.counters

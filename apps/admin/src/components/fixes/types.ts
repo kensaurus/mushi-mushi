@@ -55,6 +55,9 @@ export interface FixAttempt {
   ci_infra?: CiInfraVerdict | null;
   pr_state?: 'open' | 'closed' | 'merged' | 'draft' | null;
   merged_at?: string | null;
+  /** The merged PR this fix shipped in when its own PR closed unmerged (a batch, F1). */
+  merged_via_pr_number?: number | null;
+  merged_via_pr_url?: string | null;
   spec_validation_warnings?: SpecValidationWarning[] | null;
   inventory_action_node_id?: string | null;
   /**

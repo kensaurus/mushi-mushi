@@ -11,7 +11,9 @@
  * FLOW:
  *   1. Page loads the transaction (GET /v1/mcp-oauth/request?txn=…) — shows
  *      the client name and what access it asked for.
- *   2. User picks what the connection reaches (ADR 0026) and clicks Approve:
+ *   2. User picks what the connection reaches (ADR 0026) and clicks Approve.
+ *      The form starts on one project, the app open in the console, read
+ *      only (mcpAuthConsentDefaults); with no current app nothing is picked.
  *        - All my projects  → an account key (label 'mcp-oauth-account');
  *        - Only these       → an account key limited to the ticked projects
  *                             (label 'mcp-oauth-selected');
@@ -34,6 +36,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { getActiveProjectIdSnapshot } from '../lib/activeProject'
 import { Btn, ErrorAlert } from '../components/ui'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
@@ -78,15 +81,16 @@ function assignRedirect(url: string): boolean {
 type PageState = 'loading' | 'ready' | 'approving' | 'redirecting' | 'denied' | 'complete' | 'error'
 
 /** Status sentence for the consent page. Copy only — it does not change the approve, deny, or error screens. */
-function mcpAuthStatusLine(state: PageState, errorMessage: string | null): { tone: PageStatusTone; sentence: string } {
+function mcpAuthStatusLine(state: PageState, errorMessage: string | null, needsChoice = false): { tone: PageStatusTone; sentence: string } {
   switch (state) {
     case 'loading':
       return { tone: 'info', sentence: 'Loading the authorization request.' }
     case 'approving':
       return { tone: 'info', sentence: 'Approving this connection.' }
     case 'ready':
-      return errorMessage
-        ? { tone: 'danger', sentence: 'The connection was not approved. Next: try again.' }
+      if (errorMessage) return { tone: 'danger', sentence: 'The connection was not approved. Next: try again.' }
+      return needsChoice
+        ? { tone: 'info', sentence: 'An MCP client is waiting for your approval. Next: pick a project.' }
         : { tone: 'info', sentence: 'An MCP client is waiting for your approval. Next: Approve access.' }
     case 'redirecting':
       return { tone: 'ok', sentence: 'Approved. Next: Return to your MCP client.' }
@@ -99,8 +103,8 @@ function mcpAuthStatusLine(state: PageState, errorMessage: string | null): { ton
   }
 }
 
-function McpAuthStatus({ state, errorMessage }: { state: PageState; errorMessage: string | null }) {
-  const line = mcpAuthStatusLine(state, errorMessage)
+function McpAuthStatus({ state, errorMessage, needsChoice }: { state: PageState; errorMessage: string | null; needsChoice?: boolean }) {
+  const line = mcpAuthStatusLine(state, errorMessage, needsChoice)
   return (
     <PagePosture
       className="w-full max-w-lg text-left"
@@ -150,10 +154,11 @@ export function McpAuthPage() {
   const [txnInfo, setTxnInfo] = useState<TxnInfo | null>(null)
   const [plan, setPlan] = useState<McpAuthAccessPlan | null>(null)
   const [projectsLoadFailed, setProjectsLoadFailed] = useState(false)
-  const [access, setAccess] = useState<McpAuthAccess>('account')
+  const [access, setAccess] = useState<McpAuthAccess>('project')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectedProject, setSelectedProject] = useState('')
-  const [allowWrite, setAllowWrite] = useState(true)
+  // G18: read only until the person ticks write.
+  const [allowWrite, setAllowWrite] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -190,11 +195,12 @@ export function McpAuthPage() {
       const accessPlan = mcpAuthAccessPlan(projRes)
       setProjectsLoadFailed(!projRes?.ok)
       setPlan(accessPlan)
-      const defaults = mcpAuthConsentDefaults(txnRes.data, accessPlan)
+      // The app open in the console (header switcher); never the list's first.
+      const defaults = mcpAuthConsentDefaults(accessPlan, getActiveProjectIdSnapshot())
       if (defaults.access) setAccess(defaults.access)
+      setSelectedProject(defaults.projectId)
       setSelectedIds(defaults.selectedIds)
       setAllowWrite(defaults.allowWrite)
-      if (accessPlan.connectable.length === 1) setSelectedProject(accessPlan.connectable[0].id)
       setState('ready')
     })()
     return () => {
@@ -202,9 +208,10 @@ export function McpAuthPage() {
     }
   }, [txn])
 
-  // Send allow_write only to a server that offers the choice (write_requested set).
-  const writeChoice = typeof txnInfo?.write_requested === 'boolean' ? { allowWrite: txnInfo.write_requested && allowWrite } : {}
-  const approveBody = mcpAuthApproveBody(txn, access, { projectId: selectedProject, selectedIds, ...writeChoice })
+  // G18: always say whether write was ticked. The server grants write only on
+  // allow_write true, so an approval that leaves it out is read only.
+  const writeTicked = txnInfo?.write_requested === true && allowWrite
+  const approveBody = mcpAuthApproveBody(txn, access, { projectId: selectedProject, selectedIds, allowWrite: writeTicked })
 
   function toggleSelected(id: string) {
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
@@ -316,7 +323,7 @@ export function McpAuthPage() {
   const grantedScopes = mcpAuthGrantedScopes(
     txnInfo?.granted_key_scopes ?? ['mcp:read'],
     access,
-    txnInfo?.write_requested === true ? allowWrite : true,
+    writeTicked,
   )
   const visible = plan?.visible ?? []
   const modes = plan?.modes ?? []
@@ -327,7 +334,7 @@ export function McpAuthPage() {
 
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 py-10">
-      <McpAuthStatus state={state} errorMessage={errorMessage} />
+      <McpAuthStatus state={state} errorMessage={errorMessage} needsChoice={modes.length > 0 && !approveBody} />
       <div className="w-full max-w-lg">
         {/* Header */}
         <div className="mb-6 flex flex-col items-center gap-3 text-center">

@@ -96,7 +96,7 @@ There is one Signals mechanism, not a second one for Sentry:
 - **Two optional filters leave issues out entirely:** a lowest level (`sentry_min_level`) and an environment allowlist (`sentry_environments`). Both are off by default, so no existing customer silently loses errors.
 - **A hand import is always filed as asked.**
 - **Nothing disappears silently.** Every issue not filed as a bug is counted per day and reason in `sentry_intake_counts`. The Sentry card shows the last 30 days. The reasons are: dropped and routed issues, each signal kind, promotions, level, environment and platform outages.
-- **Settings** live on the Sentry card ("What Mushi files from Sentry") and at `GET`/`PUT /v1/admin/projects/:id/sentry/policy`, served by `api-loop`.
+- **Settings** live on the Sentry card ("What Mushi files from Sentry") and at `GET`/`PUT /v1/admin/projects/:id/sentry/policy`, served by `api-ext` (by `api-loop` until 2026-12-04).
 
 ### Defaults, and why
 
