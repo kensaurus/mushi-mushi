@@ -8,9 +8,10 @@
  *          revoked key.
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Btn, Callout, Checkbox, CodeValue, Input, SelectField } from '../ui'
 import { createWorkerKey, WORKER_KEY_LIFETIMES } from '../../lib/workers'
+import { usePageData } from '../../lib/usePageData'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
@@ -20,8 +21,23 @@ interface Props {
 /** The default lifetime: a month, so a forgotten key stops working by itself. */
 const DEFAULT_DAYS = 30
 
-export function WorkerKeyForm({ projects, onCreated }: Props) {
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(projects.length === 1 ? [projects[0]!.id] : []))
+/**
+ * Every app the person can open, with the page's own first: one machine usually
+ * fixes several apps. On an app's page the form used to list only that app, so a
+ * key for a multi-app machine meant finding "All apps" first (P4, 2026-12-04).
+ */
+function workerKeyApps(
+  page: Array<{ id: string; name: string }>,
+  all: Array<{ id: string; name: string }> | undefined,
+): Array<{ id: string; name: string }> {
+  const seen = new Set(page.map((p) => p.id))
+  return [...page, ...(all ?? []).filter((p) => !seen.has(p.id)).sort((a, b) => a.name.localeCompare(b.name))]
+}
+
+export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
+  const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects')
+  const projects = useMemo(() => workerKeyApps(pageProjects, allPayload?.projects), [pageProjects, allPayload])
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(pageProjects.length === 1 ? [pageProjects[0]!.id] : []))
   const [label, setLabel] = useState('')
   const [days, setDays] = useState<number | null>(DEFAULT_DAYS)
   const [busy, setBusy] = useState(false)
@@ -59,7 +75,7 @@ export function WorkerKeyForm({ projects, onCreated }: Props) {
 
   return (
     <div className="space-y-2" data-testid="worker-key-form">
-      <p className="text-xs text-fg-muted">The apps this worker may fix:</p>
+      <p className="text-xs text-fg-muted">The apps this worker may fix (tick every app this machine should work on):</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
         {projects.map((p) => (
           <Checkbox
