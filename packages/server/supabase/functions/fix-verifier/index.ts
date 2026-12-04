@@ -82,6 +82,7 @@ const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_
 import { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import { logAuditRequired } from '../_shared/audit-required.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
+import { evaluateFixQuality } from '../_shared/quality-gate-db.ts'
 import { reportFramePaths } from '../_shared/report-seeds.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -230,6 +231,11 @@ export interface VerifierDeps {
   compare?: typeof compareCommits
   defaultBranch?: typeof fetchDefaultBranch
   openRevert?: typeof openRevertPr
+  /**
+   * The quality gate (ADR 0102) on a verified merge: true when the head may
+   * merge without a person, else the reason it waits. Absent → no gate (tests).
+   */
+  quality?: (db: SupabaseClient, attempt: AttemptRow, headSha: string, files: () => Promise<{ files: PullRequestFile[]; complete: boolean } | null>) => Promise<{ allowed: true } | { allowed: false; reason: string }>
 }
 
 export type VerifyOutcome =
@@ -665,6 +671,18 @@ export async function verifyOne(ctx: RunContext, candidate: Candidate): Promise<
       if (!decision.merge) {
         await writeOwnVerification(db, rowId, runId, { auto_merge_state: decision.state, auto_merge_detail: decision.detail, run_id: null })
         return decision.state
+      }
+      // The quality gate (ADR 0102): a screen score drop, a broken design rule, or a screen
+      // change from a model the app does not trust stops an automatic merge too.
+      if (deps.quality) {
+        const q = await deps.quality(db, attempt, headSha, () => (deps.fetchFiles ?? fetchPullRequestFiles)(token, ref, pr.number)).catch((err: unknown) => ({
+          allowed: false as const,
+          reason: `the quality gate could not run (${(err instanceof Error ? err.message : String(err)).slice(0, 120)})`,
+        }))
+        if (!q.allowed) {
+          await writeOwnVerification(db, rowId, runId, { auto_merge_state: 'skipped', auto_merge_detail: `Every check passed, but ${q.reason}`.slice(0, 500), run_id: null })
+          return 'skipped'
+        }
       }
       await writeOwnVerification(db, rowId, runId, { auto_merge_state: 'eligible', auto_merge_detail: decision.detail })
       return mergeVerified(ctx, { attempt, token, ref, prNumber: pr.number, details, headSha, rowId, runId, report })
@@ -1166,6 +1184,20 @@ async function runFixLive(db: SupabaseClient): Promise<FixLiveSummary | { error:
   }
 }
 
+/** The live quality gate (ADR 0102) for a verified merge: only a ship, or a head a person approved, merges on its own. */
+async function liveQualityGate(
+  db: SupabaseClient,
+  attempt: AttemptRow,
+  headSha: string,
+  files: () => Promise<{ files: PullRequestFile[]; complete: boolean } | null>,
+): Promise<{ allowed: true } | { allowed: false; reason: string }> {
+  const out = await evaluateFixQuality(db, { attempt: { id: attempt.id, project_id: attempt.project_id, branch: attempt.branch }, headSha, files, now: new Date() })
+  if (!out || !out.policy.enabled) return { allowed: true }
+  if (out.quality.verdict === 'ship' || out.quality.approvedAt) return { allowed: true }
+  const why = out.quality.reasons[0] ?? 'no reason recorded'
+  return { allowed: false, reason: out.quality.verdict === 'hold' ? `the quality gate holds it: ${why}` : `a person looks first: ${why}` }
+}
+
 const bodySchema = z
   .object({
     trigger: z.string().max(40).optional(),
@@ -1194,7 +1226,7 @@ export async function handler(req: Request): Promise<Response> {
   const trigger = body.trigger === 'cron' ? 'cron' : body.fixAttemptId ? 'manual' : 'http'
   const cronRun = await startCronRun(db, 'fix-verifier', trigger)
   try {
-    const summary = await runFixVerifier(db, body)
+    const summary = await runFixVerifier(db, body, { quality: liveQualityGate })
     // Merged → Live, on the cron tick only (a single fix's re-check skips it).
     const live = body.fixAttemptId ? null : await runFixLive(db)
     await cronRun.finish({

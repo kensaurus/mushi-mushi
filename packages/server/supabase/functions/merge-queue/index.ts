@@ -34,8 +34,10 @@ import { getServiceClient } from '../_shared/db.ts'
 import { readProjectOrganizationId } from '../_shared/project-org.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { evaluateFixQuality } from '../_shared/quality-gate-db.ts'
 import {
   fetchPullRequestDetails,
+  fetchPullRequestFiles,
   installationIdForAttempt,
   markPullRequestReady,
   resolveProjectGithubToken,
@@ -288,7 +290,25 @@ export async function handler(req: Request): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as { projectId?: unknown; autoDecide?: unknown; limit?: unknown }
   const db = getServiceClient()
   const projectId = typeof body.projectId === 'string' ? body.projectId : undefined
-  const decideDeps = { token: liveDeps.token, pull: liveDeps.pull, checks: liveDeps.checks, closePr: trainDeps.closePr, baseSha: trainDeps.branchSha, requeueReview: liveDeps.requeueReview }
+  const decideDeps = {
+    token: liveDeps.token,
+    pull: liveDeps.pull,
+    checks: liveDeps.checks,
+    closePr: trainDeps.closePr,
+    baseSha: trainDeps.branchSha,
+    requeueReview: liveDeps.requeueReview,
+    // The quality gate (ADR 0102) on every PR "Decide for me" would queue.
+    quality: async (qdb: SupabaseClient, a: { id: string; project_id: string; branch: string | null; pr_number: number | null }, token: string, ref: GithubRepoRef, headSha: string) => {
+      const out = await evaluateFixQuality(qdb, {
+        attempt: { id: a.id, project_id: a.project_id, branch: a.branch },
+        headSha,
+        files: () => (a.pr_number ? fetchPullRequestFiles(token, ref, a.pr_number) : Promise.resolve(null)),
+        now: new Date(),
+      })
+      if (!out) return { gateOn: false, row: null }
+      return { gateOn: out.policy.enabled, row: { verdict: out.quality.verdict, reasons: out.quality.reasons, approvedAt: out.quality.approvedAt } }
+    },
+  }
   if (body.autoDecide === 'dry_run') {
     if (!projectId) return new Response(JSON.stringify({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'A dry run needs projectId.' } }), { status: 400 })
     const limit = Math.min(200, Math.max(1, Number(body.limit) || 50))

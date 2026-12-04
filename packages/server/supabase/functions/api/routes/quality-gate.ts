@@ -1,0 +1,266 @@
+/**
+ * FILE: packages/server/supabase/functions/api/routes/quality-gate.ts
+ * PURPOSE: The quality gate and rollback (ADR 0102), served by api-loop (api
+ *          forwards these paths; api size budget).
+ *
+ *   GET  /v1/admin/fixes/:id/quality             who made the fix (agent, model, lane), its verdict for the
+ *                                                PR head, the app's policy, and whether it can be reverted
+ *   POST /v1/admin/fixes/:id/quality/recheck     check the PR's current head again now
+ *   POST /v1/admin/fixes/:id/quality/approve     owner/admin: a person approves this head (held or needs-you)
+ *   POST /v1/admin/fixes/:id/revert              open a revert PR for a merged fix; the result lists every step
+ *   POST /v1/admin/releases/trains/:id/rollback  owner/admin: revert a merged release, and redeploy the commit
+ *                                                before it when the app set a deploy workflow
+ *   GET  /v1/admin/projects/:id/quality-policy   the app's policy
+ *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it
+ *   GET  /v1/admin/quality/fixes                 ?projectId= recent fix PRs with model and verdict
+ *
+ * Console session (jwtAuth) only: these act on GitHub for the app.
+ */
+
+import type { Context, Hono } from 'npm:hono@4'
+import type { Variables } from '../types.ts'
+import { getServiceClient } from '../../_shared/db.ts'
+import { jwtAuth } from '../../_shared/auth.ts'
+import { logAudit } from '../../_shared/audit.ts'
+import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
+import { denyViewerWrite } from '../viewer-gate.ts'
+import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
+import { githubJobScope } from '../../_shared/github-job-scope.ts'
+import { approveQuality, evaluateFixQuality, fixMadeBy, loadQualityPolicy, readQuality } from '../../_shared/quality-gate-db.ts'
+import { parseQualityPolicyPatch, QUALITY_POLICY_DEFAULTS } from '../../_shared/quality-gate.ts'
+import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
+import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
+
+type Ctx = Context<{ Variables: Variables }>
+type Db = ReturnType<typeof getServiceClient>
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, pr_url, pr_number, pr_state, commit_sha, summary, llm_model, merged_at, merge_commit_sha, merged_via_pr_number, merged_via_pr_url, repo_id'
+
+interface AttemptRow extends RevertFixAttempt {
+  report_id: string | null
+  agent: string | null
+  branch: string | null
+  pr_state: string | null
+  commit_sha: string | null
+  llm_model: string | null
+  repo_id: string | null
+}
+
+function prRef(prUrl: string | null): { owner: string; repo: string; n: number } | null {
+  const m = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)/.exec(prUrl ?? '')
+  return m ? { owner: m[1], repo: m[2], n: Number(m[3]) } : null
+}
+
+/** The fix and the caller's role on its app, or the error response. */
+async function fixFor(c: Ctx, db: Db): Promise<{ attempt: AttemptRow; role: string | null } | Response> {
+  const id = c.req.param('id') ?? ''
+  if (!UUID_RE.test(id)) return jsonError(c, 'VALIDATION_ERROR', 'Not a fix id.', 400)
+  const { data, error } = await db.from('fix_attempts').select(ATTEMPT_COLUMNS).eq('id', id).maybeSingle()
+  if (error) return dbError(c, error)
+  if (!data) return jsonError(c, 'NOT_FOUND', 'Fix not found.', 404)
+  const attempt = data as unknown as AttemptRow
+  const access = await userCanAccessProject(db, c.get('userId') as string, attempt.project_id)
+  if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Fix not found.', 404)
+  return { attempt, role: access.role ?? null }
+}
+
+function ownerOrAdmin(c: Ctx, role: string | null, action: string): Response | null {
+  if (role === 'owner' || role === 'admin') return null
+  return jsonError(c, 'FORBIDDEN', `Only an owner or admin can ${action}.`, 403)
+}
+
+/** The PR's head now, with a read-only token for its repo; null when GitHub cannot be read. */
+async function prHead(db: Db, attempt: AttemptRow): Promise<{ token: string; ref: { owner: string; repo: string }; n: number; headSha: string; open: boolean; merged: boolean } | null> {
+  const pr = prRef(attempt.pr_url)
+  if (!pr) return null
+  const token = await resolveProjectGithubToken(db, attempt.project_id, await installationIdForAttempt(db, attempt), {
+    scope: githubJobScope('read', `${pr.owner}/${pr.repo}`),
+  }).catch(() => null)
+  if (!token) return null
+  const ref = { owner: pr.owner, repo: pr.repo }
+  const details = await fetchPullRequestDetails(token, ref, pr.n).catch(() => null)
+  if (!details?.headSha) return null
+  return { token, ref, n: pr.n, headSha: details.headSha, open: details.state === 'open', merged: details.merged === true }
+}
+
+async function latestQuality(db: Db, fixAttemptId: string) {
+  const { data } = await db.from('fix_quality_checks').select('head_sha').eq('fix_attempt_id', fixAttemptId).order('evaluated_at', { ascending: false }).limit(1)
+  const head = ((data ?? []) as Array<{ head_sha: string }>)[0]?.head_sha
+  return head ? readQuality(db, fixAttemptId, head) : null
+}
+
+async function revertOf(db: Db, fixAttemptId: string) {
+  const { data } = await db.from('fix_regressions').select('signal, revert_state, revert_pr_url, created_at').eq('fix_attempt_id', fixAttemptId).order('created_at', { ascending: false }).limit(5)
+  const rows = (data ?? []) as Array<{ signal: string; revert_state: string; revert_pr_url: string | null; created_at: string }>
+  const open = rows.find((r) => r.revert_pr_url && (r.revert_state === 'pr_opened' || r.revert_state === 'pr_merged'))
+  return open ? { state: open.revert_state, url: open.revert_pr_url, signal: open.signal } : null
+}
+
+export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): void {
+  app.get('/v1/admin/fixes/:id/quality', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const got = await fixFor(c, db)
+    if (got instanceof Response) return got
+    const { attempt } = got
+    const [madeBy, quality, policy, revert] = await Promise.all([
+      fixMadeBy(db, attempt),
+      latestQuality(db, attempt.id),
+      loadQualityPolicy(db, attempt.project_id).catch(() => null),
+      revertOf(db, attempt.id),
+    ])
+    const merged = !!attempt.merged_at || !!attempt.merged_via_pr_number
+    return c.json({
+      ok: true,
+      data: {
+        madeBy: { agent: madeBy.agent ?? attempt.agent, model: madeBy.model, lane: madeBy.lane },
+        quality,
+        policy: policy ?? { ...QUALITY_POLICY_DEFAULTS, enabled: false },
+        installed: policy !== null,
+        merged,
+        mergedVia: attempt.merged_via_pr_number ? { number: attempt.merged_via_pr_number, url: attempt.merged_via_pr_url } : null,
+        revert,
+        canRevert: merged && !revert,
+      },
+    })
+  })
+
+  app.post('/v1/admin/fixes/:id/quality/recheck', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const got = await fixFor(c, db)
+    if (got instanceof Response) return got
+    const { attempt, role } = got
+    const denied = denyViewerWrite(c, role, 'check a fix again')
+    if (denied) return denied
+    const head = await prHead(db, attempt)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    try {
+      const out = await evaluateFixQuality(db, {
+        attempt,
+        headSha: head.headSha,
+        files: () => fetchPullRequestFiles(head.token, head.ref, head.n),
+        now: new Date(),
+        force: true,
+      })
+      if (!out) return jsonError(c, 'NOT_INSTALLED', 'The quality gate is not set up on this server yet.', 409)
+      return c.json({ ok: true, data: { quality: out.quality, policy: out.policy } })
+    } catch (err) {
+      return jsonError(c, 'QUALITY_FAILED', `The check could not finish: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 502)
+    }
+  })
+
+  app.post('/v1/admin/fixes/:id/quality/approve', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const got = await fixFor(c, db)
+    if (got instanceof Response) return got
+    const { attempt, role } = got
+    const forbidden = ownerOrAdmin(c, role, 'approve a fix the quality gate stopped')
+    if (forbidden) return forbidden
+    const body = (await c.req.json().catch(() => ({}))) as { headSha?: unknown }
+    const headSha = typeof body.headSha === 'string' && /^[0-9a-f]{7,64}$/i.test(body.headSha) ? body.headSha : null
+    if (!headSha) return jsonError(c, 'VALIDATION_ERROR', 'Say which commit you approve (headSha).', 400)
+    const userId = c.get('userId') as string
+    const ok = await approveQuality(db, attempt.id, headSha, userId, new Date()).catch(() => false)
+    if (!ok) return jsonError(c, 'NOT_FOUND', 'That commit has no quality check to approve. Check it again first.', 404)
+    await logAudit(db, attempt.project_id, userId, 'fix.quality_approved', 'fix_attempt', attempt.id, { head_sha: headSha }).catch(() => {})
+    return c.json({ ok: true, data: { quality: await readQuality(db, attempt.id, headSha) } })
+  })
+
+  app.post('/v1/admin/fixes/:id/revert', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const got = await fixFor(c, db)
+    if (got instanceof Response) return got
+    const { attempt, role } = got
+    const denied = denyViewerWrite(c, role, 'revert a fix')
+    if (denied) return denied
+    const userId = c.get('userId') as string
+    const result = await revertFix(db, liveRollbackGithub(db), { attempt, now: new Date() })
+    await logAudit(db, attempt.project_id, userId, 'fix.reverted', 'fix_attempt', attempt.id, { ok: result.ok, revert_pr_url: result.revertPrUrl }).catch(() => {})
+    return c.json({ ok: true, data: result })
+  })
+
+  app.post('/v1/admin/releases/trains/:id/rollback', jwtAuth, async (c: Ctx) => {
+    const id = c.req.param('id') ?? ''
+    if (!UUID_RE.test(id)) return jsonError(c, 'VALIDATION_ERROR', 'Not a release id.', 400)
+    const db = getServiceClient()
+    const { data: train, error } = await db.from('release_trains').select('id, project_id, repo, pr_number, state, merge_sha').eq('id', id).maybeSingle()
+    if (error) return dbError(c, error)
+    if (!train) return jsonError(c, 'NOT_FOUND', 'Release not found.', 404)
+    const t = train as { id: string; project_id: string; repo: string; pr_number: number | null; state: string; merge_sha: string | null }
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, t.project_id)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Release not found.', 404)
+    const forbidden = ownerOrAdmin(c, access.role ?? null, 'roll back a release')
+    if (forbidden) return forbidden
+    const { data: settings } = await db.from('project_settings').select('rollback_workflow').eq('project_id', t.project_id).maybeSingle()
+    const workflowPath = ((settings as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null) || null
+    const result = await rollbackRelease(db, liveRollbackGithub(db), { train: t, workflowPath, userId, now: new Date() })
+    await logAudit(db, t.project_id, userId, 'release.rolled_back', 'release_train', t.id, {
+      ok: result.ok,
+      revert_pr_url: result.revertPrUrl,
+      deploy_run_url: result.deployRunUrl,
+    }).catch(() => {})
+    return c.json({ ok: true, data: result })
+  })
+
+  app.get('/v1/admin/projects/:id/quality-policy', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const policy = await loadQualityPolicy(db, projectId).catch(() => null)
+    const { data: s } = await db.from('project_settings').select('rollback_workflow').eq('project_id', projectId).maybeSingle()
+    return c.json({ ok: true, data: { projectId, installed: policy !== null, policy: policy ?? { ...QUALITY_POLICY_DEFAULTS, enabled: false }, rollbackWorkflow: (s as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null } })
+  })
+
+  app.put('/v1/admin/projects/:id/quality-policy', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const forbidden = ownerOrAdmin(c, access.role ?? null, 'change the quality gate')
+    if (forbidden) return forbidden
+    const parsed = parseQualityPolicyPatch(await c.req.json().catch(() => null))
+    if (!parsed.ok) return jsonError(c, 'VALIDATION_ERROR', parsed.message, 400)
+    const { error } = await db.from('project_settings').update(parsed.patch).eq('project_id', projectId)
+    if (error) return dbError(c, error)
+    await logAudit(db, projectId, userId, 'settings.updated', 'quality_policy', undefined, parsed.patch).catch(() => {})
+    const policy = await loadQualityPolicy(db, projectId).catch(() => null)
+    return c.json({ ok: true, data: { projectId, policy } })
+  })
+
+  app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const wanted = c.req.query('projectId') ?? null
+    let projectIds: string[]
+    if (wanted) {
+      if (!UUID_RE.test(wanted)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+      const access = await userCanAccessProject(db, userId, wanted)
+      if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+      projectIds = [wanted]
+    } else {
+      projectIds = await enumerateAccessibleProjectIds(c, db, userId)
+    }
+    if (projectIds.length === 0) return c.json({ ok: true, data: { rows: [] } })
+    const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
+    const { data: checks, error } = await db
+      .from('fix_quality_checks')
+      .select('fix_attempt_id, project_id, head_sha, verdict, reasons, ui_touched, model, agent, approved_at, evaluated_at')
+      .in('project_id', projectIds)
+      .gte('evaluated_at', since)
+      .order('evaluated_at', { ascending: false })
+      .limit(300)
+    if (error) return dbError(c, error)
+    // The newest verdict per fix.
+    const seen = new Set<string>()
+    const rows = ((checks ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string }>).filter((r) => (seen.has(r.fix_attempt_id) ? false : (seen.add(r.fix_attempt_id), true)))
+    const ids = rows.map((r) => r.fix_attempt_id)
+    const { data: atts } = ids.length ? await db.from('fix_attempts').select('id, pr_url, pr_number, summary, pr_state, merged_at').in('id', ids) : { data: [] }
+    const byId = new Map(((atts ?? []) as Array<Record<string, unknown> & { id: string }>).map((a) => [a.id, a]))
+    return c.json({ ok: true, data: { rows: rows.map((r) => ({ ...r, fix: byId.get(r.fix_attempt_id) ?? null })) } })
+  })
+}

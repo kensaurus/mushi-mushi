@@ -79,6 +79,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'safety', register: 'registerSafetyRoutes', count: 5 },
   // 2026-12-02: the break-even card (ADR 0098).
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
+  // 2026-12-04: the quality gate and rollback (ADR 0102).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
 ]
 
 describe('route groups that run in api-loop', () => {

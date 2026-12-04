@@ -19,6 +19,7 @@ import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import {
   closeComment,
   decideFix,
+  gateQueue,
   MAX_PR_ATTEMPTS_PER_REPORT,
   ownCi,
   pickKeeper,
@@ -26,6 +27,7 @@ import {
   PRS_PER_TICK,
   RECHECK_MS,
   type Decision,
+  type QualityGateRow,
   type ReviewStatus,
   type Verdict,
 } from '../_shared/auto-decide.ts'
@@ -46,6 +48,11 @@ export interface AutoDecideDeps {
   /** The head commit of a branch; absent → red CI is never checked against the base. */
   baseSha?: (token: string, ref: GithubRepoRef, branch: string) => Promise<string | null>
   requeueReview: typeof requeueReviewForNewHead
+  /**
+   * The quality gate (ADR 0102) for a PR head that would be queued: its stored
+   * or fresh verdict, and whether the gate is on for the app. Absent → no gate.
+   */
+  quality?: (db: SupabaseClient, attempt: AttemptRow, token: string, ref: GithubRepoRef, headSha: string) => Promise<{ gateOn: boolean; row: QualityGateRow | null }>
 }
 
 export interface AttemptRow {
@@ -256,6 +263,11 @@ export async function runAutoDecide(
       })
       // A draft is not done: it is queued once someone marks it ready (GitHub's live flag, every tick).
       if (decision.do === 'queue' && pr.draft) decision = { do: 'wait', reason: 'The AI review says merge, but it is a draft: it is queued once someone marks it ready for review on GitHub.' }
+      // The quality gate (ADR 0102): only a ship, or a head a person approved, is queued.
+      if (decision.do === 'queue' && deps.quality && headSha) {
+        const q = await deps.quality(db, a, token, ref, headSha)
+        decision = gateQueue(decision, q.row, q.gateOn)
+      }
       line(decision)
       if (opts.dryRun) continue
 
@@ -288,6 +300,9 @@ export async function runAutoDecide(
         )
         if (qErr) throw new Error(`queue insert failed: ${qErr.message}`)
         await fixEvent(db, a, 'merge_queue', 'Queued to merge on its own', decision.reason, 'queue')
+      } else if (decision.do === 'hold_quality') {
+        // Neither queued nor closed: it waits for a better commit or a person. One event per head.
+        await fixEvent(db, a, 'merge_queue', 'Held by the quality gate', decision.reason, `hold_quality:${headSha ?? ''}`)
       } else if (decision.do === 'close_superseded' || decision.do === 'close_redo' || decision.do === 'close_park') {
         const rv = latestReview.get(a.id)
         const closed = await deps.closePr(token, ref, a.pr_number, closeComment(decision, (rv?.comment_url as string | null) ?? null))

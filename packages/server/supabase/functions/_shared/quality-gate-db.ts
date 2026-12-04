@@ -1,0 +1,233 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/quality-gate-db.ts
+ * PURPOSE: The database and GitHub side of the quality gate (ADR 0102):
+ *          gather what a fix PR head changed, which model wrote it, its screen
+ *          scores and first-time user tests, run `evaluateQuality`, and store
+ *          the verdict in fix_quality_checks (one row per head; a person's
+ *          approval of that head is kept). Used by "Decide for me" before it
+ *          queues a PR, and by the console's "Check again".
+ *
+ * GitHub is injected (`files`), so tests run without a token.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import {
+  evaluateQuality,
+  qualityPolicyFromRow,
+  QUALITY_POLICY_COLUMNS,
+  type ChangedFile,
+  type JourneyRun,
+  type QualityPolicy,
+  type QualityResult,
+  type QualityVerdict,
+  type ScreenScore,
+} from './quality-gate.ts'
+
+/** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
+export const QUALITY_RECHECK_MS = 30 * 60_000
+
+export interface QualityAttempt {
+  id: string
+  project_id: string
+  branch: string | null
+  llm_model?: string | null
+}
+
+export interface QualityFilesFn {
+  (): Promise<{ files: ChangedFile[]; complete: boolean } | null>
+}
+
+export interface StoredQuality {
+  verdict: QualityVerdict
+  reasons: string[]
+  checks: QualityResult['checks']
+  notChecked: string[]
+  uiTouched: boolean
+  model: string | null
+  agent: string | null
+  headSha: string
+  approvedAt: string | null
+  approvedBy: string | null
+  evaluatedAt: string
+}
+
+const ROW_COLUMNS = 'verdict, reasons, checks, ui_touched, model, agent, head_sha, approved_at, approved_by, evaluated_at'
+
+function isMissingRelation(error: { code?: string } | null | undefined): boolean {
+  return error?.code === '42P01' || error?.code === '42703' || error?.code === 'PGRST204' || error?.code === 'PGRST205'
+}
+
+/** The app's policy; null when the policy columns are not there yet (migration not applied): the gate is then off. */
+export async function loadQualityPolicy(db: SupabaseClient, projectId: string): Promise<QualityPolicy | null> {
+  const { data, error } = await db.from('project_settings').select(QUALITY_POLICY_COLUMNS).eq('project_id', projectId).maybeSingle()
+  if (error) {
+    if (isMissingRelation(error as { code?: string })) return null
+    throw new Error(`quality policy read failed: ${error.message}`)
+  }
+  return qualityPolicyFromRow(data as Record<string, unknown> | null)
+}
+
+/** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */
+export async function fixMadeBy(db: SupabaseClient, attempt: QualityAttempt): Promise<{ model: string | null; agent: string | null; lane: string | null }> {
+  const { data } = await db
+    .from('work_claims')
+    .select('model, agent, lane_id, claimed_at')
+    .eq('fix_attempt_id', attempt.id)
+    .order('claimed_at', { ascending: true })
+    .limit(1)
+  const claim = ((data ?? []) as Array<{ model?: string | null; agent?: string | null; lane_id?: string | null }>)[0] ?? null
+  let lane: string | null = null
+  if (claim?.lane_id) {
+    const { data: l } = await db.from('work_lanes').select('name').eq('id', claim.lane_id).maybeSingle()
+    lane = (l as { name?: string } | null)?.name ?? null
+  }
+  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane }
+}
+
+async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' | 'fresh_eyes', headSha: string, branch: string | null) {
+  const or = branch ? `commit_sha.eq.${headSha},branch.eq.${branch}` : `commit_sha.eq.${headSha}`
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('id, goal, reached, stalled_at, status, started_at')
+    .eq('project_id', projectId)
+    .eq('kind', kind)
+    .or(or)
+    .order('started_at', { ascending: false })
+    .limit(10)
+  if (error) return []
+  return (data ?? []) as Array<{ id: string; goal: string | null; reached: boolean | null; stalled_at: string | null; status: string; started_at: string }>
+}
+
+/**
+ * Screen scores of this head (scorecard runs on its commit or branch) and,
+ * for each scored path, the latest earlier score from any other scorecard run
+ * of the app (the baseline).
+ */
+export async function screenScoresFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<ScreenScore[]> {
+  // A branch name goes into a PostgREST filter: only plain git branch characters.
+  const safeBranch = branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch) ? branch : null
+  const runs = await runsFor(db, projectId, 'scorecard', headSha, safeBranch)
+  if (runs.length === 0) return []
+  const runIds = runs.map((r) => r.id)
+  const { data: after } = await db.from('ux_surfaces').select('path, score, updated_at').in('run_id', runIds).not('score', 'is', null)
+  const latestAfter = new Map<string, number>()
+  for (const s of ((after ?? []) as Array<{ path: string; score: number; updated_at: string }>).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+    if (!latestAfter.has(s.path)) latestAfter.set(s.path, Number(s.score))
+  }
+  if (latestAfter.size === 0) return []
+  const paths = [...latestAfter.keys()].slice(0, 30)
+  const { data: before } = await db
+    .from('ux_surfaces')
+    .select('path, score, updated_at, run_id')
+    .eq('project_id', projectId)
+    .in('path', paths)
+    .not('score', 'is', null)
+    .not('run_id', 'in', `(${runIds.join(',')})`)
+    .order('updated_at', { ascending: false })
+    .limit(300)
+  const latestBefore = new Map<string, number>()
+  for (const s of (before ?? []) as Array<{ path: string; score: number }>) {
+    if (!latestBefore.has(s.path)) latestBefore.set(s.path, Number(s.score))
+  }
+  return paths.map((path) => ({ path, before: latestBefore.get(path) ?? null, after: latestAfter.get(path) ?? null }))
+}
+
+export async function journeysFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<JourneyRun[]> {
+  const safeBranch = branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch) ? branch : null
+  const runs = await runsFor(db, projectId, 'fresh_eyes', headSha, safeBranch)
+  return runs.map((r) => ({ goal: r.goal ?? 'reach the goal', reached: r.status === 'done' || r.status === 'failed' ? r.reached ?? null : null, stalledAt: r.stalled_at }))
+}
+
+function rowToStored(row: Record<string, unknown>, notChecked: string[] = []): StoredQuality {
+  const checks = Array.isArray(row.checks) ? (row.checks as QualityResult['checks']) : []
+  return {
+    verdict: row.verdict as QualityVerdict,
+    reasons: Array.isArray(row.reasons) ? (row.reasons as string[]) : [],
+    checks,
+    notChecked: notChecked.length ? notChecked : checks.filter((c) => c.status === 'not_checked').map((c) => c.detail),
+    uiTouched: row.ui_touched === true,
+    model: (row.model as string | null) ?? null,
+    agent: (row.agent as string | null) ?? null,
+    headSha: row.head_sha as string,
+    approvedAt: (row.approved_at as string | null) ?? null,
+    approvedBy: (row.approved_by as string | null) ?? null,
+    evaluatedAt: row.evaluated_at as string,
+  }
+}
+
+/** The stored verdict of this head, or null. */
+export async function readQuality(db: SupabaseClient, fixAttemptId: string, headSha: string): Promise<StoredQuality | null> {
+  const { data, error } = await db.from('fix_quality_checks').select(ROW_COLUMNS).eq('fix_attempt_id', fixAttemptId).eq('head_sha', headSha).maybeSingle()
+  if (error || !data) return null
+  return rowToStored(data as Record<string, unknown>)
+}
+
+/**
+ * Evaluate a fix PR head and store the verdict. Reuses a verdict younger than
+ * QUALITY_RECHECK_MS unless `force`. Returns null when the gate is off for the
+ * app or not installed yet (policy columns missing): the caller then decides
+ * as before the gate.
+ */
+export async function evaluateFixQuality(
+  db: SupabaseClient,
+  input: { attempt: QualityAttempt; headSha: string; files: QualityFilesFn; now: Date; force?: boolean },
+): Promise<{ policy: QualityPolicy; quality: StoredQuality } | null> {
+  const { attempt, headSha, now } = input
+  // The head goes into a filter: a commit sha only.
+  if (!/^[0-9a-f]{7,64}$/i.test(headSha)) throw new Error('not a commit sha')
+  const policy = await loadQualityPolicy(db, attempt.project_id)
+  if (!policy) return null
+  const existing = await readQuality(db, attempt.id, headSha)
+  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS) return { policy, quality: existing }
+
+  const listed = await input.files()
+  const madeBy = await fixMadeBy(db, attempt)
+  const [scores, journeys] = await Promise.all([
+    screenScoresFor(db, attempt.project_id, headSha, attempt.branch),
+    journeysFor(db, attempt.project_id, headSha, attempt.branch),
+  ])
+  const result = evaluateQuality({
+    // Mushi could not list the files: nothing is known, so treat it as an unread screen change.
+    files: listed?.files ?? [],
+    filesComplete: listed ? listed.complete : false,
+    model: madeBy.model,
+    scores,
+    journeys,
+    policy,
+  })
+  const row = {
+    fix_attempt_id: attempt.id,
+    project_id: attempt.project_id,
+    head_sha: headSha,
+    verdict: result.verdict,
+    reasons: result.reasons.slice(0, 20),
+    checks: result.checks.slice(0, 10),
+    ui_touched: result.uiTouched,
+    model: madeBy.model,
+    agent: madeBy.agent,
+    evaluated_at: now.toISOString(),
+  }
+  // Upsert keeps approved_by / approved_at: they are not in the row.
+  const { data, error } = await db.from('fix_quality_checks').upsert(row, { onConflict: 'fix_attempt_id,head_sha' }).select(ROW_COLUMNS).maybeSingle()
+  if (error) {
+    if (isMissingRelation(error as { code?: string })) return null
+    throw new Error(`quality verdict write failed: ${error.message}`)
+  }
+  // Backfill the attempt's model for every console view that shows it (ADR 0102), only where it is empty.
+  if (madeBy.model && !attempt.llm_model) {
+    await db.from('fix_attempts').update({ llm_model: madeBy.model }).eq('id', attempt.id).is('llm_model', null)
+  }
+  return { policy, quality: rowToStored((data ?? { ...row, approved_at: existing?.approvedAt ?? null, approved_by: existing?.approvedBy ?? null }) as Record<string, unknown>, result.notChecked) }
+}
+
+/** A person approves a held or needs-you head (owners and admins; the route checks). Only that head: a new commit is checked again. */
+export async function approveQuality(db: SupabaseClient, fixAttemptId: string, headSha: string, userId: string, now: Date): Promise<boolean> {
+  const { data, error } = await db
+    .from('fix_quality_checks')
+    .update({ approved_by: userId, approved_at: now.toISOString() })
+    .eq('fix_attempt_id', fixAttemptId)
+    .eq('head_sha', headSha)
+    .select('id')
+  if (error) throw new Error(`quality approval failed: ${error.message}`)
+  return Array.isArray(data) && data.length > 0
+}

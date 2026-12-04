@@ -735,6 +735,16 @@ forwardToApiLoop([
   '/v1/admin/releases/:id/publish',
   '/v1/sdk/me/credits',
 ]);
+// The quality gate and rollback (ADR 0102, quality-gate.ts): served by api-loop (api size budget, 2026-12-04).
+forwardToApiLoop([
+  '/v1/admin/fixes/:id/quality',
+  '/v1/admin/fixes/:id/quality/recheck',
+  '/v1/admin/fixes/:id/quality/approve',
+  '/v1/admin/fixes/:id/revert',
+  '/v1/admin/releases/trains/:id/rollback',
+  '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/quality/fixes',
+]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
 forwardToApiLoop([
