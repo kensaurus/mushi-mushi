@@ -152,8 +152,9 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
   `--push` needs a project key with the `mcp:write` scope (the public SDK key is
   refused). It never sends your code or a tool description. Exit code 1 when a
   finding to fix is high (`--fail-on medium` or `none` to change that).
-- **From the console:** with a GitHub repo connected, **Scan repo now** reads
-  the default branch at one commit. It reads every agent and MCP file, and up to
+- **From the console:** with a GitHub repo connected, the page's one **Scan
+  now** also scans the repo (with only GitHub connected, it runs this scan
+  alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
   300 source files, likeliest model callers first. In a bigger repo the
   model-call part is partial; run the CLI in CI for all of it.
 
@@ -174,7 +175,8 @@ of them is a high finding. For the team: push a run with `--list-tools
 ### Bugs, guesses and "closed"
 
 - A fact at medium or above becomes a bug with **Fix it**, like any other
-  finding. Guesses (injection wording, the server combination, request text in
+  finding. **Fix all** starts one fix per open finding and lists any that could
+  not start, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
   findings are listed under **Worth a look** and never filed.
 - A finding closes as **Closed, proven** only when a complete re-scan no longer

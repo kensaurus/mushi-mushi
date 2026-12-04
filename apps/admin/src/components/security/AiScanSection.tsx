@@ -2,14 +2,16 @@
  * AiScanSection — the "AI and agents" part of /security (ADR 0101).
  *
  * Agent skills and rules, MCP servers and the code that calls a model, checked
- * with fixed rules (no model). One status line and one main action (Scan now,
- * when a GitHub repo is connected; otherwise the CLI command). Facts are filed
- * as bugs with Fix it, Re-test and "Meant to be this way?"; guesses and low
+ * with fixed rules (no model). One status line; the page's one Scan now runs
+ * this scan too when a GitHub repo is connected (otherwise: Connect GitHub, or
+ * the CLI). Facts are filed as bugs with Fix it, Fix all (one result that
+ * names what could not start and why), Re-scan and "Meant to be this way?";
+ * guesses and low
  * findings are listed under "Worth a look" and never filed. A finding closes
  * as "Closed, proven" only when a complete re-scan no longer finds it.
  *
  * Data: GET  /v1/admin/projects/:id/ai-scan
- *       POST /v1/admin/projects/:id/ai-scan/scan        { reportId? } (202, 6/h)
+ *       POST /v1/admin/projects/:id/ai-scan/scan        { reportId? } (202, 6/h; Re-scan here, Scan now on the page)
  *       PUT  /v1/admin/projects/:id/ai-scan/settings    (console session only, audited)
  *       GET  /v1/admin/projects/:id/ai-scan/tokens      (when "Token use" is opened)
  *       POST /v1/admin/fixes/dispatch                   { reportId, projectId }
@@ -38,13 +40,20 @@ import {
   type TokenReportView,
 } from '../../lib/aiScanView'
 
-export function AiScanSection({ projectId }: { projectId: string | null }) {
+/**
+ * The page passes `data` and `reload` (it fetches once for its one Scan now);
+ * used alone, the section fetches its own.
+ */
+export function AiScanSection({ projectId, data: given, reload: givenReload }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
-  const { data, reload } = usePageData<AiScanResponse>(path)
+  const own = usePageData<AiScanResponse>(given === undefined ? path : null)
+  const data = given === undefined ? own.data : given
+  const reload = givenReload ?? own.reload
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [showTokens, setShowTokens] = useState(false)
+  const [fixAllResult, setFixAllResult] = useState<{ started: number; failed: string[] } | null>(null)
 
   if (!projectId || !data) return null
 
@@ -84,6 +93,23 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
     reload()
   }
 
+  // Fix all: one fix per open finding, then one result that says what started and what did not, and why.
+  const fixAll = async (list: AiFindingView[]) => {
+    setBusy('fix-all')
+    const failed: string[] = []
+    let started = 0
+    for (const f of list) {
+      const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId: f.reportId, projectId }) })
+      if (res.ok) started++
+      else failed.push(`${f.title}${f.file ? ` (${f.file})` : ''}: ${res.error?.message ?? 'could not start'}`)
+    }
+    setBusy(null)
+    setFixAllResult({ started, failed })
+    if (started) toast.success(`Started ${started} fix${started === 1 ? '' : 'es'}`, 'Pull requests open on Fixes.')
+    if (failed.length) toast.error(`${failed.length} could not start. See the list under To fix.`)
+    reload()
+  }
+
   const approveTools = async () => {
     if (!path) return
     setBusy('tools')
@@ -101,19 +127,11 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
   const run = data.lastRun?.summary ?? null
   const worth = worthALook(run)
   const toApprove = run?.toolsToApprove ?? []
+  const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
 
   return (
     <div className="flex flex-col gap-4" data-testid="ai-scan-section">
-      <Section
-        title="AI and agents"
-        action={
-          data.available && data.githubConnected ? (
-            <Btn size="sm" variant="ghost" onClick={() => scan(null)} disabled={busy === 'scan' || data.running} aria-busy={busy === 'scan' || undefined}>
-              Scan repo now
-            </Btn>
-          ) : undefined
-        }
-      >
+      <Section title="AI and agents">
         <p className="text-sm text-fg-secondary">
           Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
         </p>
@@ -122,6 +140,11 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
             <span data-testid="ai-scan-status">{status.text}</span>
           </Callout>
         </div>
+        {data.available && !data.githubConnected && (
+          <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-connect">
+            <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect GitHub</Link> and Scan now checks your repo too.
+          </p>
+        )}
         {data.available && (
           <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-cli">
             In your repo or CI: <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code>. Only the rule, file and line are sent, never your code.
@@ -130,7 +153,30 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
       </Section>
 
       {active.length > 0 && (
-        <Section title="To fix">
+        <Section
+          title="To fix"
+          action={
+            fixable.length > 1 ? (
+              <Btn size="sm" onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
+                Fix all {fixable.length}
+              </Btn>
+            ) : undefined
+          }
+        >
+          {fixAllResult && (
+            <div className="mb-2" data-testid="ai-scan-fix-all-result">
+              <Callout tone={fixAllResult.failed.length ? 'warn' : 'info'} label="Fix all">
+                Started {fixAllResult.started}. {fixAllResult.failed.length ? `${fixAllResult.failed.length} could not start:` : 'Pull requests open on Fixes.'}
+                {fixAllResult.failed.length > 0 && (
+                  <ul className="mt-1 list-disc pl-5">
+                    {fixAllResult.failed.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                )}
+              </Callout>
+            </div>
+          )}
           <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
             {active.map((f) => (
               <AiFindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />

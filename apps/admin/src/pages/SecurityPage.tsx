@@ -30,6 +30,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
+import { scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import {
   activeFindings,
   CHECK_LABEL,
@@ -47,18 +48,36 @@ export function SecurityPage() {
   const projectId = useActiveProjectId()
   const path = projectId ? `/v1/admin/projects/${projectId}/security-check` : null
   const { data, loading, error, reload } = usePageData<SecurityCheckResponse>(path)
+  // ADR 0101: the AI and agents scan shares the page's one Scan now.
+  const aiPath = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
+  const ai = usePageData<AiScanResponse>(aiPath)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
 
+  // One Scan now runs every check that can run, and says what it skipped and why.
+  const plan = scanPlan(data ?? null, ai.data ?? null)
   const scan = async () => {
-    if (!path) return
+    if (!path || !aiPath) return
     setBusy('scan')
-    const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: '{}' })
+    const started: string[] = []
+    const failed: string[] = []
+    if (plan.supabase) {
+      const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: '{}' })
+      if (res.ok) started.push('your Supabase data')
+      else failed.push(`Supabase: ${res.error?.message ?? 'the check could not start'}`)
+    }
+    if (plan.ai) {
+      const res = await apiFetchMutate(`${aiPath}/scan`, { method: 'POST', body: '{}' })
+      if (res.ok) started.push("your repo's agents, MCP servers and model calls")
+      else failed.push(`AI and agents: ${res.error?.message ?? 'the scan could not start'}`)
+    }
     setBusy(null)
-    if (res.ok) toast.success('Checking now', 'The result appears here in a minute.')
-    else toast.error(res.error?.message ?? 'The check could not start.')
+    const skipped = plan.skipped.length ? ` Not checked: ${plan.skipped.join(' ')}` : ''
+    if (started.length) toast.success(`Checking ${started.join(' and ')}`, `The result appears here in a minute.${skipped}`)
+    if (failed.length) toast.error(failed.join(' '))
     reload()
+    ai.reload()
   }
 
   const retest = async (f: SecFindingView) => {
@@ -114,13 +133,13 @@ export function SecurityPage() {
       <PageHeaderBar
         title="Security"
         icon={<IconShieldCheck />}
-        purpose="Find what your Supabase data leaves open, fix it, and prove it's closed."
+        purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
         helpTitle="About Security"
         helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. A fix is a migration in a pull request; the finding closes only when a re-test proves it closed."
-        helpHowToUse="Scan now. Fix the open findings from the top. After the fix merges and the migration is applied, Mushi re-tests it."
+        helpHowToUse="Scan now runs every check your connections allow: your Supabase data, and your repo's agent skills, MCP servers and model calls. Fix the open findings from the top. After a fix merges, Mushi re-tests it."
       >
-        {data?.available && data.supabaseConnected ? (
-          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || data.running} aria-busy={busy === 'scan' || undefined}>
+        {plan.supabase || plan.ai ? (
+          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || plan.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
@@ -198,7 +217,7 @@ export function SecurityPage() {
       {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
 
       {/* ADR 0101: agent skills, MCP servers and model calls. */}
-      <AiScanSection projectId={projectId} />
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} />
     </div>
   )
 }

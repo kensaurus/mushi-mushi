@@ -12,11 +12,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiFindingView, AiScanResponse } from '../../lib/aiScanView'
-import { aiStatusLine, coverageLine, withAcceptedKey } from '../../lib/aiScanView'
+import { aiStatusLine, coverageLine, scanPlan, withAcceptedKey } from '../../lib/aiScanView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
   tokens: null as unknown,
+  failPaths: [] as string[],
   mutations: [] as Array<{ path: string; body: string | undefined }>,
 }))
 
@@ -24,6 +25,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetchMutate: async (path: string, init?: { body?: string }) => {
     state.mutations.push({ path, body: init?.body })
+    if (state.failPaths.some((id) => init?.body?.includes(`"${id}"`))) return { ok: false, error: { message: 'No fix lane for this app.' } }
     return { ok: true, data: {} }
   },
 }))
@@ -94,6 +96,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.mutations = []
+  state.failPaths = []
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -126,12 +129,21 @@ describe('AiScanSection', () => {
     expect(host.textContent?.toLowerCase()).not.toMatch(/\bsecure\b/)
   })
 
-  it('Fix it dispatches through the normal fix pipeline; Scan repo now starts a GitHub scan', async () => {
+  it('Fix it dispatches through the normal fix pipeline', async () => {
     await render(response())
     await click('Fix it')
     expect(state.mutations[0]).toEqual({ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) })
-    await click('Scan repo now')
-    expect(state.mutations[1]).toEqual({ path: '/v1/admin/projects/p1/ai-scan/scan', body: '{}' })
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Scan repo now')
+  })
+
+  it('Fix all starts one fix per open finding and lists what could not start, and why', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r3', key: 'k4', title: 'Secret written into an MCP config', file: '.cursor/mcp.json' })] }))
+    state.failPaths = ['r3']
+    await click('Fix all 2')
+    expect(state.mutations.filter((m) => m.path === '/v1/admin/fixes/dispatch')).toHaveLength(2)
+    const result = host.querySelector('[data-testid="ai-scan-fix-all-result"]')!.textContent!
+    expect(result).toContain('Started 1. 1 could not start:')
+    expect(result).toContain('Secret written into an MCP config (.cursor/mcp.json): No fix lane for this app.')
   })
 
   it('approving tools sends approveTools: latest', async () => {
@@ -158,14 +170,21 @@ describe('AiScanSection', () => {
     expect(panel.textContent).toContain('40 calls, 100% of spend, input 5000 median / 9000 p95 tokens, 2% from cache')
   })
 
-  it('without GitHub there is no Scan button, and the status points at the CLI', async () => {
+  it('without GitHub the section says how to connect it, and the status points at the CLI', async () => {
     await render(response({ githubConnected: false, lastRun: null, findings: [] }))
-    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Scan repo now')
+    expect(host.querySelector('[data-testid="ai-scan-connect"]')?.textContent).toContain('Connect GitHub')
     expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toContain('npx mushi-mushi security scan --push')
   })
 })
 
 describe('aiScanView', () => {
+  it('scanPlan runs what is connected and names what it skips', () => {
+    expect(scanPlan({ available: true, supabaseConnected: false }, response())).toEqual({ supabase: false, ai: true, running: false, skipped: ['your Supabase data (connect Supabase on Connect).'] })
+    const none = scanPlan({ available: true, supabaseConnected: false }, response({ githubConnected: false }))
+    expect(none.supabase || none.ai).toBe(false)
+    expect(none.skipped).toHaveLength(2)
+  })
+
   it('nothing found never reads as secure', () => {
     const s = aiStatusLine(response({ findings: [], lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, sentence: 'Nothing found in the checks that ran.' } } }))
     expect(s).toEqual({ text: 'Nothing found in the checks that ran.', tone: 'neutral' })

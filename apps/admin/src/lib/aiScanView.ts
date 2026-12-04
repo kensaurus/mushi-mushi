@@ -157,3 +157,19 @@ export function stageLine(s: TokenReportView['stages'][number]): string {
   return `${s.calls} calls, ${Math.round(s.share * 100)}% of spend, input ${s.inputMedian} median / ${s.inputP95} p95 tokens, ${cache}`
 }
 
+/**
+ * What the page's one Scan now will run, and what it cannot run and why, so
+ * the result says what was skipped instead of failing quietly.
+ */
+export function scanPlan(
+  sec: { available: boolean; supabaseConnected?: boolean; running?: boolean } | null,
+  ai: AiScanResponse | null,
+): { supabase: boolean; ai: boolean; running: boolean; skipped: string[] } {
+  const supabase = Boolean(sec?.available && sec.supabaseConnected)
+  const aiOk = Boolean(ai?.available && ai.githubConnected)
+  const skipped: string[] = []
+  if (sec?.available && !sec.supabaseConnected) skipped.push('your Supabase data (connect Supabase on Connect).')
+  if (ai?.available && !ai.githubConnected) skipped.push(`your repo's agents and model calls (connect GitHub on Connect, or run \`${CLI_COMMAND}\`).`)
+  return { supabase, ai: aiOk, running: Boolean((supabase && sec?.running) || (aiOk && ai?.running)), skipped }
+}
+

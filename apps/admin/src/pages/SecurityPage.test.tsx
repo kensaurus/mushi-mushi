@@ -15,6 +15,7 @@ import { statusLine, withAccepted } from '../lib/securityCheckView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
+  ai: null as unknown,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
 }))
 
@@ -26,7 +27,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/ai-scan') ? state.ai : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
@@ -79,6 +80,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.mutations = []
+  state.ai = null
 })
 
 afterEach(() => {
@@ -145,6 +147,25 @@ describe('SecurityPage', () => {
     render()
     expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Scan now')).toBe(false)
     expect(host.textContent).toContain('Connect Supabase first')
+  })
+
+  it('one Scan now runs both checks when both are connected (ADR 0101)', async () => {
+    state.data = response()
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    const scan = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Scan now')
+    expect(scan).toHaveLength(1)
+    await act(async () => scan[0].click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/security-check/scan', '/v1/admin/projects/p1/ai-scan/scan'])
+  })
+
+  it('with only GitHub connected, Scan now runs the AI and agents scan instead of leaving no action', async () => {
+    state.data = response({ supabaseConnected: false })
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
+    await act(async () => scan.click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/scan'])
   })
 })
 
