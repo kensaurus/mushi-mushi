@@ -238,6 +238,7 @@ export function hasData(body: unknown): boolean {
 }
 
 /**
+ * @internal goalVerdict's answer, exported with it for tests.
  * How the goal check held. `pass`: it proves the goal. `weak`: it matched,
  * but proves nothing about this visit (the words were only in a menu or a
  * footer, or already on the start page): the visit is "not verified", never
@@ -246,7 +247,7 @@ export function hasData(body: unknown): boolean {
  */
 export type GoalVerdict = { verdict: 'pass'; detail: string } | { verdict: 'weak'; detail: string } | { verdict: 'no' }
 
-/** What the page shows for the goal check, now and on the start page. */
+/** @internal goalVerdict's input, exported with it for tests. What the page shows for the goal check, now and on the start page. */
 export interface GoalSeen {
   url: string
   /** The page's main content (main, [role=main]; else the body without header, nav, aside, footer). */
