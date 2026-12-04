@@ -589,7 +589,7 @@ function StepTimeBar({ step: st, maxMs }: { step: FreshEyesStep; maxMs: number }
         <span className={`ci-grow-x h-full ${st.capped ? 'bg-st-slow' : 'ci-heat-5'}`} style={{ width: `${pct(st.app_ms)}%` }} />
         <span className="ci-grow-x h-full ci-heat-2" style={{ width: `${pct(st.read_ms)}%` }} />
       </span>
-      <span className="truncate font-mono text-3xs font-bold text-fg tabular-nums">{label}</span>
+      <span className="truncate text-3xs font-bold text-fg tabular-nums">{label}</span>
     </span>
   )
 }
@@ -607,11 +607,11 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-fg-secondary">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-5" aria-hidden="true" />
-          App wait <span className="font-mono font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>
+          App wait <span className="font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-2" aria-hidden="true" />
-          Reading <span className="font-mono font-bold text-fg tabular-nums">{formatSeconds(session.read_seconds)}</span>
+          Reading <span className="font-bold text-fg tabular-nums">{formatSeconds(session.read_seconds)}</span>
         </span>
         {session.backtracks > 0 && <span>Went back {session.backtracks}×</span>}
         <span className="text-fg-muted">The model&apos;s own think time ({formatSeconds(session.model_seconds)}) is not counted</span>

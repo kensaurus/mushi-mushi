@@ -627,7 +627,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                             status={runOutcomeStatus(r.outcome, r.failureKind)}
                             label={`${OUTCOME_LABEL[r.outcome ?? ''] ?? r.outcome ?? 'ended'}${r.failureKind ? ` · ${r.failureKind === 'infra' ? 'machine' : 'code'}` : ''}`}
                           />
-                          {runs.length > 1 && <span className="font-mono font-bold tabular-nums text-fg">×{runs.length}</span>}
+                          {runs.length > 1 && <span className="font-bold tabular-nums text-fg">×{runs.length}</span>}
                         </span>
                       </td>
                       <td className="max-w-xs py-1 pr-2 align-top">

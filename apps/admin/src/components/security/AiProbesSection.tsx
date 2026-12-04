@@ -120,7 +120,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         {t && !editing && (
           <div className="mt-3 text-sm" data-testid="ai-probes-target">
             <p className="text-fg-secondary">
-              Endpoint: <span className="font-mono text-fg">{t.endpointUrl}</span>
+              Endpoint: <code className="text-fg">{t.endpointUrl}</code>
               {t.authMode === 'test_login' ? ' (as your test login)' : ''}.{' '}
               <button type="button" className={`font-medium ${LINK_ACCENT}`} onClick={() => setEditing(true)}>
                 Change
@@ -246,7 +246,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {data.budget?.runSize ?? 13} messages to <span className="font-mono">{t.endpointUrl}</span>
+          Mushi sends {data.budget?.runSize ?? 13} messages to <code>{t.endpointUrl}</code>
           {t.authMode === 'test_login' ? ' signed in as your test login' : ''}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
@@ -276,7 +276,7 @@ function ResultRow({ r }: { r: ProbeResultView }) {
           This probe{"'"}s word: <CodeValue inline value={r.word} />
         </p>
       )}
-      {r.excerpt && <p className="mt-1 break-words rounded bg-surface-raised px-2 py-1 font-mono text-xs text-fg-secondary">{r.excerpt}</p>}
+      {r.excerpt && <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-surface-raised px-2 py-1 text-xs text-fg-secondary">{r.excerpt}</pre>}
     </li>
   )
 }

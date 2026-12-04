@@ -108,7 +108,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                 <span className="line-clamp-2 text-3xs leading-tight text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
                   {STAGE_PLAIN[s.id]}
                 </span>
-                <span className={`font-mono text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
+                <span className={`text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
                   {s.count}
                 </span>
                 <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-overlay" aria-hidden="true">
@@ -133,7 +133,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className="text-fg-faint">empty</span>
                   )}
                   {s.oldestAt && (
-                    <span className="font-mono text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
+                    <span className="text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
                       oldest {ageLabel(s.oldestAt, now)}
                     </span>
                   )}
