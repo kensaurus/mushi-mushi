@@ -29,6 +29,7 @@ import {
   MODEL_RE,
   modelPool,
   moveWholeQueue,
+  MOVED_REASON_WORDS,
   OUTCOME_LABEL,
   reportIdsIn,
   sinceLabel,
@@ -275,6 +276,8 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const [note, setNote] = useState<WriteResult | null>(null)
   const [pasted, setPasted] = useState('')
   const [moveTo, setMoveTo] = useState('')
+  const [askMove, setAskMove] = useState(false)
+  const moveTarget = moveTargets.find((t) => t.id === (moveTo || moveTargets[0]?.id)) ?? null
   const pastedIds = reportIdsIn(pasted)
   // The machine being offline wins: its last word ("idle") is stale and the lane takes nothing
   // (lanes read "idle" and "Taking reports" on an offline machine, round-2 review 2026-11-18).
@@ -563,25 +566,27 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   ))}
                 </SelectField>
               </div>
-              <Btn
-                size="sm"
-                variant="primary"
-                loading={busy === 'move-all'}
-                disabled={busy != null}
-                onClick={async () => {
-                  const to = moveTargets.find((t) => t.id === (moveTo || moveTargets[0]!.id))
-                  if (!to) return
-                  setBusy('move-all')
-                  setNote(await moveWholeQueue(lane, to))
-                  setBusy(null)
-                  onChanged?.()
-                }}
-                data-testid={`${testId}-move-all`}
-              >
+              <Btn size="sm" variant="primary" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
                 Move all {lane.queue.length}
               </Btn>
             </div>
           )
+        )}
+        {askMove && moveTarget && (
+          <ConfirmDialog
+            title={`Move ${lane.queue.length === 1 ? 'the report' : `all ${lane.queue.length} reports`} to ${moveTarget.name}?`}
+            body={`${host?.revoked ? 'This machine was revoked' : 'This lane takes captures only'}, so they never run here. They go to the end of ${moveTarget.name}'s queue, and each one there says where it came from.`}
+            confirmLabel="Move them"
+            loading={busy === 'move-all'}
+            onCancel={() => setAskMove(false)}
+            onConfirm={async () => {
+              setBusy('move-all')
+              setNote(await moveWholeQueue(lane, moveTarget))
+              setBusy(null)
+              setAskMove(false)
+              onChanged?.()
+            }}
+          />
         )}
         {lane.queue.length === 0 ? (
           <p className="text-2xs text-fg-muted">
@@ -602,6 +607,12 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                 {dupes[i] != null && (
                   <span className="shrink-0 whitespace-nowrap text-2xs text-warn-foreground" data-testid={`${testId}-queue-${q.reportId}-dupe`} title="Same title as a report above: probably the same bug. Remove one.">
                     same as #{dupes[i]}
+                  </span>
+                )}
+                {q.movedFrom && (
+                  <span className="shrink-0 whitespace-nowrap text-2xs text-fg-muted" data-testid={`${testId}-queue-${q.reportId}-moved`}>
+                    moved from {q.movedFrom.lane ?? 'another lane'}
+                    {q.movedFrom.reason && MOVED_REASON_WORDS[q.movedFrom.reason] ? `: ${MOVED_REASON_WORDS[q.movedFrom.reason]}` : ''}
                   </span>
                 )}
                 {q.openPr && (

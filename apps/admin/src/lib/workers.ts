@@ -119,7 +119,17 @@ export interface WorkerLane {
   /** A conflict or audit run holds no report (reportId null). */
   active: Array<{ claimId: string; kind?: ClaimKind; reportId: string | null; title: string; since: string; leaseUntil: string; fromQueue: boolean }>
   /** `openPr`: the open fix PR the report waits behind (the lane takes it once that PR closes unmerged). */
-  queue: Array<{ reportId: string; title: string; severity: string | null; status: string | null; source: string; position: number; openPr?: { number: number | null; url: string } | null }>
+  queue: Array<{
+    reportId: string
+    title: string
+    severity: string | null
+    status: string | null
+    source: string
+    position: number
+    openPr?: { number: number | null; url: string } | null
+    /** Moved here with Move all: from which lane (its name, when still listed) and why. */
+    movedFrom?: { lane: string | null; reason: string | null } | null
+  }>
   recent: Array<{
     claimId: string
     kind?: ClaimKind
@@ -502,21 +512,34 @@ export async function putQueue(laneId: string, reportIds: string[], add?: QueueA
   return { ok: true, message: add ? queueAddMessage(add, res.data ?? {}) : 'Queue saved.' }
 }
 
+/** Why a queue was moved, in words for its rows on the new lane. */
+export const MOVED_REASON_WORDS: Readonly<Record<string, string>> = {
+  machine_revoked: 'its machine was revoked',
+  captures_only: 'that lane takes captures only',
+  by_hand: '',
+}
+
 /**
- * Move every report queued on one lane to the end of another lane's queue: a revoked machine's
- * lane or a "Captures only" lane never runs its queue (2026-12-04: reports sat on dead lanes and
- * could only be re-added by id). The source is emptied only after every add went through.
+ * Move every report queued on one lane to the end of another lane of the same app: a revoked
+ * machine's lane or a "Captures only" lane never runs its queue (2026-12-04: reports sat on dead
+ * lanes and could only be re-added by id). The server checks both lanes, keeps where each report
+ * came from and why, writes one audit row, and empties the source only after the target has them.
  */
 export async function moveWholeQueue(from: Pick<WorkerLane, 'id' | 'queue'>, to: Pick<WorkerLane, 'id' | 'name'>): Promise<WriteResult> {
-  const ids = from.queue.map((q) => q.reportId)
-  if (ids.length === 0) return { ok: true, message: 'Nothing to move.' }
-  for (let i = 0; i < ids.length; i += QUEUE_REQUEST_MAX) {
-    const add = await putQueue(to.id, ids.slice(i, i + QUEUE_REQUEST_MAX), 'end')
-    if (!add.ok) return { ok: false, message: i ? `Moved ${i} of ${ids.length} to ${to.name}, then stopped: ${add.message}` : add.message }
+  if (from.queue.length === 0) return { ok: true, message: 'Nothing to move.' }
+  const res = await apiFetch<{ moved: number; alreadyThere: number }>(`/v1/admin/work/lanes/${encodeURIComponent(from.id)}/queue/move-all`, {
+    method: 'POST',
+    scope: 'enumeration',
+    body: JSON.stringify({ toLaneId: to.id }),
+  })
+  if (!res.ok) return fail(res)
+  const moved = res.data?.moved ?? 0
+  const there = res.data?.alreadyThere ?? 0
+  if (moved === 0) return { ok: true, message: 'Nothing was waiting here any more.' }
+  return {
+    ok: true,
+    message: `Moved ${reportsWord(moved)} to ${to.name}. ${moved === 1 ? 'It waits' : 'They wait'} at the end of its queue${there ? ` (${there} ${there === 1 ? 'was' : 'were'} already there)` : ''}.`,
   }
-  const clear = await putQueue(from.id, [])
-  if (!clear.ok) return { ok: false, message: `Queued on ${to.name}, but still listed here too: ${clear.message}` }
-  return { ok: true, message: `Moved ${reportsWord(ids.length)} to ${to.name}. ${ids.length === 1 ? 'It waits' : 'They wait'} at the end of its queue.` }
 }
 
 /** Move one queued report, or take it out. Writes one or two rows, so it works on a queue of any length. */

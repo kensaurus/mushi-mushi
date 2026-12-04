@@ -888,7 +888,7 @@ describe('Move all: a queue that never runs here goes to another lane', () => {
     return data
   }
 
-  it('a captures-only lane offers "Move all 2" to another lane of the app, adds there first, then empties itself', async () => {
+  it('a captures-only lane offers "Move all 2" to another lane of the app, asks first, then moves them in one request', async () => {
     const data = withTarget()
     data.lanes[0]!.minSeverity = 'captures_only'
     state.data = data
@@ -900,20 +900,35 @@ describe('Move all: a queue that never runs here goes to another lane', () => {
     await act(async () => {
       btn.click()
     })
-    expect(state.calls).toEqual([
-      { path: '/v1/admin/work/lanes/l2/queue', method: 'PUT', body: { reportIds: ['r1', 'r2'], append: true } },
-      { path: '/v1/admin/work/lanes/l1/queue', method: 'PUT', body: { reportIds: [] } },
-    ])
+    // Nothing moves until the person confirms.
+    expect(state.calls).toEqual([])
+    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    expect(dialog?.textContent).toContain('Move all 2 reports to glot-b?')
+    expect(dialog?.textContent).toContain('each one there says where it came from')
+    const confirm = [...dialog!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Move them')!
+    state.answer = { moved: 2, alreadyThere: 0 }
+    await act(async () => {
+      confirm.click()
+    })
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move-all', method: 'POST', body: { toLaneId: 'l2' } }])
   })
 
-  it('moveWholeQueue leaves the source alone when the add is refused', async () => {
+  it('a report moved here says from which lane and why', async () => {
+    const data = withTarget()
+    data.lanes[1]!.queue = [{ reportId: 'r9', title: 'z', severity: null, status: 'classified', source: 'moved', position: 0, movedFrom: { lane: 'glot-a', reason: 'machine_revoked' } }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l2-queue-r9-moved')!.textContent).toBe('moved from glot-a: its machine was revoked')
+  })
+
+  it('moveWholeQueue says why the server refused, and reports the move', async () => {
     const data = withTarget()
     state.calls = []
-    state.refuse = { ok: false, error: { code: 'QUEUE_FULL', message: 'This lane already has 50 reports waiting.' } }
+    state.refuse = { ok: false, error: { code: 'QUEUE_FULL', message: 'glot-b already has 200 reports waiting and holds at most 200.' } }
     const res = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
-    expect(res.ok).toBe(false)
-    expect(res.message).toContain('already has 50 reports waiting')
-    // The refused add was the only call: the source queue was never emptied.
-    expect(state.calls).toEqual([])
+    expect(res).toEqual({ ok: false, message: 'glot-b already has 200 reports waiting and holds at most 200.' })
+    state.answer = { moved: 2, alreadyThere: 1 }
+    const ok = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
+    expect(ok.message).toBe('Moved 2 reports to glot-b. They wait at the end of its queue (1 was already there).')
   })
 })

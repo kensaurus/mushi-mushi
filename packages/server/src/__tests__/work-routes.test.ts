@@ -89,7 +89,7 @@ const FIX_ID = '7000000f-0000-4000-8000-0000000000aa'
 function setup(
   seed: Record<string, Array<Record<string, unknown>>> = {},
   roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' },
-  opts: { rate?: { calls: string[]; allowed: boolean }; now?: () => Date } = {},
+  opts: { rate?: { calls: string[]; allowed: boolean }; now?: () => Date; audits?: unknown[][] } = {},
 ) {
   const db: FakeDb = makeFakeDb(
     {
@@ -119,7 +119,9 @@ function setup(
       opts.rate?.calls.push(key)
       return { allowed: opts.rate?.allowed ?? true }
     },
-    logAudit: (async () => {}) as never,
+    logAudit: (async (...a: unknown[]) => {
+      opts.audits?.push(a.slice(1))
+    }) as never,
     alreadyFixedProof: (...a) => proofCheck(...a),
     now: opts.now ?? (() => NOW),
   })
@@ -663,6 +665,44 @@ describe('console routes', () => {
     // Emptying the queue is still allowed.
     const clear = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body: { reportIds: [] }, vars: jwt })
     expect(clear.status).toBe(200)
+  })
+
+  // 2026-12-04: reports queued on a revoked machine's lanes never ran and could only be re-added by id.
+  it('Move all sends a queue that never runs here to another lane, with where from and why, and one audit row', async () => {
+    const audits: unknown[][] = []
+    const s = setup({ reports: [report(1), report(2), report(3)] }, undefined, { audits })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }]) })
+    const ids = Object.fromEntries((hb.body.data.lanes as Array<{ id: string; name: string }>).map((l) => [l.name, l.id]))
+    const capLane = s.db.table('work_lanes').find((l) => l.id === ids['glot-a'])!
+    capLane.min_severity = 'captures_only'
+    s.db.table('work_queue').push(
+      { id: 'q1', lane_id: ids['glot-a'], project_id: P1, report_id: R(1), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:00Z' },
+      { id: 'q2', lane_id: ids['glot-a'], project_id: P1, report_id: R(2), position: 1, source: 'console', added_by: null, created_at: '2026-10-27T00:00:01Z' },
+      { id: 'q3', lane_id: ids['glot-b'], project_id: P1, report_id: R(2), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:02Z' },
+    )
+    // Never onto a lane that takes captures only, nor onto the lane itself.
+    const toCap = await s.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: ids['glot-b']! }, body: { toLaneId: ids['glot-a'] }, vars: jwt })
+    expect(toCap.status).toBe(409)
+    const self = await s.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: ids['glot-a']! }, body: { toLaneId: ids['glot-a'] }, vars: jwt })
+    expect(self.status).toBe(400)
+
+    const res = await s.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: ids['glot-a']! }, body: { toLaneId: ids['glot-b'] }, vars: jwt })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ moved: 2, alreadyThere: 1, reason: 'captures_only' })
+    expect(queueOf(s, ids['glot-a']!)).toEqual([])
+    expect(queueOf(s, ids['glot-b']!)).toEqual([R(2), R(1)])
+    expect(s.db.table('work_queue').find((q) => q.lane_id === ids['glot-b'] && q.report_id === R(1))).toMatchObject({ source: 'moved', moved_from_lane: ids['glot-a'], moved_reason: 'captures_only' })
+    expect(audits).toEqual([[P1, 'u1', 'settings.updated', 'work_queue', ids['glot-a'], expect.objectContaining({ action: 'move_all', from: 'glot-a', to: 'glot-b', reports: 2, reason: 'captures_only' })]])
+
+    const lanes = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    const row = (lanes.body.data.lanes as Array<{ id: string; queue: Array<{ reportId: string; movedFrom: unknown }> }>).find((l) => l.id === ids['glot-b'])!.queue.find((q) => q.reportId === R(1))!
+    expect(row.movedFrom).toEqual({ lane: 'glot-a', reason: 'captures_only' })
+
+    // A revoked machine's lane is the other case; its own lanes cannot receive.
+    s.db.table('work_hosts')[0]!.revoked_at = '2026-10-27T12:00:00Z'
+    const revoked = await s.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: ids['glot-a']! }, body: { toLaneId: ids['glot-b'] }, vars: jwt })
+    expect(revoked.status).toBe(409)
+    expect(revoked.body.error.code).toBe('HOST_REVOKED')
   })
 
   it('a closed report in the queue never counts toward the cap, and the next write drops it', async () => {

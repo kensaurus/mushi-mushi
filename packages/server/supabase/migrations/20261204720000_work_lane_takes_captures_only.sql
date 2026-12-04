@@ -54,3 +54,22 @@ end;
 $$;
 
 revoke all on function public.safety_guard_claim_insert() from public, anon, authenticated;
+
+-- ── Move a whole queue to another lane (2026-12-04) ────────────────────────
+-- A revoked machine's lane, or a Captures only lane, never runs its queue.
+-- POST /v1/admin/work/lanes/:id/queue/move-all moves those reports to the end
+-- of another lane of the same app. Each moved row keeps where it came from
+-- and why, so the target lane's queue row can say so.
+ALTER TABLE public.work_queue ADD COLUMN IF NOT EXISTS moved_from_lane uuid REFERENCES public.work_lanes(id) ON DELETE SET NULL;
+ALTER TABLE public.work_queue ADD COLUMN IF NOT EXISTS moved_reason text;
+ALTER TABLE public.work_queue DROP CONSTRAINT IF EXISTS work_queue_moved_reason_check;
+ALTER TABLE public.work_queue
+  ADD CONSTRAINT work_queue_moved_reason_check
+    CHECK (moved_reason IS NULL OR moved_reason IN ('machine_revoked', 'captures_only', 'by_hand'));
+ALTER TABLE public.work_queue DROP CONSTRAINT IF EXISTS work_queue_source_check;
+ALTER TABLE public.work_queue
+  ADD CONSTRAINT work_queue_source_check
+    CHECK (source IN ('console', 'report_file', 'requeue', 'lease_expired', 'skill_run', 'moved'));
+
+COMMENT ON COLUMN public.work_queue.moved_from_lane IS 'The lane this report was moved from with Move all (NULL: queued here directly).';
+COMMENT ON COLUMN public.work_queue.moved_reason IS 'Why it was moved: machine_revoked, captures_only (the old lane never runs it) or by_hand.';

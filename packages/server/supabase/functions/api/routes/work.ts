@@ -34,6 +34,8 @@
  *                                          replace the queue, or add to its end (append) or its top (front)
  *     POST   /v1/admin/work/lanes/:id/queue/move { reportId, to: top|up|down|bottom|remove } one report,
  *                                          one or two rows; answers the fresh queue
+ *     POST   /v1/admin/work/lanes/:id/queue/move-all { toLaneId } every waiting report to the end of another
+ *                                          lane of the same app, with where from and why (audited)
  *     PATCH  /v1/admin/work/hosts/:id      host guards (console session, the host's owner)
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
  *     POST   /v1/admin/work/hosts/:id/lanes { paused } pause or resume every lane of one machine
@@ -62,7 +64,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
-import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
+import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
@@ -1168,15 +1170,24 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   const laneIds = lanes.map((l) => l.id)
   const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000).toISOString()
-  const queue: Array<{ lane_id: string; report_id: string; position: number; source: string; created_at: string }> = []
+  const queue: Array<{ lane_id: string; report_id: string; position: number; source: string; created_at: string; moved_from_lane?: string | null; moved_reason?: string | null }> = []
+  const queueCols = 'lane_id, report_id, position, source, created_at'
+  // moved_from_lane / moved_reason: migration 20261204720000; read without them before it.
+  let movedCols = true
   const claims: ClaimRow[] = []
   for (const part of chunks(laneIds)) {
-    const [q, cl] = await Promise.all([
-      db.from('work_queue').select('lane_id, report_id, position, source, created_at').in('lane_id', part).order('position', { ascending: true }).order('created_at', { ascending: true }),
+    const readQueue = (cols: string) => db.from('work_queue').select(cols).in('lane_id', part).order('position', { ascending: true }).order('created_at', { ascending: true })
+    const [firstRead, cl] = await Promise.all([
+      readQueue(movedCols ? `${queueCols}, moved_from_lane, moved_reason` : queueCols),
       db.from('work_claims').select(CLAIM_COLUMNS).in('lane_id', part).gte('claimed_at', since).order('claimed_at', { ascending: false }).limit(500),
     ])
+    let q = firstRead
+    if (movedCols && ['42703', 'PGRST204'].includes((q.error as { code?: string } | null)?.code ?? '')) {
+      movedCols = false
+      q = await readQueue(queueCols)
+    }
     if (q.error || cl.error) return err(c, 'DB_ERROR', 'Could not read the queues.', 500)
-    queue.push(...((q.data ?? []) as typeof queue))
+    queue.push(...((q.data ?? []) as unknown as typeof queue))
     claims.push(...((cl.data ?? []) as ClaimRow[]))
   }
   const reportIds = [...new Set([...queue.map((q) => q.report_id), ...claims.map((x) => x.report_id).filter((x): x is string => !!x)])]
@@ -1194,6 +1205,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A closed report still in a queue (the next queue write or claim drops it) is not shown or counted.
   const waiting = queue.filter((q) => !CLOSED_STATUSES.has(reports.get(q.report_id)?.status ?? ''))
   const openPrs = await openFixPrs(db, waiting.map((q) => q.report_id))
+  const laneNames = new Map(lanes.map((l) => [l.id, l.name]))
   const { data: projectRows } = await db.from('projects').select('id, name').in('id', projectIds)
   const names = new Map(((projectRows ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]))
   const title = (id: string) => reports.get(id)?.summary ?? `Report ${id.slice(0, 8)}`
@@ -1269,7 +1281,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             active: mineClaims.filter(isActive).map((x) => ({ claimId: x.id, kind: x.kind, reportId: x.report_id, title: claimTitle(x), since: x.claimed_at, leaseUntil: x.lease_until, fromQueue: x.from_queue })),
             queue: waiting
               .filter((q) => q.lane_id === l.id)
-              .map((q) => ({ reportId: q.report_id, title: title(q.report_id), severity: reports.get(q.report_id)?.severity ?? null, status: reports.get(q.report_id)?.status ?? null, source: q.source, position: q.position, openPr: openPrs.get(q.report_id) ?? null })),
+              .map((q) => ({ reportId: q.report_id, title: title(q.report_id), severity: reports.get(q.report_id)?.severity ?? null, status: reports.get(q.report_id)?.status ?? null, source: q.source, position: q.position, openPr: openPrs.get(q.report_id) ?? null, movedFrom: q.moved_from_lane ? { lane: laneNames.get(q.moved_from_lane) ?? null, reason: q.moved_reason ?? null } : null })),
             recent: finished.slice(0, 20).map((x) => ({
               claimId: x.id,
               kind: x.kind,
@@ -1476,6 +1488,62 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
  * It writes one or two rows, never the whole list, so a long queue moves as
  * easily as a short one (it used to resend every id and fail past 50).
  */
+/** Why a queue was moved (work_queue.moved_reason, migration 20261204720000). */
+type MovedReason = 'machine_revoked' | 'captures_only' | 'by_hand'
+
+/**
+ * Move every report waiting on one lane to the end of another lane of the
+ * same app (2026-12-04): a revoked machine's lane or a "Captures only" lane
+ * never runs its queue, and its reports could only be re-added by id. One
+ * audit row; each moved row keeps where it came from and why, so the target
+ * lane's queue row says so. The source keeps its rows until the target has them.
+ */
+async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const now = deps.now()
+  const body = (await c.req.json().catch(() => ({}))) as { toLaneId?: unknown }
+  const from = await writableLane(c, deps, db, c.req.param('id') ?? '', 'move a queue')
+  if (from instanceof Refusal) return from.response
+  const to = await writableLane(c, deps, db, typeof body.toLaneId === 'string' ? body.toLaneId : '', 'move a queue')
+  if (to instanceof Refusal) return to.response
+  if (to.id === from.id) return err(c, 'VALIDATION_ERROR', 'Pick another lane to move them to.', 400)
+  if (to.project_id !== from.project_id) return err(c, 'VALIDATION_ERROR', 'Move them to a lane of the same app.', 422)
+  if (!QUEUE_MODES.includes(to.mode)) return err(c, 'LANE_MODE', `That lane is in ${to.mode} mode and takes no reports from a queue.`, 409)
+  if (takesCapturesOnly(to.min_severity)) return err(c, 'LANE_MODE', CAPTURES_ONLY_QUEUE_REFUSAL, 409)
+  const { data: hostRows, error: hostErr } = await db.from('work_hosts').select('id, revoked_at').in('id', [...new Set([from.host_id, to.host_id])])
+  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machines. Try again.', 500)
+  const revoked = new Set(((hostRows ?? []) as Array<{ id: string; revoked_at: string | null }>).filter((h) => h.revoked_at).map((h) => h.id))
+  if (revoked.has(to.host_id)) return err(c, 'HOST_REVOKED', 'That lane is on a revoked machine, so it would never run them. Pick a lane on a working machine.', 409)
+  const reason: MovedReason = revoked.has(from.host_id) ? 'machine_revoked' : takesCapturesOnly(from.min_severity) ? 'captures_only' : 'by_hand'
+  const moving = await waitingQueue(db, from)
+  if ('error' in moving) return err(c, 'DB_ERROR', 'Could not read the queue. Try again.', 500)
+  if (moving.length === 0) return c.json({ ok: true, data: { from: from.id, to: to.id, moved: 0, alreadyThere: 0, reason } })
+  const target = await waitingQueue(db, to)
+  if ('error' in target) return err(c, 'DB_ERROR', 'Could not read the other queue. Try again.', 500)
+  const have = new Set(target.map((r) => r.report_id))
+  const fresh = moving.filter((r) => !have.has(r.report_id))
+  if (target.length + fresh.length > QUEUE_MAX) {
+    return err(c, 'QUEUE_FULL', `${to.name} already has ${target.length} reports waiting and holds at most ${QUEUE_MAX}. Make room there first.`, 409)
+  }
+  const userId = c.get('userId') as string
+  const base = queuePosition(now)
+  const rows = fresh.map((r, i) => ({ lane_id: to.id, project_id: to.project_id, report_id: r.report_id, position: base + i, source: 'moved', added_by: userId, moved_from_lane: from.id, moved_reason: reason }))
+  if (rows.length) {
+    let { error } = await db.from('work_queue').upsert(rows, { onConflict: 'lane_id,report_id', ignoreDuplicates: true })
+    // Before migration 20261204720000: no moved columns and no 'moved' source. Move them all the same.
+    if (error && ['42703', 'PGRST204', '23514'].includes(error.code ?? '')) {
+      ;({ error } = await db.from('work_queue').upsert(rows.map(({ moved_from_lane: _f, moved_reason: _r, ...r }) => ({ ...r, source: 'console' })), { onConflict: 'lane_id,report_id', ignoreDuplicates: true }))
+    }
+    if (error) return err(c, 'DB_ERROR', 'The reports could not be moved. Nothing changed.', 500)
+  }
+  for (const part of chunks(moving.map((r) => r.report_id))) {
+    const { error } = await db.from('work_queue').delete().eq('lane_id', from.id).in('report_id', part)
+    if (error) return err(c, 'DB_ERROR', `They are queued on ${to.name}, but still listed on ${from.name} too. Remove them there.`, 500)
+  }
+  await deps.logAudit(db, from.project_id, userId, 'settings.updated', 'work_queue', from.id, { action: 'move_all', from: from.name, to: to.name, toLaneId: to.id, reports: moving.length, reason }).catch(() => {})
+  return c.json({ ok: true, data: { from: from.id, to: to.id, moved: moving.length, alreadyThere: moving.length - fresh.length, reason } })
+}
+
 async function moveQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const body = (await c.req.json().catch(() => ({}))) as { reportId?: unknown; to?: unknown }
@@ -1723,6 +1791,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.patch('/v1/admin/work/lanes/:id', deps.jwtAuth, (c) => patchLane(c as Ctx, deps))
   app.put('/v1/admin/work/lanes/:id/queue', deps.jwtAuth, (c) => putQueue(c as Ctx, deps))
   app.post('/v1/admin/work/lanes/:id/queue/move', deps.jwtAuth, (c) => moveQueue(c as Ctx, deps))
+  app.post('/v1/admin/work/lanes/:id/queue/move-all', deps.jwtAuth, (c) => moveAllQueue(c as Ctx, deps))
   app.patch('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => patchHost(c as Ctx, deps))
   app.delete('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => deleteHost(c as Ctx, deps))
   app.post('/v1/admin/work/hosts/:id/lanes', deps.jwtAuth, (c) => setHostLanesPaused(c as Ctx, deps))

@@ -44,6 +44,15 @@ describe('migration 20261204720000_work_lane_takes_captures_only on Postgres', (
         min_severity text,
         constraint work_lanes_min_severity_check check (min_severity is null or min_severity in ('critical', 'high', 'medium', 'queue_only'))
       );
+      create table public.work_queue (
+        id uuid primary key default gen_random_uuid(),
+        lane_id uuid references public.work_lanes(id) on delete cascade,
+        project_id uuid,
+        report_id uuid,
+        position integer,
+        source text,
+        constraint work_queue_source_check check (source = any (array['console', 'report_file', 'requeue', 'lease_expired', 'skill_run']))
+      );
       create table public.work_claims (
         id uuid primary key default gen_random_uuid(),
         lane_id uuid,
@@ -92,5 +101,18 @@ describe('migration 20261204720000_work_lane_takes_captures_only on Postgres', (
     expect(await claim(FIX, 'fix')).toBeNull()
     expect(await claim(STOPPED, 'fix')).toMatch(/safety_stop: stopped/)
     expect(await claim(STOPPED, 'capture')).toBeNull()
+  })
+
+  it('a moved queue row keeps where it came from and why; an unknown reason is refused', async () => {
+    const R1 = '00000000-0000-0000-0000-000000000201'
+    await db.query(`insert into public.work_queue (lane_id, project_id, report_id, position, source, moved_from_lane, moved_reason) values ($1, $2, $3, 0, 'moved', $4, 'captures_only')`, [FIX, P, R1, CAP])
+    const r = await db.query<{ moved_from_lane: string; moved_reason: string }>(`select moved_from_lane, moved_reason from public.work_queue where report_id = $1`, [R1])
+    expect(r.rows[0]).toEqual({ moved_from_lane: CAP, moved_reason: 'captures_only' })
+    await expect(db.query(`insert into public.work_queue (lane_id, project_id, report_id, position, source, moved_reason) values ($1, $2, $3, 1, 'moved', 'because')`, [FIX, P, R1])).rejects.toThrow(/work_queue_moved_reason_check/)
+    await expect(db.query(`insert into public.work_queue (lane_id, project_id, report_id, position, source) values ($1, $2, $3, 2, 'carried')`, [FIX, P, R1])).rejects.toThrow(/work_queue_source_check/)
+    // The lane it came from is deleted: the row stays, without the link.
+    await db.query(`delete from public.work_lanes where id = $1`, [CAP])
+    const after = await db.query<{ moved_from_lane: string | null }>(`select moved_from_lane from public.work_queue where report_id = $1`, [R1])
+    expect(after.rows[0]!.moved_from_lane).toBeNull()
   })
 })
