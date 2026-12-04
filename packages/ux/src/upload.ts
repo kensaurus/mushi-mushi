@@ -11,6 +11,7 @@
  *   <dir>/pages/<screen>/facts.json       optional: any of the page facts
  *   <dir>/pages/<screen>/window.xml       optional: `adb exec-out uiautomator dump /dev/tty`
  *   <dir>/pages/<screen>/hierarchy.json   optional: `maestro hierarchy`
+ *   <dir>/pages/<screen>/not-checked.txt  optional: why the capture did not check it (kept, never scored)
  *
  * Steps: read and check every screen (a real PNG, at most 8 MB), POST
  * /v1/ux/captures (one run, its scoring budget reserved), PUT each PNG to its
@@ -57,6 +58,19 @@ export interface CapturedScreen {
   folder: string
   facts: UxPageFacts
   shots: Array<'early' | 'settled'>
+  /** Why this screen was not checked (its folder's not-checked.txt): its picture is kept, it is never scored. */
+  notChecked?: string
+}
+
+/** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). */
+export const NOT_CHECKED_FILE = 'not-checked.txt'
+/** The page note a not-checked screen closes with; the Screens page reads this prefix. */
+export const NOT_CHECKED_NOTE = 'Not checked: '
+
+/** @internal Exported for tests only. Pure: one plain line, at most 300 characters, or null. */
+export function notCheckedReason(raw: string): string | null {
+  const line = raw.replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+  return line || null
 }
 
 /** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
@@ -93,7 +107,8 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
     else if (existsSync(join(folder, 'hierarchy.json'))) nodes = parseMaestroHierarchy(readFileSync(join(folder, 'hierarchy.json'), 'utf8'))
     const facts = nativeFacts({ folder: name, given, nodes, png: settledSize, scale: opts.scale })
     // The page's identity as the server keys it (as readCaptures does), so the upload URLs match.
-    out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots] })
+    const notChecked = existsSync(join(folder, NOT_CHECKED_FILE)) ? notCheckedReason(readFileSync(join(folder, NOT_CHECKED_FILE), 'utf8')) : null
+    out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots], ...(notChecked ? { notChecked } : {}) })
     nameKeys.push(scorecardPageKey(typeof given?.key === 'string' && given.key ? given.key : screenPath(name)))
   }
   // Screens that share a path (a phone app whose facts.json says "/" on every screen) are keyed by their own names.
@@ -254,8 +269,11 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
 
   // Score on the server: one model call a screen, on the run's reservation.
   const scores = new Map<string, UxPageScore>()
-  const labels = screens.map((s) => s.facts.label)
-  await pool(screens, opts.concurrency ?? 3, async (s) => {
+  // A screen the capture did not check (its link showed another screen) keeps its picture and is never scored.
+  const toScore = screens.filter((s) => !s.notChecked)
+  if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
+  const labels = toScore.map((s) => s.facts.label)
+  await pool(toScore, opts.concurrency ?? 3, async (s) => {
     // The picture's hash: an unchanged screen keeps its score from the cache (ADR 0072) instead of a new, different sample.
     const shotHash = settledShotHash(s.folder)
     const ask = () =>
@@ -304,7 +322,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         // A check sent in parts closes from the pages the server holds; one part sends them, as before.
         ...(parts.length > 1
           ? { pages: [], fromSaved: true }
-          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: 'Not scored.' }) })) }),
+          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : 'Not scored.' }) })) }),
         causes: result.causes,
       }),
     },
