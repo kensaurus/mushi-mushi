@@ -274,7 +274,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/fix-together.md",
     keywords: ["admin", "fix-together", "fix", "together", "selected"],
     headings: ["Start it", "The result", "How many go in one pull request", "What happens to each finding", "From your editor or a script"],
-    excerpt: "Tick several bugs or security findings and get one pull request that fixes them all: on your own worker or on Mushi cloud, with a result that says what went in and what stayed out.",
+    excerpt: "Tick several bugs or security findings and get one pull request that fixes them all, with a result that says what went in and what stayed out.",
   },
   {
     title: "Fixes",

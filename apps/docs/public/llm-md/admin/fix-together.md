@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/fix-together
 
 ---
 title: Fix selected together
-description: "Tick several bugs or security findings and get one pull request that fixes them all: on your own worker or on Mushi cloud, with a result that says what went in and what stayed out."
+description: "Tick several bugs or security findings and get one pull request that fixes them all, with a result that says what went in and what stayed out."
 ---
 
 # Fix selected together
