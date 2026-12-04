@@ -95,6 +95,9 @@ describe('the capture workflow', () => {
     expect(build).toContain('capacitor.config.*')
     expect(build).toContain('npx cap add android')
     expect(build.indexOf('npx cap sync android')).toBeLessThan(build.indexOf('./gradlew assembleDebug'))
+    // A gradlew without its executable bit (committed from Windows) still runs (lets-talk, 2026-12-04).
+    expect(build).toContain('sh ./gradlew assembleDebug')
+    expect(build).not.toMatch(/&& \.\/gradlew/)
   })
 
   // ADR 0079: the owner's runners have no KVM. The job builds and hands the APK over; it never starts an emulator.

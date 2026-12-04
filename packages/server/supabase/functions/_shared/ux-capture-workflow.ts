@@ -134,7 +134,9 @@ export function captureWorkflowYaml(input: CaptureSetupInput, fill: { apiEndpoin
     '            [ -d android ] || npx cap add android',
     '            npx cap sync android',
     '          fi',
-    '          if [ -f android/gradlew ]; then (cd android && ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
+    // `sh ./gradlew`, never `./gradlew`: a repo committed from Windows often loses the executable
+    // bit, and the step then stopped at "Permission denied" (lets-talk, 2026-12-04).
+    '          if [ -f android/gradlew ]; then (cd android && sh ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
     '      - name: Find the debug APK',
     '        id: apk',
     '        run: |',
