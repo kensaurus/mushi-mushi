@@ -794,3 +794,170 @@ describe('an accepted advisor lint covers the targets it named', () => {
     expect(f!.facts.newSinceAccepted).toEqual(['c'])
   })
 })
+
+// ── 2026-12-04: what the Security page said against what was true ───────────
+
+describe('the run says why the live tests had no key, and the page reads it from the run', () => {
+  const noKeyTools = (keysAnswer: { text: string | null; error: string | null }) => ({
+    mcpFor: () => ({
+      async sql<T>(q: string) {
+        if (q.includes('storage')) return [] as T[]
+        if (q.includes('pg_policies')) return [] as T[]
+        return [rel('board', { kind: 'matview', rls_enabled: false, columns: ['tester_id', 'handle'], anon_columns: ['handle'] })] as T[]
+      },
+      async tool(name: string) {
+        if (name === 'get_advisors') return { status: 200, text: '{"lints":[]}', error: null }
+        if (name === 'get_publishable_keys') return { status: 200, ...keysAnswer }
+        return { status: 200, text: null, error: 'unknown tool' }
+      },
+    }),
+  })
+
+  it('a token that may not read the API keys is named as the reason, not "no publishable key"', async () => {
+    const { d, probed } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'MCP error -32600: You do not have permission to perform this action' }))
+    const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+    expect(probed).toEqual([])
+    expect(s.liveTests).toEqual({ on: true, publicKey: null, problem: expect.stringContaining("not allowed to read this project's API keys") })
+    const anon = s.notChecked.find((n) => n.check === 'anon_read')!
+    expect(anon.reason).toContain("Your Supabase access token is not allowed to read this project's API keys")
+    expect(anon.reason).toContain('Paste the publishable (anon) key under Security › Live tests')
+    expect(s.sentence).toMatch(/^1 finding\. None was tested live: /)
+  })
+
+  it('a saved publishable key runs the tests and is named as the source', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, public_key: PUB, overrides: {} }] })
+    const { d, probed } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'MCP error -32600: You do not have permission to perform this action' }))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.liveTests).toEqual({ on: true, publicKey: 'saved', problem: null })
+    expect(probed.some((p) => p.includes('/rest/v1/board'))).toBe(true)
+    expect(s.sentence).not.toContain('None was tested live')
+  })
+
+  it('a key read through the token is named as read from Supabase', async () => {
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 1 } })
+    const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+    expect(s.liveTests).toEqual({ on: true, publicKey: 'supabase', problem: null })
+    expect(run.publicKeyProblem(null, false)).toBe('Supabase listed no enabled publishable key for this project.')
+  })
+
+  it('an empty materialized view with no row level security is "cannot say", never "did not reproduce"', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, public_key: PUB, overrides: {} }] })
+    const { d } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'denied' }))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    const f = s.findings.find((x) => x.ruleId === 'view_bypasses_rls')!
+    expect(f.evidence).toMatchObject({ reproduced: null })
+    expect(f.evidence!.detail).toContain('holds none right now')
+  })
+})
+
+describe('accepted findings leave no report open, and reopen when new targets appear', () => {
+  const lint = 'authenticated_security_definer_function_executable'
+  const AKEY = `security_check:supabase_advisor:advisor:${lint}`
+  const advisorTools = (fns: string[]) => ({
+    mcpFor: () => ({
+      async sql<T>(q: string) {
+        return (q.includes('pg_class') ? [] : []) as T[]
+      },
+      async tool(name: string) {
+        if (name === 'get_advisors') return { status: 200, text: JSON.stringify({ lints: fns.map((n) => ({ name: lint, title: 'Signed-In Users Can Execute SECURITY DEFINER Function', level: 'WARN', metadata: { schema: 'public', name: n, type: 'function' } })) }), error: null }
+        if (name === 'get_publishable_keys') return { status: 200, text: JSON.stringify([{ name: 'default', api_key: PUB }]), error: null }
+        return { status: 200, text: null, error: 'unknown tool' }
+      },
+    }),
+  })
+  const openReport = (status = 'classified', extra: Record<string, unknown> = {}) => ({ id: 'r-adv', project_id: P, source: 'security_check', status, pattern_key: AKEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'supabase_advisor', target: { kind: 'advisor', name: lint }, probe: null } }, custom_metadata: {}, created_at: '2026-12-03T00:00:00Z', ...extra })
+  const accepted = { accepted: [{ target: `advisor:${lint}`, reason: 'caller-scoped', at: '2026-12-04', only: ['a', 'b'] }] }
+
+  it('an acceptance saved through the API dismisses the open report as working as intended', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: accepted }], reports: [openReport()] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('accepted')
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+    expect(findingState(r as never)).toBe('accepted')
+  })
+
+  it('a turned-off rule leaves its open report as it is (turning a rule off is not accepting a finding)', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: { rules: { supabase_advisor: { enabled: false, reason: 'noisy' } } } }], reports: [openReport()] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a']))
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
+  })
+
+  it('a dismissed acceptance reopens, naming the new target, when the lint names one more', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: accepted }], reports: [openReport('dismissed', { closed_reason: 'working_as_intended' })] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b', 'c']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.reopened).toBe(1)
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('reopened')
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r.status).toBe('reopened')
+    expect(String(r.description)).toContain('new since then: c')
+  })
+
+  it('a person’s plain dismissal stays dismissed', async () => {
+    const db = seed({ reports: [openReport('dismissed', { closed_reason: 'false_alarm' })] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b', 'c']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('dismissed')
+  })
+
+  it('a lint with more than 50 targets can be accepted and stays accepted', () => {
+    const fns = Array.from({ length: 217 }, (_, i) => `t${i}`)
+    const lints = fns.map((n) => ({ name: 'pg_graphql_authenticated_table_exposed', level: 'WARN', metadata: { schema: 'public', name: n, type: 'table' } }))
+    const [f] = finalizeFindings(evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: lints as never }), parseOverrides({ accepted: [{ target: 'advisor:pg_graphql_authenticated_table_exposed', reason: 'GraphQL off', at: '2026-12-04', only: fns }] }))
+    expect(f!.facts.targets).toHaveLength(217)
+    expect(f!.accepted).toEqual({ reason: 'GraphQL off', at: '2026-12-04' })
+  })
+})
+
+describe('what a fix proposes, and where an advisor finding points', () => {
+  it('a materialized view revoke also revokes the views that read it, instead of leaving them broken', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('board_30d', { kind: 'matview', rls_enabled: false, columns: ['tester_id', 'handle'], anon_columns: ['handle'], dependent_views: ['public.board_30d_public'] })],
+      policies: [], buckets: [], storagePolicies: [], advisors: [],
+    })
+    const f = fs.find((x) => x.ruleId === 'view_bypasses_rls')!
+    expect(f.message).toContain('keeps a copy of its query')
+    expect(f.message).not.toContain("runs with its owner's rights")
+    expect(f.migration).toContain('revoke select on public.board_30d from anon, authenticated;')
+    expect(f.migration).toContain('revoke select on public.board_30d_public from anon, authenticated;')
+  })
+
+  it('mechanical advisor lints get a draft migration and Supabase’s link; choices get commented lines only', () => {
+    const adv = (name: string, n: string, schema = 'public') => ({ name, level: 'WARN', title: name, remediation: 'https://supabase.com/docs/guides/database/database-linter?lint=x', metadata: { schema, name: n } })
+    const fs = evaluateSnapshot({
+      relations: [], policies: [], buckets: [], storagePolicies: [],
+      advisors: [adv('function_search_path_mutable', 'f1'), adv('extension_in_public', 'pg_net'), adv('authenticated_security_definer_function_executable', 'g1'), { ...adv('rls_enabled_no_policy', 'x'), level: 'INFO', remediation: 'https://evil.example/x' }] as never,
+    })
+    const by = (lint: string) => fs.find((f) => f.target.name === lint)!
+    expect(by('function_search_path_mutable').migration).toContain("alter function public.f1 set search_path = '';")
+    // pg_net is pinned by Supabase and lives in the net schema: the move is offered, commented out.
+    for (const line of by('extension_in_public').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
+    expect(by('extension_in_public').migration).toContain('-- create extension pg_net with schema extensions;')
+    for (const line of by('authenticated_security_definer_function_executable').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
+    // The advisor names each function's arguments: the draft uses them, but only plain type text.
+    const sig = evaluateSnapshot({
+      relations: [], policies: [], buckets: [], storagePolicies: [],
+      advisors: [
+        { name: 'function_search_path_mutable', level: 'WARN', metadata: { schema: 'public', name: 'f2', arguments: 'p_id uuid, p_n integer' } },
+        { name: 'function_search_path_mutable', level: 'WARN', metadata: { schema: 'public', name: 'f3', arguments: "x text); drop table t; --" } },
+      ],
+    })[0]!.migration!
+    expect(sig).toContain("alter function public.f2(p_id uuid, p_n integer) set search_path = '';")
+    expect(sig).toContain("alter function public.f3 set search_path = '';")
+    expect(sig).not.toContain('drop table')
+    expect(by('rls_enabled_no_policy').migration).toBeNull()
+    expect(by('rls_enabled_no_policy').facts.remediation).toBeNull()
+    const text = reportForSecFinding(finalizeFindings([by('function_search_path_mutable')], {})[0]!).description
+    expect(text).toContain("Supabase's steps: https://supabase.com/docs/guides/database/database-linter?lint=x")
+    expect(text).toContain("It comes from Supabase's security advisor.")
+  })
+
+  it('the page gets the probe, the advisor level and the link with each finding', async () => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    const v = findingView({ id: 'r', summary: 's', severity: 'low', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts: { level: 'INFO', remediation: 'https://supabase.com/docs/x' } } } })
+    expect(v).toMatchObject({ probe: null, advisorLevel: 'INFO', remediation: 'https://supabase.com/docs/x' })
+  })
+})

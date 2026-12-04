@@ -95,7 +95,7 @@ describe('SecurityPage', () => {
     state.data = response({
       findings: [
         finding({}),
-        finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', evidence: null, migration: null }),
+        finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', ruleId: 'policy_open_write', probe: null, evidence: null, migration: null }),
         finding({ reportId: 'r3', title: 'Closed one', state: 'closed_proven', proof: 'Live test: read no rows.' }),
       ],
     })
@@ -105,7 +105,8 @@ describe('SecurityPage', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Critical')
     expect(rows[0]!.textContent).toContain('Mushi kept no row data')
-    expect(rows[1]!.textContent).toContain('No live test ran for this one')
+    // A write policy has no live test at all; the old copy said one "ran" for none.
+    expect(rows[1]!.textContent).toContain('From your database settings. There is no live test for this kind of finding.')
     const fix = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
     await act(async () => fix.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) }])
@@ -143,6 +144,73 @@ describe('SecurityPage', () => {
     render()
     expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Scan now')).toBe(false)
     expect(host.textContent).toContain('Connect Supabase first')
+  })
+})
+
+describe('live tests and where a finding came from', () => {
+  // The 2026-12-04 page: the app's token could not read the API keys, so no live test ran, yet the
+  // Live tests line said "public key read from Supabase" and every finding said "No live test ran".
+  const noKeyRun = (liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }) =>
+    response({
+      lastRun: {
+        id: 'run1', status: 'done', trigger: 'manual', started_at: '2026-12-04T00:00:00Z', finished_at: '2026-12-04T00:00:03Z',
+        summary: {
+          status: 'done',
+          checked: ['tables', 'policies', 'storage', 'advisors', 'served_keys'],
+          notChecked: ['anon_read', 'anon_list', 'cross_user_read'].map((check) => ({ check, reason: 'Mushi has no publishable key for this project. Add it under Security › Live tests.' })),
+          findings: [],
+          ...(liveTests ? { liveTests } : {}),
+        },
+      },
+      findings: [
+        finding({ reportId: 'v1', title: 'View skips row level security: board', severity: 'high', ruleId: 'view_bypasses_rls', probe: 'anon_read', evidence: null, target: { kind: 'view', name: 'board' } }),
+        finding({ reportId: 'a1', title: 'Supabase advisor: Function Search Path Mutable', severity: 'medium', ruleId: 'supabase_advisor', probe: null, advisorLevel: 'WARN', remediation: 'https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable', evidence: null, target: { kind: 'advisor', name: 'function_search_path_mutable' } }),
+        finding({ reportId: 'a2', title: 'Supabase advisor: RLS Enabled No Policy', severity: 'low', ruleId: 'supabase_advisor', probe: null, advisorLevel: 'INFO', evidence: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' } }),
+      ],
+    })
+
+  it('never says the key was read from Supabase when the run had none, and says why', () => {
+    const problem = "Your Supabase access token is not allowed to read this project's API keys, so Mushi has no public key to test with."
+    state.data = noKeyRun({ on: true, publicKey: null, problem })
+    render()
+    const live = host.querySelector('[data-testid="security-live-tests"]')!.textContent!
+    expect(live).not.toContain('read from Supabase')
+    expect(live).toContain('no public key')
+    expect(host.querySelector('[data-testid="security-key-problem"]')!.textContent).toBe(problem)
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('3 open findings. None was tested live: Mushi has no public key for this project.')
+  })
+
+  it('reads the same from a run made before the server recorded the key source', () => {
+    state.data = noKeyRun()
+    render()
+    expect(host.querySelector('[data-testid="security-live-tests"]')!.textContent).not.toContain('read from Supabase')
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toContain('None was tested live')
+  })
+
+  it('says "read from Supabase" only when the run used a key it read there', () => {
+    state.data = response({ lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, liveTests: { on: true, publicKey: 'supabase', problem: null } } } })
+    render()
+    expect(host.querySelector('[data-testid="security-live-tests"]')!.textContent).toContain('public key read from Supabase')
+    expect(host.querySelector('[data-testid="security-key-problem"]')).toBeNull()
+  })
+
+  it("an advisor finding says it came from Supabase's advisor and links its steps; a settings finding says its test did not run", () => {
+    state.data = noKeyRun({ on: true, publicKey: null, problem: 'x' })
+    render()
+    const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
+    const text = (i: number) => rows[i]!.textContent!
+    expect(text(0)).toContain('The live test did not run this time')
+    expect(text(1)).toContain("From Supabase's security advisor. There is no live test for this kind of finding.")
+    expect(rows[1]!.querySelector('a[href^="https://supabase.com/docs/"]')).not.toBeNull()
+    for (const i of [0, 1, 2]) expect(text(i)).not.toContain('No live test ran for this one')
+  })
+
+  it('an INFO lint offers "Meant to be this way?" but no "Fix it"', () => {
+    state.data = noKeyRun({ on: true, publicKey: null, problem: 'x' })
+    render()
+    const info = [...host.querySelectorAll('[data-testid="security-finding"]')][2]!
+    expect([...info.querySelectorAll('button')].some((b) => b.textContent === 'Fix it')).toBe(false)
+    expect(info.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
 })
 

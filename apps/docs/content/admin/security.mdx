@@ -28,7 +28,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
 | Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium. With anonymous sign-ins on, scored like a public read: High when it has personal-looking columns | High, with two test logins |
 | Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
-| View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
+| View skips row level security | A view that runs as its owner, or a materialized view (it keeps a copy of its rows and has no row level security), that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
 | Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
@@ -56,6 +56,10 @@ Live tests run only against the Supabase project you connected (`https://<ref>.s
 | Anonymous sign-ins | `GET /auth/v1/settings` with only the public key, and only when a signed-in finding depends on it | Whether anonymous sign-ins and sign-up are on. If both are, anyone can get a signed-in session without an email, so a signed-in finding is scored like a public read and says so |
 | Secret keys in your live site | Reads your site's page and its own scripts: the `deploy.targets` URLs in `mushi.recipe.json`, else the site you set up for Site watch | The file, the line and a fingerprint of the key. Never the key |
 
+A view or a table with nothing filtering it that holds no rows right now can't
+prove anything: the read test says it can't say, never that the finding did not
+reproduce.
+
 Turn live tests off under **Security › Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
 test.
@@ -80,6 +84,9 @@ pipeline. The finding carries a proposed migration:
 
 - For a table with a user column, it turns on row level security and adds policies that check `auth.uid()` against that column, in one migration, so your app keeps working.
 - For a table with no user column, it does not guess. Turning on row level security without a policy blocks every request from your app, so a person writes that policy.
+- For a materialized view, it revokes it from the client roles, and also revokes every view that reads it, so none is left broken.
+- For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
+- An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
 
 ## Proving it closed
 
@@ -90,6 +97,7 @@ pipeline. The finding carries a proposed migration:
 | Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
+| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new |
 
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
@@ -101,6 +109,11 @@ finding, open **Meant to be this way?**, say why, and press **Accept for this
 app**. Mushi records the table, view or bucket as accepted for this app, with
 your reason, in the audit log, and dismisses the report as "works as
 intended". Later runs list it on the page and file no report for it.
+
+An acceptance saved through the settings API instead of the button is applied
+on the next run: the open report is dismissed the same way. An accepted
+advisor lint covers the functions or tables it named when you accepted it. If
+it names a new one later, the report opens again and says which.
 
 Accepting is a person's choice, so it never shows as **Closed, proven**. Only
 a person in a console session can accept a finding or turn a rule off; API
@@ -117,6 +130,11 @@ keys and editor agents cannot.
 ## What Mushi needs
 
 The Supabase access token the app already connected with (one project;
-Database and Advisors at Read). Mushi reads the publishable key with it. If
-the token can't read the key, save your publishable key under
-**Security › Live tests**. Mushi refuses a secret key there.
+Database and Advisors at Read). Mushi reads the publishable key with it. A
+read-only token is often not allowed to read the project's API keys. Then no
+live test runs, and the page says so: the status line says "None was tested
+live", and **Live tests** says "no public key" with Supabase's reason. Save
+your publishable key under **Security › Live tests** and the next scan runs
+the live tests. Mushi refuses a secret key there. **Live tests** says "public
+key read from Supabase" only when the last run really used a key it read
+there.

@@ -11,7 +11,7 @@
 import type { BadgeTone } from '../components/ui'
 
 export type SecSeverity = 'critical' | 'high' | 'medium' | 'low'
-export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'closed_proven' | 'dismissed' | 'closed'
+export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'closed_proven' | 'accepted' | 'dismissed' | 'closed'
 
 interface SecEvidence {
   kind?: string
@@ -32,6 +32,12 @@ export interface SecFindingView {
   ruleId: string | null
   target: { kind: string; name: string } | null
   evidence: SecEvidence | null
+  /** The live test this kind of finding has; null when there is none. Older servers leave it out. */
+  probe?: string | null
+  /** For an advisor lint: ERROR, WARN or INFO. */
+  advisorLevel?: string | null
+  /** For an advisor lint: Supabase's page for it. */
+  remediation?: string | null
   advisors: string[]
   migration: string | null
   proof: string | null
@@ -47,6 +53,8 @@ interface SecRunSummary {
   sentence?: string
   warnings?: string[]
   findings?: Array<{ key: string; title: string; severity: SecSeverity; state: string; accepted: { reason: string | null; at?: string | null } | null }>
+  /** What the live tests had this run (servers from 2026-12-04 on). */
+  liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
 }
 
 export interface SecurityCheckResponse {
@@ -79,6 +87,7 @@ export const STATE_LABEL: Record<SecFindingState, { label: string; tone: BadgeTo
   merged_retest_pending: { label: 'Merged, re-test pending', tone: 'info' },
   merged_not_live: { label: 'Merged, not live yet', tone: 'warn' },
   closed_proven: { label: 'Closed, proven', tone: 'ok' },
+  accepted: { label: 'Accepted for this app', tone: 'neutral' },
   dismissed: { label: 'Dismissed', tone: 'neutral' },
   closed: { label: 'Closed', tone: 'neutral' },
 }
@@ -117,13 +126,50 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   const parts = [`${active.length} open finding${active.length === 1 ? '' : 's'}`]
   if (proven) parts.push(`${proven} proven by a live test`)
   if (notLive) parts.push(`${notLive} merged but not live yet`)
-  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.` }
+  const noLive = noLiveTestReason(d.lastRun.summary)
+  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${noLive ? ` None was tested live: ${noLive}` : ''}` }
+}
+
+/**
+ * Why no live test ran in the last run, or null when they ran. Read from the
+ * run, never assumed from the settings: a token that may not read the API
+ * keys left the tests unrun while the page said the key was read.
+ */
+export function noLiveTestReason(summary: SecRunSummary | null | undefined): string | null {
+  if (!summary) return null
+  if (summary.liveTests) {
+    if (!summary.liveTests.on) return 'live tests are turned off for this app.'
+    if (summary.liveTests.publicKey) return null
+    return 'Mushi has no public key for this project.'
+  }
+  // Runs from before 2026-12-04 only say it in "not checked".
+  const anon = (summary.notChecked ?? []).find((n) => n.check === 'anon_read')
+  if (!anon) return null
+  return /turned off/i.test(anon.reason) ? 'live tests are turned off for this app.' : 'Mushi has no public key for this project.'
+}
+
+/** The Live tests summary line: what the last run actually had, not what the settings hope for. */
+export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['settings']>, summary: SecRunSummary | null | undefined): string {
+  const parts: string[] = [settings.liveTests ? 'On' : 'Off']
+  if (settings.publicKeySet) parts.push('public key saved')
+  else if (summary?.liveTests?.publicKey === 'supabase' || (!summary?.liveTests && summary && (summary.checked ?? []).includes('anon_read'))) parts.push('public key read from Supabase')
+  else if (!summary) parts.push('public key read from Supabase at the first scan')
+  else if (settings.liveTests && noLiveTestReason(summary)) parts.push('no public key: Mushi could not read it, paste it below')
+  else parts.push('public key not read')
+  parts.push(`test logins ${settings.testLoginsSet ? 'saved' : 'not set'}`)
+  if (settings.rulesOff.length > 0) parts.push(`${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off`)
+  return parts.join(' · ')
 }
 
 /** What the live test showed, in one sentence, or why there is none. */
-export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state'>): string {
+export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'ruleId' | 'probe'>): string {
   const e = f.evidence
-  if (!e) return 'From your database settings. No live test ran for this one.'
+  if (!e) {
+    // Say where it came from and whether a live test exists for it at all.
+    if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor. There is no live test for this kind of finding."
+    if (f.probe === null) return 'From your database settings. There is no live test for this kind of finding.'
+    return 'From your database settings. The live test did not run this time: see What this run checked.'
+  }
   if (e.detail) return e.detail
   if (e.reproduced === true) return 'A live test reproduced it.'
   if (e.reproduced === false) return 'A live test did not reproduce it.'
@@ -131,7 +177,10 @@ export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state'>): str
 }
 
 /** The main action for a finding, if any. */
-export function findingAction(f: Pick<SecFindingView, 'state'>): 'fix' | 'retest' | null {
+export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advisorLevel'>): 'fix' | 'retest' | null {
+  // An INFO lint (a table with row level security on and no policy, so only your server reaches it)
+  // is not a problem to fix; it can be accepted as meant to be this way.
+  if (f.state === 'open' && f.ruleId === 'supabase_advisor' && String(f.advisorLevel ?? '').toUpperCase() === 'INFO') return null
   if (f.state === 'open') return 'fix'
   if (f.state === 'merged_not_live' || f.state === 'merged_retest_pending') return 'retest'
   return null

@@ -34,6 +34,7 @@ import {
   CHECK_LABEL,
   evidenceLine,
   findingAction,
+  liveTestsLine,
   SEVERITY_LABEL,
   STATE_LABEL,
   statusLine,
@@ -194,7 +195,7 @@ export function SecurityPage() {
         </Section>
       )}
 
-      {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
+      {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} summary={data.lastRun?.summary ?? null} onSaved={reload} />}
     </div>
   )
 }
@@ -211,6 +212,11 @@ function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView;
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>
+      {f.remediation && (
+        <p className="mt-1 text-sm">
+          <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>
+        </p>
+      )}
       {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
       {f.migration && (
         <details className="mt-2 text-sm">
@@ -240,7 +246,7 @@ function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView;
   )
 }
 
-function LiveTestSettings({ projectId, settings, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; onSaved: () => void }) {
+function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; summary: NonNullable<SecurityCheckResponse['lastRun']>['summary']; onSaved: () => void }) {
   const toast = useToast()
   const [publicKey, setPublicKey] = useState('')
   const [a, setA] = useState({ email: '', password: '' })
@@ -260,11 +266,13 @@ function LiveTestSettings({ projectId, settings, onSaved }: { projectId: string;
   return (
     <Section title="Live tests">
       <details>
-        <summary className="cursor-pointer text-sm text-fg-secondary">
-          {settings.liveTests ? 'On' : 'Off'} · public key {settings.publicKeySet ? 'saved' : 'read from Supabase'} · test logins {settings.testLoginsSet ? 'saved' : 'not set'}
-          {settings.rulesOff.length > 0 ? ` · ${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off` : ''}
+        <summary className="cursor-pointer text-sm text-fg-secondary" data-testid="security-live-tests">
+          {liveTestsLine(settings, summary)}
         </summary>
         <div className="mt-3 flex flex-col gap-4 text-sm">
+          {!settings.publicKeySet && summary?.liveTests?.problem && (
+            <p className="text-fg-secondary" data-testid="security-key-problem">{summary.liveTests.problem}</p>
+          )}
           <Toggle
             label="Run live tests on my connected project"
             checked={settings.liveTests}
