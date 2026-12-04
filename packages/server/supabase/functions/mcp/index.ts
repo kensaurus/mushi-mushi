@@ -2535,6 +2535,8 @@ const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'list_security_findings',
   // AI and agents scan findings name the customer's files, servers and rules (ADR 0101).
   'list_ai_scan_findings',
+  // Probe results quote short excerpts of the customer's model replies (ADR 0107).
+  'get_ai_probes',
   'get_recent_reports',
   'get_report_detail',
   'investigate_app',

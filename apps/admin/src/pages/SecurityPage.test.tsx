@@ -16,6 +16,8 @@ import { dayAfter, fixAllPlan, statusLine } from '../lib/securityCheckView'
 const state = vi.hoisted(() => ({
   data: null as unknown,
   ai: null as unknown,
+  // Other sources of Ready to ship? (ADR 0107): path suffix -> data; absent = the route 404s.
+  extra: {} as Record<string, unknown>,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
   reloads: [] as string[],
   /** What a mutation answers; ok with empty data when unset. */
@@ -30,7 +32,11 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => ({ data: path?.endsWith('/ai-scan') ? state.ai : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => { state.reloads.push(path?.endsWith('/ai-scan') ? 'ai' : 'sec') }, lastFetchedAt: null }),
+  usePageData: (path: string | null) => {
+    const kind = !path ? 'none' : path.endsWith('/ai-scan') ? 'ai' : path.endsWith('/security-check') ? 'sec' : (Object.keys(state.extra).find((k) => path.includes(k)) ?? 'other')
+    const data = kind === 'ai' ? state.ai : kind === 'sec' ? state.data : kind in state.extra ? state.extra[kind] : null
+    return { data, loading: false, error: data === null && kind !== 'none' && kind !== 'ai' && kind !== 'sec' ? 'Not found' : null, errorCode: null, isValidating: false, reload: () => { if (kind === 'ai' || kind === 'sec') state.reloads.push(kind) }, lastFetchedAt: null }
+  },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
@@ -86,6 +92,7 @@ beforeEach(() => {
   state.reloads = []
   state.ai = null
   state.respond = null
+  state.extra = {}
 })
 
 afterEach(() => {
@@ -172,6 +179,28 @@ describe('SecurityPage', () => {
     const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
     await act(async () => scan.click())
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/scan'])
+  })
+})
+
+describe('Ready to ship? (ADR 0107)', () => {
+  it('is the page\u2019s one status, in a posture slot, and a route this server lacks reads Not checked', () => {
+    state.data = response()
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toMatch(/^Not proven ready: \d checks did not run\./)
+    expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('Not checked')
+    expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
+    // The Supabase and AI rows carry the checks' own status lines.
+    expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()
+  })
+
+  it('an open critical Supabase finding blocks shipping', () => {
+    state.data = response({ findings: [finding({})] })
+    render()
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something to fix.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Blocks')
   })
 })
 

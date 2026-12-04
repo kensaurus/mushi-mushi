@@ -57,6 +57,7 @@ import { registerCiCostFixBundleRoutes } from '../api/routes/ci-cost-fix-bundle.
 import { registerInventoryRoutes } from '../api/routes/inventory.ts'
 import { registerAskMushiRoutes } from '../api/routes/ask-mushi.ts'
 import { registerVerifyRoutes } from '../api/routes/verify.ts'
+import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
@@ -115,6 +116,8 @@ registerCiBillRoutes(app)
 registerCiCostFixRoutes(app)
 registerCiCostFixBundleRoutes(app)
 registerVerifyRoutes(app)
+// Endpoint probes (ADR 0107); api forwards the four paths.
+registerAiProbeRoutes(app)
 registerCodebaseUnderstandRoutes(app)
 registerModernizationHealthSuperRoutes(app)
 registerSkillsRoutes(app)

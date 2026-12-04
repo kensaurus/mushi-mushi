@@ -1,5 +1,9 @@
 /**
- * SecurityPage — /security, "Security" (ADR 0095).
+ * SecurityPage — /security, "Security" (ADR 0095, 0101, 0107).
+ *
+ * One status: "Ready to ship?" (ADR 0107) over the Supabase check, the AI and
+ * agents scan, the endpoint probes, the security proof in CI and the quality
+ * gate on AI fixes; a row that did not run is "not checked", never a pass.
  *
  * The security check for Supabase apps: prove it's open, fix it, prove it's
  * closed. One status line and one main action (Scan now). Each finding says
@@ -22,14 +26,18 @@
  *       POST /v1/admin/projects/:id/security-check/decide     { action, reportIds, reason?, until? } (console only, audited)
  *       PUT  /v1/admin/projects/:id/security-check/settings   (console session only, audited)
  *       POST /v1/admin/fixes/dispatch                         { reportId, projectId }
+ *       GET  /v1/admin/projects/:id/ai-probes                 (endpoint probes, ADR 0107)
+ *       GET  /v1/admin/projects/:id/security-proof            (CI proof lanes, ADR 0074)
+ *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Badge, Btn, Callout, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
+import { Badge, Btn, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -38,7 +46,12 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
-import { aiStatusLine, scanPlan, worstTone, type AiScanResponse } from '../lib/aiScanView'
+import { AiProbesSection } from '../components/security/AiProbesSection'
+import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
+import { aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
+import type { AiProbesResponse } from '../lib/aiProbesView'
+import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
+import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
   ADVICE_ONLY,
@@ -90,6 +103,11 @@ export function SecurityPage() {
   // ADR 0101: the AI and agents scan shares the page's one Scan now.
   const aiPath = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
   const ai = usePageData<AiScanResponse>(aiPath)
+  // ADR 0107: the endpoint probes, and what "Ready to ship?" reads besides.
+  const probes = usePageData<AiProbesResponse>(projectId ? `/v1/admin/projects/${projectId}/ai-probes` : null)
+  const proof = usePageData<SecurityProofData>(projectId ? `/v1/admin/projects/${projectId}/security-proof` : null)
+  const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
+  const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
@@ -101,9 +119,9 @@ export function SecurityPage() {
   // A scan's result lands without a reload: refresh while either check runs,
   // and for a short window after one starts (the first read can come back
   // before the run is marked running). A hidden tab does no work.
-  const reloadsRef = useRef({ sec: reload, ai: ai.reload })
-  reloadsRef.current = { sec: reload, ai: ai.reload }
-  const anyRunning = Boolean(data?.running || ai.data?.running)
+  const reloadsRef = useRef({ sec: reload, ai: ai.reload, probes: probes.reload })
+  reloadsRef.current = { sec: reload, ai: ai.reload, probes: probes.reload }
+  const anyRunning = Boolean(data?.running || ai.data?.running || probes.data?.running)
   useEffect(() => {
     if (watchingSince == null) return
     const t = setTimeout(() => setWatchingSince(null), SCAN_WATCH_MS)
@@ -115,6 +133,7 @@ export function SecurityPage() {
       if (document.visibilityState === 'hidden') return
       reloadsRef.current.sec()
       reloadsRef.current.ai()
+      reloadsRef.current.probes()
     }, SCAN_POLL_MS)
     return () => clearInterval(t)
   }, [anyRunning, watchingSince])
@@ -236,6 +255,16 @@ export function SecurityPage() {
   }
 
   const status = statusLine(data ?? null)
+  const missing = (q: { data: unknown; error: string | null }) => Boolean(q.error && !q.data)
+  const verdict = readyToShip({
+    supabase: { data: data ?? null, missing: Boolean(error && !data) },
+    ai: { data: ai.data ?? null, missing: missing(ai) },
+    probes: { data: probes.data ?? null, missing: missing(probes) },
+    proof: { data: proof.data ?? null, missing: missing(proof) },
+    qualityFixes: { data: qFixes.data ?? null, missing: missing(qFixes) },
+    qualityPolicy: { data: qPolicy.data ?? null, missing: missing(qPolicy) },
+    now: new Date(),
+  })
   const findings = data?.findings ?? []
   const active = activeFindings(findings)
   const later = laterFindings(findings)
@@ -259,8 +288,8 @@ export function SecurityPage() {
         icon={<IconShieldCheck />}
         purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
         helpTitle="About Security"
-        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. A fix is a migration in a pull request; the finding closes only when a re-test proves it closed."
-        helpHowToUse="Scan now runs every check your connections allow: your Supabase data, and your repo's agent skills, MCP servers and model calls. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
+        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
+        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
           <Btn size="sm" onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
@@ -273,16 +302,24 @@ export function SecurityPage() {
       {projectId && loading && !data && <Loading text="Loading the security check" />}
       {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
 
-      {data && (
-        <Callout tone={worstTone(status.tone, aiStatus?.tone ?? 'neutral')} label="Status">
-          <span data-testid="security-status">{aiStatus ? `Supabase data: ${status.text}` : status.text}</span>
-          {aiStatus && (
-            <span className="block" data-testid="security-status-ai">
-              AI and agents: {aiStatus.text}
-            </span>
-          )}
-        </Callout>
-      )}
+      <PagePosture
+        slots={[
+          {
+            id: 'ready-to-ship',
+            priority: POSTURE_PRIORITY.status,
+            show: Boolean(data),
+            children: (
+              <ReadyToShipCard
+                verdict={verdict}
+                details={{
+                  supabase: <span data-testid="security-status">{status.text}</span>,
+                  ...(aiStatus ? { ai_scan: <span data-testid="security-status-ai">{aiStatus.text}</span> } : {}),
+                }}
+              />
+            ),
+          },
+        ]}
+      />
 
       {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
 
@@ -342,6 +379,9 @@ export function SecurityPage() {
 
       {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
       <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} />
+
+      {/* ADR 0107: prompt-injection probes against the app's own model endpoint; findings land under To fix above. */}
+      <AiProbesSection projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />
 
       {data?.lastRun && (
         <Section title="What this run checked">

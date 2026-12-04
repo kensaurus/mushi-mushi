@@ -297,7 +297,7 @@ export async function finalizeFixMerge(
 
   const { data: report } = await db
     .from('reports')
-    .select('id, status, reporter_token_hash, source')
+    .select('id, status, reporter_token_hash, source, pattern_key')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
@@ -324,7 +324,10 @@ export async function finalizeFixMerge(
     invokeSecurityCheck(attempt.project_id, 'fix_merged');
   }
   // An AI and agents finding's fix merged: re-scan the repo now (ADR 0101).
-  if (justMerged && (report as { source?: string | null } | null)?.source === 'ai_scan') {
+  // An endpoint probe finding (ADR 0107) waits for the deploy: a probe now
+  // would hit the old code, so the console asks for a re-run once it is live.
+  const aiReport = report as { source?: string | null; pattern_key?: string | null } | null
+  if (justMerged && aiReport?.source === 'ai_scan' && !aiReport.pattern_key?.startsWith('ai_probe:')) {
     invokeAiScan(attempt.project_id, 'fix_merged');
   }
 

@@ -116,7 +116,7 @@ export function reportState(
     return Number.isFinite(seen) && (!Number.isFinite(fixed) || seen >= fixed) ? 'merged_still_open' : 'merged_rescan_pending'
   }
   if (status === 'dismissed') return 'dismissed'
-  if ((status === 'verified' || status === 'resolved') && resolutionKind === 'ai_rescan') return 'closed_proven'
+  if ((status === 'verified' || status === 'resolved') && (resolutionKind === 'ai_rescan' || resolutionKind === 'ai_probe')) return 'closed_proven'
   return 'closed'
 }
 
@@ -177,7 +177,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         line: meta.line ?? null,
         owasp: meta.owasp ?? [],
         state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }),
-        proof: resolution?.kind === 'ai_rescan' ? resolution.proof ?? null : null,
+        proof: resolution?.kind === 'ai_rescan' || resolution?.kind === 'ai_probe' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,
       }
     })
