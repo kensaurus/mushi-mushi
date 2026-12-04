@@ -311,6 +311,9 @@ describe('ai scan routes', () => {
     expect(db.table('reports').filter((r) => r.pattern_key === guess.key)).toHaveLength(1)
     // A key the last run did not list is refused; so is a viewer.
     expect((await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: 'ai_scan:injection_text:nowhere.md:x' }))).status).toBe(409)
+    // So is a fact the run filed itself: only a "Worth a look" item is filed this way.
+    const fact = s.findings.find((f) => f.state === 'filed')!
+    expect((await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: fact.key }))).status).toBe(409)
     expect((await app(db, { role: 'viewer' }).a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))).status).toBe(403)
   })
 
