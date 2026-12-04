@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS public.ai_probe_targets (
   host             text NOT NULL CHECK (host ~ '^[a-z0-9.-]{1,253}$'),
   body_template    text NOT NULL CHECK (char_length(body_template) <= 16000 AND position('{{prompt}}' IN body_template) > 0),
   response_path    text CHECK (response_path IS NULL OR char_length(response_path) <= 200),
-  auth_mode        text NOT NULL DEFAULT 'none' CHECK (auth_mode IN ('none', 'test_login')),
+  auth_mode        text NOT NULL DEFAULT 'none' CHECK (auth_mode IN ('none', 'test_login', 'anon_guest')),
   marker           text CHECK (marker IS NULL OR marker ~ '^mushi-marker-[a-z0-9]{10}$'),
   token            text NOT NULL CHECK (token ~ '^[0-9a-f]{48}$'),
   proof            text CHECK (proof IS NULL OR proof IN ('sso_domain', 'supabase_project', 'dns', 'file')),

@@ -89,6 +89,24 @@ describe('AiProbesSection', () => {
     expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ endpointUrl: 'https://api.example.com/chat', bodyTemplate: '{"message":"{{prompt}}"}', responsePath: null, authMode: 'none', marker: 'new' })
   })
 
+  it('send as a new guest: saved as anon_guest, and the agree step says so', async () => {
+    await render(base())
+    const url = host.querySelector('[data-testid="ai-probes-form"] input') as HTMLInputElement
+    await act(async () => type(url, 'https://api.example.com/chat'))
+    const sel = host.querySelector('[data-testid="ai-probes-form"] select') as HTMLSelectElement
+    expect([...sel.options].map((o) => o.value)).toContain('anon_guest')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'anon_guest')
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click('Save endpoint')
+    expect(JSON.parse(state.mutations[0]!.body!)).toMatchObject({ authMode: 'anon_guest' })
+    act(() => root.unmount())
+    root = createRoot(host)
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, authMode: 'anon_guest' }) }))
+    expect(host.querySelector('[data-testid="ai-probes-agree"]')!.textContent).toContain('signed in as a new guest')
+  })
+
   it('prove: shows the DNS record and the file, the last miss, and Check now', async () => {
     await render(base({ target: target({ lastCheckError: 'Mushi could not confirm you own api.example.com: no TXT record.' }) }))
     expect(probeStep(base({ target: target() }))).toBe('prove')
