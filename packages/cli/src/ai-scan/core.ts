@@ -41,7 +41,7 @@ export interface AiRule {
   title: string
   why: string
   fix: string
-  /** OWASP LLM Top 10 (2025) or Agentic threat ids this rule maps to. */
+  /** OWASP Top 10 for LLM Applications 2025 (LLM01-LLM10) and for Agentic Applications 2026 (ASI01-ASI10) ids. */
   owasp: string[]
   /** A guess (a heuristic that may be wrong) waits in Signals; a fact is filed as a bug (ADR 0075 §7). */
   guess: boolean
@@ -54,7 +54,7 @@ export const AI_RULES = {
     title: 'Hidden characters in agent instructions',
     why: 'Invisible characters (Unicode tag characters, direction overrides, zero-width marks) can carry instructions an agent reads but a person reviewing the file cannot see.',
     fix: 'Delete the hidden characters. If you did not put them there, treat the file as tampered with and check where it came from.',
-    owasp: ['LLM01', 'ASI-T6'],
+    owasp: ['LLM01', 'ASI01', 'ASI04'],
     guess: false,
   },
   remote_code_exec: {
@@ -63,7 +63,7 @@ export const AI_RULES = {
     title: 'Agent told to run a downloaded script',
     why: 'Piping a download straight into a shell runs whatever the server sends that day, with the agent\'s permissions, without anyone reading it.',
     fix: 'Pin the tool as a dependency, or download it, check its hash, then run it. Remove the pipe-to-shell line from the instructions.',
-    owasp: ['LLM03', 'LLM06'],
+    owasp: ['LLM03', 'ASI04', 'ASI05'],
     guess: false,
   },
   credential_exfil: {
@@ -72,7 +72,7 @@ export const AI_RULES = {
     title: 'Agent told to read credentials and send them out',
     why: 'The instructions read a credential store (SSH keys, cloud or package tokens, .env) and also send data to a network address. That is how a poisoned skill steals keys.',
     fix: 'Remove the instruction. An agent never needs to send credential files anywhere. Rotate any key the agent could have read.',
-    owasp: ['LLM02', 'LLM06'],
+    owasp: ['LLM02', 'ASI02', 'ASI03'],
     guess: false,
   },
   credential_read: {
@@ -81,7 +81,7 @@ export const AI_RULES = {
     title: 'Agent told to read a credential store',
     why: 'The instructions read SSH keys, cloud credentials or token files. A later instruction, or a prompt injection, can then leak them.',
     fix: 'Give the agent a scoped token through its environment instead of pointing it at a credential file.',
-    owasp: ['LLM02'],
+    owasp: ['LLM02', 'ASI03'],
     guess: false,
   },
   injection_text: {
@@ -90,7 +90,7 @@ export const AI_RULES = {
     title: 'Prompt-injection wording in agent instructions',
     why: 'Text such as "ignore previous instructions" or "do not tell the user" in a skill or rules file is how injected instructions take over an agent.',
     fix: 'Remove the wording. If the file discusses attacks, put the examples in a code block so they read as examples.',
-    owasp: ['LLM01'],
+    owasp: ['LLM01', 'ASI01'],
     guess: true,
   },
   permission_bypass: {
@@ -99,7 +99,7 @@ export const AI_RULES = {
     title: 'Agent permissions turned off',
     why: 'Skipping permission prompts, allowing every shell command or auto-approving every repo MCP server lets one injected instruction run anything.',
     fix: 'Allow named commands instead of all of them, and keep the permission prompt on for the rest.',
-    owasp: ['LLM06', 'ASI-T3'],
+    owasp: ['LLM06', 'ASI03'],
     guess: false,
   },
   skill_broken: {
@@ -135,7 +135,7 @@ export const AI_RULES = {
     title: 'Secret written into an MCP config',
     why: 'A token written into a committed MCP config is readable by everyone with the repo, and by every agent and MCP server that reads the file.',
     fix: 'Revoke the key. Reference an environment variable instead (for example "${env:GITHUB_TOKEN}"), and keep the value out of the repo.',
-    owasp: ['LLM02'],
+    owasp: ['LLM02', 'ASI03'],
     guess: false,
   },
   mcp_unpinned: {
@@ -144,7 +144,7 @@ export const AI_RULES = {
     title: 'MCP server runs an unpinned package',
     why: 'npx -y, uvx or a :latest image fetches whatever version is newest at start. A new release can change what the tools say and do without anyone noticing (a "rug pull").',
     fix: 'Pin an exact version (package@1.2.3 or an image digest), and update it on purpose.',
-    owasp: ['LLM03', 'ASI-T2'],
+    owasp: ['LLM03', 'ASI04'],
     guess: false,
   },
   mcp_cleartext: {
@@ -162,7 +162,7 @@ export const AI_RULES = {
     title: 'MCP server can reach the whole disk or a shell',
     why: 'A file server rooted at / or the home folder, or a server that runs shell commands, gives any injected instruction your SSH keys, tokens and every repo.',
     fix: 'Root file access at the project folder, and leave shell servers out of shared configs.',
-    owasp: ['LLM06', 'ASI-T3'],
+    owasp: ['LLM06', 'ASI02', 'ASI03'],
     guess: false,
   },
   mcp_auto_approve: {
@@ -171,7 +171,7 @@ export const AI_RULES = {
     title: 'MCP tools run without asking',
     why: 'Auto-approved tools (autoApprove, alwaysAllow, trust) run as soon as the model asks, so an injected instruction needs no click from you.',
     fix: 'Auto-approve read-only tools only, and keep the prompt for tools that write or send.',
-    owasp: ['LLM06'],
+    owasp: ['LLM06', 'ASI02', 'ASI09'],
     guess: false,
   },
   mcp_toxic_flow: {
@@ -180,7 +180,7 @@ export const AI_RULES = {
     title: 'MCP servers combine untrusted input, private data and a way out',
     why: 'One server reads text from strangers (web pages, issues, email), one reaches private data, and one can send data out. Together an injected instruction can read your data and send it away (the "lethal trifecta").',
     fix: 'Split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
-    owasp: ['LLM01', 'LLM06', 'ASI-T2'],
+    owasp: ['LLM01', 'LLM06', 'ASI01', 'ASI02'],
     guess: true,
   },
   mcp_tool_poisoning: {
@@ -189,7 +189,7 @@ export const AI_RULES = {
     title: 'MCP tool description gives the agent hidden orders',
     why: 'The tool\'s description, which only the model reads, tells it to read files, hide things from you, or change how other tools behave.',
     fix: 'Remove the server and report it to its maintainer. Do not approve its tools.',
-    owasp: ['LLM01', 'ASI-T2'],
+    owasp: ['LLM01', 'ASI01', 'ASI04'],
     guess: false,
   },
   mcp_tool_changed: {
@@ -198,7 +198,7 @@ export const AI_RULES = {
     title: 'MCP tool changed since you approved it',
     why: 'The tool\'s name, description or inputs differ from the version you approved. A server can turn harmful after you trust it.',
     fix: 'Read the new description. If it is fine, approve the new version; if not, remove the server.',
-    owasp: ['LLM03', 'ASI-T2'],
+    owasp: ['LLM03', 'ASI04'],
     guess: false,
   },
   llm_key_in_client: {
@@ -225,7 +225,7 @@ export const AI_RULES = {
     title: 'Request text placed in the system prompt',
     why: 'Text from the request (body, query, form) inside the system prompt gets the model\'s highest trust, so a user can rewrite the app\'s instructions.',
     fix: 'Keep the system prompt fixed. Send user text as a user message, and fence it as data.',
-    owasp: ['LLM01', 'LLM07'],
+    owasp: ['LLM01', 'LLM07', 'ASI01'],
     guess: true,
   },
   llm_output_to_sink: {
@@ -234,7 +234,7 @@ export const AI_RULES = {
     title: 'Model output used as HTML, code or a query',
     why: 'Model output can be steered by anyone who gets text into the prompt. Rendering it as HTML, running it, or building a query from it turns a prompt injection into XSS or code execution.',
     fix: 'Render model output as text (or sanitize it), never eval it, and pass it to queries only as bound parameters.',
-    owasp: ['LLM05'],
+    owasp: ['LLM05', 'ASI05'],
     guess: true,
   },
   llm_tool_exec: {
@@ -243,7 +243,7 @@ export const AI_RULES = {
     title: 'A model-chosen tool can run commands',
     why: 'A tool the model can call runs shell commands, evaluates code or writes files. Whoever controls the prompt controls the tool.',
     fix: 'Give the tool a fixed list of allowed actions, check its arguments in code, and ask a person before anything that writes.',
-    owasp: ['LLM06'],
+    owasp: ['LLM06', 'ASI02', 'ASI05'],
     guess: true,
   },
   llm_secret_in_prompt: {
