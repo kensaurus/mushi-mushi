@@ -25,6 +25,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
@@ -218,9 +219,7 @@ const targetSchema = z.object({
   /** The endpoint's own messages-a-day limit for the login Mushi sends as; null: none. */
   dailyLimit: z.number().int().min(1).max(MAX_PROBE_DAILY_LIMIT).nullable().optional(),
   /** Replaces every extra header; null removes them; omitted keeps them. */
-  headers: z
-    .array(z.object({ name: z.string().max(64), value: z.string().max(MAX_PROBE_HEADER_VALUE), credential: z.boolean().optional() }))
-    .max(MAX_PROBE_HEADERS)
+  headers: boundedArray(z.object({ name: z.string().max(64), value: z.string().max(MAX_PROBE_HEADER_VALUE), credential: z.boolean().optional() }), MAX_PROBE_HEADERS)
     .nullable()
     .optional(),
 })
