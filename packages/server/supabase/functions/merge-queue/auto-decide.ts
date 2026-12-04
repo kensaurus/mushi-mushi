@@ -148,6 +148,8 @@ export async function runAutoDecide(
     .in('project_id', projectIds)
     .not('pr_url', 'is', null)
     .is('merged_at', null)
+    // One decision per PR: a combined fix's lead (ADR 0111).
+    .is('combined_into', null)
     .or('pr_state.is.null,pr_state.in.(open,draft)')
     .or(`auto_decide_checked_at.is.null,auto_decide_checked_at.lt.${stale}`)
     .order('auto_decide_checked_at', { ascending: true, nullsFirst: true })

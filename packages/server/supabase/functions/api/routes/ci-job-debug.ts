@@ -199,6 +199,7 @@ async function fixForJob(db: Db, row: CiJobDebugRow): Promise<{ fixId: string; r
     .select('id, report_id, pr_url, merged_at, created_at')
     .eq('project_id', row.project_id)
     .eq('pr_number', row.pr_number)
+    .is('combined_into', null)
     .order('created_at', { ascending: false })
     .limit(5)
   if (error) return null

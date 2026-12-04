@@ -859,6 +859,7 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
     .select('id, project_id, report_id, created_at')
     .eq('pr_url', prUrl)
     .neq('id', target.attemptId)
+    .is('combined_into', null)
     .limit(1)
     .maybeSingle()
   const holder = data as { id: string; project_id: string; report_id: string | null; created_at?: string | null } | null
