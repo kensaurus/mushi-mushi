@@ -84,6 +84,29 @@ function likePattern(pattern: string): RegExp {
   return new RegExp(`^${body}$`, 's')
 }
 
+/** 23505 when `candidate` repeats a declared unique key held by another row. */
+function uniqueClash(
+  options: FakeDbOptions,
+  table: string,
+  candidate: Row,
+  pool: readonly Row[],
+): { code: string; message: string } | null {
+  const uniques = options.uniques?.[table]
+  if (uniques && pool.some((r) => uniques.every((k) => r[k] === candidate[k]))) {
+    return { code: '23505', message: `duplicate key on ${table}` }
+  }
+  const partial = options.partialUniques?.[table]
+  if (
+    partial &&
+    partial.where(candidate) &&
+    pool.some((r) => partial.where(r) && partial.keys.every((k) => r[k] === candidate[k]))
+  ) {
+    const name = partial.keys.length === 1 && partial.keys[0] === 'pr_url' ? 'uq_fix_attempts_pr_url' : table
+    return { code: '23505', message: `duplicate key value violates unique constraint "${name}"` }
+  }
+  return null
+}
+
 function readPath(row: Row, key: string): unknown {
   const m = /^(\w+)->>(\w+)$/.exec(key)
   if (m) {
@@ -382,7 +405,18 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
       }
       case 'update': {
         const targets = this.matches()
-        for (const t of targets) Object.assign(t, this.payload as Row)
+        const payload = this.payload as Row
+        // Postgres checks unique indexes on UPDATE too. A row may keep its own
+        // key; a second row may not take it. A conflict leaves every target
+        // unchanged (the statement rolls back).
+        const next = targets.map((row) => ({ ...row, ...payload }))
+        const pool = rows.filter((row) => !targets.includes(row))
+        for (const candidate of next) {
+          const clash = uniqueClash(this.db.options, this.table, candidate, pool)
+          if (clash) return { data: null, error: clash, count: null }
+          pool.push(candidate)
+        }
+        for (const t of targets) Object.assign(t, payload)
         return this.returning ? this.finish(targets) : { data: null, error: null }
       }
       case 'delete': {

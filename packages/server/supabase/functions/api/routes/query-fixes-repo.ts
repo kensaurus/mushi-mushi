@@ -54,6 +54,7 @@ import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
+import { persistFixAttemptWrite, type FixAttemptPrDb } from '../../_shared/fix-pr-reuse.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
@@ -1878,11 +1879,24 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       }
     }
 
-    const { error } = await db
-      .from('fix_attempts')
-      .update(updates)
-      .eq('id', fixId)
-      .in('project_id', projectIds);
+    const prUrl = typeof updates.pr_url === 'string' ? updates.pr_url : null;
+    const { error, taken } = await persistFixAttemptWrite(db as unknown as FixAttemptPrDb, {
+      attemptId: fixId,
+      prUrl,
+      write: () => db.from('fix_attempts').update(updates).eq('id', fixId).in('project_id', projectIds),
+    });
+    if (taken) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'PR_URL_TAKEN',
+            message: 'This pull request is already recorded on another bug. It stays with that fix.',
+          },
+        },
+        409,
+      );
+    }
     if (error) return dbError(c, error);
 
     if (updates.status === 'completed' && updates.pr_url) {

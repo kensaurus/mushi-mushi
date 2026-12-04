@@ -4,7 +4,9 @@
  * and the PR moving to the newer attempt in the right order.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
+  persistFixAttemptWrite,
   pickReusableFixPr,
   pickShortFixBranchName,
   SHORT_FIX_BRANCH_RE,
@@ -164,5 +166,90 @@ describe('transferFixPr', () => {
     const res = await transferFixPr(db, { fromAttemptId: 'old', toAttemptId: 'new', now: new Date() })
     expect(res).toEqual({ ok: false, error: 'boom' })
     expect(calls).toHaveLength(1)
+  })
+})
+
+const PR = 'https://github.com/o/r/pull/12'
+const prUnique = {
+  partialUniques: {
+    fix_attempts: { keys: ['pr_url'], where: (r: { pr_url?: unknown }) => r.pr_url != null },
+  },
+}
+
+describe('persistFixAttemptWrite', () => {
+  it('a newer attempt of the same bug takes the PR when the unique index refuses the write', async () => {
+    const db = makeFakeDb(
+      {
+        fix_attempts: [
+          { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-01T00:00:00Z', status: 'completed' },
+          { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-02T00:00:00Z', status: 'running' },
+        ],
+        fix_merge_queue: [{ fix_attempt_id: 'old', state: 'queued' }],
+      },
+      prUnique,
+    )
+    const res = await persistFixAttemptWrite(db, {
+      attemptId: 'new',
+      prUrl: PR,
+      write: () => db.from('fix_attempts').update({ pr_url: PR, status: 'completed' }).eq('id', 'new'),
+    })
+    expect(res).toEqual({ error: null, taken: false })
+    expect(db.table('fix_attempts').find((r) => r.id === 'old')).toMatchObject({ pr_url: null, superseded_by: 'new' })
+    expect(db.table('fix_attempts').find((r) => r.id === 'new')).toMatchObject({ pr_url: PR, status: 'completed' })
+    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
+  })
+
+  it('another bug keeps the PR, and the write is refused without a database error', async () => {
+    const db = makeFakeDb(
+      {
+        fix_attempts: [
+          { id: 'other', project_id: 'p1', report_id: 'other-bug', pr_url: PR, created_at: '2026-11-01T00:00:00Z' },
+          { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-02T00:00:00Z' },
+        ],
+      },
+      prUnique,
+    )
+    const res = await persistFixAttemptWrite(db, {
+      attemptId: 'new',
+      prUrl: PR,
+      write: () => db.from('fix_attempts').update({ pr_url: PR, status: 'completed' }).eq('id', 'new'),
+    })
+    expect(res).toEqual({ error: null, taken: true })
+    expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
+    expect(db.table('fix_attempts').find((r) => r.id === 'new')?.pr_url).toBeNull()
+  })
+
+  it('an older attempt does not take the PR back from a newer one', async () => {
+    const db = makeFakeDb(
+      {
+        fix_attempts: [
+          { id: 'newer', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-30T00:00:00Z' },
+          { id: 'older', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-01T00:00:00Z' },
+        ],
+      },
+      prUnique,
+    )
+    const res = await persistFixAttemptWrite(db, {
+      attemptId: 'older',
+      prUrl: PR,
+      write: () => db.from('fix_attempts').update({ pr_url: PR }).eq('id', 'older'),
+    })
+    expect(res).toEqual({ error: null, taken: true })
+    expect(db.table('fix_attempts').find((r) => r.id === 'newer')).toMatchObject({ pr_url: PR })
+    expect(db.table('fix_attempts').find((r) => r.id === 'older')?.pr_url).toBeNull()
+  })
+
+  it('a unique conflict that is not this pull request stays a database error', async () => {
+    const db = makeFakeDb(
+      { fix_attempts: [{ id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null }] },
+      { failWrite: () => ({ code: '23505', message: 'duplicate key value violates unique constraint "fix_attempts_pkey"' }) },
+    )
+    const res = await persistFixAttemptWrite(db, {
+      attemptId: 'new',
+      prUrl: PR,
+      write: () => db.from('fix_attempts').update({ status: 'completed' }).eq('id', 'new'),
+    })
+    expect(res.taken).toBe(false)
+    expect(res.error).toMatchObject({ code: '23505', message: expect.stringContaining('fix_attempts_pkey') })
   })
 })

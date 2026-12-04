@@ -203,7 +203,7 @@ import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
-import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
+import { persistFixAttemptWrite, pickReusableFixPr, shortFixBranchName, transferFixPr, type FixAttemptPrDb, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
@@ -2871,13 +2871,25 @@ async function completeAttempt(
   fixAttemptId: string,
   fields: Record<string, unknown>,
 ): Promise<void> {
-  await db
-    .from('fix_attempts')
-    .update({
-      ...fields,
-      completed_at: new Date().toISOString(),
-    })
-    .eq('id', fixAttemptId);
+  const prUrl = typeof fields.pr_url === 'string' ? fields.pr_url : null;
+  const { error, taken } = await persistFixAttemptWrite(db as unknown as FixAttemptPrDb, {
+    attemptId: fixAttemptId,
+    prUrl,
+    write: () =>
+      db
+        .from('fix_attempts')
+        .update({
+          ...fields,
+          completed_at: new Date().toISOString(),
+        })
+        .eq('id', fixAttemptId),
+  });
+  if (taken) {
+    throw new Error(`Validation failed: pull request ${prUrl} is already recorded on another bug, so this attempt did not take it`);
+  }
+  if (error?.code === '23505' || error?.code === 'XX000') {
+    throw new Error(`Validation failed: pull request ${prUrl ?? ''} could not be recorded on this attempt (${error.message})`);
+  }
 }
 
 async function resolveRepo(

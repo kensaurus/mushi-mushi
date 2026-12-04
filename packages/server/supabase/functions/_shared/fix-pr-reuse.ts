@@ -16,6 +16,9 @@
  *   - When two open PRs exist for one report anyway (a cloud agent opened its
  *     own, or a branch template changed), the older ones are closed with a
  *     short comment that links the new one (supersededFixPrs, supersedeComment).
+ *   - A write that hits `uq_fix_attempts_pr_url` (persistFixAttemptWrite)
+ *     gives the pull request to the newer attempt of the same bug and
+ *     retries that write once. Another bug keeps the pull request.
  *
  *          Pure apart from transferFixPr, which takes a structural database
  *          handle, so vitest imports this file directly.
@@ -156,21 +159,25 @@ const QUEUED_STATES = ['queued', 'waiting', 'resolving', 'blocked'] as const
 
 /**
  * Move an open PR from the attempt that opened it to the retry that just
- * pushed to it. Must run BEFORE the retry writes `pr_url`: the unique index
- * on fix_attempts.pr_url refuses a second row with the same PR.
+ * pushed to it. The unique index on fix_attempts.pr_url refuses a second
+ * row with the same PR, so the older row lets go first. persistFixAttemptWrite
+ * does this again when a write still hits that index.
  *
  *   1. The older attempt lets go of `pr_url` (it keeps pr_number and branch,
- *      so its history still names the PR). A failure here stops the move.
+ *      so its history still names the PR). When `prUrl` is set, only a row
+ *      that still holds that URL lets go. A failure here stops the move.
  *   2. It records the retry in `superseded_by` (best effort: before
  *      migration 20261130180000 the column is missing).
  *   3. Its merge-queue entry is removed: the new commit is reviewed again.
  */
 export async function transferFixPr(
   db: FixPrTransferDb,
-  input: { fromAttemptId: string; toAttemptId: string; now: Date },
+  input: { fromAttemptId: string; toAttemptId: string; now: Date; prUrl?: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const at = input.now.toISOString()
-  const released = await db.from('fix_attempts').update({ pr_url: null, updated_at: at }).eq('id', input.fromAttemptId)
+  let release = db.from('fix_attempts').update({ pr_url: null, updated_at: at }).eq('id', input.fromAttemptId)
+  if (input.prUrl) release = release.eq('pr_url', input.prUrl)
+  const released = await release
   if (released.error) return { ok: false, error: released.error.message }
   await db.from('fix_attempts').update({ superseded_by: input.toAttemptId }).eq('id', input.fromAttemptId)
   await db
@@ -179,4 +186,104 @@ export async function transferFixPr(
     .eq('fix_attempt_id', input.fromAttemptId)
     .in('state', QUEUED_STATES)
   return { ok: true }
+}
+
+interface AttemptLookup {
+  eq(column: string, value: unknown): AttemptLookup
+  neq(column: string, value: unknown): AttemptLookup
+  limit(n: number): AttemptLookup
+  maybeSingle(): PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>
+}
+
+/** The slice of the client releasePrUrlForNewerAttempt reads and writes. */
+export interface FixAttemptPrDb extends FixPrTransferDb {
+  from(table: string): {
+    update(values: Record<string, unknown>): UpdateQuery
+    select(columns: string): AttemptLookup
+  }
+}
+
+type AttemptPrRow = {
+  id: string
+  project_id?: string | null
+  report_id?: string | null
+  created_at?: string | null
+  pr_url?: string | null
+}
+
+export type PrUrlRelease =
+  | { ok: true; movedFrom: string | null }
+  | { ok: false; code: 'kept'; holderAttemptId: string }
+  | { ok: false; code: 'update_failed'; error: string; holderAttemptId: string }
+  | { ok: false; code: 'missing_attempt' }
+
+/**
+ * Free `prUrl` so `attemptId` can record it. The holder lets go only when it
+ * is an earlier attempt of the same bug. A later attempt keeps the pull
+ * request, and so does an attempt of another bug.
+ */
+export async function releasePrUrlForNewerAttempt(
+  db: FixAttemptPrDb,
+  input: { attemptId: string; prUrl: string; now?: Date },
+): Promise<PrUrlRelease> {
+  const mineRead = await db.from('fix_attempts').select('id, project_id, report_id, created_at, pr_url').eq('id', input.attemptId).maybeSingle()
+  if (mineRead.error) return { ok: false, code: 'update_failed', error: mineRead.error.message, holderAttemptId: '' }
+  const attempt = mineRead.data as AttemptPrRow | null
+  if (!attempt) return { ok: false, code: 'missing_attempt' }
+  if (attempt.pr_url === input.prUrl) return { ok: true, movedFrom: null }
+
+  const holderRead = await db
+    .from('fix_attempts')
+    .select('id, project_id, report_id, created_at')
+    .eq('pr_url', input.prUrl)
+    .neq('id', input.attemptId)
+    .limit(1)
+    .maybeSingle()
+  if (holderRead.error) return { ok: false, code: 'update_failed', error: holderRead.error.message, holderAttemptId: '' }
+  const holder = holderRead.data as AttemptPrRow | null
+  if (!holder) return { ok: true, movedFrom: null }
+  if (holder.project_id !== attempt.project_id || holder.report_id !== attempt.report_id) {
+    return { ok: false, code: 'kept', holderAttemptId: holder.id }
+  }
+  const mineAt = Date.parse(attempt.created_at ?? '')
+  const holderAt = Date.parse(holder.created_at ?? '')
+  if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) {
+    return { ok: false, code: 'kept', holderAttemptId: holder.id }
+  }
+  const moved = await transferFixPr(db, {
+    fromAttemptId: holder.id,
+    toAttemptId: input.attemptId,
+    now: input.now ?? new Date(),
+    prUrl: input.prUrl,
+  })
+  if (!moved.ok) return { ok: false, code: 'update_failed', error: moved.error, holderAttemptId: holder.id }
+  return { ok: true, movedFrom: holder.id }
+}
+
+/**
+ * Write a fix attempt. When `pr_url` is already on another attempt, the
+ * unique index `uq_fix_attempts_pr_url` refuses the write. A newer attempt
+ * of the same bug takes the pull request over and the write runs once more.
+ * Another bug keeps it: `{ taken: true }`, and that unique conflict is not
+ * reported as an unexpected database error. A 23505 that names some other
+ * constraint is returned unchanged.
+ */
+export async function persistFixAttemptWrite<E extends { code?: string; message: string }>(
+  db: FixAttemptPrDb,
+  input: {
+    attemptId: string
+    prUrl: string | null
+    write: () => PromiseLike<{ error: E | null }>
+  },
+): Promise<{ error: E | null; taken: boolean }> {
+  const first = await input.write()
+  if (first.error?.code !== '23505' || !input.prUrl) return { error: first.error, taken: false }
+  const released = await releasePrUrlForNewerAttempt(db, { attemptId: input.attemptId, prUrl: input.prUrl })
+  if (!released.ok && released.code === 'kept') return { error: null, taken: true }
+  if (!released.ok && released.code === 'missing_attempt') return { error: first.error, taken: false }
+  if (!released.ok) return { error: { code: 'XX000', message: released.error } as E, taken: false }
+  if (released.movedFrom === null) return { error: first.error, taken: false }
+  const second = await input.write()
+  if (second.error?.code === '23505') return { error: null, taken: true }
+  return { error: second.error, taken: false }
 }

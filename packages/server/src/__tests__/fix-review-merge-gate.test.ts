@@ -24,6 +24,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { reportError } from '../../supabase/functions/_shared/sentry.ts'
 
 const P = '1000000f-0000-4000-8000-0000000000aa'
 const USER = '2000000f-0000-4000-8000-0000000000aa'
@@ -559,6 +560,63 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
 describe('cross-project and URL spelling (final review of #534)', () => {
   const X = '9000000f-0000-4000-8000-0000000000cc'
   const OTHER_FIX = '3000000f-0000-4000-8000-0000000000dd'
+
+  const PR_URL_UNIQUE = {
+    partialUniques: { fix_attempts: { keys: ['pr_url'], where: (r: Row) => r.pr_url != null } },
+  }
+
+  it('a newer attempt of the same bug records a PR the previous attempt already has', async () => {
+    const NEW = '3000000f-0000-4000-8000-0000000000ee'
+    db = makeDb(
+      {
+        fix_attempts: [
+          attempt({ created_at: '2026-10-20T00:00:00Z' }),
+          attempt({ id: NEW, pr_url: null, pr_number: null, commit_sha: null, status: 'running', created_at: '2026-10-21T00:00:00Z' }),
+        ],
+        reports: [{ id: 'rep-1', project_id: P, status: 'classified' }],
+        fix_merge_queue: [{ fix_attempt_id: FIX, state: 'queued' }],
+      },
+      PR_URL_UNIQUE,
+    )
+    const res = await call('PATCH', `/v1/admin/fixes/${NEW}`, {
+      status: 'completed',
+      pr_url: 'https://github.com/acme/app/pull/195',
+      branch: 'bugfix/y',
+    })
+    expect(res.status).toBe(200)
+    expect(db.table('fix_attempts').find((r) => r.id === FIX)).toMatchObject({ pr_url: null, superseded_by: NEW })
+    expect(db.table('fix_attempts').find((r) => r.id === NEW)).toMatchObject({
+      pr_url: 'https://github.com/acme/app/pull/195',
+      status: 'completed',
+    })
+    expect(db.table('reports')[0]).toMatchObject({ status: 'fixing', fix_pr_url: 'https://github.com/acme/app/pull/195' })
+    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
+  })
+
+  it('a pull request recorded on another bug is refused and not reported as a database error', async () => {
+    const NEW = '3000000f-0000-4000-8000-0000000000ee'
+    db = makeDb(
+      {
+        fix_attempts: [
+          attempt({ report_id: 'rep-other', created_at: '2026-10-20T00:00:00Z' }),
+          attempt({ id: NEW, report_id: 'rep-1', pr_url: null, pr_number: null, status: 'running', created_at: '2026-10-21T00:00:00Z' }),
+        ],
+        reports: [{ id: 'rep-1', project_id: P, status: 'classified' }],
+      },
+      PR_URL_UNIQUE,
+    )
+    vi.mocked(reportError).mockClear()
+    const res = await call('PATCH', `/v1/admin/fixes/${NEW}`, {
+      status: 'completed',
+      pr_url: 'https://github.com/acme/app/pull/195',
+    })
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('PR_URL_TAKEN')
+    expect(reportError).not.toHaveBeenCalled()
+    expect(db.table('fix_attempts').find((r) => r.id === FIX)?.pr_url).toBe('https://github.com/acme/app/pull/195')
+    expect(db.table('fix_attempts').find((r) => r.id === NEW)?.pr_url).toBeNull()
+    expect(db.table('reports')[0].status).toBe('classified')
+  })
 
   it('the trailing-slash path: a second project cannot attach another spelling of a PR', async () => {
     db = makeDb({ fix_attempts: [attempt({ id: OTHER_FIX, pr_url: null, pr_number: null, commit_sha: null })] })

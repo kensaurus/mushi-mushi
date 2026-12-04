@@ -47,7 +47,7 @@ import { generateCursorCloudBranchName, validateFixBranchName } from './github-p
 import { notifyTeamFixEvent } from './team-notify.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
-import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
+import { releasePrUrlForNewerAttempt, type FixAttemptPrDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
@@ -849,27 +849,16 @@ export interface CloudAgentOutcomeDeps {
 /**
  * When another attempt of the SAME report holds `prUrl` (a retry pushed to
  * the bug's open PR), move the PR to `target` (fix-pr-reuse.ts
- * transferFixPr). An attempt of another report keeps it: the claim below
- * then hits the unique index and is skipped, as before.
+ * releasePrUrlForNewerAttempt). An attempt of another report keeps it: the
+ * claim below then hits the unique index, tries this once more, and is
+ * skipped.
  * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
  */
 export async function takeOverPrFromSameReport(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
-  const { data } = await db
-    .from('fix_attempts')
-    .select('id, project_id, report_id, created_at')
-    .eq('pr_url', prUrl)
-    .neq('id', target.attemptId)
-    .limit(1)
-    .maybeSingle()
-  const holder = data as { id: string; project_id: string; report_id: string | null; created_at?: string | null } | null
-  if (!holder || holder.project_id !== target.projectId || holder.report_id !== target.reportId) return
-  // A late outcome from an older attempt never pulls the PR back from a newer one.
-  const { data: mine } = await db.from('fix_attempts').select('created_at').eq('id', target.attemptId).maybeSingle()
-  const mineAt = Date.parse((mine as { created_at?: string | null } | null)?.created_at ?? '')
-  const holderAt = Date.parse(holder.created_at ?? '')
-  if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
-  const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
-  if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
+  const moved = await releasePrUrlForNewerAttempt(db as unknown as FixAttemptPrDb, { attemptId: target.attemptId, prUrl })
+  if (!moved.ok && moved.code === 'update_failed') {
+    alog.warn('PR not moved to the retry', { from: moved.holderAttemptId, to: target.attemptId, err: moved.error })
+  }
 }
 
 /** The project's GitHub token for a PR's repo (inspectCloudAgentPr's order). */
@@ -979,8 +968,10 @@ export async function discloseCloudPr(
  * Idempotent: the PR write is guarded on `pr_url IS NULL` at write time, so a
  * webhook, a poll tick and a GitHub `pull_request.opened` delivery racing for
  * the same attempt produce exactly one transition and one notification. A
- * unique-index hit on `uq_fix_attempts_pr_url` (another attempt already owns
- * that PR) is logged and skipped, as is an attempt that is no longer open.
+ * unique-index hit on `uq_fix_attempts_pr_url` moves the pull request off an
+ * earlier attempt of the same bug and retries the write once. Another bug's
+ * attempt keeps it: the hit is logged and skipped. An attempt that is no
+ * longer open is skipped too.
  *
  * Before a PR moves the report to `fixing`, its changed files are read:
  *   - a PR that only adds notes (markdown, a NEEDS_INVESTIGATION file, TODO
@@ -1078,15 +1069,21 @@ export async function applyCloudAgentOutcome(
     }
     const contentCheck = inspection.kind === 'unread' ? `not_checked: ${inspection.reason}` : 'code_change'
 
-    const claim = await claimAttemptForPr(db, target.attemptId, outcome.prUrl, {
-      status: 'completed',
-      pr_url: outcome.prUrl,
-      pr_number: prNumberFromUrl(outcome.prUrl),
-      pr_state: 'open',
-      ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
-      ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
-      completed_at: now,
-    })
+    const claim = await claimAttemptForPr(
+      db,
+      target.attemptId,
+      outcome.prUrl,
+      {
+        status: 'completed',
+        pr_url: outcome.prUrl,
+        pr_number: prNumberFromUrl(outcome.prUrl),
+        pr_state: 'open',
+        ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
+        ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
+        completed_at: now,
+      },
+      () => takeOverPrFromSameReport(db, target, outcome.prUrl),
+    )
     if (claim.error) {
       if (claim.error.code === '23505') {
         alog.warn('PR already attached to another fix attempt — skipping', {
@@ -1342,20 +1339,26 @@ async function applyNeedsInvestigationPr(
   const errorText =
     `needs_investigation: ${verdict.reason}. The agent did not find a fix; read its notes, then close the PR: ${outcome.prUrl}`
       .slice(0, 1000)
-  const claim = await claimAttemptForPr(db, target.attemptId, outcome.prUrl, {
-    status: 'failed',
-    pr_url: outcome.prUrl,
-    pr_number: prNumberFromUrl(outcome.prUrl),
-    pr_state: 'open',
-    ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
-    ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
-    files_changed: verdict.files.slice(0, 50),
-    review_passed: false,
-    review_reasoning: verdict.reason.slice(0, 1000),
-    error: errorText,
-    failure_category: 'validation_rejected',
-    completed_at: now,
-  })
+  const claim = await claimAttemptForPr(
+    db,
+    target.attemptId,
+    outcome.prUrl,
+    {
+      status: 'failed',
+      pr_url: outcome.prUrl,
+      pr_number: prNumberFromUrl(outcome.prUrl),
+      pr_state: 'open',
+      ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
+      ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
+      files_changed: verdict.files.slice(0, 50),
+      review_passed: false,
+      review_reasoning: verdict.reason.slice(0, 1000),
+      error: errorText,
+      failure_category: 'validation_rejected',
+      completed_at: now,
+    },
+    () => takeOverPrFromSameReport(db, target, outcome.prUrl),
+  )
   if (claim.error) {
     if (claim.error.code === '23505') {
       alog.warn('PR already attached to another fix attempt — skipping', { attemptId: target.attemptId, prUrl: outcome.prUrl })
@@ -1423,22 +1426,30 @@ async function claimAttemptForPr(
   attemptId: string,
   prUrl: string,
   patch: Record<string, unknown>,
+  /** Runs once when the unique index refuses the URL, then the claim is retried. */
+  reclaim?: () => Promise<void>,
 ): Promise<{ claimed: boolean; error: DbError | null }> {
-  const first = await db.from('fix_attempts').update(patch).eq('id', attemptId).is('pr_url', null).select('id')
-  if (first.error) return { claimed: false, error: first.error }
-  if (first.data && first.data.length > 0) return { claimed: true, error: null }
+  const once = async (): Promise<{ claimed: boolean; error: DbError | null }> => {
+    const first = await db.from('fix_attempts').update(patch).eq('id', attemptId).is('pr_url', null).select('id')
+    if (first.error) return { claimed: false, error: first.error }
+    if (first.data && first.data.length > 0) return { claimed: true, error: null }
 
-  const pendingPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== 'pr_state'))
-  const second = await db
-    .from('fix_attempts')
-    .update(pendingPatch)
-    .eq('id', attemptId)
-    .eq('pr_url', prUrl)
-    .in('status', OPEN_ATTEMPT_STATUSES)
-    .in('pr_state', ['open', 'draft'])
-    .select('id')
-  if (second.error) return { claimed: false, error: second.error }
-  return { claimed: !!second.data && second.data.length > 0, error: null }
+    const pendingPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== 'pr_state'))
+    const second = await db
+      .from('fix_attempts')
+      .update(pendingPatch)
+      .eq('id', attemptId)
+      .eq('pr_url', prUrl)
+      .in('status', OPEN_ATTEMPT_STATUSES)
+      .in('pr_state', ['open', 'draft'])
+      .select('id')
+    if (second.error) return { claimed: false, error: second.error }
+    return { claimed: !!second.data && second.data.length > 0, error: null }
+  }
+  const first = await once()
+  if (first.error?.code !== '23505' || !reclaim) return first
+  await reclaim()
+  return await once()
 }
 
 /**
@@ -1453,18 +1464,26 @@ async function attachPendingPr(
   outcome: Extract<CloudAgentOutcome, { kind: 'pr_opened' }>,
   waitingFor: string,
 ): Promise<CloudAgentOutcomeResult> {
-  const { data: attached, error } = await db
-    .from('fix_attempts')
-    .update({
-      pr_url: outcome.prUrl,
-      pr_number: prNumberFromUrl(outcome.prUrl),
-      pr_state: 'open',
-      ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
-    })
-    .eq('id', target.attemptId)
-    .is('pr_url', null)
-    .in('status', OPEN_ATTEMPT_STATUSES)
-    .select('id')
+  const attach = () =>
+    db
+      .from('fix_attempts')
+      .update({
+        pr_url: outcome.prUrl,
+        pr_number: prNumberFromUrl(outcome.prUrl),
+        pr_state: 'open',
+        ...(outcome.branch ? { branch: outcome.branch, branch_name: outcome.branch } : {}),
+      })
+      .eq('id', target.attemptId)
+      .is('pr_url', null)
+      .in('status', OPEN_ATTEMPT_STATUSES)
+      .select('id')
+  let { data: attached, error } = await attach()
+  if (error?.code === '23505') {
+    await takeOverPrFromSameReport(db, target, outcome.prUrl)
+    const retry = await attach()
+    attached = retry.data
+    error = retry.error
+  }
   if (error) {
     if (error.code === '23505') {
       alog.warn('PR already attached to another fix attempt — skipping', { attemptId: target.attemptId, prUrl: outcome.prUrl })
