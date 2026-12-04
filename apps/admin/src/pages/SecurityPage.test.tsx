@@ -360,10 +360,22 @@ describe('Fix all', () => {
     expect(result.textContent).toContain('The last scan did not check: Live test: one user reads another')
   })
 
-  it('a commented-out draft is advice, not a fix', () => {
-    const plan = fixAllPlan(findings())
+  it('a commented-out draft is advice, not a fix, block comments included', () => {
+    const plan = fixAllPlan([...findings(), finding({ reportId: 'f5', migration: '/* revoke execute on function public.x() from anon; */' })])
     expect(plan.fix.map((f) => f.reportId)).toEqual(['f1', 'f2'])
-    expect(plan.skip.map((s) => s.f.reportId)).toEqual(['f3', 'f4'])
+    expect(plan.skip.map((s) => s.f.reportId)).toEqual(['f3', 'f4', 'f5'])
+  })
+
+  it('while Fix all runs, every other action waits, so nothing starts twice', async () => {
+    state.data = response({ findings: findings() })
+    render()
+    await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
+    // Start it, and look before its dispatches settle.
+    act(() => { button(document.body, 'Start 2 fixes')!.click() })
+    const fixButtons = [...host.querySelectorAll('[data-testid="security-finding"] button')].filter((b) => b.textContent === 'Fix it') as HTMLButtonElement[]
+    expect(fixButtons.length).toBeGreaterThan(0)
+    expect(fixButtons.every((b) => b.disabled)).toBe(true)
+    await act(async () => { await Promise.resolve() })
   })
 })
 

@@ -115,10 +115,14 @@ export function SecurityPage() {
   const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi re-tests it and closes it only if the re-test proves it.'
 
   const fix = async (f: SecFindingView) => {
-    if (!projectId) return
+    if (!projectId || busy !== null) return
     setBusy(f.reportId)
-    const row = await dispatchOne(f)
-    setBusy(null)
+    let row: SecResultRow
+    try {
+      row = await dispatchOne(f)
+    } finally {
+      setBusy(null)
+    }
     setResult({ title: 'Fix it', rows: [row], next: row.outcome === 'started' ? fixNext : null })
     reload()
   }
@@ -127,27 +131,43 @@ export function SecurityPage() {
     if (!projectId || !data) return
     const plan = fixAllPlan(data.findings ?? [])
     setConfirmFixAll(false)
+    if (busy !== null) return
     setBusy('fix-all')
     const rows: SecResultRow[] = []
-    // One at a time: each start is checked on its own (a fix already running, a report that moved).
-    for (const f of plan.fix) rows.push(await dispatchOne(f))
+    try {
+      // One at a time: each start is checked on its own (a fix already running, a report that moved).
+      for (const f of plan.fix) rows.push(await dispatchOne(f))
+    } finally {
+      setBusy(null)
+    }
     for (const s of plan.skip) rows.push({ reportId: s.f.reportId, title: s.f.title, outcome: 'skipped', detail: s.why })
-    setBusy(null)
     setResult({ title: 'Fix all', rows, next: rows.some((r) => r.outcome === 'started') ? fixNext : null })
     reload()
   }
 
   // One request: the app's choice and each finding's report change together (POST …/decide).
   const decide = async (action: Decision, ids: string[], reason: string | null, until: string | null) => {
-    if (!path || ids.length === 0) return
+    if (!path || ids.length === 0 || busy !== null) return
     setBusy(ids.length === 1 ? ids[0]! : 'bulk')
-    const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids, ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
-    setBusy(null)
-    if (!res.ok) {
-      toast.error(res.error?.message ?? 'Nothing changed.')
+    const rows: SecResultRow[] = []
+    let failed: string | null = null
+    try {
+      // The server takes 100 at a time.
+      for (let i = 0; i < ids.length && !failed; i += 100) {
+        const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids.slice(i, i + 100), ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
+        if (res.ok) rows.push(...((res.data?.results ?? []) as SecResultRow[]))
+        else failed = res.error?.message ?? 'Nothing changed.'
+      }
+    } finally {
+      setBusy(null)
+    }
+    if (failed && rows.length === 0) {
+      setResult(null)
+      toast.error(failed)
+      reload()
       return
     }
-    const rows = (res.data?.results ?? []) as SecResultRow[]
+    if (failed) toast.error(failed)
     const title = action === 'accept' ? 'Meant to be this way' : action === 'later' ? 'Fix later' : 'Reopen'
     const next = action === 'accept'
       ? 'Accepted findings are listed under Closed and never filed again. Reopen one there to undo it.'
@@ -223,14 +243,14 @@ export function SecurityPage() {
           ) : null}
         >
           {picked.length > 0 && (
-            <BulkBar count={picked.length} busy={busy === 'bulk'} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} />
+            <BulkBar count={picked.length} busy={busy !== null} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} />
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="security-findings">
             {active.map((f) => (
               <FindingRow
                 key={f.reportId}
                 f={f}
-                busy={busy === f.reportId}
+                busy={busy !== null}
                 picked={selected.has(f.reportId)}
                 onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
                 onFix={() => fix(f)}
@@ -250,7 +270,7 @@ export function SecurityPage() {
                 <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>{' '}
                 <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
                 {f.later?.reason ? <span className="text-fg-secondary"> — {f.later.reason}</span> : null}{' '}
-                <Btn size="sm" variant="ghost" disabled={busy === f.reportId} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                <Btn size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
                   Bring back now
                 </Btn>
               </li>
@@ -297,7 +317,7 @@ export function SecurityPage() {
                   {f.state === 'accepted' && (
                     <>
                       {' '}
-                      <Btn size="sm" variant="ghost" disabled={busy === f.reportId} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                      <Btn size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
                         Reopen
                       </Btn>
                     </>
@@ -394,14 +414,17 @@ function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f:
     <li className="py-3 first:pt-0 last:pb-0" data-testid="security-finding">
       <div className="flex flex-wrap items-center gap-2">
         {onPick && (
-          <input
-            type="checkbox"
-            aria-label={`Select: ${f.title}`}
-            checked={picked}
-            onChange={(e) => onPick(e.target.checked)}
-            data-testid="security-pick"
-            className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          />
+          // A 44px tap area around the box.
+          <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              aria-label={`Select: ${f.title}`}
+              checked={picked}
+              onChange={(e) => onPick(e.target.checked)}
+              data-testid="security-pick"
+              className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            />
+          </label>
         )}
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
         <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>

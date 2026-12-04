@@ -217,6 +217,11 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
   return f.state === 'open' && f.target !== null
 }
 
+/** True when a draft runs something: not only `--` lines and block comments. */
+function hasSql(migration: string): boolean {
+  return /^\s*(?!--)\S/m.test(migration.replace(/\/\*[\s\S]*?\*\//g, ''))
+}
+
 /**
  * What "Fix all" starts and what it leaves, with why. Only open findings with
  * a proposed migration are sent: the rest need a person's choice first.
@@ -227,7 +232,7 @@ export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindi
   for (const f of activeFindings(findings)) {
     if (f.state !== 'open') skip.push({ f, why: f.state === 'fixing' ? 'A fix is already running.' : 'Its fix merged: re-test it instead.' })
     else if (findingAction(f) !== 'fix') skip.push({ f, why: 'Nothing to fix: accept it if it is meant to be this way.' })
-    else if (!f.migration || !/^\s*(?!--)\S/m.test(f.migration)) skip.push({ f, why: 'Needs your choice first: the proposed migration is only advice. Fix it on its own, or accept it.' })
+    else if (!f.migration || !hasSql(f.migration)) skip.push({ f, why: 'Needs your choice first: the proposed migration is only advice. Fix it on its own, or accept it.' })
     else fix.push(f)
   }
   return { fix, skip }

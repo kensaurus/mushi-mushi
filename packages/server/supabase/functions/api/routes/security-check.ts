@@ -38,6 +38,7 @@ import { invokeSecurityCheck, type SecurityCheckTrigger } from '../../_shared/se
 import { latestSecurityRun, listSecurityFindings, securityLeaseHeldUntil, securityTablesMissing } from '../../_shared/security-check/read.ts'
 import { parseOverrides, SEC_RULE_IDS } from '../../_shared/security-check/check.ts'
 import { decideFindings } from '../../_shared/security-check/decide.ts'
+import { runStatusTransitionSideEffects } from '../../_shared/report-transition.ts'
 import { assertPublicKey } from '../../_shared/security-check/probe.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -58,6 +59,8 @@ export interface SecurityRouteDeps {
   logAudit: typeof logAudit
   storeSecret: typeof storeSettingsSecret
   invoke: (projectId: string, trigger: SecurityCheckTrigger) => void
+  /** The shared "report status changed" side effects (plugin event, Sentry links), as the reports PATCH runs them. */
+  transition: typeof runStatusTransitionSideEffects
   now: () => Date
 }
 
@@ -71,6 +74,7 @@ export const defaultSecurityRouteDeps: SecurityRouteDeps = {
   logAudit,
   storeSecret: storeSettingsSecret,
   invoke: invokeSecurityCheck,
+  transition: runStatusTransitionSideEffects,
   now: () => new Date(),
 }
 
@@ -273,17 +277,24 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   const reason = body.reason?.trim() || null
   if (body.action !== 'reopen' && !reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why. It is kept in the audit log.', 400)
   if (body.action === 'later' && !body.until) return jsonError(c, 'VALIDATION_ERROR', 'Pick the day it comes back.', 400)
+  // A scan in progress read the choices at its start and would undo this one when it files.
+  const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
+  if (heldUntil) {
+    c.header('Retry-After', String(Math.max(1, Math.ceil((Date.parse(heldUntil) - deps.now().getTime()) / 1000))))
+    return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Try again when it finishes.', 409)
+  }
   const userId = c.get('userId') as string
   const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null }, deps.now())
-  if ('error' in out) return jsonError(c, 'VALIDATION_ERROR', out.error, 400)
-  const count = (o: string) => out.results.filter((r) => r.outcome === o).length
+  if ('error' in out) return jsonError(c, out.conflict ? 'CONFLICT' : 'VALIDATION_ERROR', out.error, out.conflict ? 409 : 400)
+  for (const t of out.transitions) {
+    deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })
+  }
   await deps.logAudit(db as never, access.projectId, userId, 'settings.updated', 'security_check_settings', access.projectId, {
     decision: body.action,
     reason,
     until: body.until ?? null,
-    reportIds: body.reportIds.slice(0, 100),
-    done: out.results.length - count('skipped'),
-    skipped: count('skipped'),
+    // Each finding and what happened to it, so the audit log says more than a count.
+    outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
   }).catch((e) => {
     log.child('security-check').error('security finding decision without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
   })

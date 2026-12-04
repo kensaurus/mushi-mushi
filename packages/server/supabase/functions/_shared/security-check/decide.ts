@@ -11,7 +11,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import { parseOverrides, type SecurityOverrides } from './check.ts'
-import { latestSecurityRun, laterActive, laterOf, SEC_OPEN_STATUSES } from './read.ts'
+import { laterActive, laterOf, SEC_OPEN_STATUSES } from './read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -37,6 +37,18 @@ export interface SecDecideResult {
 /** Longest "fix later": a year. Past that it is an acceptance, and should say so. */
 export const MAX_LATER_DAYS = 366
 
+/** Accepted targets an app keeps (parseOverrides keeps 200; the settings route refuses more). */
+export const MAX_ACCEPTED = 200
+
+/** A report whose status changed, for the shared status side effects (plugin event, Sentry links). */
+export interface SecTransition {
+  reportId: string
+  from: string
+  to: string
+  reporterTokenHash: string | null
+  closedReason: string | null
+}
+
 interface Row {
   id: string
   summary: string | null
@@ -44,6 +56,8 @@ interface Row {
   closed_reason: string | null
   environment: Record<string, unknown> | null
   custom_metadata: Record<string, unknown> | null
+  updated_at: string | null
+  reporter_token_hash: string | null
 }
 
 const TARGET_RE = /^(table|view|bucket|site|advisor):.{1,200}$/
@@ -85,25 +99,34 @@ function addDays(day: string, n: number): string {
  * each report moves; a report that another change moved in the meantime is
  * reported as skipped, never overwritten.
  */
-export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null } | { error: string }> {
+/** True for a real calendar day written YYYY-MM-DD. */
+function isDay(d: string): boolean {
+  const t = Date.parse(`${d}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d
+}
+
+export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null; transitions: SecTransition[] } | { error: string; conflict?: boolean }> {
   const today = now.toISOString().slice(0, 10)
   if (input.action === 'later') {
-    if (!input.until || input.until <= today) return { error: 'Pick a day after today for "fix later".' }
+    if (!input.until || !isDay(input.until)) return { error: 'Pick a real day for "fix later".' }
+    if (input.until <= today) return { error: 'Pick a day after today for "fix later".' }
     if (input.until > addDays(today, MAX_LATER_DAYS)) return { error: 'Fix later can be at most a year ahead. Accept it instead if it is meant to stay.' }
   }
   const ids = [...new Set(input.reportIds)]
   const { data: rowsData, error: rowsErr } = await db
     .from('reports')
-    .select('id, summary, status, closed_reason, environment, custom_metadata, source')
+    .select('id, summary, status, closed_reason, environment, custom_metadata, source, updated_at, reporter_token_hash')
     .eq('project_id', projectId)
     .eq('source', 'security_check')
     .in('id', ids)
   if (rowsErr) return { error: 'Could not read the findings.' }
-  const rows = new Map(((rowsData ?? []) as Row[]).map((r) => [r.id, r]))
+  // Copies: the versions read here are what each write is guarded on.
+  const rows = new Map(((rowsData ?? []) as Row[]).map((r) => [r.id, { ...r }]))
 
-  const { data: cur, error: curErr } = await db.from('security_check_settings').select('overrides').eq('project_id', projectId).maybeSingle()
+  const { data: cur, error: curErr } = await db.from('security_check_settings').select('overrides, updated_at').eq('project_id', projectId).maybeSingle()
   if (curErr) return { error: 'Could not read the security check settings.' }
-  const overrides: SecurityOverrides = parseOverrides((cur as { overrides?: unknown } | null)?.overrides)
+  const curRow = cur ? { ...(cur as { overrides?: unknown; updated_at?: string | null }) } : null
+  const overrides: SecurityOverrides = parseOverrides(curRow?.overrides)
   const accepted = [...(overrides.accepted ?? [])]
   let overridesChanged = false
   let runFindings: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> | null = null
@@ -128,19 +151,21 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       let only: string[] | undefined
       if (target.kind === 'advisor') {
         // An advisor lint is accepted for the objects it names now; one that shows up later opens it again.
-        runFindings ??= (((await latestSecurityRun(db as never, projectId))?.summary as { findings?: typeof runFindings } | null)?.findings ?? [])
+        // The latest run that finished: a running or failed run has no full list.
+        runFindings ??= await latestFinishedFindings(db, projectId)
         const f = runFindings!.find((x) => x.target?.kind === 'advisor' && x.target.name === target.name)
         if (!f || !Array.isArray(f.targets) || f.targets.length === 0) { skip('The latest scan does not list what this finding names. Scan again, then accept it.'); continue }
         only = f.targets.slice(0, 500)
       }
       const i = accepted.findIndex((a) => a.target === target.key)
+      if (i < 0 && accepted.length >= MAX_ACCEPTED) { skip(`This app already has ${MAX_ACCEPTED} accepted targets, the most it keeps. Reopen some under Closed first.`); continue }
       const entry = { target: target.key, reason: input.reason, at: today, ...(only ? { only } : {}) }
       if (i >= 0) accepted[i] = entry
       else accepted.push(entry)
       overridesChanged = true
       delete sc.later
       sc.accepted = { reason: input.reason, at: today, by: userId }
-      moves.push({ row, outcome: 'accepted', done: only ? `Accepted for the ${only.length} object${only.length === 1 ? '' : 's'} it names now. Its report is closed as works as intended.` : 'Accepted. Its report is closed as works as intended.', patch: { status: 'dismissed', closed_reason: 'working_as_intended', custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
+      moves.push({ row, outcome: 'accepted', done: only ? `Accepted for the ${only.length} object${only.length === 1 ? '' : 's'} it names now. Its report is closed as works as intended.` : 'Accepted. Its report is closed as works as intended.', patch: { status: 'dismissed', closed_reason: 'working_as_intended', closed_via: 'person', custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
       continue
     }
 
@@ -154,13 +179,17 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
 
     // reopen
     if (isAccepted(row)) {
-      const keys = new Set([target?.key, target?.ruleId === 'policy_open_write' && target.table ? `table:${target.table}` : null].filter(Boolean) as string[])
+      // A write policy is accepted through its table: reopening it reopens that table's acceptance,
+      // so the other findings on that table come back on the next scan too. Say so.
+      const tableKey = target?.ruleId === 'policy_open_write' && target.table ? `table:${target.table}` : null
+      const keys = new Set([target?.key, tableKey].filter(Boolean) as string[])
       const before = accepted.length
       for (let i = accepted.length - 1; i >= 0; i--) if (keys.has(accepted[i]!.target)) accepted.splice(i, 1)
+      const tableToo = Boolean(tableKey && (overrides.accepted ?? []).some((a) => a.target === tableKey))
       if (accepted.length !== before) overridesChanged = true
       delete sc.accepted
       sc.reopened = { at: now.toISOString(), by: userId }
-      moves.push({ row, outcome: 'reopened', done: 'Reopened. It counts as open again, and the next scan re-tests it.', patch: { status: 'reopened', closed_reason: null, custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
+      moves.push({ row, outcome: 'reopened', done: tableToo ? `Reopened, with its table ${target!.table}: the next scan re-tests every finding on that table.` : 'Reopened. It counts as open again, and the next scan re-tests it.', patch: { status: 'reopened', closed_reason: null, reopened_at: now.toISOString(), custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
       continue
     }
     if (laterActive(laterOf(row.custom_metadata), now)) {
@@ -173,23 +202,37 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
 
   let settings: Record<string, unknown> | null = null
   if (overridesChanged) {
-    const { data, error } = await db
-      .from('security_check_settings')
-      .upsert({ project_id: projectId, overrides: { ...overrides, accepted }, updated_at: now.toISOString(), updated_by: userId }, { onConflict: 'project_id' })
-      .select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at')
-      .maybeSingle()
+    const cols = 'overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at'
+    const row = { overrides: { ...overrides, accepted }, updated_at: now.toISOString(), updated_by: userId }
+    // Written only if nobody saved in between (another tab, the settings form): never drop their choice.
+    let q
+    if (!curRow) q = db.from('security_check_settings').insert({ project_id: projectId, ...row }).select(cols)
+    else {
+      q = db.from('security_check_settings').update(row).eq('project_id', projectId)
+      q = curRow.updated_at ? q.eq('updated_at', curRow.updated_at) : q.is('updated_at', null)
+      q = q.select(cols)
+    }
+    const { data, error } = await q
+    const saved = Array.isArray(data) ? data[0] : data
     // Nothing moved yet: a failed save changes no report.
+    if (error?.code === '23505' || (!error && !saved)) return { error: 'Someone changed these settings a moment ago. Reload, then try again.', conflict: true }
     if (error) return { error: 'Could not save the choice, so nothing changed.' }
-    settings = (data as Record<string, unknown> | null) ?? null
+    settings = (saved as Record<string, unknown> | null) ?? null
   }
+  const transitions: SecTransition[] = []
 
   for (const m of moves) {
-    const { data: moved, error } = await db
+    const from = m.row.status
+    const reporterTokenHash = m.row.reporter_token_hash
+    // Moved only if the report is as it was read: a fix that started, a scan, or another tab wins.
+    let q = db
       .from('reports')
       .update({ ...m.patch, updated_at: now.toISOString() })
       .eq('id', m.row.id)
+      .eq('project_id', projectId)
       .eq('status', m.row.status)
-      .select('id')
+    q = m.row.updated_at ? q.eq('updated_at', m.row.updated_at) : q.is('updated_at', null)
+    const { data: moved, error } = await q.select('id')
     const title = m.row.summary ?? 'Security finding'
     if (error || !moved || (moved as unknown[]).length === 0) {
       results.push({
@@ -199,15 +242,29 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
         detail: error?.code === '23505'
           ? 'Another open report already tracks it, so this one stays as it is.'
           : m.outcome === 'accepted'
-            ? 'Saved as accepted, but its report changed meanwhile. The next scan closes it.'
+            ? 'Saved as accepted, but its report changed meanwhile (a fix may have started). A scan closes it once no fix is running.'
             : 'Its report changed meanwhile. Reload and try again.',
       })
       continue
     }
     results.push({ reportId: m.row.id, title, outcome: m.outcome, detail: m.done })
+    const to = typeof m.patch.status === 'string' ? m.patch.status : from
+    if (to !== from) transitions.push({ reportId: m.row.id, from, to, reporterTokenHash, closedReason: (m.patch.closed_reason as string | null | undefined) ?? null })
   }
   // Keep the order the person picked them in.
   const order = new Map(ids.map((id, i) => [id, i]))
   results.sort((a, b) => (order.get(a.reportId) ?? 0) - (order.get(b.reportId) ?? 0))
-  return { results, settings }
+  return { results, settings, transitions }
+}
+
+async function latestFinishedFindings(db: Db, projectId: string): Promise<Array<{ target?: { kind?: string; name?: string }; targets?: string[] }>> {
+  const { data } = await db
+    .from('security_check_runs')
+    .select('summary, status, finished_at')
+    .eq('project_id', projectId)
+    .eq('status', 'done')
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return ((data as { summary?: { findings?: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> } } | null)?.summary?.findings ?? [])
 }

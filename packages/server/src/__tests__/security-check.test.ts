@@ -592,7 +592,50 @@ const k = "${leaked}"
     expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null, only: null }])
   })
 
-  describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
+  describe('a scan keeps what a person chose on the Security page (2026-12-04)', () => {
+  const prevReport = (over: Record<string, unknown>) => ({ id: 'rep-1', project_id: P, source: 'security_check', pattern_key: KEY, parent_report_id: null, severity: 'high', created_at: '2026-12-01T00:00:00Z', environment: {}, custom_metadata: {}, ...over })
+
+  it('reopens a report an acceptance closed once that acceptance is gone', async () => {
+    const db = seed({ reports: [prevReport({ status: 'dismissed', closed_reason: 'working_as_intended', custom_metadata: { security_check: { accepted: { reason: 'x' } } } })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === KEY)!.state).toBe('reopened')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'reopened', closed_reason: null })
+  })
+
+  it('leaves a report a person dismissed on its own page (no acceptance) as they left it', async () => {
+    const db = seed({ reports: [prevReport({ status: 'dismissed', closed_reason: 'working_as_intended' })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed' })
+  })
+
+  it('never closes a report under a running fix, even when its target is accepted', async () => {
+    const db = seed({
+      security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:notes', reason: 'public notes' }] } }],
+      reports: [prevReport({ status: 'fixing' })],
+    })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'fixing' })
+  })
+
+  it('keeps a "fix later" choice on an open report, and drops it when a closed finding comes back', async () => {
+    const later = { security_check: { later: { until: '2027-01-15', reason: 'after adoption' } } }
+    const open = seed({ reports: [prevReport({ status: 'classified', custom_metadata: later })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(open as never, P, d, 'manual')
+    expect(open.table('reports')[0]!.custom_metadata).toEqual(later)
+
+    const regressed = seed({ reports: [prevReport({ status: 'verified', custom_metadata: later })] })
+    await run.runSecurityCheck(regressed as never, P, deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } }).d, 'manual')
+    const r = regressed.table('reports')[0]!
+    expect(r.status).toBe('reopened')
+    expect((r.custom_metadata as { security_check?: { later?: unknown } }).security_check?.later).toBeUndefined()
+  })
+})
+
+describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
     // Every signed-in user reads every row of a table that has an owner; anon has no grant.
     const progress = (columns = ['id', 'user_id', 'email', 'xp']) => rel('progress', { anon_select: false, columns, owner_columns: ['user_id'] })
     const signedInRead = () => pol('progress', { roles: ['authenticated'] })
@@ -672,6 +715,7 @@ describe('security check routes', () => {
     const invoked: string[] = []
     const stored: Array<{ column: string; value: string }> = []
     const audits: unknown[] = []
+    const transitions: Array<Record<string, unknown>> = []
     const a = new HonoCtor()
     a.use('*', async (c, next) => {
       c.set('userId' as never, 'user-a' as never)
@@ -691,9 +735,10 @@ describe('security check routes', () => {
         return `vault://mushi/integration/${projectId}/${kind}/${column}`
       }) as never,
       invoke: (id: string, trigger: string) => invoked.push(`${id}:${trigger}`),
+      transition: ((_db: unknown, t: Record<string, unknown>) => { transitions.push(t) }) as never,
       now: () => NOW,
     })
-    return { a, invoked, stored, audits }
+    return { a, invoked, stored, audits, transitions }
   }
 
   it('refuses a secret key as the public key, and saves a publishable one', async () => {
@@ -796,7 +841,7 @@ describe('security check routes', () => {
         security_check_runs: [runWith(['accept_invitation', 'get_my_rank'])],
         reports: [secReport(1, { kind: 'table', name: 'catalog' }), secReport(2, { kind: 'advisor', name: LINT })],
       })
-      const { a, audits } = app(db)
+      const { a, audits, transitions } = app(db)
       const res = await post(a, { action: 'accept', reportIds: [R(1), R(2)], reason: 'Checked by hand' })
       expect(res.status).toBe(200)
       const body = (await res.json()) as { data: { results: Array<{ reportId: string; outcome: string; detail: string }>; settings: { accepted: unknown[] } } }
@@ -812,6 +857,10 @@ describe('security check routes', () => {
         expect(report(db, n).custom_metadata).toMatchObject({ keep: 1, security_check: { accepted: { reason: 'Checked by hand', at: '2026-12-02', by: 'user-a' } } })
       }
       expect(JSON.stringify(audits)).toContain('"decision":"accept"')
+      expect(JSON.stringify(audits)).toContain(`{"reportId":"${R(1)}","outcome":"accepted"}`)
+      // The same side effects as a status change on the report page (plugin event, Sentry links).
+      expect(transitions.map((t) => `${t.reportId}:${t.previousStatus}->${t.newStatus}`)).toEqual([`${R(1)}:classified->dismissed`, `${R(2)}:classified->dismissed`])
+      expect(report(db, 1)).toMatchObject({ closed_via: 'person' })
       // The page shows them as accepted, not open.
       const get = (await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { findings: Array<{ state: string; accepted: unknown }> } }
       expect(get.data.findings.map((f) => f.state)).toEqual(['accepted', 'accepted'])
@@ -848,7 +897,7 @@ describe('security check routes', () => {
     it('a failed save changes no report', async () => {
       const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
         autoId: true,
-        failWrite: (table, op) => (table === 'security_check_settings' && op === 'upsert' ? 'boom' : null),
+        failWrite: (table, op) => (table === 'security_check_settings' && (op === 'insert' || op === 'update') ? 'boom' : null),
       })
       const res = await post(app(db).a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
       expect(res.status).toBe(400)
@@ -870,6 +919,65 @@ describe('security check routes', () => {
       const { findingState } = await import('../../supabase/functions/_shared/security-check/read.ts')
       expect(findingState(report(db, 1) as never, new Date('2027-01-15T00:00:00Z'))).toBe('open')
       expect(findingState(report(db, 1) as never, new Date('2027-01-14T23:59:00Z'))).toBe('later')
+    })
+
+    it('refuses report ids from another app, a real day only, and a scan in progress', async () => {
+      const other = '9000000c-0000-4000-8000-000000000000'
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' }), { ...secReport(2, { kind: 'table', name: 'x' }), project_id: other }] })
+      const { a } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(2)], reason: 'x' })
+      expect(((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results[0]).toMatchObject({ outcome: 'skipped', detail: 'Not a security finding in this app.' })
+      expect(report(db, 2).status).toBe('classified')
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'x', until: '2026-13-45' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'x', until: '2026-02-30' })).status).toBe(400)
+      db.table('security_check_leases').push({ project_id: P, run_id: 'r', claimed_until: new Date(NOW.getTime() + 30_000).toISOString() })
+      const busy = await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(busy.status).toBe(409)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('needs a console session: a caller the session check refuses changes nothing', async () => {
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+      const a = new HonoCtor()
+      routes.registerSecurityCheckRoutes(a as never, {
+        ...routes.defaultSecurityRouteDeps,
+        getServiceClient: () => db as never,
+        jwtAuth: async (c) => c.json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'console session required' } }, 401),
+        adminOrApiKeyRead: async (_c, next) => next(),
+        adminOrApiKeyWrite: async (_c, next) => next(),
+      })
+      expect((await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })).status).toBe(401)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('never drops a choice saved in between, and stops at 200 accepted targets', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, updated_at: '2026-12-02T05:00:00Z', overrides: { accepted: [] } }],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' })],
+      })
+      // Another tab saves after this request read the settings and before it writes them.
+      const from = db.from.bind(db)
+      ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+        const q = from(t) as { update: (...x: unknown[]) => unknown }
+        if (t !== 'security_check_settings') return q
+        const upd = q.update.bind(q)
+        q.update = (...x: unknown[]) => {
+          db.table('security_check_settings')[0]!.updated_at = '2026-12-02T05:00:01Z'
+          return upd(...x)
+        }
+        return q
+      }
+      const { a } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(res.status).toBe(409)
+      expect(report(db, 1).status).toBe('classified')
+
+      const full = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: Array.from({ length: 200 }, (_, i) => ({ target: `table:t${i}`, reason: 'r' })) } }],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' })],
+      })
+      const r2 = await post(app(full).a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(((await r2.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results[0]!.detail).toContain('200 accepted targets')
     })
 
     it('reopen undoes an acceptance (choice and report) and brings a later finding back now', async () => {

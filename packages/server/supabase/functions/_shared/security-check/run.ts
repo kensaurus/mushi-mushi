@@ -68,6 +68,8 @@ export { SEC_OPEN_STATUSES }
 /** Merged by a fix, waiting for the re-test to prove it. */
 const MERGED_STATUS = 'fixed'
 const PROVEN_STATUSES = ['verified', 'resolved']
+/** A fix is running on the report: a scan never closes it under the fix. */
+const FIX_RUNNING = ['fixing', 'in_progress']
 /** New reports per run; the rest are listed on the page and filed next run. */
 export const MAX_NEW_REPORTS = 25
 export const RUN_LEASE_SEC = 600
@@ -278,6 +280,18 @@ interface ExistingRow {
   severity: string | null
   environment: Record<string, unknown> | null
   custom_metadata: Record<string, unknown> | null
+  closed_reason?: string | null
+}
+
+/** custom_metadata with any "fix later" choice removed: a finding that comes back is open now. */
+function withoutLater(meta: Record<string, unknown> | null): Record<string, unknown> {
+  const m = { ...(meta ?? {}) }
+  const sc = m.security_check
+  if (sc && typeof sc === 'object' && 'later' in (sc as Record<string, unknown>)) {
+    const { later: _later, ...rest } = sc as Record<string, unknown>
+    m.security_check = rest
+  }
+  return m
 }
 
 async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
@@ -459,7 +473,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   // ── 6/7. Reports ──────────────────────────────────────────────────────────
   const { data: existingData, error: exErr } = await db
     .from('reports')
-    .select('id, status, pattern_key, severity, environment, custom_metadata')
+    .select('id, status, pattern_key, severity, environment, custom_metadata, closed_reason')
     .eq('project_id', projectId)
     .eq('source', SECURITY_CHECK_SOURCE)
     .is('parent_report_id', null)
@@ -482,7 +496,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       // An acceptance saved through the API or MCP (not the console's button) left its report open,
       // and the page counted it as an open finding. Close it the way the console's accept does.
       // A rule turned off is not an acceptance of this finding: its report stays as it is.
-      if (prev && overrides.rules?.[f.ruleId]?.enabled !== false && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
+      // Never while a fix is running: that report closes when the fix ends, on a later scan.
+      if (prev && overrides.rules?.[f.ruleId]?.enabled !== false && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status) && !FIX_RUNNING.includes(prev.status)) {
         await db.from('reports').update({
           status: 'dismissed',
           closed_reason: 'working_as_intended',
@@ -503,10 +518,14 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     // An advisor lint accepted for named targets that now names more: its report was dismissed by
     // the acceptance, and staying dismissed would hide the new targets. Reopen it.
     const newSince = Array.isArray(f.facts.newSinceAccepted) ? (f.facts.newSinceAccepted as string[]) : []
-    if (prev && prev.status === 'dismissed' && f.facts.acceptanceLapsed === true) {
+    // Also a report accepted as works-as-intended whose acceptance is gone (a person reopened it, or
+    // it was dismissed by an acceptance that no longer covers it): staying dismissed would hide it for good.
+    // A report a person dismissed on its own page (no acceptance marker) stays as they left it.
+    const acceptanceGone = prev?.status === 'dismissed' && prev.closed_reason === 'working_as_intended' && Boolean(((prev.custom_metadata ?? {}) as { security_check?: { accepted?: unknown } }).security_check?.accepted)
+    if (prev && prev.status === 'dismissed' && (f.facts.acceptanceLapsed === true || acceptanceGone)) {
       const { data: moved } = await db
         .from('reports')
-        .update({ status: 'reopened', closed_reason: null, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: 'dismissed', runId, newSinceAccepted: newSince.slice(0, 20) } } })
+        .update({ status: 'reopened', closed_reason: null, reopened_at: nowIso, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...withoutLater(prev.custom_metadata), regressed: { at: nowIso, from_status: 'dismissed', runId, ...(f.facts.acceptanceLapsed === true ? { newSinceAccepted: newSince.slice(0, 20) } : { acceptanceRemoved: true }) } } })
         .eq('id', prev.id)
         .eq('status', 'dismissed')
         .select('id')
@@ -531,7 +550,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     if (prev && PROVEN_STATUSES.includes(prev.status)) {
       const { data: moved } = await db
         .from('reports')
-        .update({ status: 'reopened', severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, runId } } })
+        .update({ status: 'reopened', reopened_at: nowIso, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...withoutLater(prev.custom_metadata), regressed: { at: nowIso, from_status: prev.status, runId } } })
         .eq('id', prev.id)
         .eq('status', prev.status)
         .select('id')
