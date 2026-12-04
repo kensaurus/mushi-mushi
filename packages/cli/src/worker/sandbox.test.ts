@@ -386,6 +386,20 @@ describe.skipIf(process.platform !== 'linux')('how long run homes last, and the 
   }
   const min = 60_000
 
+  it("leaves no run home of the canary's once the sandbox is open", async () => {
+    const r = await rig({ maxRunBytes: 1e12 })
+    try {
+      const root = join(r.home, '.cache', 'mushi', 'sandbox')
+      const runs = readdirSync(root).filter((n) => n.startsWith('runs-'))
+      expect(runs.length).toBeGreaterThan(0)
+      const left = runs.flatMap((n) => readdirSync(join(root, n)).filter((f) => f.startsWith('home-')))
+      expect(left).toEqual([])
+    } finally {
+      await r.sandbox.close()
+      rmSync(r.home, { recursive: true, force: true })
+    }
+  })
+
   it("removes an agent run's home when the run ends", async () => {
     const r = await rig({ maxRunBytes: 1e12 })
     try {

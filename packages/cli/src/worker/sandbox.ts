@@ -1244,6 +1244,8 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     await sandbox.close()
     return { ok: false, state: 'none', why: `bubblewrap is installed but the sandbox does not hold: ${failed.join('; ')}`, fix: `Check that unprivileged user namespaces are allowed (Ubuntu 24.04+: an AppArmor profile for bwrap), ${optOut}` }
   }
+  // The canary's run home has done its job: it neither waits out the idle time nor counts against the cap.
+  for (const d of [...live.keys()]) drop(d)
   return { ok: true, sandbox }
 }
 
