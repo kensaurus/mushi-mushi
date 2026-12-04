@@ -1,18 +1,18 @@
-# Mushi docs stats (2026-12-04)
+# Mushi docs stats (2026-10-01)
 
 ## Monorepo
 | Metric | Value |
 | --- | ---: |
-| TypeScript lines | ~762K (762,313) |
-| TypeScript files | 3,277 |
-| Workspace packages | 45 |
-| Publishable @mushi-mushi/* | 37 |
+| TypeScript lines | ~407K (407,217) |
+| TypeScript files | 1,886 |
+| Workspace packages | 44 |
+| Publishable @mushi-mushi/* | 36 |
 | Apps | 3 |
 
 ## Server
 | Metric | Value |
 | --- | ---: |
-| Edge functions | 81 |
+| Edge functions | 59 |
 | SQL migrations | 635 |
 | Helm migration mirror | 635 |
 | Pipeline agents (AGENTS.md) | 19 |

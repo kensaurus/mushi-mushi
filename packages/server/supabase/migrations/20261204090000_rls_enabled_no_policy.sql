@@ -6,14 +6,22 @@
 -- role without BYPASSRLS, which is how service-role-only tables in this
 -- schema are meant to work. The advisor still lists them.
 --
--- Add one RESTRICTIVE deny-all policy per such table (TO public,
--- USING false / WITH CHECK false), the same shape as jwks_cache and
--- mcp_oauth_*. service_role is unchanged (BYPASSRLS). Tables that already
--- have a policy are left alone. Idempotent: a second apply finds no
--- remaining tables.
+-- Add one PERMISSIVE policy per such table (TO public, USING false /
+-- WITH CHECK false). Permissive policies combine with OR, so this keeps
+-- the default denial and a later permissive policy can grant access. A
+-- restrictive USING (false) would veto that later grant. service_role is
+-- unchanged (BYPASSRLS). Tables that already have a policy are left
+-- alone. Idempotent: a second apply finds no remaining tables.
+--
+-- CREATE POLICY takes an exclusive lock and holds it until this
+-- transaction ends. lock_timeout is transaction-local so a busy table
+-- aborts the migration (it can be retried) instead of stalling tables
+-- this loop already locked. The setting ends with the transaction.
 --
 -- Does not grant or revoke anything. Access stays what it was.
 -- ============================================================================
+
+set local lock_timeout = '5s';
 
 DO $$
 DECLARE
@@ -33,7 +41,7 @@ BEGIN
      ORDER BY c.relname
   LOOP
     EXECUTE format(
-      'CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR ALL TO public USING (false) WITH CHECK (false)',
+      'CREATE POLICY %I ON public.%I AS PERMISSIVE FOR ALL TO public USING (false) WITH CHECK (false)',
       'deny_all_' || rec.tablename,
       rec.tablename
     );
