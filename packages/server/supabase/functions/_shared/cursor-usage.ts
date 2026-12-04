@@ -44,39 +44,10 @@ export interface CursorUsage {
 export const CURSOR_KEY_CAP = 98
 /** A reading older than this is unknown. The spend-down cron refreshes them every 10 minutes. */
 export const USAGE_STALE_MS = 40 * 60_000
-const DAY_MS = 86_400_000
 
 const num = (v: unknown): number | null => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
   return typeof n === 'number' && Number.isFinite(n) ? n : null
-}
-
-/** Cursor's GetCurrentPeriodUsage answer, read defensively (legacy plans send both pools; unified plans one meter). */
-export function parseCursorUsage(raw: unknown, at: Date): CursorUsage | null {
-  if (!raw || typeof raw !== 'object') return null
-  const d = raw as Record<string, unknown>
-  const p = (d.planUsage && typeof d.planUsage === 'object' ? d.planUsage : null) as Record<string, unknown> | null
-  if (!p) return null
-  const first = num(p.autoPercentUsed)
-  const other = num(p.apiPercentUsed)
-  const total = num(p.totalPercentUsed)
-  if (first === null && other === null && total === null) return null
-  const s = (d.spendLimitUsage && typeof d.spendLimitUsage === 'object' ? d.spendLimitUsage : null) as Record<string, unknown> | null
-  const limit = Math.max(num(s?.individualLimit) ?? 0, num(s?.pooledLimit) ?? 0)
-  const spent = Math.max(num(s?.individualUsed) ?? 0, num(s?.totalSpend) ?? 0)
-  const reset = num(d.billingCycleEnd)
-  const models = Array.isArray(d.autoBucketModels) ? (d.autoBucketModels as unknown[]).filter((m): m is string => typeof m === 'string' && m.length <= 80).slice(0, 200) : null
-  const planName = (d.planInfo as { planName?: unknown } | undefined)?.planName ?? d.planName
-  return {
-    at: at.toISOString(),
-    first,
-    other,
-    total,
-    resetAt: reset !== null && reset > 0 ? new Date(reset).toISOString() : null,
-    onDemand: s ? { enabled: limit > 0, spentCents: spent } : null,
-    firstModels: models && models.length ? models : null,
-    plan: typeof planName === 'string' ? planName.slice(0, 40) : null,
-  }
 }
 
 /** A stored reading, checked (an older or hand-edited row reads as none). */
@@ -133,12 +104,6 @@ export function keyRoom(u: CursorUsage | null, pool: CursorPool, cap = CURSOR_KE
   return { state: 'unknown' }
 }
 
-/** True when on-demand spend went up since the last reading of the same cycle: the account is billing past its plan. */
-export function onDemandRose(prev: CursorUsage | null, next: CursorUsage): boolean {
-  if (!prev || prev.resetAt !== next.resetAt) return false
-  return (next.onDemand?.spentCents ?? 0) > (prev.onDemand?.spentCents ?? 0)
-}
-
 /** One key that may serve the app, in the owner's order: `place` is (pool tier, priority), lower first. */
 export interface KeyCandidate {
   keyId: string
@@ -172,31 +137,4 @@ export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | 
 export function creditsEndFor(creditsExpireAt: string | null | undefined, u: CursorUsage | null): string | null {
   if (creditsExpireAt) return creditsExpireAt
   return u?.resetAt ?? null
-}
-
-export type SpendDownPace = { state: 'go' } | { state: 'at_cap' | 'ahead'; why: string }
-
-/**
- * Spend-down pacing for one account (ADR 0109): stop at its cap; hold a tick
- * when it is using its plan faster than it needs to reach the cap by its
- * reset (1.5× the straight line); otherwise go. No reading: go (the daily
- * count limit and Cursor's refusal still apply, as before).
- */
-export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date, cap = CURSOR_KEY_CAP): SpendDownPace {
-  const fresh = freshUsage(u, now)
-  if (!fresh) return { state: 'go' }
-  const r = keyRoom(fresh, pool, cap)
-  if (r.state === 'at_cap') return { state: 'at_cap', why: `Its account has used ${Math.round(r.used)}% of its plan (spend-down stops at ${cap}%).` }
-  if (r.state !== 'room' || !fresh.resetAt || !fresh.prev) return { state: 'go' }
-  const left = Date.parse(fresh.resetAt) - now.getTime()
-  const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
-  const before = r.billed === 'other' ? fresh.prev.other : fresh.prev.first
-  if (left <= 0 || dt <= 0 || before === null) return { state: 'go' }
-  const rate = (r.used - before) / dt
-  const target = r.headroom / left
-  if (rate > 1.5 * target) {
-    const perDay = (n: number) => `${(n * DAY_MS).toFixed(1)} points a day`
-    return { state: 'ahead', why: `Its account is spending ${perDay(rate)}; ${perDay(target)} reaches its cap by its reset, so this tick waits.` }
-  }
-  return { state: 'go' }
 }

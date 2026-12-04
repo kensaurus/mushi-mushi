@@ -84,8 +84,8 @@ import {
   type SpendDownYieldCache,
 } from '../_shared/spend-down-db.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../_shared/byok-scope.ts'
-import { poolForModel, spendDownPace, storedUsage, type SpendDownPace } from '../_shared/cursor-usage.ts'
-import { refreshCursorUsage } from '../_shared/cursor-usage-db.ts'
+import { poolForModel, storedUsage } from '../_shared/cursor-usage.ts'
+import { refreshCursorUsage, spendDownPace, type SpendDownPace } from '../_shared/cursor-usage-db.ts'
 
 const log = rootLog.child('spend-down-worker')
 

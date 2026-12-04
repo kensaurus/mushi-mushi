@@ -9,15 +9,13 @@ import { createFakeDb } from './__stubs__/fake-query-recorder.ts'
 import {
   creditsEndFor,
   keyRoom,
-  onDemandRose,
   orderCursorKeys,
-  parseCursorUsage,
   poolForModel,
-  spendDownPace,
   storedUsage,
   type CursorUsage,
   type KeyCandidate,
 } from '../../supabase/functions/_shared/cursor-usage.ts'
+import { onDemandRose, parseCursorUsage, refreshCursorUsage, spendDownPace } from '../../supabase/functions/_shared/cursor-usage-db.ts'
 import { spendDownWindow, type SpendDownKey } from '../../supabase/functions/_shared/spend-down.ts'
 import { defaultPolicy, routeAccount, type UsageReading } from '../../../cli/src/worker/cursor-accounts.ts'
 
@@ -133,7 +131,7 @@ describe('the meter refresh (spend-down cron)', () => {
         ? new Response(JSON.stringify({ accessToken: 'tok' }), { status: 200 })
         : new Response(JSON.stringify({ planUsage: { autoPercentUsed: 60, apiPercentUsed: 40 }, billingCycleEnd: String(Date.parse(before.resetAt!)), spendLimitUsage: { individualLimit: 5000, individualUsed: 25 } }), { status: 200 }),
     )
-    const r = await (await import('../../supabase/functions/_shared/cursor-usage-db.ts')).refreshCursorUsage(db as never, { fetch: fetch as never, now: NOW })
+    const r = await refreshCursorUsage(db as never, { fetch: fetch as never, now: NOW })
     expect(r).toMatchObject({ read: 1, failed: 0, onDemand: ['k1'] })
     const update = queries.find((q) => q.table === 'byok_keys' && q.op === 'update')!
     const payload = update.payload as Record<string, any>
