@@ -86,7 +86,7 @@ the mobile apps alike, with OAuth and dynamic client registration
    issued and the hit is logged. The pair is kept on the spent token's row,
    AES-GCM sealed under HMAC(raw spent token, fixed label), so the database
    alone cannot open it; the sweep clears it. A refresh by a user who lost
-   owner/admin on a project key's project also revokes. A revoked, unknown or expired refresh token gets `invalid_grant`. Every key
+   owner/admin on a project key's project also revokes. Both revocations write `api_key.revoked`; a spent token presented after the connection was already ended (in the console, or by an earlier reuse) only gets "revoked". A revoked, unknown or expired refresh token gets `invalid_grant`. Every key
    lookup refuses a key past `expires_at`, cached or not; the mcp function's
    401 then carries `error="invalid_token"`, so the client refreshes.
    `offline_access` is listed and maps to no key scope. `resource`

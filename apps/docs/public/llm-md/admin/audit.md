@@ -53,6 +53,7 @@ changes, including SSO and storage changes, are recorded as `settings.updated` o
 |--------|-------------|
 | `report.created` / `report.triaged` | A report was filed or triaged |
 | `api_key.created` / `api_key.revoked` | An API key was minted or revoked |
+| `api_key.refreshed` | An MCP client renewed its hourly connection key (one row per project the connection reaches) |
 | `settings.updated` / `settings.deleted` | A setting, SSO provider, storage config and so on changed |
 | `fix.reviewed` / `pull_request.merged` | A fix was reviewed; a pull request was merged |
 | `fix_dispatch.cancelled` | A fix dispatch was cancelled |

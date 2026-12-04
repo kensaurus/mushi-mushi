@@ -19246,6 +19246,13 @@ Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
 agent's refreshed sign-in.
 
+These homes are removed for you. An agent run's home goes when the run ends.
+A worktree's home goes when no step has used it for two hours. When a
+worker's run folders pass 10 GB, the homes idle longest go first. When a
+worker starts, it also removes the folders that stopped workers left behind,
+for example after a crash. The worker's card in the console shows how much
+disk its run folders use.
+
 ### Allowed hosts
 
 By default: the agents' APIs and sign-in (Anthropic, Cursor), package
@@ -22657,6 +22664,7 @@ changes, including SSO and storage changes, are recorded as `settings.updated` o
 |--------|-------------|
 | `report.created` / `report.triaged` | A report was filed or triaged |
 | `api_key.created` / `api_key.revoked` | An API key was minted or revoked |
+| `api_key.refreshed` | An MCP client renewed its hourly connection key (one row per project the connection reaches) |
 | `settings.updated` / `settings.deleted` | A setting, SSO provider, storage config and so on changed |
 | `fix.reviewed` / `pull_request.merged` | A fix was reviewed; a pull request was merged |
 | `fix_dispatch.cancelled` | A fix dispatch was cancelled |
@@ -25189,6 +25197,19 @@ and marks its report Fixed.
 **Merge now** (in the same dialog) tries each PR once. The PRs that did not
 merge stay listed above the table with GitHub's reason and a
 **Merge them when ready** button.
+
+#### Fixes you fold into a batch yourself
+
+You can also fold fix PRs into your own batch PR and close them. Put a
+`Mushi report: ` line in the batch PR's description for each report, or
+comment `Folded into #` on each fix PR you close. When the batch
+merges, Mushi Mushi finds each fix's lines in the merged code and marks the
+report Fixed. **Refresh from GitHub** on the fix checks it now.
+
+If you changed a fix while folding it, Mushi Mushi may not recognise it.
+Open the fix, enter the batch PR's number under **Shipped in PR #** and
+press **Link**. Mushi Mushi records it only when that PR is merged and names
+the fix.
 
 ### Prerequisites
 
@@ -27740,8 +27761,8 @@ and the tables no app claims stay under **Team costs not tied to one app**. The
 more exact.
 
 Without prefixes, a line carries the whole project and reads **share
-overstated**. So does an app whose table share is half the project or more. The
-card lists what to set to fix it. A shared project counts once in the team
+overstated**. The card lists what to set to fix it. A share measured by
+prefixes is shown as measured, however large it is. A shared project counts once in the team
 total, and is never divided by the number of apps.
 
 ### Stripe
