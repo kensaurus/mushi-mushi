@@ -9,6 +9,8 @@
  *            - the security check for Supabase apps (ADR 0095), from api-loop;
  *            - the AI and agents scan (ADR 0101), from api-loop;
  *            - endpoint probes (ADR 0107), from api-ext.
+ *          Also groups moved for the same budgets: the quality gate (ADR 0102,
+ *          from api-ext), lessons and clusters and content quality (from api).
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -30,6 +32,8 @@ import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
+import { registerLessonsRoutes } from '../api/routes/lessons.ts'
+import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 
 ensureSentry('api-more')
@@ -48,6 +52,10 @@ registerAiScanRoutes(app)
 registerAiProbeRoutes(app)
 // The quality gate and rollback for AI-made fixes and releases (ADR 0102): api-ext was at its upload budget.
 registerQualityGateRoutes(app)
+
+// Moved from api for its upload budget (2026-12-04 r2): lessons and clusters, content quality.
+registerLessonsRoutes(app)
+registerContentQualityRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
