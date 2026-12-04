@@ -104,7 +104,7 @@ import {
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
-import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
+import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
@@ -178,7 +178,7 @@ function rescored(pages: readonly ScoredPage[], platform: string | null | undefi
  */
 async function chargeOrRefuse(c: Ctx, db: Db, runRowId: string, usd: number): Promise<Response | null> {
   const charged = await chargeRunBudget(db, runRowId, usd)
-  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', RUN_BUDGET_SPENT_MESSAGE, 402)
+  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
   if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
   return null
 }

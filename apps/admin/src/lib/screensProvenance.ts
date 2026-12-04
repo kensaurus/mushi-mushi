@@ -127,3 +127,31 @@ export function checkAgain(
   const n = old ? fixes : fixed
   return { days, fixes, line, scoresNote: n ? `These scores are from ${when}, before ${n === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.` }
 }
+
+/** What a check that ended with an error left out, in one line. Null when it finished whole. */
+export interface StoppedEarly {
+  line: string
+  /** The server's own words, for the hover text. */
+  detail: string
+}
+
+/**
+ * A check that finished but stopped early (live re-score 2026-12-04: two
+ * website checks ran out of the AI budget held for them; Overview only lacked
+ * "Fix these first", and "with 5 not scored" never said why). Says why in
+ * plain words, how many pages were not reviewed, and whether the problems
+ * were grouped. `unreviewed`: pictures the check took but did not score.
+ */
+export function stoppedEarly(run: { status: string; error?: string | null }, unreviewed: number): StoppedEarly | null {
+  const error = (run.error ?? '').replace(/\s+/g, ' ').trim()
+  if (run.status !== 'done' || !error) return null
+  const budget = /AI budget (it reserved|held for it)/i.test(error)
+  const ungrouped = /^Grouping did not finish/i.test(error)
+  const why = budget ? 'the AI budget held for it ran out' : 'it hit an error'
+  const left = [
+    unreviewed > 0 ? `${unreviewed} ${unreviewed === 1 ? 'page was' : 'pages were'} not reviewed` : null,
+    ungrouped ? 'its problems were not grouped, so Fix these first is missing' : null,
+  ].filter(Boolean)
+  const tail = left.length ? ` ${left.join(', and ').replace(/^./, (c) => c.toUpperCase())}.` : ''
+  return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400) }
+}

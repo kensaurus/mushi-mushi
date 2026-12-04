@@ -57,7 +57,7 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { checkAgain, runProvenance } from '../lib/screensProvenance'
+import { checkAgain, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
@@ -316,6 +316,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const again = runId ? null : checkAgain(run.started_at, { fixes: data!.fixesSince?.count ?? 0, fixedFindings })
   // Where the app runs now, when this check looked where it used to (ADR 0091 moved the console).
   const moved = runId ? null : (data!.moved ?? null)
+  // A check that finished but left pages or the grouping out says so (live re-score 2026-12-04).
+  const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
   const checkThere = (to: string) => set({ view: 'add', site: to })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
@@ -355,7 +357,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
           </Btn>
           {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
-          <Btn size="sm" variant={failedLine || readyLine || again || moved ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+          <Btn size="sm" variant={failedLine || readyLine || again || moved || early ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
         </>,
       )}
       {tabs}
@@ -366,6 +368,19 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
       ) : (
         <>
+          {/* A check that stopped early says what it left out and why, with one "Check again". */}
+          {early ? (
+            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+                <span className="font-medium" title={early.detail}>{early.line}</span>
+                {again || moved ? null : (
+                  <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })} data-testid="screens-stopped-early-again">
+                    Check again
+                  </Btn>
+                )}
+              </p>
+            </div>
+          ) : null}
           {/* An out-of-date check leads (owner 2026-12-04): its age, the fixes since, one "Check again". */}
           {again || moved ? (
             <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">

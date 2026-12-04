@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBuildLabel, runProvenance, checkAgain, versionedLabel } from './screensProvenance'
+import { checkAgain, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -72,5 +72,30 @@ describe('checkAgain', () => {
       scoresNote: 'These scores are from 4 Dec, before that fix.',
     })
     expect(checkAgain(null, { fixes: 3, fixedFindings: 3 }, now)).toBeNull()
+  })
+})
+
+describe('stoppedEarly (live re-score 2026-12-04)', () => {
+  const budget = 'Grouping did not finish: This check used all the AI budget held for it when it started. Check again to review what it left out.'
+
+  it('says a check ran out of its AI budget, what it left out, and keeps the server words for the hover', () => {
+    expect(stoppedEarly({ status: 'done', error: budget }, 5)).toEqual({
+      line: 'This check stopped early: the AI budget held for it ran out. 5 pages were not reviewed, and its problems were not grouped, so Fix these first is missing.',
+      detail: budget,
+    })
+  })
+
+  it("reads the older server's persona wording as the same budget stop", () => {
+    const old = "Grouping did not finish: This run has used the AI budget it reserved (its persona's cost cap). Start a new run, or raise the cap."
+    expect(stoppedEarly({ status: 'done', error: old }, 1)?.line).toBe('This check stopped early: the AI budget held for it ran out. 1 page was not reviewed, and its problems were not grouped, so Fix these first is missing.')
+  })
+
+  it('says nothing for a check that finished whole, or one still running', () => {
+    expect(stoppedEarly({ status: 'done', error: null }, 0)).toBeNull()
+    expect(stoppedEarly({ status: 'running', error: budget }, 3)).toBeNull()
+  })
+
+  it('names another error plainly, without inventing what was left out', () => {
+    expect(stoppedEarly({ status: 'done', error: 'Scoring stopped: the server took too long.' }, 0)?.line).toBe('This check stopped early: it hit an error.')
   })
 })
