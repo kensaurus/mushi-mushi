@@ -81,7 +81,7 @@ export function FulfilledTicketsPicker({
         </div>
         <div className="flex items-center gap-1.5">
           {selectedIds.length > 0 && (
-            <SignalChip tone="ok" className="font-mono tabular-nums">
+            <SignalChip tone="ok" className="tabular-nums">
               {selectedIds.length} selected
             </SignalChip>
           )}

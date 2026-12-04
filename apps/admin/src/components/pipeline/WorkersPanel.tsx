@@ -8,6 +8,9 @@
  *              doing, its readings, and the guards it applies (free memory,
  *              GitHub API calls left, agents at once), editable by its owner,
  *              and Revoke;
+ *            - who pays on a machine with several Cursor accounts (ADR 0109,
+ *              WhoPaysSection): each account's meters and reset, the order
+ *              they are spent in, their caps, Stop per account and Stop all;
  *            - each lane: model, mode, runs at once, pause, drain, stop date,
  *              what it runs now, its queue in order (move, remove), its last
  *              runs with PRs, timeouts and errors;
@@ -66,6 +69,8 @@ import { WorkerFlags, flagTone, flagsSentence } from './WorkerFlags'
 import { WorkerKeyForm } from './WorkerKeyForm'
 import { WorkerLaneCard, commonLaneSettings, commonSettingsLine } from './WorkerLaneCard'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
+import { WhoPaysSection } from './WhoPaysSection'
+import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
 
 interface Props {
@@ -327,7 +332,8 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
         {host.version ? ` · mushi ${host.version}` : ''}
       </p>
       <HostChecks host={host} now={now} />
-      <CursorAccountRow host={host} onChanged={onChanged} />
+      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
+      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       {host.mine && !host.revoked ? (
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-28">
@@ -342,7 +348,8 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           <Btn size="sm" variant="ghost" disabled={changed.length === 0} loading={busy && !asking} onClick={() => void saveGuards()} data-testid={`${testId}-guards-save`}>
             Save limits
           </Btn>
-          <Btn size="sm" variant="danger" onClick={() => setAsking(true)} data-testid={`${testId}-revoke`}>
+          {/* Named for the machine: several cards each had a bare "Revoke" (P4, 2026-12-04). */}
+          <Btn size="sm" variant="danger" onClick={() => setAsking(true)} aria-label={`Revoke ${host.hostname}`} data-testid={`${testId}-revoke`}>
             Revoke
           </Btn>
         </div>
@@ -486,7 +493,7 @@ function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: 
               made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'never used'}
               {k.expiresAt ? '' : ' · no expiry'}
             </span>
-            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} data-testid={`workers-idle-key-${k.id}-revoke`}>
+            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} aria-label={`Revoke ${k.label ?? 'worker key'}${k.prefix ? ` ${k.prefix}` : ''}`} data-testid={`workers-idle-key-${k.id}-revoke`}>
               Revoke
             </Btn>
           </li>

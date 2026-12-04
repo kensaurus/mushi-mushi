@@ -36,6 +36,16 @@ export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 
   return !row.retired_at && !row.approved_at
 }
 
+/**
+ * The row's second action, named for what it does (2026-12-04: a waiting lesson
+ * offered "Retire", as if it had been in use): Reject a waiting lesson, Retire
+ * an approved one, Restore a retired one.
+ */
+export function lessonRemoveVerb(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): 'Reject' | 'Retire' | 'Restore' {
+  if (row.retired_at) return 'Restore'
+  return lessonWaitsForApproval(row) ? 'Reject' : 'Retire'
+}
+
 /** @internal Exported for tests. A rule's severity as a glyph tone and a word. */
 export function lessonSeverity(severity: string): { tone: SignalTone; word: string } {
   if (severity === 'critical') return { tone: 'danger', word: 'Critical' }
@@ -59,6 +69,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   canApprove = canEdit,
   selected,
   onToggleSelect,
+  appOf,
 }: {
   rows: readonly T[]
   retiring: string | null
@@ -72,6 +83,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   /** Waiting rows ticked for "Approve selected"; with onToggleSelect, waiting rows get a checkbox. */
   selected?: ReadonlySet<string>
   onToggleSelect?: (row: T) => void
+  /** All apps: the app each lesson belongs to, shown above its rule. */
+  appOf?: (row: T) => string | null
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
@@ -109,6 +122,11 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
             <div className="min-w-0 flex-1">
+              {appOf && appOf(r) ? (
+                <p className="text-2xs font-semibold text-fg-secondary" data-testid="lesson-app">
+                  {appOf(r)}
+                </p>
+              ) : null}
               <p className={`text-xs font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
                 {r.rule_text}
               </p>
@@ -155,10 +173,18 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               variant="ghost"
               className="shrink-0"
               disabled={retiring === r.id || !canEdit}
-              title={canEdit ? (r.retired_at ? 'Use this rule again' : 'Stop using this rule') : 'Viewers can read lessons but cannot change them.'}
+              title={
+                canEdit
+                  ? r.retired_at
+                    ? 'Use this rule again'
+                    : waiting
+                      ? 'Agents never read this lesson'
+                      : 'Stop using this rule'
+                  : 'Viewers can read lessons but cannot change them.'
+              }
               onClick={() => onRetire(r)}
             >
-              {r.retired_at ? 'Restore' : 'Retire'}
+              {lessonRemoveVerb(r)}
             </Btn>
             <button
               type="button"

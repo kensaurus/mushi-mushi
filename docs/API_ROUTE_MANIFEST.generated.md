@@ -2,16 +2,16 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **980** routes.
+> Generated: 2026-12-04 · **984** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 264 |
+| `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 508 |
+| `jwtAuth` | 511 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -98,6 +98,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/byok/keys/:keyId/scope` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PATCH | `/v1/admin/byok/keys/:keyId/spend-down` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-spend-down.ts` |
 | POST | `/v1/admin/byok/keys/:keyId/test` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| PUT | `/v1/admin/byok/keys/:keyId/usage-meter` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-usage-meter.ts` |
 | GET | `/v1/admin/byok/review-followups` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | PATCH | `/v1/admin/byok/review-followups` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | GET | `/v1/admin/byok/spend-down` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-spend-down.ts` |
@@ -293,6 +294,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/approve-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/reject-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/linear-oauth/authorize` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | DELETE | `/v1/admin/linear-oauth/disconnect` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/integrations.ts` |
@@ -804,6 +806,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/work/code-audit/collapse` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work-collapse.ts` |
 | DELETE | `/v1/admin/work/hosts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | PATCH | `/v1/admin/work/hosts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
+| GET | `/v1/admin/work/hosts/:id/accounts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
+| PUT | `/v1/admin/work/hosts/:id/accounts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | POST | `/v1/admin/work/hosts/:id/cursor-account` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | GET | `/v1/admin/work/hosts/:id/cursor-login` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | POST | `/v1/admin/work/hosts/:id/lanes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |

@@ -199,7 +199,7 @@ export function FixQualityPanel({ fixId }: Props) {
             </Badge>
             <span className="text-fg-secondary">{q.approvedAt ? 'A person approved this commit.' : meta.sentence}</span>
             <span className="text-fg-faint">
-              commit <span className="font-mono">{q.headSha.slice(0, 7)}</span>
+              commit <code>{q.headSha.slice(0, 7)}</code>
             </span>
           </div>
           {q.verdict !== 'ship' && reasons.length > 0 && (

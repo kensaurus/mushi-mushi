@@ -50,6 +50,7 @@ import {
 } from '../../lib/mergeQueue'
 import { QualityGateSettings } from './QualityGateSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
+import { useIdleGatedReload } from '../../lib/userIdle'
 
 /** A queue row's state as a mark: moving rows run, held rows fail until someone acts. */
 const QUEUE_ROW_STATUS: Record<MergeQueueRow['state'], RunStatus> = {
@@ -142,11 +143,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
 
   const active = rows.filter(isActiveQueueRow)
   const movingTrain = trains.some((t) => t.state === 'building' || t.state === 'testing')
+  // Idle-gated (lib/userIdle.ts): every 5 minutes with nobody at the window, none after 15.
+  const gatedLoad = useIdleGatedReload(() => void load())
   useEffect(() => {
     if (active.length === 0 && !movingTrain) return
-    const t = window.setInterval(() => void load(), POLL_MS)
+    const t = window.setInterval(gatedLoad, POLL_MS)
     return () => window.clearInterval(t)
-  }, [active.length, movingTrain, load])
+  }, [active.length, movingTrain, gatedLoad])
 
   const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean }) => {
     if (!projectId || !release) return
@@ -354,11 +357,11 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             <li key={l.repo} className="flex flex-wrap items-baseline gap-x-2 text-2xs text-fg-muted">
               <StatusPill status={l.moving ? 'running' : 'waiting'} label={l.moving ? 'Train' : 'Next train'} />
               {l.moving?.pr_number ? (
-                <a href={prLink({ repo: l.repo, pr_number: l.moving.pr_number })} target="_blank" rel="noreferrer" className="min-w-0 max-w-full wrap-anywhere font-mono text-fg-secondary hover:text-fg hover:underline">
+                <a href={prLink({ repo: l.repo, pr_number: l.moving.pr_number })} target="_blank" rel="noreferrer" className="min-w-0 max-w-full wrap-anywhere text-fg-secondary hover:text-fg hover:underline">
                   {l.repo}#{l.moving.pr_number}
                 </a>
               ) : (
-                <span className="min-w-0 max-w-full wrap-anywhere font-mono text-fg-secondary">{l.repo}</span>
+                <span className="min-w-0 max-w-full wrap-anywhere text-fg-secondary">{l.repo}</span>
               )}
               <span>{l.text}</span>
             </li>
@@ -396,7 +399,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
               <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 {group.map((g, i) => (
                   <span key={g.id} className="inline-flex items-center gap-0.5">
-                    <a href={prLink(g)} target="_blank" rel="noreferrer" className="min-w-0 max-w-full wrap-anywhere text-2xs font-mono text-fg-secondary hover:text-fg hover:underline">
+                    <a href={prLink(g)} target="_blank" rel="noreferrer" className="min-w-0 max-w-full wrap-anywhere text-2xs text-fg-secondary hover:text-fg hover:underline">
                       {i === 0 ? `${g.repo}#${g.pr_number}` : `#${g.pr_number}`}
                     </a>
                     {many && (
@@ -446,7 +449,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             <ul className="mt-1 space-y-0.5">
               {merged.map((r) => (
                 <li key={r.id} className="text-2xs text-fg-muted">
-                  <a href={prLink(r)} target="_blank" rel="noreferrer" className="wrap-anywhere font-mono hover:text-fg hover:underline">
+                  <a href={prLink(r)} target="_blank" rel="noreferrer" className="wrap-anywhere hover:text-fg hover:underline">
                     {r.repo}#{r.pr_number}
                   </a>{' '}
                   merged {r.merged_at ? <RelativeTime value={r.merged_at} /> : null}
@@ -460,7 +463,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         <ConfirmDialog
           title={`Take #${confirmRemove.pr_number} out of the queue?`}
           body="Mushi Mushi stops merging this pull request. The pull request stays open on GitHub. You can undo this for a few minutes."
-          details={<span className="font-mono">{confirmRemove.repo}#{confirmRemove.pr_number}</span>}
+          details={<span>{confirmRemove.repo}#{confirmRemove.pr_number}</span>}
           confirmLabel="Remove"
           tone="danger"
           loading={removing === confirmRemove.id}

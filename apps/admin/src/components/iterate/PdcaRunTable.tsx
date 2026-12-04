@@ -60,7 +60,7 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
                 {run.target_url}
               </td>
               <td className="px-3 py-2">{statusBadge(run.status)}</td>
-              <td className="px-3 py-2 font-mono text-2xs tabular-nums text-fg-muted">
+              <td className="px-3 py-2 text-2xs tabular-nums text-fg-muted">
                 {run.current_iteration}/{run.iterations_target}
               </td>
               <td className="px-3 py-2">

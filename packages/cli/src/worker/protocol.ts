@@ -30,6 +30,7 @@ import { MushiCliError } from '../errors.js'
 import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
 import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type BranchCaptureTarget, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { parseAllowHosts, parsePassEnv, parseSandboxSetting, type SandboxSetting } from './sandbox.js'
+import { parseCursorAccounts, type CursorAccountConfig, type RoutingPolicy } from './cursor-accounts.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
 const LANE_MODES = ['fix', 'followups', 'conflicts', 'audit', 'skill'] as const
@@ -144,6 +145,32 @@ export interface HeartbeatAnswer {
   cursorAccount: string | null
   /** A "Switch account" the console asked for, while it is open. */
   cursorLogin: { requestId: string } | null
+  /**
+   * The console's order, caps and stops for this machine's Cursor accounts
+   * (ADR 0109); null = none set (config order, default caps). Applies only
+   * to the accounts worker.json lists; an unknown id is ignored.
+   */
+  accountRouting: RoutingPolicy | null
+}
+
+const ROUTING_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/** @internal Exported for tests only. The heartbeat's `accountRouting`, closed: anything off-shape is null (the defaults apply). */
+export function parseAccountRouting(raw: unknown): RoutingPolicy | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const d = raw as Record<string, unknown>
+  if (typeof d.paused !== 'boolean' || typeof d.allowUnmetered !== 'boolean' || !Array.isArray(d.accounts) || d.accounts.length > 8) return null
+  const cap = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 50 && v <= 100
+  const accounts: RoutingPolicy['accounts'] = []
+  for (const a of d.accounts as Array<Record<string, unknown>>) {
+    if (!a || typeof a !== 'object') return null
+    if (typeof a.id !== 'string' || !ROUTING_ID_RE.test(a.id)) return null
+    if (typeof a.priority !== 'number' || !Number.isInteger(a.priority) || a.priority < 1 || a.priority > 99) return null
+    if (typeof a.enabled !== 'boolean' || !cap(a.capFirst) || !cap(a.capOther)) return null
+    if (accounts.some((x) => x.id === a.id)) return null
+    accounts.push({ id: a.id, priority: a.priority, enabled: a.enabled, capFirst: a.capFirst as number, capOther: a.capOther as number })
+  }
+  return { paused: d.paused, allowUnmetered: d.allowUnmetered, accounts }
 }
 
 const ACCOUNT_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
@@ -178,6 +205,7 @@ export function parseHeartbeatAnswer(raw: unknown): { answer: HeartbeatAnswer; b
       recheckAccount: d.recheckAccount === true,
       cursorAccount: typeof d.cursorAccount === 'string' && d.cursorAccount.length <= 254 && ACCOUNT_RE.test(d.cursorAccount) ? d.cursorAccount.toLowerCase() : null,
       cursorLogin: d.cursorLogin && typeof (d.cursorLogin as { requestId?: unknown }).requestId === 'string' && UUID_RE.test((d.cursorLogin as { requestId: string }).requestId) ? { requestId: (d.cursorLogin as { requestId: string }).requestId } : null,
+      accountRouting: parseAccountRouting(d.accountRouting),
     },
     bad,
   }
@@ -380,6 +408,14 @@ export interface WorkerConfig {
   sandboxPassEnv?: string[]
   /** Hand CURSOR_API_KEY (from the worker's environment) to Cursor runs. Off unless set: the key is never given to an agent otherwise. */
   cursorApiKey?: boolean
+  /**
+   * More than one Cursor account (ADR 0109): each new Cursor run goes to an
+   * account with included usage left, in the order the console sets. Each
+   * entry names the environment variable holding that account's user API key
+   * (`keyEnv`), never the key. Local only; the heartbeat sends ids, masked
+   * e-mails and meter readings.
+   */
+  cursorAccounts?: CursorAccountConfig[]
   lanes: LocalLane[]
 }
 
@@ -398,6 +434,10 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
   if (c.cursorAccount !== undefined && (typeof c.cursorAccount !== 'string' || !/^[^\s@]{1,100}@[^\s@]{1,100}$/.test(c.cursorAccount))) fail('cursorAccount must be the account\'s email address')
   if (c.agent !== undefined && (typeof c.agent !== 'string' || !(LOCAL_AGENTS as readonly string[]).includes(c.agent))) fail(`agent must be one of ${LOCAL_AGENTS.join(', ')}`)
   if (c.cursorApiKey !== undefined && typeof c.cursorApiKey !== 'boolean') fail('cursorApiKey must be true or false')
+  const accounts = parseCursorAccounts(c.cursorAccounts)
+  if (!accounts.ok) fail(accounts.message)
+  const cursorAccounts = (accounts as { value: CursorAccountConfig[] }).value
+  if (cursorAccounts.length && c.cursorAccount !== undefined) fail('use either cursorAccount (one signed-in account) or cursorAccounts (one API key per account), not both; put each e-mail in cursorAccounts[].email')
   let sandbox: SandboxSetting | undefined
   let allowHosts: string[] = []
   let passEnv: string[] = []
@@ -442,6 +482,7 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
     ...(allowHosts.length ? { sandboxAllowHosts: allowHosts } : {}),
     ...(passEnv.length ? { sandboxPassEnv: passEnv } : {}),
     ...(c.cursorApiKey === true ? { cursorApiKey: true } : {}),
+    ...(cursorAccounts.length ? { cursorAccounts } : {}),
     lanes,
   }
 }

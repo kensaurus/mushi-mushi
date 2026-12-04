@@ -732,7 +732,8 @@ registerMcpOauthRoutes(app);
 forwardToApiMore([
   '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
   '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
-  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats', '/v1/sync/lessons',
+  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/reject-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats',
+  '/v1/sync/lessons',
 ]);
 registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
@@ -1065,6 +1066,8 @@ forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-s
 forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
 // Fix selected together (ADR 0111): several findings, one pull request.
 forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
+// Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
+forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

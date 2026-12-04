@@ -36,6 +36,7 @@ import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
+import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 
 ensureSentry('api-more')
 
@@ -59,6 +60,9 @@ registerFixTogetherRoutes(app)
 // Moved from api for its upload budget (2026-12-04 r2): lessons and clusters, content quality.
 registerLessonsRoutes(app)
 registerContentQualityRoutes(app)
+
+// Reading a Cursor key's usage meter on or off (ADR 0109).
+registerByokUsageMeterRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

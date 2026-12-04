@@ -15,6 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
+import { capsOf, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
 
 const klog = log.child('cursor-keys')
 
@@ -114,35 +115,47 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
 }
 
 /**
- * The key for a new agent: the resolver's pick, or the next one when that one
- * is used up or, given the fix's repo, its account cannot reach it
+ * The key for a new agent (ADR 0109): the pool's keys in the order their
+ * accounts should pay (cursor-usage.ts orderCursorKeys: the owner's order,
+ * then the account that resets first, then the most room; keys with no
+ * reading after those with room; a key at its cap set aside), skipping keys
+ * that are used up or, given the fix's repo, whose account cannot reach it
  * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
  * when every key with a known reach list is blocked from the repo: no agent
- * would get far, so none is started.
+ * would get far, so none is started. The app's Integrations key (no pool row)
+ * stays first, as before.
  */
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
-  opts: { repoUrl?: string | null } & CursorKeyOptions = {},
+  opts: { repoUrl?: string | null; model?: string | null } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
-  const { repoUrl, ...keyOpts } = opts
+  const { repoUrl, model, ...keyOpts } = opts
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
   if (!first?.keyId) return first
-  const [exhausted, reach] = await Promise.all([
+  const [exhausted, reach, pool] = await Promise.all([
     exhaustedCursorKeyIds(db),
     repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
+    resolveLlmKeys(db, projectId, 'cursor'),
   ])
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
-  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
-  const pool = await resolveLlmKeys(db, projectId, 'cursor')
-  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
+  const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
+  const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
+  const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
+  if (pick === first.keyId) return first
+  const next = pick ? pool.find((c) => c.keyId === pick) : undefined
   if (next) {
-    if (blocked(first.keyId)) klog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
+    if (exhausted.has(first.keyId) || blocked(first.keyId) || setAside.has(first.keyId)) {
+      klog.info('Cursor key skipped for a new agent; using the next key', { skipped: first.keyId, next: next.keyId, why: setAside.get(first.keyId) ?? (blocked(first.keyId) ? 'cannot reach the repo' : 'used up') })
+    } else {
+      klog.info('Cursor key chosen by usage', { first: first.keyId, next: next.keyId })
+    }
     return { key: next.key, keyId: next.keyId ?? null, source: 'pool', label: next.label ?? null }
   }
   // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
-  if (!blocked(first.keyId)) return first
-  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
+  // Never a key whose account the meter shows at its cap (ADR 0109): past it, a plan with on-demand on bills.
+  if (!blocked(first.keyId) && !setAside.has(first.keyId)) return first
+  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId) && !setAside.has(c.keyId))
   return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool', label: reaching.label ?? null } : null
 }
 
@@ -198,4 +211,23 @@ export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' |
   if (pick.source === 'legacy') return "the app's Cursor key from Integrations"
   if (pick.source === 'env') return 'the server Cursor key (CURSOR_API_KEY)'
   return pick.label ? `the Cursor key "${pick.label}"` : 'a Cursor key from Settings → AI keys'
+}
+
+/**
+ * Each key's place in the owner's order and its last reading: the app's own
+ * keys (tier 0) before its organization's (1) and universal keys (2), then
+ * each key's priority. Keys the read cannot see keep their order at the end.
+ */
+async function loadKeyCandidates(db: SupabaseClient, keyIds: readonly string[]): Promise<KeyCandidate[]> {
+  if (!keyIds.length) return []
+  const read = (cols: string) => db.from('byok_keys').select(cols).in('id', [...keyIds])
+  let res = await read('id, priority, project_id, organization_id, usage_reading, usage_cap_first, usage_cap_other')
+  if (res.error && /usage_|42703|PGRST204/.test(`${res.error.code ?? ''} ${res.error.message ?? ''}`)) res = await read('id, priority, project_id, organization_id')
+  const rows = new Map(((res.error ? [] : (res.data ?? [])) as unknown as Array<{ id: string; priority?: number | null; project_id?: string | null; organization_id?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }>).map((r) => [r.id, r]))
+  return keyIds.map((id, i) => {
+    const r = rows.get(id)
+    if (!r) return { keyId: id, place: [9, i] as [number, number], usage: null }
+    const tier = r.project_id ? 0 : r.organization_id ? 1 : 2
+    return { keyId: id, place: [tier, typeof r.priority === 'number' ? r.priority : 100 + i] as [number, number], usage: storedUsage(r.usage_reading), caps: capsOf(r) }
+  })
 }

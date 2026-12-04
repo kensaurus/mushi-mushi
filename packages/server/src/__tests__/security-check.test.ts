@@ -398,6 +398,16 @@ describe('runSecurityCheck', () => {
     expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
   })
 
+  it('with only login A saved, the two-user test asks for account B', async () => {
+    const db = seed()
+    const row = (db.tables.security_check_settings as Array<Record<string, unknown>> | undefined)?.[0]
+    if (row) Object.assign(row, { test_a_email_ref: 'vault://a', test_a_password_ref: 'vault://ap' })
+    else db.tables.security_check_settings = [{ project_id: P, test_a_email_ref: 'vault://a', test_a_password_ref: 'vault://ap' }]
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.notChecked.find((n) => n.check === 'cross_user_read')!.reason).toContain('second test login, account B')
+  })
+
   it('scans the site the app set up for Site watch and files a served service_role key as critical, never keeping the key', async () => {
     const leaked = jwt('service_role')
     const db = seed({ site_watches: [{ project_id: P, base_url: 'https://app.example.test/shop' }] })
@@ -773,6 +783,21 @@ describe('security check routes', () => {
     for (const secret of ['pw-a-123', 'tester-a@example.test', 'vault://', PUB]) expect(text).not.toContain(secret)
     expect(JSON.parse(text).data.settings).toMatchObject({ publicKeySet: true, testLoginsSet: true })
     expect(JSON.stringify(audits)).not.toContain('pw-a-123')
+  })
+
+  it('stores login A alone (enough to sign endpoint probes) and clears an older B', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, test_b_email_ref: 'vault://old-b', test_b_password_ref: 'vault://old-bp' }] })
+    const { a, stored, audits } = app(db)
+    const put = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ testLogins: { a: { email: 'tester-a@example.test', password: 'pw-a-123' } } }) })
+    expect(put.status).toBe(200)
+    expect(stored.map((s) => s.column)).toEqual(['test_a_email', 'test_a_password'])
+    const row = db.table('security_check_settings')[0]!
+    expect(row).toMatchObject({ test_b_email_ref: null, test_b_password_ref: null })
+    const view = JSON.parse(await (await a.request(`/v1/admin/projects/${P}/security-check`)).text()).data.settings
+    expect(view).toMatchObject({ testLoginsSet: false, testLoginASet: true })
+    expect(JSON.stringify(audits)).toContain('set_a_only')
+    const same = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ testLogins: { a: { email: 'x@example.test', password: 'p' }, b: { email: 'X@example.test', password: 'q' } } }) })
+    expect(same.status).toBe(400)
   })
 
   it('starts a check, re-tests only a security finding, and refuses viewers', async () => {

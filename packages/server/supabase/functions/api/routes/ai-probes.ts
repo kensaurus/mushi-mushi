@@ -50,6 +50,7 @@ import {
   responsePathProblem,
   utcDayStart,
   templateProblem,
+  type ProbeAuthMode,
 } from '../../_shared/ai-scan/probe-light.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -202,7 +203,8 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
       lastProblem: problem && (!last || Date.parse(String(problem.started_at)) > Date.parse(String(last.started_at))) ? { status: problem.status, error: problem.error, at: problem.started_at } : null,
       budget: await budget(db, a.projectId, now, plannedSize(row)),
       sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,
-      testLoginSaved: Boolean(s.public_key && s.test_a_email_ref && s.test_a_password_ref),
+      // The public key may also be read from the connected project at run time.
+      testLoginSaved: Boolean(s.test_a_email_ref && s.test_a_password_ref),
       // The Supabase project connected to this app: its functions host is proved by the connection.
       supabaseRef: ((ps.data ?? null) as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null,
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
@@ -212,9 +214,9 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
 
 const targetSchema = z.object({
   endpointUrl: z.string().max(500),
-  bodyTemplate: z.string().max(4000).optional(),
+  bodyTemplate: z.string().max(16_000).optional(),
   responsePath: z.string().max(200).nullable().optional(),
-  authMode: z.enum(['none', 'test_login']).optional(),
+  authMode: z.enum(['none', 'test_login', 'anon_guest']).optional(),
   marker: z.enum(['new', 'none']).optional(),
   /** The endpoint's own messages-a-day limit for the login Mushi sends as; null: none. */
   dailyLimit: z.number().int().min(1).max(MAX_PROBE_DAILY_LIMIT).nullable().optional(),
@@ -242,7 +244,7 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const path = body.responsePath === undefined ? ((prev?.response_path as string | null | undefined) ?? null) : body.responsePath?.trim() || null
   const pp = path ? responsePathProblem(path) : null
   if (pp) return jsonError(c, 'VALIDATION_ERROR', pp, 400)
-  const authMode = body.authMode ?? (prev?.auth_mode as 'none' | 'test_login' | undefined) ?? 'none'
+  const authMode = body.authMode ?? (prev?.auth_mode as ProbeAuthMode | undefined) ?? 'none'
   const marker = body.marker === 'new' ? newMarker() : body.marker === 'none' ? null : ((prev?.marker as string | null | undefined) ?? null)
   const dailyLimit = body.dailyLimit === undefined ? ((prev?.daily_limit as number | null | undefined) ?? null) : body.dailyLimit
   const prevCredentials = ((prev?.credential_headers as string[] | null | undefined) ?? []).slice().sort()

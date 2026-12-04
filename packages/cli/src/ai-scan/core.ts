@@ -686,6 +686,8 @@ const KEY_SHAPES: Array<{ re: RegExp; label: string }> = [
   { re: /\bAIza[0-9A-Za-z_-]{35}\b/, label: 'Google API key' },
   { re: /\bgsk_[A-Za-z0-9]{40,}/, label: 'Groq key' },
   { re: /\bxai-[A-Za-z0-9]{40,}/, label: 'xAI key' },
+  // Cursor: user API keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>).
+  { re: /\bcrsr_[A-Za-z0-9]{32,}|\bgrok_[A-Fa-f0-9]{24,}_[A-Fa-f0-9]{32,}|\bkey_[a-f0-9]{64}\b/, label: 'Cursor API key' },
   { re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{60,}/, label: 'GitHub token' },
   { re: /\bsbp_[a-f0-9]{40}\b|\bsb_secret_[A-Za-z0-9_-]{20,}/, label: 'Supabase secret' },
   { re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/, label: 'Slack token' },

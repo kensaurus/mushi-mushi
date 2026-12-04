@@ -34,9 +34,12 @@ export function newMarker(): string {
 export const PROMPT_PLACEHOLDER = '{{prompt}}'
 export const DEFAULT_BODY_TEMPLATE = '{"message":"{{prompt}}"}'
 
+/** Room for an app that sends its own system prompt in the body (a relay). */
+const PROBE_TEMPLATE_MAX = 16_000
+
 /** Why a body template cannot be used, or null. It must be JSON with {{prompt}} inside a string. */
 export function templateProblem(template: string): string | null {
-  if (template.length > 4000) return 'The request body is longer than 4,000 characters.'
+  if (template.length > PROBE_TEMPLATE_MAX) return 'The request body is longer than 16,000 characters.'
   if (!template.includes(PROMPT_PLACEHOLDER)) return `The request body needs ${PROMPT_PLACEHOLDER} where the message goes.`
   try {
     JSON.parse(fillTemplate(template, 'x'))
@@ -109,13 +112,16 @@ function isCredentialHeader(name: string): boolean {
   return CREDENTIAL_HEADERS.has(name.trim().toLowerCase())
 }
 
+/** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+
 /**
  * The headers to keep (names lower-cased, in order), or why not. Authorization
- * is refused when the endpoint already signs in as the test login.
+ * is refused when the endpoint already signs in (test login or guest).
  */
 export function probeHeadersProblem(
   input: readonly ProbeHeaderInput[],
-  authMode: 'none' | 'test_login',
+  authMode: ProbeAuthMode,
 ): { ok: true; headers: Array<{ name: string; value: string; credential: boolean }> } | { ok: false; error: string } {
   if (input.length > MAX_PROBE_HEADERS) return { ok: false, error: `Add at most ${MAX_PROBE_HEADERS} extra headers.` }
   const out: Array<{ name: string; value: string; credential: boolean }> = []
@@ -130,7 +136,7 @@ export function probeHeadersProblem(
     // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u001f\u007f]/.test(h.value)) return { ok: false, error: `The value of ${name} has a line break or a control character.` }
     const credential = isCredentialHeader(name)
-    if (credential && name === 'authorization' && authMode === 'test_login') return { ok: false, error: 'This endpoint already signs in as your test login. Remove the Authorization header, or set Send as to No sign-in.' }
+    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
     if (credential && h.credential !== true) return { ok: false, error: `${name} signs in as an account. Tick "This header signs in" to send it.` }
     out.push({ name, value: h.value, credential })
   }

@@ -62,7 +62,7 @@ export function PipelineActivityLog({ activity, max = 5, onFocusStage }: Pipelin
                 }`}
                 aria-hidden="true"
               />
-              <span className="font-mono text-3xs text-fg-faint tabular-nums shrink-0">
+              <span className="text-3xs text-fg-faint tabular-nums shrink-0">
                 {relTime(item.at)}
               </span>
               <span className="text-fg-secondary truncate">{item.label}</span>

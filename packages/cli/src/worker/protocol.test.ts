@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
+import { parseAccountRouting, parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
 import { hostGate, memAvailableGb, pastStop } from './guards.js'
 import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs, workerKeyStore, installEndpoint } from './install.js'
 import { stopHint } from './daemon.js'
@@ -282,5 +282,31 @@ describe('installEndpoint', () => {
     expect(installEndpoint({ flag: 'https://a', env: 'https://b', login: 'https://c', cloud })).toBe('https://a')
     expect(installEndpoint({ env: 'https://b', login: 'https://c', cloud })).toBe('https://b')
     expect(installEndpoint({ login: 'https://c', cloud })).toBe('https://c')
+  })
+})
+
+describe('Cursor accounts in the worker config and the heartbeat (ADR 0109)', () => {
+  const lanes = [{ name: 'glot', projectId: P1, repoDir: '/home/u/glot' }]
+
+  it('worker.json lists accounts by the variable that holds each key', () => {
+    const cfg = validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN' }, { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com' }] })
+    expect(cfg.cursorAccounts).toEqual([
+      { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', meter: false },
+      { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com', meter: false },
+    ])
+    expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'sk-live-123' }] })).toThrow(/never the key/)
+    expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccount: 'a@example.com', cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY' }] })).toThrow(/not both/)
+  })
+
+  it('takes the console order, caps and stops, and drops anything off-shape', () => {
+    const routing = { paused: false, allowUnmetered: true, accounts: [{ id: 'main', priority: 1, enabled: true, capFirst: 95, capOther: 90 }] }
+    expect(parseAccountRouting(routing)).toEqual(routing)
+    const answer = parseHeartbeatAnswer({ hostId: 'h', guards: GUARDS, lanes: [], accountRouting: routing })
+    expect('answer' in answer && answer.answer.accountRouting).toEqual(routing)
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], capFirst: 120 }] })).toBeNull()
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], id: 'Main Account' }] })).toBeNull()
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], command: 'rm -rf' }] })).toEqual(routing)
+    expect(parseAccountRouting({ accounts: [] })).toBeNull()
+    expect(parseAccountRouting(undefined)).toBeNull()
   })
 })

@@ -9295,6 +9295,51 @@ work and the console says why. Sign each agent in for the sandbox once with
 (more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
 may see). See [How local agents are isolated](/security/local-agents).
 
+#### Several Cursor accounts on one worker
+
+When one Cursor account runs out of included usage, the worker can send new
+runs to another. List each account in `worker.json` by the environment
+variable that holds its Cursor user API key. Never put the key itself in the
+file:
+
+```json
+{
+  "version": 1,
+  "cursorAccounts": [
+    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com", "meter": true },
+    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE", "meter": true }
+  ],
+  "lanes": []
+}
+```
+
+- With `"meter": true`, the worker reads that account's usage meter every 10
+  minutes. The meter is off unless you set it, because it uses Cursor's own
+  usage call, which Cursor does not document.
+- It sends each new Cursor run to an account that still has room in the pool
+  the run's model uses (Cursor's own models or Other models).
+- By default that is the account whose usage resets first, because unused
+  usage is lost at the reset. If two reset at the same time, the one with more
+  room goes first. You can set your own order in the console instead.
+- An account Cursor refuses for its usage limit is set aside until it has room
+  again. The next run goes to another account, and the other lanes keep
+  working.
+- A run that has already started finishes on its own account.
+- If an account has on-demand billing on, the worker stops sending it runs
+  just before its cap. If its on-demand spend goes up at all, the account is
+  stopped until its reset.
+- Usage the worker cannot read never counts as room. An account whose meter
+  cannot be read runs only when it is the machine's only account, or when you
+  allow it in the console. Without `"meter": true`, an account's usage is
+  unknown.
+
+The machine's card on Pipeline > Workers shows **Who pays**: each account's
+meters, its reset date and its state, which account pays now, and which one
+is next. There the machine's owner sets the order and the percent at which
+each account stops. They can also stop one account, or all of them. Each
+change is written to the audit log first. Use either `cursorAccount` (one
+signed-in account) or `cursorAccounts` (one key per account), not both.
+
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
 ### `mushi verify`
@@ -19338,6 +19383,16 @@ The Claude Code token is kept in `~/.cache/mushi/sandbox/claude.token` (mode
 runs only when you opt in with `"cursorApiKey": true` (or
 `--cursor-api-key`). Claude Code runs never get it.
 
+On a worker with several Cursor accounts (`cursorAccounts`), each run gets only
+the key of the account it runs on, as `CURSOR_API_KEY`. The other accounts'
+keys never reach it. Repo code gets none of them, and `sandboxPassEnv` refuses
+every `CURSOR_API_KEY*` name. To read an account's usage, the worker sends its
+key only to Cursor (`api2.cursor.sh`), and only from the worker process. Cursor
+does not document this usage call. If a reading fails, the account's usage
+counts as unknown. The reading is off unless an account sets `"meter": true`.
+The heartbeat sends only each account's id, its masked e-mail and its
+percentages.
+
 ## How the fix is pushed
 
 The repo's pre-push hook runs in the sandbox, with no credentials. Then your
@@ -23820,7 +23875,7 @@ itself may still work. When another key still has credits, the page says "The fr
 credits on 2 old Cursor keys ended. The current key works, so fixes still run.", and
 the Cursor card on Integrations says the same.
 
-- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
+- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. Spend-down also paces each key by its account's usage meter. It sends nothing once the account is at its cap. It waits a tick when the account is using its plan faster than it needs to reach the cap by its reset. Without a reading, the daily limit alone applies. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
 - When every app has nothing left to send, the row says so. Watching more of your live sites (below) is the way to find more.
 - **Review follow-ups** sends a pull request the Opus review marked "fix first" back to a new Cursor agent with the review's findings, at most twice per pull request and never on a "hold". The line names the model each round uses; when a **Last round model** is set in Settings → AI keys, the second round, which only happens after the first did not satisfy the reviewer, runs on it (for example Opus while the first stays on Grok).
 
@@ -26726,6 +26781,14 @@ you still want (or none) and click **Approve N selected** or **Approve all N sho
 request approves them all and says how many were approved, how many already were, and why
 any was not. Members see the same count and who can approve; they cannot approve.
 
+**Reject N selected** (or **Reject all N shown**) beside it takes the waiting lessons no
+agent should read out of use in one request, after a confirm with an optional reason
+that goes to the audit log for each lesson. The message that follows has **Undo**.
+
+To decide lessons for every app at once, switch **This app** to **All apps** above the
+list: each lesson names its app, and the app filter beside it narrows the list to one
+app. Approve and Reject work across apps; each app keeps its own owner/admin check.
+
 **First on the page:** one line on what the rules do and how things stand, with one
 button. When lessons wait for approval, the banner says how many and opens the rules list.
 Otherwise: **Promote N** when a recurring bug is ready to become a rule, **Review rules**
@@ -26792,7 +26855,8 @@ A pattern of 2 reports isn't reliable enough to write a codebase rule: it reads
 Your active coding rules as dense rows, the most-seen first. Each row shows the
 severity as a glyph (▲ critical, ◆ warning, ■ note), a **seen N×** bar on one scale for
 the whole list, the rule clamped to two lines (**More** expands it in place, with what to
-avoid), when it was last seen, and **Retire**.
+avoid), when it was last seen, and **Retire** (**Reject** on a lesson still waiting for
+approval).
 
 **›** opens the detail drawer with the full content:
 
@@ -26809,8 +26873,15 @@ Use **Retire** when:
 - The rule is generating false positives — the agent is avoiding good patterns.
 - A newer, more specific lesson supersedes it.
 
-Retired lessons are hidden from injection but preserved. Use the **Active / Retired**
-toggle to review them and restore if needed.
+Use **Reject** on a waiting lesson no agent should read: it is too generic, it steers
+agents toward a security decision, or it is a one-time task rather than a lasting rule.
+
+**Reject** and **Retire** ask first and take an optional reason, which goes to the audit
+log with who did it (`lesson.rejected`, `lesson.retired`; restoring is `lesson.restored`).
+The message that follows has **Undo**.
+
+Retired and rejected lessons are hidden from injection but preserved. Use the **Active /
+Retired** toggle to review them and restore if needed.
 
 ---
 
@@ -26868,7 +26939,7 @@ agent still has to read and follow it.
 
 ```bash
 GET   /v1/admin/lessons?limit=100
-PATCH /v1/admin/lessons/:id          { "retired": true }
+PATCH /v1/admin/lessons/:id          { "retired": true, "reason": "optional, audited" }
 GET   /v1/admin/clusters?limit=100&status=candidate
 POST  /v1/admin/clusters/:id/promote
 POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }
@@ -27788,7 +27859,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 | Machine offline | No heartbeat for 3 minutes; how long, and how many queued reports wait | The command that shows the worker's service and its last log lines on that machine |
 | Stuck run | A run has held an agent space for over 45 minutes: its stage (getting the repo ready, the coding agent, the repo's **commit hook**, its **pre-push hook**, opening the PR), how long it has been in that stage, and its last few log lines | **Stop this run**, open the report, or the command that finds it on the machine |
 | Waiting for an agent space | Lanes waited over 15 minutes, with the runs that hold the spaces and in which stage | Stop the stuck runs, or let the machine run more at once |
-| Cursor account | The account check said another account, signed out, not installed, or did not answer in time (with the load on the machine) | **Switch account** (the machine's owner signs it in as the right account from the console: it finishes its runs, then shows a Cursor sign-in link), **Re-check the account**, or the command to sign in on the machine |
+| Cursor account | The account check said another account, signed out, not installed, or did not answer in time (with the load on the machine). On a worker with several Cursor accounts, **Who pays** replaces this: see [Several Cursor accounts](/sdks/cli#several-cursor-accounts-on-one-worker) | **Switch account** (the machine's owner signs it in as the right account from the console: it finishes its runs, then shows a Cursor sign-in link), **Re-check the account**, or the command to sign in on the machine |
 | GitHub sign-in | `gh` is not signed in on the machine, so no branch can be pushed | `gh auth login` on the machine |
 | Machine waiting | Low memory, the GitHub API quota or a sign-in has held the machine for over 5 minutes | The command that shows what uses the memory or the quota |
 | Machine overloaded | Load of 2 or more per core: checks and git hooks time out | The command that lists what runs there |
@@ -30648,20 +30719,25 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 ## Ready to ship?
 
-The page opens with one status, **Ready to ship?**, and a row for each check
-the app has:
+The page opens with one status, **Ready to ship?**. It leads with the one
+next step (the most urgent check that is not OK, with where to go), then a row
+for each check that ran; two or more checks that did not run share one line,
+each with its reason under **What each one needs**:
 
-| Row | It blocks when | It reads "Not checked" when |
-| --- | --- | --- |
-| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, it ran over 7 days ago, or a test was skipped |
-| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, the last scan is over 7 days old, or it read only part of the repo |
-| Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), a probe did not run, or the last run is over 7 days old |
-| Security proof in CI | a required lane found something | no scanner posted a result yet |
-| Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app |
+| Row | It blocks when | It reads "Not checked" when | It reads "Partly checked" when |
+| --- | --- | --- | --- |
+| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, or it ran over 7 days ago | a test was skipped |
+| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, or the last scan is over 7 days old | the scan read only part of the repo |
+| Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), no probe ran, or the last run is over 7 days old | some probes did not run, or some wait for tomorrow |
+| Security proof in CI | a required lane found something | no scanner posted a result yet | |
+| Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app | |
 
 A row that needs a person (a probe reply to read, an AI fix waiting for you)
-reads **Needs you**. The page says **Ready to ship** only when every row is
-OK; one row that did not run makes it **Not proven ready**, never ready.
+reads **Needs you**. A **Partly checked** row still says what it found in the
+part that ran. The page says **Ready to ship** only when every row is OK; one
+row that did not run, or ran only in part, makes it **Not proven ready**, never
+ready. The page has one main button, the next step: **Fix all** (or the one
+**Fix it**) while a finding is open, otherwise **Scan now**.
 Each row that is not OK links to where you fix or set it up.
 
 ## What it checks
@@ -30715,8 +30791,10 @@ test.
 
 To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Security › Live tests**. Account B
-needs at least one row of its own in each table you want tested. Mushi stores
-the logins in Vault and keeps only references to them.
+needs at least one row of its own in each table you want tested. Account A
+alone is enough for Mushi to sign in, for example to send endpoint probes to a
+signed-in endpoint; until B is saved, the two-user test shows as not checked.
+Mushi stores the logins in Vault and keeps only references to them.
 
 ## Made outside your migrations
 
@@ -30979,9 +31057,12 @@ back can't look like it obeyed.
 
 1. **Set up.** Enter the address your app sends chat messages to. Under
    **How Mushi calls it** you can change the request body (JSON, with
-   `{{prompt}}` where the message goes), say where the answer is in the reply,
-   send as your saved test login (**Live tests**) for an endpoint behind
-   sign-in. A marker to put in your system prompt is on by default: with it,
+   `{{prompt}}` where the message goes), say where the answer is in the reply
+   (a streamed reply is joined first; for a stream, name the field of one
+   event), and send as your saved test login (**Live tests**) or as a new guest
+   (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
+   user) for an endpoint behind sign-in. Mushi signs in only on your connected
+   Supabase project, and only while the access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.
@@ -31002,7 +31083,8 @@ back can't look like it obeyed.
      a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
-   connected Supabase project's functions host counts at once. Otherwise add
+   connected Supabase project's functions host counts at once, when the
+   access token under **AI keys** can read that project. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
    Mushi checks again before every run, and a file that redirects elsewhere
    does not count.
@@ -31202,6 +31284,29 @@ Supabase. Keys are stored encrypted in Supabase Vault, and after saving the list
 only a short hint of each key. A key can belong to one app or be shared with your other
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
+
+Each Cursor key has a usage meter, off until you turn it on. Turning it on asks for a
+reason, which goes in the audit log. Mushi Mushi then reads the account's usage every 10
+minutes with Cursor's own usage call, which Cursor does not document. The key shows how
+much of its plan the account has used, when that resets, and where new fixes stop using
+it (**Where it stops**: 98% by default, per pool, audited). A new cloud fix starts on the
+key whose account should pay, in this order:
+
+1. An app's own key first, then its organization's and universal keys, then each key's
+   priority.
+2. Among keys at the same place, the account that resets first, because unused usage is
+   lost at the reset.
+3. Then the account with the most room.
+
+Keys are skipped in these cases:
+
+- A key whose account is at its cap (98%, or 97% with on-demand billing on) is skipped
+  until it resets.
+- A key whose on-demand spend goes up is stopped until its reset.
+- A key whose usage cannot be read counts as unknown. It is tried only after the keys
+  that have room.
+
+**Stop reading its usage** turns the reading off for one key.
 
 **Run AI on** picks Claude or OpenAI for every app in the organization. An owner or
 admin can change it.

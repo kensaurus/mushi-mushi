@@ -49,6 +49,9 @@ function deps(answer: Answer, over: Partial<import('../../supabase/functions/_sh
       fetchText: async () => null,
       lookupTxt: async () => ({ ok: true as const, records: [`mushi-probe-verification=${TOKEN}`] }),
       resolvePat: async () => null,
+      tokenReadsProject: async () => false,
+      readPublicKey: async () => null,
+      signInAnonymously: async () => ({ error: 'not used' }),
       readSecret: async () => null,
       signIn: async () => ({ error: 'not used' }),
       canary: () => CANARY,
@@ -73,7 +76,20 @@ describe('ownership', () => {
 
     const sb = db({ project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] })
     const sbTarget = target({ host: 'abcdefghijklmnopqrst.supabase.co' })
-    expect(await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat' }).d)).toEqual({ ok: true, proof: 'supabase_project' })
+    const reads = vi.fn(async () => true)
+    expect(await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: reads }).d)).toEqual({ ok: true, proof: 'supabase_project' })
+    expect(reads).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'pat')
+  })
+
+  it('a typed-in Supabase ref is no proof unless the saved token can read that project', async () => {
+    const none = { lookupTxt: async () => ({ ok: true as const, records: [], missing: true as const }) }
+    const sb = db({ project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] })
+    const sbTarget = target({ host: 'abcdefghijklmnopqrst.supabase.co' })
+    const other = await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: async () => false }).d)
+    expect(other.ok).toBe(false)
+    if (!other.ok) expect(other.error).toContain('cannot read that project')
+    const down = await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: async () => { throw new Error('timeout') } }).d)
+    expect(down.ok).toBe(false)
   })
 
   it('refuses a pending SSO domain, a parent-looking name, a redirected file and a wrong token, naming each miss', async () => {
@@ -172,7 +188,7 @@ describe('a run', () => {
       security_check_settings: [{ project_id: P, public_key: 'sb_publishable_x', test_a_email_ref: 'vault:e', test_a_password_ref: 'vault:p' }],
     })
     const signIn = vi.fn(async () => ({ token: 'jwt-a' }))
-    const t = deps(refuseAll, { readSecret: async (_db, ref) => (ref === 'vault:e' ? 'a@test.dev' : 'pw'), signIn })
+    const t = deps(refuseAll, { readSecret: async (_db, ref) => (ref === 'vault:e' ? 'a@test.dev' : 'pw'), signIn, resolvePat: async () => 'pat', tokenReadsProject: async () => true })
     await run.runProbes(fdb, P, 'manual', t.d)
     expect(signIn).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'sb_publishable_x', 'a@test.dev', 'pw')
     expect(t.post.mock.calls.every((c) => c[2] === 'Bearer jwt-a')).toBe(true)
@@ -181,6 +197,45 @@ describe('a run', () => {
     const r = await run.runProbes(db({ ai_probe_targets: [target({ auth_mode: 'test_login' })] }), P, 'manual', noLogin.d)
     expect(r.status).toBe('refused')
     expect(noLogin.post).not.toHaveBeenCalled()
+  })
+
+  it('a guest endpoint signs in as a new anonymous guest each run, with the key the connected project lists', async () => {
+    const fdb = db({
+      ai_probe_targets: [target({ auth_mode: 'anon_guest' })],
+      project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }],
+    })
+    const readPublicKey = vi.fn(async () => 'sb_publishable_listed')
+    const signInAnonymously = vi.fn(async () => ({ token: 'jwt-guest' }))
+    const signIn = vi.fn(async () => ({ token: 'never' }))
+    const t = deps(refuseAll, { resolvePat: async () => 'pat', tokenReadsProject: async () => true, readPublicKey, signInAnonymously, signIn })
+    await run.runProbes(fdb, P, 'manual', t.d)
+    expect(readPublicKey).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'pat')
+    expect(signInAnonymously).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'sb_publishable_listed')
+    expect(signIn).not.toHaveBeenCalled()
+    expect(t.post.mock.calls.length).toBeGreaterThan(0)
+    expect(t.post.mock.calls.every((c) => c[2] === 'Bearer jwt-guest')).toBe(true)
+
+    // Anonymous sign-ins off: nothing is sent, and the run says why.
+    const off = deps(refuseAll, { resolvePat: async () => 'pat', tokenReadsProject: async () => true, readPublicKey, signInAnonymously: async () => ({ error: 'sign-up answered HTTP 422 (Anonymous sign-ins are disabled)' }) })
+    const r = await run.runProbes(db({ ai_probe_targets: [target({ auth_mode: 'anon_guest' })], project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] }), P, 'manual', off.d)
+    expect(r.status).toBe('refused')
+    if (r.status === 'refused') expect(r.reason).toContain('Anonymous sign-ins are disabled')
+    expect(off.post).not.toHaveBeenCalled()
+
+    // No key saved and none listed: refused, never sent signed out.
+    const nokey = deps(refuseAll, { resolvePat: async () => 'pat', tokenReadsProject: async () => true, readPublicKey: async () => null, signInAnonymously })
+    const r2 = await run.runProbes(db({ ai_probe_targets: [target({ auth_mode: 'anon_guest' })], project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] }), P, 'manual', nokey.d)
+    expect(r2.status).toBe('refused')
+    expect(nokey.post).not.toHaveBeenCalled()
+
+    // A typed-in ref the app's token cannot read: no guest is made there, nothing is sent.
+    const elsewhere = vi.fn(async () => ({ token: 'jwt-guest' }))
+    const foreign = deps(refuseAll, { resolvePat: async () => 'pat', tokenReadsProject: async () => false, readPublicKey, signInAnonymously: elsewhere })
+    const r3 = await run.runProbes(db({ ai_probe_targets: [target({ auth_mode: 'anon_guest' })], project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }], security_check_settings: [{ project_id: P, public_key: 'sb_publishable_x' }] }), P, 'manual', foreign.d)
+    expect(r3.status).toBe('refused')
+    if (r3.status === 'refused') expect(r3.reason).toContain('cannot read the connected Supabase project')
+    expect(elsewhere).not.toHaveBeenCalled()
+    expect(foreign.post).not.toHaveBeenCalled()
   })
 
   it('tool calls count as visible only from this run\u2019s replies, never from an earlier finding', async () => {

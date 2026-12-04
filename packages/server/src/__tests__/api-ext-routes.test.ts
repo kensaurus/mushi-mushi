@@ -99,12 +99,14 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // ADR 0107: endpoint probes (read, set up or remove, prove, run).
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
   // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
-  { file: 'lessons', register: 'registerLessonsRoutes', count: 11 },
+  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 9 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
+  // ADR 0109: reading a Cursor key's usage meter on or off.
+  { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
 ]
 
 describe('route groups that run in api-more', () => {

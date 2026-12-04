@@ -1540,12 +1540,52 @@ export function isMissingModuleFailure(message: string): boolean {
   return /ERR_MODULE_NOT_FOUND|Cannot find (package|module)/.test(message)
 }
 
+/** The committer when neither git nor gh names one on this machine. */
+const FALLBACK_COMMITTER = { name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' }
+
+/**
+ * @internal Exported for tests only. Give the worktree a committer the
+ * sandbox can see. Sandboxed git has no home folder, so the machine's
+ * ~/.gitconfig is out of its reach and a commit stopped with "Committer
+ * identity unknown" after the fix had passed its red-green check (P4 host,
+ * 2026-12-04). Read on the host: git's own user.name/email, else the gh
+ * account's GitHub no-reply address, else a fixed Mushi worker one; then write
+ * them into the worktree's own config (--local). A worktree that already has
+ * its own identity is left alone.
+ */
+export async function ensureCommitIdentity(wt: string, run: RunFn = hostGitRun, gh: RunFn = runProc): Promise<{ name: string; email: string }> {
+  const read = async (args: string[]) => {
+    const r = await run('git', ['config', ...args], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+    return r.code === 0 ? r.stdout.trim() : ''
+  }
+  const localName = await read(['--local', 'user.name'])
+  const localEmail = await read(['--local', 'user.email'])
+  if (localName && localEmail) return { name: localName, email: localEmail }
+  let name = await read(['user.name'])
+  let email = await read(['user.email'])
+  if (!name || !email) {
+    const u = await gh('gh', ['api', 'user', '--jq', '(.login) + " " + (.id|tostring)'], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+    const [login, id] = u.code === 0 ? u.stdout.trim().split(/\s+/) : []
+    if (login && id && /^\d+$/.test(id)) {
+      name ||= login
+      email ||= `${id}+${login}@users.noreply.github.com`
+    }
+  }
+  name ||= FALLBACK_COMMITTER.name
+  email ||= FALLBACK_COMMITTER.email
+  await run('git', ['config', '--local', 'user.name', name], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+  await run('git', ['config', '--local', 'user.email', email], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+  return { name, email }
+}
+
 /**
  * Commit in the sandbox (`box`: the repo's commit hooks are repo code); when a
  * hook failed only because dependencies are missing, install them and commit
- * once more. Used by worker/conflicts.ts too.
+ * once more. Used by worker/conflicts.ts too. The committer is set on the
+ * worktree first, read on the host (ensureCommitIdentity).
  */
-export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn): Promise<void> {
+export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn, identity: (wt: string) => Promise<unknown> = ensureCommitIdentity): Promise<void> {
+  await identity(wt)
   try {
     await git(wt, ['commit', ...args], box)
   } catch (err) {

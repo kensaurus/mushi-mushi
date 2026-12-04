@@ -22,17 +22,6 @@ const PDCA_BOTTLENECK_DEEP_LINK: Record<PdcaStageId, string> = {
   act: '/integrations/config',
 }
 
-const STAGE_LETTER: Record<PdcaStageId, 'P' | 'D' | 'C' | 'A'> = {
-  plan: 'P',
-  do: 'D',
-  check: 'C',
-  act: 'A',
-}
-
-export function bottleneckStageLetter(stage: PdcaStageId): 'P' | 'D' | 'C' | 'A' {
-  return STAGE_LETTER[stage]
-}
-
 export interface BottleneckContext {
   stage: PdcaStageId
   label: string | null

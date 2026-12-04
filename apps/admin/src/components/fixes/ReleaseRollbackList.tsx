@@ -47,11 +47,11 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
             <li key={t.id} className="space-y-1 py-1.5 text-2xs" data-testid={`release-${t.id}`}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {t.pr_number ? (
-                  <a href={prLink({ repo: t.repo, pr_number: t.pr_number })} target="_blank" rel="noreferrer" className="min-w-0 wrap-anywhere font-mono text-fg-secondary hover:text-fg hover:underline">
+                  <a href={prLink({ repo: t.repo, pr_number: t.pr_number })} target="_blank" rel="noreferrer" className="min-w-0 wrap-anywhere text-fg-secondary hover:text-fg hover:underline">
                     {t.repo}#{t.pr_number}
                   </a>
                 ) : (
-                  <span className="font-mono text-fg-secondary">{t.repo}</span>
+                  <span className="text-fg-secondary">{t.repo}</span>
                 )}
                 <span className="text-fg-muted">
                   {n} {n === 1 ? 'fix' : 'fixes'} · merged {t.merged_at ? <RelativeTime value={t.merged_at} /> : null}

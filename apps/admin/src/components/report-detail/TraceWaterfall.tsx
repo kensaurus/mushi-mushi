@@ -215,7 +215,7 @@ export function TraceWaterfall({
               </div>
 
               {/* Duration */}
-              <span className="shrink-0 text-right font-mono text-3xs text-fg-faint tabular-nums">
+              <span className="shrink-0 text-right text-3xs text-fg-faint tabular-nums">
                 {row.durationMs > 0 ? `${row.durationMs}ms` : '—'}
               </span>
             </div>

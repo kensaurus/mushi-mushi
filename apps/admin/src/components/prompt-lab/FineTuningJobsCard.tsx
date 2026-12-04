@@ -296,10 +296,10 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                     <td className="px-2 py-1.5 font-mono text-fg-muted">
                       {job.promote_to_stage ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">
+                    <td className="px-2 py-1.5 text-right tabular-nums">
                       {job.training_samples ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">
+                    <td className="px-2 py-1.5 text-right tabular-nums">
                       {acc != null ? formatPct(acc) : '—'}
                     </td>
                     <td className="px-2 py-1.5 text-fg-muted">

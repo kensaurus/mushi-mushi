@@ -156,7 +156,7 @@ function CountMarks({ counts, fallback, stale = 0 }: { counts: ReturnType<typeof
       {COUNT_MARKS.filter((m) => counts[m.state] > 0).map((m) => (
         <span key={m.state} className="inline-flex items-center gap-1 whitespace-nowrap" data-testid={`checks-count-${m.state}`}>
           <StatusGlyph tone={m.tone} />
-          <span className={`font-mono font-extrabold tabular-nums ${TONE_INK[m.tone]}`}>{counts[m.state]}</span>
+          <span className={`font-extrabold tabular-nums ${TONE_INK[m.tone]}`}>{counts[m.state]}</span>
           <span className="text-fg-secondary">{m.word}</span>
         </span>
       ))}
@@ -164,7 +164,7 @@ function CountMarks({ counts, fallback, stale = 0 }: { counts: ReturnType<typeof
       {stale > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap" data-testid="checks-count-stale">
           <StatusGlyph tone="warn" />
-          <span className={`font-mono font-extrabold tabular-nums ${TONE_INK.warn}`}>{stale}</span>
+          <span className={`font-extrabold tabular-nums ${TONE_INK.warn}`}>{stale}</span>
           <span className="text-fg-secondary">{stale === 1 ? 'run too old' : 'runs too old'}</span>
         </span>
       )}
@@ -407,7 +407,7 @@ export function ChecksPage() {
             <h2 id="checks-idle-title" className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-fg">
               <StatusGlyph tone="off" />
               {idleList.title}
-              <span className="font-mono font-extrabold tabular-nums" data-testid="checks-idle-count">
+              <span className="font-extrabold tabular-nums" data-testid="checks-idle-count">
                 ({idle.length})
               </span>
             </h2>
@@ -418,7 +418,7 @@ export function ChecksPage() {
                 <div key={g.id} className="border-t border-edge-subtle" data-testid={`checks-idle-${g.id}`}>
                   {idleList.labelGroups && (
                     <p className="px-3 pt-1.5 text-2xs font-semibold text-fg-secondary" data-testid="checks-idle-group-label">
-                      {g.word} <span className="font-mono tabular-nums">{g.cards.length}</span>
+                      {g.word} <span className="tabular-nums">{g.cards.length}</span>
                     </p>
                   )}
                   <ul className="list-none divide-y divide-edge-subtle p-0" aria-label={`Checks ${g.word.toLowerCase()}`}>
@@ -435,7 +435,7 @@ export function ChecksPage() {
           <details className="group rounded-md border border-edge bg-surface-raised" data-testid="checks-passing">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-xs">
               <StatusMark status="passed" />
-              <span className="font-mono font-extrabold tabular-nums text-fg">{passing}</span>
+              <span className="font-extrabold tabular-nums text-fg">{passing}</span>
               <span className="font-semibold text-fg">passing</span>
               {watching > 0 && (
                 <>
@@ -443,7 +443,7 @@ export function ChecksPage() {
                     ·
                   </span>
                   <StatusMark status="running" />
-                  <span className="font-mono font-extrabold tabular-nums text-fg">{watching}</span>
+                  <span className="font-extrabold tabular-nums text-fg">{watching}</span>
                   <span className="font-semibold text-fg">watching</span>
                 </>
               )}

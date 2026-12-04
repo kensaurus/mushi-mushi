@@ -401,6 +401,26 @@ describe('runSpendDownForKey', () => {
     })
   })
 
+  it("ADR 0109: dispatches nothing while the key's account is at its cap, and says why", async () => {
+    const calls: Array<Record<string, unknown>> = []
+    const full = { at: '2026-10-20T08:55:00Z', first: 99, other: 99, total: null, resetAt: '2026-10-25T00:00:00Z', onDemand: null, firstModels: null, plan: null, prev: null }
+    const summary = await worker.runSpendDownForKey(seed() as never, key({ usage_reading: full }), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => (calls.push(input as never), { ok: true }),
+    })
+    expect(calls).toEqual([])
+    expect(summary).toMatchObject({ state: 'active', remainingToday: 0, pace: { state: 'at_cap', why: expect.stringMatching(/used 99% of its plan/) } })
+    // The same key with room dispatches as before.
+    const room = await worker.runSpendDownForKey(seed() as never, key({ usage_reading: { ...full, first: 20, other: 20 } }), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => (calls.push(input as never), { ok: true }),
+    })
+    expect(room.pace).toBeUndefined()
+    expect(calls.length).toBeGreaterThan(0)
+  })
+
   it('dispatches the best open reports of the apps the key serves, as automatic cursor_cloud fixes', async () => {
     const db = seed()
     const calls: Array<Record<string, unknown>> = []

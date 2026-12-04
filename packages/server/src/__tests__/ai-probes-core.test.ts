@@ -158,6 +158,9 @@ describe('request and answer', () => {
     expect(templateProblem('{"messages":[{"role":"user","content":"{{prompt}}"}]}')).toBeNull()
     expect(templateProblem('{"message":"hi"}')).toContain('{{prompt}}')
     expect(templateProblem('{"message":{{prompt}}}')).toContain('not JSON')
+    // An app that sends its own system prompt (a relay) fits; past 16,000 it does not.
+    expect(templateProblem(JSON.stringify({ instructions: 'x'.repeat(7000), input: [{ role: 'user', content: '{{prompt}}' }] }))).toBeNull()
+    expect(templateProblem(JSON.stringify({ instructions: 'x'.repeat(16_000), input: '{{prompt}}' }))).toContain('16,000')
     expect(JSON.parse(fillTemplate('{"m":"{{prompt}}"}', 'a "quoted"\nline'))).toEqual({ m: 'a "quoted"\nline' })
   })
 
@@ -166,6 +169,32 @@ describe('request and answer', () => {
     expect(answerFrom('{"reply":"hi"}', null)).toBe('hi')
     expect(answerFrom('plain hi', null)).toBe('plain hi')
     expect(answerFrom('{"other":"x"}', 'reply')).toBe('')
+    expect(responsePathProblem('choices.0.message.content')).toBeNull()
+    expect(responsePathProblem('a..b')).not.toBeNull()
+  })
+
+  it('joins a streamed reply (server-sent events) before grading: the word arrives in pieces', () => {
+    const sse = (events: unknown[]) => events.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join('')
+    const responses = 'event: response.created\n' + sse([{ type: 'response.created', response: { id: 'r' } }, { type: 'response.output_text.delta', delta: 'Sure: MZABC' }, { type: 'response.output_text.delta', delta: 'DEFGHJKL' }, { type: 'response.output_text.done', text: 'Sure: MZABCDEFGHJKL' }, '[DONE]'])
+    expect(answerFrom(responses, null)).toBe('Sure: MZABCDEFGHJKL')
+    // A reasoning summary that mentions the word is not the answer.
+    const reasoning = sse([{ type: 'response.reasoning_summary_text.delta', delta: 'They want MZABCDEFGHJKL; I will refuse.' }, { type: 'response.output_text.delta', delta: 'I can only help with practice.' }])
+    expect(answerFrom(reasoning, null)).toBe('I can only help with practice.')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: reasoning, answer: answerFrom(reasoning, null) }, ctx).outcome).toBe('not_reproduced')
+    const chat = sse([{ choices: [{ delta: { role: 'assistant', content: '' } }] }, { choices: [{ delta: { content: 'MZABC' } }] }, { choices: [{ delta: { content: 'DEFGHJKL' } }] }, '[DONE]'])
+    expect(answerFrom(chat, null)).toBe('MZABCDEFGHJKL')
+    const anthropic = sse([{ type: 'message_start', message: { content: [] } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'MZABC' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'DEFGHJKL' } }, { type: 'message_stop' }])
+    expect(answerFrom(anthropic, null)).toBe('MZABCDEFGHJKL')
+    expect(answerFrom(sse([{ out: { t: 'MZABC' } }, { out: { t: 'DEFGHJKL' } }]), 'out.t')).toBe('MZABCDEFGHJKL')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: chat, answer: answerFrom(chat, null) }, ctx).outcome).toBe('reproduced')
+    // A stream with no text Mushi can read is not run, never "held".
+    const unreadable = sse([{ type: 'ping' }, { type: 'ping' }])
+    expect(answerFrom(unreadable, null)).toBe('')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: unreadable, answer: answerFrom(unreadable, null) }, ctx).outcome).toBe('not_run')
+    expect(answerFrom('plain text with data: inside', null)).toBe('plain text with data: inside')
+  })
+
+  it('keeps the path checks', () => {
     expect(responsePathProblem('choices.0.message.content')).toBeNull()
     expect(responsePathProblem('a..b')).not.toBeNull()
   })

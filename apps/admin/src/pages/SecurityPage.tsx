@@ -49,7 +49,7 @@ import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
 import { AiProbesSection } from '../components/security/AiProbesSection'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
-import { aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
+import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
 import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
@@ -323,6 +323,10 @@ export function SecurityPage() {
   const notChecked = data?.lastRun?.summary?.notChecked ?? []
   const accepted = (data?.lastRun?.summary?.findings ?? []).filter((f) => f.accepted)
   const plan = fixAllPlan(findings)
+  // One primary button on the page: the next step. Open Supabase findings first, then the
+  // AI and agents ones; with nothing to fix, Scan now.
+  const aiFixable = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.state === 'open' || f.state === 'reopened').length
+  const primary: 'supabase' | 'ai' | 'scan' = plan.fix.length ? 'supabase' : aiFixable ? 'ai' : 'scan'
   const selectable = active.filter(canDecide)
   const picked = selectable.filter((f) => selected.has(f.reportId))
   const toggle = (id: string, on: boolean) => setSelected((cur) => {
@@ -343,7 +347,7 @@ export function SecurityPage() {
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
-          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
+          <Btn size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
@@ -386,7 +390,7 @@ export function SecurityPage() {
         <Section
           title="Open findings"
           action={plan.fix.length > 1 ? (
-            <Btn size="sm" variant="ghost" onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
+            <Btn size="sm" variant={primary === 'supabase' ? 'primary' : 'ghost'} onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
               Fix all ({plan.fix.length})
             </Btn>
           ) : null}
@@ -399,6 +403,7 @@ export function SecurityPage() {
               <FindingRow
                 key={f.reportId}
                 f={f}
+                primary={primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === f.reportId}
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
                 onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
@@ -430,7 +435,7 @@ export function SecurityPage() {
       )}
 
       {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
-      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} />
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />
 
       {/* ADR 0107: prompt-injection probes against the app's own model endpoint; findings land under To fix above. */}
       <AiProbesSection projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />
@@ -566,7 +571,7 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
   )
 }
 
-function FindingRow({ f, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide }: { f: SecFindingView; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
+function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
   const action = findingAction(f)
   const [reason, setReason] = useState('')
   // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
@@ -648,7 +653,7 @@ function FindingRow({ f, busy, picked, onPick, onFix, onChooseFix, onRetest, onD
       )}
       {action && (
         <div className="mt-2">
-          <Btn size="sm" variant={action === 'fix' ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
+          <Btn size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         </div>
@@ -731,18 +736,18 @@ function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId
             </Btn>
           </div>
           <div>
-            <p className="text-fg-secondary">Two test accounts let Mushi check whether one signed-in user can read another user's rows. Use test accounts, never real ones. Account B needs at least one row of its own. The logins are kept in Vault.</p>
+            <p className="text-fg-secondary">Account A is the login Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
               <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />
-              <Input label="Account B email" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
-              <Input label="Account B password" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
+              <Input label="Account B email (optional)" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
+              <Input label="Account B password (optional)" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
             </div>
             <div className="mt-2 flex gap-2">
-              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email || !b.password} onClick={() => save({ testLogins: { a, b } }, 'Test logins saved.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
+              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
                 Save test logins
               </Btn>
-              {settings.testLoginsSet && (
+              {(settings.testLoginsSet || settings.testLoginASet) && (
                 <Btn size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
                   Remove test logins
                 </Btn>

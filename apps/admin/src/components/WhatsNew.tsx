@@ -134,7 +134,7 @@ export function WhatsNewModal({
             <section key={entry.id} className="space-y-2">
               <div className="flex items-baseline gap-2">
                 <h3 className="text-sm font-semibold text-fg">{entry.title}</h3>
-                <span className="text-2xs font-mono text-fg-faint tabular-nums">{entry.date}</span>
+                <span className="text-2xs text-fg-faint tabular-nums">{entry.date}</span>
               </div>
               {entry.summary && (
                 <p className="text-xs text-fg-secondary leading-relaxed">{entry.summary}</p>

@@ -13,6 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   calls: [] as Array<{ projectIds: string[]; label: string; days: number | null }>,
   expiresAt: null as string | null,
+  allApps: undefined as Array<{ id: string; name: string }> | undefined,
+}))
+
+// Every app the person can open (GET /v1/admin/projects).
+vi.mock('../../lib/usePageData', () => ({
+  usePageData: () => ({ data: state.allApps ? { projects: state.allApps } : null, loading: false, error: null, isValidating: false }),
 }))
 
 vi.mock('../../lib/workers', async (importOriginal) => ({
@@ -34,6 +40,7 @@ let container: HTMLDivElement
 beforeEach(() => {
   state.calls = []
   state.expiresAt = null
+  state.allApps = undefined
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -91,5 +98,18 @@ describe('WorkerKeyForm lifetime', () => {
     await create()
     expect(state.calls[1]!.days).toBeNull()
     expect(q('worker-key-expiry')!.textContent).toBe('Works until you revoke it.')
+  })
+})
+
+// P4 walk (2026-12-04): on an app's page the form listed only that app, so a key for a machine that
+// fixes several apps meant finding "All apps" first.
+describe('WorkerKeyForm apps', () => {
+  it("lists every app the person can open, this page's app first and ticked", async () => {
+    state.allApps = [{ id: 'p3', name: 'yen-yen' }, { id: 'p1', name: 'glot.it' }, { id: 'p2', name: 'Solo Boss' }]
+    await render()
+    const labels = [...container.querySelectorAll('label')].map((l) => l.textContent?.trim()).filter((t) => t && !/name|Expires/i.test(t))
+    expect(labels.slice(0, 3)).toEqual(['glot.it', 'Solo Boss', 'yen-yen'])
+    await create()
+    expect(state.calls[0]!.projectIds).toEqual(['p1'])
   })
 })

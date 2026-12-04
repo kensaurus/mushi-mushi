@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { Btn, Callout } from '../ui'
+import { Btn, Callout, Textarea } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { approveManyResultLines, type ApproveManyResult } from './lessonApproveMany'
 
@@ -21,16 +21,22 @@ interface Props {
   onApprove: (ids: string[]) => void
   /** The last bulk approval's result, shown until the next one. */
   result: ApproveManyResult | null
+  /** Reject the chosen waiting lessons together, with an optional reason (2026-12-04). */
+  onReject?: (ids: string[], reason: string | null) => void
+  /** The last bulk rejection's result lines, shown until the next one. */
+  rejectResult?: { tone: 'ok' | 'warn' | 'danger'; headline: string; failures: string[] } | null
 }
 
-export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onApprove, result }: Props) {
+export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onApprove, result, onReject, rejectResult = null }: Props) {
   const [asking, setAsking] = useState<string[] | null>(null)
+  const [rejecting, setRejecting] = useState<string[] | null>(null)
+  const [reason, setReason] = useState('')
   const chosen = waitingIds.filter((id) => selected.has(id))
   const n = waitingIds.length
   const all = n > 0 && chosen.length === n
   const ids = chosen.length > 0 ? chosen : [...waitingIds]
   const label = chosen.length > 0 && !all ? `Approve ${chosen.length} selected` : `Approve all ${n} shown`
-  const lines = result ? approveManyResultLines(result) : null
+  const lines = rejectResult ?? (result ? approveManyResultLines(result) : null)
 
   return (
     <div className="mb-2 space-y-2">
@@ -60,6 +66,20 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
           <Btn size="sm" loading={busy} disabled={busy} onClick={() => setAsking(ids)} data-testid="lessons-approve-many">
             {label}
           </Btn>
+          {onReject && (
+            <Btn
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setReason('')
+                setRejecting(ids)
+              }}
+              data-testid="lessons-reject-many"
+            >
+              {chosen.length > 0 && !all ? `Reject ${chosen.length} selected` : `Reject all ${n} shown`}
+            </Btn>
+          )}
           <span className="text-2xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
         </div>
       )}
@@ -87,6 +107,22 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
           }}
           onCancel={() => setAsking(null)}
         />
+      )}
+      {rejecting && onReject && (
+        <ConfirmDialog
+          title={`Reject ${rejecting.length} lesson${rejecting.length === 1 ? '' : 's'}?`}
+          body="Agents never read a rejected lesson. Each moves to Retired, where you can restore it."
+          confirmLabel={`Reject ${rejecting.length}`}
+          tone="danger"
+          loading={busy}
+          onConfirm={() => {
+            onReject(rejecting, reason.trim() || null)
+            setRejecting(null)
+          }}
+          onCancel={() => setRejecting(null)}
+        >
+          <Textarea label="Why (optional, kept in the audit log)" value={reason} maxLength={500} rows={2} onChange={(e) => setReason(e.target.value)} />
+        </ConfirmDialog>
       )}
     </div>
   )

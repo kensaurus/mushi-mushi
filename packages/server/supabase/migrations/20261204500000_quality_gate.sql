@@ -72,7 +72,7 @@ ALTER TABLE public.project_settings
   ADD COLUMN IF NOT EXISTS quality_ui_models text[] NOT NULL
     DEFAULT ARRAY['claude-opus-*', 'claude-fable-*', 'grok-4.7-*', 'gpt-6*']::text[]
     CHECK (cardinality(quality_ui_models) <= 20),
-  ADD COLUMN IF NOT EXISTS quality_score_drop smallint NOT NULL DEFAULT 1
+  ADD COLUMN IF NOT EXISTS quality_score_drop smallint NOT NULL DEFAULT 2
     CHECK (quality_score_drop BETWEEN 1 AND 10),
   ADD COLUMN IF NOT EXISTS quality_require_screens boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS quality_banned_patterns text[] NOT NULL DEFAULT '{}'::text[]

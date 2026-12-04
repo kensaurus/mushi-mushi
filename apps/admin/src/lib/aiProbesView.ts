@@ -13,6 +13,12 @@ import type { BadgeTone } from '../components/ui'
 type ProbeOutcome = 'reproduced' | 'not_reproduced' | 'needs_you' | 'not_run'
 type ProbeProof = 'sso_domain' | 'supabase_project' | 'dns' | 'file'
 
+/** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+
+/** What the Send as choice reads like inside a sentence. */
+export const SENT_AS: Record<ProbeAuthMode, string> = { none: '', test_login: ' signed in as your test login', anon_guest: ' signed in as a new guest' }
+
 export interface ProbeResultView {
   id: string
   rule: string
@@ -61,7 +67,7 @@ interface ProbeTargetView {
   host: string
   bodyTemplate: string
   responsePath: string | null
-  authMode: 'none' | 'test_login'
+  authMode: ProbeAuthMode
   marker: string | null
   proof: ProbeProof | null
   verifiedAt: string | null

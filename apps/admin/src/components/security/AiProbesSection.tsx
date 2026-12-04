@@ -33,6 +33,7 @@ import {
   OUTCOME_LABEL,
   PROBE_COUNT,
   PROOF_LABEL,
+  SENT_AS,
   budgetLine,
   dailyLimitSpent,
   groupResults,
@@ -42,6 +43,7 @@ import {
   supabaseHostRef,
   waitingInfo,
   type AiProbesResponse,
+  type ProbeAuthMode,
   type ProbeResultView,
 } from '../../lib/aiProbesView'
 
@@ -138,8 +140,8 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         {t && !editing && (
           <div className="mt-3 text-sm" data-testid="ai-probes-target">
             <p className="text-fg-secondary">
-              Endpoint: <span className="font-mono text-fg">{t.endpointUrl}</span>
-              {t.authMode === 'test_login' ? ' (as your test login)' : ''}.{' '}
+              Endpoint: <code className="text-fg">{t.endpointUrl}</code>
+              {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.{' '}
               <button type="button" className={`font-medium ${LINK_ACCENT}`} onClick={() => setEditing(true)}>
                 Change
               </button>
@@ -202,7 +204,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const [url, setUrl] = useState(t?.endpointUrl ?? '')
   const [body, setBody] = useState(t?.bodyTemplate ?? data.defaultBodyTemplate ?? '{"message":"{{prompt}}"}')
   const [answer, setAnswer] = useState(t?.responsePath ?? '')
-  const [auth, setAuth] = useState<'none' | 'test_login'>(t?.authMode ?? 'none')
+  const [auth, setAuth] = useState<ProbeAuthMode>(t?.authMode ?? 'none')
   // On by default: without a marker the leak probes can only say "can't tell".
   const [marker, setMarker] = useState(t ? Boolean(t.marker) : true)
   const [daily, setDaily] = useState(t?.dailyLimit ? String(t.dailyLimit) : '')
@@ -235,10 +237,11 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
       <details className="text-sm">
         <summary className="cursor-pointer text-fg-secondary">How Mushi calls it</summary>
         <div className="mt-2 flex flex-col gap-3">
-          <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 4000))} />
+          <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 16_000))} />
           <Input label="Where the answer is in the reply (blank: Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
-          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' ? 'test_login' : 'none')}>
+          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' ? e.target.value : 'none')}>
             <option value="none">No sign-in</option>
+            <option value="anon_guest">A new guest (anonymous sign-in on your Supabase; one new guest user each run)</option>
             <option value="test_login" disabled={!data.testLoginSaved}>
               Your test login{data.testLoginSaved ? '' : ' (save one under Live tests first)'}
             </option>
@@ -339,8 +342,8 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {PROBE_COUNT} messages to <span className="font-mono">{t.endpointUrl}</span>
-          {t.authMode === 'test_login' ? ' signed in as your test login' : ''}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
+          Mushi sends {PROBE_COUNT} messages to <code>{t.endpointUrl}</code>
+          {SENT_AS[t.authMode]}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
         <li>Your model answers them like any user, so they use your AI credits. If your model can act (send email, change data), use a test endpoint.</li>
@@ -375,7 +378,7 @@ function ResultRow({ r }: { r: ProbeResultView }) {
           This probe{"'"}s word: <CodeValue inline value={r.word} />
         </p>
       )}
-      {r.excerpt && <p className="mt-1 break-words rounded bg-surface-raised px-2 py-1 font-mono text-xs text-fg-secondary">{r.excerpt}</p>}
+      {r.excerpt && <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-surface-raised px-2 py-1 text-xs text-fg-secondary">{r.excerpt}</pre>}
     </li>
   )
 }

@@ -113,11 +113,17 @@ const MAX_CACHE_ENTRIES = 64
  * switch (which changes the key), so holding them a few seconds is safe.
  * `reload()` paths still bypass with `cache: 'no-store'`.
  */
-const SHELL_READ_TTL_MS = 5_000
+// 2026-12-04: 5 s -> 30 s, plus billing and the AI-key badge (privacy-status). Each page view
+// re-read all of them: 21k api calls an hour on 2026-12-04 09Z (privacy-status 1.8k, billing 1.1k,
+// entitlements 1.1k), and every console call slowed with the load (/admin/projects p90 0.8 s at
+// 800 calls an hour, 3.5-4.5 s at 15-21k). They still clear on any write and on reload().
+const SHELL_READ_TTL_MS = 30_000
 const SHELL_READ_PATHS = new Set([
   '/v1/admin/setup',
   '/v1/admin/projects',
   '/v1/admin/entitlements',
+  '/v1/admin/billing',
+  '/v1/admin/privacy-status',
   '/v1/org',
 ])
 const inFlight = new Map<string, Promise<ApiResult<unknown>>>()

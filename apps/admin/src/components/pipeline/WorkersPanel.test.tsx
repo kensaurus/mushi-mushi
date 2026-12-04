@@ -142,6 +142,10 @@ describe('WorkersPanel', () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('workers-idle-key-k1')!.textContent).toContain('worker:spare')
     expect(q('workers-idle-key-k1')!.textContent).toContain('never used · no expiry')
+    // P4 walk (2026-12-04): each card had a bare "Revoke"; the buttons now say what they revoke.
+    expect(q('workers-idle-key-k1-revoke')!.getAttribute('aria-label')).toBe('Revoke worker:spare mushi_1ecd55')
+    const hostRevoke = document.querySelector('[data-testid^="worker-host-"][data-testid$="-revoke"]')
+    expect(hostRevoke?.getAttribute('aria-label')).toBe('Revoke alienware')
     await click(q('workers-idle-key-k1-revoke'))
     await click(document.querySelector('[data-primary]'))
     expect(state.calls).toContainEqual({ path: '/v1/admin/mcp/account-keys/k1', method: 'DELETE', body: null })
@@ -541,6 +545,21 @@ describe('Workers round-2 review (2026-11-18)', () => {
     expect(lane.textContent).toContain('Takes reports once alienware is back')
   })
 
+  it('a lane on a revoked machine says it takes nothing, never "once it is back"', async () => {
+    const data = fixture()
+    data.hosts[0]!.revoked = true
+    data.lanes[0]!.status = { state: 'idle' }
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    // Revoked machines' lanes are folded away until asked for.
+    const show = [...document.querySelectorAll('button')].find((b) => /Show \d+ old lane/.test(b.textContent ?? ''))
+    if (show) await click(show)
+    const lane = q('worker-lane-l1')!
+    expect(lane.textContent).toContain('alienware was revoked: this lane takes nothing')
+    expect(lane.textContent).not.toContain('is back')
+    expect(lane.textContent).not.toContain('Taking reports')
+  })
+
   it('a lane whose stop date passed says so', async () => {
     const data = fixture()
     data.lanes[0]!.config = { ...data.lanes[0]!.config, stop_at: new Date(NOW - 4 * 86_400_000).toISOString() }
@@ -930,5 +949,64 @@ describe('Move all: a queue that never runs here goes to another lane', () => {
     state.answer = { moved: 2, alreadyThere: 1 }
     const ok = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
     expect(ok.message).toBe('Moved 2 reports to glot-b. They wait at the end of its queue (1 was already there).')
+  })
+})
+
+describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
+  const ACCOUNTS = [
+    { id: 'main', email: 'm***@e***.com', state: 'spent', first: 99.2, other: 40, total: null, resetAt: '2026-10-28T12:00:00Z', onDemand: { enabled: false, spentCents: 0 }, plan: 'Ultra', readAgeSec: 60, readError: null, running: 1 },
+    { id: 'spare', email: null, state: 'ready', first: 12, other: 3, total: null, resetAt: '2026-11-20T00:00:00Z', onDemand: { enabled: true, spentCents: 0 }, plan: null, readAgeSec: 60, readError: null, running: 0 },
+  ]
+  function withAccounts(mine = true) {
+    const data = fixture()
+    data.hosts[0] = { ...data.hosts[0]!, mine, status: { ...data.hosts[0]!.status, accounts: ACCOUNTS }, accountRouting: null }
+    state.data = data
+  }
+
+  it('says who pays now and who is next, with each meter and reset, in place of the one-account switch', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-host-h1-switch-account')).toBeNull()
+    expect(q('worker-host-h1-who-pays-sentence')!.textContent).toBe('Who pays: Paying now: main (1 run). Next run goes to spare. Spent: main.')
+    const main = q('worker-host-h1-who-pays-main')!
+    expect(main.dataset.state).toBe('spent')
+    expect(main.textContent).toContain('spent until it resets')
+    expect(main.textContent).toContain('resets in 24 h')
+    expect(q('worker-host-h1-who-pays-main-first')!.textContent).toContain('99%')
+    expect(q('worker-host-h1-who-pays-spare')!.textContent).toContain('on-demand billing is on')
+  })
+
+  it('spends the account that resets first by default; the owner can set an order, stop an account and save once', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect((q('worker-host-h1-who-pays-save') as HTMLButtonElement).disabled).toBe(true)
+    // Automatic order: main resets first, so it is listed first, and there is nothing to move.
+    expect([...document.querySelectorAll('[data-testid^="worker-host-h1-who-pays-"][data-state]')].map((e) => e.getAttribute('data-testid'))).toEqual(['worker-host-h1-who-pays-main', 'worker-host-h1-who-pays-spare'])
+    expect(q('worker-host-h1-who-pays-spare-up')).toBeNull()
+    await click(q('worker-host-h1-who-pays-auto')!.querySelector('input'))
+    await click(q('worker-host-h1-who-pays-spare-up'))
+    await click(q('worker-host-h1-who-pays-main-toggle'))
+    await click(q('worker-host-h1-who-pays-save'))
+    expect(state.calls).toContainEqual({
+      path: '/v1/admin/work/hosts/h1/accounts',
+      method: 'PUT',
+      body: { routing: { paused: false, allowUnmetered: false, accounts: [{ id: 'spare', priority: 1, enabled: true, capFirst: 98, capOther: 98 }, { id: 'main', priority: 2, enabled: false, capFirst: 98, capOther: 98 }] } },
+    })
+  })
+
+  it('Stop all asks first and sends the reason; someone else only reads', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    await click(q('worker-host-h1-who-pays-stop-all'))
+    await click(document.querySelector('[data-primary]'))
+    const put = state.calls.find((c) => c.method === 'PUT')!
+    expect(put.body).toMatchObject({ routing: { paused: true } })
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    withAccounts(false)
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-host-h1-who-pays-save')).toBeNull()
+    expect(q('worker-host-h1-who-pays')!.textContent).toContain("Only the machine's owner changes the order and limits.")
   })
 })
