@@ -1,0 +1,28 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/ai-scan/invoke.ts
+ * PURPOSE: Ask the security-check function to run the AI and agents scan of
+ *          one app's GitHub repo now (ADR 0101), fire and forget. Only
+ *          background.ts is imported, so `api-loop` and fix-merge.ts can call
+ *          it without the scanner.
+ */
+
+import { runInBackground } from '../background.ts'
+
+export type AiScanInvokeTrigger = 'manual' | 'mcp' | 'fix_merged'
+
+declare const Deno: { env: { get(k: string): string | undefined } } | undefined
+
+export function invokeAiScan(projectId: string, trigger: AiScanInvokeTrigger, runId: string | null = null): void {
+  if (typeof Deno === 'undefined') return
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const internalSecret = Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !internalSecret) return
+  runInBackground(
+    fetch(`${supabaseUrl}/functions/v1/security-check`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${internalSecret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'ai_scan', projectId, trigger, runId }),
+    }),
+    'ai scan now',
+  )
+}
