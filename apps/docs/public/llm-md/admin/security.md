@@ -25,20 +25,25 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 ## Ready to ship?
 
-The page opens with one status, **Ready to ship?**, and a row for each check
-the app has:
+The page opens with one status, **Ready to ship?**. It leads with the one
+next step (the most urgent check that is not OK, with where to go), then a row
+for each check that ran; two or more checks that did not run share one line,
+each with its reason under **What each one needs**:
 
-| Row | It blocks when | It reads "Not checked" when |
-| --- | --- | --- |
-| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, it ran over 7 days ago, or a test was skipped |
-| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, the last scan is over 7 days old, or it read only part of the repo |
-| Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), a probe did not run, or the last run is over 7 days old |
-| Security proof in CI | a required lane found something | no scanner posted a result yet |
-| Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app |
+| Row | It blocks when | It reads "Not checked" when | It reads "Partly checked" when |
+| --- | --- | --- | --- |
+| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, or it ran over 7 days ago | a test was skipped |
+| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, or the last scan is over 7 days old | the scan read only part of the repo |
+| Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), no probe ran, or the last run is over 7 days old | some probes did not run, or some wait for tomorrow |
+| Security proof in CI | a required lane found something | no scanner posted a result yet | |
+| Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app | |
 
 A row that needs a person (a probe reply to read, an AI fix waiting for you)
-reads **Needs you**. The page says **Ready to ship** only when every row is
-OK; one row that did not run makes it **Not proven ready**, never ready.
+reads **Needs you**. A **Partly checked** row still says what it found in the
+part that ran. The page says **Ready to ship** only when every row is OK; one
+row that did not run, or ran only in part, makes it **Not proven ready**, never
+ready. The page has one main button, the next step: **Fix all** (or the one
+**Fix it**) while a finding is open, otherwise **Scan now**.
 Each row that is not OK links to where you fix or set it up.
 
 ## What it checks

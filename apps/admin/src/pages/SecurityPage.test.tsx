@@ -16,6 +16,7 @@ import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/security
 const state = vi.hoisted(() => ({
   data: null as unknown,
   ai: null as unknown,
+  aiPrimary: null as boolean | null,
   // Other sources of Ready to ship? (ADR 0107): path suffix -> data; absent = the route 404s.
   extra: {} as Record<string, unknown>,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
@@ -40,7 +41,7 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
-vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: () => null }))
+vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: (p: { primary?: boolean }) => { state.aiPrimary = p.primary ?? null; return null } }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {
@@ -107,6 +108,38 @@ function render() {
 }
 
 describe('SecurityPage', () => {
+  it('has one primary button: the next step (Supabase fixes, then AI and agents, then Scan now)', async () => {
+    const isPrimary = (b: Element | undefined) => Boolean(b?.className.includes('bg-(image:--gradient-brand)'))
+    const btn = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(label))
+    state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', ruleId: 'policy_open_write', probe: null, evidence: null, migration: null })] })
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [{ reportId: 'a1', key: 'k', ruleId: null, title: 't', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 1, owasp: [], state: 'open', proof: null, updatedAt: null }] }
+    render()
+    const primaries = [...host.querySelectorAll('button')].filter(isPrimary)
+    // Only r1 has a migration to apply, so there is no Fix all: its Fix it is the one primary.
+    expect(primaries.map((b) => b.textContent?.trim())).toEqual(['Fix it'])
+    expect(primaries[0]!.closest('[data-testid="security-finding"]')!.textContent).toContain(finding({}).title)
+    expect(isPrimary(btn('Scan now'))).toBe(false)
+    expect(state.aiPrimary).toBe(false)
+
+    // Two to fix: Fix all is the one primary; each row's Fix it is not.
+    state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can read rows: notes' })] })
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary).map((b) => b.textContent?.trim())).toEqual(['Fix all (2)'])
+
+    // No Supabase finding to fix: the AI and agents section holds it.
+    state.data = response({ findings: [] })
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary)).toHaveLength(0)
+    expect(state.aiPrimary).toBe(true)
+
+    // Nothing to fix anywhere: Scan now.
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary).map((b) => b.textContent?.trim())).toEqual(['Scan now'])
+    expect(state.aiPrimary).toBe(false)
+  })
+
+
   it('ranks open findings with their live evidence and starts a fix through the fix pipeline', async () => {
     state.data = response({
       findings: [
@@ -188,9 +221,15 @@ describe('Ready to ship? (ADR 0107)', () => {
     state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
     render()
     expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toMatch(/^Not proven ready: \d checks did not run\./)
-    expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('Not checked')
+    // The Supabase check here skipped a test, so it ran in part; the rest did not run.
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 4 checks did not run and 1 check ran in part. Nothing that ran blocks shipping.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Partly checked')
+    // The four that did not run are one line, not four "Not checked" rows; each keeps its reason.
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('4 checks did not run:')
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('Quality gate on AI fixes')
     expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
+    // It leads with the one next step: the check that ran in part.
+    expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toMatch(/^Next: Supabase data:/)
     // The Supabase and AI rows carry the checks' own status lines.
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()
