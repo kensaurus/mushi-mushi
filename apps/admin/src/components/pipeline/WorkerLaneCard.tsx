@@ -26,6 +26,7 @@ import {
   laneRuns,
   MIN_SEVERITY_OPTIONS,
   MODEL_RE,
+  modelPool,
   OUTCOME_LABEL,
   reportIdsIn,
   sinceLabel,
@@ -33,7 +34,7 @@ import {
   stopRun,
   type LaneConfig,
   type LaneSettings,
-  type MinSeverity,
+  type LaneTakes,
   type QueueAdd,
   type QueueMove,
   type RunTelemetry,
@@ -68,13 +69,37 @@ export function commonLaneSettings(lanes: ReadonlyArray<Pick<WorkerLane, 'config
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
-/** "All 20 lanes: grok-4.7-xhigh-fast · 1 run at once · stop Dec 4." */
-export function commonSettingsLine(common: CommonLaneSettings, lanes: number): string {
+/** "All 20 lanes: 1 run at once · stop Dec 4.", or null when they share none of these. */
+export function commonSettingsLine(common: CommonLaneSettings, lanes: number): string | null {
   const parts: string[] = []
-  if (common.model !== undefined) parts.push(common.model ?? "the agent's default model")
+  // The model is not said here: each lane leads with the model it runs (2026-12-04).
   if (common.concurrency !== undefined) parts.push(`${common.concurrency} run${common.concurrency === 1 ? '' : 's'} at once`)
   if (common.stopAt !== undefined) parts.push(common.stopAt ? `stop ${shortDate(common.stopAt)}` : 'no stop date')
+  if (parts.length === 0) return null
   return `All ${lanes} lanes: ${parts.join(' · ')}. A lane names only what differs; open its settings to change them.`
+}
+
+/** Claude Code's model aliases (LaneAgentPicker), and full claude-… ids. */
+const isClaudeModel = (m: string) => /^(opus|sonnet|haiku|fable)$/.test(m) || /^claude-/.test(m)
+
+/**
+ * What a lane card leads with: the model the lane actually runs and the pool it bills, e.g.
+ * "grok-4.7-xhigh · Cursor pool". The lane's name ("mushi-mushi-opus") implied a model it no
+ * longer ran (2026-12-04), so the name is the second label. In order: the model of a run in
+ * flight, then the agent the machine really runs for this app (a Claude Code fallback spends the
+ * Claude plan, whatever Cursor model is set), then the lane's setting, then the agent's default.
+ */
+function laneHeadline(lane: WorkerLane, host: WorkerHost | undefined, now: number): { model: string; pool: string | null; text: string } {
+  const live = !!host && host.online && !host.revoked
+  const runsOn = laneAgentView(lane, host).runsOn
+  const running = live ? laneRuns(lane, now).find((r) => r.model)?.model ?? null : null
+  const set = lane.config.model
+  let model: string
+  if (running) model = running
+  else if (runsOn === 'claude') model = set && isClaudeModel(set) ? set : "Claude Code's default model"
+  else model = set ?? "Cursor's default model"
+  const pool = modelPool(runsOn, running ?? (runsOn === 'claude' ? null : set))
+  return { model, pool, text: pool ? `${model} · ${pool}` : model }
 }
 
 /** Normalised title: a queued report with the same title as one above it is a duplicate. */
@@ -251,6 +276,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   // A stop date in the past stops the lane too; it was not flagged.
   const offline = !host || !host.online || host.revoked
   const stopped = !!c.stop_at && Date.parse(c.stop_at) <= now
+  // An offline or revoked machine's lane says so once; "its stop date passed" there was a second,
+  // stale alarm beside a model the live lane no longer ran (2026-12-04).
+  const stopShown = stopped && !offline
   const state = offline ? 'offline' : c.paused ? 'paused' : stopped ? 'stopped' : c.drain ? 'draining' : String(lane.status.state ?? 'starting')
   const [showAllQueue, setShowAllQueue] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -260,19 +288,19 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   // What this lane sets differently from the lanes' shared settings, for its settings summary.
   const differs = [
     lane.agent ? (lane.agent === 'cursor' ? 'Cursor' : 'Claude Code') : null,
-    common?.model === undefined || (c.model ?? null) !== common.model ? (c.model ?? "agent's default model") : null,
     LANE_MODES.find((m) => m.value === c.mode)?.label ?? c.mode,
     common?.concurrency === undefined || c.concurrency !== common.concurrency ? `${c.concurrency} at once` : null,
     common?.stopAt === undefined || (c.stop_at ?? null) !== common.stopAt ? (c.stop_at ? `stop ${shortDate(c.stop_at)}` : 'no stop date') : null,
   ].filter((x): x is string => !!x)
   const testId = `worker-lane-${lane.id}`
+  const headline = laneHeadline(lane, host, now)
   // Durations as of now: a busy lane's row is not rewritten every beat (laneRuns).
   const runs = laneRuns(lane, offline ? undefined : now)
   const followups = runs.filter((r) => r.kind === 'followup')
   // A lane with nothing queued, nothing running and nothing to warn about is one line until
   // opened: 15 idle lanes each repeated the toggles, an empty queue and an "Add reports" field
   // (round-3 review, 2026-11-19).
-  const quiet = lane.queue.length === 0 && lane.active.length === 0 && followups.length === 0 && !stopped
+  const quiet = lane.queue.length === 0 && lane.active.length === 0 && followups.length === 0 && !stopShown
   const open = !quiet || expanded
   // The machine's offline state is said once, on the machine and its problem card: a lane on it
   // reads a grey "offline", not 20 red ✕ chips.
@@ -298,6 +326,8 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const last = lane.queue.length - 1
   // Conflicts and audit lanes find their own work; they read no queue (the server refuses one).
   const takesQueue = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
+  // Takes "Queue only": the lane never takes a report on its own (the server's claim route).
+  const queueOnly = c.mode === 'fix' && lane.minSeverity === 'queue_only'
 
   return (
     <li data-testid={testId} data-quiet={quiet ? 'true' : undefined} className={open ? 'space-y-3 py-3' : 'py-1.5'}>
@@ -314,18 +344,22 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             <span className={`inline-block transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">▸</span>
           </button>
         )}
-        <span className="font-mono text-xs font-semibold text-fg">{lane.name}</span>
-        {showApp && <Badge tone="neutral">{lane.projectName}</Badge>}
+        {/* Leads with what it runs and who pays; the name is the second label (2026-12-04). */}
+        <span className="font-mono text-xs font-semibold text-fg" data-testid={`${testId}-headline`}>{headline.text}</span>
+        <span className="text-2xs text-fg-secondary" data-testid={`${testId}-name`}>
+          {lane.name}
+          {showApp && lane.projectName !== lane.name ? ` · ${lane.projectName}` : ''}
+        </span>
         <StatusPill status={pillStatus} label={state} />
         <span className="text-2xs text-fg-muted">
-          {open && `on ${host?.hostname ?? 'a machine'}${lane.repo ? ` (${lane.repo})` : ''} · `}
+          {open && lane.repo ? `(${lane.repo}) · ` : ''}
           {laneCountsLine(lane)}
         </span>
       </div>
       {open && (
       <>
 
-      {stopped && (
+      {stopShown && (
         <p className="text-2xs font-medium text-warn-foreground" data-testid={`${testId}-stopped`}>
           Its stop date passed on {shortDate(c.stop_at!)}: it takes nothing. Move or clear the date in its settings to start it again.
         </p>
@@ -404,7 +438,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             label="Takes"
             value={lane.minSeverity ?? ''}
             disabled={busy === 'min_severity'}
-            onChange={(e) => void save('min_severity', { min_severity: (e.target.value || null) as MinSeverity | null })}
+            onChange={(e) => void save('min_severity', { min_severity: (e.target.value || null) as LaneTakes | null })}
             data-testid={`${testId}-min-severity`}
           >
             {MIN_SEVERITY_OPTIONS.map((o) => (
@@ -413,8 +447,10 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
               </option>
             ))}
           </SelectField>
-          <p className="text-2xs text-fg-muted">
-            Worst first, one report per duplicate group. Reports you queue below go whatever their severity.
+          <p className="text-2xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
+            {queueOnly
+              ? 'Only the reports you queue below. It never takes a new report on its own, whatever its severity.'
+              : 'Worst first, one report per duplicate group. Reports you queue below go whatever their severity.'}
           </p>
         </div>
       )}
@@ -490,14 +526,16 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         <p className="text-2xs font-medium text-fg-secondary">
           Queue ({lane.queue.length}{dupeCount > 0 ? `, ${dupeCount} with the same title as one above` : ''}): taken first, top to bottom
         </p>
-        {c.mode === 'fix' && lane.queue.length > 0 && (
+        {c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
           <p className="text-2xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
         )}
         {lane.queue.length === 0 ? (
           <p className="text-2xs text-fg-muted">
             {c.mode === 'skill'
               ? 'Empty: start a skill run on Spend credits with Run on set to this lane.'
-              : 'Empty: the lane takes the worst open reports first. Send reports here from a report or a pipeline group.'}
+              : queueOnly
+                ? 'Empty: this lane takes only reports queued here, so it waits. Send reports here from a report or a pipeline group.'
+                : 'Empty: the lane takes the worst open reports first. Send reports here from a report or a pipeline group.'}
           </p>
         ) : (
           <ol className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid={`${testId}-queue`}>

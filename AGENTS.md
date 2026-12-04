@@ -975,7 +975,7 @@ Full precedence: [`docs/SDK_RUNTIME_CONFIG.md`](docs/SDK_RUNTIME_CONFIG.md).
 lane services: one process per machine, set up with `mushi worker install`
 (lanes file `~/.config/mushi/worker.json`, a worker key in the OS keychain or
 a 0600 file, a systemd user unit or a Windows scheduled task). Routes in
-`api/routes/work.ts` (served by `api-ext`); logic in `_shared/work-lanes.ts`
+`api/routes/work.ts` (served by `api-loop`); logic in `_shared/work-lanes.ts`
 (closed verb parser, ranking, outcomes) and `_shared/work-claims.ts` (the
 lease every dispatcher reads). Migration `20261027150000_local_workers.sql`.
 
@@ -991,8 +991,9 @@ lease every dispatcher reads). Migration `20261027150000_local_workers.sql`.
 | `POST /v1/admin/work/claims/:id/stop` | `jwtAuth`, the app's owner/admin or the machine's owner | "Stop this run": ends the claim as `stopped` (audited); the next heartbeat lists it as lost and the machine stops the agent and pushes nothing more |
 | `POST /v1/admin/work/hosts/:id/recheck` | `jwtAuth`, the machine's owner | "Re-check the account": the heartbeat answers `recheckAccount: true` until the machine ran `cursor-agent status` again |
 | `POST /v1/admin/work/hosts/:id/cursor-account`, `GET …/cursor-login` | `jwtAuth` console session, the machine's owner (API keys 403 `CONSOLE_ONLY`) | "Switch account" (ADR 0048 amendment 2026-10-28 b): names the Cursor account the lanes may spend (`work_hosts.cursor_account`, sent as `cursorAccount` in the heartbeat answer, overriding worker.json) and asks for a sign-in (`cursorLogin: { requestId }`); the daemon finishes its runs, runs `cursor-agent logout` + `login` with `NO_OPEN_BROWSER=1` and reports the approve link, which only the GET returns, only to the owner; it ends signed_in, wrong_account, failed or expired. 409 `CLI_TOO_OLD` without `host.can: ["cursor_login"]`, `IN_PROGRESS` unless `restart: true`. Migration `20261028150000_worker_cursor_account.sql` |
-| `PATCH /v1/admin/work/lanes/:id`, `PUT …/queue` | `jwtAuth`, non-viewers | Lane settings; the queue (replace or append) |
+| `PATCH /v1/admin/work/lanes/:id`, `PUT …/queue` | `jwtAuth`, non-viewers | Lane settings; the queue (replace or append). Takes (`min_severity`) is `critical`, `high`, `medium`, `queue_only` (only queued reports, never a ranked one; migration `20261204430000`) or null |
 | `PATCH` / `DELETE /v1/admin/work/hosts/:id` | `jwtAuth`, the host's owner | Host guards; revoke the host and its key |
+| `POST /v1/admin/work/hosts/:id/lanes` | `jwtAuth`, non-viewers of each lane's app | `{ paused }`: "Pause all lanes" / "Resume all N paused lanes" on one machine (2026-12-04). One audit row per changed lane, written first; a revoked machine refuses (409 `HOST_REVOKED`); resuming skips a lane whose stop date passed; the answer lists `changed`, `unchanged`, `skipped` (with `reason`) and `draining` |
 | `POST /v1/admin/work/key` | `adminOrApiKey(mcp:write)` | Mint a `worker:run` account key for apps the caller reaches as a non-viewer |
 
 | Object | Role |

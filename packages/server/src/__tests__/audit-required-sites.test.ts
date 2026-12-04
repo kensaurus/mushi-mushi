@@ -48,6 +48,7 @@ const SITES: Site[] = [
   { file: 'ops.ts', handler: 'async function mintOpsKey', change: 'deps.mintKey(' },
   { file: 'work.ts', handler: 'async function mintWorkerKey', change: ".from('project_api_keys')\n    .insert(" },
   { file: 'work.ts', handler: 'async function deleteHost', change: ".from('work_hosts').update(" },
+  { file: 'work.ts', handler: 'async function setHostLanesPaused', change: ".from('work_lanes')\n      .update({ paused" },
   { file: 'projects-crud.ts', handler: 'let autoKey', change: ".from('project_api_keys').insert(" },
   // Project delete.
   { file: 'projects-crud.ts', handler: "app.delete('/v1/admin/projects/:id'", change: 'moveBillingAnchors(' },
@@ -73,6 +74,7 @@ const SITES: Site[] = [
   { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
   // A person approves an AI-written lesson before agents read it (ADR 0089 §11).
   { file: 'lessons.ts', handler: "app.post('/v1/admin/lessons/:id/approve'", change: '.update({ approved_at: new Date().toISOString(), approved_by: userId })' },
+  { file: 'lessons.ts', handler: "app.post('/v1/admin/lessons/approve-many'", change: '.update({ approved_at: new Date().toISOString(), approved_by: userId })' },
   // Data-subject requests fulfilled from the console (DPA review G-14).
   { file: 'dsar-actions.ts', handler: 'export async function handleDsarExport', change: 'deps.exportSubject(' },
   { file: 'dsar-actions.ts', handler: 'export async function handleDsarErase', change: 'deps.erase(' },

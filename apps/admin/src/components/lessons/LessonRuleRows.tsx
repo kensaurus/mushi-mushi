@@ -9,7 +9,8 @@
  *   - "Last seen" names the age (when a report last reinforced the rule);
  *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail;
  *   - a lesson no owner or admin has approved says "Waiting for approval" and offers Approve:
- *     agents don't see it until then (ADR 0089).
+ *     agents don't see it until then (ADR 0089). With `selected`, an owner or admin ticks
+ *     waiting rows and approves them together from the bar above the list.
  */
 
 import { useState } from 'react'
@@ -30,7 +31,7 @@ export interface LessonRuleRow {
   approved_at?: string | null
 }
 
-/** @internal Exported for tests. Active and not approved yet. */
+/** Active and not approved yet. */
 export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): boolean {
   return !row.retired_at && !row.approved_at
 }
@@ -56,6 +57,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   approving = null,
   onApprove,
   canApprove = canEdit,
+  selected,
+  onToggleSelect,
 }: {
   rows: readonly T[]
   retiring: string | null
@@ -66,6 +69,9 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   onApprove?: (row: T) => void
   /** Owners and admins only; members and viewers see the label but cannot approve. */
   canApprove?: boolean
+  /** Waiting rows ticked for "Approve selected"; with onToggleSelect, waiting rows get a checkbox. */
+  selected?: ReadonlySet<string>
+  onToggleSelect?: (row: T) => void
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
@@ -85,6 +91,20 @@ export function LessonRuleRows<T extends LessonRuleRow>({
         const waiting = lessonWaitsForApproval(r)
         return (
           <li key={r.id} className="flex min-w-0 items-start gap-2 bg-surface px-2.5 py-1.5 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+            {selected && onToggleSelect && canApprove ? (
+              waiting ? (
+                <input
+                  type="checkbox"
+                  className="mt-1 h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  checked={selected.has(r.id)}
+                  onChange={() => onToggleSelect(r)}
+                  aria-label={`Select to approve: ${r.rule_text.slice(0, 80)}`}
+                  data-testid="lesson-select"
+                />
+              ) : (
+                <span className="w-3.5 shrink-0" aria-hidden="true" />
+              )
+            ) : null}
             <span className="mt-0.5 shrink-0" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
@@ -119,6 +139,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             {waiting && onApprove ? (
               <Btn
                 size="sm"
+                // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
+                variant={selected ? 'ghost' : 'primary'}
                 className="shrink-0"
                 disabled={approving === r.id || !canApprove}
                 loading={approving === r.id}

@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/work.ts
- * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-ext`
+ * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-loop`
  *          (deploy size limit; `api` forwards these paths).
  *
  *   The daemon (`mushi work --daemon`), with a worker:run key only:
@@ -36,6 +36,8 @@
  *                                          one or two rows; answers the fresh queue
  *     PATCH  /v1/admin/work/hosts/:id      host guards (console session, the host's owner)
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
+ *     POST   /v1/admin/work/hosts/:id/lanes { paused } pause or resume every lane of one machine
+ *                                          (console session, non-viewers of each lane's app; audited)
  *     POST   /v1/admin/work/key            { projectIds, label?, expiresInDays? } mint a worker:run key (mcp:write)
  *     GET    /v1/admin/work/code-audit/backlog, POST …/code-audit/collapse: work-collapse.ts
  *            (`mushi work --collapse-backlog`, ADR 0065)
@@ -95,6 +97,7 @@ import {
   type AttemptLite,
   type LaneConfig,
   type MinSeverity,
+  takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
@@ -363,6 +366,9 @@ const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at,
  */
 export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
   const skillOnly = lane.mode === 'skill'
+  // "Queue only" (Takes): no ranked report at all, decided before the floor
+  // below, where an unknown value would read as "every severity".
+  const queueOnly = takesQueueOnly(lane.min_severity)
   const { data: queueRows, error: qErr } = await db
     .from('work_queue')
     .select('report_id, position, created_at')
@@ -374,7 +380,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   const queued = ((queueRows ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
 
   const lists = await Promise.all(
-    (skillOnly ? [] : ['classified', 'reopened']).map((status) =>
+    (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
       db
         .from('reports')
         .select(CANDIDATE_COLUMNS)
@@ -631,7 +637,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   }
   if (!won) {
-    const reason = cfg.mode === 'skill' ? "Nothing to work on: no skill-run round waits in this lane's queue." : 'Nothing to work on: no queued or open report is free.'
+    const reason = cfg.mode === 'skill'
+      ? "Nothing to work on: no skill-run round waits in this lane's queue."
+      : takesQueueOnly(lane.min_severity)
+        ? "Nothing to work on: this lane takes only its queue, and no queued report is free."
+        : 'Nothing to work on: no queued or open report is free.'
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
@@ -1183,6 +1193,10 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
     return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
   }
+  // 23514: the min_severity check from before migration 20261204430000 refuses "queue_only".
+  if ((error as { code?: string } | null)?.code === '23514' && takesQueueOnly(parsed.value.min_severity)) {
+    return err(c, 'NOT_READY', '"Queue only" needs a database update that is not applied yet. Try again after the next release.', 503)
+  }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
   await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
   return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity, agent: laneAgentOf('agent' in parsed.value ? parsed.value : lane) } })
@@ -1364,6 +1378,80 @@ async function patchHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   return c.json({ ok: true, data: { id: host.id, guards } })
 }
 
+/** "2026-12-03 22:00 UTC": a stop date in a result line (the console shows it as written). */
+const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+
+/**
+ * "Pause all lanes" / "Resume all lanes" on one machine: one request instead
+ * of a toggle per lane (an owner had 19). The same rule as one lane's toggle:
+ * a non-viewer of each lane's app; lanes of apps the caller cannot open are
+ * left alone and not named. A revoked machine refuses the whole request.
+ * Resuming skips a lane whose stop date passed (it would still take nothing):
+ * the answer names it and why. One audit row per changed lane, written first.
+ */
+async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const now = deps.now()
+  const userId = c.get('userId') as string
+  const hostId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(hostId)) return err(c, 'VALIDATION_ERROR', 'host id must be a uuid.', 400)
+  const body = (await c.req.json().catch(() => null)) as { paused?: unknown } | null
+  if (typeof body?.paused !== 'boolean') return err(c, 'VALIDATION_ERROR', 'Send paused: true to pause every lane, or false to resume them.', 400)
+  const paused = body.paused
+  const { data: hostRow, error: hostErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('id', hostId).maybeSingle()
+  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the worker.', 500)
+  const { data: laneRows, error: laneErr } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('host_id', hostId))
+  if (laneErr) return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
+  const host = hostRow as HostRow | null
+  const lanes = ((laneRows ?? []) as LaneRow[])
+  const access = lanes.length ? await deps.accessMany(c, db, userId, [...new Set(lanes.map((l) => l.project_id))]) : new Map()
+  const visible = lanes.filter((l) => access.get(l.project_id)?.allowed)
+  if (!host || (host.owner_user_id !== userId && visible.length === 0)) return err(c, 'NOT_FOUND', 'Worker not found.', 404)
+  if (host.revoked_at) return err(c, 'HOST_REVOKED', `${host.hostname} was revoked, so its lanes take nothing. Set the machine up again with mushi worker install.`, 409)
+
+  type LaneNote = { id: string; name: string; projectId: string }
+  const changed: LaneRow[] = []
+  const unchanged: LaneNote[] = []
+  const skipped: Array<LaneNote & { reason: string }> = []
+  const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
+  for (const l of visible) {
+    if (access.get(l.project_id)?.role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
+    else if (l.paused === paused) unchanged.push(note(l))
+    else if (!paused && l.stop_at && Date.parse(l.stop_at) <= now.getTime()) {
+      skipped.push({ ...note(l), reason: `Its stop date passed (${utcMinute(new Date(l.stop_at).toISOString())}). Clear or move the date in its settings, then resume it.` })
+    } else changed.push(l)
+  }
+  if (changed.length > 0) {
+    const refused = await requireAudit(c as never, db as never, changed.map((l) => ({
+      projectId: l.project_id,
+      actorId: userId,
+      action: 'settings.updated' as const,
+      resourceType: 'work_lane',
+      resourceId: l.id,
+      metadata: { lane: l.name, paused, host: host.hostname, all_lanes_of_host: true },
+    })))
+    if (refused) return refused
+    const { error } = await db
+      .from('work_lanes')
+      .update({ paused, updated_by: userId, updated_at: now.toISOString() })
+      .in('id', changed.map((l) => l.id))
+    if (error) return err(c, 'DB_ERROR', 'The lanes could not be changed. Nothing was saved.', 500)
+  }
+  return c.json({
+    ok: true,
+    data: {
+      hostId: host.id,
+      hostname: host.hostname,
+      paused,
+      changed: changed.map(note),
+      unchanged,
+      skipped,
+      // Resumed but still set to drain: they finish what runs and take nothing new.
+      draining: paused ? [] : changed.filter((l) => l.drain).map(note),
+    },
+  })
+}
+
 async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const now = deps.now().toISOString()
@@ -1475,6 +1563,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.post('/v1/admin/work/lanes/:id/queue/move', deps.jwtAuth, (c) => moveQueue(c as Ctx, deps))
   app.patch('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => patchHost(c as Ctx, deps))
   app.delete('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => deleteHost(c as Ctx, deps))
+  app.post('/v1/admin/work/hosts/:id/lanes', deps.jwtAuth, (c) => setHostLanesPaused(c as Ctx, deps))
   app.post('/v1/admin/work/key', deps.adminOrApiKeyWrite, (c) => mintWorkerKey(c as Ctx, deps))
   // ADR 0065: `mushi work --collapse-backlog` (one-shot, reversible by its tag).
   registerCodeAuditCollapseRoutes(app as never, deps)

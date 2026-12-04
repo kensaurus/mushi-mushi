@@ -439,6 +439,24 @@ describe('POST /v1/worker/claim', () => {
     expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(3) } })
   })
 
+  it('"Queue only" takes only queued reports, never a fresh one, even a critical (2026-12-04)', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' }), report(2, { severity: 'low' })] })
+    const lane = s.db.table('work_lanes').find((l) => l.id === s.laneA)!
+    lane.min_severity = 'queue_only'
+    lane.concurrency = 4
+    const none = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(none.body.data.claim).toBeNull()
+    expect(none.body.data.reason).toMatch(/takes only its queue/)
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(2), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(2) } })
+    const after = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(after.body.data.claim).toBeNull()
+    // Another lane of the same app with no such setting still takes the fresh critical.
+    const other = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(other.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(1) } })
+  })
+
   it('fixes a duplicate group once: no sibling while one is claimed or already fixing', async () => {
     const s = await registered({
       reports: [
@@ -587,6 +605,16 @@ describe('console routes', () => {
   const seedQueue = (s: { db: FakeDb; laneA: string }, ids: string[], position: (i: number) => number = (i) => i) =>
     ids.forEach((id, i) => s.db.table('work_queue').push({ id: `q${i}`, lane_id: s.laneA, project_id: P1, report_id: id, position: position(i), source: 'console', added_by: null, created_at: `2026-10-27T00:00:0${i}Z` }))
 
+  it('PATCH sets "Queue only" as a lane Takes setting and refuses a made-up value', async () => {
+    const s = await registered()
+    const ok = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { min_severity: 'queue_only' }, vars: { authMethod: 'jwt' } })
+    expect(ok.status).toBe(200)
+    expect(ok.body.data.minSeverity).toBe('queue_only')
+    expect(s.db.table('work_lanes').find((l) => l.id === s.laneA)!.min_severity).toBe('queue_only')
+    const bad = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { min_severity: 'queued' }, vars: { authMethod: 'jwt' } })
+    expect(bad.status).toBe(400)
+  })
+
   it('a closed report in the queue never counts toward the cap, and the next write drops it', async () => {
     const s = await registered({ reports: [report(1, { status: 'fixed' }), report(2), report(3)] })
     seedQueue(s, [R(1), R(2)])
@@ -678,6 +706,88 @@ describe('console routes', () => {
       expect(refused.status).toBe(400)
     }
     expect(s.db.table('project_api_keys')).toHaveLength(2)
+  })
+})
+
+describe('pause or resume every lane of one machine (2026-12-04: 19 toggles)', () => {
+  const PAST = '2026-10-26T00:00:00Z'
+  async function twoApps() {
+    const roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' }
+    const s = setup({}, roles)
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
+      body: heartbeatBody([
+        { name: 'glot-a', projectId: P1, status: {} },
+        { name: 'glot-b', projectId: P1, status: {} },
+        { name: 'yen', projectId: P2, status: {} },
+      ]),
+    })
+    const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
+    const id = (n: string) => lanes.find((l) => l.name === n)!.id
+    const row = (n: string) => s.db.table('work_lanes').find((l) => l.id === id(n))!
+    const hostId = s.db.table('work_hosts')[0]!.id as string
+    const call = (paused: unknown) => s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused }, vars: { authMethod: 'jwt' } })
+    return { ...s, roles, id, row, hostId, call }
+  }
+
+  it('resumes every paused lane in one request and names the one whose stop date passed', async () => {
+    const t = await twoApps()
+    for (const n of ['glot-a', 'glot-b', 'yen']) t.row(n).paused = true
+    t.row('glot-b').stop_at = PAST
+    t.row('yen').drain = true
+    const res = await t.call(false)
+    expect(res.status).toBe(200)
+    expect(res.body.data.changed.map((l: { name: string }) => l.name).sort()).toEqual(['glot-a', 'yen'])
+    expect(res.body.data.skipped).toEqual([{ id: t.id('glot-b'), name: 'glot-b', projectId: P1, reason: expect.stringMatching(/^Its stop date passed \(2026-10-26 00:00 UTC\)/) }])
+    expect(res.body.data.draining.map((l: { name: string }) => l.name)).toEqual(['yen'])
+    expect([t.row('glot-a').paused, t.row('glot-b').paused, t.row('yen').paused]).toEqual([false, true, false])
+    const audit = t.db.table('audit_logs')
+    expect(audit.map((a) => a.resource_id).sort()).toEqual([t.id('glot-a'), t.id('yen')].sort())
+    expect(audit.every((a) => a.action === 'settings.updated' && a.resource_type === 'work_lane')).toBe(true)
+  })
+
+  it('pauses every lane; a second press changes nothing and writes no audit row', async () => {
+    const t = await twoApps()
+    const first = await t.call(true)
+    expect(first.body.data.changed).toHaveLength(3)
+    expect(t.db.table('work_lanes').every((l) => l.paused === true)).toBe(true)
+    const again = await t.call(true)
+    expect(again.body.data.changed).toEqual([])
+    expect(again.body.data.unchanged).toHaveLength(3)
+    expect(t.db.table('audit_logs')).toHaveLength(3)
+  })
+
+  it('a viewer of one app leaves that lane as it was and is told why; an app they cannot open is not named', async () => {
+    const t = await twoApps()
+    t.roles[P2] = 'viewer'
+    const res = await t.call(true)
+    expect(res.body.data.changed.map((l: { name: string }) => l.name).sort()).toEqual(['glot-a', 'glot-b'])
+    expect(res.body.data.skipped).toEqual([expect.objectContaining({ name: 'yen', reason: expect.stringMatching(/only view this app/) })])
+    expect(t.row('yen').paused).toBe(false)
+    t.roles[P2] = null
+    const res2 = await t.call(false)
+    expect(JSON.stringify(res2.body.data)).not.toContain('yen')
+  })
+
+  it('a revoked machine refuses the whole request and changes nothing', async () => {
+    const t = await twoApps()
+    t.db.table('work_hosts')[0]!.revoked_at = '2026-10-27T00:00:00Z'
+    const res = await t.call(true)
+    expect(res.status).toBe(409)
+    expect(res.body.error?.code).toBe('HOST_REVOKED')
+    expect(t.db.table('work_lanes').some((l) => l.paused === true)).toBe(false)
+  })
+
+  it('no audit rows, no change; a bad body and an unknown machine are refused', async () => {
+    const t = await twoApps()
+    const from = t.db.from.bind(t.db)
+    ;(t.db as unknown as { from: unknown }).from = (table: string) =>
+      table === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: '57P01', message: 'down' } }) } : from(table)
+    const res = await t.call(true)
+    expect(res.status).toBe(503)
+    expect(t.db.table('work_lanes').some((l) => l.paused === true)).toBe(false)
+    expect((await t.call('yes')).status).toBe(400)
+    const unknown = await t.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: '9000000f-0000-4000-8000-000000000000' }, body: { paused: true }, vars: { authMethod: 'jwt' } })
+    expect(unknown.status).toBe(404)
   })
 })
 
