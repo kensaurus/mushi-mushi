@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-02T13:48:49.923Z",
+  "generatedAt": "2026-12-04T05:02:04.165Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -15,10 +15,10 @@
       "doc_path": "recipes/clear-whats-stuck.md",
       "section": "part-2",
       "title": "Clear what's stuck",
-      "body": "- Reports Mushi gave up on (3 closed PRs, or a closed PR and no new fix) expire on their own after 30 days with no fix run. They stay listed as set aside, with Undo, for 30 days.\n- On **Fixes** (`/fixes`), a bug the coding agent answered has its decision on the row: **It is fixed: close**, **Not a code bug** or **Send to my worker**.",
+      "body": "- Reports Mushi gave up on (3 closed PRs, or a closed PR and no new fix) expire on their own after 30 days with no fix run. They stay listed as set aside, with Undo, for 30 days.\n- On **Fixes** (`/fixes`), a bug the coding agent answered has its decision on the row: **It is fixed: close**, **Not a code bug** or **Send to my worker**.\n- Many bugs the agent says are already fixed: on **Bugs**, open **More filters**, pick **Agent says already fixed**, select all, then **Close as fixed** with one note.\n- On a bug's page, **Check this commit** tells you whether the commit the agent named is on the default branch, and opens the close with it as the evidence.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "4b3a5a8b09d82e471b156c5c4589efbe385166e4280163368bd55c9a1a9ccc5c"
+      "content_hash": "8396a065fb48d392e072564c5e8abc36240de796758c0b21c10785a827d55f1a"
     },
     {
       "doc_path": "recipes/connect-github-and-sdk.md",

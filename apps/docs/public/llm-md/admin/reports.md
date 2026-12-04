@@ -51,6 +51,49 @@ Home's open-bug bar counts the same bugs as **Open**.
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
 
+## Closing bugs
+
+Close a bug from its page (**Not a code bug**, the **Status** select, or **It is fixed: close**
+when a coding agent answered), from the **×** on its row, or many at once from the bulk bar.
+
+| Close as | Who is told |
+| --- | --- |
+| **Couldn't reproduce it**, **Won't fix**, **Works as intended** | The reporter gets a short message that matches the reason. |
+| **Same as another report** | The reporter follows the other report (report page only, after grouping). |
+| **Spam** | Nobody. |
+| **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
+| **Fixed** | The reporter is told it is fixed. |
+
+**Closing stops the fix running on it.** If a worker is running a fix on the bug, the close
+dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
+(the machine stops the agent within a minute), takes the bug out of every worker queue and
+cancels a cloud fix that had not started. The result tells you what it stopped. A cloud agent
+already running is not stopped from here: the result says so, and you stop it on **Fix progress**.
+
+**How was it fixed?** Every "close as fixed" dialog has an optional field for a commit, a PR
+link or a short note. It is kept as a team note on the report. The reporter does not see it.
+
+**Check this commit.** When a coding agent says a bug is already fixed and names a commit, the
+bug page offers **Check this commit**. Mushi Mushi reads that commit from the app's connected
+GitHub repository and tells you whether it is on the default branch. If it is, the close
+dialog opens with the commit filled in as the evidence. If it cannot tell (no GitHub
+connection, no access, the commit is not on the default branch yet, or the agent named no
+commit), it says which.
+
+### Closing many at once
+
+1. Open **More filters** and pick **Agent says already fixed** (or any other filter).
+2. Tick **Select all on this page**.
+3. In the bulk bar, press **Close as fixed**, add one note for all of them if you like, and confirm.
+
+One request closes them. The result says how many closed, which were skipped because they
+were already closed, and which failed and why. **Undo** puts the status back for 10 minutes; it
+cannot take back the messages reporters were sent. The bulk bar also has **Set status**,
+**Set severity**, **Dismiss** (with a reason) and **Send to my worker**.
+
+The API: `POST /v1/admin/reports/bulk` with `{ "ids": [...], "action": "close_fixed", "note": "..." }`,
+and `GET /v1/admin/reports?verdict=already_fixed` for the list.
+
 ## Diagnosis + Fix hero
 
 The top of every report detail leads with the brand promise — *plain-English
