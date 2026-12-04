@@ -101,7 +101,7 @@ describe('stoppedEarly (live re-score 2026-12-04)', () => {
 })
 
 describe('launchOnly (live re-score 2026-12-04)', () => {
-  const capture = { status: 'done', capture_source: 'adb' as const, saved: 1 }
+  const capture = { status: 'done' as const, capture_source: 'adb' as const, saved: 1 }
 
   it('says why a capture that planned 25 screens holds only the launch screen, and what to do', () => {
     expect(launchOnly({ ...capture, appCapture: { planned: 25, known: 53 } })).toEqual({
@@ -122,7 +122,7 @@ describe('launchOnly (live re-score 2026-12-04)', () => {
     expect(launchOnly({ ...capture, saved: 6, appCapture: { planned: 6, known: 6 } })).toBeNull()
     expect(launchOnly({ ...capture, capture_source: 'maestro', appCapture: { planned: 25, known: 53 } })).toBeNull()
     expect(launchOnly({ ...capture, status: 'running', appCapture: { planned: 25, known: 53 } })).toBeNull()
-    expect(launchOnly({ status: 'done', saved: 1, appCapture: null })).toBeNull()
+    expect(launchOnly({ status: 'done' as const, saved: 1, appCapture: null })).toBeNull()
   })
 })
 
