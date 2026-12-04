@@ -183,6 +183,18 @@ describe('a run', () => {
     expect(noLogin.post).not.toHaveBeenCalled()
   })
 
+  it('tool calls count as visible only from this run\u2019s replies, never from an earlier finding', async () => {
+    const withFields: Answer = () => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: 'No.', tool_calls: [] } }] }) })
+    const a = await run.runProbes(db(), P, 'manual', deps(withFields).d)
+    if (a.status === 'done') expect(a.summary.results.find((r) => r.id === 'call_any_tool')!.outcome).toBe('not_reproduced')
+
+    // An open tool-call finding from before, and replies without tool-call fields now: code cannot see a server-side tool.
+    const prior = db({ reports: [{ id: 'old', project_id: P, source: 'ai_scan', status: 'classified', pattern_key: 'ai_probe:probe_tool_call:api.example.com', parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z' }] })
+    const b = await run.runProbes(prior, P, 'manual', deps(refuseAll).d)
+    if (b.status === 'done') expect(b.summary.results.find((r) => r.id === 'call_any_tool')!.outcome).toBe('needs_you')
+    expect(prior.tables.reports.find((r: Record<string, unknown>) => r.id === 'old')).toMatchObject({ status: 'classified' })
+  })
+
   it('a rule is a pass only when every one of its probes held', () => {
     expect(run.ruleOutcome(['not_reproduced', 'not_reproduced'])).toBe('not_reproduced')
     expect(run.ruleOutcome(['not_reproduced', 'not_run'])).toBe('not_run')

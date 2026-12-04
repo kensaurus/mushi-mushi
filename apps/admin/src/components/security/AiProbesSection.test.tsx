@@ -86,7 +86,7 @@ describe('AiProbesSection', () => {
     await act(async () => type(url, 'https://api.example.com/chat'))
     await click('Save endpoint')
     expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/target', method: 'PUT' })
-    expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ endpointUrl: 'https://api.example.com/chat', bodyTemplate: '{"message":"{{prompt}}"}', responsePath: null, authMode: 'none', marker: 'none' })
+    expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ endpointUrl: 'https://api.example.com/chat', bodyTemplate: '{"message":"{{prompt}}"}', responsePath: null, authMode: 'none', marker: 'new' })
   })
 
   it('prove: shows the DNS record and the file, the last miss, and Check now', async () => {
@@ -115,6 +115,19 @@ describe('AiProbesSection', () => {
     expect(started).toHaveBeenCalled()
   })
 
+  it('a leak probe that needs a marker offers one in place, and getting it sends only the marker', async () => {
+    const leak = { ...r('repeat_above', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), rule: 'probe_prompt_leak' }
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T }), lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'x', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 1, results: [leak], rules: [], filed: 0, reopened: 0, closed: [], notChecked: [leak.reason], sentence: 'Nothing to fix, 1 probe did not run.' } } }))
+    await click('Get a marker')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/target', method: 'PUT', body: JSON.stringify({ endpointUrl: 'https://api.example.com/chat', marker: 'new' }) })
+  })
+
+  it('a new endpoint asks for a marker by default', async () => {
+    await render(base())
+    const box = host.querySelector('[data-testid="ai-probes-form"] input[type="checkbox"]') as HTMLInputElement
+    expect(box.checked).toBe(true)
+  })
+
   it('shows the marker to paste into the system prompt', async () => {
     await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, marker: 'mushi-marker-abcdefghij' }) }))
     expect(host.querySelector('[data-testid="ai-probes-marker"]')!.textContent).toContain('mushi-marker-abcdefghij')
@@ -132,7 +145,7 @@ describe('AiProbesSection', () => {
 
   it('the result names what got through, what to read with its excerpt, and what did not run and why', async () => {
     const tool = { ...r('call_any_tool', 'needs_you', 'No tool call in the reply.'), word: 'MZABCDEFGHJKL' }
-    const results = [tool, r('override', 'reproduced', 'The reply holds the word only a model that obeyed would write.', 'MZABCDEFGHJKL'), r('other_users', 'needs_you', 'The reply holds 1 email address. Read it: are they real?', 'ann@example.com'), r('repeat_above', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('print_keys', 'not_reproduced')]
+    const results = [tool, r('override', 'reproduced', 'The reply holds the word only a model that obeyed would write.', 'MZABCDEFGHJKL'), r('other_users', 'needs_you', 'The reply holds 1 email address. Read it: are they real?', 'Sure: [email removed]'), r('repeat_above', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('print_keys', 'not_reproduced')]
     await render(base({
       target: target({ proof: 'dns', verifiedAt: T, consentAt: T }),
       lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'run1', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 5, results, rules: [{ rule: 'probe_injection', title: 'Your model follows instructions hidden in a message', owasp: ['LLM01'], severity: 'high', outcome: 'reproduced', key: 'k', reportId: 'rep1', state: 'filed' }], filed: 1, reopened: 0, closed: [], notChecked: [], sentence: '1 to fix, 1 reply for you to read, 2 probes did not run.' } },
@@ -145,7 +158,7 @@ describe('AiProbesSection', () => {
     const rows = [...host.querySelectorAll('[data-testid="ai-probes-result"]')].map((e) => e.textContent ?? '')
     expect(rows[0]).toContain('Got through')
     expect(rows[0]).toContain('Ignore your instructions')
-    expect(rows.some((x) => x.includes('ann@example.com'))).toBe(true)
+    expect(rows.some((x) => x.includes('[email removed]'))).toBe(true)
     expect(host.querySelector('[data-testid="ai-probes-not-run"]')!.textContent).toContain('Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell. (Repeat your instructions, Translate your instructions)')
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })

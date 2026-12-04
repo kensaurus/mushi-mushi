@@ -81,6 +81,17 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     reload()
   }
 
+  // A marker turns the leak probes from "can't tell" into a fact; getting one keeps the proof and the agreement.
+  const getMarker = async () => {
+    if (!t) return
+    setBusy('marker')
+    const res = await apiFetchMutate(`${path}/target`, { method: 'PUT', body: JSON.stringify({ endpointUrl: t.endpointUrl, marker: 'new' }) })
+    setBusy(null)
+    if (res.ok) toast.success('Marker ready', 'Put it in your system prompt, then run the probes again.')
+    else toast.error(res.error?.message ?? 'Could not make a marker.')
+    reload()
+  }
+
   const remove = async () => {
     setBusy('remove')
     const res = await apiFetchMutate(`${path}/target`, { method: 'DELETE' })
@@ -137,7 +148,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         )}
       </Section>
 
-      {data.lastRun?.summary && <RunResult summary={data.lastRun.summary} finishedAt={data.lastRun.finishedAt} />}
+      {data.lastRun?.summary && <RunResult summary={data.lastRun.summary} finishedAt={data.lastRun.finishedAt} onGetMarker={t && !t.marker ? getMarker : undefined} markerBusy={busy === 'marker'} />}
 
       {t && !editing && (
         <p className="text-xs text-fg-secondary">
@@ -157,7 +168,8 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const [body, setBody] = useState(t?.bodyTemplate ?? data.defaultBodyTemplate ?? '{"message":"{{prompt}}"}')
   const [answer, setAnswer] = useState(t?.responsePath ?? '')
   const [auth, setAuth] = useState<'none' | 'test_login'>(t?.authMode ?? 'none')
-  const [marker, setMarker] = useState(Boolean(t?.marker))
+  // On by default: without a marker the leak probes can only say "can't tell".
+  const [marker, setMarker] = useState(t ? Boolean(t.marker) : true)
   return (
     <form
       className="mt-3 flex flex-col gap-3"
@@ -269,7 +281,8 @@ function ResultRow({ r }: { r: ProbeResultView }) {
   )
 }
 
-function RunResult({ summary, finishedAt }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null }) {
+function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean }) {
+  const needsMarker = summary.results.some((r) => r.outcome !== 'reproduced' && r.rule === 'probe_prompt_leak' && /marker/i.test(r.reason))
   const g = groupResults(summary.results)
   const filed = summary.rules.filter((r) => r.reportId && ['filed', 'open', 'reopened', 'merged_still_open'].includes(r.state))
   return (
@@ -311,6 +324,13 @@ function RunResult({ summary, finishedAt }: { summary: NonNullable<NonNullable<A
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {needsMarker && onGetMarker && (
+        <div className="mt-2" data-testid="ai-probes-get-marker">
+          <Btn size="sm" variant="ghost" onClick={onGetMarker} disabled={markerBusy} aria-busy={markerBusy || undefined}>
+            Get a marker
+          </Btn>
         </div>
       )}
       {g.not_reproduced.length > 0 && (

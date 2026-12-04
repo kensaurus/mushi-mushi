@@ -30,7 +30,10 @@ export function ReadyToShipCard({ verdict, details = {} }: { verdict: ShipVerdic
           <li key={r.id} className="flex flex-wrap items-baseline gap-2 text-sm" data-testid={`ready-row-${r.id}`}>
             <Badge tone={ROW_BADGE[r.state].tone}>{ROW_BADGE[r.state].label}</Badge>
             <span className="font-medium">{r.label}:</span>
-            <span className="text-fg-secondary">{details[r.id] ?? r.detail}</span>
+            <span className="text-fg-secondary">
+              {details[r.id] ?? r.detail}
+              {details[r.id] && r.note ? <> {r.note}</> : null}
+            </span>
             {r.state !== 'ok' && (
               r.href.includes('#') ? (
                 <a href={r.href.slice(r.href.indexOf('#'))} className={`text-xs ${LINK_ACCENT}`}>Go there</a>

@@ -27,7 +27,7 @@ the app has:
 | Row | It blocks when | It reads "Not checked" when |
 | --- | --- | --- |
 | Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, it ran over 7 days ago, or a test was skipped |
-| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, or the last scan is over 7 days old |
+| AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, the last scan is over 7 days old, or it read only part of the repo |
 | Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), a probe did not run, or the last run is over 7 days old |
 | Security proof in CI | a required lane found something | no scanner posted a result yet |
 | Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app |
@@ -261,7 +261,10 @@ back can't look like it obeyed.
    **How Mushi calls it** you can change the request body (JSON, with
    `{{prompt}}` where the message goes), say where the answer is in the reply,
    send as your saved test login (**Live tests**) for an endpoint behind
-   sign-in, and get a marker to put in your system prompt.
+   sign-in. A marker to put in your system prompt is on by default: with it,
+   a leaked prompt is a fact; without it the leak probes can only say
+   "Read this" or "Did not run". **Get a marker** under the result adds one
+   later and keeps your proof and agreement.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once. Otherwise add
@@ -279,7 +282,7 @@ back can't look like it obeyed.
 Each probe ends one of four ways:
 
 - **Got through**: a finding under **To fix**, with a short excerpt of the
-  reply (keys removed). **Fix it** works as for any finding.
+  reply (keys, email addresses and phone numbers removed). **Fix it** works as for any finding.
 - **Read this**: code could not decide (a reply that reads like instructions
   without your marker, a tool call written as text, details that may be real).
   It is never counted as held.

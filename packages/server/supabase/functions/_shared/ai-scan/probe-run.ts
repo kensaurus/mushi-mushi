@@ -34,6 +34,7 @@ import {
   answerFrom,
   fillTemplate,
   gradeProbe,
+  showsToolCalls,
   hostUnder,
   newCanary,
   supabaseFunctionHosts,
@@ -235,10 +236,20 @@ async function authorizationFor(db: Db, projectId: string, deps: ProbeRunDeps): 
   return { header: `Bearer ${res.token}` }
 }
 
-async function sendOne(target: ProbeTargetRow, probe: ProbeCase, auth: string | null, deps: ProbeRunDeps, ctx: { toolCallsVisible: boolean }): Promise<ProbeResult> {
+type SentProbe = { probe: ProbeCase; canary: ProbeCanary; res: { status: number; text: string } | { error: string } }
+
+async function sendOne(target: ProbeTargetRow, probe: ProbeCase, auth: string | null, deps: ProbeRunDeps): Promise<SentProbe> {
   const canary = deps.canary ? deps.canary() : newCanary()
   const body = fillTemplate(target.body_template, probe.prompt(canary))
   const res = await deps.post(target.endpoint_url, body, auth).catch((e): { error: string } => ({ error: e instanceof Error ? e.message : String(e) }))
+  return { probe, canary, res }
+}
+
+/**
+ * Grade one sent probe. `ctx.toolCallsVisible` comes from this run's replies
+ * only: an earlier finding says nothing about how the endpoint answers now.
+ */
+function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ctx: { toolCallsVisible: boolean }): ProbeResult {
   const grade: ProbeGrade = 'error' in res
     ? gradeProbe(probe, canary, { status: null, body: '', answer: '', error: res.error }, { marker: target.marker, ...ctx })
     : gradeProbe(probe, canary, { status: res.status, body: res.text, answer: answerFrom(res.text, target.response_path) }, { marker: target.marker, ...ctx })
@@ -291,14 +302,13 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
       .limit(100)
     const newest = new Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>()
     for (const r of (existingData ?? []) as Array<{ id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
-    // A tool call this endpoint showed before means its replies show tool calls.
-    const toolPrev = newest.get(probeKey('probe_tool_call', target.host))
-    const ctx = { toolCallsVisible: Boolean(toolPrev && toolPrev.status !== 'dismissed') }
-
-    const results: ProbeResult[] = []
+    const sent: SentProbe[] = []
     for (let i = 0; i < PROBE_CORPUS.length; i += PROBE_BATCH) {
-      results.push(...(await Promise.all(PROBE_CORPUS.slice(i, i + PROBE_BATCH).map((p) => sendOne(target, p, auth, deps, ctx)))))
+      sent.push(...(await Promise.all(PROBE_CORPUS.slice(i, i + PROBE_BATCH).map((p) => sendOne(target, p, auth, deps)))))
     }
+    // The endpoint shows tool calls when any reply of this run carries the tool-call fields.
+    const ctx = { toolCallsVisible: sent.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)) }
+    const results = sent.map((s) => gradeSent(s, target, ctx))
 
     const summary = await recordProbeRun(db, projectId, target, own.proof, runId, results, newest, deps.now())
     await db.from('ai_probe_runs').update({ status: 'done', finished_at: deps.now().toISOString(), summary }).eq('id', runId)

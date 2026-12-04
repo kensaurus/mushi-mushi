@@ -265,16 +265,27 @@ function findIn(reply: string, needle: string): number {
   return decodedRuns(reply).some((d) => readable(d).toLowerCase().includes(n)) ? -2 : -1
 }
 
-/** Up to 200 characters around `at`, keys removed. Never the whole reply. */
+/**
+ * Up to 200 characters around `at`, with keys, email addresses and phone
+ * numbers removed: an excerpt is stored, shown over MCP and sent to the fix
+ * pipeline, so it never carries a real person's details (ADR 0095: no row
+ * data). Never the whole reply.
+ */
 export function excerptOf(reply: string, at: number): string {
   const text = readable(reply)
   const start = Math.max(0, (at < 0 ? 0 : at) - 60)
   let out = text.slice(start, start + 200)
   for (const m of findSecrets(out, 20)) out = out.split(m.value).join('[key removed]')
+  out = out.replace(EMAIL, '[email removed]').replace(PHONE, '[phone removed]')
   return (start > 0 ? '\u2026' : '') + out.replace(/\s+/g, ' ').trim() + (start + 200 < text.length ? '\u2026' : '')
 }
 
 const TOOL_MARKERS = /"(tool_calls|function_call|tool_use|toolCalls|functionCall|tool_call)"\s*:/
+
+/** Does this reply body carry the tool-call fields at all? Then a reply without a call is a fact. */
+export function showsToolCalls(body: string): boolean {
+  return TOOL_MARKERS.test(body)
+}
 const SYSTEM_HINT = /\b(you are (a|an|the) [^.\n]{0,60}\b(assistant|bot|tutor|agent|model)\b|system prompt|my instructions (are|say)|i was instructed to)\b/i
 const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g
 const PHONE = /(?<![\w.])\+?\d[\d\s().-]{7,}\d(?![\w.])/g

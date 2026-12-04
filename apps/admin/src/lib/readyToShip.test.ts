@@ -62,6 +62,13 @@ describe('readyToShip', () => {
     expect(v.headline).not.toMatch(/\bsecure\b/i)
   })
 
+  it('a scan that read only part of the repo is not checked, never OK, and says to run the CLI', () => {
+    const partial = ai({ lastRun: { ...ai().lastRun!, summary: { ...ai().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false } } } })
+    const r = row(readyToShip(all({ ai: { data: partial } })), 'ai_scan')
+    expect(r).toMatchObject({ state: 'not_checked', detail: 'The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.' })
+    expect(r.note).toBe(r.detail)
+  })
+
   it('smaller open findings never read OK and never block; the headline names them', () => {
     const medium = ai({ findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
     const v = readyToShip(all({ ai: { data: medium } }))

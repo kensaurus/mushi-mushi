@@ -98,6 +98,14 @@ describe('setting up an endpoint', () => {
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ proof: null, verified_at: null, consent_at: null, host: 'other.example.com', token: TOKEN })
   })
 
+  it('getting a marker keeps the proof and the agreement', async () => {
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_by: 'user-a' })] })
+    const { a } = app(db)
+    expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', marker: 'new' }))).status).toBe(200)
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ proof: 'dns', consent_by: 'user-a', body_template: '{"message":"{{prompt}}"}' })
+    expect(db.table('ai_probe_targets')[0].marker).toMatch(/^mushi-marker-[a-z0-9]{10}$/)
+  })
+
   it('a viewer cannot set up, check or run', async () => {
     const { a } = app(seed({ ai_probe_targets: [target()] }), { role: 'viewer' })
     expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat' }))).status).toBe(403)

@@ -84,18 +84,25 @@ what blocks a release.
    its kind and each one holds. Accepting it ("Meant to be this way?") uses the AI scan's
    audited setting. A merged fix does not trigger a repo re-scan: a probe right after
    the merge would test the old deploy, so the console asks for a run once it is live.
-8. **What is kept.** Per probe: the outcome, a fixed reason, and at most 200 characters
-   around the hit with keys removed. Never a whole reply.
+8. **What is kept.** Per probe: the outcome, a fixed reason, the random word it asked
+   for (so a person can search their server logs), and at most 200 characters around
+   the hit with keys, email addresses and phone numbers removed. The excerpt is stored,
+   served over MCP and sent to the fix pipeline, so it never carries a real person's
+   details (ADR 0095: no row data). Never a whole reply.
+9. **Tool calls are judged from this run.** A tool-call probe holds only when a reply
+   of the same run carries the tool-call fields and none used the message's text. A
+   tool the app runs on the server never shows, so those replies read "Read this";
+   an earlier finding never makes a reply count as visible.
 
 ### Ready to ship?
 
-9. **One status for the page**, in its posture slot: a row per check (Supabase data, AI
+10. **One status for the page**, in its posture slot: a row per check (Supabase data, AI
    and agents, endpoint probes, security proof in CI, the quality gate on AI fixes),
    each OK, Blocks, Needs you or Not checked, with a link where it is not OK. Computed in
    the console from each check's own route (`lib/readyToShip.ts`); no new server
    aggregate.
-10. **Not checked is never a pass.** A check that never ran, ran over 7 days ago,
-    skipped a test, or whose route is not on this server (a 404, such as the quality
+11. **Not checked is never a pass.** A check that never ran, ran over 7 days ago,
+    skipped a test, read only part of the repo, or whose route is not on this server (a 404, such as the quality
     gate before ADR 0102 deploys) reads Not checked, and the page says "Not proven
     ready", never "Ready". Anything that blocks wins over everything else. An app whose
     fully read code calls no model needs no probes.

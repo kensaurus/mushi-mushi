@@ -13,7 +13,7 @@
  */
 
 import { activeFindings, type SecurityCheckResponse } from './securityCheckView'
-import { activeAiFindings, type AiScanResponse } from './aiScanView'
+import { activeAiFindings, CLI_COMMAND, type AiScanResponse } from './aiScanView'
 import type { AiProbesResponse } from './aiProbesView'
 import type { SecurityProofData } from './releaseShipView'
 
@@ -29,6 +29,8 @@ interface ShipRow {
   detail: string
   /** Where to fix or set it up. */
   href: string
+  /** Why it is not checked, shown even when the page shows its own status line for the row. */
+  note?: string
 }
 
 export interface QualityFixRow {
@@ -73,9 +75,12 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   if (serious) return { ...row, state: 'blocks', detail: `${plural(serious, 'critical or high finding')} open.` }
   const age = ageDays(d.lastRun?.finished_at ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: 'Never scanned. Press Scan now.' }
-  if (age > STALE_DAYS) return { ...row, state: 'not_checked', detail: `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.` }
+  if (age > STALE_DAYS) {
+    const stale = `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.`
+    return { ...row, state: 'not_checked', detail: stale, note: stale }
+  }
   const skipped = d.lastRun?.summary?.notChecked?.length ?? 0
-  if (skipped) return { ...row, state: 'not_checked', detail: `${plural(skipped, 'check')} did not run (see "What this run checked").` }
+  if (skipped) return { ...row, state: 'not_checked', detail: `${plural(skipped, 'check')} did not run (see "What this run checked").`, note: 'See "What this run checked" below for what to add.' }
   return active.length ? { ...row, state: 'to_fix', detail: `Nothing critical or high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
@@ -88,7 +93,16 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   if (high) return { ...row, state: 'blocks', detail: `${plural(high, 'high finding')} open in your agent setup or model calls.` }
   const age = ageDays(d.lastRun?.finishedAt ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: d.githubConnected ? 'Never scanned. Press Scan now.' : 'Connect GitHub, or run the CLI in your repo.', href: d.githubConnected ? '/security' : '/connect' }
-  if (age > STALE_DAYS) return { ...row, state: 'not_checked', detail: `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.` }
+  if (age > STALE_DAYS) {
+    const stale = `Last scanned ${Math.floor(age)} days ago. Scan again before you ship.`
+    return { ...row, state: 'not_checked', detail: stale, note: stale }
+  }
+  // A scan that read only part of the repo cannot stand for it (GitHub reads at most 300 source files).
+  const complete = d.lastRun?.summary?.complete
+  if (complete && Object.values(complete).some((c) => !c)) {
+    const partial = `The last scan read part of your repo. Run ${CLI_COMMAND} in CI to read all of it.`
+    return { ...row, state: 'not_checked', detail: partial, note: partial }
+  }
   return active.length ? { ...row, state: 'to_fix', detail: `Nothing high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
