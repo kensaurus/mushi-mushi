@@ -224,8 +224,12 @@ describe('Ready to ship? (ADR 0107)', () => {
     // The Supabase check here skipped a test, so it ran in part; the rest did not run.
     expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 4 checks did not run and 1 check ran in part. Nothing that ran blocks shipping.')
     expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Partly checked')
-    expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('Not checked')
+    // The four that did not run are one line, not four "Not checked" rows; each keeps its reason.
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('4 checks did not run:')
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('Quality gate on AI fixes')
     expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
+    // It leads with the one next step: the check that ran in part.
+    expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toMatch(/^Next: Supabase data:/)
     // The Supabase and AI rows carry the checks' own status lines.
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()

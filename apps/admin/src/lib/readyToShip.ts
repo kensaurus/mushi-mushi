@@ -25,7 +25,7 @@ import type { SecurityProofData } from './releaseShipView'
 export type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'partial' | 'not_checked'
 export type ShipRowId = 'supabase' | 'ai_scan' | 'probes' | 'proof' | 'quality'
 
-interface ShipRow {
+export interface ShipRow {
   id: ShipRowId
   label: string
   state: ShipRowState
@@ -168,6 +168,19 @@ export interface ShipVerdict {
   headline: string
   tone: 'ok' | 'danger' | 'warn' | 'info'
   rows: ShipRow[]
+  /** The one next step: the most urgent row that is not OK (blocks, needs you, to fix, partly checked, not checked). */
+  next: ShipRow | null
+}
+
+const URGENCY: ShipRowState[] = ['blocks', 'needs_you', 'to_fix', 'partial', 'not_checked']
+
+/** The most urgent row that is not OK, first in page order within its state. */
+export function nextStep(rows: readonly ShipRow[]): ShipRow | null {
+  for (const s of URGENCY) {
+    const r = rows.find((x) => x.state === s)
+    if (r) return r
+  }
+  return null
 }
 
 /** Every row, then one verdict: anything that blocks wins; "Ready" only when every row is ok. */
@@ -180,13 +193,14 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
     qualityRow(inputs.qualityFixes, inputs.qualityPolicy),
   ]
   const n = (s: ShipRowState) => rows.filter((r) => r.state === s).length
+  const next = nextStep(rows)
   // Smaller findings never block, but the headline names them so "ready" is never read as "nothing to fix".
   const smaller = n('to_fix') ? ` ${plural(n('to_fix'), 'check')} found smaller things to fix.` : ''
-  if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something to fix.`, rows }
-  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller}`, rows }
+  if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something to fix.`, rows, next }
+  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller}`, rows, next }
   if (n('not_checked') || n('partial')) {
     const gaps = [n('not_checked') ? `${plural(n('not_checked'), 'check')} did not run` : '', n('partial') ? `${plural(n('partial'), 'check')} ran in part` : ''].filter(Boolean).join(' and ')
-    return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${gaps}. Nothing that ran blocks shipping.${smaller}`, rows }
+    return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${gaps}. Nothing that ran blocks shipping.${smaller}`, rows, next }
   }
-  return { state: 'ready', tone: n('to_fix') ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and nothing blocks.${smaller}`, rows }
+  return { state: 'ready', tone: n('to_fix') ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and nothing blocks.${smaller}`, rows, next }
 }

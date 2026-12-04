@@ -21,6 +21,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Input, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
+import { CommandText } from './CommandText'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
@@ -274,7 +275,9 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           {run.notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="ai-scan-not-checked">
               {run.notChecked.map((n) => (
-                <li key={n}>{n}</li>
+                <li key={n}>
+                  <CommandText text={n} />
+                </li>
               ))}
             </ul>
           )}

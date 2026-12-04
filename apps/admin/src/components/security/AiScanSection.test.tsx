@@ -262,6 +262,13 @@ describe('aiScanView', () => {
     expect(runChanges({ ...response().lastRun!.summary!, filed: 0, reopened: 2, closed: [{ reportId: 'x', key: 'y' }] }, []).line).toBe('This scan closed 1 and found 2 back again.')
   })
 
+  it('a command in a "did not check" line is code', async () => {
+    const r = response()
+    r.lastRun!.summary!.notChecked = ['MCP tool descriptions and pins: only the CLI lists tools (mushi security scan --list-tools), because it starts your MCP servers.']
+    await render(r)
+    expect([...host.querySelectorAll('[data-testid="ai-scan-not-checked"] code')].map((c) => c.textContent)).toEqual(['mushi security scan --list-tools'])
+  })
+
   it('names where the run came from and which scanner was partial', () => {
     expect(coverageLine(response().lastRun!.summary!)).toBe('Read by the CLI at abcdef1. Agent skills and rules: 4 files; MCP servers: 1 file; Model calls in your code: 120 files (partial). 3 source files call a model.')
     const one = { ...response().lastRun!.summary!, modelCallFiles: 1 }

@@ -30497,8 +30497,10 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 ## Ready to ship?
 
-The page opens with one status, **Ready to ship?**, and a row for each check
-the app has:
+The page opens with one status, **Ready to ship?**. It leads with the one
+next step (the most urgent check that is not OK, with where to go), then a row
+for each check that ran; two or more checks that did not run share one line,
+each with its reason under **What each one needs**:
 
 | Row | It blocks when | It reads "Not checked" when | It reads "Partly checked" when |
 | --- | --- | --- | --- |
