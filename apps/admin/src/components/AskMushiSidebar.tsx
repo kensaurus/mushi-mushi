@@ -30,6 +30,7 @@ import {
 } from '../lib/streamdownSafety'
 import { apiFetch } from '../lib/supabase'
 import { Drawer } from './Drawer'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Btn, Loading, Tooltip } from './ui'
 import { usePageContext, contextFilterChips, type PageContext } from '../lib/pageContext'
 import { formatLlmCost, consoleDate } from '../lib/format'
@@ -608,6 +609,9 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             currentThreadId={threadId}
             onPick={hydrateThread}
             onClose={() => setHistoryOpen(false)}
+            onDeleted={(id) => {
+              if (id === threadId) startNewThread()
+            }}
           />
         )}
 
@@ -1021,14 +1025,33 @@ function HistoryPopover({
   currentThreadId,
   onPick,
   onClose,
+  onDeleted,
 }: {
   route: string
   currentThreadId: string
   onPick: (id: string) => void
   onClose: () => void
+  onDeleted?: (id: string) => void
 }) {
   const [threads, setThreads] = useState<AskMushiThreadSummary[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  // Deletes only the signed-in person's own messages in the thread (DELETE /v1/admin/ask-mushi/threads/:id).
+  const deleteThread = async (id: string) => {
+    setDeleting(true)
+    setDeleteError(null)
+    const res = await apiFetch(`/v1/admin/ask-mushi/threads/${id}`, { method: 'DELETE' })
+    setDeleting(false)
+    setConfirmId(null)
+    if (!res.ok) {
+      setDeleteError('Could not delete the thread. Try again in a moment.')
+      return
+    }
+    setThreads((prev) => (prev ?? []).filter((t) => t.threadId !== id))
+    onDeleted?.(id)
+  }
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -1069,12 +1092,12 @@ function HistoryPopover({
       ) : threads && threads.length > 0 ? (
         <ul className="space-y-0.5">
           {threads.map((t) => (
-            <li key={t.threadId}>
+            <li key={t.threadId} className="flex items-start gap-1">
               {/* mushi-ui: chrome icon button — Btn variant TBD (history thread list row) */}
               <button
                 type="button"
                 onClick={() => onPick(t.threadId)}
-                className={`ask-mushi-history-item w-full text-left rounded-sm px-2 py-1.5 motion-safe:transition-opacity ${
+                className={`ask-mushi-history-item min-w-0 flex-1 text-left rounded-sm px-2 py-1.5 motion-safe:transition-opacity ${
                   t.threadId === currentThreadId ? 'ask-mushi-history-item--active' : ''
                 }`}
               >
@@ -1091,11 +1114,37 @@ function HistoryPopover({
                   )}
                 </div>
               </button>
+              <Btn
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-2xs shrink-0"
+                aria-label={`Delete thread ${formatThreadTitle(t.title)}`}
+                onClick={() => setConfirmId(t.threadId)}
+              >
+                Delete
+              </Btn>
             </li>
           ))}
         </ul>
       ) : (
         <EmptySectionMessage text="No recent threads on this page." />
+      )}
+      {deleteError && (
+        <p className="mt-1 text-2xs text-danger" role="alert">
+          {deleteError}
+        </p>
+      )}
+      {confirmId && (
+        <ConfirmDialog
+          title="Delete this thread?"
+          body="Your messages in it and Mushi's answers go for good."
+          confirmLabel="Delete thread"
+          tone="danger"
+          loading={deleting}
+          onCancel={() => setConfirmId(null)}
+          onConfirm={() => void deleteThread(confirmId)}
+        />
       )}
     </section>
   )
