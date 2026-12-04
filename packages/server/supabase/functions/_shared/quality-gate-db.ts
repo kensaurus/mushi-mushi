@@ -181,6 +181,21 @@ export async function readQuality(db: SupabaseClient, fixAttemptId: string, head
   return rowToStored(data as Record<string, unknown>)
 }
 
+/** A branch capture of this head ended after the stored verdict (ADR 0112): check again now, not in 30 minutes. */
+async function capturedSince(db: SupabaseClient, attempt: QualityAttempt, headSha: string, since: string): Promise<boolean> {
+  const { data } = await db
+    .from('ux_runs')
+    .select('id')
+    .eq('project_id', attempt.project_id)
+    .eq('kind', 'scorecard')
+    .eq('current_progress->>kind', 'branch_capture')
+    .eq('current_progress->>fix_attempt_id', attempt.id)
+    .eq('current_progress->>head_sha', headSha)
+    .gt('finished_at', since)
+    .limit(1)
+  return !!data && (data as unknown[]).length > 0
+}
+
 /** Pure: add what happens to the screens check next to its detail and the not-checked list. */
 export function noteOnScreens(result: QualityResult, note: string): void {
   const c = result.checks.find((x) => x.id === 'screens')
@@ -236,7 +251,9 @@ export async function evaluateFixQuality(
   const policy = await loadQualityPolicy(db, attempt.project_id)
   if (!policy) return null
   const existing = await readQuality(db, attempt.id, headSha)
-  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS) return { policy, quality: existing }
+  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
+    return { policy, quality: existing }
+  }
 
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)

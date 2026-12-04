@@ -17,11 +17,11 @@ const HEAD = 'abcdef1234567890'
 const attempt = { id: 'f1', project_id: 'p1', branch: 'mushi/fix-1', llm_model: null }
 const uiFiles = async () => ({ files: [{ filename: 'src/Card.tsx', patch: '@@ -1 +1 @@\n+<p className="text-fg">Hi</p>' }], complete: true })
 
-function db(opts: { policyError?: string; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string } = {}) {
+function db(opts: { policyError?: string; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string; capturedAfter?: boolean; serve?: string | null } = {}) {
   return createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_settings') {
       if (opts.policyError) return { data: null, error: { code: opts.policyError, message: 'column does not exist' } }
-      return { data: { quality_gate_mode: opts.mode ?? 'block', quality_ui_models: ['grok-4.7-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [] } }
+      return { data: { quality_gate_mode: opts.mode ?? 'block', quality_ui_models: ['grok-4.7-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [], screens_serve_command: opts.serve ?? null } }
     }
     // The model's record: a select by model (no head filter).
     if (q.table === 'fix_quality_checks' && q.op === 'select' && q.filters.some((f) => f.method === 'eq' && f.args[0] === 'model')) return { data: opts.history ?? [] }
@@ -30,7 +30,10 @@ function db(opts: { policyError?: string; existing?: Record<string, unknown> | n
     if (q.table === 'fix_quality_checks' && q.op === 'upsert') return { data: { ...(q.payload as Record<string, unknown>), approved_at: opts.existing?.approved_at ?? null, approved_by: null } }
     if (q.table === 'work_claims') return { data: [{ model: 'composer-2.5', agent: 'cursor', lane_id: 'l1' }] }
     if (q.table === 'work_lanes') return { data: { name: 'solo-boss' } }
+    // ADR 0112: a branch capture of this head that ended after the stored verdict.
+    if (q.table === 'ux_runs' && q.filters.some((f) => f.method === 'gt' && f.args[0] === 'finished_at')) return { data: opts.capturedAfter ? [{ id: 'run-1' }] : [] }
     if (q.table === 'ux_runs') return { data: [] }
+    if (q.table === 'fix_attempts' && q.op === 'select') return { data: { pr_url: 'https://github.com/acme/app/pull/7', branch: 'mushi/fix-1' } }
     return { data: null }
   })
 }
@@ -69,6 +72,27 @@ describe('evaluateFixQuality', () => {
     const again = await evaluateFixQuality(d2, { attempt, headSha: HEAD, files, now: NOW })
     expect(read).toBe(1)
     expect(again!.quality.approvedAt).toBe('2026-12-04T02:00:00Z')
+  })
+
+  // ADR 0112: a capture that ended after the stored verdict is read now, not 30 minutes later.
+  it('checks again at once when a branch capture of this head ended after the stored verdict', async () => {
+    let read = 0
+    const files = async () => {
+      read++
+      return uiFiles()
+    }
+    const fresh = { verdict: 'needs_you', reasons: [], checks: [], ui_touched: true, model: 'composer-2.5', agent: 'cursor', head_sha: HEAD, approved_at: null, approved_by: null, evaluated_at: new Date(NOW.getTime() - 60_000).toISOString() }
+    await evaluateFixQuality(db({ existing: fresh }).db, { attempt, headSha: HEAD, files, now: NOW })
+    expect(read).toBe(0)
+    await evaluateFixQuality(db({ existing: fresh, capturedAfter: true }).db, { attempt, headSha: HEAD, files, now: NOW })
+    expect(read).toBe(1)
+  })
+
+  it('a screen change with no capture says what to set so it can be scored', async () => {
+    const { db: d } = db()
+    const out = await evaluateFixQuality(d, { attempt, headSha: HEAD, files: uiFiles, now: NOW })
+    const screens = out!.quality.checks.find((c) => c.id === 'screens')!
+    expect(screens.detail).toContain('Set how your app is served locally (Settings, Quality gate)')
   })
 
   it('refuses a head that is not a commit sha (it goes into a filter)', async () => {
