@@ -54,11 +54,10 @@ interface RunRow {
   id: string
   status: string
   started_at: string
-  current_progress: { kind?: string; side?: string; head_sha?: string; pages?: Array<{ path?: string | null }> } | null
+  current_progress: { kind?: string; head_sha?: string; pages?: Array<{ path?: string | null }> } | null
 }
 
 interface SurfaceRow {
-  run_id: string
   path: string
   score: number | null
   score_confirm: number | null
@@ -66,9 +65,21 @@ interface SurfaceRow {
   facts: HealthFacts | null
 }
 
+/** A branch capture stores both sides in one run: the page key is /__base__/<path> or /__head__/<path>. */
+export function sidePageKey(side: PairSideName, path: string): string {
+  const p = path.startsWith('/') ? path : `/${path}`
+  return `/__${side}__${p === '/' ? '' : p}`
+}
+
+/** Pure: the side and the real path of a stored branch-capture page key; null for any other key. */
+export function splitSidePageKey(key: string): { side: PairSideName; path: string } | null {
+  const m = /^\/__(base|head)__(\/.*)?$/.exec(key)
+  return m ? { side: m[1] as PairSideName, path: m[2] || '/' } : null
+}
+
 /**
- * The fix's pair for this exact head, newest capture per side. Null when no
- * branch capture of this head exists (or it could not be read: never a pass,
+ * The fix's pair for this exact head: the newest branch capture of it, page
+ * by page. Null when none exists (or it could not be read: never a pass,
  * the caller treats it as not captured).
  */
 export async function screenPairFor(db: SupabaseClient, projectId: string, fixAttemptId: string, headSha: string): Promise<PairPage[] | null> {
@@ -81,29 +92,32 @@ export async function screenPairFor(db: SupabaseClient, projectId: string, fixAt
     .eq('current_progress->>fix_attempt_id', fixAttemptId)
     .eq('current_progress->>head_sha', headSha)
     .order('started_at', { ascending: false })
-    .limit(10)
+    .limit(1)
   if (error || !runs || runs.length === 0) return null
-  const newest = (side: PairSideName) => (runs as RunRow[]).find((r) => r.current_progress?.side === side) ?? null
-  const base = newest('base')
-  const head = newest('head')
-  const ids = [base?.id, head?.id].filter((x): x is string => !!x)
+  const run = (runs as RunRow[])[0]!
+  const planned = (run.current_progress?.pages ?? []).map((p) => (p.path ?? '/') || '/')
+  // A failed capture compared nothing: every planned page is Not checked.
+  if (run.status === 'failed') return planned.map((path) => ({ path, base: null, head: null }))
   const { data: rows, error: sErr } = await db
     .from('ux_surfaces')
-    .select('run_id, path, score, score_confirm, capture_hash, facts')
-    .in('run_id', ids)
+    .select('path, score, score_confirm, capture_hash, facts')
+    .eq('run_id', run.id)
     .limit(400)
   if (sErr) return null
-  const surfaces = (rows ?? []) as SurfaceRow[]
-  const planned = (head?.current_progress?.pages ?? base?.current_progress?.pages ?? []).map((p) => p.path ?? '/')
-  const paths = [...new Set([...planned, ...surfaces.map((s) => s.path)])].slice(0, 60)
-  const sideOf = (run: RunRow | null, path: string): PairSide | null => {
-    if (!run || run.status === 'failed') return null
-    const s = surfaces.find((x) => x.run_id === run.id && x.path === path)
+  const bySide = new Map<string, SurfaceRow>()
+  for (const s of (rows ?? []) as SurfaceRow[]) {
+    const k = splitSidePageKey(s.path)
+    if (k) bySide.set(`${k.side} ${k.path}`, s)
+  }
+  const seen = [...bySide.keys()].map((k) => k.slice(5))
+  const paths = [...new Set([...planned, ...seen])].slice(0, 60)
+  const sideOf = (side: PairSideName, path: string): PairSide | null => {
+    const s = bySide.get(`${side} ${path}`)
     // A page this side did not capture is not compared (Not checked), never read as "stopped loading".
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
     return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded }
   }
-  return paths.map((path) => ({ path, base: sideOf(base, path), head: sideOf(head, path) }))
+  return paths.map((path) => ({ path, base: sideOf('base', path), head: sideOf('head', path) }))
 }
