@@ -1172,14 +1172,12 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
         env: process.env,
         fetch: (url, init) => fetch(url, init),
         now: () => Date.now(),
-        log: (l) => process.stdout.write(`${l}
-`),
+        log: (l) => process.stdout.write(`${l}\n`),
       })
     : undefined
   if (accounts) {
     const missing = cfg.cursorAccounts!.filter((a) => !accounts.keyFor(a.id))
-    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0108).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}
-`)
+    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0108).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}\n`)
   }
   const sandboxStatus: SandboxStatus = opened.ok ? { state: opened.sandbox.state, detail: opened.sandbox.summary } : { state: 'none', detail: `${opened.why}. ${opened.fix}` }
   process.stdout.write(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
