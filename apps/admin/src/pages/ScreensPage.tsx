@@ -157,7 +157,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const unscored = data.unscored?.find((u) => u.key === key)
       const label = row?.label ?? unscored?.label ?? key
       // A page that did not finish loading is shown, never scored or counted (batch 4).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored) }
+      // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's

@@ -212,6 +212,8 @@ interface UxSiteCheckLine {
   known: number | null
   /** Pages that did not finish loading (shown, never scored). */
   notLoaded: number
+  /** Addresses that showed the site's not-found page (shown, never scored); absent on an older server. */
+  notFound?: number
   version: UxSiteCheckVersion | null
   /** "1.4.0 (812)", with "(from reports)" when read from bug reports. */
   versionLabel: string | null
@@ -290,7 +292,7 @@ export interface UxScorecardData {
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -483,7 +485,10 @@ export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): bool
  */
 export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>): string | null {
   const s = run.siteCheck
-  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
+  // Addresses that showed the site's not-found page are said, so the count reads true (live re-score 2026-12-04).
+  const notFound = s && (s.notFound ?? 0) > 0 ? ` · ${s.notFound} not found` : ''
+  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}${notFound}`
+  if (notFound) return notFound.slice(3)
   const a = run.appCapture
   // A capture queued before the plan counted the app's screens says nothing, never "5 of 5".
   if (!a || !(a.planned > 0) || a.known == null) return null

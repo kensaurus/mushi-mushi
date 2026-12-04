@@ -69,6 +69,11 @@ Mushi checks only your own app. The address must be on a host the app uses: an a
 set up, an origin its SDK reported from, or a host at least two of its bug reports came from.
 Any other site is refused.
 
+An address that shows your site's not-found page (a 404 status, or a page titled like
+"404" or "Page not found") is shown with its picture but never scored, and the check line
+counts it ("25 of 85 pages · 3 not found"). Pages people opened in your phone app are not
+taken as website pages.
+
 **Check my site** never signs in. An address with a user name or password in it is refused:
 use **Check signed-in pages** for pages behind a sign-in.
 

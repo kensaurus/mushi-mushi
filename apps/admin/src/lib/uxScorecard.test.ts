@@ -186,6 +186,9 @@ describe('the check line (W15)', () => {
     expect(runAddress(run({ start_url: 'https://example.com/shop/?x=1' }))).toBe('example.com/shop')
     expect(runAddress(run({}))).toBeNull()
     expect(pagesKnownLine(run({ siteCheck: siteCheck() }))).toBe('25 of 44 pages')
+    // Addresses that showed the site's not-found page are said (live re-score 2026-12-04, yen-yen).
+    expect(pagesKnownLine(run({ siteCheck: siteCheck({ notFound: 17 }) }))).toBe('25 of 44 pages · 17 not found')
+    expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null, notFound: 2 }) }))).toBe('2 not found')
     expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null }) }))).toBeNull()
     expect(pagesKnownLine(run({}))).toBeNull()
     // R4: a phone capture says its coverage too: what it saved, of the screens the app is known to have.
