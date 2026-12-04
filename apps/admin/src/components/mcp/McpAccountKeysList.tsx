@@ -58,12 +58,19 @@ export function reauthNotice(reauthBy: string | null | undefined): string | null
  * days away; a current one expires within the hour and renews itself.
  * @internal Exported for tests only.
  */
-export function accountKeyExpiryNote(key: Pick<AccountKeyRow, 'expires_at'>, nowMs = Date.now()): string | null {
+export function accountKeyExpiryNote(key: Pick<AccountKeyRow, 'expires_at'> & Partial<Pick<AccountKeyRow, 'scopes'>>, nowMs = Date.now()): string | null {
   if (!key.expires_at) return null
   const t = Date.parse(key.expires_at)
   if (!Number.isFinite(t)) return null
+  // A local worker's key is not an editor connection: it ends on its date (P4 walk, 2026-12-04).
+  if (isWorkerKey(key)) return `Stops working ${shortDate(key.expires_at)}; make a new one in Fix progress › Workers`
   if (t - nowMs > 2 * 60 * 60 * 1000) return `Sign in again from your editor by ${shortDate(key.expires_at)}`
   return 'Renews automatically while the client is connected'
+}
+
+/** A key a local worker runs with (`worker:run`), made on Fix progress › Workers. */
+function isWorkerKey(key: Partial<Pick<AccountKeyRow, 'scopes'>>): boolean {
+  return (key.scopes ?? []).includes('worker:run')
 }
 
 function shortDate(iso: string): string {
@@ -138,8 +145,12 @@ export function McpAccountKeysList() {
 
       {confirming && (
         <ConfirmDialog
-          title="Revoke this account key?"
-          body="MCP clients using it lose access to every project it reaches. Reconnect from the client to get a new one."
+          title={isWorkerKey(confirming) ? 'Revoke this worker key?' : 'Revoke this account key?'}
+          body={
+            isWorkerKey(confirming)
+              ? 'The worker that runs with it stops taking reports. Make a new key in Fix progress › Workers for that machine.'
+              : 'MCP clients using it lose access to every project it reaches. Reconnect from the client to get a new one.'
+          }
           details={<code className="font-mono text-2xs">{confirming.prefix}… · {accountKeyReach(confirming)}</code>}
           confirmLabel="Revoke"
           tone="danger"
