@@ -207,11 +207,24 @@ describe('SkillPipelinesPage catalog layout', () => {
     expect(host.textContent).not.toContain('Workflow 1')
   })
 
-  it('shows the slug only when it differs from the title', () => {
+  // Design review of #1362: the name in words, without the hyphenated id repeated under it on
+  // every card. The id stays in the skill's detail panel, where a person copies it.
+  it('names each skill in words and does not repeat its id on the card', () => {
     render()
     const monoTexts = [...host.querySelectorAll('p.font-mono')].map((p) => p.textContent)
-    expect(monoTexts).toContain('workflow-1')
+    const names = [...host.querySelectorAll('p.font-semibold')].map((p) => p.textContent)
+    expect(names).toContain('Workflow 1')
+    expect(names).toContain('Workflow 0')
+    expect(names).not.toContain('workflow-0')
+    expect(monoTexts).not.toContain('workflow-1')
     expect(monoTexts).not.toContain('workflow-0')
+  })
+
+  it('reads a hyphenated skill id as words on its card', () => {
+    render()
+    const card = [...host.querySelectorAll('button')].find((b) => b.querySelector('p.font-semibold')?.textContent === 'Workflow 0')
+    expect(card).toBeTruthy()
+    expect(card!.querySelector('p.font-mono')).toBeNull()
   })
 })
 
