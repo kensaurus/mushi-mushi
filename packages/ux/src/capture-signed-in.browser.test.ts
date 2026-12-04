@@ -92,6 +92,12 @@ const request = (password: string) => ({
   account: { email: EMAIL, password },
 })
 
+/**
+ * Each test starts a real browser twice (the sign-in, then the read-only capture). On a
+ * loaded CI host one run took 52 s of the default 60 s, so these get 120 s each.
+ */
+const SIGNED_IN_TEST_MS = 120_000
+
 describe('mushi-ux capture, signed in', () => {
   it('signs in, captures the signed-in pages, writes nothing while capturing, and keeps the email out of the facts', async () => {
     const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
@@ -112,7 +118,7 @@ describe('mushi-ux capture, signed in', () => {
     } finally {
       rmSync(out, { recursive: true, force: true })
     }
-  })
+  }, SIGNED_IN_TEST_MS)
 
   it('stops with a plain reason, never the password, when the account is wrong', async () => {
     const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
@@ -129,5 +135,5 @@ describe('mushi-ux capture, signed in', () => {
     } finally {
       rmSync(out, { recursive: true, force: true })
     }
-  })
+  }, SIGNED_IN_TEST_MS)
 })
