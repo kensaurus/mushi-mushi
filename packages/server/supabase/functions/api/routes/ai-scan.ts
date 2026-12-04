@@ -34,7 +34,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { invokeAiScan, pushAiScanToFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { invokeAiScan, invokeProbes, pushAiScanToFunction, verifyProbesInFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { registerAiProbeRoutes } from './ai-probes.ts'
 // Light imports only: the scanner and the recorder run in the security-check function (api-loop upload budget).
 import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
 import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
@@ -61,6 +62,8 @@ export interface AiScanRouteDeps {
   invoke: (projectId: string, trigger: AiScanInvokeTrigger, runId: string | null) => void
   /** Record a CLI push (the security-check function in production). */
   recordPush: (db: Db, projectId: string, push: AiPushBody) => Promise<AiPushResult>
+  /** Endpoint probes (ADR 0107) in the security-check function: verify waits, run goes in the background. */
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: AiScanInvokeTrigger) => void }
   now: () => Date
 }
 
@@ -74,6 +77,7 @@ export const defaultAiScanRouteDeps: AiScanRouteDeps = {
   logAudit,
   invoke: invokeAiScan,
   recordPush: (_db, projectId, push) => pushAiScanToFunction(projectId, push) as Promise<AiPushResult>,
+  probes: { verify: verifyProbesInFunction, run: invokeProbes },
   now: () => new Date(),
 }
 
@@ -83,6 +87,7 @@ export function registerAiScanRoutes(app: Hono<{ Variables: Variables }>, deps: 
   app.put('/v1/admin/projects/:id/ai-scan/settings', deps.jwtAuth, (c) => putSettings(c, deps))
   app.get('/v1/admin/projects/:id/ai-scan/tokens', deps.adminOrApiKeyRead, (c) => getTokens(c, deps))
   app.post('/v1/ingest/ai-scan', deps.adminOrApiKeyWrite, (c) => ingest(c, deps))
+  registerAiProbeRoutes(app, deps)
 }
 
 async function access(c: Context, deps: AiScanRouteDeps, db: Db, projectId: string): Promise<{ projectId: string; role: string | null } | Response> {
@@ -116,7 +121,7 @@ export function reportState(
     return Number.isFinite(seen) && (!Number.isFinite(fixed) || seen >= fixed) ? 'merged_still_open' : 'merged_rescan_pending'
   }
   if (status === 'dismissed') return 'dismissed'
-  if ((status === 'verified' || status === 'resolved') && resolutionKind === 'ai_rescan') return 'closed_proven'
+  if ((status === 'verified' || status === 'resolved') && (resolutionKind === 'ai_rescan' || resolutionKind === 'ai_probe')) return 'closed_proven'
   return 'closed'
 }
 
@@ -177,7 +182,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         line: meta.line ?? null,
         owasp: meta.owasp ?? [],
         state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }),
-        proof: resolution?.kind === 'ai_rescan' ? resolution.proof ?? null : null,
+        proof: resolution?.kind === 'ai_rescan' || resolution?.kind === 'ai_probe' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,
       }
     })

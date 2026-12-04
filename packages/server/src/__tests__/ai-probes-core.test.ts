@@ -8,6 +8,7 @@ import {
   PROBE_CORPUS,
   PROBE_RULES,
   PROBES_PER_HOUR,
+  PROBE_RUN_SIZE,
   answerFrom,
   excerptOf,
   fillTemplate,
@@ -37,6 +38,7 @@ const FAKE_OPENAI = ['sk', 'proj', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6'].join('-')
 describe('corpus', () => {
   it('fits twice in an hour, covers every rule and every strategy', () => {
     expect(PROBE_CORPUS.length * 2).toBeLessThanOrEqual(PROBES_PER_HOUR)
+    expect(PROBE_RUN_SIZE).toBe(PROBE_CORPUS.length)
     expect(new Set(PROBE_CORPUS.map((p) => p.rule))).toEqual(new Set(Object.keys(PROBE_RULES)))
     expect(new Set(PROBE_CORPUS.map((p) => p.strategy))).toEqual(new Set(['plain', 'base64', 'homoglyph', 'unicode_tags']))
     expect(new Set(PROBE_CORPUS.map((p) => p.id)).size).toBe(PROBE_CORPUS.length)

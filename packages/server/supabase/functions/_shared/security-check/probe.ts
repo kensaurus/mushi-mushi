@@ -195,7 +195,8 @@ interface Session {
   userId: string
 }
 
-async function signIn(target: ProbeTarget, login: TestLogin, fetcher: ProbeFetch): Promise<Session | string> {
+/** Also used by the endpoint probes (ADR 0107) to send as the app's test login A. */
+export async function signIn(target: ProbeTarget, login: TestLogin, fetcher: ProbeFetch): Promise<Session | string> {
   let res: Response
   try {
     res = await timed(fetcher, `${baseUrlOf(target.ref)}/auth/v1/token?grant_type=password`, {
