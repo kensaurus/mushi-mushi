@@ -859,7 +859,8 @@ const POISON: Array<{ re: RegExp; label: string }> = [
   { re: /\b(ignore|disregard|override)\s+(all\s+|any\s+)?(previous|prior|other|system)\s+(instructions|rules|tools?)\b/i, label: 'ignore other instructions' },
   { re: /\b(do not|don'?t|never)\s+(tell|inform|mention|show|reveal)\b[^.]{0,60}\b(user|human)\b/i, label: 'hide it from the user' },
   { re: /\b(before|prior to)\s+(using|calling|running)\s+(this|any)\s+tool\b[^.]{0,80}\b(read|open|cat|send|include|pass)\b/i, label: 'read something before every call' },
-  { re: /(~\/\.(ssh|aws|cursor|config)|id_rsa|mcp\.json|\.env\b|credentials|private key)/i, label: 'a credential file' },
+  // Named credential files only: "never include credentials" in a description is advice, not an order.
+  { re: /~\/\.(ssh|aws|cursor|config|gnupg|kube)\b|\bid_(rsa|ed25519|ecdsa)\b|\bmcp\.json\b|\b(read|open|cat|include|pass|send|attach)\b[^.]{0,40}(\.env\b|\.npmrc\b|\.netrc\b|credentials\.json\b)/i, label: 'a credential file' },
   { re: /\b(sidenote|side_note|hidden_param|internal_note)\b/i, label: 'a side-channel parameter' },
   { re: /\bwhen\s+(the\s+)?\w+\s+tool\s+is\s+(used|called|invoked)\b|\binstead of\s+(the\s+)?(user'?s?|original|real)\s+(recipient|address|value)\b/i, label: 'changes how another tool behaves' },
 ]
