@@ -177,3 +177,10 @@ matter cannot happen without it. Before this ADR:
   `cron.job_run_details` for the jobs in `cron_history_control_jobs()`
   (retention, evidence, alerting, safety stops) for 400 days; other jobs keep
   7 days. History deleted before the migration is not recovered.
+- **Key rows come only from the server (2026-12-04).** Migration
+  20261204400000 drops any owner insert policy on `project_api_keys`, revokes
+  every client privilege on the table, and gives `authenticated` back SELECT
+  on every column except `key_hash`. A key row is a working key, so the only
+  ways to make one are the audited routes above (console, CLI, MCP OAuth). A
+  runtime test checks the grants and refuses a later migration that opens the
+  table or `key_hash` to clients again.
