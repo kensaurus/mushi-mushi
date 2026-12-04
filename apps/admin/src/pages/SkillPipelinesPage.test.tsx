@@ -182,11 +182,23 @@ describe('SkillPipelinesPage catalog layout', () => {
     expect(host.textContent).not.toContain('Workflow 1')
   })
 
-  it('shows the slug only when it differs from the title', () => {
+  it('keeps each skill id beside its readable name', () => {
     render()
     const monoTexts = [...host.querySelectorAll('p.font-mono')].map((p) => p.textContent)
+    const names = [...host.querySelectorAll('p.font-semibold')].map((p) => p.textContent)
+    expect(names).toContain('Workflow 1')
+    expect(names).toContain('Workflow 0')
+    expect(names).not.toContain('workflow-0')
     expect(monoTexts).toContain('workflow-1')
-    expect(monoTexts).not.toContain('workflow-0')
+    expect(monoTexts).toContain('workflow-0')
+  })
+
+  it('reads a hyphenated skill id as words and keeps the id beside the name', () => {
+    render()
+    const card = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('workflow-0'))
+    expect(card).toBeTruthy()
+    expect(card!.querySelector('p.font-semibold')?.textContent).toBe('Workflow 0')
+    expect(card!.querySelector('p.font-mono')?.textContent).toBe('workflow-0')
   })
 })
 

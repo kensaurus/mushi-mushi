@@ -21,6 +21,7 @@ import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { SKILL_RUN_MAX_ACTIVE_PER_APP, SKILL_RUN_MAX_ROUNDS, SKILL_RUN_SKILLS, skillRunSkill } from '../../_shared/skill-runs.ts';
+import { loadReportDisplayTitles } from '../../_shared/report-display-title.ts';
 import { dbError, enumerateAccessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { laneForQueue } from '../../_shared/work-claims.ts';
@@ -83,7 +84,13 @@ export function registerSkillRunRoutes(app: Hono<{ Variables: Variables }>): voi
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) return dbError(c, error);
-    return c.json({ ok: true, data: { runs: data ?? [], skills } });
+    const rows = (data ?? []) as Array<{ current_report_id?: string | null }>;
+    const titles = await loadReportDisplayTitles(db, rows.map((r) => r.current_report_id));
+    const runs = rows.map((r) => ({
+      ...r,
+      report_title: r.current_report_id ? titles.get(r.current_report_id) ?? null : null,
+    }));
+    return c.json({ ok: true, data: { runs, skills } });
   });
 
   app.post('/v1/admin/projects/:id/skill-runs', jwtAuth, async (c: Ctx) => {

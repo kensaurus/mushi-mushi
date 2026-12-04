@@ -81,6 +81,7 @@ import {
   type SkillsTab,
 } from '../lib/skillPipelines'
 import { consoleDate } from '../lib/format'
+import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../lib/skillDisplay'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -125,6 +126,8 @@ interface PipelineRun {
   finished_at: string | null
   skill_pipeline_step_runs?: PipelineStep[]
   steps?: PipelineStep[]
+  /** The bug's title, when the list could read it. */
+  report_title?: string | null
 }
 
 type Tab = SkillsTab
@@ -153,9 +156,28 @@ function defaultOpenCategories(present: string[]): Set<string> {
   return new Set(open.length > 0 ? open : present.slice(0, 1))
 }
 
-/** Synced titles often equal the slug; show the slug only when it adds something. */
-function slugDiffersFromTitle(skill: { slug: string; title: string }): boolean {
-  return skill.slug.trim().toLowerCase() !== skill.title.trim().toLowerCase()
+/** Readable skill name from the catalog map, or the slug read as words. */
+function skillName(slug: string, titles?: Map<string, string>): string {
+  return titles?.get(slug) ?? skillDisplayName({ slug })
+}
+
+/** Bug title for a pipeline row. The short id sits beside a real title. */
+function BugTitle({
+  reportId,
+  reportTitle,
+  fallback,
+}: {
+  reportId: string
+  reportTitle?: string | null
+  fallback: string
+}) {
+  const bug = bugRunLabel(reportId, reportTitle, fallback)
+  return (
+    <>
+      {bug.label}
+      {bug.shortId ? <span className="ml-1.5 font-mono text-fg-faint">{bug.shortId}</span> : null}
+    </>
+  )
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -398,8 +420,8 @@ function SkillDetailPanel({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-2xs font-medium text-fg-muted">{meta.label}</p>
-          <h2 className="text-sm font-bold text-fg">{selected.title}</h2>
-          {slugDiffersFromTitle(selected) ? (
+          <h2 className="text-sm font-bold text-fg">{skillDisplayName(selected)}</h2>
+          {skillSlugIsSecondary(selected.slug, skillDisplayName(selected)) ? (
             <p className="text-2xs font-mono text-fg-muted">{selected.slug}</p>
           ) : null}
         </div>
@@ -772,8 +794,8 @@ function CatalogTab({
                             <meta.Icon size={12} />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-fg line-clamp-1">{skill.title}</p>
-                            {slugDiffersFromTitle(skill) ? (
+                            <p className="text-xs font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
+                            {skillSlugIsSecondary(skill.slug, skillDisplayName(skill)) ? (
                               <p className="text-2xs text-fg-muted font-mono mt-0.5">{skill.slug}</p>
                             ) : null}
                             <p className="text-2xs text-fg-muted mt-1 line-clamp-2">{skill.description}</p>
@@ -826,7 +848,7 @@ function CatalogTab({
         <Drawer
           open={!!selected}
           onClose={() => selectSkill(null)}
-          title={selected?.title}
+          title={selected ? skillDisplayName(selected) : undefined}
           ariaLabel="Skill detail"
           width="md"
         >
@@ -882,7 +904,7 @@ function PipelinesTab({
   // Memoise so the reference only changes when the catalog actually loads —
   // RunDetail's flow-node effect depends on this to re-label slug → title.
   const skillTitleMap = useMemo(
-    () => new Map((catalogMeta?.data ?? []).map((s) => [s.slug, s.title] as const)),
+    () => new Map((catalogMeta?.data ?? []).map((s) => [s.slug, skillDisplayName(s)] as const)),
     [catalogMeta],
   )
 
@@ -1012,7 +1034,7 @@ function PipelinesTab({
     <div className="flex flex-col lg:flex-row gap-4 min-w-0">
       {cancelTarget ? (
         <ConfirmDialog
-          title={`Cancel the ${cancelTarget.root_skill_slug} pipeline?`}
+          title={`Cancel the ${skillName(cancelTarget.root_skill_slug, skillTitleMap)} pipeline?`}
           body={pipelineCancelBody(cancelTarget.mode)}
           confirmLabel="Cancel pipeline"
           cancelLabel="Keep running"
@@ -1067,9 +1089,16 @@ function PipelinesTab({
               >
                 <StatusDot status={run.status} />
                 <div className="flex-1 min-w-0">
-                  <span className="text-xs font-semibold text-fg truncate block">{run.root_skill_slug}</span>
+                  <span className="text-xs font-semibold text-fg truncate block">{skillName(run.root_skill_slug, skillTitleMap)}</span>
+                  {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
+                    <span className="block truncate font-mono text-2xs text-fg-muted">{run.root_skill_slug}</span>
+                  ) : null}
                   <p className="text-2xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
-                  {run.report_id && <p className="text-2xs text-fg-muted">Report: {run.report_id.slice(0, 8)}</p>}
+                  {run.report_id ? (
+                    <p className="truncate text-2xs text-fg-muted">
+                      <BugTitle reportId={run.report_id} reportTitle={run.report_title} fallback={`Report: ${run.report_id.slice(0, 8)}`} />
+                    </p>
+                  ) : null}
                 </div>
                 {loadingRunId === run.id && <span className="text-2xs text-fg-muted animate-pulse">Loading…</span>}
               </Btn>
@@ -1123,7 +1152,7 @@ function PipelinesTab({
         <Drawer
           open={!!selectedRun}
           onClose={() => setSelectedRun(null)}
-          title={selectedRun?.root_skill_slug ?? 'Pipeline run'}
+          title={selectedRun ? skillName(selectedRun.root_skill_slug, skillTitleMap) : 'Pipeline run'}
           ariaLabel="Pipeline run detail"
           width="lg"
         >
@@ -1179,7 +1208,7 @@ function RunDetail({
   const skillInfoMap = useMemo(
     () => new Map<string, SkillInfo>(
       [run.root_skill_slug, ...run.chain_slugs].map(
-        (slug) => [slug, { slug, title: skillTitleMap.get(slug) ?? slug }],
+        (slug) => [slug, { slug, title: skillName(slug, skillTitleMap) }],
       ),
     ),
     [run.root_skill_slug, run.chain_slugs, skillTitleMap],
@@ -1227,12 +1256,20 @@ function RunDetail({
             onClick={() => onOpenSkill(run.root_skill_slug)}
             className={`!px-0 !py-0 !border-0 !bg-transparent hover:!bg-transparent truncate block text-left font-bold ${LINK_ACCENT}`}
           >
-            {run.root_skill_slug}
+            {skillName(run.root_skill_slug, skillTitleMap)}
+            {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
+              <span className="ml-1.5 font-mono text-2xs font-normal text-fg-muted">{run.root_skill_slug}</span>
+            ) : null}
           </Btn>
           <p className="text-2xs text-fg-muted">
             {run.id.slice(0, 8)} · {run.mode}
             {run.mode === 'cloud' && run.status === 'running' && ' · Cursor Cloud starting'}
           </p>
+          {run.report_id ? (
+            <p className="truncate text-2xs text-fg-muted">
+              <BugTitle reportId={run.report_id} reportTitle={run.report_title} fallback={`Report: ${run.report_id.slice(0, 8)}`} />
+            </p>
+          ) : null}
         </div>
         <div className="flex gap-1">
           {run.context_packet ? (
@@ -1289,7 +1326,7 @@ function RunDetail({
             <StatusDot status={step.status} size="sm" />
             <span className="font-mono text-fg-muted w-4 text-right">{step.step_index + 1}</span>
             <span className="font-semibold text-fg flex-1 truncate" title={step.skill_slug}>
-              {skillTitleMap.get(step.skill_slug) ?? step.skill_slug}
+              {skillName(step.skill_slug, skillTitleMap)}
             </span>
             <span className="text-fg-muted text-2xs">{STEP_STATUS_LABEL[step.status] ?? step.status}</span>
             {step.agent_ref ? (
@@ -1318,7 +1355,7 @@ function RunDetail({
           <p className="text-xs text-fg">
             Step {checkinTarget.step_index + 1}:{' '}
             <span className="font-semibold">
-              {skillTitleMap.get(checkinTarget.skill_slug) ?? checkinTarget.skill_slug}
+              {skillName(checkinTarget.skill_slug, skillTitleMap)}
             </span>{' '}
             {run.mode === 'cloud'
               ? 'is with the Cursor Cloud agent. It checks in by itself; mark it here only if it is stuck.'
