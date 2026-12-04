@@ -933,6 +933,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
   '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
+  // "Check again after each deploy" (ADR 0110 amendment).
+  '/v1/admin/projects/:pid/ux-site-check/after-deploy',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',

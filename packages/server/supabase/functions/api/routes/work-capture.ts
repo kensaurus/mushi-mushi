@@ -32,6 +32,7 @@ import {
   type WorkerCaptureProgress,
 } from '../../_shared/screens-capture-queue.ts'
 import type { ClaimAccount } from '../../_shared/fresh-eyes-queue.ts'
+import { RECHECK_DETAIL_PREFIX } from '../../_shared/screens-recheck.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -105,13 +106,16 @@ export async function claimCapture(
     const endClaim = (outcome: string, detail: string) =>
       db.from('work_claims').update({ status: 'done', outcome, finished_at: now.toISOString(), updated_at: now.toISOString(), detail }).eq('id', claimId)
     // A web check's grant is read before the move and spent by it (one compare-and-set, as a first-time user test's).
-    const grant = p.platform === 'web' ? await db.from('ux_runs').select('account_granted_by, account_grant_until').eq('id', row.id).maybeSingle() : null
+    const grant = p.platform === 'web' ? await db.from('ux_runs').select('account_granted_by, account_grant_until, detail').eq('id', row.id).maybeSingle() : null
+    // An automatic check keeps the words that say which deploy it followed (screens-recheck.ts).
+    const queuedDetail = ((grant?.data ?? null) as { detail?: string | null } | null)?.detail ?? ''
+    const keepDetail = queuedDetail.startsWith(RECHECK_DETAIL_PREFIX)
     const { data: moved } = await db
       .from('ux_runs')
       .update({
         status: 'running',
         claim_id: claimId,
-        detail: (p.platform === 'web' ? `Signed-in pages on ${host.hostname}` : `Phone app capture on ${host.hostname}`).slice(0, 300),
+        detail: (p.platform === 'web' ? (keepDetail ? queuedDetail : `Signed-in pages on ${host.hostname}`) : `Phone app capture on ${host.hostname}`).slice(0, 300),
         ...(p.platform === 'web' ? { account_granted_by: null, account_grant_until: null } : {}),
         updated_at: now.toISOString(),
       })
@@ -134,7 +138,7 @@ export async function claimCapture(
       if (made.note || made.refs.length || made.account) {
         await db
           .from('ux_runs')
-          .update({ ...(made.note ? { detail: made.note.slice(0, 300) } : {}), has_account: !!made.account, ...(made.refs.length ? { account_refs: made.refs } : {}) })
+          .update({ ...(made.note ? { detail: (keepDetail ? `${queuedDetail} · ${made.note}` : made.note).slice(0, 300) } : {}), has_account: !!made.account, ...(made.refs.length ? { account_refs: made.refs } : {}) })
           .eq('id', row.id)
       }
       return { claimId, target: webCaptureClaimTarget(row, p, made.account) }
