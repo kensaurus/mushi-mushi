@@ -37,7 +37,7 @@ function Kpi({ label, value, tone = 'plain', testId }: { label: string; value: s
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-edge bg-surface px-2.5 py-1.5" data-testid={testId}>
       <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">{label}</span>
-      <span className={`font-mono text-lg leading-none font-extrabold tabular-nums ${tone === 'bad' ? 'text-danger-foreground' : 'text-fg'}`}>{value}</span>
+      <span className={`text-lg leading-none font-extrabold tabular-nums ${tone === 'bad' ? 'text-danger-foreground' : 'text-fg'}`}>{value}</span>
     </div>
   )
 }
@@ -67,7 +67,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
           </Link>
           {liability > 0 && (
             <span className="text-fg-muted" data-testid="spend-liability">
-              · credits your users hold: <span className="font-mono font-bold text-fg tabular-nums">{formatMicroUsd(liability)}</span>
+              · credits your users hold: <span className="font-bold text-fg tabular-nums">{formatMicroUsd(liability)}</span>
             </span>
           )}
         </p>
@@ -122,7 +122,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
                             data-testid={`spend-cell-${app}-${p}`}
                             data-loss={c.loss ? 'true' : undefined}
                           >
-                            <span className="font-mono font-bold tabular-nums">{formatMicroUsd(c.cost)}</span>
+                            <span className="font-bold tabular-nums">{formatMicroUsd(c.cost)}</span>
                             {c.loss && (
                               <span className="font-bold" aria-label="loss">
                                 ▼
@@ -135,7 +135,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
                         </td>
                       )
                     })}
-                    <td className="px-2 py-1 text-right font-mono font-bold text-fg tabular-nums">{formatMicroUsd(a.cost)}</td>
+                    <td className="px-2 py-1 text-right font-bold text-fg tabular-nums">{formatMicroUsd(a.cost)}</td>
                   </tr>
                 )
               })}
@@ -144,11 +144,11 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
                   Total
                 </th>
                 {grid.providers.map((p) => (
-                  <td key={p} className="px-2 py-1 font-mono font-bold text-fg tabular-nums">
+                  <td key={p} className="px-2 py-1 font-bold text-fg tabular-nums">
                     {formatMicroUsd(grid.byProvider.get(p)?.cost ?? 0)}
                   </td>
                 ))}
-                <td className="px-2 py-1 text-right font-mono font-extrabold text-fg tabular-nums">{formatMicroUsd(t.cost)}</td>
+                <td className="px-2 py-1 text-right font-extrabold text-fg tabular-nums">{formatMicroUsd(t.cost)}</td>
               </tr>
             </tbody>
           </table>

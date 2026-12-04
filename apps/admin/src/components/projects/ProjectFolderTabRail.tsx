@@ -5,11 +5,12 @@
  *          2026-11-18 round 2: no slug line repeating the name, the stuck line wraps
  *          instead of cutting ("Auto-fix stopped on 10 re…"), "N reports · 23h ago"
  *          never breaks inside a unit, and the trend says what it counts.
+ *          2026-12-04: a row is the name, "N reports · when", and only what needs you
+ *          (critical, silent SDK, auto-fix stopped). No monospace, no repo or version lines.
  */
 
 import { Badge } from '../ui'
 import { SignalChip } from '../report-detail/ReportSurface'
-import { trendLabel } from './project-models'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { FAVICON_SHARED_HOSTS, sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
 import {
@@ -68,17 +69,6 @@ function projectHeartbeat(project: ProjectFolderTabItem): HeartbeatState {
   return heartbeatStateFromKeys(project.api_keys)
 }
 
-function shortRepoLabel(url: string | null | undefined): string | null {
-  if (!url) return null
-  try {
-    const u = new URL(url)
-    const trimmed = u.pathname.replace(/^\/+/, '').replace(/\.git$/, '')
-    return trimmed || u.host
-  } catch {
-    return url
-  }
-}
-
 function relativeShort(iso: string | null | undefined): string | null {
   if (!iso) return null
   const ms = Date.now() - new Date(iso).getTime()
@@ -121,39 +111,19 @@ function faviconSource(project: ProjectFolderTabItem) {
   }
 }
 
-function ProjectMetaRow({ project }: { project: ProjectFolderTabItem }) {
+/**
+ * What needs the user on this app, and nothing else (owner, 2026-12-04): the repo, file count,
+ * plan, SDK version and trend made every row four lines of small monospace that wrapped in a
+ * 224 px rail. They are on the app's panel; a row keeps only what tells apps apart or needs you.
+ */
+function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
   const critical = project.open_critical ?? 0
   const heartbeat = projectHeartbeat(project)
-  const repoLabel = shortRepoLabel(project.primary_repo?.repo_url ?? null)
-  const trend = project.trend_7d
-  const showTrend =
-    trend && trend.direction !== 'flat' && (trend.last7d ?? 0) + Math.abs(trend.delta) > 0
+  const silent = heartbeat !== 'fresh' && heartbeat !== 'unknown'
+  if (critical <= 0 && !silent) return null
 
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1">
-      {repoLabel ? (
-        // Whole, wrapped: "kensaurus/help-her-tak…" hid the end that tells repos apart (round 3).
-        <span className="min-w-0 font-mono text-3xs wrap-anywhere text-fg-muted" title={repoLabel}>
-          {repoLabel}
-        </span>
-      ) : null}
-      {project.indexed_file_count != null && project.indexed_file_count > 0 ? (
-        <span className="text-3xs text-fg-muted tabular-nums">{project.indexed_file_count} idx</span>
-      ) : null}
-      {project.plan_tier ? (
-        <Badge className="text-3xs px-1 py-0 capitalize">
-          {project.plan_tier}
-        </Badge>
-      ) : null}
-      {project.sdk_version && project.sdk_status && project.sdk_status !== 'unknown' ? (
-        <span className="font-mono text-2xs text-fg-muted">v{project.sdk_version}</span>
-      ) : null}
-      {showTrend && trend ? (
-        // A count moving is neither a warning nor a pass: neutral, with its unit.
-        <span className="text-3xs whitespace-nowrap text-fg-secondary tabular-nums" title="Change in reports against the week before">
-          {trendLabel(trend)}
-        </span>
-      ) : null}
+    <span className="mt-1 flex flex-wrap items-center gap-1.5">
       {critical > 0 ? (
         <Badge tone="danger" className="text-3xs px-1 py-0">
           {critical} critical
@@ -162,7 +132,7 @@ function ProjectMetaRow({ project }: { project: ProjectFolderTabItem }) {
       {/* Previously gated on `active_key_count > 0`, which silenced the chip
           for projects with zero active keys — the single most disconnected
           state there is. Those now warn loudest. */}
-      {heartbeat !== 'fresh' && heartbeat !== 'unknown' ? (
+      {silent ? (
         <SignalChip
           tone="warn"
           className="text-3xs normal-case tracking-normal"
@@ -171,14 +141,21 @@ function ProjectMetaRow({ project }: { project: ProjectFolderTabItem }) {
           {HEARTBEAT_LABEL[heartbeat]}
         </SignalChip>
       ) : null}
-      {project.pdca_bottleneck && project.pdca_bottleneck_label ? (
-        // A mark, not the sentence: "Auto-fix stopped on N reports" sat on 8 of 10 rows (round 3).
-        // The rail says it once above the list (StuckSummary); the selected app's panel links to it.
-        <span className="inline-flex items-center" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
-          <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
-          <span className="sr-only">{projectStuckHeadline(project)}</span>
-        </span>
-      ) : null}
+    </span>
+  )
+}
+
+/**
+ * A mark, not the sentence: "Auto-fix stopped on N reports" sat on 8 of 10 rows (round 3). The rail
+ * says it once above the list (StuckSummary); the selected app's panel links to it. It sits at the
+ * end of the reports line: alone on a line of its own it read as a stray dot (2026-12-04).
+ */
+function StuckMark({ project }: { project: ProjectFolderTabItem }) {
+  if (!project.pdca_bottleneck || !project.pdca_bottleneck_label) return null
+  return (
+    <span className="inline-flex items-center" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
+      <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
+      <span className="sr-only">{projectStuckHeadline(project)}</span>
     </span>
   )
 }
@@ -252,7 +229,11 @@ function FolderTabButton({
         <ProjectFavicon {...source} size={14} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-medium text-fg">{project.name}</span>
-          <ProjectMetaRow project={project} />
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-2xs text-fg-muted tabular-nums">
+            {project.report_count.toLocaleString()} reports
+            <StuckMark project={project} />
+          </span>
+          <ProjectAttentionRow project={project} />
         </span>
         <span
           aria-hidden
@@ -278,7 +259,7 @@ function FolderTabButton({
     >
       <ProjectFavicon {...source} size={16} />
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold wrap-break-word text-fg" title={`Slug: ${project.slug}`}>
+        <span className="block text-sm font-semibold wrap-break-word text-fg" title={`Slug: ${project.slug}`}>
           {project.name}
         </span>
         {/* Units never split: "· 23h ago" wrapped to a line of its own. Members live on the panel. */}
@@ -288,8 +269,9 @@ function FolderTabButton({
             <span className="tabular-nums">{project.report_count.toLocaleString()} reports</span>
           </span>
           {lastReport ? <span className="whitespace-nowrap" title="Last report">· {lastReport}</span> : null}
+          <StuckMark project={project} />
         </span>
-        <ProjectMetaRow project={project} />
+        <ProjectAttentionRow project={project} />
       </span>
     </button>
   )
@@ -322,7 +304,7 @@ export function ProjectFolderTabRail({ projects, activeId, onSelect }: ProjectFo
       </nav>
 
       {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-      <div className="hidden shrink-0 lg:sticky lg:top-3 lg:z-10 lg:block lg:max-h-[calc(100dvh-5.5rem)] lg:w-56 lg:self-start lg:overflow-y-auto lg:overscroll-y-contain">
+      <div className="hidden shrink-0 lg:sticky lg:top-3 lg:z-10 lg:block lg:max-h-[calc(100dvh-5.5rem)] lg:w-60 lg:self-start lg:overflow-y-auto lg:overscroll-y-contain">
         <nav
           aria-label="Apps"
           className="flex flex-col gap-0.5 bg-surface-root/50 p-1.5"

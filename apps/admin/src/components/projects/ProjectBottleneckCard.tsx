@@ -1,20 +1,19 @@
 /**
  * FILE: apps/admin/src/components/projects/ProjectBottleneckCard.tsx
  * PURPOSE: Human-readable alert when a project has a PDCA bottleneck.
+ *          No stage letter before the headline: a lone "D" (for the Do stage) read as a stray
+ *          glyph or a grade (owner, 2026-12-04). The headline already says what is stuck.
  */
 
 import type { PdcaStageId } from '../../lib/pdca'
 import { trackerIdLast } from '../../lib/format'
 import {
-  PDCA_BOTTLENECK_TONE,
   bottleneckActionLabel,
   bottleneckDeepLink,
   bottleneckHumanHeadline,
   bottleneckHumanHint,
-  bottleneckStageLetter,
 } from '../../lib/pdcaBottleneck'
 import { HumanActionAlert, type HumanActionPreviewItem } from '../HumanActionAlert'
-import { Badge } from '../ui'
 
 interface FailedFixPreview {
   id: string
@@ -41,7 +40,6 @@ export function ProjectBottleneckCard({
   compact = false,
 }: ProjectBottleneckCardProps) {
   const ctx = { stage, label, count }
-  const toneClass = PDCA_BOTTLENECK_TONE[stage]
   const blockTone =
     stage === 'do' && label.includes('retry')
       ? 'warn'
@@ -60,13 +58,6 @@ export function ProjectBottleneckCard({
     <HumanActionAlert
       tone={blockTone}
       compact={compact}
-      badge={
-        <Badge
-          className={`inline-flex shrink-0 items-center rounded-sm px-1.5 py-0.5 font-mono text-2xs font-semibold uppercase ${toneClass}`}
-        >
-          {bottleneckStageLetter(stage)}
-        </Badge>
-      }
       headline={bottleneckHumanHeadline(ctx)}
       hint={bottleneckHumanHint(ctx)}
       actionLabel={bottleneckActionLabel(ctx)}

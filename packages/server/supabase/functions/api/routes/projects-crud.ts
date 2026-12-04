@@ -51,6 +51,10 @@ async function countReportsPerProject(
   return Object.fromEntries(entries);
 }
 
+/** The repo-declared SDK scan on the projects list runs at most this often per app and worker. */
+const REPO_SCAN_EVERY_MS = 6 * 3_600_000;
+const repoScanAt = new Map<string, number>();
+
 export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>): void {
   // Lenient UUID matcher (any 8-4-4-4-12 hex). The strict v1–v5 form in
   // shared.ts rejects seed/test rows like `a0000000-0000-0000-0000-000000000001`
@@ -61,6 +65,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
   app.get('/v1/admin/projects', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
+    // One Server-Timing entry per read part (as on /portfolio): this list ran at p90 3.8 s under
+    // load on 2026-12-04, and the browser's network tab should name the slow part.
+    const timing: string[] = [];
+    const t0 = performance.now();
+    const timed = <T,>(name: string, p: PromiseLike<T>): Promise<T> => {
+      const ts = performance.now();
+      return Promise.resolve(p).finally(() => timing.push(`${name};dur=${Math.round(performance.now() - ts)}`));
+    };
 
     // Teams v1: a user can see every project in any organization they're a
     // member of, plus any legacy project they directly own (covers
@@ -75,13 +87,13 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // Must enumerate ALL accessible projects — not callerProjectIds, which
     // honours X-Mushi-Project-Id and would hide every other row once the
     // user picks a project in ProjectSwitcher (chicken-and-egg trap).
-    const accessibleIds = await enumerateAccessibleProjectIds(c, db, userId);
+    const accessibleIds = await timed('access', enumerateAccessibleProjectIds(c, db, userId));
     if (accessibleIds.length === 0) return c.json({ ok: true, data: { projects: [] } });
 
     // Pull the projects + the user's role in each project's org so the FE can
     // gate destructive actions (delete project, manage members) on org role
     // without a second round-trip per row.
-    const [{ data: projectRows }, { data: memberships }] = await Promise.all([
+    const [{ data: projectRows }, { data: memberships }] = await timed('projects', Promise.all([
       db
         .from('projects')
         // `plan_tier` and `data_residency_region` are surfaced so the FE
@@ -97,7 +109,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         .from('organization_members')
         .select('organization_id, role')
         .eq('user_id', userId),
-    ]);
+    ]));
 
     const roleByOrg = new Map<string, string>();
     for (const m of memberships ?? []) roleByOrg.set(m.organization_id, m.role);
@@ -170,7 +182,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // project with an attached repo but zero indexed files is one where
         // codebase-aware features (RAG-augmented triage, fix suggestions,
         // ontology mapping) silently degrade.
-        loadProjectCounts(db, projectIds, { strict: true }),
+        timed('counts', loadProjectCounts(db, projectIds, { strict: true })),
         // Pull `last_seen_*` per-key alongside the existing identity columns so
         // ProjectsPage's SdkHealthSummary can render per-key connectivity
         // status without a second round-trip. The same heartbeat columns power
@@ -190,8 +202,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         db.from('project_members').select('project_id, user_id, role').in('project_id', projectIds),
         // The newest report and the newest SDK-stamped report per project, in
         // one call (project_latest_reports) instead of two queries per project.
-        fetchLatestReportsBatch(db, projectIds),
-        fetchProjectSdkObservations(db, projectIds),
+        timed('latest', fetchLatestReportsBatch(db, projectIds)),
+        timed('sdk', fetchProjectSdkObservations(db, projectIds)),
         db
           .from('reports')
           .select('project_id')
@@ -245,7 +257,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // Per REPORT from its current state (fix-report-truth.ts): a report a
         // merged PR fixed never counts as failed, however many earlier attempts
         // failed. Same 30-day report window as the dashboard and /fixes.
-        loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
+        timed('fixes', loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds)),
         // Open critical bugs, any age (_shared/open-bugs.ts): the sidebar badge and the
         // app switcher's "N critical" chip. They read severity_breakdown_30d.critical,
         // which counted fixed bugs too ("2 critical" with none open, 2026-12-01).
@@ -401,8 +413,13 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // Repo-scan fallback: dogfood monorepos (workspace:*) and projects that
     // heartbeat without stamped reports never land in project_sdk_observations
     // via the report/heartbeat writers alone.
+    const scanNow = Date.now();
     const repoScanTargets = projectIds.filter((pid) => {
       if (resolvedSdkByProject[pid]?.sdk_version) return false;
+      // At most once per REPO_SCAN_EVERY_MS per worker: every list load re-ran ~15 GitHub calls per
+      // such app in the background, on the same worker that answers the next console request.
+      const last = repoScanAt.get(pid);
+      if (last && scanNow - last < REPO_SCAN_EVERY_MS) return false;
       const primary = reposByProject[pid]?.[0];
       return Boolean(primary?.repo_url || settingsGithubByProject[pid]);
     });
@@ -413,6 +430,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // on the next list load (same fire-and-forget pattern as the report/heartbeat
     // observation writers).
     if (repoScanTargets.length > 0) {
+      for (const pid of repoScanTargets) repoScanAt.set(pid, scanNow);
       const runScans = async () => {
         const CONCURRENCY = 3;
         for (let i = 0; i < repoScanTargets.length; i += CONCURRENCY) {
@@ -675,6 +693,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // for project rows that haven't ingested a report yet (the "install
     // snippet" already shows a version — let the badge agree with the
     // catalog instead of the SDK's own bundled metadata).
+    c.header('Server-Timing', [...timing, `total;dur=${Math.round(performance.now() - t0)}`].join(', '));
+    c.header('Timing-Allow-Origin', '*');
     return c.json({
       ok: true,
       data: { projects: enriched, admin_host: adminHost, latest_sdk_versions: latestSdkVersions },

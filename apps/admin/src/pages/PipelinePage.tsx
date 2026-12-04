@@ -657,7 +657,7 @@ function PaceFigure({ label, value, note, testId }: { label: string; value: stri
   return (
     <span className="inline-flex items-baseline gap-1 whitespace-nowrap" data-testid={testId}>
       <span className="text-fg-muted">{label}</span>
-      <span className="font-mono font-bold tabular-nums text-fg">{value}</span>
+      <span className="font-bold tabular-nums text-fg">{value}</span>
       {note && <span className="text-fg-muted">({note})</span>}
     </span>
   )

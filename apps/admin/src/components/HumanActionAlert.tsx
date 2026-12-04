@@ -6,7 +6,6 @@
  *          what went wrong and what to do next.
  */
 
-import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ContainedBlock } from './report-detail/ReportSurface'
 
@@ -19,7 +18,6 @@ export interface HumanActionPreviewItem {
 
 export interface HumanActionAlertProps {
   tone?: 'muted' | 'ok' | 'warn' | 'danger' | 'info' | 'brand' | 'neutral'
-  badge?: ReactNode
   headline: string
   hint: string
   actionLabel: string
@@ -31,7 +29,6 @@ export interface HumanActionAlertProps {
 
 export function HumanActionAlert({
   tone = 'warn',
-  badge,
   headline,
   hint,
   actionLabel,
@@ -47,10 +44,8 @@ export function HumanActionAlert({
     <ContainedBlock tone={tone} className={`space-y-2.5 ${className}`.trim()}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {badge}
-            <p className="text-sm font-semibold text-fg">{headline}</p>
-          </div>
+          {/* No badge before the headline: a lone stage letter read as a stray glyph (2026-12-04). */}
+          <p className="text-sm font-semibold text-fg">{headline}</p>
           {!compact ? <p className="text-xs leading-relaxed text-fg-secondary">{hint}</p> : null}
         </div>
         <Link
@@ -66,14 +61,16 @@ export function HumanActionAlert({
       </div>
 
       {items.length > 0 ? (
+        // Plain rows, not a wall of underlined links (owner, 2026-12-04): the title is the link,
+        // underlined on hover only; the callout's tone already says these need you.
         <ul className="space-y-1.5 border-t border-edge-subtle/50 pt-2">
           {items.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-start gap-2 text-xs">
-              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden />
-              <div className="min-w-0 flex-1">
+            <li key={item.id} className="min-w-0 text-xs">
+              <div className="min-w-0">
                 <Link
                   to={item.href}
-                  className="font-medium text-fg hover:text-accent-foreground underline underline-offset-2 motion-safe:transition-opacity"
+                  title={item.title}
+                  className="line-clamp-2 font-medium text-fg hover:underline underline-offset-2"
                 >
                   {item.title}
                 </Link>

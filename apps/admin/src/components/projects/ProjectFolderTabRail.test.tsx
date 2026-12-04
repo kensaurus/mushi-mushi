@@ -72,5 +72,48 @@ describe('stuckSummary', () => {
     visible.querySelectorAll('.sr-only').forEach((n) => n.remove())
     expect(visible.textContent).not.toContain('Auto-fix stopped')
     expect(host.querySelector('[data-testid="projects-rail-stuck-summary"]')?.textContent).toBe('Auto-fix stopped on 1 app')
+    // On the reports line, never alone on a line of its own (a stray dot, 2026-12-04).
+    for (const mark of host.querySelectorAll('[data-testid="project-rail-stuck"]')) {
+      const line = (mark.parentElement?.textContent ?? '').replace(mark.textContent ?? '', '')
+      expect(line).toMatch(/\d+ reports/)
+    }
+  })
+})
+
+// Owner, 2026-12-04: each row was four lines of small monospace (repo, file count, plan, SDK
+// version, trend) that wrapped in the 224 px rail. A row is the name, its reports, and what needs you.
+describe('rail row content', () => {
+  const busy = {
+    ...project(7),
+    name: 'help her take photo',
+    report_count: 159,
+    primary_repo: { repo_url: 'https://github.com/acme/help-her-take-photo' },
+    indexed_file_count: 263,
+    plan_tier: 'pro',
+    sdk_status: 'up-to-date' as const,
+    sdk_version: '0.26.1',
+    trend_7d: { direction: 'up' as const, delta: 2, last7d: 9 },
+  }
+
+  it('shows the name and report count, not the repo, plan, version, file count or trend', () => {
+    act(() =>
+      root.render(
+        createElement(MemoryRouter, null, createElement(ProjectFolderTabRail, { projects: [busy], activeId: 'p7', onSelect: () => {} })),
+      ),
+    )
+    const text = host.textContent ?? ''
+    expect(text).toContain('help her take photo')
+    expect(text).toContain('159 reports')
+    for (const gone of ['acme/help-her-take-photo', 'v0.26.1', '263 idx', 'pro', '+2']) expect(text).not.toContain(gone)
+    expect(host.querySelector('.font-mono')).toBeNull()
+  })
+
+  it('adds a second line only for what needs you', () => {
+    act(() =>
+      root.render(
+        createElement(MemoryRouter, null, createElement(ProjectFolderTabRail, { projects: [{ ...busy, open_critical: 1 }], activeId: 'p7', onSelect: () => {} })),
+      ),
+    )
+    expect(host.textContent).toContain('1 critical')
   })
 })

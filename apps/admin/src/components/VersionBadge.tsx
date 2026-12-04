@@ -214,7 +214,7 @@ function VersionPill({
               : 'border-edge/70 bg-surface-overlay text-fg-secondary'
   return (
     <Badge
-      className={`inline-flex min-w-11 items-center justify-center rounded-sm px-1.5 py-px font-mono text-2xs font-medium tabular-nums leading-none shrink-0 ${toneClass}`}
+      className={`inline-flex min-w-11 items-center justify-center rounded-sm px-1.5 py-px text-2xs font-medium tabular-nums leading-none shrink-0 ${toneClass}`}
     >
       {version}
     </Badge>
@@ -432,7 +432,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         {/* Compact (md..lg): SDK version only — the figure embedders watch. */}
         <span
           aria-hidden
-          className="lg:hidden font-mono text-2xs leading-none"
+          className="lg:hidden text-2xs tabular-nums leading-none"
           title={chip.packageName}
         >
           <span className={labelClass}>{chip.compactLabel} </span>
@@ -446,7 +446,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           <span className={labelClass}>{chip.label}</span>
         </span>
         <span
-          className="hidden lg:inline font-mono text-2xs leading-none"
+          className="hidden lg:inline text-2xs tabular-nums leading-none"
           title={chip.packageName}
         >
           <span className={verClass}>{chip.version}</span>
@@ -466,7 +466,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           <span className={ADMIN_LABEL}>Admin</span>
         </span>
         <span
-          className="hidden 2xl:inline font-mono text-2xs leading-none"
+          className="hidden 2xl:inline text-2xs tabular-nums leading-none"
           title="Admin console build"
         >
           <span className={ADMIN_VER}>{__APP_VERSION__}</span>
@@ -518,7 +518,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
             </div>
             <div className="text-right shrink-0 space-y-1">
               <VersionPill version={__BUILD_SHA__} />
-              <p className="text-2xs text-fg-faint leading-none font-mono tabular-nums">{formatStamp(__BUILD_TIME__) ?? __BUILD_DATE__}</p>
+              <p className="text-2xs text-fg-faint leading-none tabular-nums">{formatStamp(__BUILD_TIME__) ?? __BUILD_DATE__}</p>
               <a
                 href={REPO_URL}
                 target="_blank"

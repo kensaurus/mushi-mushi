@@ -186,10 +186,20 @@ describe('credentialFailureProvider', () => {
 })
 
 describe('reportTitle', () => {
-  it('prefers the summary, else trims the description', () => {
+  it('prefers the summary, else the description', () => {
     expect(reportTitle({ summary: '  Audio breaks ', description: 'x' })).toBe('Audio breaks')
-    expect(reportTitle({ summary: null, description: 'a'.repeat(90) })).toBe(`${'a'.repeat(80)}…`)
+    // Was cut at 80 with "…"; since 2026-12-04 the whole first sentence goes out and the console clamps it.
+    expect(reportTitle({ summary: null, description: 'a'.repeat(90) })).toBe('a'.repeat(90))
     expect(reportTitle(null)).toBeNull()
+  })
+
+  // Owner 2026-12-04: "Trash controls in the Team members Actions column have no visible labels and…".
+  it('never cuts a long one-sentence title at 80 characters', () => {
+    const long = 'Trash controls in the Team members Actions column have no visible labels and give no hint of what they delete'
+    expect(long.length).toBeGreaterThan(80)
+    expect(reportTitle({ summary: long })).toBe(long)
+    expect(reportTitle({ summary: null, description: `${long}. Steps: open Team.` })).toBe(long)
+    expect(reportTitle({ summary: 'x '.repeat(400) })!.length).toBeLessThanOrEqual(300)
   })
 
   // Scorecard 2026-12-02: Fixes rows read an audit finding's whole "Title. — Description…" as the title.

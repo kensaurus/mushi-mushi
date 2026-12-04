@@ -44,7 +44,7 @@ export function SharedResourcesCard({ orgId, iconFor }: { orgId: string; iconFor
               <li key={r.id} className="flex flex-wrap items-center gap-2 py-1">
                 <span className="font-semibold text-fg-secondary">{KIND_LABEL[r.kind] ?? r.kind}</span>
                 <code className="font-mono text-fg">{r.externalId}</code>
-                <span className="font-mono text-2xs font-bold text-fg-secondary tabular-nums" title={`${apps.length} apps`}>
+                <span className="text-2xs font-bold text-fg-secondary tabular-nums" title={`${apps.length} apps`}>
                   {apps.length}
                   <span className="sr-only"> apps</span>
                 </span>

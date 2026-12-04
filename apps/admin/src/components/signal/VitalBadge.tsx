@@ -77,7 +77,7 @@ export function VitalBadge({
     >
       <StatusGlyph tone={tone} className="h-2.5 w-2.5" />
       <span className={`text-3xs font-bold tracking-wider uppercase ${TONE_INK[tone]}`}>{name}</span>
-      <span className="font-mono text-2xs font-extrabold text-fg tabular-nums">{shown}</span>
+      <span className="text-2xs font-extrabold text-fg tabular-nums">{shown}</span>
       {history && history.length >= 2 && (
         <span aria-hidden="true" className={TONE_INK[tone]}>
           <Sparkline values={[...history]} width={40} height={12} filled={false} ariaLabel={`${name} trend`} />

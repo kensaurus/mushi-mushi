@@ -564,7 +564,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             </div>
           )}
           {messages.length > 0 && (
-            <InlineProof className="ask-mushi-thread-meta px-3 py-1 flex items-center gap-2 border-t border-edge/40 font-mono tabular-nums">
+            <InlineProof className="ask-mushi-thread-meta px-3 py-1 flex items-center gap-2 border-t border-edge/40 tabular-nums">
               <span className="text-fg-secondary">This thread:</span>
               <SignalChip tone="neutral">{(threadTotals.latency / 1000).toFixed(1)}s</SignalChip>
               <SignalChip tone="neutral">{threadTotals.tokens.toLocaleString()} tok</SignalChip>
@@ -970,7 +970,7 @@ function MessageMetaStrip({ message }: { message: AskMushiMessage }) {
   if (message.costUsd != null) parts.push(formatLlmCost(message.costUsd))
   if (message.fallbackUsed) parts.push('fallback')
   return (
-    <InlineProof className="ask-mushi-msg-meta font-mono tabular-nums flex items-center gap-1.5 border-0 bg-transparent px-0 py-0">
+    <InlineProof className="ask-mushi-msg-meta tabular-nums flex items-center gap-1.5 border-0 bg-transparent px-0 py-0">
       <span>{parts.join(' · ')}</span>
       {traceUrl && (
         <Tooltip content={`Open Langfuse trace ${message.langfuseTraceId}`}>
