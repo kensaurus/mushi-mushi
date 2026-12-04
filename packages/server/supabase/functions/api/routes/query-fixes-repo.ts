@@ -959,6 +959,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const access = await callerCanAccessProject(c, db, userId, attempt.project_id);
     if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
 
+    // "It shipped in PR #N" (F1): a person in the console says so; ci-sync checks #N names the fix.
+    const req = (await c.req.json().catch(() => ({}))) as { shippedIn?: unknown };
+    const shippedIn = req.shippedIn === undefined ? null : Number(req.shippedIn);
+    if (shippedIn !== null) {
+      if (!Number.isSafeInteger(shippedIn) || shippedIn <= 0) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'shippedIn must be a PR number' } }, 400);
+      if (c.get('authMethod') !== 'jwt' || access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const internalSecret =
       Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -973,8 +981,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           Authorization: `Bearer ${internalSecret}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ fix_attempt_id: fixId }),
-        signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ fix_attempt_id: fixId, ...(shippedIn !== null ? { shipped_in: shippedIn } : {}) }),
+        signal: AbortSignal.timeout(shippedIn !== null ? 25_000 : 15_000),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -992,11 +1000,15 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
       const { data: refreshed } = await db
         .from('fix_attempts')
-        .select('check_run_status, check_run_conclusion, check_run_updated_at, pr_state, merged_at, ci_infra')
+        .select('check_run_status, check_run_conclusion, check_run_updated_at, pr_state, merged_at, merged_via_pr_number, ci_infra')
         .eq('id', fixId)
         .maybeSingle();
 
-      return c.json({ ok: true, data: refreshed ?? body?.data ?? {} });
+      const shipped = body?.data?.shipped ?? null;
+      if (shipped?.linked) {
+        await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed' });
+      }
+      return c.json({ ok: true, data: { ...(refreshed ?? body?.data ?? {}), ...(shippedIn !== null ? { shipped } : {}) } });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.json({ ok: false, error: { code: 'CI_SYNC_TIMEOUT', message: msg } }, 504);

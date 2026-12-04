@@ -54,6 +54,36 @@ export function retryDispatchBody(reportId: string, projectId: string | null, ag
 export interface CiRefreshResult {
   check_run_status?: string | null
   check_run_conclusion?: string | null
+  merged_at?: string | null
+  /** The merged PR a closed fix shipped in, once Mushi knows. */
+  merged_via_pr_number?: number | null
+  /** The answer to "It shipped in PR #N" (F1). */
+  shipped?: { linked: true; release: { number: number; url: string } } | { linked: false; reason: string } | null
+}
+
+/** Why "It shipped in PR #N" was not recorded, in plain words with the next step. */
+const SHIPPED_IN_REFUSALS: Record<string, string> = {
+  not_named: 'That PR does not mention this fix. Add the line "Mushi report: <report id>" to its description on GitHub, then link it again.',
+  not_merged: 'That PR is not merged yet. Link it after it merges.',
+  not_default_branch: 'That PR merged into another branch, not the main one.',
+  merged_before_fix: 'That PR merged before this fix was opened, so it cannot carry it.',
+  revert: 'That PR is a revert.',
+  same_pr: "That is this fix's own PR.",
+  already_merged: 'This fix is already recorded as shipped.',
+  sibling_merged: 'Another fix for this bug is already recorded as shipped.',
+  unreadable: "GitHub couldn't be read for that PR. Check the number and the GitHub connection, then try again.",
+}
+
+/** The toast after "It shipped in PR #N". */
+export function describeShippedIn(
+  n: number,
+  res: { ok: boolean; data?: CiRefreshResult | null; error?: { code?: string; message?: string } | null },
+): { tone: 'success' | 'error'; title: string; description?: string } {
+  const s = res.ok ? res.data?.shipped : null
+  if (s?.linked) return { tone: 'success', title: `Linked: shipped in #${s.release.number}`, description: 'The bug is marked fixed.' }
+  if (s && !s.linked) return { tone: 'error', title: `Not linked to #${n}`, description: SHIPPED_IN_REFUSALS[s.reason] ?? SHIPPED_IN_REFUSALS.unreadable }
+  if (res.error?.code === 'FORBIDDEN') return { tone: 'error', title: "You can't link this fix", description: 'Sign in to the console as an owner, admin or member of this app.' }
+  return describeCiRefresh(res)
 }
 
 /** The toast after "Refresh from GitHub", success or failure. */
@@ -61,6 +91,10 @@ export function describeCiRefresh(
   res: { ok: boolean; data?: CiRefreshResult | null; error?: { code?: string; message?: string } | null },
 ): { tone: 'success' | 'error'; title: string; description?: string } {
   if (res.ok) {
+    // A closed fix found inside a merged batch or release PR.
+    if (res.data?.merged_at && res.data.merged_via_pr_number) {
+      return { tone: 'success', title: `Shipped in #${res.data.merged_via_pr_number}`, description: 'Its change is in that merged PR, so the bug is marked fixed.' }
+    }
     const conclusion = res.data?.check_run_conclusion
     const status = res.data?.check_run_status
     const state = conclusion
