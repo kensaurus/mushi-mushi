@@ -9,7 +9,9 @@
  *        { url (the app's stored address: Settings → General, else the
  *          monitor address, or null), suggested (the best known address when
  *          none is stored: what the project set up, its reports, its SDK),
- *          canSave (owner or admin), firecrawl (configured?), maxPages,
+ *          moved ({ from, to, lastSeenFrom, lastSeenTo } when the stored
+ *          address is where the app used to run: its SDK went quiet there
+ *          and reports from `to` now; else null), canSave (owner or admin), firecrawl (configured?), maxPages,
  *          perPageUsd, groupUsd, active (a check that is still running:
  *          { runId, status, startedAt, total, captured, scored, failed,
  *          notLoaded, step, address, known, version }) }
@@ -100,7 +102,7 @@ import {
   type SiteCheckVersion,
 } from '../../_shared/ux-site-check.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
-import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, suggestSiteUrl } from '../../_shared/site-address.ts'
+import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, movedSiteOrigin, suggestSiteUrl } from '../../_shared/site-address.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 
 const slog = log.child('ux-site-check')
@@ -170,11 +172,14 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     ])
     const running = ((active.data ?? []) as Array<{ local_run_id: string; status: string; started_at: string; current_progress: unknown }>).find((r) => readSiteCheckProgress(r.current_progress))
     const runningProgress = running ? readSiteCheckProgress(running.current_progress) : null
+    const suggested = sources.stored ? null : suggestSiteUrl(sources)
     return c.json({
       ok: true,
       data: {
         url: sources.stored,
-        suggested: sources.stored ? null : suggestSiteUrl(sources),
+        suggested,
+        // The stored address is where the app used to run (its SDK went quiet there, another origin is live).
+        moved: movedSiteOrigin(sources.stored, sources.sdkSeen ?? [], new Date()),
         canSave: canSave(access.role),
         firecrawl: !!firecrawl,
         maxPages: SITE_CHECK_MAX_PAGES,

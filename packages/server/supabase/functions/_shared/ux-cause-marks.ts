@@ -63,6 +63,49 @@ interface CauseMarkView {
   note: string | null
   at: string
   reportId: string | null
+  /** The bug's fix shipped: the PR that carried it and when (a release PR when the fix was folded into one). */
+  fixed?: ShippedFix | null
+}
+
+/** A bug made from a finding whose fix shipped. */
+export interface ShippedFix {
+  /** The merged PR that carried it (the release PR when folded), when known. */
+  pr: number | null
+  url: string | null
+  /** When it merged; null for a bug marked fixed with no merged fix on record. */
+  at: string | null
+}
+
+interface FixRow {
+  report_id: string | null
+  pr_number: number | null
+  pr_url: string | null
+  merged_at: string | null
+  merged_via_pr_number?: number | null
+  merged_via_pr_url?: string | null
+}
+
+/**
+ * Pure: which bugs made from findings have shipped (owner 2026-12-04: 36 of 47
+ * "Fix these first" items had a merged fix and still showed red). The newest
+ * merged fix of each report, its release PR first; a report marked fixed with
+ * no merged fix on record ships with no PR. @internal Exported for tests.
+ */
+export function shippedFixes(fixes: readonly FixRow[], fixedReports: readonly string[] = []): Map<string, ShippedFix> {
+  const out = new Map<string, ShippedFix>()
+  for (const f of fixes) {
+    if (!f.report_id || !f.merged_at || Number.isNaN(Date.parse(f.merged_at))) continue
+    const prev = out.get(f.report_id)
+    if (prev?.at && Date.parse(prev.at) >= Date.parse(f.merged_at)) continue
+    const via = typeof f.merged_via_pr_number === 'number' && f.merged_via_pr_number > 0
+    out.set(f.report_id, {
+      pr: via ? f.merged_via_pr_number! : (f.pr_number ?? null),
+      url: via ? (f.merged_via_pr_url ?? null) : (f.pr_url ?? null),
+      at: f.merged_at,
+    })
+  }
+  for (const id of fixedReports) if (!out.has(id)) out.set(id, { pr: null, url: null, at: null })
+  return out
 }
 
 /** Pure: a ux_cause_marks row read back, or null when it is not one. @internal Exported for tests. */
@@ -99,8 +142,10 @@ export function markForCause(c: { patternKey: string; dimension: string }, marks
 }
 
 /** Pure: the console's view of a mark. */
-export function markView(m: CauseMark | null): CauseMarkView | null {
-  return m ? { verdict: m.verdict, reason: m.reason, note: m.note, at: m.at, reportId: m.reportId } : null
+export function markView(m: CauseMark | null, shipped?: ReadonlyMap<string, ShippedFix>): CauseMarkView | null {
+  if (!m) return null
+  const fixed = m.verdict === 'bug' && m.reportId ? (shipped?.get(m.reportId) ?? null) : null
+  return { verdict: m.verdict, reason: m.reason, note: m.note, at: m.at, reportId: m.reportId, ...(fixed ? { fixed } : {}) }
 }
 
 /** Pure: the marked findings, every check: confirmed (a bug counts: it was real) and not a problem. */
@@ -135,6 +180,26 @@ export function reuseKeys(openKeys: readonly string[], marks: Iterable<Pick<Caus
 const MARKS_READ = 1000
 
 type MarksDb = ReturnType<typeof getServiceClient>
+
+/**
+ * The shipped fixes of the bugs made from findings (best effort: none when a
+ * read fails, so the page shows the marks as before, never an error).
+ */
+export async function loadShippedFixes(db: MarksDb, projectId: string, reportIds: readonly string[]): Promise<Map<string, ShippedFix>> {
+  const ids = [...new Set(reportIds)].slice(0, MARKS_READ)
+  if (!ids.length) return new Map()
+  const [fixes, reports] = await Promise.all([
+    db
+      .from('fix_attempts')
+      .select('report_id, pr_number, pr_url, merged_at, merged_via_pr_number, merged_via_pr_url')
+      .eq('project_id', projectId)
+      .in('report_id', ids)
+      .not('merged_at', 'is', null),
+    db.from('reports').select('id').eq('project_id', projectId).in('id', ids).eq('status', 'fixed'),
+  ])
+  if (fixes.error && reports.error) return new Map()
+  return shippedFixes((fixes.data ?? []) as FixRow[], ((reports.data ?? []) as Array<{ id: string }>).map((r) => r.id))
+}
 
 /** The app's marks by key. Best effort: none when the table cannot be read (an older database), never an error. */
 export async function loadCauseMarks(db: MarksDb, projectId: string): Promise<Map<string, CauseMark>> {
