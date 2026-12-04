@@ -17,7 +17,7 @@ export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked
 export type QualityMode = 'off' | 'warn' | 'block'
 
 /** ADR 0112: what the screens check compared on the fix's own base/head capture. */
-export interface ScreensEvidence {
+interface ScreensEvidence {
   line?: string
   compared?: number
   changed?: number

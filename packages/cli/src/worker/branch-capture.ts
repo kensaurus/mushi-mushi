@@ -27,7 +27,7 @@ import { freshEyesEnv } from './fresh-eyes.js'
 import { prepareTarget, type Sandbox } from './sandbox.js'
 import type { BranchCaptureTarget } from './capture-protocol.js'
 
-/** The app's loopback port inside the sandbox (its own network: no clash with this computer's). */
+/** @internal Exported for tests. The app's loopback port inside the sandbox (its own network: no clash with this computer's). */
 export const BRANCH_SERVE_PORT = 43117
 const GIT_TIMEOUT_MS = 5 * 60_000
 const INSTALL_TIMEOUT_MS = 20 * 60_000
@@ -36,7 +36,7 @@ const SIDE_TIMEOUT_MS = 20 * 60_000
 const UPLOAD_TIMEOUT_MS = 20 * 60_000
 const OUT = '.mushi-branch-capture'
 
-export type BranchSide = 'base' | 'head'
+type BranchSide = 'base' | 'head'
 
 export interface BranchCaptureOutcome {
   result: 'ran' | 'failed' | 'timeout' | 'stopped'

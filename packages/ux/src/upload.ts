@@ -59,9 +59,8 @@ export interface CapturedScreen {
   shots: Array<'early' | 'settled'>
 }
 
-/** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
 /**
- * Pure (ADR 0112): the keys of both sides of every base/head pair whose
+ * @internal Exported for tests. Pure (ADR 0112): the keys of both sides of every base/head pair whose
  * settled pictures differ (or either side has no picture hash), in input
  * order. Keys look like /__base__/settings and /__head__/settings.
  */
@@ -87,6 +86,7 @@ export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: stri
   return screens.map((s) => s.key).filter((k) => out.has(k))
 }
 
+/** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
 export function readScreens(dir: string, opts: { scale?: number } = {}): CapturedScreen[] {
   const root = join(dir, 'pages')
   if (!existsSync(root)) throw new Error(`No ${root} folder. Put each screen in <dir>/pages/<screen>/settled.png (see docs/templates/ux-native/).`)
