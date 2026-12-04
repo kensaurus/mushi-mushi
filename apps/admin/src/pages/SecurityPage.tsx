@@ -30,7 +30,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
-import { scanPlan, type AiScanResponse } from '../lib/aiScanView'
+import { aiStatusLine, scanPlan, worstTone, type AiScanResponse } from '../lib/aiScanView'
 import {
   activeFindings,
   CHECK_LABEL,
@@ -57,6 +57,8 @@ export function SecurityPage() {
 
   // One Scan now runs every check that can run, and says what it skipped and why.
   const plan = scanPlan(data ?? null, ai.data ?? null)
+  // One status for the page: the Supabase check and, when it is set up, the AI and agents scan.
+  const aiStatus = ai.data?.available ? aiStatusLine(ai.data) : null
   const scan = async () => {
     if (!path || !aiPath) return
     setBusy('scan')
@@ -150,8 +152,13 @@ export function SecurityPage() {
       {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
 
       {data && (
-        <Callout tone={status.tone} label="Status">
-          <span data-testid="security-status">{status.text}</span>
+        <Callout tone={worstTone(status.tone, aiStatus?.tone ?? 'neutral')} label="Status">
+          <span data-testid="security-status">{aiStatus ? `Supabase data: ${status.text}` : status.text}</span>
+          {aiStatus && (
+            <span className="block" data-testid="security-status-ai">
+              AI and agents: {aiStatus.text}
+            </span>
+          )}
         </Callout>
       )}
 
@@ -172,6 +179,9 @@ export function SecurityPage() {
           </ul>
         </Section>
       )}
+
+      {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} />
 
       {data?.lastRun && (
         <Section title="What this run checked">
@@ -216,8 +226,6 @@ export function SecurityPage() {
 
       {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
 
-      {/* ADR 0101: agent skills, MCP servers and model calls. */}
-      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} />
     </div>
   )
 }

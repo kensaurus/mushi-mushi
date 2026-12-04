@@ -47,7 +47,8 @@ import {
 export function AiScanSection({ projectId, data: given, reload: givenReload }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
   const own = usePageData<AiScanResponse>(given === undefined ? path : null)
-  const data = given === undefined ? own.data : given
+  const standalone = given === undefined
+  const data = standalone ? own.data : given
   const reload = givenReload ?? own.reload
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
@@ -135,11 +136,14 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
         <p className="text-sm text-fg-secondary">
           Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
         </p>
-        <div className="mt-2">
-          <Callout tone={status.tone} label="Status">
-            <span data-testid="ai-scan-status">{status.text}</span>
-          </Callout>
-        </div>
+        {/* The page's one status line carries this section's status; repeated here only when the section stands alone. */}
+        {standalone && (
+          <div className="mt-2">
+            <Callout tone={status.tone} label="Status">
+              <span data-testid="ai-scan-status">{status.text}</span>
+            </Callout>
+          </div>
+        )}
         {data.available && !data.githubConnected && (
           <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-connect">
             <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect GitHub</Link> and Scan now checks your repo too.
@@ -179,7 +183,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
             {active.map((f) => (
-              <AiFindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
+              <AiFindingRow key={f.reportId} f={f} quiet={fixable.length > 1} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
             ))}
           </ul>
         </Section>
@@ -261,7 +265,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
   )
 }
 
-function AiFindingRow({ f, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
+function AiFindingRow({ f, quiet, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; quiet: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
   const [reason, setReason] = useState('')
   const sev = f.severity ? AI_SEVERITY_LABEL[f.severity] ?? null : null
   const where = whereLine(f)
@@ -278,7 +282,7 @@ function AiFindingRow({ f, busy, onFix, onRetest, onAccept, canRetest }: { f: Ai
       {f.state === 'merged_still_open' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but the last full scan still finds it. Re-scan after it reaches your default branch.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         {(f.state === 'open' || f.state === 'reopened') && (
-          <Btn size="sm" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+          <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>
         )}
@@ -319,8 +323,10 @@ function TokenUse({ projectId }: { projectId: string }) {
   return (
     <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
       <p className="text-fg-secondary">
-        {data.calls} model calls in {data.days} days, ${data.costUsd.toFixed(2)}{data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
+        The model calls Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
+        {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
       </p>
+      <p className="mt-1 text-fg-secondary">These are Mushi's stages, paid by your AI key. Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</p>
       {data.suggestions.length > 0 ? (
         <ul className="mt-2 list-disc pl-5 text-fg-secondary">
           {data.suggestions.map((s) => (

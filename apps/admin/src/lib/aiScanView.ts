@@ -112,7 +112,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   if (data.running) return { text: 'Scanning your repo now. The result appears here when it finishes.', tone: 'info' }
   if (data.lastProblem) return { text: `The last scan did not finish: ${data.lastProblem.error ?? data.lastProblem.status}.`, tone: 'warn' }
   if (!data.lastRun) {
-    return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the CLI in your repo.' : `Not scanned yet. Run \`${CLI_COMMAND}\` in your repo, or connect GitHub.`, tone: 'info' }
+    return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the CLI in your repo.' : `Not scanned yet. Connect GitHub, or run ${CLI_COMMAND} in your repo.`, tone: 'info' }
   }
   const active = activeAiFindings(data.findings ?? [])
   const high = active.filter((f) => f.severity === 'high').length
@@ -169,7 +169,15 @@ export function scanPlan(
   const aiOk = Boolean(ai?.available && ai.githubConnected)
   const skipped: string[] = []
   if (sec?.available && !sec.supabaseConnected) skipped.push('your Supabase data (connect Supabase on Connect).')
-  if (ai?.available && !ai.githubConnected) skipped.push(`your repo's agents and model calls (connect GitHub on Connect, or run \`${CLI_COMMAND}\`).`)
+  if (ai?.available && !ai.githubConnected) skipped.push(`your repo's agents and model calls (connect GitHub on Connect, or run ${CLI_COMMAND}).`)
   return { supabase, ai: aiOk, running: Boolean((supabase && sec?.running) || (aiOk && ai?.running)), skipped }
+}
+
+type CalloutToneName = 'neutral' | 'info' | 'warn' | 'danger'
+const TONE_RANK: Record<CalloutToneName, number> = { neutral: 0, info: 1, warn: 2, danger: 3 }
+
+/** The worse of two status tones, so one page status shows the most urgent part. */
+export function worstTone(a: CalloutToneName, b: CalloutToneName): CalloutToneName {
+  return TONE_RANK[a] >= TONE_RANK[b] ? a : b
 }
 

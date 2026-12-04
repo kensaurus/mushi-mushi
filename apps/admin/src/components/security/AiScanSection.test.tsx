@@ -165,7 +165,7 @@ describe('AiScanSection', () => {
     expect(host.querySelector('[data-testid="ai-scan-tokens"]')).toBeNull()
     await click("Show where this app's model tokens went")
     const panel = host.querySelector('[data-testid="ai-scan-tokens"]')!
-    expect(panel.textContent).toContain('40 model calls in 30 days, $1.50')
+    expect(panel.textContent).toContain('in the last 30 days: 40 calls, $1.50')
     expect(panel.textContent).toContain('only 2% is read from the cache')
     expect(panel.textContent).toContain('40 calls, 100% of spend, input 5000 median / 9000 p95 tokens, 2% from cache')
   })
