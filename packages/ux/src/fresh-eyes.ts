@@ -237,20 +237,85 @@ export function hasData(body: unknown): boolean {
   return true
 }
 
-async function successReached(page: Page, c: SuccessCheck): Promise<boolean> {
-  if (!hasSuccessCheck(c)) return false
-  if (c.url && !urlMatches(c.url, page.url())) return false
-  if (c.text) {
-    const text = await page.locator('body').innerText({ timeout: 3000 }).catch(() => '')
-    if (!new RegExp(c.text, 'i').test(text)) return false
+/**
+ * How the goal check held. `pass`: it proves the goal. `weak`: it matched,
+ * but proves nothing about this visit (the words were only in a menu or a
+ * footer, or already on the start page): the visit is "not verified", never
+ * reached (Screens check 2026-12-04: "Every visitor reached the goal" while
+ * the trace ended at sending a test report).
+ */
+export type GoalVerdict = { verdict: 'pass'; detail: string } | { verdict: 'weak'; detail: string } | { verdict: 'no' }
+
+/** What the page shows for the goal check, now and on the start page. */
+export interface GoalSeen {
+  url: string
+  /** The page's main content (main, [role=main]; else the body without header, nav, aside, footer). */
+  mainText: string
+  bodyText: string
+  selectorVisible?: boolean
+  apiHasData?: boolean
+}
+
+/**
+ * @internal Exported for tests only. Pure: whether the goal check proves the
+ * goal. Every given part must hold. An address or an API answer is proof on
+ * its own; words or a selector count only when they came with the visit:
+ * shown in the page's main content, and not already on the start page.
+ */
+export function goalVerdict(c: SuccessCheck, now: GoalSeen, start: Pick<GoalSeen, 'bodyText' | 'selectorVisible'>): GoalVerdict {
+  if (!hasSuccessCheck(c)) return { verdict: 'no' }
+  const proofs: string[] = []
+  const weak: string[] = []
+  let strong = false
+  if (c.url) {
+    if (!urlMatches(c.url, now.url)) return { verdict: 'no' }
+    strong = true
+    proofs.push(`the address ${pathOf(now.url)} matched ${c.url}`)
   }
-  if (c.selector && !(await page.locator(c.selector).first().isVisible({ timeout: 1000 }).catch(() => false))) return false
+  if (c.api) {
+    if (!now.apiHasData) return { verdict: 'no' }
+    strong = true
+    proofs.push(`${c.api} answered with data`)
+  }
+  if (c.text) {
+    const re = new RegExp(c.text, 'i')
+    const hit = re.exec(now.bodyText)
+    if (!hit) return { verdict: 'no' }
+    if (re.test(start.bodyText)) weak.push(`"${hit[0]}" was already on the start page`)
+    else if (!re.test(now.mainText)) weak.push(`"${hit[0]}" showed only outside the page's main content (a menu, header or footer)`)
+    else proofs.push(`"${hit[0]}" appeared in the page's main content`)
+  }
+  if (c.selector) {
+    if (!now.selectorVisible) return { verdict: 'no' }
+    if (start.selectorVisible) weak.push(`${c.selector} was already on the start page`)
+    else proofs.push(`${c.selector} appeared`)
+  }
+  if (weak.length && !strong) return { verdict: 'weak', detail: weak.join('; ').slice(0, 240) }
+  return { verdict: 'pass', detail: [...proofs, ...weak].join('; ').slice(0, 240) }
+}
+
+/** What the page shows for the goal check now. */
+async function goalSeen(page: Page, c: SuccessCheck): Promise<GoalSeen> {
+  const texts = await page
+    .evaluate(() => {
+      const body = document.body
+      const main = document.querySelector('main, [role="main"]') as HTMLElement | null
+      let mainText = main?.innerText ?? ''
+      if (!main && body) {
+        const copy = body.cloneNode(true) as HTMLElement
+        for (const el of copy.querySelectorAll('header, nav, aside, footer, [role="navigation"], [role="banner"], [role="contentinfo"]')) el.remove()
+        mainText = copy.textContent ?? ''
+      }
+      return { mainText, bodyText: body?.innerText ?? '' }
+    })
+    .catch(() => ({ mainText: '', bodyText: '' }))
+  const selectorVisible = c.selector ? await page.locator(c.selector).first().isVisible({ timeout: 1000 }).catch(() => false) : undefined
+  let apiHasData: boolean | undefined
   if (c.api) {
     const res = await page.context().request.get(c.api, { timeout: 15_000 }).catch(() => null)
-    if (!res || !res.ok()) return false
-    if (!hasData(await res.json().catch(() => null))) return false
+    apiHasData = !!res && res.ok() && hasData(await res.json().catch(() => null))
   }
-  return true
+  return { url: page.url(), mainText: texts.mainText, bodyText: texts.bodyText, selectorVisible, apiHasData }
 }
 
 /**
@@ -507,7 +572,7 @@ export interface FreshEyesStep {
 }
 
 /** Why a session ended without reaching its goal. Measured causes are page facts; the last two are the model's. */
-export type StallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps'
+export type StallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps' | 'unverified'
 
 const MEASURED_STALLS: ReadonlySet<StallReason> = new Set(['signup_wall', 'captcha', 'external', 'dead_end', 'blocked', 'error'])
 
@@ -1039,6 +1104,26 @@ async function runSession(x: SessionCtx): Promise<FreshEyesSession> {
     if (firstSignals.length) landing.signals = firstSignals.map((s) => s.kind)
     for (const s of firstSignals) x.addCandidate({ kind: 'signal', signal: s, screen: pagePath(new URL(s.url).pathname), steps: [], session: index })
     await record(landing)
+    // What the start page already shows: words that were there before the visit prove nothing about it.
+    const startSeen = hasSuccessCheck(opts.success) ? await goalSeen(page, opts.success) : { url: '', mainText: '', bodyText: '' }
+    // Set by checkGoal (a closure): declared wide so the reads below are not narrowed to null.
+    let weakGoal = null as string | null
+    // The proof goes into the trace, on the step that reached the goal.
+    const reachedWith = (detail: string) => {
+      session.outcome = 'reached'
+      const last = session.steps[session.steps.length - 1]
+      if (last) last.note = `${last.note ? `${last.note} · ` : ''}Goal check passed: ${detail}`.slice(0, 300)
+    }
+    const checkGoal = async (): Promise<boolean> => {
+      if (!hasSuccessCheck(opts.success)) return false
+      const g = goalVerdict(opts.success, await goalSeen(page, opts.success), startSeen)
+      if (g.verdict === 'pass') {
+        reachedWith(g.detail)
+        return true
+      }
+      if (g.verdict === 'weak') weakGoal = g.detail
+      return false
+    }
 
     for (let n = 1; n <= x.maxSteps; n++) {
       // A window the visitor followed closed itself (a sign-in bridge does): back to the one that opened it.
@@ -1054,10 +1139,7 @@ async function runSession(x: SessionCtx): Promise<FreshEyesSession> {
         x.addCandidate({ kind: 'captcha', screen, detail: 'A captcha appeared on this screen.', steps: [...actions], session: index })
         break
       }
-      if (await successReached(page, opts.success)) {
-        session.outcome = 'reached'
-        break
-      }
+      if (await checkGoal()) break
       // A filled field shows its value in the snapshot: the model gets the placeholders back, never the values.
       const snapshot = redact(await screenForModel(page), identity)
       const tAsk = performance.now()
@@ -1103,7 +1185,8 @@ async function runSession(x: SessionCtx): Promise<FreshEyesSession> {
         doneClaims++
         say(`  step ${n}: the visitor thinks the goal is reached; the goal check says no`)
         if (doneClaims >= 2) {
-          stall(n, 'model_gave_up', 'The visitor believed the goal was reached, but the goal check did not pass.')
+          if (weakGoal) stall(n, 'unverified', `The goal check matched, but proves nothing about this visit: ${weakGoal}.`)
+          else stall(n, 'model_gave_up', 'The visitor believed the goal was reached, but the goal check did not pass.')
           session.opinions.push({ category: 'confusing', why: 'I thought I was done here.', screen, step: n, mainChars: facts.mainChars })
           break
         }
@@ -1245,8 +1328,10 @@ async function runSession(x: SessionCtx): Promise<FreshEyesSession> {
       }
     }
     if (session.outcome !== 'reached' && !session.stall) {
-      if (await successReached(page, opts.success).catch(() => false)) session.outcome = 'reached'
-      else stall(session.steps.length, 'out_of_steps', `The goal was not reached in ${x.maxSteps} steps.`)
+      // A pass is recorded with its proof by checkGoal; otherwise the visit stalls, and says whether a match proved nothing.
+      const reached = await checkGoal().catch(() => false)
+      if (!reached && weakGoal) stall(session.steps.length, 'unverified', `The goal check matched, but proves nothing about this visit: ${weakGoal}.`)
+      else if (!reached) stall(session.steps.length, 'out_of_steps', `The goal was not reached in ${x.maxSteps} steps.`)
     }
   } finally {
     await ctx.close().catch(() => {})
