@@ -875,6 +875,8 @@ forwardToApiLoop([
   '/v1/admin/orgs/:orgId/break-even/overrides',
   '/v1/admin/orgs/:orgId/break-even/lines',
 ]);
+// who-fixes.ts (the console's "Who fixes your bugs, and who pays"): served by api-loop (api size budget, 2026-12-04).
+forwardToApiLoop(['/v1/admin/who-fixes']);
 // Store reviews as reports (store-review-intake.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop([
   '/v1/admin/projects/:id/store/reviews',

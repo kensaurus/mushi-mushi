@@ -35,8 +35,9 @@ const STATION_STAGES: Array<{ id: ReleaseStationId; label: string; stages: strin
   { id: 'fix', label: 'Being written or reviewed', stages: ['pr', 'review'] },
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },
-  { id: 'merged', label: 'Merged', stages: ['merged'] },
-  { id: 'deployed', label: 'Deployed', stages: ['deployed'] },
+  // "Fixes …", so "1 Deployed" beside the week's 50 deploys needs no footnote (scorecard 2026-12-03).
+  { id: 'merged', label: 'Fixes merged', stages: ['merged'] },
+  { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
 export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck'>[]): ReleaseStation[] {

@@ -180,6 +180,8 @@ export interface CreditCountdown {
   /** A Cursor key with an expiry date and spend-down off: its credits are not fixing bugs. */
   idle: boolean
   tone: 'ok' | 'warn' | 'danger' | 'neutral'
+  /** Firecrawl only: the day the balance runs out at today's pace, when that is before the reset. */
+  runsOut?: string | null
 }
 
 function n(v: number): string {
@@ -202,6 +204,12 @@ export function creditCountdowns(input: {
    * (console audit 2026-11-11).
    */
   outOfCredits?: { backAt: string | null } | null
+  /**
+   * What the watches, audits and rank checks use (firecrawlPace, the pace line lower on the page).
+   * When the balance runs out before the reset, the Firecrawl card says when, in amber: it showed
+   * a green bar and "credits left until the reset" above "the balance runs out first" (scorecard C4).
+   */
+  firecrawlPace?: Pick<FirecrawlPace, 'perDay' | 'unused'> | null
   now: Date
 }): CreditCountdown[] {
   const out: CreditCountdown[] = []
@@ -256,6 +264,9 @@ export function creditCountdowns(input: {
   const fcDays = daysLeft(fc?.periodEnd, input.now)
   if (fc && fc.periodEnd && fcDays != null && fc.remaining != null) {
     const used = fc.limit != null ? Math.max(0, fc.limit - fc.remaining) : 0
+    const pace = input.firecrawlPace
+    const short = pace != null && pace.unused === 0 && pace.perDay > 0
+    const runsOut = short ? shortDate(new Date(input.now.getTime() + (fc.remaining / pace.perDay) * DAY_MS).toISOString()) : null
     out.push({
       id: 'firecrawl',
       provider: 'firecrawl',
@@ -270,9 +281,10 @@ export function creditCountdowns(input: {
       // The balance stays; the bar keeps the used count as its label.
       usedLine: `${n(fc.remaining)} credits left until the reset.`,
       meterLabel: fc.limit != null ? `${n(used)} of ${n(fc.limit)} credits used` : undefined,
-      leftLine: '',
+      leftLine: runsOut ? `At about ${n(pace!.perDay)} a day, they run out about ${runsOut}, before the reset.` : '',
       idle: false,
-      tone: 'ok',
+      tone: runsOut ? 'warn' : 'ok',
+      runsOut,
     })
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft)
