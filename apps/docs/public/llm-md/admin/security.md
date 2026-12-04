@@ -290,6 +290,11 @@ Each probe ends one of four ways:
 - **Did not run**: an error, an empty reply, or a check that needs your marker.
   The page names the reason.
 
+A probe that asked the model for a word shows that word, so you can search
+your server logs for it (a tool your app runs on the server never shows in the
+reply). The **Ready to ship?** row for a check with smaller open findings
+reads **To fix**: it does not block shipping, and it never reads OK.
+
 A probe finding closes as **Closed, proven** only when a later run sends every
 probe of its kind and each one holds. After its fix merges, run the probes
 again once the fix is live; a run before the deploy would test the old code.
