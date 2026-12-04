@@ -317,12 +317,9 @@ merges, Mushi Mushi finds each fix's lines in the merged code and marks the
 report Fixed. **Refresh from GitHub** on the fix checks it now.
 
 If you changed a fix while folding it, Mushi Mushi may not recognise it.
-Its row says **PR #N closed without merging. Shipped in another PR? Link
-it**, and the bug's page shows the same form, whatever the bug's status
-(even one you already marked Fixed). Enter the batch PR's number under
-**Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
-PR is merged and names the fix. The row and the bug's page then say
-**Shipped in PR #N**, linked to that PR.
+Open the fix, enter the batch PR's number under **Shipped in PR #** and
+press **Link**. Mushi Mushi records it only when that PR is merged and names
+the fix.
 
 ### Prerequisites
 

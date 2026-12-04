@@ -749,6 +749,8 @@ forwardToApiLoop([
 ]);
 registerPdcaRoutes(app);
 registerMcpAdminRoutes(app);
+// Connected apps (mcp-connections.ts): served by api-ext (api size budget, 2026-12-04).
+forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);

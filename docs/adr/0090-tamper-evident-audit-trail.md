@@ -77,7 +77,7 @@ matter cannot happen without it. Before this ADR:
    functions no multi-statement transaction, so "first" is the guarantee: no
    change without its record; a failed action may add an outcome row. On this
    branch: API key mint, rotate and revoke (console, CLI, MCP OAuth, account
-   keys, runner, ops and worker keys, the project's first key), project
+   keys, runner, ops and worker keys, the project's first key; an MCP OAuth refresh rotates its key in place and writes `api_key.refreshed` first, and a connection a refresh ends gets `api_key.revoked` after the revoke, never holding it back), project
    delete, member role change and removal, invitations, SSO add and disable,
    project settings (secrets shown only as set/cleared), retention and legal
    hold, the queue's breaker release, the audit export itself, MCP log

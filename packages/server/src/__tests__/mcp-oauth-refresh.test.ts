@@ -8,7 +8,12 @@
  *              row to a new value and issues a new refresh token;
  *            - presenting a spent refresh token again ends the connection;
  *            - a revoked connection, a dead or foreign token, a user who lost
- *              access, or a foreign resource all get the right OAuth error.
+ *              access, or a foreign resource all get the right OAuth error;
+ *            - ADR 0090: a refresh writes api_key.refreshed before the key
+ *              rotates (no row, no rotation, token still usable), and a
+ *              connection a refresh ends gets an api_key.revoked row.
+ *
+ * audit-required.ts runs for real here, so the rows land in the fake db.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
@@ -22,7 +27,6 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
-vi.mock('../../supabase/functions/_shared/audit-required.ts', () => ({ requireAudit: async () => null }))
 vi.mock('../../supabase/functions/api/routes/cli-auth.ts', () => ({
   claimIpRateLimit: async () => null,
   extractClientIp: () => '203.0.113.9',
@@ -56,6 +60,7 @@ function seed(): FakeDb {
     organization_members: [],
     project_members: [],
     project_api_keys: [],
+    audit_logs: [],
     mcp_oauth_refresh_tokens: [],
     mcp_oauth_clients: [
       { client_id: CLIENT, client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] },
@@ -124,6 +129,7 @@ function app(): FakeApp {
 const db = () => state.db as FakeDb
 const keys = () => db().table('project_api_keys')
 const refreshRows = () => db().table('mcp_oauth_refresh_tokens')
+const auditRows = (action: string) => db().table('audit_logs').filter((r) => r.action === action)
 
 /** Approve one project and exchange the code: the first token pair. */
 async function connect(a: FakeApp): Promise<TokenBody> {
@@ -378,6 +384,92 @@ describe('refresh grace (ADR 0097): a repeat within 10 s gets the same pair', ()
     expect(sql).toMatch(/replaced_by_hash\s+text/)
     expect(sql).toMatch(/replacement_sealed\s+text/)
     expect(sql).toContain('SET replacement_sealed = NULL')
+  })
+})
+
+describe('refresh audit (ADR 0090)', () => {
+  it('a refresh writes api_key.refreshed for the key, with the client and the new prefix, and no token text', async () => {
+    const a = app()
+    const first = await connect(a)
+    const keyId = keys()[0].id
+    expect(auditRows('api_key.refreshed')).toHaveLength(0)
+    const res = await refresh(a, first.refresh_token!)
+    expect(res.status).toBe(200)
+    const rows = auditRows('api_key.refreshed')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      project_id: P_OWNED,
+      actor_id: USER,
+      actor_type: 'api_key',
+      resource_type: 'project_api_key',
+      resource_id: keyId,
+    })
+    expect(rows[0].metadata).toEqual({ source: 'mcp_oauth_refresh', client_id: CLIENT, key_prefix: res.body.access_token!.slice(0, 12) })
+    const all = JSON.stringify(db().table('audit_logs'))
+    for (const secret of [first.refresh_token!, res.body.refresh_token!, first.access_token!, res.body.access_token!]) {
+      expect(all).not.toContain(secret)
+    }
+  })
+
+  it('no audit row, no rotation: the refresh fails, the key keeps its value, and the same token works later', async () => {
+    const a = app()
+    const first = await connect(a)
+    const before = keys()[0].key_hash
+    db().options.failWrite = (table, op) => (table === 'audit_logs' && op === 'insert' ? 'audit down' : null)
+    const failed = await refresh(a, first.refresh_token!)
+    expect(failed.status).toBe(500)
+    expect(failed.body.error).toBe('server_error')
+    expect(keys()[0].key_hash).toBe(before)
+    expect(keys()[0].is_active).toBe(true)
+    expect(refreshRows()).toHaveLength(1)
+    expect(refreshRows()[0].used_at ?? null).toBeNull()
+
+    db().options.failWrite = undefined
+    const retried = await refresh(a, first.refresh_token!)
+    expect(retried.status).toBe(200)
+    expect(auditRows('api_key.refreshed')).toHaveLength(1)
+  })
+
+  it('reusing a spent refresh token writes api_key.revoked (refresh reuse) once', async () => {
+    const a = app()
+    const first = await connect(a)
+    const second = await refresh(a, first.refresh_token!)
+    refreshRows().find((r) => r.token_hash === sha(first.refresh_token!))!.used_at = new Date(Date.now() - 11_000).toISOString()
+    expect((await refresh(a, first.refresh_token!)).status).toBe(400)
+    const rows = auditRows('api_key.revoked')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ project_id: P_OWNED, actor_id: USER, actor_type: 'system', resource_id: keys()[0].id })
+    expect(rows[0].metadata).toEqual({ source: 'mcp_oauth_refresh_reuse', client_id: CLIENT })
+    // The real client's next refresh is refused, and does not count as a second reuse.
+    const legit = await refresh(a, second.body.refresh_token!)
+    expect(legit.body.error).toBe('invalid_grant')
+    expect(legit.body.error_description).toContain('revoked')
+    expect(auditRows('api_key.revoked')).toHaveLength(1)
+  })
+
+  it('a connection ended in the console: the next refresh is refused as revoked, with no reuse row', async () => {
+    const a = app()
+    const first = await connect(a)
+    const tokens = await import('../../supabase/functions/_shared/mcp-oauth-tokens.ts')
+    // The console's Remove ends the key and spends every refresh token of it.
+    await tokens.revokeOAuthConnection(db() as never, String(keys()[0].id), Date.now())
+    const res = await refresh(a, first.refresh_token!)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('invalid_grant')
+    expect(res.body.error_description).toBe('This connection was revoked. Sign in again.')
+    expect(auditRows('api_key.revoked')).toHaveLength(0)
+  })
+
+  it('a refresh by an approver who lost access writes api_key.revoked (access lost)', async () => {
+    const a = app()
+    const first = await connect(a)
+    const DEMOTED = 'b0000000-0000-4000-8000-00000000000b'
+    refreshRows()[0].user_id = DEMOTED
+    expect((await refresh(a, first.refresh_token!)).status).toBe(400)
+    const rows = auditRows('api_key.revoked')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ actor_id: DEMOTED, actor_type: 'system' })
+    expect(rows[0].metadata).toEqual({ source: 'mcp_oauth_access_lost', client_id: CLIENT })
   })
 })
 

@@ -86,7 +86,7 @@ the mobile apps alike, with OAuth and dynamic client registration
    issued and the hit is logged. The pair is kept on the spent token's row,
    AES-GCM sealed under HMAC(raw spent token, fixed label), so the database
    alone cannot open it; the sweep clears it. A refresh by a user who lost
-   owner/admin on a project key's project also revokes. A revoked, unknown or expired refresh token gets `invalid_grant`. Every key
+   owner/admin on a project key's project also revokes. Both revocations write `api_key.revoked`; a spent token presented after the connection was already ended (in the console, or by an earlier reuse) only gets "revoked". A revoked, unknown or expired refresh token gets `invalid_grant`. Every key
    lookup refuses a key past `expires_at`, cached or not; the mcp function's
    401 then carries `error="invalid_token"`, so the client refreshes.
    `offline_access` is listed and maps to no key scope. `resource`
@@ -111,7 +111,20 @@ the mobile apps alike, with OAuth and dynamic client registration
    it, as an unticked box on a chat sign-in, and the approve body carries
    `allow_write`. The server grants write only when the client asked and the
    approver allowed it; a chat resource never implies it. No client is
-   approved without the consent page and a click.
+   approved without the consent page and a click. Amended 2026-12-04: every
+   sign-in, not only a read-only one, starts on **One project** with the app
+   open in the console (the header switcher's stored choice) and write
+   unticked; a current app the user cannot administer starts on **Only the
+   projects I pick** with it ticked; with no current app nothing is picked
+   and Approve waits for a choice. **All my projects** is never preselected.
+   The server grants write only on `allow_write: true`; an approve body
+   without it is read only on every URL. Also 2026-12-04: **Connected apps**
+   (`/v1/admin/mcp/connections`, served by api-ext) lists a user's
+   connections, one per client, and Remove revokes every key the connection
+   minted (audit rows first), spends its refresh tokens, and clears an
+   unexchanged code. A dynamic registration is deleted only when no other
+   user holds a connection or a sign-in with it; a metadata-document client
+   is never deleted.
 
 ## Rejected
 

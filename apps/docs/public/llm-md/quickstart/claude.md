@@ -47,8 +47,10 @@ Leave **Request headers** empty and click **Add**.
 ### Sign in and approve
 
 A Mushi Mushi page opens. Sign in, choose which projects Claude may see, and
-click **Approve**. You never copy a key: the sign-in makes one for this
-connection, and you can revoke it in the Mushi Mushi console at any time.
+click **Approve**. The page starts on the app you have open in the console,
+read only; tick **Also allow changes** only if Claude should act. You never
+copy a key: the sign-in makes one for this connection, and you can remove it
+in the Mushi Mushi console at any time (**Editor agents → Connected apps**).
 Claude renews the connection by itself; you sign in again only after revoking
 it, or if it goes unused for 30 days.
 
@@ -136,7 +138,7 @@ the checks.
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
 | Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
-| You want to disconnect | Remove the connector in Claude (**Customize → Connectors**), and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
+| You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 
   Claude Desktop can also run Mushi Mushi on your computer with a key
   ([MCP server](/quickstart/mcp)). The connector above is simpler: no key, and

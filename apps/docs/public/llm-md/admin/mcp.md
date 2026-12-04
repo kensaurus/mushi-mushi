@@ -97,6 +97,25 @@ Before 2026-11-30 the default was
 
 ---
 
+## Connected apps
+
+**Connected apps** lists every editor or AI app you signed in to Mushi Mushi
+from (Claude, Claude Code, Cursor, VS Code): what it reaches, whether it can
+make changes, and when it was last used. An app's Keys section on **Manage
+apps** lists the ones that reach that app.
+
+Click **Remove**, then confirm:
+
+- Every key that app got from your sign-ins stops working at once, and its
+  next token renewal is refused. To use it again, sign in from the app.
+- If nobody else uses that app's sign-in, it is deleted too. If other people
+  use it (Claude, or a shared editor sign-in), only your access ends, and the
+  message says so.
+- Each removed key gets an `api_key.revoked` row in the audit log, for every
+  project it reached. If that row can't be written, nothing is removed.
+
+---
+
 ## Key status
 
 Two badges next to the strip show whether you have:

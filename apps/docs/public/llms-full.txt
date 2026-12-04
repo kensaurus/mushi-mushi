@@ -245,14 +245,18 @@ connection reaches, and click **Approve**:
 
 | Choice | What the client gets | Revoke it from |
 | --- | --- | --- |
-| **All my projects** (default with several projects) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+| **One project** (the default: the app open in the console) | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 | **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
-| **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
+| **All my projects** (never preselected) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+
+The connection is read only unless you tick **Also allow changes**. With no
+app open in the console, nothing is preselected: pick one before you approve.
 
 - **Tokens renew themselves.** The key a sign-in creates works for one hour;
   the client swaps a single-use refresh token for a new one before then, so
-  you sign in once. Revoking the key in the console ends the connection, and
-  the client must sign in again.
+  you sign in once. Removing the app under **Editor agents → Connected apps**
+  ends the connection (every key it got stops working), and the client must
+  sign in again.
 - **Connections made before the December 2026 sign-in update** had keys that
   never expired. Each now expires 30 days after that update, so sign in again
   once from your editor before then (in Claude Code, `/mcp`). The console's
@@ -1095,8 +1099,10 @@ Leave **Request headers** empty and click **Add**.
 ### Sign in and approve
 
 A Mushi Mushi page opens. Sign in, choose which projects Claude may see, and
-click **Approve**. You never copy a key: the sign-in makes one for this
-connection, and you can revoke it in the Mushi Mushi console at any time.
+click **Approve**. The page starts on the app you have open in the console,
+read only; tick **Also allow changes** only if Claude should act. You never
+copy a key: the sign-in makes one for this connection, and you can remove it
+in the Mushi Mushi console at any time (**Editor agents → Connected apps**).
 Claude renews the connection by itself; you sign in again only after revoking
 it, or if it goes unused for 30 days.
 
@@ -1184,7 +1190,7 @@ the checks.
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
 | Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
-| You want to disconnect | Remove the connector in Claude (**Customize → Connectors**), and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
+| You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 
   Claude Desktop can also run Mushi Mushi on your computer with a key
   ([MCP server](/quickstart/mcp)). The connector above is simpler: no key, and
@@ -10987,7 +10993,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `get_security_proof` | Security proof of a release | Return the Security proof of one release (releaseId), one commit (commitSha) or, with neither, the newest commit the scans saw: per lane (dependencies = OSV-Scanner, secrets = Gitleaks, ai_review = claude-code-security-review, dast = ZAP baseline + Nuclei, weekly) its state passed \| findings \| error \| skipped \| off \| unknown \| stale, the counts by severity, the run it used and its findings (title, severity, location, report id, deduped_by). The scanners run in the app's own CI (mushi-security.yml) and post their results; Mushi never runs them. state is proven (dependencies and secrets green for the commit, nothing failing elsewhere), attention, incomplete (a required lane has no result for the commit; a lane that never ran is not a pass) or not_pinned (the release names no commit). Optional projectId. Returns \{ state, headline, commitSha, lanes, findings, release }. Read-only. |
 | `get_store_status` | Store review status | Return the latest store review of an app: listing text in the repo vs what is live on the App Store and Google Play (listing_drift, a language out of sync, store length limits), listing claims checked against the code (listing_claim_contradicts_code: for example "never leaves your phone" while the code uploads, or "open source" for a private repo), privacy labels vs data-collecting SDKs, iOS screenshots that look Android-shaped or older than recent releases, and a pre-submission checklist with a risk per item. Each result is ok \| finding \| unknown (not checked, never healthy). This is a check against the code, not legal advice. status never_run means it has not run yet; it runs from the console. Returns \{ projectId, checkedAt, status, results, checklist, findings }. Read-only. |
 | `get_radar` | Hole checks (radar) | Return the hole checks that catch a problem before a user hits it: store names that differ between the App Store and Google Play, a store listing missing a language, a domain or HTTPS certificate about to expire, missing security headers, a broken privacy link, storage rows deleted with SQL (files left behind and billed), and an Android target SDK or iOS build that the stores will refuse. scope "project" (default; projectId optional) returns every check with state ok \| finding \| unknown \| error, a plain-English reason, and each finding with its fix; unknown means not checked and never means healthy. scope "organization" (organizationId optional, account-level key) returns the open findings of every app. Read-only. To run the checks again, use the console Recipe page. |
-| `list_security_findings` | List security findings | Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open \| fixing \| merged_retest_pending \| merged_not_live = merged but the live project still shows it, apply the migration \| closed_proven = a re-test proved it gone \| later = a person chose to fix it later; it comes back open on its day \| accepted = a person accepted it as meant to be this way \| dismissed \| closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
+| `list_security_findings` | List security findings | Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open \| fixing \| merged_retest_pending \| merged_not_live = merged but the live project still shows it, apply the migration \| closed_proven = a re-test proved it gone \| dismissed \| closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
 | `get_release_calendar` | Release calendar | Return the release calendar of one organization: per app, what is live, the fixes merged since (waiting to ship) and the store state, plus a suggested batch of apps to release now versus next that respects the estimated CI minutes of each build. Mushi only proposes the batch; your CI builds and submits. Optional organizationId (UUID); omitted, the only organization of the key owner is used, and a 400 ORG_REQUIRED lists the choices when there are several. Needs an account-level key; a project-bound key gets 403. Returns \{ rows, batchSuggestion, note }. Read-only. |
 | `get_code_health` | Code health | Return the code health your CI pushed for one project: files over the size budget (god files) from the latest code_health run, each with severity, file, line, message and suggested fix, the bundle-size and largest-file trends, and a summary \{ error_count, warn_count, max_loc, latest_bundle_kb }. latestRunAt null means CI has never pushed (add MUSHI_INGEST_KEY to CI). Optional projectId and days (trend window, 1–365, default 30); a project-bound key reads its own project, an account-level key must pass projectId (400 PROJECT_REQUIRED otherwise). Returns \{ trends, godFiles, latestRunAt, latestRunStatus, summary }. Read-only. Use explain_finding with a god-file id for its fix; split the file before adding to it. |
 | `get_timeline` | The app release by release | Return how one app got better, release by release (Plan 025, ADR 0072), without screenshots: rail ('releases' when the app has release rows, else 'runs': each UX or scorecard run is a stop), points oldest first [\{ id, kind (release \| unreleased \| run), at, label, title, status, version, runs (run ids), cost_usd (what the runs' AI calls cost; null = not recorded), judged (verdicts that were a model call), cached (verdicts reused because the page had not changed), score (the newest scorecard mean, 1-10), improved_screens, reports_closed, reports [\{ id, title }], baselines (screens pinned to it) }], surfaces [\{ key, label, path, latest_score, first_score, frames (pinned shots) }], month (the last 30 days: releases, reports_closed, top_reports, screens_improved, runs, cost_usd, judged, cached, movers [\{ key, label, from, to }]) and settings \{ keep_releases }. Optional projectId (defaults to the configured project). Read-only, no model call. Use get_surface_history with a surface key for that screen's screenshots, scores and kept changes; get_ux_run with a run id for one run. |
@@ -22664,6 +22670,7 @@ changes, including SSO and storage changes, are recorded as `settings.updated` o
 |--------|-------------|
 | `report.created` / `report.triaged` | A report was filed or triaged |
 | `api_key.created` / `api_key.revoked` | An API key was minted or revoked |
+| `api_key.refreshed` | An MCP client renewed its hourly connection key (one row per project the connection reaches) |
 | `settings.updated` / `settings.deleted` | A setting, SSO provider, storage config and so on changed |
 | `fix.reviewed` / `pull_request.merged` | A fix was reviewed; a pull request was merged |
 | `fix_dispatch.cancelled` | A fix dispatch was cancelled |
@@ -25206,12 +25213,9 @@ merges, Mushi Mushi finds each fix's lines in the merged code and marks the
 report Fixed. **Refresh from GitHub** on the fix checks it now.
 
 If you changed a fix while folding it, Mushi Mushi may not recognise it.
-Its row says **PR #N closed without merging. Shipped in another PR? Link
-it**, and the bug's page shows the same form, whatever the bug's status
-(even one you already marked Fixed). Enter the batch PR's number under
-**Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
-PR is merged and names the fix. The row and the bug's page then say
-**Shipped in PR #N**, linked to that PR.
+Open the fix, enter the batch PR's number under **Shipped in PR #** and
+press **Link**. Mushi Mushi records it only when that PR is merged and names
+the fix.
 
 ### Prerequisites
 
@@ -26888,6 +26892,25 @@ Before 2026-11-30 the default was
 
 ---
 
+## Connected apps
+
+**Connected apps** lists every editor or AI app you signed in to Mushi Mushi
+from (Claude, Claude Code, Cursor, VS Code): what it reaches, whether it can
+make changes, and when it was last used. An app's Keys section on **Manage
+apps** lists the ones that reach that app.
+
+Click **Remove**, then confirm:
+
+- Every key that app got from your sign-ins stops working at once, and its
+  next token renewal is refused. To use it again, sign in from the app.
+- If nobody else uses that app's sign-in, it is deleted too. If other people
+  use it (Claude, or a shared editor sign-in), only your access ends, and the
+  message says so.
+- Each removed key gets an `api_key.revoked` row in the audit log, for every
+  project it reached. If that row can't be written, nothing is removed.
+
+---
+
 ## Key status
 
 Two badges next to the strip show whether you have:
@@ -26998,9 +27021,15 @@ clients of the hosted Mushi Mushi MCP server (MCP auth spec):
 
 1. Hosted MCP `/oauth/authorize` records a pending transaction and 302s here.
 2. Page loads `GET /v1/mcp-oauth/request?txn=…`: client name + requested access.
-3. Under **Projects this connection can reach**, pick **All my projects** (the default),
-   **Only the projects I pick**, or **One project** (one you own or administer).
-4. **Approve connection** → `POST /v1/mcp-oauth/approve` mints a revocable key and
+3. Under **Projects this connection can reach**, pick **One project** (one you own or
+   administer), **Only the projects I pick**, or **All my projects**. The page starts on
+   **One project** with the app you have open in the console. If you can't administer
+   that app, it starts on **Only the projects I pick** with that app ticked. With no app
+   open, nothing is picked and **Approve connection** waits until you choose.
+   **All my projects** is never picked for you.
+4. Write access is off until you tick **Also allow changes**. Without the tick the
+   connection can only read.
+5. **Approve connection** → `POST /v1/mcp-oauth/approve` mints a revocable key and
    redirects to the client callback with the authorization code. **Deny** sends the
    client a refusal (`POST /v1/mcp-oauth/deny`).
 
@@ -27011,6 +27040,9 @@ What the key is:
 - **All my projects / Only the projects I pick**: an account key labelled
   `mcp-oauth-`; revoke it from **MCP → Account keys**. In each project it can do
   only what your role there allows.
+
+To end every key one app got at once, remove the app under **Editor agents → Connected
+apps** ([details](/admin/mcp#connected-apps)).
 
 Sibling flow for the CLI: [CLI device auth](/admin/cli-auth) (`mushi login`).
 
@@ -30243,9 +30275,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 - Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
-- Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
-- Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
-- Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
+- Fix the open findings from the top with **Fix it**. A coding agent opens a pull request with the migration.
 - After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 
 ## What it checks
@@ -30258,7 +30288,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
 | Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium. With anonymous sign-ins on, scored like a public read: High when it has personal-looking columns | High, with two test logins |
 | Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
-| View skips row level security | A view that runs as its owner, or a materialized view (it keeps a copy of its rows and has no row level security), that a client role can read | High | Critical |
+| View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
 | Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
@@ -30286,10 +30316,6 @@ Live tests run only against the Supabase project you connected (`https://.supaba
 | Anonymous sign-ins | `GET /auth/v1/settings` with only the public key, and only when a signed-in finding depends on it | Whether anonymous sign-ins and sign-up are on. If both are, anyone can get a signed-in session without an email, so a signed-in finding is scored like a public read and says so |
 | Secret keys in your live site | Reads your site's page and its own scripts: the `deploy.targets` URLs in `mushi.recipe.json`, else the site you set up for Site watch | The file, the line and a fingerprint of the key. Never the key |
 
-A view or a table with nothing filtering it that holds no rows right now can't
-prove anything: the read test says it can't say, never that the finding did not
-reproduce.
-
 Turn live tests off under **Security › Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
 test.
@@ -30314,16 +30340,6 @@ pipeline. The finding carries a proposed migration:
 
 - For a table with a user column, it turns on row level security and adds policies that check `auth.uid()` against that column, in one migration, so your app keeps working.
 - For a table with no user column, it does not guess. Turning on row level security without a policy blocks every request from your app, so a person writes that policy.
-- For a materialized view, it revokes it from the client roles, and also revokes every view that reads it, so none is left broken.
-- For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
-- An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
-
-**Fix all** starts one fix for each open finding whose proposed migration
-changes something. It asks first, with the count. Findings it leaves alone are
-on the result with the reason: a fix is already running, an INFO lint has
-nothing to fix, or the draft is only commented-out advice and needs your
-choice (fix that one on its own, or accept it). Each fix is its own pull
-request for you to review.
 
 ## Proving it closed
 
@@ -30334,8 +30350,6 @@ request for you to review.
 | Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
-| Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
-| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new. **Reopen** it under Closed to undo |
 
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
@@ -30344,35 +30358,13 @@ the security check's own re-test does.
 
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
-app**. For many at once, tick them, write one reason, and press **Accept N as
-meant to be**. Mushi records each table, view, bucket or advisor lint as
-accepted for this app, with your reason, in the audit log, and closes its
-report as "works as intended" in the same step. Later runs list it on the page
-and file no report for it. The result panel says which were accepted and
-which were skipped and why (a fix is running, it is already accepted, or the
-latest scan does not list what an advisor lint names: scan again first).
-
-To undo, open **Closed**, find it, and press **Reopen**. It counts as open
-again, and the next scan re-tests it.
-
-### Fix later
-
-Some findings are real but can wait, for example until your users move to a
-new app version. Tick them (or open **Meant to be this way?** on one), say
-why, pick when it comes back (30 days to a year), and press **Fix later**.
-They stay on the page under **Set for later**, are not counted as open, and
-come back open on that day. The status line never says "nothing found" while
-one waits. **Bring back now** ends the wait early. Past a year, accept it
-instead.
-
-An acceptance saved through the settings API instead of the button is applied
-on the next run: the open report is dismissed the same way. An accepted
-advisor lint covers the functions or tables it named when you accepted it. If
-it names a new one later, the report opens again and says which.
+app**. Mushi records the table, view or bucket as accepted for this app, with
+your reason, in the audit log, and dismisses the report as "works as
+intended". Later runs list it on the page and file no report for it.
 
 Accepting is a person's choice, so it never shows as **Closed, proven**. Only
-a person in a console session can accept a finding, put it off, reopen it, or
-turn a rule off; API keys and editor agents cannot.
+a person in a console session can accept a finding or turn a rule off; API
+keys and editor agents cannot.
 
 ## From your editor (MCP)
 
@@ -30385,14 +30377,9 @@ turn a rule off; API keys and editor agents cannot.
 ## What Mushi needs
 
 The Supabase access token the app already connected with (one project;
-Database and Advisors at Read). Mushi reads the publishable key with it. A
-read-only token is often not allowed to read the project's API keys. Then no
-live test runs, and the page says so: the status line says "None was tested
-live", and **Live tests** says "no public key" with Supabase's reason. Save
-your publishable key under **Security › Live tests** and the next scan runs
-the live tests. Mushi refuses a secret key there. **Live tests** says "public
-key read from Supabase" only when the last run really used a key it read
-there.
+Database and Advisors at Read). Mushi reads the publishable key with it. If
+the token can't read the key, save your publishable key under
+**Security › Live tests**. Mushi refuses a secret key there.
 
 ---
 
