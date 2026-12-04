@@ -85,9 +85,11 @@ export default defineConfig([
   },
   // `mushi-mushi/eslint`: the ESLint rules, bundled from the workspace plugin
   // (a devDependency, private since ADR 0060 Phase 1b). eslint is an optional
-  // peer and stays external, like the frameworks.
+  // peer and stays external, like the frameworks. CommonJS only: the build
+  // script writes dist/eslint.js, which imports it, so the rules ship once.
   {
     ...sdk,
+    format: ['cjs'],
     entry: { eslint: 'src/eslint.ts' },
     external: [...SDK_EXTERNAL, /^eslint(\/.*)?$/],
     noExternal: [ESLINT_PLUGIN],
