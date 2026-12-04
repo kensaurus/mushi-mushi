@@ -48,6 +48,7 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/release-reporters.ts reporter_token_hash', 'stored'], // reports row → createNotification('released')
   ['api/routes/reporter-admin.ts reporter_token_hash', 'stored'], // reporter-view reads the reports row
   ['_shared/reporter-reply-signals.ts reporter_token_hash', 'stored'], // reopen reads the row back
+  ['_shared/fix-together-fanout.ts reporter_token_hash', 'stored'], // a combined fix's report row → notifyReportStatusTransition
   ['_shared/notifications.ts reporter_token_hash', 'stored'], // callers pass a row value
   ['_shared/reporter-optin.ts reporter_token_hash', 'stored'], // auth.tokenHash from resolveReporterAuth
   ['_shared/reporter-digest.ts reporter_token_hash', 'stored'], // deferred ledger row read back
