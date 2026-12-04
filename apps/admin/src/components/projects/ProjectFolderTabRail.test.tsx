@@ -72,6 +72,11 @@ describe('stuckSummary', () => {
     visible.querySelectorAll('.sr-only').forEach((n) => n.remove())
     expect(visible.textContent).not.toContain('Auto-fix stopped')
     expect(host.querySelector('[data-testid="projects-rail-stuck-summary"]')?.textContent).toBe('Auto-fix stopped on 1 app')
+    // On the reports line, never alone on a line of its own (a stray dot, 2026-12-04).
+    for (const mark of host.querySelectorAll('[data-testid="project-rail-stuck"]')) {
+      const line = (mark.parentElement?.textContent ?? '').replace(mark.textContent ?? '', '')
+      expect(line).toMatch(/\d+ reports/)
+    }
   })
 })
 
