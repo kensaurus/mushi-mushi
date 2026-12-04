@@ -180,7 +180,7 @@ export const AI_RULES = {
     severity: 'medium',
     title: 'MCP servers combine untrusted input, private data and a way out',
     why: 'One server reads text from strangers (web pages, issues, email), one reaches private data, and one can send data out. Together an injected instruction can read your data and send it away (the "lethal trifecta").',
-    fix: 'Split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
+    fix: 'Make the server that reaches data read-only and scoped to one project (Supabase: ?project_ref=<ref>&read_only=true on the MCP URL), and split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
     owasp: ['LLM01', 'LLM06', 'ASI01', 'ASI02'],
     guess: true,
   },
