@@ -35,7 +35,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 // ---------------------------------------------------------------------------
 // Closed-loop evolution + experiment routes.
 // middleware/ and _shared/auth.getOrgIdFromContext now exist — safe to import.
-import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
@@ -45,7 +44,6 @@ import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerCostsRoutes } from './routes/costs.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
-import { registerContentQualityRoutes } from './routes/content-quality.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerBackendRoutes } from './routes/backend.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
@@ -729,8 +727,13 @@ registerCliAuthRoutes(app);
 // endpoints delegate here.
 registerMcpOauthRoutes(app);
 
-// Closed-loop evolution + experiment routes.
-registerLessonsRoutes(app);
+// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-more
+// (api upload budget, 2026-12-04 r2); exact paths, so sync.ts's /v1/sync/lessons/:id stays here.
+forwardToApiMore([
+  '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
+  '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
+  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats', '/v1/sync/lessons',
+]);
 registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
@@ -819,7 +822,12 @@ forwardToApiExt([
 ]);
 // Database health (advisors + stats, _shared/db-health.ts): served by api-ext (api size budget).
 forwardToApiExt(['/v1/admin/projects/:id/db-advisors']);
-registerContentQualityRoutes(app);
+// Content quality (content-quality.ts): served by api-more (api upload budget, 2026-12-04 r2).
+forwardToApiMore([
+  '/v1/admin/content-quality', '/v1/admin/content-quality/:id', '/v1/admin/content-quality/:id/regen',
+  '/v1/admin/content-quality/:id/resolve', '/v1/admin/content-quality/stats',
+  '/v1/admin/projects/:pid/content-quality/dismiss', '/v1/content-quality', '/v1/content-quality/callback',
+]);
 registerFeatureBoardRoutes(app);
 registerBackendRoutes(app);
 forwardToApiExt([

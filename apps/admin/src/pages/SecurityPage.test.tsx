@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
-import { dayAfter, fixAllPlan, statusLine } from '../lib/securityCheckView'
+import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/securityCheckView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -359,6 +359,22 @@ describe('accepting a finding', () => {
     const result = host.querySelector('[data-testid="security-result"]')!
     expect(result.textContent).toContain('1 accepted.')
     expect(result.textContent).toContain('Its report is closed as works as intended.')
+  })
+
+  it('the status line and lists change the moment the server answers, not after the reload', async () => {
+    // usePageData's reload never refetches here: only the decide answer can move the page.
+    state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
+    decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
+    render()
+    const status = () => host.querySelector('[data-testid="security-status"]')!.textContent
+    expect(status()).toContain('1 open finding')
+    const box = host.querySelector('[data-testid="security-accept"]')!
+    await type(box.querySelector('input')!, 'A public product catalog')
+    await act(async () => button(box, 'Accept for this app')!.click())
+    expect(status()).not.toContain('open finding')
+    expect(host.querySelectorAll('[data-testid="security-finding"]')).toHaveLength(0)
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'later', reason: 'after launch', until: '2027-01-10' }])?.findings?.[0]).toMatchObject({ state: 'later', later: { until: '2027-01-10', reason: 'after launch' } })
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'skipped', reason: null, until: null }])?.findings?.[0]?.state).toBe('open')
   })
 
   it('accepts every ticked finding with one reason', async () => {
