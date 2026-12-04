@@ -1,5 +1,38 @@
 # @mushi-mushi/mcp
 
+## 0.34.0
+
+### Minor Changes
+
+- e0b44d8: New `mushi security scan`: fixed rules (no model) over the repo's agent skills, rules and settings, its MCP configs and the code that calls a model. `--user` also checks your own agent configs (printed, never sent). `--list-tools` starts the MCP servers in your own configs, checks every tool description and compares it with the pins you approved (`--approve-tools`); a repo's own servers start only with `--trust-repo-servers`. `--push` sends the rule, file, line and a label to Mushi, never your code. `mushi security tokens` shows where the app's model tokens went per stage and what would cut them. New MCP tools `run_ai_scan` and `list_ai_scan_findings`.
+- 366fe80: The MCP server starts with 12 tools instead of 94: the ones you need to go from "a user reported a bug" to "fixed in my editor" (`triage_next_steps`, `get_recent_reports`, `search_reports`, `get_report_detail`, `get_fix_context`, `submit_fix_result`, `transition_status`, `file_report`, `diagnose_setup`, `use_mushi`, `find_tools`, `enable_toolset`). Two new tools reach the rest: `find_tools` searches every tool by keyword, and `enable_toolset` turns a group on for the session (the local server tells your editor its tool list changed, so no restart). This is the new `core` preset and the default when `MUSHI_FEATURES` is unset; `mushi setup` now writes `MUSHI_FEATURES=core`. Existing values keep working: `all`, `vibe`, or a list of groups such as `triage,fixes,inventory,setup,docs` (the old default).
+
+  One server works for all your projects. Project tools take `projectId` as an id or a project name (`project` is accepted too). With no `MUSHI_PROJECT_ID`, a call that names no project uses the project connected to the git remote of the folder your editor opened, then the key's own project.
+
+### Patch Changes
+
+- fa57067: The hosted console now has its own address, `https://mushi.kensaur.us`. Links, sign-in pages and default console URLs point there. The CLI reads a saved `https://kensaur.us/mushi-mushi/admin` console URL as the new address, and the old address forwards to the same page.
+- bbe9af2: Editor setups now install the MCP server as `@mushi-mushi/mcp@^0.33` instead of one exact patch such as `0.33.1`. Your editor picks up bug fixes in 0.33.x without an edit to its config. A new 0.x minor can break things, so it still waits until you re-run setup or `mushi upgrade`. The config never says `@latest`. An exact version you pass in is still accepted.
+- fa57067: `list_lessons` asks for approved lessons only: a lesson reaches an agent after an owner or admin approves it, whatever credential the MCP server holds. After this update, lessons already in use are not served until an owner or admin approves them in the console (Lessons → Rules in use → Approve). Until then `sync-lessons` writes an empty list and the MCP lesson tools return none. Owners and admins see how many are waiting on Home and on the Lessons page.
+- e0b44d8: `triage_next_steps` no longer lists a security finding that a person set for later on the Security page as a chore to fix. It comes back on the day they picked.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- fa57067: Untrusted text is fenced the same way everywhere. `mushi work` puts the bug report in a `bug_report trust="untrusted"` block that its text cannot close or fake in any spelling, with credential shapes removed; a long report is cut inside the block, so the closing tag and the rules after it always stay. The stdio MCP server fences tool results the same way. Both use a byte copy of the server's helper.
+
+  `mushi work` marks what its agent writes as AI-generated: the `ai-generated` label and a first line on the pull request, and an `AI-generated:` trailer on its commits.
+
+- 8620ab3: `submit_fix_result` records a run that ended without a pull request: set `verdict` (`already_fixed`, `wrong_repo`, `not_actionable` or `needs_human`) and put the reason in `summary`. `branch`, `filesChanged` and `linesChanged` are then not needed; without a verdict they are still required. Mushi resolves an already-fixed report and tells the linked Sentry issue what the agent decided.
+
+  What this means for every project with Sentry connected (ADR 0076): **verdict comments and archiving are on by default.** Mushi comments the reason and the report link on the linked Sentry issue, and archives it until it escalates when nothing in the code explains it. Turn either off on the Sentry card (What Mushi files from Sentry → When a fix agent opens no pull request) or with `PUT /v1/admin/projects/:id/sentry/policy`. Mushi writes only to issues in your app's own Sentry projects, and nothing at all when it cannot confirm which project an issue is in.
+
+  `search_mushi_docs` also knows the new Sentry page sections: only your app's Sentry issues are filed, noise such as web vitals and rage clicks goes to Signals, and the optional level, environment and event-count filters.
+
+- Updated dependencies [fa57067]
+- Updated dependencies [366fe80]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+  - @mushi-mushi/core@1.41.0
+
 ## 0.33.1
 
 ### Patch Changes

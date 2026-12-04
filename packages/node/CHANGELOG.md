@@ -1,5 +1,17 @@
 # @mushi-mushi/node
 
+## 1.3.8
+
+### Patch Changes
+
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- Updated dependencies [fa57067]
+- Updated dependencies [366fe80]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+  - @mushi-mushi/core@1.41.0
+
 ## 1.3.7
 
 ### Patch Changes
