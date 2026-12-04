@@ -6,7 +6,9 @@
  *            2. "Cheaper model available", from the weekly model scout's Ops hub event;
  *            3. per app, its fallback orders: features with the same steps fold into one line
  *               ("OpenAI gpt-6-luna → OpenRouter gpt-6-luna → Anthropic claude-haiku-5-5 · 23
- *               features"); clicking one opens it in ChainDrawer.
+ *               features"); clicking one opens it in ChainDrawer. "Show features"
+ *               is at least 24px tall: it sits 4px under that row, and a 12px
+ *               line fails axe target-size.
  *          The last save's outcome stays on top until dismissed when it stopped part-way.
  */
 
@@ -75,7 +77,8 @@ function ChainRow({ chain, health, cheaper, onOpen }: { chain: RouteChain; healt
       </button>
       {features.length > 1 && (
         <details className="text-2xs text-fg-secondary">
-          <summary className="cursor-pointer select-none">Show features</summary>
+          {/* 24px tall. A 12px line 4px under the row button fails axe target-size. */}
+          <summary className="min-h-6 cursor-pointer select-none">Show features</summary>
           <p className="pt-0.5 font-mono break-words" data-testid="chain-features">
             {features.join(', ')}
           </p>
