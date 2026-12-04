@@ -24,7 +24,7 @@ roll back a release), `_shared/auto-decide.ts` (`gateQueue`),
 `commands/agent-identity.ts` and `worker/daemon.ts` (`Mushi-Model`), console
 `lib/qualityGate.ts`, `components/fixes/FixQualityPanel.tsx`,
 `QualityGateSettings.tsx`, `ReleaseRollbackList.tsx`,
-`RollbackResultView.tsx`; migration `20261204300000_quality_gate.sql`. Tests:
+`RollbackResultView.tsx`; migration `20261204500000_quality_gate.sql`. Tests:
 `quality-gate.test.ts`, `quality-rollback.test.ts`, `auto-decide.test.ts`,
 `auto-decide-worker.test.ts`, CLI `agent-identity.test.ts`, console
 `FixQualityPanel.test.tsx`, `MergeQueuePanel.test.tsx`.
