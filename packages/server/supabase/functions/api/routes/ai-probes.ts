@@ -98,7 +98,7 @@ function tablesMissing(error: { code?: string; message?: string } | null): boole
   return !!error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|schema cache/i.test(error.message ?? ''))
 }
 
-async function audit(deps: AiProbeRouteDeps, db: Db, c: Context, projectId: string, action: string, meta: Record<string, unknown>): Promise<void> {
+async function audit(deps: AiProbeRouteDeps, db: Db, c: Context, projectId: string, action: 'settings.updated', meta: Record<string, unknown>): Promise<void> {
   await deps.logAudit(db as never, projectId, c.get('userId') as string, action, 'ai_probe_targets', projectId, meta).catch((e) => {
     log.child('ai-probes').error('probe setting changed without an audit row', { projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
   })
@@ -269,7 +269,7 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
     if (c.get('authMethod') === 'apiKey') return jsonError(c, 'CONSENT_IN_CONSOLE', 'Agree to the probes in the console. An API key cannot agree for a person.', 403)
     const { error: cErr } = await db.from('ai_probe_targets').update({ consent_at: nowIso, consent_by: c.get('userId') ?? null, updated_at: nowIso }).eq('project_id', a.projectId).is('consent_at', null)
     if (cErr) return jsonError(c, 'DB_ERROR', 'Could not record your agreement.', 500)
-    await audit(deps, db, c, a.projectId, 'ai_probes.consented', { host: target.host, endpoint: target.endpoint_url, authMode: target.auth_mode, perHour: PROBES_PER_HOUR })
+    await audit(deps, db, c, a.projectId, 'settings.updated', { consented: true, host: target.host, endpoint: target.endpoint_url, authMode: target.auth_mode, perHour: PROBES_PER_HOUR })
   }
   const { data: active } = await db.from('ai_probe_runs').select('started_at').eq('project_id', a.projectId).eq('status', 'running').limit(1)
   const nowMs = deps.now().getTime()

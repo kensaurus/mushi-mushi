@@ -20,7 +20,7 @@ import type { SecurityProofData } from './releaseShipView'
 export type ShipRowState = 'ok' | 'blocks' | 'needs_you' | 'not_checked'
 export type ShipRowId = 'supabase' | 'ai_scan' | 'probes' | 'proof' | 'quality'
 
-export interface ShipRow {
+interface ShipRow {
   id: ShipRowId
   label: string
   state: ShipRowState
@@ -36,7 +36,7 @@ export interface QualityFixRow {
 }
 
 /** One source as the page loaded it: its data, or that its route answered with an error (missing = 404). */
-export interface ShipSource<T> {
+interface ShipSource<T> {
   data: T | null
   /** The route is not on this server (404) or answered an error. */
   missing?: boolean
@@ -52,7 +52,7 @@ export interface ShipInputs {
   now: Date
 }
 
-export const STALE_DAYS = 7
+const STALE_DAYS = 7
 
 function ageDays(iso: string | null | undefined, now: Date): number | null {
   if (!iso) return null

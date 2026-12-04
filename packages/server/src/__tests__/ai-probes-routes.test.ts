@@ -128,7 +128,7 @@ describe('starting a run', () => {
     const person = app(db)
     expect((await person.a.request(`${base}/run`, send('POST', { consent: true }))).status).toBe(202)
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ consent_at: NOW.toISOString(), consent_by: 'user-a' })
-    expect(person.audits.map((x) => x[3])).toContain('ai_probes.consented')
+    expect(person.audits.find((x) => (x[6] as { consented?: boolean }).consented)).toEqual([expect.anything(), P, 'user-a', 'settings.updated', 'ai_probe_targets', P, { consented: true, host: 'api.example.com', endpoint: 'https://api.example.com/chat', authMode: 'none', perHour: 30 }])
     expect(person.runs).toEqual([`${P}:manual`])
 
     const later = app(db, { authMethod: 'apiKey' })

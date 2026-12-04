@@ -22,7 +22,7 @@ export interface ProbeResultView {
   excerpt: string | null
 }
 
-export interface ProbeRuleView {
+interface ProbeRuleView {
   rule: string
   title: string
   owasp: string[]
@@ -33,7 +33,7 @@ export interface ProbeRuleView {
   state: string
 }
 
-export interface ProbeRunSummaryView {
+interface ProbeRunSummaryView {
   runId: string
   endpoint: string
   host: string
@@ -48,7 +48,7 @@ export interface ProbeRunSummaryView {
   sentence: string
 }
 
-export interface ProbeTargetView {
+interface ProbeTargetView {
   endpointUrl: string
   host: string
   bodyTemplate: string
