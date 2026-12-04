@@ -210,7 +210,7 @@ async function startScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   }
   const { data: repo } = await db.from('project_repos').select('repo_url').eq('project_id', a.projectId).eq('is_primary', true).maybeSingle()
   if (!(repo as { repo_url?: string | null } | null)?.repo_url) {
-    return jsonError(c, 'NOT_CONNECTED', 'Connect a GitHub repo first, or run `npx mushi-mushi security scan --push` in your repo.', 409)
+    return jsonError(c, 'NOT_CONNECTED', 'Connect a GitHub repo first, or run npx mushi-mushi security scan --push in your repo.', 409)
   }
   const { data: active, error: actErr } = await db.from('ai_scan_runs').select('id, started_at').eq('project_id', a.projectId).eq('status', 'running').order('started_at', { ascending: false }).limit(1)
   if (tablesMissing(actErr)) return jsonError(c, 'NOT_SET_UP', 'The AI and agents scan is not set up on this server yet.', 503)
@@ -289,7 +289,7 @@ async function putSettings(c: Context, deps: AiScanRouteDeps): Promise<Response>
   if (body.approveTools === 'latest') {
     const { data: runs } = await db.from('ai_scan_runs').select('summary').eq('project_id', a.projectId).eq('status', 'done').eq('origin', 'cli').order('started_at', { ascending: false }).limit(5)
     const hashes = ((runs ?? []) as Array<{ summary?: { toolHashes?: Record<string, string> | null } }>).find((r) => r.summary?.toolHashes)?.summary?.toolHashes ?? null
-    if (!hashes) return jsonError(c, 'NOTHING_TO_APPROVE', 'No CLI run listed MCP tools yet. Run `npx mushi-mushi security scan --list-tools --push` first.', 409)
+    if (!hashes) return jsonError(c, 'NOTHING_TO_APPROVE', 'No CLI run listed MCP tools yet. Run npx mushi-mushi security scan --list-tools --push first.', 409)
     const pins = parsePins({ pins: hashes })
     patch.mcp_pins = { pins, approvedAt: nowIso, approvedBy: c.get('userId') ?? null }
     audit.approvedTools = Object.keys(pins).length

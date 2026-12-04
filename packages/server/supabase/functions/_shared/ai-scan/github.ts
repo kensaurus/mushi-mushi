@@ -82,9 +82,9 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
   const notChecked: string[] = []
   if (tree.truncated) notChecked.push('Your repo is too large for GitHub to list in one read, so parts of it were not scanned. Run the CLI in CI for the whole repo.')
   if (!sourceComplete && !tree.truncated) {
-    notChecked.push(`Model calls in your code: read ${pick.source.length - unreadable.source} of ${pick.sourceTotal} source files. Run \`npx mushi-mushi security scan --push\` in CI to scan all of them.`)
+    notChecked.push(`Model calls in your code: read ${pick.source.length - unreadable.source} of ${pick.sourceTotal} source files. Run npx mushi-mushi security scan --push in CI to scan all of them.`)
   }
-  notChecked.push('MCP tool descriptions and pins: only the CLI lists tools (`mushi security scan --list-tools`), because it starts your MCP servers on your machine.')
+  notChecked.push('MCP tool descriptions and pins: only the CLI lists tools (mushi security scan --list-tools), because it starts your MCP servers on your machine.')
   const input: AiRunInput = {
     origin: 'github',
     trigger,
