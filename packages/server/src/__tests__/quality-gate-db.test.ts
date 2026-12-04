@@ -17,7 +17,29 @@ const HEAD = 'abcdef1234567890'
 const attempt = { id: 'f1', project_id: 'p1', branch: 'mushi/fix-1', llm_model: null }
 const uiFiles = async () => ({ files: [{ filename: 'src/Card.tsx', patch: '@@ -1 +1 @@\n+<p className="text-fg">Hi</p>' }], complete: true })
 
-function db(opts: { policyError?: string; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string; capturedAfter?: boolean; serve?: string | null } = {}) {
+/** A branch capture run as the database holds it (ADR 0112). */
+interface Capture { id: string; project: string; kind: string; fix: string; head: string; finished: string }
+
+/** Answer a ux_runs read the way Postgres would: every eq filter and the finished_at bound must hold. */
+function capturesMatching(q: FakeQuery, rows: Capture[]): Array<{ id: string }> {
+  const col: Record<string, (c: Capture) => string> = {
+    project_id: (c) => c.project,
+    kind: () => 'scorecard',
+    'current_progress->>kind': (c) => c.kind,
+    'current_progress->>fix_attempt_id': (c) => c.fix,
+    'current_progress->>head_sha': (c) => c.head,
+  }
+  return rows
+    .filter((c) => q.filters.every((f) => {
+      const [k, v] = f.args as [string, string]
+      if (f.method === 'eq') return col[k] ? col[k](c) === v : false
+      if (f.method === 'gt' && k === 'finished_at') return Date.parse(c.finished) > Date.parse(v)
+      return true
+    }))
+    .map((c) => ({ id: c.id }))
+}
+
+function db(opts: { policyError?: string; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string; captures?: Capture[]; serve?: string | null } = {}) {
   return createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_settings') {
       if (opts.policyError) return { data: null, error: { code: opts.policyError, message: 'column does not exist' } }
@@ -31,11 +53,16 @@ function db(opts: { policyError?: string; existing?: Record<string, unknown> | n
     if (q.table === 'work_claims') return { data: [{ model: 'composer-2.5', agent: 'cursor', lane_id: 'l1' }] }
     if (q.table === 'work_lanes') return { data: { name: 'solo-boss' } }
     // ADR 0112: a branch capture of this head that ended after the stored verdict.
-    if (q.table === 'ux_runs' && q.filters.some((f) => f.method === 'gt' && f.args[0] === 'finished_at')) return { data: opts.capturedAfter ? [{ id: 'run-1' }] : [] }
+    if (q.table === 'ux_runs' && q.filters.some((f) => f.method === 'gt' && f.args[0] === 'finished_at')) return { data: capturesMatching(q, opts.captures ?? []) }
     if (q.table === 'ux_runs') return { data: [] }
     if (q.table === 'fix_attempts' && q.op === 'select') return { data: { pr_url: 'https://github.com/acme/app/pull/7', branch: 'mushi/fix-1' } }
     return { data: null }
   })
+}
+
+/** A branch capture of this fix's head that ended 30 s ago, after a verdict stored 60 s ago. */
+function capture(o: Partial<Capture> = {}): Capture {
+  return { id: 'run-1', project: 'p1', kind: 'branch_capture', fix: 'f1', head: HEAD, finished: new Date(NOW.getTime() - 30_000).toISOString(), ...o }
 }
 
 describe('evaluateFixQuality', () => {
@@ -84,8 +111,21 @@ describe('evaluateFixQuality', () => {
     const fresh = { verdict: 'needs_you', reasons: [], checks: [], ui_touched: true, model: 'composer-2.5', agent: 'cursor', head_sha: HEAD, approved_at: null, approved_by: null, evaluated_at: new Date(NOW.getTime() - 60_000).toISOString() }
     await evaluateFixQuality(db({ existing: fresh }).db, { attempt, headSha: HEAD, files, now: NOW })
     expect(read).toBe(0)
-    await evaluateFixQuality(db({ existing: fresh, capturedAfter: true }).db, { attempt, headSha: HEAD, files, now: NOW })
+    await evaluateFixQuality(db({ existing: fresh, captures: [capture()] }).db, { attempt, headSha: HEAD, files, now: NOW })
     expect(read).toBe(1)
+  })
+
+  it('a capture of another head, another fix, another app, or one that ended before the verdict does not re-check', async () => {
+    let read = 0
+    const files = async () => {
+      read++
+      return uiFiles()
+    }
+    const fresh = { verdict: 'needs_you', reasons: [], checks: [], ui_touched: true, model: 'composer-2.5', agent: 'cursor', head_sha: HEAD, approved_at: null, approved_by: null, evaluated_at: new Date(NOW.getTime() - 60_000).toISOString() }
+    const before = new Date(NOW.getTime() - 120_000).toISOString()
+    const others = [capture({ head: 'fedcba0987654321' }), capture({ fix: 'f2' }), capture({ project: 'p2' }), capture({ kind: 'site' }), capture({ finished: before })]
+    for (const c of others) await evaluateFixQuality(db({ existing: fresh, captures: [c] }).db, { attempt, headSha: HEAD, files, now: NOW })
+    expect(read).toBe(0)
   })
 
   it('a screen change with no capture says what to set so it can be scored', async () => {
