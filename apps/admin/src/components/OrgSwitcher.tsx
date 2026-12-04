@@ -259,8 +259,8 @@ export function OrgSwitcher() {
     <div ref={containerRef} className="relative">
       <HeaderContextChip
         kicker="Team"
-        // Icon instead of the uppercase TEAM word — same meaning, ~55px less
-        // header spend, and the word still reaches screen readers via title.
+        // The people icon plus the word Team. The word was dropped for width
+        // and the control no longer said what it does (report 946aacd7).
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}

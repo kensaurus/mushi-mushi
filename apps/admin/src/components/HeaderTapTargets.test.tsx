@@ -71,7 +71,7 @@ describe('phone header tap targets', () => {
     expectPhoneFloor(container.querySelector('[aria-busy="true"]'), 'loading chip')
   })
 
-  it('the search (command palette) button is 40 by 40 on phones and 28 px from sm up', () => {
+  it('the search button is at least 40 px on phones and 28 px tall from sm up', () => {
     render(createElement(SearchButton))
     const btn = container.querySelector('button[aria-label="Open command palette"]')
     expectPhoneFloor(btn, 'search')

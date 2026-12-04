@@ -395,6 +395,7 @@ export function ProjectSwitcher() {
       // off so the control is not skipped as unavailable.
       return (
         <HeaderContextChip
+          kicker="App"
           data-testid="project-switcher-chip"
           aria-label="App: All apps — switch app"
           title="All apps. The app list is still loading. Click to try again."
@@ -416,6 +417,7 @@ export function ProjectSwitcher() {
     if (pendingName) {
       return (
         <HeaderContextChip
+          kicker="App"
           data-testid="project-switcher-chip"
           aria-label={`App: ${pendingName} — switch app`}
           title={
@@ -513,9 +515,9 @@ export function ProjectSwitcher() {
   return (
     <div ref={containerRef} className="relative inline-flex min-w-0 max-w-full items-center gap-1">
       <HeaderContextChip
-        // The favicon already says "project" — the uppercase PROJECT kicker
-        // spent header width that long slugs needed, so it lives in the
-        // tooltip now instead of truncating the name.
+        // "App" names the action. The old uppercase PROJECT kicker is what
+        // squeezed long slugs; the name still truncates.
+        kicker="App"
         title={chipTitle}
         aria-label={`App: ${chipName} — switch app`}
         data-testid="project-switcher-chip"

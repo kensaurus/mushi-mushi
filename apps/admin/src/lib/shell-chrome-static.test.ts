@@ -32,16 +32,16 @@ describe('shell chrome static contract', () => {
   it('OrgSwitcher uses HeaderContextChip with responsive density props', () => {
     const org = readFileSync(resolve(root, 'components/OrgSwitcher.tsx'), 'utf8')
     expect(org).toContain('HeaderContextChip')
-    // Density is now carried by a constant-width icon rather than a kicker
-    // word that had to be hidden below `lg` — strictly narrower at every
-    // breakpoint, so the responsive-hide prop is no longer the mechanism.
+    // The people icon stays, and the word Team is visible beside it.
     expect(org).toMatch(/icon=\{\s*<IconMembers\s*\/>\s*\}/)
+    expect(org).toContain('kicker="Team"')
     expect(org).toContain('badgeHiddenBelowXl')
   })
 
-  it('header switchers spend no width on kicker words that force truncation', () => {
+  it('header switchers name the action in a short visible word', () => {
     const project = readFileSync(resolve(root, 'components/ProjectSwitcher.tsx'), 'utf8')
-    // The favicon already conveys "project"; the word belongs in the tooltip.
+    // "App", not the old uppercase PROJECT kicker that forced truncation.
+    expect(project).toContain('kicker="App"')
     expect(project).not.toContain('kicker="Project"')
     // One app: the tooltip names it as an app (all-apps modes have their
     // own titles, so the chip takes a precomputed `chipTitle`). The words

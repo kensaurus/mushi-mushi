@@ -16,10 +16,9 @@ export interface HeaderContextChipProps extends ButtonHTMLAttributes<HTMLButtonE
   /** Uppercase kicker label, e.g. "Team" or "Project". */
   kicker?: string
   /**
-   * Leading glyph that replaces the uppercase kicker text. The kicker word
-   * still reaches assistive tech through `title`/`aria-label`, but the header
-   * stops spending ~55px per switcher on the words TEAM and PROJECT — which
-   * is what squeezed long project names into "the-wanting-mi…".
+   * Leading glyph. The kicker word stays beside it: an icon alone did not
+   * say what the control does (report 946aacd7). The name still truncates
+   * so a long app name does not push the header sideways.
    */
   icon?: ReactNode
   /** Primary label (truncated). */
@@ -79,15 +78,17 @@ export function HeaderContextChip({
         <span className="shrink-0 inline-flex items-center text-fg-muted [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden>
           {icon}
         </span>
-      ) : kicker ? (
+      ) : null}
+      {kicker ? (
         <span
           className={`text-2xs text-fg-secondary shrink-0${kickerClass} font-semibold`}
         >
           {kicker}
         </span>
       ) : null}
-      {/* Wider than before: dropping the kicker word buys ~55px, which goes to
-          the name so real project slugs stop truncating mid-word. */}
+      {/* The name truncates. The kicker ("Team", "App") stays so the control
+          says what it does; the old uppercase PROJECT word is what squeezed
+          long slugs. */}
       <span className="max-w-[7rem] sm:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[15rem] min-w-0 truncate font-medium inline-flex items-center gap-1">{label}</span>
       {badge != null && badge !== false ? (
         typeof badge === 'string' || typeof badge === 'number' ? (

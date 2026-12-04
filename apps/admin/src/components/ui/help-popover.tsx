@@ -29,7 +29,7 @@ const HELP_POPOVER_WIDTH = 400
 
 /** @public Shared with Home's "How Mushi works" (wave 2, feat/project-home). */
 export interface HelpPopoverProps {
-  /** Visible trigger text; hidden below `sm`, where the "?" glyph stays. */
+  /** Visible trigger text. Shown at every width: below `sm` the "?" alone did not say what the button does. */
   label?: string
   /** Heading inside the popover. */
   title: string
@@ -71,7 +71,7 @@ export function HelpPopover({
         >
           ?
         </span>
-        <span className="hidden sm:inline">{label}</span>
+        <span>{label}</span>
         {unread ? (
           <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" />
         ) : null}
