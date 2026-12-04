@@ -2,16 +2,16 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **956** routes.
+> Generated: 2026-12-04 · **963** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 262 |
+| `adminOrApiKey` | 264 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 486 |
+| `jwtAuth` | 491 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -379,6 +379,11 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | PATCH | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
+| GET | `/v1/admin/projects/:id/ai-probes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| POST | `/v1/admin/projects/:id/ai-probes/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| DELETE | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| PUT | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| POST | `/v1/admin/projects/:id/ai-probes/verify` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | GET | `/v1/admin/projects/:id/ai-scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | POST | `/v1/admin/projects/:id/ai-scan/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | PUT | `/v1/admin/projects/:id/ai-scan/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
@@ -574,6 +579,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/:id/stream` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | POST | `/v1/admin/projects/:pid/sdk-upgrade/:id/sync` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/in-flight` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
+| GET | `/v1/admin/projects/:pid/sdk-upgrade/lockfile-helper` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
+| POST | `/v1/admin/projects/:pid/sdk-upgrade/lockfile-helper` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | PUT | `/v1/admin/projects/:pid/test-accounts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/personas.ts` |
 | GET | `/v1/admin/projects/:pid/timeline` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
 | POST | `/v1/admin/projects/:pid/timeline/baselines` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
