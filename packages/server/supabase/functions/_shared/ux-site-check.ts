@@ -52,6 +52,22 @@ export const SITE_CHECK_MAX_AGE_MS = 3 * 60 * 60 * 1000
 export const SITE_CHECK_TICK_RUNS = 5
 /** The note a page that never finished loading keeps (ux_surfaces.note): it is shown, never scored. */
 export const SITE_CHECK_NOT_LOADED_NOTE = 'Did not finish loading, so it was not scored.'
+/** Why a page is shown but not scored: the address showed the site's not-found page (live re-score 2026-12-04, yen-yen). */
+export const SITE_CHECK_NOT_FOUND_NOTE = "This address showed your site's not-found page, so it was not scored."
+
+const NOT_FOUND_TEXT_RE = /^(?:404|410)\b|^(?:page )?not found\b|\b(?:404|410)\b.{0,40}\b(?:not found|does not exist|doesn['’]t exist|no such page)\b|\b(?:page|that page) (?:does not|doesn['’]t) exist\b/i
+
+/**
+ * Pure: the page is the site's not-found page: the server said 404 or 410,
+ * or its title or first heading reads as one ("404 · yen-yen", "Page not
+ * found"). A single-page app answers every address with 200 and draws its own
+ * not-found page, so the words count as much as the status.
+ */
+export function siteNotFound(input: { statusCode?: unknown; title?: string | null; headings?: readonly string[] | null }): boolean {
+  const code = Number(input.statusCode)
+  if (code === 404 || code === 410) return true
+  return [input.title ?? '', input.headings?.[0] ?? ''].some((t) => NOT_FOUND_TEXT_RE.test(t.trim()))
+}
 /** Why a page has no picture when Mushi's own report sheet stayed over it on both tries (R1). */
 export const SITE_CHECK_SHEET_NOTE = "Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
 
@@ -479,7 +495,8 @@ export interface SiteCheckProgress {
 export interface SiteCheckFailure {
   page: string
   why: string
-  code?: 'not_loaded'
+  /** not_loaded: never finished loading; not_found: showed the site's not-found page. Both are shown, never scored. */
+  code?: 'not_loaded' | 'not_found'
 }
 
 export interface SiteCheckVersion {
@@ -532,7 +549,7 @@ export function readSiteCheckProgress(raw: unknown): SiteCheckProgress | null {
     failed: Array.isArray(p.failed)
       ? p.failed
           .filter((f) => f && typeof f.page === 'string' && typeof f.why === 'string')
-          .map((f) => ({ page: f.page, why: f.why, ...(f.code === 'not_loaded' ? { code: 'not_loaded' as const } : {}) }))
+          .map((f) => ({ page: f.page, why: f.why, ...(f.code === 'not_loaded' || f.code === 'not_found' ? { code: f.code } : {}) }))
           .slice(0, SITE_CHECK_MAX_PAGES)
       : [],
     grouped: p.grouped === true,
@@ -592,6 +609,8 @@ export interface SiteCheckStatus {
   failed: SiteCheckFailure[]
   /** Pages that never finished loading (also in `failed`, with code 'not_loaded'). */
   notLoaded: number
+  /** Addresses that showed the site's not-found page (also in `failed`, with code 'not_found'). */
+  notFound: number
   step: SiteCheckStep['step']
   /** The full address checked (host and path). */
   address: string | null
@@ -608,6 +627,7 @@ export function siteCheckStatus(p: SiteCheckProgress): SiteCheckStatus {
     scored: p.scored.length,
     failed: p.failed,
     notLoaded: p.failed.filter((f) => f.code === 'not_loaded').length,
+    notFound: p.failed.filter((f) => f.code === 'not_found').length,
     step: nextSiteCheckStep(p).step,
     address: p.address,
     known: p.known,

@@ -103,7 +103,7 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
-import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
+import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -670,6 +670,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             checked: p.pages.length,
             known: p.known,
             notLoaded: p.failed.filter((f) => f.code === 'not_loaded').length,
+            // Addresses that showed the site's not-found page: shown, never scored (live re-score 2026-12-04).
+            notFound: p.failed.filter((f) => f.code === 'not_found').length,
             version: p.version,
             versionLabel: siteCheckVersionLabel(p.version),
           }
@@ -774,7 +776,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A page that never finished loading is shown as such, never scored.
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
-      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE) }))
+      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE), notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE) }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)

@@ -36,6 +36,8 @@ import {
   messageKeysShown,
   siteCheckFacts,
   siteCheckLeased,
+  siteNotFound,
+  SITE_CHECK_NOT_FOUND_NOTE,
   siteCheckStale,
   siteCheckStatus,
   siteCheckVersionLabel,
@@ -628,7 +630,7 @@ describe('the server runs the check by itself', () => {
     state.internalOk = true
     const r = await call('POST /v1/internal/ux-site-check/tick')
     expect(r.status).toBe(202)
-    expect(r.body.data).toEqual({ picked: 1, stopped: 1 })
+    expect(r.body.data).toEqual({ picked: 1, stopped: 1, rechecked: 0 })
     expect(db.tables.ux_runs!.find((x) => x.id === 'stale')).toMatchObject({ status: 'failed', error: expect.stringMatching(/more than 3 hours/) })
     expect(loops).toHaveLength(1)
     await Promise.all(loops)
@@ -645,5 +647,45 @@ describe('the server runs the check by itself', () => {
     expect(again.body.data).toMatchObject({ status: 'stopped' })
     state.role = 'viewer'
     expect((await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel', {}, { runId: '20261130-100000-abcd' })).status).toBe(403)
+  })
+})
+
+describe("an address that shows the site's not-found page (live re-score 2026-12-04, yen-yen)", () => {
+  it('is a not-found page by its status, or by its title or first heading', () => {
+    expect(siteNotFound({ statusCode: 404, title: 'Home' })).toBe(true)
+    expect(siteNotFound({ statusCode: '410' })).toBe(true)
+    expect(siteNotFound({ statusCode: 200, title: '404 · yen-yen' })).toBe(true)
+    expect(siteNotFound({ title: 'Oops', headings: ['Page not found'] })).toBe(true)
+    expect(siteNotFound({ title: 'Error 404: this page does not exist' })).toBe(true)
+    expect(siteNotFound({ title: "That page doesn't exist" })).toBe(true)
+  })
+
+  it('is not a page that only mentions a number or the words', () => {
+    expect(siteNotFound({ statusCode: 200, title: 'yen-yen — Where did the money go?' })).toBe(false)
+    expect(siteNotFound({ title: 'We fixed 404 bugs this year', headings: ['Changelog'] })).toBe(false)
+    expect(siteNotFound({ title: 'Pricing', headings: ['Plans for 410 teams'] })).toBe(false)
+  })
+
+  it('stays a not-found failure through a read-back, and the status counts it apart from slow pages', () => {
+    const p = newSiteCheckProgress(['https://x.example/', 'https://x.example/a', 'https://x.example/b'], 'phone')
+    p.captured = 3
+    p.failed = [
+      { page: 'https://x.example/a', why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found' },
+      { page: 'https://x.example/b', why: 'Did not finish loading, so it was not scored.', code: 'not_loaded' },
+    ]
+    const back = readSiteCheckProgress(JSON.parse(JSON.stringify(p)))!
+    expect(back.failed.map((f) => f.code)).toEqual(['not_found', 'not_loaded'])
+    expect(siteCheckStatus(back)).toMatchObject({ notFound: 1, notLoaded: 1 })
+  })
+})
+
+describe('which pages a check takes when visits are thin', () => {
+  const links = ['https://x.example/app/pricing', 'https://x.example/app/docs']
+  it('fills the pages after the few visited ones from the site map', () => {
+    const r = rankSitePages('https://x.example/app', { visits: [{ route: '/app/inbox', visits: 3 }], links })
+    expect(r.pages).toEqual(['https://x.example/app', 'https://x.example/app/inbox', 'https://x.example/app/pricing', 'https://x.example/app/docs'])
+  })
+  it('takes the site map alone when no browser visit is left', () => {
+    expect(rankSitePages('https://x.example/app', { visits: [], links }).pages).toEqual(['https://x.example/app', 'https://x.example/app/pricing', 'https://x.example/app/docs'])
   })
 })

@@ -85,7 +85,9 @@ import {
   SITE_CHECK_BATCH,
   SITE_CHECK_LEASE_MS,
   SITE_CHECK_MAX_PAGES,
+  SITE_CHECK_NOT_FOUND_NOTE,
   SITE_CHECK_NOT_LOADED_NOTE,
+  siteNotFound,
   SITE_CHECK_SHEET_NOTE,
   SITE_CHECK_TICK_RUNS,
   SITE_CHECK_VIEWPORTS,
@@ -781,7 +783,7 @@ async function versionTxt(url: string): Promise<string | null> {
 interface CaptureResult {
   /** Why the page could not be used, or null. */
   why: string | null
-  code?: 'not_loaded'
+  code?: 'not_loaded' | 'not_found'
   /** The version the page states about itself, when it does. */
   version?: { appVersion: string | null; buildNumber: string | null } | null
 }
@@ -831,12 +833,20 @@ async function capturePage(
       if (error) return { why: 'The screenshot could not be stored.', version }
       shots = [name]
     }
-    const notLoaded = shots.length > 0 && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
+    // The site's own not-found page is shown, never scored: an address the site does not have is not a bad page.
+    const notFound = shots.length > 0 && siteNotFound({ statusCode: scrape.metadata?.statusCode, title: scrape.title ?? facts.title, headings: facts.headings })
+    const notLoaded = shots.length > 0 && !notFound && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
     const base = scorecardSurfaceRow({ facts, shots }, { projectId: input.projectId, runRowId: input.runRowId, now: new Date() })
-    const row = { ...base, ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }), ...(notLoaded ? { status: 'blocked', note: notLoaded } : {}) }
+    const row = {
+      ...base,
+      ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }),
+      ...(notLoaded ? { status: 'blocked', note: notLoaded } : {}),
+      ...(notFound ? { status: 'blocked', note: SITE_CHECK_NOT_FOUND_NOTE } : {}),
+    }
     const { error } = await db.from('ux_surfaces').upsert(row, { onConflict: 'run_id,surface_key' })
     if (error) return { why: 'The page could not be saved.', version }
     if (!shots.length) return { why: 'No screenshot came back for this page.', version }
+    if (notFound) return { why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found', version }
     if (notLoaded) return { why: `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons[0] ?? ''}`.trim(), code: 'not_loaded', version }
     return { why: null, version }
   } catch (err) {
