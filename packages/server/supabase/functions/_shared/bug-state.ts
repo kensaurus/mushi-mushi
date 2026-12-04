@@ -306,6 +306,16 @@ const PROVIDER_NAME: Readonly<Record<CredentialProvider, string>> = {
 
 const CI_HARD_FAIL: ReadonlySet<string> = new Set(['failure', 'timed_out', 'cancelled', 'action_required'])
 
+/**
+ * How long after a fix PR closes without merging the page says Mushi is still
+ * checking whether another PR, such as a batch, shipped its change (P-SBC5,
+ * 2026-12-04: for ~5 min after 56 worker PRs closed, 17 reports invited a
+ * retry although the merged batch listed them; the release-ship check that
+ * links them reads the whole batch diff and takes minutes).
+ * @internal Exported for unit tests only.
+ */
+export const SHIP_CHECK_WINDOW_MS = 15 * 60_000
+
 const NONE: BugAction = { kind: 'none', label: '' }
 const COPY_PROMPT: BugAction = { kind: 'fix', label: 'Copy the fix prompt' }
 
@@ -397,6 +407,8 @@ interface DeriveBugStateInput {
    * and the bug page alike, without it.
    */
   deployLive?: { state: 'live' | 'not_live' | 'unknown' } | null
+  /** Now, in ms (tests); defaults to Date.now(). */
+  now?: number
   /**
    * The latest AI review verdict per attempt id (fix_reviews.verdict:
    * 'merge', 'fix_first', 'hold'), from loadReportFixTruths. An open PR the
@@ -489,7 +501,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       fixOffered,
     )
   }
-  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered)
+  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now())
 
   // A person set 'fixing' by hand, with no attempt behind it.
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
@@ -522,7 +534,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   return make('diagnosed', line, COPY_PROMPT, true)
 }
 
-function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean): BugState {
+function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean, now: number): BugState {
   // A refused key is cleared by a working key, not by running again.
   if (truth.credential && truth.credential.keyHealthy !== true) {
     const name = PROVIDER_NAME[truth.credential.provider]
@@ -556,6 +568,19 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   // waiting for a fix. It counted as "Needs you" until 2026-12-01 (48 of
   // glot.it's 230).
   if (latest.pr_state === 'closed') {
+    const closedAt = Date.parse(latest.updated_at ?? '')
+    const since = now - closedAt
+    if (latest.merged_via_pr_number == null && Number.isFinite(since) && since >= 0 && since < SHIP_CHECK_WINDOW_MS) {
+      return {
+        ...make(
+          'drafting',
+          `${prName(latest).replace(/^the/, 'The')} closed without merging a moment ago. Mushi Mushi is checking whether another PR, such as a batch, shipped this change. If none did, you can try again here in a few minutes.`,
+          NONE,
+          fixOffered,
+        ),
+        label: 'Checking',
+      }
+    }
     return {
       ...make(
         'diagnosed',
