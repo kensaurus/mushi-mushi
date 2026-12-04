@@ -174,7 +174,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                         )}
                       </span>
                       {(c.calls > 0 || c.cost > 0) && (
-                        <span className="block font-mono text-3xs text-fg-muted tabular-nums">
+                        <span className="block text-3xs text-fg-muted tabular-nums">
                           {c.calls.toLocaleString('en-US')} · {formatMicroUsd(c.cost)}
                         </span>
                       )}
@@ -198,7 +198,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
             <li key={r.app} className="flex flex-col gap-0.5 px-2.5 py-1.5">
               <span className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-bold text-fg">{appName(r.app)}</span>
-                <span className="font-mono text-3xs text-fg-muted tabular-nums">
+                <span className="text-3xs text-fg-muted tabular-nums">
                   {r.incidents > 0 && <span className="mr-1 font-sans font-semibold text-st-failed-ink">▲ {r.incidents}</span>}
                   24 h {r.calls.toLocaleString('en-US')} · {formatMicroUsd(r.cost)}
                 </span>

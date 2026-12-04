@@ -124,7 +124,7 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
                 title={age ? `In this state for ${age}` : undefined}
               />
               {age ? (
-                <span className="ml-1 font-mono text-3xs text-fg-muted tabular-nums" title={`In this state for ${age}`}>
+                <span className="ml-1 text-3xs text-fg-muted tabular-nums" title={`In this state for ${age}`}>
                   {age}
                 </span>
               ) : null}
@@ -143,7 +143,7 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
               </span>
             )}
             {/* On a phone there is no header row, so each value carries its own words. */}
-            <span className={`font-mono text-2xs whitespace-nowrap text-fg-secondary tabular-nums ${COL.probed}`} title="Last probe" data-testid="provider-probed">
+            <span className={`text-2xs whitespace-nowrap text-fg-secondary tabular-nums ${COL.probed}`} title="Last probe" data-testid="provider-probed">
               {probed ? (
                 <>
                   <span className="font-sans md:hidden">probed </span>

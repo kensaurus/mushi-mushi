@@ -109,7 +109,7 @@ function ScoreBar({ score, label }: { score: number | null; label: string }) {
       <div className="flex-1 h-1.5 rounded-full bg-surface-overlay overflow-hidden">
         <div className={`h-full rounded-full ${bgColors[tone]}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-9 text-right text-xs tabular-nums font-mono">{pct}%</span>
+      <span className="w-9 text-right text-xs tabular-nums">{pct}%</span>
     </div>
   )
 }

@@ -54,7 +54,7 @@ export function ChartHoverPopover({
     >
       <div>
         <span className="font-medium">{dayLabel}</span>
-        <span className="ml-2 font-mono tabular-nums text-fg-muted">{valueLabel}</span>
+        <span className="ml-2 tabular-nums text-fg-muted">{valueLabel}</span>
       </div>
       {children}
     </div>

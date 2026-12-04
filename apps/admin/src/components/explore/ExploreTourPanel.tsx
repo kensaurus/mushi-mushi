@@ -108,7 +108,7 @@ export function ExploreTourPanel({ projectId, activeStopOrder, onSelectStop, onS
                 ].join(' ')}
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xs font-mono text-brand tabular-nums shrink-0">
+                  <span className="text-3xs text-brand tabular-nums shrink-0">
                     {String(stop.order).padStart(2, '0')}
                   </span>
                   <span className="text-sm font-medium text-fg">{stop.title}</span>

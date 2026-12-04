@@ -248,7 +248,7 @@ function FeatureRow({
         >
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
         </svg>
-        <span className="font-mono text-xs font-semibold leading-none tabular-nums">{ticket.vote_count}</span>
+        <span className="text-xs font-semibold leading-none tabular-nums">{ticket.vote_count}</span>
       </Btn>
 
       <div className="min-w-0 flex-1">

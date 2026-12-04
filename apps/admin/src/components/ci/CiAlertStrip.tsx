@@ -33,7 +33,7 @@ function AlertBarRow({ bar, max }: { bar: CiAlertBar; max: number }) {
       <span className="relative block h-2 overflow-hidden rounded-xs bg-surface-overlay" aria-hidden="true">
         <span className={`ci-grow-x absolute inset-y-0 left-0 ${fill}`} style={{ width: `${Math.max(4, barPct(bar.value, max))}%` }} />
       </span>
-      <span className="text-right font-mono text-2xs font-bold text-fg tabular-nums">{bar.display}</span>
+      <span className="text-right text-2xs font-bold text-fg tabular-nums">{bar.display}</span>
     </li>
   )
 }

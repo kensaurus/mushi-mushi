@@ -23,7 +23,7 @@ export function ScoreBar({ score, className = '' }: Props) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="font-mono text-2xs tabular-nums text-fg-secondary">{pct}%</span>
+      <span className="text-2xs tabular-nums text-fg-secondary">{pct}%</span>
     </div>
   )
 }

@@ -854,7 +854,7 @@ export function CompliancePage() {
                   )}
                 </div>
                 {visibleEvidence.length > 0 && (
-                  <SignalChip tone="neutral" className="font-mono tabular-nums">
+                  <SignalChip tone="neutral" className="tabular-nums">
                     {visibleEvidence.length} of {latestEvidenceByControl.length}
                   </SignalChip>
                 )}

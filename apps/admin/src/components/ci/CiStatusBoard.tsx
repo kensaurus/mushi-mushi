@@ -97,7 +97,7 @@ function Gauge({ label, pct }: { label: string; pct: number | null }) {
       <span className="relative block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-overlay" role="meter" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <span className={`ci-grow-x absolute inset-y-0 left-0 ${fill}`} style={{ width: `${Math.max(2, pct)}%` }} />
       </span>
-      <span className="w-8 shrink-0 text-right font-mono font-bold text-fg tabular-nums">{pct}%</span>
+      <span className="w-8 shrink-0 text-right font-bold text-fg tabular-nums">{pct}%</span>
     </span>
   )
 }
@@ -281,7 +281,7 @@ function WaitingRow({ w, fixLinks, hideOrigin = false }: { w: WaitingNow; fixLin
       {!hideOrigin && <span className={CHIP}>{w.app}</span>}
       {!hideOrigin && w.job.prNumber != null && <span className={`${CHIP} font-mono`}>#{w.job.prNumber}</span>}
       <FixLink job={w.job} fixLinks={fixLinks} />
-      <span className="ml-auto font-mono text-2xs font-bold text-st-waiting-ink tabular-nums">{durationWords(w.waitS)}</span>
+      <span className="ml-auto text-2xs font-bold text-st-waiting-ink tabular-nums">{durationWords(w.waitS)}</span>
       <CiWhyButton jobId={w.job.id} label="Inspect" title="What it waits for, and Cancel run" />
     </li>
   )
@@ -384,7 +384,7 @@ function CauseCard({ c }: { c: FailureCause }) {
       <div className="flex min-w-0 items-center gap-1.5">
         <StatusMark status="failed" label="Failed" />
         <span className="truncate text-sm font-bold text-fg">{c.step}</span>
-        <span className="font-mono text-2xs font-bold text-st-failed-ink tabular-nums">
+        <span className="text-2xs font-bold text-st-failed-ink tabular-nums">
           {prs} PRs · {c.apps.length} {c.apps.length === 1 ? 'app' : 'apps'}
         </span>
         <span className="ml-auto flex items-center gap-1">
@@ -523,7 +523,7 @@ function AppTimeCard({ a, maxWait, maxRun, showDelay }: { a: CiStatus['apps'][nu
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="min-w-0 truncate text-xs font-semibold text-fg">{a.app}</span>
         {pass != null && (
-          <span className={`ml-auto shrink-0 font-mono text-2xs font-bold whitespace-nowrap tabular-nums ${pass < 80 ? 'text-st-failed-ink' : 'text-st-passed-ink'}`}>{pass}% pass</span>
+          <span className={`ml-auto shrink-0 text-2xs font-bold whitespace-nowrap tabular-nums ${pass < 80 ? 'text-st-failed-ink' : 'text-st-passed-ink'}`}>{pass}% pass</span>
         )}
         {showDelay && <StatusPill status={d.status} label={d.word} className={pass == null ? 'ml-auto' : ''} />}
       </span>
@@ -547,7 +547,7 @@ function AppGroupSummary({ g, onOpenApp }: { g: CiAppGroup; onOpenApp?: (id: str
     <span className="flex items-center gap-2">
       {pass != null && <BarCell value={pass} max={100} tone={pass < 80 ? 'danger' : 'ok'} text={nw(`${pass}% pass`)} widthClass="w-14" />}
       {g.waitP95S != null && g.waitP95S >= 60 && (
-        <span className="font-mono text-2xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine this week">
+        <span className="text-2xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine this week">
           1 in 20: {durationWords(g.waitP95S)}
         </span>
       )}

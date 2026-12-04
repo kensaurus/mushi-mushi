@@ -62,7 +62,7 @@ export function SortHeader({
         aria-label={fullLabel ? `Sort by ${fullLabel}` : `Sort by ${label}`}
       >
         {labelNode}
-        {arrow && <span className="text-2xs font-mono leading-none">{arrow}</span>}
+        {arrow && <span className="text-2xs leading-none">{arrow}</span>}
       </button>
     </th>
   )

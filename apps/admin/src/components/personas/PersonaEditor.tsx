@@ -212,7 +212,7 @@ export function PersonaEditor({
             <div className="flex flex-col gap-1">
               <label htmlFor={fieldId('patience')} className="flex items-center justify-between text-xs font-medium text-fg-muted">
                 <span>Patience</span>
-                <span className="font-mono text-fg tabular-nums">gives up after ~{draft.patienceSteps} steps</span>
+                <span className="text-fg tabular-nums">gives up after ~{draft.patienceSteps} steps</span>
               </label>
               <input
                 id={fieldId('patience')}
@@ -360,7 +360,7 @@ function PersonaPreview({ draft }: { draft: PersonaDraft }) {
       <div>
         <p className="flex items-baseline justify-between gap-2 text-xs font-semibold text-fg">
           <span>What the visitor model reads</span>
-          <span className="font-mono text-2xs font-normal text-fg-muted tabular-nums">
+          <span className="text-2xs font-normal text-fg-muted tabular-nums">
             {brief.length}/{PERSONA_BRIEF_MAX}
           </span>
         </p>

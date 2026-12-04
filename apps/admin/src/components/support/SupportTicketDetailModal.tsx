@@ -109,7 +109,7 @@ export function SupportTicketDetailModal({
             <p className="text-2xs font-semibold">
               Shipped in release
             </p>
-            <p className="text-sm font-mono font-bold tabular-nums">
+            <p className="text-sm font-bold tabular-nums">
               v{release.version}
             </p>
             <p className="text-fg-secondary leading-snug">{release.title}</p>

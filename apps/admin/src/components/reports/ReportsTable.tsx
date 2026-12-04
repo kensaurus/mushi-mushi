@@ -317,7 +317,7 @@ export function ReportsTable({
           <Btn variant="ghost" size="sm" disabled={page === 0} onClick={() => onSetPage(page - 1)}>
             <Kbd>[</Kbd> Prev
           </Btn>
-          <span className="whitespace-nowrap font-mono px-2">
+          <span className="whitespace-nowrap tabular-nums px-2">
             {page + 1} / {totalPages}
           </span>
           <Btn
