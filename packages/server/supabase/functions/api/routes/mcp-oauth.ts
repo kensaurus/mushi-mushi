@@ -514,7 +514,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
-    const oauthKeyScopes = approvedKeyScopes(row.scope, row.resource, parsed.allowWrite)
+    const oauthKeyScopes = approvedKeyScopes(row.scope, parsed.allowWrite)
     const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)

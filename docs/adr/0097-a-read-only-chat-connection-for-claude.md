@@ -111,7 +111,14 @@ the mobile apps alike, with OAuth and dynamic client registration
    it, as an unticked box on a chat sign-in, and the approve body carries
    `allow_write`. The server grants write only when the client asked and the
    approver allowed it; a chat resource never implies it. No client is
-   approved without the consent page and a click.
+   approved without the consent page and a click. Amended 2026-12-04: every
+   sign-in, not only a read-only one, starts on **One project** with the app
+   open in the console (the header switcher's stored choice) and write
+   unticked; a current app the user cannot administer starts on **Only the
+   projects I pick** with it ticked; with no current app nothing is picked
+   and Approve waits for a choice. **All my projects** is never preselected.
+   The server grants write only on `allow_write: true`; an approve body
+   without it is read only on every URL.
 
 ## Rejected
 

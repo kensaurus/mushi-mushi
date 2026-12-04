@@ -1,6 +1,7 @@
 /**
- * The MCP consent page offers one connection for all projects, a picked set,
- * or one project (ADR 0026), and posts the matching approve body.
+ * The MCP consent page offers one project, a picked set, or one connection for
+ * all projects (ADR 0026), and posts the matching approve body. It starts on
+ * the app open in the console, read only (G18).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -11,12 +12,23 @@ const apiFetch = vi.fn()
 vi.mock('../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
 
 import { McpAuthPage } from './McpAuthPage'
+import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
 
 const TXN = '2000000a-0000-4000-8000-000000000000'
+// Real-looking ids: the console only trusts a stored app id that is a UUID.
+const P1 = '1000000a-0000-4000-8000-000000000001'
+const P2 = '1000000a-0000-4000-8000-000000000002'
+const P3 = '1000000a-0000-4000-8000-000000000003'
 const PROJECTS = [
-  { id: 'p1', name: 'glot.it', can_manage: true, organization_role: 'owner' },
-  { id: 'p2', name: 'yen-yen', can_manage: false, organization_role: 'member' },
+  { id: P1, name: 'glot.it', can_manage: true, organization_role: 'owner' },
+  { id: P2, name: 'yen-yen', can_manage: false, organization_role: 'member' },
+  { id: P3, name: 'tsumagoi', can_manage: true, organization_role: 'admin' },
 ]
+/** The app open in the console (header switcher), or none. */
+function setCurrentApp(id: string | null) {
+  if (id) window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, id)
+  else window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY)
+}
 
 let root: Root
 let host: HTMLDivElement
@@ -28,6 +40,7 @@ beforeEach(() => {
   root = createRoot(host)
   apiFetch.mockReset()
   assign.mockReset()
+  setCurrentApp(P3)
   Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
   apiFetch.mockImplementation(async (path: string, init?: { body?: string }) => {
     if (path.startsWith('/v1/mcp-oauth/request')) {
@@ -41,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  setCurrentApp(null)
 })
 
 async function render() {
@@ -94,16 +108,18 @@ describe('McpAuthPage — a request that is no longer pending', () => {
   })
 })
 
+const select = () => host.querySelector<HTMLSelectElement>('#mcp-auth-project')
+
 describe('McpAuthPage', () => {
-  it('offers all, picked and one-project access, defaulting to all projects', async () => {
+  it('offers one project, picked and all, starting on the app open in the console', async () => {
     await render()
     expect(host.textContent).toContain('All my projects')
     expect(host.textContent).toContain('Only the projects I pick')
     expect(host.textContent).toContain('One project')
-    expect(radio('account').checked).toBe(true)
-    // An account key never ingests reports, so report:write is not offered.
-    expect(host.textContent).not.toContain('report:write')
-    expect(host.textContent).toContain('mcp-oauth-account')
+    expect(radio('project').checked).toBe(true)
+    expect(radio('account').checked).toBe(false)
+    // tsumagoi is open in the console; glot.it is first in the list.
+    expect(select()!.value).toBe(P3)
   })
 
   it('loads projects from every team, not just the active one: an account key reaches them all', async () => {
@@ -111,11 +127,20 @@ describe('McpAuthPage', () => {
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/projects', { scope: 'none' })
   })
 
-  it('approving all projects posts an account grant', async () => {
+  it('approving as it opens posts a one-project grant for the current app, read only', async () => {
     await render()
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'account' })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P3, allow_write: false })
     expect(assign).toHaveBeenCalled()
+  })
+
+  it('all projects is a deliberate click, and an account key never ingests reports', async () => {
+    await render()
+    act(() => radio('account').click())
+    expect(host.textContent).not.toContain('report:write')
+    expect(host.textContent).toContain('mcp-oauth-account')
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'account', allow_write: false })
   })
 
   it('picked projects need at least one tick and post their ids', async () => {
@@ -125,17 +150,50 @@ describe('McpAuthPage', () => {
     const yenYen = [...host.querySelectorAll('label')].find((l) => l.textContent?.includes('yen-yen') && l.querySelector('input[type=checkbox]'))!
     act(() => yenYen.querySelector('input')!.click())
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: ['p2'] })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: [P2], allow_write: false })
   })
 
   it('one project offers only projects the user manages', async () => {
     await render()
-    act(() => radio('project').click())
     const options = [...host.querySelectorAll('select option')].map((o) => o.textContent)
     expect(options).toContain('glot.it')
     expect(options).not.toContain('yen-yen')
+  })
+
+  it('a current app the user cannot manage starts on picked projects with only it ticked', async () => {
+    setCurrentApp(P2)
+    await render()
+    expect(radio('selected').checked).toBe(true)
+    const ticked = [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].filter((b) => b.checked && b.dataset.testid !== 'mcp-auth-allow-write')
+    expect(ticked).toHaveLength(1)
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: 'p1' })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: [P2], allow_write: false })
+  })
+})
+
+describe('McpAuthPage with no current app', () => {
+  it('picks nothing, not the first project: Approve waits until the person chooses', async () => {
+    setCurrentApp(null)
+    await render()
+    expect(radio('project').checked).toBe(true)
+    expect(select()!.value).toBe('')
+    expect(button('Approve connection').disabled).toBe(true)
+    expect(statusText()).toContain('pick a project')
+    act(() => {
+      select()!.value = P1
+      select()!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(button('Approve connection').disabled).toBe(false)
+    expect(statusText()).toContain('Approve access')
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P1, allow_write: false })
+  })
+
+  it('an app id this account cannot see is ignored the same way', async () => {
+    setCurrentApp('1000000a-0000-4000-8000-0000000000ff')
+    await render()
+    expect(select()!.value).toBe('')
+    expect(button('Approve connection').disabled).toBe(true)
   })
 })
 
@@ -217,13 +275,13 @@ describe('McpAuthPage read-only sign-ins (ADR 0097)', () => {
   it('a ?features=chat sign-in starts on one project, read only, and approves nothing until clicked', async () => {
     mockRequest({ write_requested: true, read_only_url: true })
     await render()
-    expect(radio('selected').checked).toBe(true)
+    expect(radio('project').checked).toBe(true)
     expect(writeBox()?.checked).toBe(false)
     expect(host.textContent).not.toContain('mcp:write')
     // A new client is never approved by loading the page.
     expect(apiFetch.mock.calls.some(([p]) => p === '/v1/mcp-oauth/approve')).toBe(false)
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: ['p1'], allow_write: false })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P3, allow_write: false })
   })
 
   it('write on a chat sign-in is an explicit opt-in', async () => {
@@ -240,15 +298,28 @@ describe('McpAuthPage read-only sign-ins (ADR 0097)', () => {
     await render()
     expect(writeBox()).toBeNull()
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: ['p1'], allow_write: false })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P3, allow_write: false })
   })
 
-  it('an editor sign-in that asked for write keeps all projects with write ticked', async () => {
+  // G18 (2026-12-04): this used to start on all projects with write ticked.
+  // Now an editor sign-in that asks for write starts like any other: one
+  // project, the current app, write unticked until the person ticks it.
+  it('an editor sign-in that asked for write starts on one project with write unticked', async () => {
     mockRequest({ write_requested: true, read_only_url: false })
     await render()
-    expect(radio('account').checked).toBe(true)
-    expect(writeBox()?.checked).toBe(true)
+    expect(radio('project').checked).toBe(true)
+    expect(writeBox()?.checked).toBe(false)
+    expect(host.textContent).not.toContain('mcp:write')
     await act(async () => { button('Approve connection').click() })
-    expect(approveBody()).toEqual({ txn: TXN, access: 'account', allow_write: true })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P3, allow_write: false })
+  })
+
+  it('ticking write on an editor sign-in sends it', async () => {
+    mockRequest({ write_requested: true, read_only_url: false })
+    await render()
+    act(() => writeBox()!.click())
+    expect(host.textContent).toContain('mcp:write')
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P3, allow_write: true })
   })
 })

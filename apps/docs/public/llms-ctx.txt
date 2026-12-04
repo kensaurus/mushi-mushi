@@ -177,9 +177,12 @@ connection reaches, and click **Approve**:
 
 | Choice | What the client gets | Revoke it from |
 | --- | --- | --- |
-| **All my projects** (default with several projects) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+| **One project** (the default: the app open in the console) | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 | **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
-| **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
+| **All my projects** (never preselected) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+
+The connection is read only unless you tick **Also allow changes**. With no
+app open in the console, nothing is preselected: pick one before you approve.
 
 - **Tokens renew themselves.** The key a sign-in creates works for one hour;
   the client swaps a single-use refresh token for a new one before then, so

@@ -12,20 +12,23 @@ describe('mcpAuthAccessPlan (ADR 0026)', () => {
     },
   }
 
-  it('offers all, selected and one-project grants, defaulting to all projects when there are several', () => {
+  // G18 (2026-12-04): narrowest first, and "All my projects" is never the
+  // default. Before, several projects defaulted to an all-projects grant.
+  it('offers one-project, picked and all grants, narrowest first, defaulting to one project', () => {
     const plan = mcpAuthAccessPlan(rows)
-    expect(plan.modes).toEqual(['account', 'selected', 'project'])
-    expect(plan.defaultMode).toBe('account')
+    expect(plan.modes).toEqual(['project', 'selected', 'account'])
+    expect(plan.defaultMode).toBe('project')
     expect(plan.visible.map((p) => p.id)).toEqual(['a', 'b'])
     expect(plan.connectable).toEqual([{ id: 'a', name: 'Admin one' }])
   })
 
   // QA bug 269: a project key needs owner/admin, so only those projects are
-  // offered for it — a member still gets account access with their own role.
-  it('a member with no admin project can still grant account access with their own role', () => {
+  // offered for it — a member still gets an account key with their own role,
+  // starting on "Only the projects I pick", never on all projects.
+  it('a member with no admin project starts on picked projects, not all of them', () => {
     const plan = mcpAuthAccessPlan({ ok: true, data: { projects: [{ id: 'b', name: 'B', can_manage: false }] } })
-    expect(plan.modes).toEqual(['account', 'selected'])
-    expect(plan.defaultMode).toBe('account')
+    expect(plan.modes).toEqual(['selected', 'account'])
+    expect(plan.defaultMode).toBe('selected')
   })
 
   it('one manageable project defaults to the narrow one-project grant', () => {
@@ -71,27 +74,46 @@ describe('mcpAuthHandledMessage', () => {
   })
 })
 
-describe('read-only sign-ins (ADR 0097)', () => {
+describe('where the consent form starts (ADR 0097, G18)', () => {
   const plan = mcpAuthAccessPlan({
     ok: true,
-    data: { projects: [{ id: 'p1', name: 'A', can_manage: true }, { id: 'p2', name: 'B', can_manage: true }] },
+    data: {
+      projects: [
+        { id: 'p1', name: 'A', can_manage: true },
+        { id: 'p2', name: 'B', can_manage: true },
+        { id: 'p3', name: 'C', can_manage: false },
+      ],
+    },
   })
 
-  it('a ?features=chat sign-in starts on one project with write off, even when the client asked for write', () => {
-    expect(mcpAuthConsentDefaults({ write_requested: true, read_only_url: true }, plan)).toEqual({ access: 'selected', selectedIds: ['p1'], allowWrite: false })
+  it('starts on one project: the app open in the console, read only', () => {
+    expect(mcpAuthConsentDefaults(plan, 'p2')).toEqual({ access: 'project', projectId: 'p2', selectedIds: [], allowWrite: false })
   })
 
-  it('a client that asked for read only also starts on one project', () => {
-    expect(mcpAuthConsentDefaults({ write_requested: false, read_only_url: false }, plan)).toEqual({ access: 'selected', selectedIds: ['p1'], allowWrite: false })
+  it('never preselects the first project in the list, or all projects', () => {
+    for (const current of ['p1', 'p2', 'p3', null, 'gone']) {
+      const start = mcpAuthConsentDefaults(plan, current)
+      expect(start.access).not.toBe('account')
+      if (current !== 'p1') expect([start.projectId, ...start.selectedIds]).not.toContain('p1')
+    }
   })
 
-  it('an editor sign-in that asked for write keeps the old defaults', () => {
-    expect(mcpAuthConsentDefaults({ write_requested: true, read_only_url: false }, plan)).toEqual({ access: 'account', selectedIds: [], allowWrite: true })
-    // An older server says neither: nothing changes.
-    expect(mcpAuthConsentDefaults({}, plan)).toEqual({ access: 'account', selectedIds: [], allowWrite: true })
+  it('a current app the person cannot manage starts on picked projects with only it ticked', () => {
+    expect(mcpAuthConsentDefaults(plan, 'p3')).toEqual({ access: 'selected', projectId: '', selectedIds: ['p3'], allowWrite: false })
   })
 
-  it('sends allow_write only when the page offers the choice, and shows read only when it is off', () => {
+  it('no current app, or one this account cannot see: nothing is picked, so Approve waits for a choice', () => {
+    expect(mcpAuthConsentDefaults(plan, null)).toEqual({ access: 'project', projectId: '', selectedIds: [], allowWrite: false })
+    expect(mcpAuthConsentDefaults(plan, 'gone')).toEqual({ access: 'project', projectId: '', selectedIds: [], allowWrite: false })
+    expect(mcpAuthApproveBody('t', 'project', { projectId: '' })).toBeNull()
+  })
+
+  it('a member with no admin project and no current app picks nothing either', () => {
+    const member = mcpAuthAccessPlan({ ok: true, data: { projects: [{ id: 'p3', name: 'C', can_manage: false }] } })
+    expect(mcpAuthConsentDefaults(member, null)).toEqual({ access: 'selected', projectId: '', selectedIds: [], allowWrite: false })
+  })
+
+  it('sends allow_write as ticked, and shows read only when it is off', () => {
     expect(mcpAuthApproveBody('t', 'account', { allowWrite: false })).toEqual({ txn: 't', access: 'account', allow_write: false })
     expect(mcpAuthApproveBody('t', 'selected', { selectedIds: ['p1'], allowWrite: true })).toEqual({ txn: 't', access: 'selected', project_ids: ['p1'], allow_write: true })
     expect(mcpAuthGrantedScopes(['report:write', 'mcp:read', 'mcp:write'], 'project', false)).toEqual(['mcp:read'])

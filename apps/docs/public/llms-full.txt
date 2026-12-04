@@ -245,9 +245,12 @@ connection reaches, and click **Approve**:
 
 | Choice | What the client gets | Revoke it from |
 | --- | --- | --- |
-| **All my projects** (default with several projects) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+| **One project** (the default: the app open in the console) | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 | **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
-| **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
+| **All my projects** (never preselected) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+
+The connection is read only unless you tick **Also allow changes**. With no
+app open in the console, nothing is preselected: pick one before you approve.
 
 - **Tokens renew themselves.** The key a sign-in creates works for one hour;
   the client swaps a single-use refresh token for a new one before then, so
@@ -26996,9 +26999,15 @@ clients of the hosted Mushi Mushi MCP server (MCP auth spec):
 
 1. Hosted MCP `/oauth/authorize` records a pending transaction and 302s here.
 2. Page loads `GET /v1/mcp-oauth/request?txn=…`: client name + requested access.
-3. Under **Projects this connection can reach**, pick **All my projects** (the default),
-   **Only the projects I pick**, or **One project** (one you own or administer).
-4. **Approve connection** → `POST /v1/mcp-oauth/approve` mints a revocable key and
+3. Under **Projects this connection can reach**, pick **One project** (one you own or
+   administer), **Only the projects I pick**, or **All my projects**. The page starts on
+   **One project** with the app you have open in the console. If you can't administer
+   that app, it starts on **Only the projects I pick** with that app ticked. With no app
+   open, nothing is picked and **Approve connection** waits until you choose.
+   **All my projects** is never picked for you.
+4. Write access is off until you tick **Also allow changes**. Without the tick the
+   connection can only read.
+5. **Approve connection** → `POST /v1/mcp-oauth/approve` mints a revocable key and
    redirects to the client callback with the authorization code. **Deny** sends the
    client a refusal (`POST /v1/mcp-oauth/deny`).
 
