@@ -84,7 +84,7 @@ import {
   type SpendDownYieldCache,
 } from '../_shared/spend-down-db.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../_shared/byok-scope.ts'
-import { poolForModel, storedUsage } from '../_shared/cursor-usage.ts'
+import { capsOf, poolForModel, storedUsage } from '../_shared/cursor-usage.ts'
 import { refreshCursorUsage, spendDownPace, type SpendDownPace } from '../_shared/cursor-usage-db.ts'
 
 const log = rootLog.child('spend-down-worker')
@@ -328,7 +328,7 @@ export async function runSpendDownForKey(
   const dispatchedToday = await keyDispatchesToday(db, key.id, now)
   // ADR 0109: pace this account against its own reset and cap (its meter); no reading: the daily count, as before.
   const usage = storedUsage(key.usage_reading)
-  const pace = spendDownPace(usage, poolForModel(key.spend_down_model, usage), now)
+  const pace = spendDownPace(usage, poolForModel(key.spend_down_model, usage), now, capsOf(key))
   if (pace.state !== 'go') {
     log.info('spend-down.paced', { keyId: key.id, state: pace.state })
     const carried = previousProjects(key.spend_down_last_summary)
@@ -484,8 +484,8 @@ export async function runSpendDown(db: SupabaseClient, deps: SpendDownDeps = {})
   const ready = await ownerUserColumnReady(db)
   const readKeys = (cols: string) => db.from('byok_keys').select(withOwnerUserColumn(cols, ready)).eq('spend_down_enabled', true).eq('provider_slug', 'cursor')
   // ADR 0109: each key's meter reading, read without it before migration 20261204620000.
-  let { data, error } = await readKeys(`${SPEND_DOWN_KEY_COLUMNS}, usage_reading`)
-  if (error && /usage_reading|42703|PGRST204/.test(`${error.code ?? ''} ${error.message ?? ''}`)) ({ data, error } = await readKeys(SPEND_DOWN_KEY_COLUMNS))
+  let { data, error } = await readKeys(`${SPEND_DOWN_KEY_COLUMNS}, usage_reading, usage_cap_first, usage_cap_other`)
+  if (error && /usage_|42703|PGRST204/.test(`${error.code ?? ''} ${error.message ?? ''}`)) ({ data, error } = await readKeys(SPEND_DOWN_KEY_COLUMNS))
   if (error) throw new Error(`spend-down: keys read failed: ${error.message}`)
 
   const summaries: KeySummary[] = []

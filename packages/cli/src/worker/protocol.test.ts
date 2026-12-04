@@ -291,8 +291,8 @@ describe('Cursor accounts in the worker config and the heartbeat (ADR 0109)', ()
   it('worker.json lists accounts by the variable that holds each key', () => {
     const cfg = validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN' }, { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com' }] })
     expect(cfg.cursorAccounts).toEqual([
-      { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', meter: true },
-      { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com', meter: true },
+      { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', meter: false },
+      { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com', meter: false },
     ])
     expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'sk-live-123' }] })).toThrow(/never the key/)
     expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccount: 'a@example.com', cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY' }] })).toThrow(/not both/)

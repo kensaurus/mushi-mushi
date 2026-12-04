@@ -255,7 +255,7 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
 
 /** What a worker says about each of its Cursor accounts (worker/cursor-accounts.ts accountTelemetry). */
 export const ACCOUNT_STATES = ['ready', 'spent', 'stopped', 'signed_out', 'cooling', 'on_demand', 'unknown', 'no_key'] as const
-export const ACCOUNT_READ_ERRORS = ['no_key', 'refused', 'rate_limited', 'unavailable', 'unreadable'] as const
+export const ACCOUNT_READ_ERRORS = ['no_key', 'refused', 'rate_limited', 'unavailable', 'unreadable', 'meter_off'] as const
 export const ACCOUNT_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 export const ACCOUNTS_MAX = 8
 

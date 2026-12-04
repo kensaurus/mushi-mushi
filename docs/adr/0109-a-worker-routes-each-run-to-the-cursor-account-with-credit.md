@@ -125,13 +125,21 @@ and it matched the dashboard within a point on 2026-12-03.
      reading, a read-error word and its running count.
    - The server cleans each field (`cleanAccounts`).
    - The meter call sends the key only to Cursor, from the worker process.
-     `"meter": false` turns it off for an account.
+     The meter is off unless an account sets `"meter": true` (ADR 0109
+     decision, 2026-12-04: Mushi never reads an account through an
+     undocumented call without being asked).
 
 7. **The same rules for the keys in Settings > AI keys** (cloud agents and
    spend-down use the same Cursor accounts).
-   - Every spend-down tick (pg_cron, every 10 minutes) reads each active Cursor
-     key's meter, at most every 10 minutes per key, and stores it in
-     `byok_keys.usage_reading`. It never stores the key or the token.
+   - A key's usage meter is OFF by default (`usage_meter`). Its owner turns it on
+     in Settings > AI keys with a reason, written to the audit row
+     (`byok.usage_settings_changed`) before the change. The lead's decision
+     (2026-12-04): reading a customer's account through an undocumented call
+     without asking is a trust problem.
+   - Every spend-down tick (pg_cron, every 10 minutes) reads the meter of each
+     active Cursor key that has it on, at most every 10 minutes per key, and
+     stores it in `byok_keys.usage_reading`. It never stores the key or the
+     token. Each read gives up after 8 s, and the whole pass after 25 s.
    - A key whose on-demand spend rose since its last reading in the same cycle
      gets `exhausted_until` = its reset. It is billing past its plan.
    - A new cloud agent (`cursorKeyForNewWork`) tries the pool in this order:
@@ -140,8 +148,10 @@ and it matched the dashboard within a point on 2026-12-03.
      - at the same place, the account that resets first, then the most room;
      - keys with no fresh reading after every key with room, in the owner's
        order (as before this ADR).
-   - A key whose account is at its cap (98%, a point lower with on-demand on) is
-     set aside. It is never the last resort either.
+   - A key whose account is at its cap is set aside. It is never the last
+     resort either. Each key has its own caps per pool (`usage_cap_first`,
+     `usage_cap_other`; 50..100, default 98, a point lower with on-demand on),
+     set in Settings > AI keys and audited.
    - The app's Integrations key (no pool row) stays first, as before.
    - A key Cursor refuses as spent rests until its account's reset when no
      renewal date was typed in.
@@ -153,9 +163,9 @@ and it matched the dashboard within a point on 2026-12-03.
        line to its cap by its reset;
      - with no reading, the daily count limit applies, as before.
      The summary says why (`pace`).
-   - Settings > AI keys shows each Cursor key's meter, its reset and what
-     happens at the cap. It has a switch to stop reading that key's usage
-     (`usage_meter`; off = unknown).
+   - Settings > AI keys shows each Cursor key's meter, its reset, its caps and
+     what happens at the cap. Off, it says "Usage meter: off. Turn it on to
+     route new fixes by the credit this account has left.
 
 ## Consequences
 

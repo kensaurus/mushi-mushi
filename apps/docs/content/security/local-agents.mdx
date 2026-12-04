@@ -117,7 +117,7 @@ keys never reach it. Repo code gets none of them, and `sandboxPassEnv` refuses
 every `CURSOR_API_KEY*` name. To read an account's usage, the worker sends its
 key only to Cursor (`api2.cursor.sh`), and only from the worker process. Cursor
 does not document this usage call. If a reading fails, the account's usage
-counts as unknown. Set `"meter": false` on an account to turn the reading off.
+counts as unknown. The reading is off unless an account sets `"meter": true`.
 The heartbeat sends only each account's id, its masked e-mail and its
 percentages.
 

@@ -164,6 +164,7 @@ export function usageText(a: WorkerAccount): string {
   const p = (n: number) => `${Math.round(n)}%`
   if (a.first !== null && a.other !== null) return `Cursor's models ${p(a.first)} used · Other models ${p(a.other)} used`
   if (a.first !== null || a.total !== null) return `${p((a.total ?? a.first)!)} of the plan used`
+  if (a.readError === 'meter_off') return 'usage meter off: set "meter": true for this account in worker.json to route by remaining credit'
   return a.readError === 'refused' ? 'usage not read: Cursor refused the key' : a.readError === 'no_key' ? 'usage not read: no key on the machine' : 'usage not read yet'
 }
 
