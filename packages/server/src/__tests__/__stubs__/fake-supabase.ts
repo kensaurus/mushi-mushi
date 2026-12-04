@@ -452,7 +452,46 @@ export class FakeDb {
     }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
+    if (fn === 'fix_events_for_activity' && !this.options.rpc) return this.fixEventsForActivity(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+  }
+
+  /**
+   * `public.fix_events_for_activity` (migration 20261204500000): per attempt,
+   * the newest `p_limit` rows by `at` for that project, then the newest
+   * `p_limit` of those. `created_at` is not a sort key.
+   */
+  private fixEventsForActivity(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    const failure = this.options.failRead?.('fix_events') ?? null
+    if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    const limit = Math.min(2000, Math.max(1, Number(args.p_limit) || 2000))
+    const ids = new Set((args.p_attempt_ids as string[]) ?? [])
+    const grouped = new Map<string, Row[]>()
+    for (const row of this.table('fix_events')) {
+      if (row.project_id !== args.p_project_id) continue
+      const id = String(row.fix_attempt_id)
+      if (!ids.has(id)) continue
+      const list = grouped.get(id)
+      if (list) list.push(row)
+      else grouped.set(id, [row])
+    }
+    const picked: Row[] = []
+    for (const list of grouped.values()) {
+      list.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+      picked.push(...list.slice(0, limit))
+    }
+    picked.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    return {
+      data: picked.slice(0, limit).map((e) => ({
+        fix_attempt_id: e.fix_attempt_id,
+        kind: e.kind,
+        status: e.status ?? null,
+        label: e.label,
+        detail: e.detail ?? null,
+        at: e.at,
+      })),
+      error: null,
+    }
   }
 
   /**
