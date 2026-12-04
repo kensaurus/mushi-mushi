@@ -473,6 +473,28 @@ describe('runSpendDownForKey', () => {
     expect(calls.map((c) => c.reportId)).toEqual(['due'])
   })
 
+  // ADR 0095 (2026-12-04): keeping or removing each live-only object is the person's call.
+  it('never dispatches a "made outside your migrations" finding', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'security_check', confidence: 1, component: 'database' }
+    const db = seed({
+      reports: [
+        { ...row, id: 'drift', created_at: '2026-10-19T00:00:00Z', custom_metadata: { security_check: { person_only: true } } },
+        { ...row, id: 'plain', created_at: '2026-10-18T00:00:00Z', custom_metadata: {} },
+      ],
+      fix_dispatch_jobs: [],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => {
+        calls.push(input as never)
+        return { ok: true }
+      },
+    })
+    expect(calls.map((c) => c.reportId)).toEqual(['plain'])
+  })
+
   it('dispatches a stacked or Sentry report ahead of an otherwise equal newer one', async () => {
     const base = {
       project_id: P1,

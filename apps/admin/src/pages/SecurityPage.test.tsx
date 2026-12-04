@@ -493,6 +493,83 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')
   })
+
+  // Each object has a block in the draft; its first line says whether Fix it keeps or removes it.
+  const DRIFT = [
+    '-- These functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+    '',
+    '-- object: public.grant_admin | keep',
+    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
+    '-- drop| drop function if exists public.grant_admin(uid uuid);',
+    '',
+    '-- object: public.execute_sql | keep',
+    'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
+    '-- drop| drop function if exists public.execute_sql(sql text);',
+  ].join('\n')
+  const driftFinding = () => finding({ reportId: 'd1', title: 'Definer functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'function' }, migration: DRIFT })
+  const tick = async (row: Element, target: string) => {
+    const box = row.querySelector(`input[aria-label="Remove ${target}"]`) as HTMLInputElement
+    await act(async () => box.click())
+  }
+
+  it('tick one to remove: Fix it says what is removed and kept, needs a reason, saves the choice, then starts the fix', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide')
+      ? { ok: true, data: { results: [{ reportId: 'd1', title: 'Definer functions made outside your migrations', outcome: 'chosen', detail: 'Set to remove 1 (public.execute_sql); 1 kept.' }] } }
+      : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.querySelectorAll('[data-testid="security-drift-remove"]')).toHaveLength(2)
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    // Nothing is sent before the confirm.
+    expect(state.mutations).toEqual([])
+    const dialog = document.body.querySelector('[data-testid="security-drift-confirm"]')!
+    expect(document.body.textContent).toContain('Fix it: remove 1, keep 1?')
+    expect(dialog.textContent).toContain('Remove (dropped): public.execute_sql')
+    expect(dialog.textContent).toContain('Keep (written down as it is live): public.grant_admin')
+    const start = button(document.body, 'Start the fix')!
+    expect(start.disabled).toBe(true)
+    await type(dialog.querySelector('input')!, 'Nothing calls it any more')
+    expect(start.disabled).toBe(false)
+    await act(async () => start.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'remove', reportIds: ['d1'], objects: ['public.execute_sql'], reason: 'Nothing calls it any more' }) },
+      { path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) },
+    ])
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 choice saved, 1 fix started.')
+  })
+
+  it('a choice that did not save never starts a fix with the old draft', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide') ? { ok: false, error: { code: 'RUN_IN_PROGRESS', message: 'A security check of this app is running. Try again when it finishes.' } } : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    await type(document.body.querySelector('[data-testid="security-drift-confirm"] input') as HTMLInputElement, 'Nothing calls it')
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/security-check/decide'])
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(result.textContent).toContain('A security check of this app is running. Try again when it finishes. No fix started.')
+  })
+
+  it('with the choice unchanged, Fix it starts the fix with no reason asked and nothing saved', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await act(async () => button(row, 'Fix it')!.click())
+    expect(document.body.textContent).toContain('Fix it: remove 0, keep 2?')
+    expect(document.body.querySelector('[data-testid="security-drift-confirm"] input')).toBeNull()
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) }])
+  })
+
+  it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
+    const plan = fixAllPlan([finding({}), driftFinding()])
+    expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])
+    expect(plan.skip).toEqual([{ f: expect.objectContaining({ reportId: 'd1' }), why: 'Choose which objects to keep and which to remove first: use Fix it on its own row.' }])
+  })
 })
 
 describe('statusLine with findings set for later', () => {

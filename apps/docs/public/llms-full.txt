@@ -30485,11 +30485,17 @@ functions.
   (nobody can call one through the API; Supabase's "auto-enable RLS for new
   tables" snippet, `rls_auto_enable()`, is one).
 - **The finding** lists every live-only policy or function (one finding for
-  policies, one for functions). **Fix it** opens a pull request with a
-  migration that writes each one down exactly as it is live, with a
-  function's own `EXECUTE` grants. That changes nothing live. If one should
-  not exist, the draft also lists the `drop` lines: delete it from the
-  migration and drop it instead.
+  policies, one for functions), each with a tick box. Every one is kept by
+  default: its migration writes it down exactly as it is live, with a
+  function's own `EXECUTE` grants, which changes nothing live.
+- **Remove one that should not exist:** tick it, then **Fix it**. The confirm
+  lists what is removed (dropped) and what is kept, and asks why (kept in the
+  audit log). Mushi saves the choice, then opens one pull request with both.
+  Nothing changes live until you merge it and apply the migration. Later
+  scans keep your choice. If the choice cannot be saved (a scan is running,
+  say), no fix starts.
+- **Mushi never fixes these on its own,** and **Fix all** leaves them out:
+  which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new
   live-only object opens it again.
 - It closes, proven, once every object it names is created by a file in your

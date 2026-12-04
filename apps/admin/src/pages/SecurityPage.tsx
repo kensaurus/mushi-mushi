@@ -59,6 +59,7 @@ import {
   canDecide,
   CHECK_LABEL,
   dayAfter,
+  driftObjects,
   evidenceLine,
   findingAction,
   fixAllPlan,
@@ -199,6 +200,28 @@ export function SecurityPage() {
       setBusy(null)
     }
     setResult({ title: 'Fix it', rows: [row], next: row.outcome === 'started' ? fixNext : null })
+    reload()
+  }
+
+  // "Made outside your migrations": save which objects to remove (the rest are written down), then start the fix.
+  const chooseAndFix = async (f: SecFindingView, remove: string[], reason: string | null) => {
+    if (!path || !projectId || busy !== null) return
+    setBusy(f.reportId)
+    const rows: SecResultRow[] = []
+    try {
+      const saved = driftObjects(f.migration).filter((o) => o.remove).map((o) => o.target)
+      const same = saved.length === remove.length && remove.every((t) => saved.includes(t))
+      if (!same) {
+        const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action: 'remove', reportIds: [f.reportId], objects: remove, reason }) })
+        if (res.ok) rows.push(...((res.data?.results ?? []) as SecResultRow[]))
+        else rows.push({ reportId: f.reportId, title: f.title, outcome: 'failed', detail: `${res.error?.message ?? 'The choice was not saved.'} No fix started.` })
+      }
+      // A choice that did not save never starts a fix with the old draft.
+      if (rows.every((r) => r.outcome === 'chosen')) rows.push(await dispatchOne(f))
+    } finally {
+      setBusy(null)
+    }
+    setResult({ title: 'Fix it', rows, next: rows.some((r) => r.outcome === 'started') ? fixNext : null })
     reload()
   }
 
@@ -352,6 +375,7 @@ export function SecurityPage() {
                 picked={selected.has(f.reportId)}
                 onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
                 onFix={() => fix(f)}
+                onChooseFix={(remove, reason) => chooseAndFix(f, remove, reason)}
                 onRetest={() => retest(f)}
                 onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
               />
@@ -508,9 +532,15 @@ function BulkBar({ count, busy, onClear, onDecide }: { count: number; busy: bool
   )
 }
 
-function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f: SecFindingView; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
+function FindingRow({ f, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide }: { f: SecFindingView; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
   const action = findingAction(f)
   const [reason, setReason] = useState('')
+  // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
+  const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration) : []
+  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set(objects.filter((o) => o.remove).map((o) => o.target)))
+  const [confirmFix, setConfirmFix] = useState(false)
+  const [fixWhy, setFixWhy] = useState('')
+  const changed = objects.some((o) => o.remove !== remove.has(o.target))
   const [days, setDays] = useState<number>(90)
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
   const why = reason.trim()
@@ -548,12 +578,60 @@ function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f:
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}
+      {objects.length > 0 && (
+        <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
+          <legend className="text-fg-secondary">Tick any that should not exist. Fix it drops those and writes the rest down as they are live.</legend>
+          <ul className="mt-1 flex flex-col">
+            {objects.map((o) => (
+              <li key={o.target}>
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`Remove ${o.target}`}
+                    checked={remove.has(o.target)}
+                    disabled={busy}
+                    onChange={(e) => setRemove((cur) => {
+                      const next = new Set(cur)
+                      if (e.target.checked) next.add(o.target)
+                      else next.delete(o.target)
+                      return next
+                    })}
+                    data-testid="security-drift-remove"
+                    className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  />
+                  <code className="text-xs">{o.target}</code>
+                  <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
       {action && (
         <div className="mt-2">
-          <Btn size="sm" variant={action === 'fix' ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined}>
+          <Btn size="sm" variant={action === 'fix' ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         </div>
+      )}
+      {confirmFix && (
+        <ConfirmDialog
+          title={`Fix it: remove ${remove.size}, keep ${objects.length - remove.size}?`}
+          body="Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
+          confirmLabel="Start the fix"
+          confirmDisabled={changed && !fixWhy.trim()}
+          onConfirm={() => {
+            setConfirmFix(false)
+            onChooseFix(objects.filter((o) => remove.has(o.target)).map((o) => o.target), fixWhy.trim() || null)
+          }}
+          onCancel={() => setConfirmFix(false)}
+        >
+          <div className="flex flex-col gap-2 text-sm" data-testid="security-drift-confirm">
+            {remove.size > 0 && <p><span className="font-medium text-fg">Remove (dropped):</span> {objects.filter((o) => remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
+            {objects.length - remove.size > 0 && <p><span className="font-medium text-fg">Keep (written down as it is live):</span> {objects.filter((o) => !remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
+            {changed && <Input label="Why (kept in the audit log)" value={fixWhy} onChange={(e) => setFixWhy(e.target.value.slice(0, 300))} placeholder="Nothing calls it any more" />}
+          </div>
+        </ConfirmDialog>
       )}
       {canDecide(f) && (
         <details className="mt-2 text-sm" data-testid="security-accept">

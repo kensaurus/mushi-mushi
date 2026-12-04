@@ -9,13 +9,18 @@ import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   declaredIn,
   definerSql,
+  driftChoices,
+  evaluateDrift,
   liveOnly,
   migrationPaths,
   policySql,
+  setDriftChoices,
   SQL_DRIFT_NAMES,
   stripSqlComments,
+  withDraft,
 } from '../../supabase/functions/_shared/security-check/drift.ts'
 import { finalizeFindings, parseOverrides } from '../../supabase/functions/_shared/security-check/check.ts'
+import { decideFindings } from '../../supabase/functions/_shared/security-check/decide.ts'
 import { MAX_MIGRATION_BYTES, MAX_MIGRATION_FILES, readRepoMigrations, type RepoReaderDeps } from '../../supabase/functions/_shared/security-check/drift-repo.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
@@ -229,7 +234,9 @@ describe('runSecurityCheck: made outside your migrations', () => {
     expect(f).toMatchObject({ state: 'filed', severity: 'medium', target: { kind: 'drift', name: 'policy' }, targets: ['public.api_keys.api_keys_owner_insert'] })
     expect(f.message).toContain('is in no migration in acme/app@aaaaaaa')
     expect(f.migration).toContain('create policy api_keys_owner_insert on public.api_keys')
-    expect(f.migration).toContain('-- drop policy if exists api_keys_owner_insert on public.api_keys;')
+    // Kept by default: the drop line stays in the object's block, commented out, for the other choice.
+    expect(f.migration).toContain('-- object: public.api_keys.api_keys_owner_insert | keep')
+    expect(f.migration).toContain('-- drop| drop policy if exists api_keys_owner_insert on public.api_keys;')
     // The declared policy is not named.
     expect(JSON.stringify(f)).not.toContain('api_keys_owner_read')
     expect(db.table('reports')).toHaveLength(1)
@@ -281,6 +288,75 @@ describe('runSecurityCheck: made outside your migrations', () => {
     // rls_auto_enable() runs only on DDL and nobody can call it through the API.
     expect(SQL_DRIFT_NAMES).toContain("p.prorettype <> 'event_trigger'::regtype")
     expect(SQL_DRIFT_NAMES).toContain("d.deptype = 'e'")
+  })
+})
+
+describe('keep or remove, per object', () => {
+  const DEF = 'CREATE OR REPLACE FUNCTION public.grant_admin(uid uuid)\n RETURNS void\n LANGUAGE sql\n SECURITY DEFINER\nAS $function$ select 1 $function$\n'
+  const LIVE_TWO: Live = {
+    policies: [],
+    definers: [
+      { name: 'grant_admin', args: 'uid uuid', oid: '4242', def: DEF, grantees: ['service_role'] },
+      { name: 'execute_sql', args: 'sql text', oid: '4343', def: DEF.replaceAll('grant_admin(uid uuid)', 'execute_sql(sql text)'), grantees: ['service_role'] },
+    ],
+  }
+
+  it('the draft flips each object between kept and removed, and back to the same text', () => {
+    const [f] = evaluateDrift('acme/app@aaaaaaa', [{ schema: 'public', table: 'api_keys', name: 'api_keys_owner_insert', permissive: true, roles: ['authenticated'], cmd: 'INSERT', qual: null, with_check: '(auth.uid() = owner_id)' }], [], (_k, _m, _facts, migration) => ({ migration }) as never)
+    const keep = f!.migration!
+    expect(keep).toMatch(/^create policy api_keys_owner_insert on public\.api_keys$/m)
+    const removed = setDriftChoices(keep, new Set(['public.api_keys.api_keys_owner_insert']))
+    expect(removed).toContain('-- object: public.api_keys.api_keys_owner_insert | remove')
+    expect(removed).toMatch(/^drop policy if exists api_keys_owner_insert on public\.api_keys;$/m)
+    expect(removed).not.toMatch(/^create policy/m)
+    expect(removed).toContain('-- keep| create policy api_keys_owner_insert on public.api_keys')
+    expect(driftChoices(removed)).toEqual([{ target: 'public.api_keys.api_keys_owner_insert', choice: 'remove' }])
+    expect(setDriftChoices(removed, new Set())).toBe(keep)
+    // An object nobody named stays as it is; the report text gets the new draft in place.
+    expect(setDriftChoices(keep, new Set(['public.other.x']))).toBe(keep)
+    expect(withDraft('Why.\n```sql\nold\n```\nHow Mushi re-tests it: x', 'new')).toBe('Why.\n```sql\nnew\n```\nHow Mushi re-tests it: x')
+  })
+
+  it('a person removes one object and keeps the other; every later scan keeps that choice', async () => {
+    const db = seed()
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
+    const rep = db.table('reports')[0]!
+    // Only a person chooses: nothing fixes it on its own.
+    expect(rep.custom_metadata).toEqual({ security_check: { person_only: true } })
+    const out = await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'Nothing calls it any more', until: null, objects: ['public.execute_sql'] }, NOW)
+    expect('results' in out && out.results).toEqual([expect.objectContaining({ outcome: 'chosen', detail: expect.stringContaining('Set to remove 1 (public.execute_sql); 1 kept.') })])
+    const check = (r: Record<string, unknown>) => {
+      const m = (r.environment as { securityCheck: { migration: string } }).securityCheck.migration
+      expect(m).toContain('-- object: public.execute_sql | remove')
+      expect(m).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
+      expect(m).toContain('-- object: public.grant_admin | keep')
+      expect(m).toMatch(/^grant execute on function public\.grant_admin\(uid uuid\) to service_role;$/m)
+      expect(r.description).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
+    }
+    check(db.table('reports')[0]!)
+    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: unknown; person_only: boolean } }).security_check).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'], reason: 'Nothing calls it any more', by: 'user-1' } })
+    // The next scan redraws the draft from the live catalog: the choice stays.
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    check(db.table('reports')[0]!)
+    // Keeping them all again writes both down.
+    const back = await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'Kept after all', until: null, objects: [] }, NOW)
+    expect('results' in back && back.results[0]!.outcome).toBe('chosen')
+    expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).not.toMatch(/^drop function/m)
+  })
+
+  it('refuses objects the latest scan does not name, a running fix, and other findings', async () => {
+    const db = seed()
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
+    const id = db.table('reports')[0]!.id as string
+    const before = JSON.stringify(db.table('reports')[0])
+    const decide = (objects: string[]) => decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id], reason: 'why', until: null, objects }, NOW)
+    const outside = await decide(['public.execute_sql', 'public.drop_everything'])
+    expect('results' in outside && outside.results[0]).toMatchObject({ outcome: 'skipped', detail: expect.stringContaining('public.drop_everything') })
+    expect(JSON.stringify(db.table('reports')[0])).toBe(before)
+    db.tables.reports[0]!.status = 'fixing'
+    const running = await decide(['public.execute_sql'])
+    expect('results' in running && running.results[0]).toMatchObject({ outcome: 'skipped', detail: expect.stringContaining('A fix is running') })
+    expect(await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id, id.replace(/.$/, '0')], reason: 'why', until: null, objects: [] }, NOW)).toEqual({ error: 'Choose what to remove on one finding at a time.' })
   })
 })
 

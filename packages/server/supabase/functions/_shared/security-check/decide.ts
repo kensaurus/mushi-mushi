@@ -2,7 +2,8 @@
  * FILE: packages/server/supabase/functions/_shared/security-check/decide.ts
  * PURPOSE: A person's choice on one or more security findings, in one step
  *          (ADR 0095): accept as meant to be this way, fix later (until a
- *          date), or reopen. The app's overrides and each finding's report
+ *          date), reopen, or (on a "made outside your migrations" finding)
+ *          which live-only objects to remove rather than write down. The app's overrides and each finding's report
  *          change in the same request, so a finding is never accepted while
  *          its report stays open, or reopened while it stays accepted.
  *
@@ -12,10 +13,11 @@
 import type { getServiceClient } from '../db.ts'
 import { parseOverrides, type SecurityOverrides } from './check.ts'
 import { laterActive, laterOf, SEC_OPEN_STATUSES } from './read.ts'
+import { driftChoices, setDriftChoices, withDraft } from './drift.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-export type SecDecision = 'accept' | 'later' | 'reopen'
+export type SecDecision = 'accept' | 'later' | 'reopen' | 'remove'
 
 export interface SecDecideInput {
   action: SecDecision
@@ -24,12 +26,14 @@ export interface SecDecideInput {
   reason: string | null
   /** For "later": the day it comes back open (YYYY-MM-DD), at most a year ahead. */
   until: string | null
+  /** For "remove": the live-only objects to drop; every other one in the draft is kept. Empty keeps all. */
+  objects?: string[] | null
 }
 
 export interface SecDecideResult {
   reportId: string
   title: string
-  outcome: 'accepted' | 'later' | 'reopened' | 'skipped'
+  outcome: 'accepted' | 'later' | 'reopened' | 'chosen' | 'skipped'
   /** One plain sentence: what happened, or why nothing did. */
   detail: string
 }
@@ -52,6 +56,7 @@ export interface SecTransition {
 interface Row {
   id: string
   summary: string | null
+  description?: string | null
   status: string
   closed_reason: string | null
   environment: Record<string, unknown> | null
@@ -113,9 +118,13 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
     if (input.until > addDays(today, MAX_LATER_DAYS)) return { error: 'Fix later can be at most a year ahead. Accept it instead if it is meant to stay.' }
   }
   const ids = [...new Set(input.reportIds)]
+  if (input.action === 'remove') {
+    if (ids.length !== 1) return { error: 'Choose what to remove on one finding at a time.' }
+    if (!Array.isArray(input.objects)) return { error: 'Name the objects to remove (none keeps them all).' }
+  }
   const { data: rowsData, error: rowsErr } = await db
     .from('reports')
-    .select('id, summary, status, closed_reason, environment, custom_metadata, source, updated_at, reporter_token_hash')
+    .select('id, summary, description, status, closed_reason, environment, custom_metadata, source, updated_at, reporter_token_hash')
     .eq('project_id', projectId)
     .eq('source', 'security_check')
     .in('id', ids)
@@ -175,6 +184,40 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       if (why) { skip(why); continue }
       sc.later = { until: input.until, reason: input.reason, at: today, by: userId }
       moves.push({ row, outcome: 'later', done: `Set for later. It stays on the page and comes back open on ${input.until}.`, patch: { custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
+      continue
+    }
+
+    if (input.action === 'remove') {
+      const why = notOpenReason(row)
+      if (why) { skip(why); continue }
+      if (!target || target.kind !== 'drift') { skip('Only a "made outside your migrations" finding has objects to remove.'); continue }
+      const env = (row.environment ?? {}) as { securityCheck?: Record<string, unknown> }
+      const migration = env.securityCheck?.migration
+      if (typeof migration !== 'string') { skip('This finding has no draft to change. Scan again, then choose.'); continue }
+      // Only objects the latest finished scan names, and that are in this finding's draft.
+      runFindings ??= await latestFinishedFindings(db, projectId)
+      const f = runFindings!.find((x) => x.target?.kind === 'drift' && x.target.name === target.name)
+      const named = new Set(Array.isArray(f?.targets) ? f!.targets! : [])
+      const inDraft = new Set(driftChoices(migration).map((c) => c.target))
+      const objects = [...new Set(input.objects ?? [])]
+      const outside = objects.filter((o) => !named.has(o) || !inDraft.has(o))
+      if (outside.length) { skip(`Not on this finding's draft in the latest scan: ${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ` and ${outside.length - 3} more` : ''}. Scan again, then choose.`); continue }
+      const next = setDriftChoices(migration, new Set(objects))
+      if (objects.length) sc.remove = { objects, reason: input.reason, at: today, by: userId }
+      else delete sc.remove
+      const kept = inDraft.size - objects.length
+      moves.push({
+        row,
+        outcome: 'chosen',
+        done: objects.length
+          ? `Set to remove ${objects.length} (${objects.slice(0, 3).join(', ')}${objects.length > 3 ? ', ...' : ''}); ${kept} kept. Its draft now drops ${objects.length === 1 ? 'it' : 'them'}. Nothing changes live until you merge the fix and apply it.`
+          : `All ${kept} kept: its draft writes each one down as it is live.`,
+        patch: {
+          description: withDraft(row.description ?? '', next),
+          environment: { ...(row.environment ?? {}), securityCheck: { ...(env.securityCheck ?? {}), migration: next } },
+          custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc },
+        },
+      })
       continue
     }
 

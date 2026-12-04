@@ -31,7 +31,7 @@ import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { SEC_OPEN_STATUSES } from './read.ts'
 import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
-import { declaredIn, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
+import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
 import {
   applyAuthSettings,
@@ -539,9 +539,13 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   let reopened = 0
   let mergedStillOpen = 0
   let capped = 0
-  for (const f of findings) {
+  for (const found of findings) {
+    const prev = newest.get(found.key) ?? null
+    // "Made outside your migrations": the objects a person chose to remove stay removed in the
+    // fresh draft, so a scan never puts back what they chose (and a running fix is not undone).
+    const removed = found.ruleId === 'live_only' && found.migration ? driftRemoveOf(prev?.custom_metadata) : []
+    const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
     const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
-    const prev = newest.get(f.key) ?? null
     if (f.accepted) {
       // An acceptance saved through the API or MCP (not the console's button) left its report open,
       // and the page counted it as an open finding. Close it the way the console's accept does.
@@ -627,6 +631,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       pattern_key: r.pattern_key,
       reporter_token_hash: 'cron:security-check',
       environment: r.environment,
+      // Which live-only objects to keep or remove is the person's call: nothing fixes these on its own.
+      ...(f.ruleId === 'live_only' ? { custom_metadata: { security_check: { person_only: true } } } : {}),
     }).select('id').maybeSingle()
     if (error?.code === '23505') {
       summaryFindings.push({ ...base, state: 'open' })

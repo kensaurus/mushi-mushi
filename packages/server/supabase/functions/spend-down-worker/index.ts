@@ -39,7 +39,7 @@
  */
 
 import { isLowConfidenceReport } from '../_shared/autofix-brakes.ts'
-import { putOffUntil } from '../_shared/security-check/later.ts'
+import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../_shared/sample-report.ts'
@@ -206,6 +206,8 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     (r) =>
       // A security finding a person set for later (ADR 0095) waits for its day.
       !putOffUntil((r.custom_metadata as Record<string, unknown> | null) ?? null, now) &&
+      // Nor one where keeping or removing each object is the person's call ("made outside your migrations").
+      !personOnly((r.custom_metadata as Record<string, unknown> | null) ?? null) &&
       !isLowConfidenceReport({
         source: r.source ?? null,
         platform: r.env_platform ?? null,

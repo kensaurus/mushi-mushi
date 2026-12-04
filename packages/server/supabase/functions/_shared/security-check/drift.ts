@@ -209,20 +209,78 @@ export function definerSql(f: LiveDefinerDef): string | null {
   return lines.join('\n')
 }
 
-function draft(repo: string, header: string, written: string[], drops: string[], skipped: string[]): string {
+// ── Keep or remove, per object ───────────────────────────────────────────────
+// Each object has its own block in the draft, so a person can keep some (write them down as they
+// are live) and remove others (drop them) on the Security page. The block's state is on its first
+// line; the lines of the other choice stay in the block, commented out with a fixed prefix, so the
+// choice can be flipped back without the live definitions.
+
+const OBJECT_MARK = /^-- object: (.+) \| (keep|remove)$/
+const KEEP_OFF = '-- keep| '
+const DROP_OFF = '-- drop| '
+
+/** One object's block, kept by default: its write-down lines, then its drop line commented out. */
+export function driftBlock(target: string, keep: readonly string[], drop: string): string {
+  return [`-- object: ${target} | keep`, ...keep, `${DROP_OFF}${drop}`].join('\n')
+}
+
+/** The draft with each named object removed (dropped) and every other one kept (written down). */
+export function setDriftChoices(migration: string, remove: ReadonlySet<string>): string {
+  let state: 'keep' | 'remove' | null = null
+  let want: 'keep' | 'remove' = 'keep'
+  return migration.split('\n').map((line) => {
+    const m = OBJECT_MARK.exec(line)
+    if (m) {
+      state = m[2] as 'keep' | 'remove'
+      want = remove.has(m[1]!) ? 'remove' : 'keep'
+      return `-- object: ${m[1]} | ${want}`
+    }
+    if (state === null || line.trim() === '') return line
+    const kind = line.startsWith(KEEP_OFF) ? 'keep' : line.startsWith(DROP_OFF) ? 'drop' : state === 'keep' ? 'keep' : 'drop'
+    const text = line.startsWith(KEEP_OFF) ? line.slice(KEEP_OFF.length) : line.startsWith(DROP_OFF) ? line.slice(DROP_OFF.length) : line
+    if ((kind === 'keep') === (want === 'keep')) return text
+    return `${kind === 'keep' ? KEEP_OFF : DROP_OFF}${text}`
+  }).join('\n')
+}
+
+/** The objects in a draft and the choice made for each, in order. */
+export function driftChoices(migration: string): Array<{ target: string; choice: 'keep' | 'remove' }> {
+  const out: Array<{ target: string; choice: 'keep' | 'remove' }> = []
+  for (const line of migration.split('\n')) {
+    const m = OBJECT_MARK.exec(line)
+    if (m) out.push({ target: m[1]!, choice: m[2] as 'keep' | 'remove' })
+  }
+  return out
+}
+
+/** The objects a person chose to remove on this finding's report (custom_metadata.security_check.remove). */
+export function driftRemoveOf(meta: Record<string, unknown> | null | undefined): string[] {
+  const r = ((meta ?? {}) as { security_check?: { remove?: { objects?: unknown } } }).security_check?.remove
+  return Array.isArray(r?.objects) ? (r!.objects as unknown[]).filter((o): o is string => typeof o === 'string').slice(0, MAX_DRIFT_TARGETS) : []
+}
+
+/** A report's text with its proposed migration replaced (the ```sql block reportForSecFinding writes). */
+export function withDraft(description: string, migration: string): string {
+  const open = description.indexOf('```sql\n')
+  if (open < 0) return description
+  const close = description.indexOf('\n```', open + 7)
+  return (description.slice(0, open + 7) + migration + (close < 0 ? '' : description.slice(close))).slice(0, 8000)
+}
+
+function draft(repo: string, header: string, blocks: string[], notes: string[]): string {
   return [
     `-- ${header} exist in your live database, but no SQL file in ${repo} creates them.`,
-    '-- This migration writes them down exactly as they are live, so a fresh database, a branch or',
-    '-- a restore gets them too, and they are reviewed like any other change. It changes nothing live.',
-    '-- If one should not exist, delete its lines here and drop it instead:',
-    ...drops.map((d) => `-- ${d}`),
-    ...(skipped.length ? [`-- Not copied here (too long; write it down from pg_get_functiondef): ${skipped.join(', ')}`] : []),
+    '-- Each one has a block below. "keep" writes it down exactly as it is live, so a fresh database,',
+    '-- a branch or a restore gets it too, and it is reviewed like any other change: that changes',
+    '-- nothing live. "remove" drops it. Choose on the Security page (tick the ones to remove), or',
+    '-- edit the lines here: the other choice stays in each block, commented out.',
+    ...notes.map((n) => `-- ${n}`),
     '',
-    ...written,
+    blocks.join('\n\n'),
   ].join('\n')
 }
 
-/** The findings for one run: at most one for policies and one for definer functions. */
+/** The findings for one run: at most one for policies and one for definer functions. Every object is kept. */
 export function evaluateDrift(
   repo: string,
   policies: readonly LivePolicyDef[],
@@ -233,30 +291,28 @@ export function evaluateDrift(
   if (policies.length) {
     const names = policies.map((p) => `${p.schema}.${p.table}.${p.name}`)
     const shown = policies.slice(0, MAX_IN_DRAFT)
-    const more = policies.length > shown.length ? [`-- ${policies.length - shown.length} more are listed on the finding; write them down the same way.`] : []
+    const notes = policies.length > shown.length ? [`${policies.length - shown.length} more are listed on the finding; write them down or drop them the same way.`] : []
     out.push(base(
       'policy',
       `${policies.length} row level security polic${policies.length === 1 ? 'y' : 'ies'} in your live database ${policies.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. Someone made ${policies.length === 1 ? 'it' : 'them'} in the dashboard or by hand, so a fresh database will not have ${policies.length === 1 ? 'it' : 'them'} and nobody reviewed ${policies.length === 1 ? 'it' : 'them'}.`,
       { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
-      draft(repo, policies.length === 1 ? 'This policy' : 'These policies', [...shown.map(policySql), ...more], shown.map((p) => `drop policy if exists ${qi(p.name)} on ${qi(p.schema)}.${qi(p.table)};`), []),
+      draft(repo, policies.length === 1 ? 'This policy' : 'These policies', shown.map((p) => driftBlock(`${p.schema}.${p.table}.${p.name}`, policySql(p).split('\n'), `drop policy if exists ${qi(p.name)} on ${qi(p.schema)}.${qi(p.table)};`)), notes),
     ))
   }
   if (definers.length) {
     const names = definers.map((f) => `${f.schema}.${f.name}`)
     const shown = definers.slice(0, MAX_IN_DRAFT)
-    const written: string[] = []
-    const skipped: string[] = []
-    for (const f of shown) {
+    const notes = definers.length > shown.length ? [`${definers.length - shown.length} more are listed on the finding; write them down or drop them the same way.`] : []
+    const blocks = shown.map((f) => {
       const sql = definerSql(f)
-      if (sql) written.push(sql)
-      else skipped.push(`${f.schema}.${f.name}`)
-    }
-    if (definers.length > shown.length) written.push(`-- ${definers.length - shown.length} more are listed on the finding; write them down the same way.`)
+      const keep = sql ? sql.split('\n') : [`-- Not copied here (longer than ${MAX_DEF_CHARS} characters): write it down from pg_get_functiondef.`]
+      return driftBlock(`${f.schema}.${f.name}`, keep, `drop function if exists ${qi(f.schema)}.${qi(f.name)}(${f.args});`)
+    })
     out.push(base(
       'function',
       `${definers.length} security definer function${definers.length === 1 ? '' : 's'} in your live database ${definers.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. ${definers.length === 1 ? 'It runs' : 'They run'} with its owner's rights, and nobody reviewed ${definers.length === 1 ? 'it' : 'them'} in a pull request.`,
       { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
-      draft(repo, definers.length === 1 ? 'This function' : 'These functions', written, shown.map((f) => `drop function if exists ${qi(f.schema)}.${qi(f.name)}(${f.args});`), skipped),
+      draft(repo, definers.length === 1 ? 'This function' : 'These functions', blocks, notes),
     ))
   }
   return out
