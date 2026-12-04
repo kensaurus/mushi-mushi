@@ -141,3 +141,23 @@ describe('Manage apps while the counts are still loading', () => {
     expect(host.querySelector('[data-testid^="projects-snapshot-"]')).toBeNull()
   })
 })
+
+// 2026-12-04: the app panel's toolbar was seven controls and a select, four rows at 390.
+describe('Manage apps app panel toolbar', () => {
+  it('has one main action, Settings and a More menu; making a key sits with the keys', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/projects?tab=list'] }, createElement(ProjectsPage)))
+    })
+    const bar = host.querySelector('[data-testid="project-toolbar-p0"]') as HTMLElement
+    expect(bar).not.toBeNull()
+    expect(bar.children).toHaveLength(3)
+    const text = bar.textContent ?? ''
+    expect(text).toContain('Open bugs')
+    expect(text).toContain('Settings')
+    expect(text).toContain('More')
+    for (const moved of ['Make key', 'Delete', 'Rename', 'Test report', 'Integrations']) expect(text).not.toContain(moved)
+    expect(bar.querySelector('select')).toBeNull()
+    expect(host.querySelector('[data-testid="mint-key-p0"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="generate-key-p0"]')).not.toBeNull()
+  })
+})

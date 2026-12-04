@@ -7,7 +7,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Card,
   Btn,
@@ -41,7 +41,6 @@ import { HeroPlugIntegration } from '../illustrations/HeroIllustrations'
 import {
   IconCheck,
   IconClose,
-  IconPencil,
   IconTrash,
   IconGit,
   IconExternalLink,
@@ -49,7 +48,6 @@ import {
   IconReports,
   IconIntegrations,
   IconSettings,
-  IconSend,
   IconKey,
   IconCopy,
   IconExplore,
@@ -79,6 +77,7 @@ import {
 import { OpsKeyRow } from '../ops/OpsKeyRow'
 import { KeyActionScopes, isAgentKey } from './KeyActionScopes'
 import { McpConnectedApps } from '../mcp/McpConnectedApps'
+import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 
 export interface ProjectsListPanelProps {
   projects: Project[]
@@ -140,6 +139,7 @@ export function ProjectsListPanel({
   onRequestRevokeKey,
   onReload,
 }: ProjectsListPanelProps) {
+  const navigate = useNavigate()
   return (
   <section aria-label="Your apps" className="flex min-w-0 max-w-full flex-col gap-3 overflow-x-clip" data-testid="projects-list">
     {activeProjectId && (
@@ -268,107 +268,61 @@ export function ProjectsListPanel({
                     callout just below, with its one button (owner, 2026-12-04). */}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {canDeleteProject(project) && renamingId !== project.id && (
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                        onClick={() => onStartRename(project)}
-                  disabled={isBusy || renamingProject}
-                  aria-label={`Rename ${project.name}`}
-                  title={`Rename ${project.name}. Doesn't change the slug or any URLs.`}
-                  leadingIcon={<IconPencil />}
-                >
-                  Rename
-                </Btn>
-              )}
-              <Link to={`/reports?project=${project.id}`} className={LINK_CHIP_CLASS} aria-label={`Reports for ${project.name}`}>
-                <IconReports />
-                Reports
-              </Link>
-              <Link to={`/integrations/config?project=${project.id}`} className={LINK_CHIP_CLASS} aria-label={`Integrations for ${project.name}`}>
-                <IconIntegrations />
-                Integrations
-              </Link>
+            {/* One main action (open this app's bugs), Settings beside it, the rest under More: seven
+                controls and a select wrapped to four rows at 390 (owner, 2026-12-04). */}
+            <div className="flex flex-wrap items-center gap-1.5" data-testid={`project-toolbar-${project.id}`}>
+              <Btn
+                to={`/reports?project=${project.id}`}
+                size="sm"
+                leadingIcon={<IconReports />}
+                aria-label={`Open bugs for ${project.name}`}
+              >
+                Open bugs
+              </Btn>
               <Link to={`/settings?project=${project.id}`} className={LINK_CHIP_CLASS} aria-label={`Settings for ${project.name}`}>
                 <IconSettings />
                 Settings
               </Link>
-              <Btn
-                variant="ghost"
-                size="sm"
-                onClick={() => onSendTestReport(project.id, project.name)}
-                disabled={isBusy}
-                aria-label={`Send test report for ${project.name}`}
-                title="Send a test report (ingest only — does not mark the SDK installed)"
-                leadingIcon={<IconSend />}
-              >
-                Test report
-              </Btn>
-              {canManageProject(project) && (
-              <div id={`mint-key-${project.id}`} className="flex scroll-mt-chrome items-center gap-1" data-testid={`mint-key-${project.id}`}>
-                <label htmlFor={`key-scope-${project.id}`} className="sr-only">
-                  Key type to make for {project.name}
-                </label>
-                <ConfigHelp helpId="projects.api_key_scope" />
-                <select
-                  id={`key-scope-${project.id}`}
-                  data-testid={`key-scope-${project.id}`}
-                  className="text-2xs bg-surface-raised border border-edge rounded-sm px-2 py-1 text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
-                  value={keyScopePreset[project.id] ?? defaultKeyScopePreset}
-                  onChange={(e) =>
-                    onKeyScopePresetChange(project.id, e.target.value as ScopePresetId)
-                  }
-                  disabled={isBusy}
-                  title={
-                    SCOPE_PRESETS.find((p) => p.id === (keyScopePreset[project.id] ?? defaultKeyScopePreset))
-                      ?.hint
-                  }
-                >
-                  {SCOPE_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onGenerateKey(project.id)}
-                  disabled={isBusy}
-                  loading={isBusy}
-                  data-testid={`generate-key-${project.id}`}
-                  aria-label={`Generate API key for ${project.name}`}
-                  leadingIcon={<IconKey />}
-                  className="whitespace-nowrap"
-                >
-                  Make key
-                </Btn>
-              </div>
-              )}
-              {/* Destructive last in tab order on purpose. Gated to
-                  org owner/admin (or legacy direct owner). Members and
-                  viewers don't see the button at all so they can't
-                  even attempt the action — backend mirrors this with
-                  a 403, but hiding it is better UX than letting them
-                  click and bounce. */}
-              {canDeleteProject(project) && (
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onRequestDelete(project)}
-                  disabled={isBusy}
-                  data-testid={`delete-project-${project.id}`}
-                  aria-label={`Delete ${project.name}`}
-                  // Inline danger tone — only flips on hover so the
-                  // row's neutral chrome stays calm at rest.
-                  className="text-fg-secondary hover:text-danger hover:bg-danger-muted/15 hover:border-danger/30"
-                  title={`Delete ${project.name} and every report, key, and integration tied to it. You'll get an Undo window.`}
-                  leadingIcon={<IconTrash />}
-                >
-                  Delete
-                </Btn>
-              )}
+              <MoreActionsMenu
+                label={project.name}
+                testId={`project-more-${project.id}`}
+                actions={[
+                  {
+                    key: 'integrations',
+                    label: 'Integrations',
+                    onSelect: () => navigate(`/integrations/config?project=${project.id}`),
+                  },
+                  {
+                    key: 'test-report',
+                    label: 'Send a test report',
+                    title: 'Sends one report through the API. It does not mark the SDK as installed.',
+                    disabled: isBusy,
+                    onSelect: () => onSendTestReport(project.id, project.name),
+                    testId: `send-test-report-${project.id}`,
+                  },
+                  ...(canDeleteProject(project) && renamingId !== project.id
+                    ? [{
+                        key: 'rename',
+                        label: 'Rename',
+                        title: "Doesn't change the slug or any URLs.",
+                        disabled: isBusy || renamingProject,
+                        onSelect: () => onStartRename(project),
+                      }]
+                    : []),
+                  // Destructive last. Owners and admins only; the server answers 403 to anyone else.
+                  ...(canDeleteProject(project)
+                    ? [{
+                        key: 'delete',
+                        label: 'Delete app',
+                        title: `Delete ${project.name} and every report, key, and integration tied to it. You'll get an Undo window.`,
+                        disabled: isBusy,
+                        danger: true,
+                        onSelect: () => onRequestDelete(project),
+                        testId: `delete-project-${project.id}`,
+                      }]
+                    : []),
+                ]}
+              />
             </div>
           </div>
 
@@ -446,6 +400,53 @@ export function ProjectsListPanel({
           {/* Your editors and AI apps that reach this app, one Remove each; nothing when there are none. */}
           <McpConnectedApps projectId={project.id} onRemoved={onReload} />
 
+          {/* Making a key lives with the keys, not in the header toolbar (2026-12-04). The id is the
+              #mint-key-<id> deep link target (MCP banner, next steps). */}
+          {canManageProject(project) && (
+            <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 border-t border-edge-subtle pt-2">
+              <span className="text-2xs font-medium text-fg-secondary">New key</span>
+              <div id={`mint-key-${project.id}`} className="flex scroll-mt-chrome items-center gap-1" data-testid={`mint-key-${project.id}`}>
+                <label htmlFor={`key-scope-${project.id}`} className="sr-only">
+                  Key type to make for {project.name}
+                </label>
+                <ConfigHelp helpId="projects.api_key_scope" />
+                <select
+                  id={`key-scope-${project.id}`}
+                  data-testid={`key-scope-${project.id}`}
+                  className="text-2xs bg-surface-raised border border-edge rounded-sm px-2 py-1 text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                  value={keyScopePreset[project.id] ?? defaultKeyScopePreset}
+                  onChange={(e) =>
+                    onKeyScopePresetChange(project.id, e.target.value as ScopePresetId)
+                  }
+                  disabled={isBusy}
+                  title={
+                    SCOPE_PRESETS.find((p) => p.id === (keyScopePreset[project.id] ?? defaultKeyScopePreset))
+                      ?.hint
+                  }
+                >
+                  {SCOPE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onGenerateKey(project.id)}
+                  disabled={isBusy}
+                  loading={isBusy}
+                  data-testid={`generate-key-${project.id}`}
+                  aria-label={`Generate API key for ${project.name}`}
+                  leadingIcon={<IconKey />}
+                  className="whitespace-nowrap"
+                >
+                  Make key
+                </Btn>
+              </div>
+            </div>
+          )}
+
           {project.api_keys.length > 0 && (() => {
             // Hide keys that are mid-revoke (in their undo window) so
             // the row reads as if the action already succeeded. The
@@ -460,7 +461,7 @@ export function ProjectsListPanel({
               (k) => !k.revoked,
             ).length
             return (
-              <details className="mx-3 mb-3 mt-0 border-t border-edge-subtle pt-2">
+              <details className={`mx-3 mb-3 mt-0 pt-2 ${canManageProject(project) ? '' : 'border-t border-edge-subtle'}`}>
                 <summary className="cursor-pointer select-none list-none">
                   <span title={`${visibleKeys.length} keys · ${visibleActiveCount} active`}>
                     <SignalChip tone="neutral" className="hover:text-fg">
