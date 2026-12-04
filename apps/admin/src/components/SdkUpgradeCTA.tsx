@@ -133,6 +133,9 @@ function LockfileHelperResult({ ui }: { ui: LockfileHelperUi }) {
 export function LockfileHelperDisclosure({ projectId }: { projectId?: string | null } = {}) {
   const { ui, open } = useLockfileHelper(projectId)
   const [copied, setCopied] = useState(false)
+  // The one-click PR shows once the person opens the helper: the page's main action stays the
+  // upgrade itself, and a closed helper adds no control (ADR 0069 budget on Connect).
+  const [expanded, setExpanded] = useState(false)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(SDK_LOCKFILE_WORKFLOW_YAML)
@@ -141,7 +144,7 @@ export function LockfileHelperDisclosure({ projectId }: { projectId?: string | n
     } catch { /* ignore */ }
   }
   return (
-    <details className="w-full text-2xs text-fg-muted">
+    <details className="w-full text-2xs text-fg-muted" onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary className="cursor-pointer select-none hover:text-fg">
         Upgrade PRs fail <CodeInline>npm ci</CodeInline>? Add the lockfile helper
       </summary>
@@ -155,11 +158,11 @@ export function LockfileHelperDisclosure({ projectId }: { projectId?: string | n
             Docs
           </a>
         </p>
-        {projectId && (
-          <p className="flex flex-wrap items-center gap-2">
+        {projectId && expanded && (
+          <p className="flex flex-wrap items-center gap-2" data-testid="lockfile-helper-open-pr">
             <Btn
               size="sm"
-              variant="primary"
+              variant="ghost"
               onClick={() => void open()}
               loading={ui.kind === 'opening'}
               disabled={ui.kind === 'opening' || ui.kind === 'pr' || ui.kind === 'present'}
