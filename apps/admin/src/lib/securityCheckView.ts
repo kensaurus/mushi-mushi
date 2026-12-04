@@ -135,18 +135,21 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
  * run, never assumed from the settings: a token that may not read the API
  * keys left the tests unrun while the page said the key was read.
  */
-export function noLiveTestReason(summary: SecRunSummary | null | undefined): string | null {
+function noLiveTestReason(summary: SecRunSummary | null | undefined): string | null {
   if (!summary) return null
   if (summary.liveTests) {
-    if (!summary.liveTests.on) return 'live tests are turned off for this app.'
+    if (!summary.liveTests.on) return TESTS_OFF
     if (summary.liveTests.publicKey) return null
-    return 'Mushi has no public key for this project.'
+    return NO_KEY
   }
   // Runs from before 2026-12-04 only say it in "not checked".
   const anon = (summary.notChecked ?? []).find((n) => n.check === 'anon_read')
   if (!anon) return null
-  return /turned off/i.test(anon.reason) ? 'live tests are turned off for this app.' : 'Mushi has no public key for this project.'
+  return /turned off/i.test(anon.reason) ? TESTS_OFF : NO_KEY
 }
+
+const TESTS_OFF = 'live tests are turned off for this app.'
+const NO_KEY = 'Mushi has no public key for this project.'
 
 /** The Live tests summary line: what the last run actually had, not what the settings hope for. */
 export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['settings']>, summary: SecRunSummary | null | undefined): string {
@@ -154,8 +157,10 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
   if (settings.publicKeySet) parts.push('public key saved')
   else if (summary?.liveTests?.publicKey === 'supabase' || (!summary?.liveTests && summary && (summary.checked ?? []).includes('anon_read'))) parts.push('public key read from Supabase')
   else if (!summary) parts.push('public key read from Supabase at the first scan')
-  else if (settings.liveTests && noLiveTestReason(summary)) parts.push('no public key: Mushi could not read it, paste it below')
-  else parts.push('public key not read')
+  // "Could not read it" only when that run had live tests on and still had no key; a run with
+  // live tests off never tried.
+  else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi could not read it, paste it below')
+  else parts.push('public key not read yet: the next scan reads it')
   parts.push(`test logins ${settings.testLoginsSet ? 'saved' : 'not set'}`)
   if (settings.rulesOff.length > 0) parts.push(`${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off`)
   return parts.join(' · ')

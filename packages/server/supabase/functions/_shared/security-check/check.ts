@@ -475,7 +475,7 @@ function qualified(name: string): string | null {
  * caller (security_invoker) stop working for those roles at the same moment,
  * so the draft names them and revokes them too, instead of leaving them broken.
  */
-export function migrationForMatview(name: string, dependentViews: readonly string[]): string {
+function migrationForMatview(name: string, dependentViews: readonly string[]): string {
   const lines = [`revoke select on public.${qi(name)} from anon, authenticated;`]
   const deps = dependentViews.map(qualified).filter((d): d is string => d !== null).slice(0, 20)
   if (deps.length) {
@@ -650,7 +650,7 @@ function advisorSeverity(level: string | null | undefined): SecSeverity {
  * Targets an advisor lint may name, and an acceptance may cover (`only`, at
  * most 500). A lint with more targets than this can never be accepted whole.
  */
-export const MAX_ADVISOR_TARGETS = 500
+const MAX_ADVISOR_TARGETS = 500
 
 /** Supabase's own page for a lint, when the advisor gave one on supabase.com. */
 export function advisorRemediationUrl(url: unknown): string | null {
@@ -664,7 +664,7 @@ export function advisorRemediationUrl(url: unknown): string | null {
 }
 
 /** One object an advisor lint names, as the advisor gave it. */
-export interface AdvisorTarget {
+interface AdvisorTarget {
   schema: string
   name: string
   /** For a function: its argument list (`p_token text`), so a draft names the one signature. */
@@ -684,7 +684,7 @@ function targetSql(t: AdvisorTarget, fn: boolean): string {
  * (which functions signed-in users may call, a table with no policy on
  * purpose) need a person's choice, so they get none.
  */
-export function migrationForAdvisor(lint: string, targets: readonly AdvisorTarget[]): string | null {
+function migrationForAdvisor(lint: string, targets: readonly AdvisorTarget[]): string | null {
   const isFn = lint === 'function_search_path_mutable' || lint.endsWith('_security_definer_function_executable')
   const names = targets.filter((t) => t.schema && t.name).slice(0, 50).map((t) => targetSql(t, isFn))
   if (lint === 'function_search_path_mutable' && names.length) {

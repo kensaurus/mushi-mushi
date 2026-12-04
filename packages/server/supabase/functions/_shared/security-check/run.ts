@@ -136,7 +136,11 @@ export interface SecurityRunSummary {
   liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
 }
 
-/** Why the app's token could not hand Mushi the public key, in plain words. */
+/**
+ * Why the app's token could not hand Mushi the public key, in plain words.
+ *
+ * @internal Exported for tests only.
+ */
 export function publicKeyProblem(toolError: string | null, listed: boolean): string {
   if (toolError && /permission|forbidden|unauthori[sz]ed|\b40[13]\b/i.test(toolError)) {
     return "Your Supabase access token is not allowed to read this project's API keys, so Mushi has no public key to test with."

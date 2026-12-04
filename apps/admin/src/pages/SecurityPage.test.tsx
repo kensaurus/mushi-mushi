@@ -187,6 +187,16 @@ describe('live tests and where a finding came from', () => {
     expect(host.querySelector('[data-testid="security-status"]')!.textContent).toContain('None was tested live')
   })
 
+  it('after a run with live tests off, turning them on says the key is read next, not that reading failed', () => {
+    state.data = noKeyRun({ on: false, publicKey: null, problem: null })
+    render()
+    const live = host.querySelector('[data-testid="security-live-tests"]')!.textContent!
+    expect(live).not.toContain('could not read')
+    expect(live).not.toContain('read from Supabase')
+    expect(live).toContain('the next scan reads it')
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toContain('None was tested live: live tests are turned off for this app.')
+  })
+
   it('says "read from Supabase" only when the run used a key it read there', () => {
     state.data = response({ lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, liveTests: { on: true, publicKey: 'supabase', problem: null } } } })
     render()
