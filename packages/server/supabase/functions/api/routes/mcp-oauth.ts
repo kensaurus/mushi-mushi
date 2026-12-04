@@ -96,6 +96,7 @@ import {
 } from '../../_shared/mcp-oauth-helpers.ts'
 import { isOwnMcpResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { oauthKeyProjectIds } from '../../_shared/mcp-oauth-key-reach.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -840,13 +841,6 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       scope: grantedScopeString(keyScopes),
     })
   })
-}
-
-/** The projects an OAuth key reaches, for its audit rows: its project, its picked list, or all its owner can reach. */
-async function oauthKeyProjectIds(db: ReturnType<typeof getServiceClient>, key: OAuthKeyRow): Promise<string[]> {
-  if (key.project_id) return [key.project_id]
-  if (key.allowed_project_ids && key.allowed_project_ids.length > 0) return key.allowed_project_ids
-  return key.owner_user_id ? await accessibleProjectIds(db, key.owner_user_id, { strict: true }) : []
 }
 
 /**
