@@ -649,3 +649,37 @@ describe('statusLine', () => {
     }
   })
 })
+
+describe('test logins', () => {
+  const loginInputs = () => {
+    const details = host.querySelector('[data-testid="security-live-tests"]')!.closest('details')!
+    const all = [...details.querySelectorAll('input')].filter((i) => i.type === 'text' || i.type === 'password' || i.type === 'email' || i.type === '')
+    const byLabel = (label: string) => all.find((i) => i.closest('label')?.textContent?.includes(label) || (i.id && details.querySelector(`label[for="${i.id}"]`)?.textContent?.includes(label)))!
+    return { aEmail: byLabel('Account A email'), aPassword: byLabel('Account A password'), bEmail: byLabel('Account B email'), bPassword: byLabel('Account B password'), details }
+  }
+
+  it('saves login A alone (enough to sign endpoint probes) and never half of B', async () => {
+    state.data = response()
+    render()
+    const { aEmail, aPassword, bEmail, details } = loginInputs()
+    const save = button(details, 'Save test logins')!
+    expect(save.disabled).toBe(true)
+    await type(aEmail, 'tester-a@example.test')
+    await type(aPassword, 'pw-a-123')
+    expect(save.disabled).toBe(false)
+    await type(bEmail, 'tester-b@example.test')
+    expect(save.disabled).toBe(true)
+    await type(bEmail, '')
+    await act(async () => save.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/settings', body: JSON.stringify({ testLogins: { a: { email: 'tester-a@example.test', password: 'pw-a-123' } } }) },
+    ])
+  })
+
+  it('says when only login A is saved, and offers to remove it', () => {
+    state.data = response({ settings: { ...response().settings!, testLoginASet: true } })
+    render()
+    expect(host.querySelector('[data-testid="security-live-tests"]')!.textContent).toContain('test login A saved')
+    expect(button(loginInputs().details, 'Remove test logins')).toBeDefined()
+  })
+})

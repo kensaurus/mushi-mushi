@@ -28,7 +28,7 @@ import { resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
 import { dereferenceMaybeVault } from '../_shared/settings-secrets.ts'
 import { publicFetch } from '../_shared/safe-fetch.ts'
 import { readRepoMigrations } from '../_shared/security-check/drift-repo.ts'
-import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
+import { dbSecurityLease, liveSecurityMcp, pickPublicKey, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
 import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipeRepo } from '../_shared/recipe-github.ts'
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { fileListedFinding, recordPush } from '../_shared/ai-scan/record.ts'
@@ -98,7 +98,40 @@ const probeDeps: ProbeRunDeps = {
   },
   lookupTxt: (name) => lookupTxt(name),
   resolvePat: (db, projectId) => resolveSupabasePat(db as never, projectId),
+  tokenReadsProject: async (ref, token) => {
+    // The same read-only query that checks a Supabase token when it is saved (byok-validation.ts).
+    const r = await fetch(`https://api.supabase.com/v1/projects/${encodeURIComponent(ref)}/database/query/read-only`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'select 1' }),
+      signal: AbortSignal.timeout(8_000),
+    })
+    await r.body?.cancel()
+    return r.ok
+  },
   readSecret: (db, ref) => dereferenceMaybeVault(db as never, ref),
+  // The same read-only Supabase MCP call the Supabase check uses to find the publishable key.
+  readPublicKey: async (ref, token) => {
+    const r = await liveSecurityMcp((u, init) => fetch(u, init))(ref, token).tool('get_publishable_keys', {})
+    return r.error ? null : pickPublicKey(r.text)
+  },
+  // supabase-js signInAnonymously: POST /auth/v1/signup with no email. Works only when the app turned anonymous sign-ins on.
+  signInAnonymously: async (ref, publicKey) => {
+    try {
+      const r = await fetch(`https://${encodeURIComponent(ref)}.supabase.co/auth/v1/signup`, {
+        method: 'POST',
+        headers: { apikey: publicKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: {} }),
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      })
+      const j = (await r.json().catch(() => null)) as { access_token?: unknown; msg?: unknown; message?: unknown; error_description?: unknown } | null
+      if (r.ok && typeof j?.access_token === 'string') return { token: j.access_token }
+      const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
+      return { error: `sign-up answered HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
+    } catch (e) {
+      return { error: `the guest sign-in request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    }
+  },
   signIn: async (ref, publicKey, email, password) => {
     const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))
     return typeof s === 'string' ? { error: s } : { token: s.token }

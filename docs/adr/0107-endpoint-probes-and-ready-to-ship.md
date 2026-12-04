@@ -65,7 +65,8 @@ what blocks a release.
 4. **Ownership before anything is sent**, checked when a person asks and again at
    every run. Accepted proofs: a verified SSO domain of the app's team that is the host
    or its parent (ADR 0093); the connected Supabase project's functions host (the
-   access-token connection of ADR 0095); a DNS TXT record
+   access-token connection of ADR 0095), only while that token can run a read-only
+   `select 1` on that ref, since the ref itself is typed in Settings; a DNS TXT record
    `_mushi-probe.<host> = mushi-probe-verification=<token>`; or that value in
    `https://<host>/.well-known/mushi-probe-verification.txt`, read without following a
    redirect to another URL. Typed-in site URLs (Site watch, the crawler) are not proof.
@@ -77,7 +78,12 @@ what blocks a release.
 6. **Bounded.** At most 30 probes an app an hour (`ai_probe_runs.sent`), one running run
    per app (a unique index), 3 at a time, 15 s each, 256 KB read per reply, through
    `publicFetch` (SSRF checks; a POST never follows a redirect). An endpoint behind
-   sign-in gets the app's saved test login A (ADR 0095), never a stored secret.
+   sign-in gets the app's saved test login A (ADR 0095), never a stored secret, or
+   (amended 2026-12-04) a new anonymous guest per run: Supabase `signInAnonymously` with
+   the app's publishable key (saved, else read from the connected project), nothing
+   stored, one guest user added to the app per run. Login B is optional; A alone signs
+   probes. A streamed reply (server-sent events) is joined before grading; a stream with
+   no readable text is not run, never held.
 7. **Findings are reports.** A reproduced rule files or reopens one `ai_scan` report
    (key `ai_probe:<rule>:<host>`, scanner `endpoint_probes`), shown under To fix with
    the rest. It closes as "Closed, proven" only when a later run sends every probe of

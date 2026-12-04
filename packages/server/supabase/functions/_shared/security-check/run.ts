@@ -491,7 +491,12 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
         notChecked.push({ check: 'cross_user_read', reason: 'The saved test logins could not be read. Save them again.' })
       }
     } else {
-      notChecked.push({ check: 'cross_user_read', reason: 'Add two test logins (Security › Live tests) to test whether one user can read another user’s rows.' })
+      notChecked.push({
+        check: 'cross_user_read',
+        reason: refs[0] && refs[1]
+          ? 'Add a second test login, account B (Security › Live tests), to test whether one user can read another user’s rows.'
+          : 'Add two test logins (Security › Live tests) to test whether one user can read another user’s rows.',
+      })
     }
   }
 

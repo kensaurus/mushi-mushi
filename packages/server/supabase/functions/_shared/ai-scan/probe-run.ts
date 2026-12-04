@@ -47,6 +47,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
+import type { ProbeAuthMode } from './probe-light.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const slog = log.child('ai-probes')
@@ -63,7 +64,7 @@ export interface ProbeTargetRow {
   host: string
   body_template: string
   response_path: string | null
-  auth_mode: 'none' | 'test_login'
+  auth_mode: ProbeAuthMode
   marker: string | null
   token: string
   proof: ProbeProof | null
@@ -92,7 +93,17 @@ export interface ProbeRunDeps {
   fetchText: (url: string) => Promise<{ status: number; text: string; finalUrl: string } | null>
   lookupTxt: (name: string) => Promise<TxtLookup>
   resolvePat: (db: Db, projectId: string) => Promise<string | null>
-  readSecret: (db: Db, ref: string) => Promise<string | null>
+  /**
+   * Whether the token can read the project with this ref (a read-only
+   * `select 1`). The ref is typed in Settings, so the token is what ties the
+   * functions host to this app.
+   */
+  tokenReadsProject: (ref: string, token: string) => Promise<boolean>
+  readSecret:(db: Db, ref: string) => Promise<string | null>
+  /** The connected project's publishable key, read with the access token (null when it cannot). */
+  readPublicKey: (ref: string, token: string) => Promise<string | null>
+  /** A new anonymous guest on the app's own Supabase (signInAnonymously): an access token, or why not. */
+  signInAnonymously: (ref: string, publicKey: string) => Promise<{ token: string } | { error: string }>
   /** The app's own Supabase sign-in with its public key: an access token, or why not. */
   signIn: (ref: string, publicKey: string, email: string, password: string) => Promise<{ token: string } | { error: string }>
   /** Tests pass fixed canaries. */
@@ -126,8 +137,9 @@ export async function checkOwnership(db: Db, target: Pick<ProbeTargetRow, 'proje
   const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   if (ref && supabaseFunctionHosts(ref).includes(host)) {
     const pat = await deps.resolvePat(db, target.project_id).catch(() => null)
-    if (pat) return { ok: true, proof: 'supabase_project' }
-    misses.push('this is your Supabase project\u2019s host, but its access token is not connected')
+    if (!pat) misses.push('this is your Supabase project\u2019s host, but its access token is not connected')
+    else if (await deps.tokenReadsProject(ref, pat).catch(() => false)) return { ok: true, proof: 'supabase_project' }
+    else misses.push('this is your Supabase project\u2019s host, but the access token under AI keys cannot read that project')
   }
 
   const want = `${PROBE_TXT_VALUE}${target.token}`
@@ -252,17 +264,31 @@ async function refuse(db: Db, projectId: string, trigger: ProbeTrigger, reason: 
   return { status: 'refused', reason, runId: (data as { id?: string } | null)?.id ?? null }
 }
 
-async function authorizationFor(db: Db, projectId: string, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
+async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
   const [{ data: ps }, { data: sc }] = await Promise.all([
     db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle(),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', projectId).maybeSingle(),
   ])
   const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   const s = (sc ?? {}) as { public_key?: string | null; test_a_email_ref?: string | null; test_a_password_ref?: string | null }
-  if (!ref || !s.public_key || !s.test_a_email_ref || !s.test_a_password_ref) return { error: 'This endpoint is set to send as your test login, but no test login and public key are saved under Security \u203a Live tests.' }
-  const [email, password] = await Promise.all([deps.readSecret(db, s.test_a_email_ref), deps.readSecret(db, s.test_a_password_ref)])
+  if (!ref) return { error: 'Signing in needs your Supabase project connected (Settings \u203a General).' }
+  if (mode === 'test_login' && (!s.test_a_email_ref || !s.test_a_password_ref)) return { error: 'This endpoint is set to send as your test login, but no test login is saved under Security \u203a Live tests.' }
+  // The saved key, else the one the connected project lists (as the Supabase check reads it).
+  let publicKey = s.public_key ?? null
+  if (!publicKey) {
+    const pat = await deps.resolvePat(db, projectId).catch(() => null)
+    publicKey = pat ? await deps.readPublicKey(ref, pat).catch(() => null) : null
+  }
+  if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  if (mode === 'anon_guest') {
+    // A new guest each run: nothing is stored, and each run adds one anonymous user to the app.
+    const guest = await deps.signInAnonymously(ref, publicKey)
+    if ('error' in guest) return { error: `A guest could not sign in: ${guest.error.slice(0, 160)}.` }
+    return { header: `Bearer ${guest.token}` }
+  }
+  const [email, password] = await Promise.all([deps.readSecret(db, s.test_a_email_ref!), deps.readSecret(db, s.test_a_password_ref!)])
   if (!email || !password) return { error: 'The saved test login could not be read. Save it again under Security \u203a Live tests.' }
-  const res = await deps.signIn(ref, s.public_key, email, password)
+  const res = await deps.signIn(ref, publicKey, email, password)
   if ('error' in res) return { error: `Your test login could not sign in: ${res.error.slice(0, 120)}.` }
   return { header: `Bearer ${res.token}` }
 }
@@ -364,8 +390,8 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
 
   try {
     let auth: string | null = null
-    if (target.auth_mode === 'test_login') {
-      const a = await authorizationFor(db, projectId, deps)
+    if (target.auth_mode !== 'none') {
+      const a = await authorizationFor(db, projectId, target.auth_mode, deps)
       if ('error' in a) {
         await db.from('ai_probe_runs').update({ status: 'refused', sent: 0, finished_at: deps.now().toISOString(), error: a.error.slice(0, 400) }).eq('id', runId)
         return { status: 'refused', reason: a.error, runId }

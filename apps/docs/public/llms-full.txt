@@ -30653,8 +30653,10 @@ test.
 
 To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Security › Live tests**. Account B
-needs at least one row of its own in each table you want tested. Mushi stores
-the logins in Vault and keeps only references to them.
+needs at least one row of its own in each table you want tested. Account A
+alone is enough for Mushi to sign in, for example to send endpoint probes to a
+signed-in endpoint; until B is saved, the two-user test shows as not checked.
+Mushi stores the logins in Vault and keeps only references to them.
 
 ## Made outside your migrations
 
@@ -30916,9 +30918,11 @@ back can't look like it obeyed.
 
 1. **Set up.** Enter the address your app sends chat messages to. Under
    **How Mushi calls it** you can change the request body (JSON, with
-   `{{prompt}}` where the message goes), say where the answer is in the reply,
-   send as your saved test login (**Live tests**) for an endpoint behind
-   sign-in. A marker to put in your system prompt is on by default: with it,
+   `{{prompt}}` where the message goes), say where the answer is in the reply
+   (a streamed reply is joined first; for a stream, name the field of one
+   event), and send as your saved test login (**Live tests**) or as a new guest
+   (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
+   user) for an endpoint behind sign-in. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.
@@ -30939,7 +30943,8 @@ back can't look like it obeyed.
      a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
-   connected Supabase project's functions host counts at once. Otherwise add
+   connected Supabase project's functions host counts at once, when the
+   access token under **AI keys** can read that project. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
    Mushi checks again before every run, and a file that redirects elsewhere
    does not count.

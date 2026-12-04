@@ -229,10 +229,16 @@ describe('extra headers and a daily limit', () => {
     expect(unmarked.status).toBe(400)
     const doubled = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'test_login', headers: [{ name: 'Authorization', value: 'Bearer x', credential: true }] }))
     expect(doubled.status).toBe(400)
+    const guestDoubled = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'anon_guest', headers: [{ name: 'Authorization', value: 'Bearer x', credential: true }] }))
+    expect(guestDoubled.status).toBe(400)
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ consent_by: 'user-a' })
     const marked = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: [{ name: 'Cookie', value: 'sid=1', credential: true }] }))
     expect(marked.status).toBe(200)
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ credential_headers: ['cookie'], consent_at: null, consent_by: null })
+    const guest = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'anon_guest' }))
+    expect(guest.status).toBe(200)
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ auth_mode: 'anon_guest' })
+    expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'root' }))).status).toBe(400)
   })
 
   it('any change drops a round waiting for tomorrow; removing headers overwrites the stored values', async () => {
