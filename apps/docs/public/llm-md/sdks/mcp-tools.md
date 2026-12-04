@@ -11,7 +11,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 
   Auto-generated from `packages/mcp/src/catalog.ts`. Do not edit by hand — run `pnpm gen:mcp-tools-doc`.
 
-**156 tools** · **8 resources** · **6 prompts**
+**158 tools** · **8 resources** · **6 prompts**
 
 ## Read tools (`mcp:read`)
 

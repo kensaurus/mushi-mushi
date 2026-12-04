@@ -132,6 +132,8 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   verify_fix: 'inventory',
   run_ai_scan: 'inventory',
   list_ai_scan_findings: 'inventory',
+  run_ai_probes: 'inventory',
+  get_ai_probes: 'inventory',
   refresh_recipe: 'inventory',
   run_design_deviance: 'inventory',
   run_store_review: 'inventory',
