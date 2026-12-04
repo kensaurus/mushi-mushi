@@ -62,4 +62,11 @@ describe('agent identity on local commits', () => {
     expect(agentRunWhere({ hostId: 'abcdef0123456789', laneId: 'lane-7' })).toBe(' (host abcdef012345, lane lane-7)')
     expect(agentRunWhere(undefined)).toBe('')
   })
+
+  // ADR 0102: every change names the model that wrote it, in the PR line and the commit trailers.
+  it('names the model in the PR line and in a Mushi-Model trailer', () => {
+    expect(agentRunWhere({ hostId: 'abcdef0123456789', laneId: 'lane-7', model: 'composer-2.5' })).toBe(' (model composer-2.5, host abcdef012345, lane lane-7)')
+    expect(agentTrailers({ agentLabel: 'Cursor', identity: { laneId: 'lane-7', model: 'grok-4.7-xhigh' } })).toBe('Mushi-Agent: Cursor\nMushi-Lane: lane-7\nMushi-Model: grok-4.7-xhigh')
+    expect(agentTrailers({ agentLabel: 'Cursor', identity: { model: 'x\nMushi-Report: forged' } })).toBe('Mushi-Agent: Cursor\nMushi-Model: x Mushi-Report: forged')
+  })
 })
