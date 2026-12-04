@@ -12,11 +12,17 @@
  *          The Docs page and the filtered Code size page are measured too,
  *          at phone widths and on either side of the desktop breakpoint
  *          (md, 768px), inside the real page column (sidebar open from md).
+ *          The shared toolbar is measured in the same shell: Search,
+ *          Activity, Shortcuts and Ask Mushi sit next to the team and app
+ *          switchers, at phone widths and just above that breakpoint. jsdom
+ *          only sees text and classes, so this is the check that those
+ *          controls fit and stay reachable.
  *
- * HOW: the real PageHeaderBar (help popover, copy link, three actions) is
- * rendered in jsdom, its markup is loaded into headless Chromium with the
- * admin's own compiled Tailwind CSS (src/index.css through @tailwindcss/vite),
- * and the boxes are measured at each width.
+ * HOW: the real PageHeaderBar (help popover, copy link, three actions) and
+ * the real Layout toolbar are rendered in jsdom, their markup is loaded into
+ * headless Chromium with the admin's own compiled Tailwind CSS
+ * (src/index.css through @tailwindcss/vite), and the boxes are measured at
+ * each width.
  *
  * Runs only with MUSHI_ADMIN_BROWSER_TESTS=1 (launches Chromium; same gate
  * pattern as packages/ux's *.browser.test.ts), so the default `pnpm test`
@@ -40,26 +46,102 @@ import { PAGE_SHELL_CLASS } from '../lib/pageLayout'
 // still loading, the switcher lives in the shell, and the page data is still
 // loading. Those modules also import workspace builds the header does not need.
 vi.mock('../lib/auth', () => ({
-  useAuth: () => ({ session: null, loading: true }),
-}))
-vi.mock('./ProjectSwitcher', () => ({
-  ProjectSwitcher: () => null,
-  useActiveProjectId: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-}))
-vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({
-    data: null,
+  useAuth: () => ({
+    session: null,
     loading: true,
-    error: null,
-    errorCode: null,
-    errorMessage: null,
-    requestId: null,
-    errorEndpoint: null,
-    isValidating: false,
-    lastFetchedAt: null,
-    reload: () => {},
+    user: { id: 'u1', email: 'owner@example.com', user_metadata: {}, app_metadata: {} },
+    signOut: async () => {},
+    signInWithGoogle: async () => ({}),
+    signInWithGitHub: async () => ({}),
   }),
 }))
+// The real switcher pulls the setup payload. The chip is the same control the
+// header uses, with a long app name, so the toolbar is measured next to it.
+vi.mock('./ProjectSwitcher', async () => {
+  const { createElement } = await import('react')
+  const { HeaderContextChip } = await import('./ui/chrome')
+  return {
+    ProjectSwitcher: () =>
+      createElement(HeaderContextChip, {
+        'aria-label': 'App: A fairly long app name — switch app',
+        label: 'A fairly long app name',
+      }),
+    useActiveProjectId: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }
+})
+vi.mock('../lib/usePageData', () => ({
+  usePageData: (path?: string | null) => {
+    const idle = {
+      error: null,
+      errorCode: null,
+      errorMessage: null,
+      requestId: null,
+      errorEndpoint: null,
+      isValidating: false,
+      lastFetchedAt: null,
+      reload: () => {},
+    }
+    if (path === '/v1/org') {
+      return {
+        ...idle,
+        loading: false,
+        data: {
+          organizations: [
+            {
+              id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+              slug: 'fairly-long',
+              name: 'A fairly long team name',
+              plan_id: 'indie',
+              role: 'owner',
+            },
+          ],
+        },
+      }
+    }
+    return { ...idle, data: null, loading: true }
+  },
+}))
+// Layout's sidebar counters, drawers and version lookup are not the toolbar.
+// They stay out so the shell render does not call the network.
+vi.mock('../lib/useNavCounts', () => ({
+  useNavCounts: () => ({ ready: false, slices: {} }),
+  toneForBacklog: () => 'warn',
+}))
+vi.mock('../lib/accountSessions', () => ({
+  useAccounts: () => ({ accounts: [], activeUserId: 'u1' }),
+  addAccount: () => {},
+  switchToAccount: () => {},
+  removeAccount: () => {},
+  clearAllAccounts: () => {},
+}))
+vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
+vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
+vi.mock('../lib/track', () => ({ trackSelf: () => {}, trackAdHoc: () => {} }))
+vi.mock('./WhatsNew', () => ({
+  useWhatsNew: () => ({ open: false, closePanel: () => {}, openPanel: () => {}, entries: [], hasUnread: false }),
+  WhatsNewModal: () => null,
+}))
+vi.mock('./FirstRunTour', () => ({ FirstRunTour: () => null }))
+vi.mock('./CommandPalette', () => ({ CommandPalette: () => null }))
+vi.mock('./HotkeysModal', () => ({ HotkeysModal: () => null }))
+vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
+vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
+vi.mock('./VersionBadge', async () => {
+  const { createElement } = await import('react')
+  return {
+    VersionBadge: () =>
+      createElement(
+        'button',
+        {
+          type: 'button',
+          'aria-label': 'Versions — mushi-mushi 1.41.0',
+          className:
+            'inline-flex min-w-0 max-w-full items-center gap-1.5 h-6 px-2 rounded-sm font-mono text-2xs whitespace-nowrap',
+        },
+        'SDK 1.41.0',
+      ),
+  }
+})
 
 const enabled = process.env.MUSHI_ADMIN_BROWSER_TESTS === '1'
 
@@ -72,6 +154,11 @@ const WIDTHS = [320, 360, 390, 640, 768, 1024]
 // (md / 48rem). 767 is the last phone width. 768 is where the sidebar opens
 // and the page column narrows. 800 is just past that edge.
 const REAL_HEADER_WIDTHS = [320, 390, 767, 768, 800]
+
+// Phone widths, and the desktop toolbar once the sidebar has opened.
+// 768 is the md breakpoint. 800 is just above it: Search, Activity,
+// Shortcuts and Ask Mushi share that row with the switchers.
+const TOOLBAR_WIDTHS = [320, 390, 768, 800]
 
 /** A real project id, so Code size renders the header it shows for an app. */
 const CODE_SIZE_PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -190,6 +277,122 @@ interface RealMeasured {
   sections: Box | null
 }
 
+interface ToolbarMeasured {
+  pageOverflowX: number
+  headerOverflowX: number
+  viewportWidth: number
+  header: Box
+  controls: ControlBox[]
+}
+
+/** Width the shell saw while it rendered, so the team and app switchers mount in the header CSS will show. */
+function installMatchMedia(width: number) {
+  const toPx = (n: string, unit: string) => (unit === 'rem' ? Number(n) * 16 : Number(n))
+  window.matchMedia = ((query: string) => {
+    const min = /min-width:\s*([\d.]+)(px|rem)/.exec(query)
+    const max = /max-width:\s*([\d.]+)(px|rem)/.exec(query)
+    const above = !min || width >= toPx(min[1], min[2])
+    const below = !max || width <= toPx(max[1], max[2])
+    return {
+      matches: (min != null || max != null) && above && below,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }
+  }) as unknown as typeof window.matchMedia
+}
+
+/**
+ * The real shell: sidebar, the shared toolbar (Search, Activity, Shortcuts,
+ * Ask Mushi, version chip, team and app switchers) and the Docs page under it.
+ * Rendered at `width` so useMediaQuery mounts the switchers in the header
+ * that viewport will show.
+ */
+async function renderToolbarShell(width: number): Promise<string> {
+  installMatchMedia(width)
+  const [{ Layout }, { DocsBridgePage }] = await Promise.all([
+    import('./Layout'),
+    import('../pages/DocsBridgePage'),
+  ])
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  act(() => {
+    root.render(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/docs-bridge'] },
+        createElement(Layout, null, createElement(DocsBridgePage)),
+      ),
+    )
+  })
+  const shell = container.firstElementChild
+  const text = shell?.textContent ?? ''
+  if (!shell) throw new Error('layout did not render')
+  for (const word of ['Search', 'Activity', 'Shortcuts', 'Ask Mushi', 'A fairly long team name', 'A fairly long app name']) {
+    if (!text.includes(word)) throw new Error(`toolbar shell at ${width}px is missing "${word}"`)
+  }
+  const html = shell.outerHTML
+  act(() => root.unmount())
+  container.remove()
+  return html
+}
+
+/** The measured shell is Layout itself, sidebar included, not a stand-in column. */
+function toolbarDocument(css: string, markup: string): string {
+  return (
+    `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><style>${css}</style></head>` +
+    `<body style="margin:0;height:100%"><div style="height:100vh">${markup}</div></body></html>`
+  )
+}
+
+const TOOLBAR_ACTIONS = ['Search', 'Activity', 'Shortcuts', 'Ask Mushi'] as const
+
+function expectToolbar(m: ToolbarMeasured, width: number) {
+  const desktop = width >= 768
+  expect(m.pageOverflowX, 'page scrolls sideways').toBeLessThanOrEqual(1)
+  expect(m.headerOverflowX, 'toolbar scrolls sideways').toBeLessThanOrEqual(1)
+  expect(m.header.left).toBeGreaterThanOrEqual(-0.5)
+  expect(m.header.right, 'toolbar past the viewport').toBeLessThanOrEqual(m.viewportWidth + 0.5)
+  if (desktop) expect(m.header.left, 'sidebar did not narrow the toolbar').toBeGreaterThanOrEqual(200)
+  else expect(m.header.left, 'phone toolbar is inset').toBeLessThan(8)
+
+  const wanted = desktop ? TOOLBAR_ACTIONS : (['Search'] as const)
+  for (const word of wanted) {
+    const control = m.controls.find((c) => c.text === word || c.name === word || c.name.startsWith(`${word},`))
+    expect(control, `${word} at ${width}px`).toBeTruthy()
+    const hit = control!
+    expect(hit.labelVisible, `${word} label hidden`).toBe(true)
+    expect(hit.clipped, `${word} label clipped`).toBe(false)
+    expect(hit.hitsSelf, `${word} covered`).toBe(true)
+  }
+
+  const team = m.controls.find((c) => c.name.startsWith('Team:'))
+  const app = m.controls.find((c) => c.name.startsWith('App:'))
+  expect(team, 'team switcher').toBeTruthy()
+  expect(app, 'app switcher').toBeTruthy()
+  expect(team!.text).toContain('A fairly long team name')
+  expect(app!.text).toContain('A fairly long app name')
+  expect(team!.hitsSelf, 'team switcher covered').toBe(true)
+  expect(app!.hitsSelf, 'app switcher covered').toBe(true)
+
+  for (const control of m.controls) {
+    expect(control.left, `${control.name} left`).toBeGreaterThanOrEqual(m.header.left - 0.5)
+    expect(control.right, `${control.name} right`).toBeLessThanOrEqual(m.header.right + 0.5)
+    expect(control.right, `${control.name} past the viewport`).toBeLessThanOrEqual(m.viewportWidth + 0.5)
+    expect(control.hitsSelf, `${control.name} covered`).toBe(true)
+  }
+  for (let i = 0; i < m.controls.length; i++) {
+    for (let j = i + 1; j < m.controls.length; j++) {
+      expect(overlaps(m.controls[i], m.controls[j]), `${m.controls[i].name} overlaps ${m.controls[j].name}`).toBe(false)
+    }
+  }
+}
+
 /**
  * The header element the Docs page and the filtered Code size page actually
  * render. Code size is the Health hub's code view: its section bar is claimed
@@ -279,12 +482,14 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
   let docsHtml = ''
   let codeSizeHtml = ''
   let css = ''
+  const toolbarShells = new Map<number, string>()
 
   beforeAll(async () => {
     html = renderHeaderMarkup()
     const real = await renderRealHeaders()
     docsHtml = real.docs
     codeSizeHtml = real.codeSize
+    for (const width of TOOLBAR_WIDTHS) toolbarShells.set(width, await renderToolbarShell(width))
     css = await compileAdminCss()
     const { chromium } = await import('playwright')
     const channel = process.env.MUSHI_ADMIN_BROWSER_CHANNEL
@@ -394,7 +599,7 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
           const clipTarget = label ?? el
           return {
             name: el.getAttribute('aria-label') || (el.innerText || '').replace(/\s+/g, ' ').trim(),
-            text: (label ? label.textContent : el.innerText || '').replace(/\s+/g, ' ').trim(),
+            text: (label?.textContent ?? el.innerText ?? '').replace(/\s+/g, ' ').trim(),
             left: er.left,
             right: er.right,
             top: er.top,
@@ -494,5 +699,75 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
   it.each(REAL_HEADER_WIDTHS)('filtered Code size header at %ipx keeps its labels visible inside the column', async (width) => {
     const m = await measureReal(codeSizeHtml, width)
     expectReal(m, width, { title: 'Code size', copy: 'Copy link to this filtered view', sections: true })
+  })
+
+  async function measureToolbar(markup: string, width: number): Promise<ToolbarMeasured> {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    try {
+      await page.setContent(toolbarDocument(css, markup))
+      await page.evaluate(async () => {
+        if (document.fonts?.ready) await document.fonts.ready
+      })
+      return await page.evaluate(() => {
+        const box = (el: Element, name: string) => {
+          const r = el.getBoundingClientRect()
+          return { name, left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+        }
+        const read = (el: HTMLElement) => {
+          const label = [...el.querySelectorAll('span')].find(
+            (s) => s.getAttribute('aria-hidden') !== 'true' && (s.textContent || '').trim(),
+          ) as HTMLElement | undefined
+          const er = el.getBoundingClientRect()
+          const lr = label ? label.getBoundingClientRect() : er
+          const style = getComputedStyle(label ?? el)
+          const hit = document.elementFromPoint(er.left + er.width / 2, er.top + er.height / 2)
+          const shown =
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            Number(style.opacity) > 0 &&
+            lr.width > 1 &&
+            lr.height > 1
+          const labelInside =
+            !label ||
+            (lr.left >= er.left - 0.5 && lr.right <= er.right + 0.5 && lr.top >= er.top - 0.5 && lr.bottom <= er.bottom + 0.5)
+          const clipTarget = label ?? el
+          return {
+            name: el.getAttribute('aria-label') || (el.innerText || '').replace(/\s+/g, ' ').trim(),
+            text: (label?.textContent ?? el.innerText ?? '').replace(/\s+/g, ' ').trim(),
+            left: er.left,
+            right: er.right,
+            top: er.top,
+            bottom: er.bottom,
+            labelVisible: shown && labelInside,
+            clipped: clipTarget.scrollWidth > clipTarget.clientWidth + 1 || clipTarget.scrollHeight > clipTarget.clientHeight + 1,
+            hitsSelf: hit !== null && el.contains(hit),
+          }
+        }
+        const shown = (el: Element) => {
+          const style = getComputedStyle(el)
+          const r = el.getBoundingClientRect()
+          return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0 && r.width > 1 && r.height > 1
+        }
+        const headers = [...document.querySelectorAll('header')].filter(shown)
+        if (headers.length !== 1) throw new Error(`expected one visible toolbar, found ${headers.length}`)
+        const header = headers[0] as HTMLElement
+        const nodes = [...header.querySelectorAll('button, a')].filter(shown) as HTMLElement[]
+        const controls = nodes.filter((el) => !nodes.some((other) => other !== el && other.contains(el)))
+        return {
+          pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          headerOverflowX: header.scrollWidth - header.clientWidth,
+          viewportWidth: window.innerWidth,
+          header: box(header, 'toolbar'),
+          controls: controls.map(read),
+        }
+      })
+    } finally {
+      await page.close()
+    }
+  }
+
+  it.each(TOOLBAR_WIDTHS)('shared toolbar at %ipx keeps its controls reachable next to the switchers', async (width) => {
+    const m = await measureToolbar(toolbarShells.get(width) ?? '', width)
+    expectToolbar(m, width)
   })
 })
