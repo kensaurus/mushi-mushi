@@ -543,7 +543,7 @@ export function createAccountRouter(o: {
   log: (line: string) => void
   intervalMs?: number
 }) {
-  const states = new Map(o.accounts.map((a) => [a.id, { ...newAccountState(), readError: a.meter ? null : ('meter_off' as const) }]))
+  const states = new Map<string, AccountState>(o.accounts.map((a) => [a.id, { ...newAccountState(), readError: a.meter ? null : 'meter_off' }]))
   const tokens = new Map<string, { value: string; until: number }>()
   const nextRead = new Map<string, number>()
   let policy = defaultPolicy(o.accounts)
