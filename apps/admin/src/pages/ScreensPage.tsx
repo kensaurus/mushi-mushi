@@ -48,6 +48,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
 import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
 import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
+import { ScreensSignedInCheck } from '../components/screens/ScreensSignedInCheck'
 import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
@@ -234,7 +235,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
             </div>
           ) : (
-            <p className="max-w-reading text-sm text-fg-secondary">Three ways to add screens. Pick the one that fits your app.</p>
+            <p className="max-w-reading text-sm text-fg-secondary">Four ways to add screens. Pick the one that fits your app.</p>
           )}
           <ScreensSiteCheck
             projectId={projectId}
@@ -245,6 +246,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null, site: null }); q.reload() }}
             onFailed={() => { setSiteRetry(null); q.reload() }}
           />
+          {/* Pages behind a sign-in, on a computer of the person's (ADR 0110). */}
+          <ScreensSignedInCheck projectId={projectId} onOpen={(id) => { openCheck(id, { view: null, retry: null, site: null }); q.reload() }} />
           <ScreensAutoCapture projectId={projectId} />
           <Card className="flex flex-col gap-4 p-4 sm:p-5">
             <div>
