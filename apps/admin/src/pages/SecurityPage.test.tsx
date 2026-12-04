@@ -373,8 +373,8 @@ describe('accepting a finding', () => {
     await act(async () => button(box, 'Accept for this app')!.click())
     expect(status()).not.toContain('open finding')
     expect(host.querySelectorAll('[data-testid="security-finding"]')).toHaveLength(0)
-    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'later', reason: 'after launch', until: '2027-01-10' }])!.findings[0]).toMatchObject({ state: 'later', later: { until: '2027-01-10', reason: 'after launch' } })
-    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'skipped', reason: null, until: null }])!.findings[0]!.state).toBe('open')
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'later', reason: 'after launch', until: '2027-01-10' }])?.findings?.[0]).toMatchObject({ state: 'later', later: { until: '2027-01-10', reason: 'after launch' } })
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'skipped', reason: null, until: null }])?.findings?.[0]?.state).toBe('open')
   })
 
   it('accepts every ticked finding with one reason', async () => {
