@@ -140,13 +140,12 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
 }
 
 /**
- * @internal Exported for tests.
  * Where the card's one primary button goes: the first row on the card, whichever list it is in.
  * Each "Fix these first" one-click fix and the first Needs you row were all primary, so the card
  * showed up to four (ADR 0099: one primary per section). A first cause with only a guided fix has
  * no button to make primary, so the first Needs you row keeps it.
  */
-export function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean): 'fix_first' | 'needs_you' | null {
+function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean): 'fix_first' | 'needs_you' | null {
   if (primaryElsewhere) return null
   const first = fixFirst[0]
   if (!first) return 'needs_you'
