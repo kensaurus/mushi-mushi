@@ -50,6 +50,7 @@ import {
 } from '../../lib/mergeQueue'
 import { QualityGateSettings } from './QualityGateSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
+import { useIdleGatedReload } from '../../lib/userIdle'
 
 /** A queue row's state as a mark: moving rows run, held rows fail until someone acts. */
 const QUEUE_ROW_STATUS: Record<MergeQueueRow['state'], RunStatus> = {
@@ -142,11 +143,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
 
   const active = rows.filter(isActiveQueueRow)
   const movingTrain = trains.some((t) => t.state === 'building' || t.state === 'testing')
+  // Idle-gated (lib/userIdle.ts): every 5 minutes with nobody at the window, none after 15.
+  const gatedLoad = useIdleGatedReload(() => void load())
   useEffect(() => {
     if (active.length === 0 && !movingTrain) return
-    const t = window.setInterval(() => void load(), POLL_MS)
+    const t = window.setInterval(gatedLoad, POLL_MS)
     return () => window.clearInterval(t)
-  }, [active.length, movingTrain, load])
+  }, [active.length, movingTrain, gatedLoad])
 
   const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean }) => {
     if (!projectId || !release) return

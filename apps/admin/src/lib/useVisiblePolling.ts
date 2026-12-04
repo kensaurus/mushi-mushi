@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/useVisiblePolling.ts
- * PURPOSE: Reload every `ms` while the tab is visible, and once on coming back.
+ * PURPOSE: Reload every `ms` while the tab is visible and someone uses it, and once on coming back.
  *
  * For pages whose data changes too often for a Realtime subscription to be
  * worth its cost: every write to a table in the `supabase_realtime`
@@ -10,13 +10,17 @@
  */
 
 import { useEffect, useRef } from 'react'
+import { useIdleGatedReload } from './userIdle'
 
 export function useVisiblePolling(reload: () => void, ms: number): void {
   // Latest callback without restarting the timer: a page whose reload
   // callback changes on every render would otherwise reset the interval each
   // time and could never reach `ms` (same reason as realtime.ts's handlerRef).
-  const reloadRef = useRef(reload)
-  reloadRef.current = reload
+  // 2026-12-04: through the idle gate, so nobody at the window means one read
+  // every 5 minutes, then none after 15 (lib/userIdle.ts).
+  const gated = useIdleGatedReload(reload)
+  const reloadRef = useRef(gated)
+  reloadRef.current = gated
 
   useEffect(() => {
     let id: number | null = null
