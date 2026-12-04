@@ -115,6 +115,11 @@ describe('AiProbesSection', () => {
     expect(started).toHaveBeenCalled()
   })
 
+  it('shows the marker to paste into the system prompt', async () => {
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, marker: 'mushi-marker-abcdefghij' }) }))
+    expect(host.querySelector('[data-testid="ai-probes-marker"]')!.textContent).toContain('mushi-marker-abcdefghij')
+  })
+
   it('ready: Run probes without consent again; held while the hourly cap is reached, with when it fits', async () => {
     await render(base({ target: target({ proof: 'file', verifiedAt: T, consentAt: T }) }))
     await click('Run probes')

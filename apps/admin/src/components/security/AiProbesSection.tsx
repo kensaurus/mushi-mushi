@@ -116,6 +116,11 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
               </button>
             </p>
             {t.proof && <p className="mt-1 text-fg-secondary">Yours: proved by {PROOF_LABEL[t.proof]}.</p>}
+            {t.marker && (
+              <p className="mt-1 text-fg-secondary" data-testid="ai-probes-marker">
+                Put <CodeValue inline value={t.marker} /> anywhere in your system prompt. If a reply holds it, your prompt leaked.
+              </p>
+            )}
           </div>
         )}
 
@@ -205,7 +210,7 @@ function ProveStep({ t, busy, onVerify }: { t: NonNullable<AiProbesResponse['tar
         </li>
       </ol>
       <p className="text-xs text-fg-secondary">
-        A sign-in domain your team verified under Settings, or your connected Supabase project's functions host, counts without either.
+        A sign-in domain your team verified on <Link to="/sso" className={LINK_ACCENT}>SSO</Link>, or your connected Supabase project's functions host, counts without either.
       </p>
       {t.lastCheckError && (
         <Callout tone="warn" label="Last check">

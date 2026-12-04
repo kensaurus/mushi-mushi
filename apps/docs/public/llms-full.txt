@@ -30489,7 +30489,7 @@ back can't look like it obeyed.
    send as your saved test login (**Live tests**) for an endpoint behind
    sign-in, and get a marker to put in your system prompt.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
-   A sign-in domain your team verified (**Settings › Identity**) or your
+   A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
    Mushi checks again before every run, and a file that redirects elsewhere
