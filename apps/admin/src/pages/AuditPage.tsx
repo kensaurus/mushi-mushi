@@ -98,6 +98,7 @@ const ACTION_OPTIONS = [
   'fix.applied',
   'fix.failed',
   'settings.updated',
+  'security_check.decided',
   'integration.connected',
   'integration.disconnected',
   'compliance.dsar.filed',

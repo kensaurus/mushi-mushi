@@ -3890,7 +3890,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         });
       }
 
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r));
+      // A security finding a person set for later (Security page) waits for its day: not a chore yet.
+      const putOff = (r: Record<string, unknown>) =>
+        typeof r.security_later_until === 'string' && Date.parse(`${r.security_later_until}T00:00:00Z`) > Date.now();
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !putOff(r));
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,

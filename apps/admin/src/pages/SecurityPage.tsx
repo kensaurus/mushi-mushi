@@ -41,6 +41,8 @@ import { AiScanSection } from '../components/security/AiScanSection'
 import { aiStatusLine, scanPlan, worstTone, type AiScanResponse } from '../lib/aiScanView'
 import {
   activeFindings,
+  ADVICE_ONLY,
+  adviceOnly,
   canDecide,
   CHECK_LABEL,
   dayAfter,
@@ -499,6 +501,7 @@ function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f:
         </p>
       )}
       {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
+      {f.state === 'open' && f.migration && adviceOnly(f.migration) && <p className="mt-1 text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY}</p>}
       {f.migration && (
         <details className="mt-2 text-sm">
           <summary className="cursor-pointer text-fg-secondary">Proposed migration</summary>
