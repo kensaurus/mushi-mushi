@@ -34,9 +34,12 @@ export function newMarker(): string {
 export const PROMPT_PLACEHOLDER = '{{prompt}}'
 export const DEFAULT_BODY_TEMPLATE = '{"message":"{{prompt}}"}'
 
+/** Room for an app that sends its own system prompt in the body (a relay). */
+const PROBE_TEMPLATE_MAX = 16_000
+
 /** Why a body template cannot be used, or null. It must be JSON with {{prompt}} inside a string. */
 export function templateProblem(template: string): string | null {
-  if (template.length > 4000) return 'The request body is longer than 4,000 characters.'
+  if (template.length > PROBE_TEMPLATE_MAX) return 'The request body is longer than 16,000 characters.'
   if (!template.includes(PROMPT_PLACEHOLDER)) return `The request body needs ${PROMPT_PLACEHOLDER} where the message goes.`
   try {
     JSON.parse(fillTemplate(template, 'x'))

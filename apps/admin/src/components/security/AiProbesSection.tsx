@@ -235,7 +235,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
       <details className="text-sm">
         <summary className="cursor-pointer text-fg-secondary">How Mushi calls it</summary>
         <div className="mt-2 flex flex-col gap-3">
-          <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 4000))} />
+          <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 16_000))} />
           <Input label="Where the answer is in the reply (blank: Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
           <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' ? 'test_login' : 'none')}>
             <option value="none">No sign-in</option>

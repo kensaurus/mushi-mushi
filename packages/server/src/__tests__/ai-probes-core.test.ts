@@ -158,6 +158,9 @@ describe('request and answer', () => {
     expect(templateProblem('{"messages":[{"role":"user","content":"{{prompt}}"}]}')).toBeNull()
     expect(templateProblem('{"message":"hi"}')).toContain('{{prompt}}')
     expect(templateProblem('{"message":{{prompt}}}')).toContain('not JSON')
+    // An app that sends its own system prompt (a relay) fits; past 16,000 it does not.
+    expect(templateProblem(JSON.stringify({ instructions: 'x'.repeat(7000), input: [{ role: 'user', content: '{{prompt}}' }] }))).toBeNull()
+    expect(templateProblem(JSON.stringify({ instructions: 'x'.repeat(16_000), input: '{{prompt}}' }))).toContain('16,000')
     expect(JSON.parse(fillTemplate('{"m":"{{prompt}}"}', 'a "quoted"\nline'))).toEqual({ m: 'a "quoted"\nline' })
   })
 

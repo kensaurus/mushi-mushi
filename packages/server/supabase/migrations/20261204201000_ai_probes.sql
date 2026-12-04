@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS public.ai_probe_targets (
   project_id       uuid PRIMARY KEY REFERENCES public.projects(id) ON DELETE CASCADE,
   endpoint_url     text NOT NULL CHECK (char_length(endpoint_url) BETWEEN 9 AND 500 AND endpoint_url LIKE 'https://%'),
   host             text NOT NULL CHECK (host ~ '^[a-z0-9.-]{1,253}$'),
-  body_template    text NOT NULL CHECK (char_length(body_template) <= 4000 AND position('{{prompt}}' IN body_template) > 0),
+  body_template    text NOT NULL CHECK (char_length(body_template) <= 16000 AND position('{{prompt}}' IN body_template) > 0),
   response_path    text CHECK (response_path IS NULL OR char_length(response_path) <= 200),
   auth_mode        text NOT NULL DEFAULT 'none' CHECK (auth_mode IN ('none', 'test_login')),
   marker           text CHECK (marker IS NULL OR marker ~ '^mushi-marker-[a-z0-9]{10}$'),

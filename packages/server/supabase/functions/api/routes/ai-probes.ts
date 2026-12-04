@@ -212,7 +212,7 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
 
 const targetSchema = z.object({
   endpointUrl: z.string().max(500),
-  bodyTemplate: z.string().max(4000).optional(),
+  bodyTemplate: z.string().max(16_000).optional(),
   responsePath: z.string().max(200).nullable().optional(),
   authMode: z.enum(['none', 'test_login']).optional(),
   marker: z.enum(['new', 'none']).optional(),
