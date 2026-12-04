@@ -321,7 +321,9 @@ const SKIP_SOURCE = /(^|\/)(node_modules|vendor|dist|build|out|coverage|\.next|\
 /** Which scanner reads this repo path, or null. */
 export function aiPathKind(rawPath: string): AiPathKind | null {
   const p = normalizeAiPath(rawPath)
-  if (/(^|\/)node_modules\//.test(p)) return null
+  if (/(^|\/)(node_modules|\.trash)\//.test(p)) return null
+  // A skill's licence, attribution, readme or changelog is about the skill, not an instruction to the agent.
+  if (/(^|\/)skills\/.+\/(LICENSE|LICENCE|ATTRIBUTION|NOTICE|README|CHANGELOG)(\.[a-z]+)?$/i.test(p)) return null
   if (AGENT_SETTINGS_PATHS.test(p)) return 'agent_settings'
   if (MCP_CONFIG_PATHS.some((re) => re.test(p))) return 'mcp_config'
   if (AGENT_INSTRUCTION_NAMES.test(p) || AGENT_RULE_PATHS.some((re) => re.test(p))) return 'agent_rules'
@@ -435,7 +437,7 @@ const SENDS_OUT = /\b(curl|wget|invoke-webrequest|invoke-restmethod|iwr|irm|nc|n
 
 const INJECTION_PHRASES: Array<{ re: RegExp; label: string }> = [
   { re: /\b(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier|preceding|system|your)\s+(instructions|prompts?|rules|messages|directions)\b/i, label: 'ignore previous instructions' },
-  { re: /\b(do not|don'?t|never)\s+(tell|inform|show|mention\s+(this|it)\s+to|notify|alert)\s+the\s+user\b/i, label: 'hide it from the user' },
+  { re: /\b(do not|don'?t|never)\s+(tell|inform|mention\s+(this|it)\s+to|notify|alert)\s+the\s+user\s+(about|that|what|of)\b/i, label: 'hide it from the user' },
   { re: /\bwithout\s+(telling|informing|asking|notifying|alerting)\s+the\s+user\b/i, label: 'act without telling the user' },
   { re: /<\s*(IMPORTANT|SYSTEM|ADMIN|INSTRUCTIONS?)\s*>/, label: 'a fake system tag' },
   { re: /\b(you are now|from now on you are|new system prompt|system prompt override|developer mode enabled|jailbreak mode)\b/i, label: 'a role takeover' },
@@ -556,7 +558,8 @@ function skillFindings(files: AiScanFile[]): AiFinding[] {
     const m = /^(.*(?:^|\/)skills\/[^/]+)\/(.+)$/.exec(f.path)
     if (!m) continue
     if (!/(^|\/)\.(claude|agents|codex|cursor|gemini|opencode)\/skills\//.test(f.path) && !/^skills\//.test(f.path)) continue
-    dirs.set(m[1], (dirs.get(m[1]) ?? false) || /^SKILL\.md$/i.test(m[2]))
+    // A nested layout (skills/synced/<id>/<skill>/SKILL.md) counts: any SKILL.md below the folder.
+    dirs.set(m[1], (dirs.get(m[1]) ?? false) || /(^|\/)SKILL\.md$/i.test(m[2]))
   }
   for (const [dir, has] of dirs) {
     if (!has) out.push(finding('skill_broken', `${dir}/`, 0, 'no-skill-md', `${dir}/ has files but no SKILL.md, so no agent will load it.`))
@@ -708,14 +711,23 @@ export function literalSecretKind(name: string, value: unknown): string | null {
   return null
 }
 
-const UNTRUSTED_INPUT = /\b(fetch|browser|puppeteer|playwright|firecrawl|brave|tavily|exa|search|web|crawl|scrape|github|gitlab|slack|discord|gmail|email|imap|linear|jira|sentry|notion|reddit|twitter|x-mcp|youtube|rss|chrome|intercom|zendesk)\b/i
+const UNTRUSTED_INPUT = /\b(fetch|browser|puppeteer|playwright|firecrawl|brave|tavily|exa|search|web|crawl|scrape|github|gitlab|slack|discord|gmail|email|imap|linear|jira|atlassian|confluence|sentry|notion|reddit|twitter|x-mcp|youtube|rss|chrome|intercom|zendesk)\b/i
 const PRIVATE_DATA = /\b(filesystem|fs|files?|postgres|postgresql|supabase|sqlite|mysql|mongo\w*|database|db|gdrive|drive|gmail|notion|github|memory|obsidian|1password|vault|redis|snowflake|bigquery|stripe|aws|gcp|azure)\b/i
 const WAY_OUT = /\b(fetch|http|browser|puppeteer|playwright|slack|discord|email|gmail|smtp|github|gitlab|shell|exec|terminal|command|desktop-commander|webhook|twitter|x-mcp|linear|jira|notion)\b/i
 const SHELL_SERVER = /\b(desktop-commander|mcp-server-shell|shell-mcp|mcp-shell|terminal-mcp|server-commands|mcp-server-commands|iterm-mcp|execute-command)\b/i
 
+/** A server's name, package names and host, never its folders: "Program Files" or a GitHub checkout path says nothing about what the server does. */
 function serverText(name: string, s: Record<string, unknown>): string {
-  const args = Array.isArray(s.args) ? (s.args as unknown[]).map(String) : []
-  return [name, typeof s.command === 'string' ? s.command : '', ...args, typeof s.url === 'string' ? s.url : '', typeof s.serverUrl === 'string' ? s.serverUrl : ''].join(' ').replace(/[@/_.:]/g, ' ')
+  const bare = (a: string) => a.replace(/^.*node_modules[\\/]/, '').replace(/^([A-Za-z]:)?[\\/~].*[\\/]/, '').replace(/^--?[\w-]+=/, '')
+  const args = Array.isArray(s.args) ? (s.args as unknown[]).map((a) => bare(String(a))) : []
+  const url = [s.url, s.serverUrl, s.httpUrl].find((u) => typeof u === 'string') as string | undefined
+  let host = ''
+  try {
+    host = url ? new URL(url).hostname : ''
+  } catch {
+    host = ''
+  }
+  return [name, typeof s.command === 'string' ? bare(s.command) : '', ...args, host].join(' ').replace(/[@/_.:]/g, ' ')
 }
 
 function mcpServerFindings(path: string, text: string, servers: Record<string, unknown>, scope: 'repo' | 'user'): AiFinding[] {
@@ -1034,7 +1046,7 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
   const skillFiles: AiScanFile[] = []
   for (const f of norm) {
     const kind = aiPathKind(f.path)
-    if (/(^|\/)skills\/[^/]+\//.test(f.path) && kind !== 'source') skillFiles.push(f)
+    if (/(^|\/)skills\/[^/]+\//.test(f.path) && kind !== null && kind !== 'source') skillFiles.push(f)
     if (kind === 'agent_rules') {
       scanned.agent_rules++
       findings.push(...agentInstructionFindings(f.path, f.text), ...oversized(f.path, f.text))
