@@ -75,7 +75,8 @@ and it matched the dashboard within a point on 2026-12-03.
      spend stops the account until its reset.
    - R5. Unknown usage is never headroom. Such an account runs only as the machine's
      only account, or when the owner allows it.
-   - R6. Order: the owner's priority, then the earliest reset, then the most room.
+   - R6. Order: by default every account has the same place, so the earliest reset
+     goes first, then the most room. An order the owner sets comes before both.
    - R7. Refusals:
      - usage: spent until a reading shows room again or the cycle ends;
      - sign-in: off until a reading proves the key;

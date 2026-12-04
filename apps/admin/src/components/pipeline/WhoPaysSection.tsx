@@ -21,12 +21,15 @@ import { useToast } from '../../lib/toast'
 import { putAccountRouting, type WorkerHost } from '../../lib/workers'
 import {
   ACCOUNT_STATE,
+  effectiveOrder,
+  isAutoOrder,
   meterTone,
   moveAccount,
   payingSentence,
   resetLabel,
   routingDraft,
   sameRouting,
+  setAutoOrder,
   usageText,
   workerAccounts,
   type AccountRouting,
@@ -50,6 +53,7 @@ function AccountRow({
   index,
   count,
   owner,
+  manual,
   now,
   testId,
   onChange,
@@ -60,6 +64,8 @@ function AccountRow({
   index: number
   count: number
   owner: boolean
+  /** The owner set their own order: Up and Down move it. */
+  manual: boolean
   now: number
   testId: string
   onChange: (e: AccountRoutingEntry) => void
@@ -92,12 +98,16 @@ function AccountRow({
       </div>
       {owner && (
         <div className="flex flex-wrap items-end gap-2 pl-6">
-          <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
-            Up
-          </Btn>
-          <Btn size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
-            Down
-          </Btn>
+          {manual && (
+            <>
+              <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
+                Up
+              </Btn>
+              <Btn size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
+                Down
+              </Btn>
+            </>
+          )}
           <div className="w-28">
             <Input id={`${rowId}-cap-first-input`} label="Stop Cursor's at %" type="number" min={50} max={100} value={entry.capFirst} onChange={(e) => onChange({ ...entry, capFirst: Number(e.target.value) })} data-testid={`${rowId}-cap-first`} />
           </div>
@@ -130,6 +140,8 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
   const shown = owner ? current : saved
   const byId = new Map(accounts.map((a) => [a.id, a]))
   const changed = draft !== null && !sameRouting(draft, saved)
+  const auto = isAutoOrder(shown)
+  const ordered = effectiveOrder(accounts, shown)
   const waitWhy = typeof host.status.waitWhy === 'string' ? host.status.waitWhy : null
 
   const save = async (next: AccountRouting, why?: string) => {
@@ -150,7 +162,7 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
         {payingSentence(accounts, shown, waitWhy)}
       </p>
       <ol className="divide-y divide-edge-subtle">
-        {shown.accounts.map((entry, i) => {
+        {ordered.map((entry, i) => {
           const account = byId.get(entry.id)
           if (!account) return null
           return (
@@ -159,18 +171,22 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
               account={account}
               entry={entry}
               index={i}
-              count={shown.accounts.length}
+              count={ordered.length}
               owner={owner}
+              manual={!auto}
               now={now}
               testId={testId}
               onChange={(e) => setDraft({ ...current, accounts: current.accounts.map((x) => (x.id === e.id ? e : x)) })}
-              onMove={(dir) => setDraft(moveAccount(current, entry.id, dir))}
+              onMove={(dir) => setDraft(moveAccount(current, accounts, entry.id, dir))}
             />
           )
         })}
       </ol>
       {owner ? (
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span data-testid={`${testId}-auto`}>
+            <Checkbox label="Spend the account that resets first (recommended)" checked={auto} onChange={(v) => setDraft(setAutoOrder(current, accounts, v))} />
+          </span>
           <Checkbox label="If no meter can be read, still use the first account (last resort)" checked={current.allowUnmetered} onChange={(v) => setDraft({ ...current, allowUnmetered: v })} />
           <Btn size="sm" variant="primary" disabled={!changed} loading={busy && !confirmStopAll} onClick={() => void save(current)} data-testid={`${testId}-save`}>
             Save order and limits

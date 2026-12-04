@@ -89,21 +89,53 @@ export function workerAccounts(status: Record<string, unknown> | null | undefine
   return out
 }
 
+/** Every account at the same place: the machine spends the one that resets first (the default). */
+export function isAutoOrder(r: AccountRouting): boolean {
+  return new Set(r.accounts.map((e) => e.priority)).size <= 1
+}
+
 /**
  * The settings to show and edit: what the owner saved, with defaults for any
- * account the machine reports that they never set (after the saved ones, in
- * the machine's order), ordered and numbered 1..n.
+ * account the machine reports that they never set (all at one place when the
+ * order is automatic; after the saved ones when the owner set an order).
  */
 export function routingDraft(accounts: readonly WorkerAccount[], saved: AccountRouting | null | undefined): AccountRouting {
   const known = accounts.map((a) => a.id)
-  const kept = (saved?.accounts ?? []).filter((e) => known.includes(e.id)).sort((a, b) => a.priority - b.priority)
-  const rest = known.filter((id) => !kept.some((e) => e.id === id)).map((id) => ({ id, priority: 99, enabled: true, capFirst: DEFAULT_CAP, capOther: DEFAULT_CAP }))
-  return { paused: saved?.paused ?? false, allowUnmetered: saved?.allowUnmetered ?? false, accounts: [...kept, ...rest].map((e, i) => ({ ...e, priority: i + 1 })) }
+  const kept = (saved?.accounts ?? []).filter((e) => known.includes(e.id))
+  const auto = new Set(kept.map((e) => e.priority)).size <= 1
+  let next = auto ? (kept[0]?.priority ?? 1) : Math.max(...kept.map((e) => e.priority)) + 1
+  const rest = known.filter((id) => !kept.some((e) => e.id === id)).map((id) => ({ id, priority: auto ? next : next++, enabled: true, capFirst: DEFAULT_CAP, capOther: DEFAULT_CAP }))
+  return { paused: saved?.paused ?? false, allowUnmetered: saved?.allowUnmetered ?? false, accounts: [...kept, ...rest] }
 }
 
-/** Move one account up or down the order. */
-export function moveAccount(r: AccountRouting, id: string, dir: -1 | 1): AccountRouting {
-  const list = [...r.accounts]
+/**
+ * The order the machine spends the accounts in (cursor-accounts.ts R6): the
+ * owner's place first, then the account that resets first, then the most
+ * room left in Cursor's own models.
+ */
+export function effectiveOrder(accounts: readonly WorkerAccount[], r: AccountRouting): AccountRoutingEntry[] {
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  const reset = (id: string) => {
+    const at = Date.parse(byId.get(id)?.resetAt ?? '')
+    return Number.isFinite(at) ? at : Infinity
+  }
+  const room = (e: AccountRoutingEntry) => {
+    const a = byId.get(e.id)
+    const used = a?.first ?? a?.total
+    return used == null ? -Infinity : e.capFirst - used
+  }
+  return [...r.accounts].sort((a, b) => a.priority - b.priority || reset(a.id) - reset(b.id) || room(b) - room(a) || a.id.localeCompare(b.id))
+}
+
+/** Turn the automatic order on (every account at one place) or off (the order shown now becomes the owner's). */
+export function setAutoOrder(r: AccountRouting, accounts: readonly WorkerAccount[], on: boolean): AccountRouting {
+  if (on) return { ...r, accounts: r.accounts.map((e) => ({ ...e, priority: 1 })) }
+  return { ...r, accounts: effectiveOrder(accounts, r).map((e, i) => ({ ...e, priority: i + 1 })) }
+}
+
+/** Move one account up or down the owner's order (the order shown is the order spent). */
+export function moveAccount(r: AccountRouting, accounts: readonly WorkerAccount[], id: string, dir: -1 | 1): AccountRouting {
+  const list = effectiveOrder(accounts, r)
   const i = list.findIndex((e) => e.id === id)
   const j = i + dir
   if (i < 0 || j < 0 || j >= list.length) return r
@@ -144,7 +176,7 @@ export function payingSentence(accounts: readonly WorkerAccount[], r: AccountRou
   if (r.paused) return 'Every Cursor account on this machine is stopped: no new Cursor run starts. Runs already going finish.'
   const byId = new Map(accounts.map((a) => [a.id, a]))
   const paying = accounts.filter((a) => a.running > 0).map((a) => `${a.id} (${a.running} run${a.running === 1 ? '' : 's'})`)
-  const order = r.accounts.filter((e) => e.enabled && byId.get(e.id)?.state === 'ready').map((e) => e.id)
+  const order = effectiveOrder(accounts, r).filter((e) => e.enabled && byId.get(e.id)?.state === 'ready').map((e) => e.id)
   const spent = accounts.filter((a) => a.state === 'spent' || a.state === 'on_demand').map((a) => a.id)
   const parts: string[] = []
   if (paying.length) parts.push(`Paying now: ${paying.join(', ')}.`)

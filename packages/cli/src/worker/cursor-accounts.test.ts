@@ -139,13 +139,15 @@ describe('routing a new Cursor run (ADR 0108)', () => {
     expect(route({ main: st(null), spare: st(reading()) }, { policy })).toMatchObject({ ok: true, id: 'spare', metered: true })
   })
 
-  it('R6: priority first, then the account that resets first, then the most room', () => {
+  it('R6: by default the account that resets first, then the most room; an order the owner sets comes first', () => {
     const soon = reading({ resetAt: NOW + DAY, first: 80 })
     const late = reading({ resetAt: NOW + 20 * DAY, first: 10 })
-    expect(route({ main: st(late), spare: st(soon) })).toMatchObject({ ok: true, id: 'main' })
-    const equal = { ...defaultPolicy(BOTH), accounts: defaultPolicy(BOTH).accounts.map((a) => ({ ...a, priority: 1 })) }
-    expect(route({ main: st(late), spare: st(soon) }, { policy: equal })).toMatchObject({ ok: true, id: 'spare', why: expect.stringMatching(/resets 2026-12-05/) })
-    expect(route({ main: st(reading({ first: 60 })), spare: st(reading({ first: 30 })) }, { policy: equal })).toMatchObject({ ok: true, id: 'spare' })
+    // Default: expiry first, although main has more room.
+    expect(route({ main: st(late), spare: st(soon) })).toMatchObject({ ok: true, id: 'spare', why: expect.stringMatching(/resets 2026-12-05/) })
+    expect(route({ main: st(reading({ first: 60 })), spare: st(reading({ first: 30 })) })).toMatchObject({ ok: true, id: 'spare' })
+    // The owner's own order wins.
+    const manual = { ...defaultPolicy(BOTH), accounts: defaultPolicy(BOTH).accounts.map((a, i) => ({ ...a, priority: i + 1 })) }
+    expect(route({ main: st(late), spare: st(soon) }, { policy: manual })).toMatchObject({ ok: true, id: 'main' })
   })
 
   it('R7: a usage refusal sets the account aside until a reading shows room again', () => {
@@ -185,7 +187,7 @@ describe('routing a new Cursor run (ADR 0108)', () => {
 describe('the account router', () => {
   it('reads the meters, routes past a spent account, and reports no key or token', async () => {
     let now = NOW
-    const usage: Record<string, { first: number; other: number }> = { 'Bearer t-main': { first: 40, other: 40 }, 'Bearer t-spare': { first: 10, other: 10 } }
+    const usage: Record<string, { first: number; other: number }> = { 'Bearer t-main': { first: 10, other: 10 }, 'Bearer t-spare': { first: 40, other: 40 } }
     const fetch = async (url: string, init: { headers: Record<string, string> }) => {
       if (url.endsWith('exchange_user_api_key')) return { status: 200, json: async () => ({ accessToken: init.headers.Authorization === 'Bearer k-main' ? 't-main' : 't-spare' }) }
       const u = usage[init.headers.Authorization!]!
@@ -203,7 +205,7 @@ describe('the account router', () => {
     expect(logs.join('\n')).toMatch(/main is out of included usage; new runs go to the next account/)
     const report = JSON.stringify(router.report())
     expect(report).not.toMatch(/k-main|k-spare|t-main|t-spare/)
-    expect(router.report()[0]).toMatchObject({ id: 'main', email: 'a***@e***.com', state: 'spent', first: 40 })
+    expect(router.report()[0]).toMatchObject({ id: 'main', email: 'a***@e***.com', state: 'spent', first: 10 })
 
     // The console stops "spare": nothing can take a Cursor run now.
     router.setPolicy({ allowUnmetered: false, paused: false, accounts: [{ id: 'spare', priority: 1, enabled: false, capFirst: 98, capOther: 98 }] })

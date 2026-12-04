@@ -482,11 +482,11 @@ file:
 ```
 
 - Every 10 minutes the worker reads each account's usage meter.
-- It sends each new Cursor run to the first account in your order that still
-  has room in the pool the run's model uses (Cursor's own models or Other
-  models).
-- When two accounts have the same place in the order, the one whose usage
-  resets first goes first, because unused usage is lost at the reset.
+- It sends each new Cursor run to an account that still has room in the pool
+  the run's model uses (Cursor's own models or Other models).
+- By default that is the account whose usage resets first, because unused
+  usage is lost at the reset. If two reset at the same time, the one with more
+  room goes first. You can set your own order in the console instead.
 - An account Cursor refuses for its usage limit is set aside until it has room
   again. The next run goes to another account, and the other lanes keep
   working.

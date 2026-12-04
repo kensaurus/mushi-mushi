@@ -835,10 +835,14 @@ describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
     expect(q('worker-host-h1-who-pays-spare')!.textContent).toContain('on-demand billing is on')
   })
 
-  it('the owner reorders, stops an account and saves: one PUT with the whole order', async () => {
+  it('spends the account that resets first by default; the owner can set an order, stop an account and save once', async () => {
     withAccounts()
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect((q('worker-host-h1-who-pays-save') as HTMLButtonElement).disabled).toBe(true)
+    // Automatic order: main resets first, so it is listed first, and there is nothing to move.
+    expect([...document.querySelectorAll('[data-testid^="worker-host-h1-who-pays-"][data-state]')].map((e) => e.getAttribute('data-testid'))).toEqual(['worker-host-h1-who-pays-main', 'worker-host-h1-who-pays-spare'])
+    expect(q('worker-host-h1-who-pays-spare-up')).toBeNull()
+    await click(q('worker-host-h1-who-pays-auto')!.querySelector('input'))
     await click(q('worker-host-h1-who-pays-spare-up'))
     await click(q('worker-host-h1-who-pays-main-toggle'))
     await click(q('worker-host-h1-who-pays-save'))

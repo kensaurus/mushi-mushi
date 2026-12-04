@@ -25,8 +25,9 @@
  *            R5 an account with no fresh reading is unknown: it runs only when
  *               the owner allows accounts without a meter, or when it is the
  *               machine's only account (the behaviour before ADR 0108);
- *            R6 order: the owner's priority, then the earliest reset (credit
- *               that resets first is lost first), then the most headroom;
+ *            R6 order: the earliest reset first (credit that resets first is
+ *               lost first), then the most headroom; an owner who sets their
+ *               own order in the console puts it before both;
  *            R7 a usage refusal marks the account spent until a reading shows
  *               room again or its cycle ends; a sign-in refusal stops it until a
  *               reading proves the key; a rate limit cools it down briefly;
@@ -137,9 +138,13 @@ export function parseCursorAccounts(raw: unknown): { ok: true; value: CursorAcco
   return { ok: true, value: out }
 }
 
-/** The policy before the console sets one: config order, nothing stopped, the default caps, no unmetered accounts. */
+/**
+ * The policy before the console sets one: every account at the same place, so
+ * the one whose included usage resets first is spent first (R6); nothing
+ * stopped, the default caps, no unmetered accounts.
+ */
 export function defaultPolicy(accounts: readonly CursorAccountConfig[]): RoutingPolicy {
-  return { accounts: accounts.map((a, i) => ({ id: a.id, priority: i + 1, enabled: true, capFirst: DEFAULT_CAP, capOther: DEFAULT_CAP })), allowUnmetered: false, paused: false }
+  return { accounts: accounts.map((a) => ({ id: a.id, priority: 1, enabled: true, capFirst: DEFAULT_CAP, capOther: DEFAULT_CAP })), allowUnmetered: false, paused: false }
 }
 
 // ── The meter ───────────────────────────────────────────────────────────────

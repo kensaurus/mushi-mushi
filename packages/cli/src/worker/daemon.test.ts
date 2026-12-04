@@ -768,7 +768,7 @@ describe('Cursor accounts on one machine (ADR 0108)', () => {
   })
 
   it('a spent account sends the next claim to the other one; no lane waits and no machine failure is counted', async () => {
-    const accounts = router({ main: { first: 40, other: 40 }, spare: { first: 20, other: 20 } })
+    const accounts = router({ main: { first: 20, other: 20 }, spare: { first: 40, other: 40 } })
     const keys: Array<string | undefined> = []
     const { daemon, calls, logs } = harness({
       claim: [cursorClaim(CLAIM), cursorClaim(C2)],
