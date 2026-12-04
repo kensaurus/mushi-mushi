@@ -126,17 +126,22 @@ of a design review.
    the 2026-12-04 cheap-model day. Every mode change needs a reason and is
    audited (`quality.mode_changed`: who, from, to, why).
 
-3. **The gate sits on every merge of an agent's PR**, at the shared merge
-   gate (`gated-merge.ts`, ADR 0030/0088) so no path can skip it: "Decide
-   for me" (ADR 0055) queues only a ship or a head a person approved (a head
-   never checked waits; a held PR is neither queued nor closed, one `Held by
-   the quality gate` event per head); a verified merge (ADR 0035) is skipped
-   with the gate's reason; the merge queue and every release-train member
-   are checked on the tick, so a PR queued before the gate existed is
-   checked too (no verdict = not merged). A person merging in the console
-   is the "you" a needs-you verdict waits for; a hold still needs an owner
-   or admin's override with a reason, as for the AI review. An API key or
-   MCP client never satisfies needs-you.
+3. **The gate sits on every merge of an agent's PR.** Where Mushi merges on
+   its own, the head is evaluated first and the verdict stored: "Decide for
+   me" (ADR 0055) queues only a ship or a head a person approved (a held PR
+   is neither queued nor closed, one `Held by the quality gate` event per
+   head); a verified merge (ADR 0035) is skipped with the gate's reason; the
+   merge queue checks the head before it merges, and a release train checks
+   each member when it picks it, so a PR queued before the gate existed is
+   checked too. The shared merge gate (`gated-merge.ts`, ADR 0030/0088) then
+   reads the stored verdict (`quality-gate-read.ts`; the evaluation code
+   stays out of the api functions, which sit at the upload limit): a service
+   merge needs a ship or a person's approval of that head, and no verdict
+   means not checked, so not merged. A person (the console, or an API key
+   whose request waits for a person's approval, ADR 0088) is the "you" a
+   needs-you verdict waits for, and with no stored verdict their merge is
+   their own review; a stored hold still needs an owner or admin's override
+   with a reason, as for the AI review.
 
 4. **One-click rollback, with a result screen.**
    - *Revert this fix* (any member, merged fixes): the same revert PR the
