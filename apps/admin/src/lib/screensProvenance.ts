@@ -156,6 +156,45 @@ export function stoppedEarly(run: { status: string; error?: string | null }, unr
   return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400) }
 }
 
+/** Why a phone capture holds only its launch screen, and what to do. */
+export interface LaunchOnly {
+  line: string
+  next: string
+}
+
+/** Where the docs say how a capture walks more than the launch screen. */
+export const LAUNCH_ONLY_DOCS = 'https://kensaur.us/mushi-mushi/docs/admin/screens#only-the-launch-screen'
+
+/**
+ * A phone capture that took only the launch screen (live re-score
+ * 2026-12-04: yen-yen planned 25 screens and took 1; the worker logged "no
+ * WebView devtools", the console said only "1 of 53 screens"). Two causes,
+ * both read from the stored plan: the app showed no web view the computer
+ * could steer, or Mushi knew no other screen to open. Null for any other
+ * check, and for a Maestro flow (it walks the screens the app owner picked).
+ */
+export function launchOnly(
+  run: Pick<UxScorecardRun, 'status'> & Partial<Pick<UxScorecardRun, 'capture_source' | 'saved' | 'appCapture'>>,
+): LaunchOnly | null {
+  const a = run.appCapture
+  if (run.status !== 'done' || !a || run.saved !== 1 || run.capture_source === 'maestro') return null
+  const maestro = 'add a Maestro flow at .maestro/mushi-screens.yaml in your repo'
+  if (a.planned > 1) {
+    const other = a.planned - 1
+    return {
+      line: `Only the launch screen was taken. Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view it can steer.`,
+      next: `A native app: ${maestro}, and the next capture walks it. A web view app (Capacitor): capture a debug build.`,
+    }
+  }
+  if ((a.known ?? 0) <= 1) {
+    return {
+      line: 'Only the launch screen was taken. Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
+      next: `The next capture adds the screens people open (the Mushi SDK sends them). To pick the screens yourself, ${maestro}.`,
+    }
+  }
+  return null
+}
+
 /** The deploy an automatic check followed ("After deploy 1.4.2"), from its run row's detail; null for a check someone started. */
 export function afterDeployOf(detail: string | null | undefined): string | null {
   const m = /^After deploy ([^·]{1,60}?)\s*(·|$)/.exec(detail ?? '')
