@@ -262,7 +262,12 @@ export function evaluateDrift(
   return out
 }
 
-/** Catalog SQL: the names of live policies (public, storage) and of public security definer functions. */
+/**
+ * Catalog SQL: the names of live policies (public, storage) and of public security definer functions.
+ * Left out: functions an extension owns, and event trigger functions. Those run only on DDL, nobody can
+ * call one through the API, and Supabase's own "auto-enable RLS for new tables" snippet
+ * (public.rls_auto_enable) is one, usually pasted into the SQL editor rather than a migration.
+ */
 export const SQL_DRIFT_NAMES = `
 select 'policy' as kind, schemaname as schema, tablename as table, policyname as name, null::text as args, null::text as oid
   from pg_policies
@@ -272,6 +277,7 @@ select 'function', n.nspname, null, p.proname, pg_get_function_identity_argument
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace
  where n.nspname = 'public' and p.prosecdef and p.prokind = 'f'
+   and p.prorettype <> 'event_trigger'::regtype
    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 `.trim()
 

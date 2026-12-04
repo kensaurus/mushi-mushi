@@ -160,13 +160,15 @@ answers: is it open, fix it, and is it closed now.
   commit, through `recipe-github.ts`, the same GitHub App reader the recipe and
   the AI scan use) and lists live row level security policies (public and
   storage) and public security definer functions that no file creates.
-  Extension-owned functions are left out. Rule pack version 2.
+  Extension-owned functions and event trigger functions are left out (an event
+  trigger function can not be called through the API, and Supabase's docs give
+  `rls_auto_enable()` as a snippet to paste). Rule pack version 2.
 - **Draft.** Real SQL that writes each object down as it is live (a function's
   own EXECUTE grants included), so Fix it adds it to the repo without changing
   anything live; the drop lines are listed, commented out, for the other
   choice.
 - **Never a pass.** No connected repo, no SQL files found, a truncated tree, more
-  than 3,000 files or 40 MB, or any file not read: "not checked" with the reason,
+  than 3,000 files or 16 MB, or any file not read: "not checked" with the reason,
   and no open drift finding is closed by that run.
 - **Not compared: grants.** Supabase's default privileges make every live grant
   look intended.

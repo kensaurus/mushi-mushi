@@ -12,10 +12,11 @@ import {
   liveOnly,
   migrationPaths,
   policySql,
+  SQL_DRIFT_NAMES,
   stripSqlComments,
 } from '../../supabase/functions/_shared/security-check/drift.ts'
 import { finalizeFindings, parseOverrides } from '../../supabase/functions/_shared/security-check/check.ts'
-import { readRepoMigrations, type RepoReaderDeps } from '../../supabase/functions/_shared/security-check/drift-repo.ts'
+import { MAX_MIGRATION_BYTES, MAX_MIGRATION_FILES, readRepoMigrations, type RepoReaderDeps } from '../../supabase/functions/_shared/security-check/drift-repo.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => {
@@ -275,6 +276,12 @@ describe('runSecurityCheck: made outside your migrations', () => {
     const defs = sqlLog.find((q) => q.includes('from pg_policies where (schemaname::text'))!
     expect(defs).toContain("('public', 'odd', 'it''s live')")
   })
+
+  it("never lists event trigger functions (Supabase's auto-enable RLS snippet) or extension-owned ones", () => {
+    // rls_auto_enable() runs only on DDL and nobody can call it through the API.
+    expect(SQL_DRIFT_NAMES).toContain("p.prorettype <> 'event_trigger'::regtype")
+    expect(SQL_DRIFT_NAMES).toContain("d.deptype = 'e'")
+  })
 })
 
 describe('accepting a list of live-only objects covers those objects only', () => {
@@ -321,5 +328,13 @@ describe('reading the repo migrations', () => {
     expect(await reason({ listTree: async () => ({ truncated: false, entries: [{ path: 'src/a.ts', size: 1, sha: 'x' }] }) })).toContain('No SQL migrations found in acme/app at aaaaaaa')
     expect(await reason({ readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, null])) })).toContain('could not read 1 of 2 SQL files')
     expect(await reason({ getDefaultHead: async () => { throw new Error('the stored GitHub token cannot read this repo') } })).toContain('could not read acme/app: the stored GitHub token cannot read this repo')
+    // Past the caps the run would risk the function's CPU and memory limits: never read, "not checked" instead.
+    expect(MAX_MIGRATION_BYTES).toBeLessThanOrEqual(16 * 1024 * 1024)
+    const many = (n: number, size: number) => ({ truncated: false, entries: Array.from({ length: n }, (_, i) => ({ path: `supabase/migrations/${i}.sql`, size, sha: `s${i}` })) })
+    let read = 0
+    const counted = { readBlobs: async (_r: unknown, _s: unknown, paths: readonly string[]) => { read += paths.length; return new Map(paths.map((p) => [p, ''])) } }
+    expect(await reason({ ...counted, listTree: async () => many(2, MAX_MIGRATION_BYTES / 2 + 1) })).toContain('more than the 16 MB Mushi reads in one run')
+    expect(await reason({ ...counted, listTree: async () => many(MAX_MIGRATION_FILES + 1, 1) })).toContain(`more than the ${MAX_MIGRATION_FILES} Mushi reads`)
+    expect(read).toBe(0)
   })
 })

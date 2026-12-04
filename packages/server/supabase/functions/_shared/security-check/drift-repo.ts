@@ -15,9 +15,13 @@ import { migrationPaths } from './drift.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-/** At most this many migration files, and bytes in all, per run. */
+/**
+ * At most this many migration files, and bytes in all, per run. The scan runs in one edge function
+ * (2 s of CPU, 256 MB): reading and parsing 5 MB of SQL (1,286 files) takes about 50 ms, so 16 MB
+ * keeps the drift check far below both limits. A bigger repo is "not checked", with the reason.
+ */
 export const MAX_MIGRATION_FILES = 3000
-export const MAX_MIGRATION_BYTES = 40 * 1024 * 1024
+export const MAX_MIGRATION_BYTES = 16 * 1024 * 1024
 /** Files at most this size are read in GraphQL batches; larger ones one by one. */
 const BATCH_READ_MAX = 400 * 1024
 /** Largest single file read. */

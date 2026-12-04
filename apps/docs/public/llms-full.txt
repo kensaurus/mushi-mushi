@@ -30481,6 +30481,9 @@ functions.
   `migrations/` or `schemas/` folder, and Prisma's `migration.sql` files.
   Commented-out statements do not count. A policy made by dynamic SQL counts
   when its name is a quoted string in a file.
+- **Left out:** functions an extension owns, and event trigger functions
+  (nobody can call one through the API; Supabase's "auto-enable RLS for new
+  tables" snippet, `rls_auto_enable()`, is one).
 - **The finding** lists every live-only policy or function (one finding for
   policies, one for functions). **Fix it** opens a pull request with a
   migration that writes each one down exactly as it is live, with a
@@ -30492,8 +30495,9 @@ functions.
 - It closes, proven, once every object it names is created by a file in your
   repo or is gone from the live database.
 - **Not checked, never passed:** with no GitHub repo connected, no SQL
-  migrations found, a repo too large to list, or a file Mushi could not read,
-  the page says "Not checked" and why. A partial read cannot say what is
+  migrations found, a repo too large to list, more than 3,000 SQL files or
+  16 MB of them, or a file Mushi could not read, the page says "Not checked"
+  and why. A partial read cannot say what is
   missing.
 - **Grants are not compared.** Supabase grants table and function access to
   its roles by default, so a live grant cannot be told apart from one a
