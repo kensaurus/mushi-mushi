@@ -105,7 +105,7 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
-import { UX_CAPTURES_MAX_RUN_PAGES } from '../../_shared/ux-captures.ts'
+import { UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
@@ -790,10 +790,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)),
       }
     })
-    // A page that never finished loading is shown as such, never scored.
+    // A page that never finished loading is shown as such, never scored; so is a phone screen its link did not reach (ADR 0113).
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
-      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE), notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE) }))
+      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE), notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE), notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE) }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)

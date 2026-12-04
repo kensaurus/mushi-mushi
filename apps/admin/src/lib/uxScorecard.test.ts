@@ -20,6 +20,7 @@ import {
   plainDevice,
   smallerThanLast,
   newerPartialCheck,
+  notCheckedReason,
   pagesKnownLine,
   problemsLabel,
   reportForCause,
@@ -197,6 +198,12 @@ describe('the check line (W15)', () => {
     expect(pagesKnownLine(run({ appCapture: { planned: 25, known: 40 }, saved: 24 }))).toBe('24 of 40 screens')
     // An older capture that never counted the app's screens claims no coverage.
     expect(pagesKnownLine(run({ appCapture: { planned: 5, known: null }, saved: 5 }))).toBeNull()
+    // ADR 0113: a capture that opened the app's own routes too, and screens its links did not reach.
+    expect(pagesKnownLine(run({ appCapture: { planned: 1, known: 1 }, saved: 12 }), 3)).toBe('12 of 12 screens · 3 not checked')
+    expect(pagesKnownLine(run({ appCapture: { planned: 25, known: 53 }, saved: 25 }), 0)).toBe('25 of 53 screens')
+    expect(notCheckedReason('Not checked: The app showed Launch screen instead. It may need sign-in or onboarding first.')).toBe('The app showed Launch screen instead. It may need sign-in or onboarding first.')
+    expect(notCheckedReason('Not checked: ')).toBe('The capture could not open this screen.')
+    expect(notCheckedReason(null)).toBe('The capture could not open this screen.')
     expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
     expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
     expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')
