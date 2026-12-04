@@ -264,8 +264,10 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
 - **From the console:** with a GitHub repo connected, the page's one **Scan
   now** also scans the repo (with only GitHub connected, it runs this scan
   alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
-  300 source files, likeliest model callers first. In a bigger repo the
-  model-call part is partial; run the CLI in CI for all of it.
+  300 source files: first the files of open model-call findings, then edge
+  function entry points and files named for AI, chat or agents, then other
+  server code, and tests last. In a bigger repo the model-call part is
+  partial; run the CLI in CI for all of it.
 
 ### MCP tool pins
 
@@ -287,10 +289,14 @@ of them is a high finding. For the team: push a run with `--list-tools
   finding. **Fix all** starts one fix per open finding and lists any that could
   not start, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
-  findings are listed under **Worth a look** and never filed.
+  findings are listed under **Worth a look** and never filed on their own.
+  Each has **Fix it**, which files it under **To fix** and starts the fix, and
+  **Meant to be this way?**, which keeps it as accepted with your reason.
 - A finding closes as **Closed, proven** only when a complete re-scan no longer
   finds it: the CLI at the repo root, or a GitHub scan that read every file. A
-  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  model-call finding is about one file's code, so it also closes when a scan
+  reads that file again and no longer finds it. Anything else a sub-folder
+  scan or a partial read did not read stays open. After a fix merges,
   Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,
@@ -353,6 +359,21 @@ back can't look like it obeyed.
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.
+
+   Two more settings there:
+
+   - **Extra headers**, for an endpoint that answers only with, for example,
+     an allowed `Origin` or a device id. Mushi keeps the values in a vault and
+     shows only the names again. A header that signs in as an account
+     (`Authorization`, `Cookie`, an API key header) is sent only when you tick
+     that it signs in, and adding or changing one asks for your agreement
+     again. Mushi removes every header value from the excerpts it keeps.
+   - **Messages a day**, for an endpoint that allows a user a number of
+     messages a day. A run sends what today allows; the rest waits for
+     tomorrow and goes by itself after 00:00 UTC, with the daily check at
+     05:40 UTC. An answer of HTTP 429 (too many messages) also makes the rest
+     wait instead of counting as a result. Any change to the endpoint starts
+     a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once. Otherwise add
@@ -378,6 +399,9 @@ Each probe ends one of four ways:
   messages only.
 - **Did not run**: an error, an empty reply, or a check that needs your marker.
   The page names the reason.
+- **Waits for tomorrow**: the endpoint's daily limit (or an HTTP 429) held it
+  back. It goes by itself the next day; until then **Ready to ship?** reads
+  **Not checked** for the probes, and no finding closes on half a round.
 
 
 A probe that asked the model for a word shows that word, so you can search

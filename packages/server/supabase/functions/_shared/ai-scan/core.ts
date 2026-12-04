@@ -180,7 +180,7 @@ export const AI_RULES = {
     severity: 'medium',
     title: 'MCP servers combine untrusted input, private data and a way out',
     why: 'One server reads text from strangers (web pages, issues, email), one reaches private data, and one can send data out. Together an injected instruction can read your data and send it away (the "lethal trifecta").',
-    fix: 'Split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
+    fix: 'Make the server that reaches data read-only and scoped to one project (Supabase: ?project_ref=<ref>&read_only=true on the MCP URL), and split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
     owasp: ['LLM01', 'LLM06', 'ASI01', 'ASI02'],
     guess: true,
   },
@@ -959,6 +959,16 @@ export function callsModel(text: string): boolean {
   return LLM_IMPORT.test(text) || LLM_HOST.test(text)
 }
 
+/** A key-shaped literal that is a test fixture: marked fake in its value or its name. */
+const FIXTURE_VALUE = /fake|dummy|example|placeholder|sample|mock|redacted|not[-_]?real|for[-_]?tests?|x{6,}|0{8,}|0123456789|abcdefghij/i
+const FIXTURE_NAME = /\b\w*(fake|dummy|example|mock|placeholder|sample)\w*\s*[:=]/i
+function fixtureKey(line: string, key: string): boolean {
+  return FIXTURE_VALUE.test(key) || FIXTURE_NAME.test(line)
+}
+
+/** A Firebase web config (apiKey beside authDomain / messagingSenderId): its Google key ships to every browser by design. */
+const FIREBASE_WEB_CONFIG = /\bauthDomain\s*:\s*['"][^'"]*\.firebaseapp\.com['"]|\bmessagingSenderId\s*:/
+
 function llmFindings(path: string, text: string): AiFinding[] {
   const out: AiFinding[] = []
   const py = /\.py$/i.test(path)
@@ -970,8 +980,13 @@ function llmFindings(path: string, text: string): AiFinding[] {
     for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) return i + 1
     return 0
   }
-  // A model key literal is a finding in any source file, model call or not.
-  const lit = firstLine(LLM_KEY_LITERAL)
+  // A model key literal is a finding in any source file, model call or not. A test
+  // fixture is not a key, and a Firebase web config's apiKey is public by design.
+  const firebaseConfig = FIREBASE_WEB_CONFIG.test(text)
+  const lit = lines.findIndex((l) => {
+    const k = LLM_KEY_LITERAL.exec(l)
+    return Boolean(k) && !fixtureKey(l, k![1]) && !(firebaseConfig && k![1].startsWith('AIza'))
+  }) + 1
   if (lit) {
     const m = LLM_KEY_LITERAL.exec(lines[lit - 1])
     const label = m ? (m[1].startsWith('sk-ant') ? 'Anthropic' : m[1].startsWith('sk-or') ? 'OpenRouter' : m[1].startsWith('AIza') ? 'Google' : m[1].startsWith('gsk_') ? 'Groq' : m[1].startsWith('xai-') ? 'xAI' : 'OpenAI') : 'model'

@@ -403,6 +403,12 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
   })
 
+  it('a file name in the reason is not a sentence end', () => {
+    // Live 2026-12-04: Needs you read "The root ." for this reason.
+    const reason = `${NEEDS}The root \`.mcp.json\` launches \`mushi-stdio\` with \`@mushi-mushi/mcp@latest\`. Confirm the version.`
+    expect(agentReasonHead(reason)).toBe('The root .mcp.json launches mushi-stdio with @mushi-mushi/mcp@latest.')
+  })
+
   it('the other verdicts keep their lines', () => {
     expect(verdictLine('already_fixed', 'whatever')).toMatch(/already fixed/)
     expect(verdictLine('wrong_repo', null)).toMatch(/another repository/)

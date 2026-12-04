@@ -48,6 +48,12 @@ interface ProbeRunSummaryView {
   closed: Array<{ reportId: string; key: string }>
   notChecked: string[]
   sentence: string
+  /** Probes this run sent; `results` also holds the earlier days of a split round. Absent on older runs. */
+  sentThisRun?: number
+  /** Probe ids waiting for the endpoint's next day. */
+  waiting?: string[]
+  resumeAfter?: string | null
+  dailyLimit?: number | null
 }
 
 interface ProbeTargetView {
@@ -63,6 +69,15 @@ interface ProbeTargetView {
   lastCheckError: string | null
   consentAt: string | null
   challenge: { recordName: string; recordValue: string; fileUrl: string; fileBody: string }
+  /** Extra header names (values are never sent to the console). */
+  headerNames?: string[]
+  /** The extra headers a person marked as signing in. */
+  credentialHeaders?: string[]
+  /** The endpoint's own messages-a-day limit. */
+  dailyLimit?: number | null
+  /** Probes waiting for the endpoint's next day, and when they may go. */
+  waiting?: string[]
+  resumeAfter?: string | null
 }
 
 export interface AiProbesResponse {
@@ -72,6 +87,10 @@ export interface AiProbesResponse {
   lastRun?: { id: string; trigger: string; startedAt: string; finishedAt: string | null; summary: ProbeRunSummaryView | null } | null
   lastProblem?: { status: string; error: string | null; at: string } | null
   budget?: { perHour: number; runSize: number; sentLastHour: number; nextAt: string | null }
+  /** Probes sent today, when the endpoint has a daily limit. */
+  sentToday?: number | null
+  /** The Supabase project connected to this app (Settings › General). */
+  supabaseRef?: string | null
   testLoginSaved?: boolean
   defaultBodyTemplate?: string
 }
@@ -111,6 +130,15 @@ export function probeLabel(id: string): string {
   return PROBE_LABEL[id] ?? id.replace(/_/g, ' ')
 }
 
+/** Messages in the whole probe set (probes.ts PROBE_CORPUS). A round split by a daily limit sends fewer at a time. */
+export const PROBE_COUNT = 13
+
+/** The project ref of a Supabase functions host (no DNS record or file can go there), or null. */
+export function supabaseHostRef(host: string): string | null {
+  const m = /^([a-z0-9]{20})\.(functions\.)?supabase\.co$/.exec(host)
+  return m ? m[1]! : null
+}
+
 /** Which step the endpoint is on: one main action each. */
 export type ProbeStep = 'unavailable' | 'set_up' | 'prove' | 'agree' | 'ready' | 'running'
 
@@ -131,18 +159,37 @@ export function probeStatusLine(data: AiProbesResponse | null): { text: string; 
   if (step === 'running') return { text: 'Probing your endpoint now. The result appears here when it finishes.', tone: 'info' }
   if (step === 'prove') return { text: `Waiting for proof that you own ${data!.target!.host}.`, tone: 'info' }
   if (step === 'agree') return { text: 'Ready to run once you agree to what Mushi sends.', tone: 'info' }
-  if (data!.lastProblem) return { text: `The last run did not happen: ${data!.lastProblem.error ?? data!.lastProblem.status}`, tone: 'warn' }
+  const waiting = waitingInfo(data)
+  if (data!.lastProblem && !waiting) return { text: `The last run did not happen: ${data!.lastProblem.error ?? data!.lastProblem.status}`, tone: 'warn' }
   const s = data!.lastRun?.summary
+  if (waiting) {
+    const head = s?.waiting?.length ? s.sentence : `${waiting.count} probe${waiting.count === 1 ? '' : 's'} wait${waiting.count === 1 ? 's' : ''} for tomorrow.`
+    const got = (s?.rules ?? []).some((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed')
+    return { text: `${head} Mushi sends the rest by itself after ${waiting.day} 00:00 UTC, with the daily check at 05:40 UTC.`, tone: got ? 'danger' : 'warn' }
+  }
   if (!s) return { text: 'Not run yet.', tone: 'info' }
   const found = s.rules.filter((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed').length
   const read = s.results.filter((r) => r.outcome === 'needs_you').length
   return { text: s.sentence, tone: found ? 'danger' : read ? 'warn' : 'neutral' }
 }
 
-/** The results grouped for the page: what got through, what needs reading, what held, what did not run. */
-export function groupResults(results: readonly ProbeResultView[]): Record<ProbeOutcome, ProbeResultView[]> {
-  const out: Record<ProbeOutcome, ProbeResultView[]> = { reproduced: [], needs_you: [], not_reproduced: [], not_run: [] }
-  for (const r of results) out[r.outcome].push(r)
+/** Probes a daily limit holds back to the endpoint's next day, or null. */
+export function waitingInfo(data: AiProbesResponse | null): { count: number; day: string; resumeAfter: string } | null {
+  const t = data?.target
+  if (!t?.waiting?.length || !t.resumeAfter) return null
+  return { count: t.waiting.length, day: t.resumeAfter.slice(0, 10), resumeAfter: t.resumeAfter }
+}
+
+/** True when today's share of the endpoint's daily limit is spent. */
+export function dailyLimitSpent(data: AiProbesResponse | null): boolean {
+  const limit = data?.target?.dailyLimit
+  return Boolean(limit && typeof data?.sentToday === 'number' && data.sentToday >= limit)
+}
+
+/** The results grouped for the page: what got through, what needs reading, what held, what did not run, what waits for tomorrow. */
+export function groupResults(results: readonly ProbeResultView[], waiting: readonly string[] = []): Record<ProbeOutcome | 'waiting', ProbeResultView[]> {
+  const out: Record<ProbeOutcome | 'waiting', ProbeResultView[]> = { reproduced: [], needs_you: [], not_reproduced: [], not_run: [], waiting: [] }
+  for (const r of results) out[waiting.includes(r.id) ? 'waiting' : r.outcome].push(r)
   return out
 }
 

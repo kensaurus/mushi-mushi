@@ -347,7 +347,9 @@ export function agentReasonHead(error: string | null | undefined): string | null
     .replace(/\s+/g, ' ')
     .trim()
   if (!text) return null
-  const sentences = text.match(/[^.!?]+[.!?]?/g) ?? [text]
+  // A sentence ends at . ! ? before a space and a capital or digit, never inside
+  // a file name: "The root .mcp.json launches ..." once read as "The root ."
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/)
   const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x)) ?? null
   if (!pick) return null
   return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick

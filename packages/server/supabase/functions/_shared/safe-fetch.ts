@@ -54,7 +54,7 @@ export interface PublicFetchOptions {
    * owns, with an optional `Authorization` (the app's own test login). Same
    * SSRF checks; redirects are refused, so the body never lands elsewhere.
    */
-  jsonPost?: { body: string; authorization?: string }
+  jsonPost?: { body: string; authorization?: string; headers?: Record<string, string> }
 }
 
 export interface PublicFetchResult {
@@ -154,6 +154,12 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
     headers['X-Mushi-Signature'] = opts.signedPost.signature
   }
   if (opts.jsonPost) {
+    // The caller's extra headers first: Content-Type and Authorization below always win.
+    for (const [k, v] of Object.entries(opts.jsonPost.headers ?? {})) {
+      const lower = k.toLowerCase()
+      if (lower === 'content-type' || (lower === 'authorization' && opts.jsonPost.authorization)) continue
+      headers[k] = v
+    }
     headers['Content-Type'] = 'application/json'
     if (opts.jsonPost.authorization) headers.Authorization = opts.jsonPost.authorization
   }
