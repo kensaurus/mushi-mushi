@@ -175,7 +175,7 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
 })
 
 // ADR 0112: a fix's branch capture judges a changed base/head pair twice, before the run closes.
-describe('a branch capture's second look', () => {
+describe("a branch capture's second look", () => {
   it('pairs base and head by path and picks only pairs whose pictures differ', () => {
     expect(
       changedPairKeys([

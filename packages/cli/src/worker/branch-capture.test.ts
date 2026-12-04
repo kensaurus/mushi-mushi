@@ -118,7 +118,7 @@ describe('runBranchCaptureClaim', () => {
   })
 
   it('stops at an app that never answers, names the side, and uploads nothing', async () => {
-    const run = vi.fn(async (cmd: string, args: readonly string[]) => {
+    const run = vi.fn(async (_cmd: string, args: readonly string[]) => {
       if (args[0] === 'rev-parse' && args[1] === 'FETCH_HEAD') return proc(0, 'c'.repeat(40))
       if (args[0] === 'merge-base') return proc(0, BASE)
       if (args[0] === 'worktree' && args[1] === 'add') {
