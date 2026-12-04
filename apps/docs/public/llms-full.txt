@@ -254,8 +254,9 @@ app open in the console, nothing is preselected: pick one before you approve.
 
 - **Tokens renew themselves.** The key a sign-in creates works for one hour;
   the client swaps a single-use refresh token for a new one before then, so
-  you sign in once. Revoking the key in the console ends the connection, and
-  the client must sign in again.
+  you sign in once. Removing the app under **Editor agents → Connected apps**
+  ends the connection (every key it got stops working), and the client must
+  sign in again.
 - **Connections made before the December 2026 sign-in update** had keys that
   never expired. Each now expires 30 days after that update, so sign in again
   once from your editor before then (in Claude Code, `/mcp`). The console's
@@ -1098,8 +1099,10 @@ Leave **Request headers** empty and click **Add**.
 ### Sign in and approve
 
 A Mushi Mushi page opens. Sign in, choose which projects Claude may see, and
-click **Approve**. You never copy a key: the sign-in makes one for this
-connection, and you can revoke it in the Mushi Mushi console at any time.
+click **Approve**. The page starts on the app you have open in the console,
+read only; tick **Also allow changes** only if Claude should act. You never
+copy a key: the sign-in makes one for this connection, and you can remove it
+in the Mushi Mushi console at any time (**Editor agents → Connected apps**).
 Claude renews the connection by itself; you sign in again only after revoking
 it, or if it goes unused for 30 days.
 
@@ -1187,7 +1190,7 @@ the checks.
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
 | Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
-| You want to disconnect | Remove the connector in Claude (**Customize → Connectors**), and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
+| You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 
   Claude Desktop can also run Mushi Mushi on your computer with a key
   ([MCP server](/quickstart/mcp)). The connector above is simpler: no key, and
@@ -26886,6 +26889,25 @@ uses `?features=chat`: twenty tools that only read, and the connection stays rea
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
 Before 2026-11-30 the default was
 `triage,fixes,inventory,setup,docs`; that value still works.
+
+---
+
+## Connected apps
+
+**Connected apps** lists every editor or AI app you signed in to Mushi Mushi
+from (Claude, Claude Code, Cursor, VS Code): what it reaches, whether it can
+make changes, and when it was last used. An app's Keys section on **Manage
+apps** lists the ones that reach that app.
+
+Click **Remove**, then confirm:
+
+- Every key that app got from your sign-ins stops working at once, and its
+  next token renewal is refused. To use it again, sign in from the app.
+- If nobody else uses that app's sign-in, it is deleted too. If other people
+  use it (Claude, or a shared editor sign-in), only your access ends, and the
+  message says so.
+- Each removed key gets an `api_key.revoked` row in the audit log, for every
+  project it reached. If that row can't be written, nothing is removed.
 
 ---
 

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **944** routes.
+> Generated: 2026-12-04 · **946** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 258 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 478 |
+| `jwtAuth` | 480 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -291,6 +291,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/linear-oauth/authorize` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | DELETE | `/v1/admin/linear-oauth/disconnect` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | GET | `/v1/admin/marketplace/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
+| GET | `/v1/admin/mcp/connections` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-connections.ts` |
+| DELETE | `/v1/admin/mcp/connections/:clientId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-connections.ts` |
 | GET | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | PUT | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |

@@ -85,8 +85,9 @@ app open in the console, nothing is preselected: pick one before you approve.
 
 - **Tokens renew themselves.** The key a sign-in creates works for one hour;
   the client swaps a single-use refresh token for a new one before then, so
-  you sign in once. Revoking the key in the console ends the connection, and
-  the client must sign in again.
+  you sign in once. Removing the app under **Editor agents → Connected apps**
+  ends the connection (every key it got stops working), and the client must
+  sign in again.
 - **Connections made before the December 2026 sign-in update** had keys that
   never expired. Each now expires 30 days after that update, so sign in again
   once from your editor before then (in Claude Code, `/mcp`). The console's

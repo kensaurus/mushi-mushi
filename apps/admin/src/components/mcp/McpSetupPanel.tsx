@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Card, CopyButton, InfoHint, SegmentedControl } from '../ui'
 import { IconIntegrations, IconArrowRight } from '../icons'
@@ -19,6 +19,7 @@ import { RevealedKeyCard } from '../RevealedKeyCard'
 import { docsUrl } from '../../lib/docsUrl'
 import { McpAccountKeyCard } from '../McpAccountKeyCard'
 import { McpAccountKeysList } from './McpAccountKeysList'
+import { McpConnectedApps } from './McpConnectedApps'
 import { StatusPill } from '../signal/StatusMark'
 import type { validateMcpJsonSyntax } from '../../lib/mcpPageHelpers'
 import { mcpKeyStep } from '../../lib/mcpSetupView'
@@ -105,6 +106,8 @@ export function McpSetupPanel({
   onLoadGeneratedSnippet,
 }: McpSetupPanelProps) {
   const detectTaRef = useRef<HTMLTextAreaElement>(null)
+  // Bumped after a Remove so Account keys drops the keys that app held.
+  const [keysEpoch, setKeysEpoch] = useState(0)
 
   return (
     <div className="space-y-4" data-dav-anchor="mcp:decide">
@@ -569,6 +572,17 @@ export function McpSetupPanel({
         </Card>
       )}
 
+      {/* Apps signed in through the consent page, with one Remove each (ADR 0097). */}
+      <Card className="p-5 space-y-3" data-testid="mcp-connected-apps-section">
+        <div>
+          <h3 className="text-sm font-semibold text-fg">Connected apps</h3>
+          <p className="mt-0.5 text-xs text-fg-muted">
+            Editors and AI apps you signed in to Mushi from. Remove one to cut it off everywhere at once.
+          </p>
+        </div>
+        <McpConnectedApps onRemoved={() => setKeysEpoch((n) => n + 1)} />
+      </Card>
+
       <Card className="p-5 space-y-4" data-testid="mcp-account-key">
         <div>
           {/* Said once: a heading, a callout and an inner card each explained the
@@ -586,7 +600,7 @@ export function McpSetupPanel({
             Keys that reach all your projects, or the ones you picked when you connected an MCP client. They are not on any
             project's Keys page — revoke them here.
           </p>
-          <McpAccountKeysList />
+          <McpAccountKeysList key={keysEpoch} />
         </div>
       </Card>
 

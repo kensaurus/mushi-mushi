@@ -390,7 +390,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/mcp",
     markdown: "admin/mcp.md",
     keywords: ["admin", "mcp", "editor", "agents"],
-    headings: ["Quickstart", "1. Generate an API key", "2. Paste the snippet", "3. Ask the agent", "Install snippets", ".cursor/mcp.json (stdio — recommended)", "Hosted HTTP (no local subprocess)", "Key status"],
+    headings: ["Quickstart", "1. Generate an API key", "2. Paste the snippet", "3. Ask the agent", "Install snippets", ".cursor/mcp.json (stdio — recommended)", "Hosted HTTP (no local subprocess)", "Connected apps"],
     excerpt: "The Editor agents page connects Cursor, Claude Code, Windsurf and other MCP clients to Mushi Mushi and lists the tools your agent can call from the editor.",
   },
   {
