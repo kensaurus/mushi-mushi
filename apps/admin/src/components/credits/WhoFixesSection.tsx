@@ -116,7 +116,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
               <th className="py-1 pr-3 font-medium">Can it be fixed now</th>
               <th className="py-1 pr-3 font-medium">Who fixes it, in order</th>
               <th className="py-1 pr-3 font-medium">Who pays</th>
-              <th className="py-1 pr-3 font-medium">Review follow-ups</th>
+              <th className="py-1 pr-3 font-medium">Answers review findings</th>
               <th className="py-1 pr-3 font-medium">Next step</th>
             </tr>
           </thead>
