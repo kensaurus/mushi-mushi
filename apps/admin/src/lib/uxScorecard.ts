@@ -313,7 +313,7 @@ export interface UxScorecardData {
 }
 
 /** An address the app moved away from (its SDK went quiet there; `to` is live). */
-export interface UxAddressMoved {
+interface UxAddressMoved {
   from: string
   to: string
   lastSeenFrom: string
