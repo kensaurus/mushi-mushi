@@ -82,7 +82,7 @@ describe('monospace only for code (owner, 2026-12-04)', () => {
       'components/HumanActionAlert.tsx',
       'components/VerifySetupPanel.tsx',
     ]) {
-      expect(BASELINE[f] ?? 0, f).toBe(0)
+      expect(perFile[f] ?? 0, f).toBe(0)
     }
   })
 
