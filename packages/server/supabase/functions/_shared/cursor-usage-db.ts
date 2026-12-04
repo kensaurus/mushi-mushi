@@ -93,6 +93,13 @@ export const USAGE_REFRESH_MS = 10 * 60_000
 /** At most this many keys a tick (Cursor allows 20 calls a minute per user; each read is two calls on that user's key). */
 const KEYS_PER_TICK = 40
 const CONCURRENCY = 4
+/** One read (both calls) gives up after this long. */
+const READ_TIMEOUT_MS = 8_000
+/**
+ * The whole refresh gives up after this long, so it never eats the spend-down
+ * tick it runs before: keys not reached are read on the next tick (10 minutes).
+ */
+const REFRESH_DEADLINE_MS = 25_000
 
 type FetchFn = (url: string, init: RequestInit) => Promise<Response>
 export type UsageReadError = 'refused' | 'rate_limited' | 'unavailable' | 'unreadable' | 'no_secret'
@@ -101,10 +108,10 @@ const missingColumn = (e: { code?: string; message?: string } | null | undefined
   !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|Could not find the .* column/i.test(e.message ?? ''))
 
 /** One meter read on one user API key. The key goes only to Cursor; nothing of it is logged. */
-export async function readCursorUsage(key: string, o: { fetch?: FetchFn; now?: () => Date } = {}): Promise<{ ok: true; usage: CursorUsage } | { ok: false; error: UsageReadError }> {
+export async function readCursorUsage(key: string, o: { fetch?: FetchFn; now?: () => Date; timeoutMs?: number } = {}): Promise<{ ok: true; usage: CursorUsage } | { ok: false; error: UsageReadError }> {
   const f = o.fetch ?? fetch
   const now = o.now ?? (() => new Date())
-  const signal = AbortSignal.timeout(20_000)
+  const signal = AbortSignal.timeout(o.timeoutMs ?? READ_TIMEOUT_MS)
   try {
     const ex = await f(`${CURSOR_API}/auth/exchange_user_api_key`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: '{}', signal })
     if (ex.status === 401 || ex.status === 403) return { ok: false, error: 'refused' }
@@ -136,8 +143,13 @@ interface MeterRow {
 }
 
 /** Read the meters that are due. Returns what it did, for the tick's log line. */
-export async function refreshCursorUsage(db: SupabaseClient, o: { fetch?: FetchFn; now?: Date } = {}): Promise<{ read: number; failed: number; onDemand: string[]; skipped?: string }> {
+export async function refreshCursorUsage(
+  db: SupabaseClient,
+  o: { fetch?: FetchFn; now?: Date; timeoutMs?: number; deadlineMs?: number } = {},
+): Promise<{ read: number; failed: number; onDemand: string[]; deferred?: number; skipped?: string }> {
   const now = o.now ?? new Date()
+  const started = Date.now()
+  const deadline = o.deadlineMs ?? REFRESH_DEADLINE_MS
   const { data, error } = await db
     .from('byok_keys')
     .select('id, vault_secret_id, usage_reading, usage_read_at')
@@ -155,7 +167,7 @@ export async function refreshCursorUsage(db: SupabaseClient, o: { fetch?: FetchF
   const onDemand: string[] = []
   const one = async (row: MeterRow): Promise<void> => {
     const { data: secret } = row.vault_secret_id ? await db.rpc('vault_get_secret', { secret_id: row.vault_secret_id }) : { data: null }
-    const r = typeof secret === 'string' && secret ? await readCursorUsage(secret, { ...(o.fetch ? { fetch: o.fetch } : {}), now: () => now }) : ({ ok: false, error: 'no_secret' } as const)
+    const r = typeof secret === 'string' && secret ? await readCursorUsage(secret, { ...(o.fetch ? { fetch: o.fetch } : {}), now: () => now, timeoutMs: o.timeoutMs ?? READ_TIMEOUT_MS }) : ({ ok: false, error: 'no_secret' } as const)
     if (!r.ok) {
       failed++
       await db.from('byok_keys').update({ usage_read_at: now.toISOString(), usage_read_error: r.error }).eq('id', row.id)
@@ -174,7 +186,14 @@ export async function refreshCursorUsage(db: SupabaseClient, o: { fetch?: FetchF
     const { error: upErr } = await db.from('byok_keys').update(patch).eq('id', row.id)
     if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: upErr.message })
   }
-  for (let i = 0; i < due.length; i += CONCURRENCY) await Promise.all(due.slice(i, i + CONCURRENCY).map(one))
-  if (due.length) ulog.info('cursor-usage.refreshed', { read, failed, onDemand: onDemand.length })
-  return { read, failed, onDemand }
+  let deferred = 0
+  for (let i = 0; i < due.length; i += CONCURRENCY) {
+    if (Date.now() - started >= deadline) {
+      deferred = due.length - i
+      break
+    }
+    await Promise.all(due.slice(i, i + CONCURRENCY).map(one))
+  }
+  if (due.length) ulog.info('cursor-usage.refreshed', { read, failed, onDemand: onDemand.length, deferred })
+  return { read, failed, onDemand, ...(deferred ? { deferred } : {}) }
 }

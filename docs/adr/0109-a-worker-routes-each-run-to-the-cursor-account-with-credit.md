@@ -145,8 +145,8 @@ and it matched the dashboard within a point on 2026-12-03.
    - The app's Integrations key (no pool row) stays first, as before.
    - A key Cursor refuses as spent rests until its account's reset when no
      renewal date was typed in.
-   - Spend-down's window ends at the date the owner typed, else at the account's
-     own reset from its meter.
+   - Spend-down's window still runs to the date the owner typed (the console
+     requires it to turn spend-down on).
    - Each tick paces the account:
      - it dispatches nothing at the cap;
      - it waits when the account uses its plan faster than 1.5× the straight
@@ -180,6 +180,6 @@ and it matched the dashboard within a point on 2026-12-03.
   - The console says this in the "Who pays" section.
 - **Cloud dispatch reads one more small row set** (the pool keys' readings) per new
   agent. The meter calls run only in the spend-down cron, never in a dispatch.
-- **ADR 0028 changes.** Spend-down no longer needs a typed expiry date when the
-  meter can be read. Its note that "Cursor has no API for remaining credit" was
-  updated.
+- **ADR 0028 changes.** Spend-down still needs a typed expiry date, and inside
+  its window it now paces by the account's own reset and cap. Its note that
+  "Cursor has no API for remaining credit" was updated.

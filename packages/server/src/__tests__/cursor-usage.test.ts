@@ -102,10 +102,10 @@ describe('which key a new cloud agent bills (ADR 0109)', () => {
 describe('spend-down per account (ADR 0109)', () => {
   const key = (o: Partial<SpendDownKey> = {}): SpendDownKey => ({ id: 'k', provider_slug: 'cursor', project_id: 'p', organization_id: null, status: 'active', credits_expire_at: null, spend_down_enabled: true, spend_down_model: null, spend_down_daily_limit: 10, spend_down_window_days: 14, ...o })
 
-  it("with no date typed in, the window ends at the account's own reset", () => {
-    expect(spendDownWindow(key(), NOW).state).toBe('off')
-    expect(spendDownWindow(key({ usage_reading: usage({ resetAt: at(3 * DAY) }) }), NOW)).toMatchObject({ state: 'active', expiresAt: at(3 * DAY) })
+  it('the window still runs to the typed date; a refused key rests until the typed date, else the reset', () => {
+    expect(spendDownWindow(key({ usage_reading: usage({ resetAt: at(3 * DAY) }) }), NOW).state).toBe('off')
     expect(creditsEndFor('2027-01-01T00:00:00Z', usage())).toBe('2027-01-01T00:00:00Z')
+    expect(creditsEndFor(null, usage({ resetAt: at(3 * DAY) }))).toBe(at(3 * DAY))
   })
 
   it('stops at the cap, waits when it spends faster than its reset needs, and goes otherwise', () => {
@@ -119,6 +119,19 @@ describe('spend-down per account (ADR 0109)', () => {
 })
 
 describe('the meter refresh (spend-down cron)', () => {
+  it('a Cursor that never answers cannot hold the spend-down tick: each read times out, the rest waits for the next tick', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: `k${i}`, vault_secret_id: `v${i}`, usage_reading: null, usage_read_at: null }))
+    const { db } = createFakeDb((q) => (q.table === 'byok_keys' && q.op === 'select' ? { data: rows } : q.op === 'rpc' ? { data: 'crsr_secret' } : { data: null }))
+    // Hangs until aborted, like a stalled connection.
+    const hang = vi.fn((_url: string, init: { signal?: AbortSignal }) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))))
+    const t0 = Date.now()
+    const r = await refreshCursorUsage(db as never, { fetch: hang as never, now: NOW, timeoutMs: 50, deadlineMs: 120 })
+    expect(Date.now() - t0).toBeLessThan(1_000)
+    expect(r.failed).toBeGreaterThan(0)
+    expect(r.deferred).toBeGreaterThan(0)
+    expect(r.read + r.failed + (r.deferred ?? 0)).toBe(12)
+  })
+
   it('stores each due reading, never the key, and sets aside an account whose on-demand spend rose', async () => {
     const before = usage({ at: at(-20 * 60_000), onDemand: { enabled: true, spentCents: 10 } })
     const { db, queries } = createFakeDb((q) => {

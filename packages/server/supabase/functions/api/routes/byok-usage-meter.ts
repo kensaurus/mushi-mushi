@@ -18,6 +18,7 @@ import { byokKeyIdSchema } from '../../_shared/byok-validation.ts'
 import { keyOwnerFilter } from '../../_shared/byok-scope.ts'
 import { dbError, resolveOwnedProject } from '../shared.ts'
 import { manageKeyOwner, sharedKeyWriteGuard } from './settings-research.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 
 export function registerByokUsageMeterRoutes(app: Hono<{ Variables: Variables }>): void {
   /**
@@ -48,6 +49,16 @@ export function registerByokUsageMeterRoutes(app: Hono<{ Variables: Variables }>
       if (typeof raw.on !== 'boolean') {
         return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'on must be true or false.' } }, 400);
       }
+      // An opt-out of a safety reading: its audit row first (ADR 0090), or no change.
+      const refused = await requireAudit(c as never, db as never, {
+        projectId: project.id,
+        actorId: userId,
+        action: 'byok.usage_meter_changed',
+        resourceType: 'byok_key',
+        resourceId: keyId,
+        metadata: { on: raw.on },
+      });
+      if (refused) return refused;
       const { data, error } = await db
         .from('byok_keys')
         .update(raw.on ? { usage_meter: true, usage_read_at: null } : { usage_meter: false, usage_reading: null, usage_read_at: null, usage_read_error: null })

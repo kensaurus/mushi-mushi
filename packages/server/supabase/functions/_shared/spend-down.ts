@@ -23,10 +23,11 @@
  *
  *          The daily limit is a count of dispatches. ADR 0109 adds the
  *          account's own meter (Cursor's undocumented usage call, read by the
- *          cron into byok_keys.usage_reading): with a reading, the window can
- *          end at the account's reset, and each tick stops at the cap or waits
- *          when it spends ahead of pace (cursor-usage.ts spendDownPace); with
- *          none, the count alone applies. Open reports rank by severity, the judge
+ *          cron into byok_keys.usage_reading): with a reading, each tick stops
+ *          at the account's cap or waits when it spends faster than it needs
+ *          to reach the cap by the account's own reset (cursor-usage-db.ts
+ *          spendDownPace); with none, the count alone applies. The window
+ *          itself still runs to the date the owner typed. Open reports rank by severity, the judge
  *          score and a named component, times 1.3 when the report already has
  *          Sentry or stack evidence. The worker only reads and dispatches; it
  *          never merges anything (fixes open draft PRs as usual).
@@ -41,8 +42,6 @@
  *
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
-
-import { creditsEndFor, storedUsage } from './cursor-usage.ts'
 
 export interface SpendDownKey {
   id: string
@@ -190,8 +189,7 @@ export function reportsToRetryAfterHold(
 const DAY_MS = 86_400_000
 
 export function spendDownWindow(key: SpendDownKey, now: Date): SpendDownWindow {
-  // ADR 0109: with no date typed in, the window ends at the account's own reset (its meter).
-  const expiresAt = creditsEndFor(key.credits_expire_at, storedUsage(key.usage_reading))
+  const expiresAt = key.credits_expire_at
   if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !expiresAt) {
     return { state: 'off', startsAt: null, expiresAt: expiresAt ?? null }
   }
