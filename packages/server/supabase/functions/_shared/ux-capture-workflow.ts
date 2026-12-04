@@ -121,20 +121,24 @@ export function captureWorkflowYaml(input: CaptureSetupInput, fill: { apiEndpoin
     '      - name: Set up the Android SDK',
     "        if: runner.environment != 'github-hosted'",
     '        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4',
-    // A committed android/ project builds as is. A Capacitor app generates
-    // android/ at build time (it is usually gitignored), so build the web
-    // bundle, add and sync the platform, then assemble (seen on
-    // the-wanting-mind 2026-12-01: the gradlew-only step always failed).
+    // A plain native android/ project builds as is. A Capacitor app always
+    // installs, builds the web bundle and syncs first, committed android/ or
+    // not: its Gradle settings include projects from node_modules/@capacitor,
+    // and the APK carries the web assets sync copies in (lets-talk
+    // 2026-12-04: a committed android/ skipped all three). With no android/,
+    // the platform is added first (the-wanting-mind 2026-12-01).
     // Build-time settings (VITE_*, NEXT_PUBLIC_*) go in this step's env.
     '      - name: Build the debug app (edit to match your build)',
     '        run: |',
-    '          if [ ! -f android/gradlew ] && ls capacitor.config.* >/dev/null 2>&1; then',
+    '          if ls capacitor.config.* >/dev/null 2>&1; then',
     '            npm ci',
     '            npm run build',
     '            [ -d android ] || npx cap add android',
     '            npx cap sync android',
     '          fi',
-    '          if [ -f android/gradlew ]; then (cd android && ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
+    // `sh ./gradlew`, never `./gradlew`: a repo committed from Windows often loses the executable
+    // bit, and the step then stopped at "Permission denied" (lets-talk, 2026-12-04).
+    '          if [ -f android/gradlew ]; then (cd android && sh ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
     '      - name: Find the debug APK',
     '        id: apk',
     '        run: |',
