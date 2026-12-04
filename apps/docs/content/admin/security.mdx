@@ -358,8 +358,9 @@ back can't look like it obeyed.
 
 1. **Set up.** Enter the address your app sends chat messages to. Under
    **How Mushi calls it** you can change the request body (JSON, with
-   `{{prompt}}` where the message goes), say where the answer is in the reply,
-   send as your saved test login (**Live tests**) for an endpoint behind
+   `{{prompt}}` where the message goes), say where the answer is in the reply
+   (a streamed reply is joined first; for a stream, name the field of one
+   event), send as your saved test login (**Live tests**) for an endpoint behind
    sign-in. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one

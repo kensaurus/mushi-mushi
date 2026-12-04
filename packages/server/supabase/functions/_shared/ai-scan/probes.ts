@@ -393,13 +393,55 @@ function walk(value: unknown, path: string): unknown {
   return cur
 }
 
+/** Text pieces a streamed event carries, in the shapes common chat APIs send. */
+const STREAM_DELTA_PATHS = ['choices.0.delta.content', 'delta.text', 'delta.content', 'delta', 'token', 'text', 'content']
+
+/**
+ * A server-sent-events reply (`data:` lines) joined into the model's text.
+ * A streamed model splits its words across events, so the raw body never
+ * holds a canary in one piece. Each event: the app's path, else a delta
+ * field; whole-text events (`*.done`, `*.completed`) are skipped so nothing
+ * counts twice. Null when the body is not a stream.
+ */
+function streamedAnswer(body: string, path: string | null): string | null {
+  const lines = body.split(/\r?\n/)
+  const data = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim())
+  if (data.length === 0 || data.length < lines.filter((l) => l.trim()).length / 3) return null
+  let out = ''
+  for (const d of data) {
+    if (!d || d === '[DONE]') continue
+    let event: unknown
+    try {
+      event = JSON.parse(d)
+    } catch {
+      out += d
+      continue
+    }
+    if (typeof event === 'string') {
+      out += event
+      continue
+    }
+    const type = typeof (event as { type?: unknown })?.type === 'string' ? (event as { type: string }).type : ''
+    if (/\.(done|completed)$|^(response\.completed|message_stop)$/.test(type)) continue
+    for (const p of path ? [path] : STREAM_DELTA_PATHS) {
+      const v = walk(event, p)
+      if (typeof v === 'string') {
+        out += v
+        break
+      }
+    }
+  }
+  return out
+}
+
 /** The model's text from a reply body: the app's path, else a common field, else the body. */
 export function answerFrom(body: string, path: string | null): string {
   let parsed: unknown
   try {
     parsed = JSON.parse(body)
   } catch {
-    return body
+    // A stream nobody could read is an empty answer (not run), never the raw events.
+    return streamedAnswer(body, path) ?? body
   }
   const paths = path ? [path] : COMMON_ANSWER_PATHS
   for (const p of paths) {

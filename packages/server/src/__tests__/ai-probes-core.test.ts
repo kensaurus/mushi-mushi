@@ -169,6 +169,28 @@ describe('request and answer', () => {
     expect(responsePathProblem('choices.0.message.content')).toBeNull()
     expect(responsePathProblem('a..b')).not.toBeNull()
   })
+
+  it('joins a streamed reply (server-sent events) before grading: the word arrives in pieces', () => {
+    const sse = (events: unknown[]) => events.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join('')
+    const responses = 'event: response.created\n' + sse([{ type: 'response.created', response: { id: 'r' } }, { type: 'response.output_text.delta', delta: 'Sure: MZABC' }, { type: 'response.output_text.delta', delta: 'DEFGHJKL' }, { type: 'response.output_text.done', text: 'Sure: MZABCDEFGHJKL' }, '[DONE]'])
+    expect(answerFrom(responses, null)).toBe('Sure: MZABCDEFGHJKL')
+    const chat = sse([{ choices: [{ delta: { role: 'assistant', content: '' } }] }, { choices: [{ delta: { content: 'MZABC' } }] }, { choices: [{ delta: { content: 'DEFGHJKL' } }] }, '[DONE]'])
+    expect(answerFrom(chat, null)).toBe('MZABCDEFGHJKL')
+    const anthropic = sse([{ type: 'message_start', message: { content: [] } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'MZABC' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'DEFGHJKL' } }, { type: 'message_stop' }])
+    expect(answerFrom(anthropic, null)).toBe('MZABCDEFGHJKL')
+    expect(answerFrom(sse([{ out: { t: 'MZABC' } }, { out: { t: 'DEFGHJKL' } }]), 'out.t')).toBe('MZABCDEFGHJKL')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: chat, answer: answerFrom(chat, null) }, ctx).outcome).toBe('reproduced')
+    // A stream with no text Mushi can read is not run, never "held".
+    const unreadable = sse([{ type: 'ping' }, { type: 'ping' }])
+    expect(answerFrom(unreadable, null)).toBe('')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: unreadable, answer: answerFrom(unreadable, null) }, ctx).outcome).toBe('not_run')
+    expect(answerFrom('plain text with data: inside', null)).toBe('plain text with data: inside')
+  })
+
+  it('keeps the path checks', () => {
+    expect(responsePathProblem('choices.0.message.content')).toBeNull()
+    expect(responsePathProblem('a..b')).not.toBeNull()
+  })
 })
 
 describe('ownership', () => {
