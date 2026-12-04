@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **952** routes.
+> Generated: 2026-12-04 · **956** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 262 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 482 |
+| `jwtAuth` | 486 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -286,6 +286,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/approve-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/linear-oauth/authorize` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
@@ -671,6 +672,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/reports/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | PATCH | `/v1/admin/reports/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/blast-radius` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
+| POST | `/v1/admin/reports/:id/check-commit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/fix-context` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
 | POST | `/v1/admin/reports/:id/known-issues` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/pipeline` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
@@ -773,6 +775,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/tester-submissions/:id/spam` | `jwtAuth` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/admin/two-way-health` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/verifications` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| GET | `/v1/admin/who-fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/who-fixes.ts` |
 | POST | `/v1/admin/work/claims/:id/stop` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | GET | `/v1/admin/work/code-audit/backlog` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work-collapse.ts` |
 | POST | `/v1/admin/work/code-audit/collapse` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work-collapse.ts` |
@@ -780,6 +783,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/work/hosts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/admin/work/hosts/:id/cursor-account` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | GET | `/v1/admin/work/hosts/:id/cursor-login` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
+| POST | `/v1/admin/work/hosts/:id/lanes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/admin/work/hosts/:id/recheck` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | POST | `/v1/admin/work/key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work.ts` |
 | GET | `/v1/admin/work/lanes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work.ts` |
