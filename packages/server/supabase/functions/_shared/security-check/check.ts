@@ -905,6 +905,18 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
 
 // ── Report text ──────────────────────────────────────────────────────────────
 
+/** A "made outside your migrations" draft keeps each object's other choice behind these prefixes (drift.ts). */
+export const DRIFT_KEEP_OFF = '-- keep| '
+export const DRIFT_DROP_OFF = '-- drop| '
+
+/**
+ * The draft as the fix reads it: only each object's chosen lines. The report text the fix agent reads
+ * is capped, so the commented-out other choice stays only in the full draft (environment, the page).
+ */
+export function compactDriftDraft(migration: string): string {
+  return migration.split('\n').filter((l) => !l.startsWith(DRIFT_KEEP_OFF) && !l.startsWith(DRIFT_DROP_OFF)).join('\n')
+}
+
 /** The report a finding files. Fixed text from the rule pack and the catalog; no row data, no model. */
 export function reportForSecFinding(f: SecFinding): { summary: string; description: string; severity: SecSeverity; pattern_key: string; component: string; environment: Record<string, unknown> } {
   const rule = ruleOf(f.ruleId)
@@ -925,7 +937,7 @@ export function reportForSecFinding(f: SecFinding): { summary: string; descripti
     `How to fix: ${rule.fix}`,
     // The advisor rule's fix points at Supabase's own page for the lint; give it.
     typeof f.facts.remediation === 'string' ? `Supabase's steps: ${f.facts.remediation}` : null,
-    f.migration ? `\nProposed migration (add it as a migration file in your repo, then apply it with your normal migration step):\n\`\`\`sql\n${f.migration}\n\`\`\`` : null,
+    f.migration ? `\nProposed migration (add it as a migration file in your repo, then apply it with your normal migration step):\n\`\`\`sql\n${f.ruleId === 'live_only' ? compactDriftDraft(f.migration) : f.migration}\n\`\`\`` : null,
     '',
     `How Mushi re-tests it: ${rule.retest}`,
   ].filter((l): l is string => l !== null)

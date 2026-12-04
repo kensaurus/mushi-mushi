@@ -231,7 +231,7 @@ describe('runSecurityCheck: made outside your migrations', () => {
     const s = await run.runSecurityCheck(db as never, P, deps(LIVE_ONLY_POLICY, REPO_WITH_READ_ONLY), 'manual')
     expect(s.checked).toContain('drift')
     const f = s.findings.find((x) => x.ruleId === 'live_only')!
-    expect(f).toMatchObject({ state: 'filed', severity: 'medium', target: { kind: 'drift', name: 'policy' }, targets: ['public.api_keys.api_keys_owner_insert'] })
+    expect(f).toMatchObject({ state: 'filed', severity: 'medium', title: 'Policies and functions made outside your migrations', target: { kind: 'drift', name: 'objects' }, targets: ['public.api_keys.api_keys_owner_insert'] })
     expect(f.message).toContain('is in no migration in acme/app@aaaaaaa')
     expect(f.migration).toContain('create policy api_keys_owner_insert on public.api_keys')
     // Kept by default: the drop line stays in the object's block, commented out, for the other choice.
@@ -242,11 +242,28 @@ describe('runSecurityCheck: made outside your migrations', () => {
     expect(db.table('reports')).toHaveLength(1)
   })
 
+  it('live-only policies and definer functions are ONE finding: one row, one Fix it, one pull request', async () => {
+    const live: Live = { policies: LIVE_ONLY_POLICY.policies, definers: [{ name: 'execute_sql', args: 'sql text', oid: '4343', def: 'CREATE OR REPLACE FUNCTION public.execute_sql(sql text)\n RETURNS jsonb\n LANGUAGE sql\n SECURITY DEFINER\nAS $function$ select null $function$\n', grantees: ['service_role'] }] }
+    const db = seed()
+    const s = await run.runSecurityCheck(db as never, P, deps(live, REPO_WITH_READ_ONLY), 'manual')
+    const drift = s.findings.filter((x) => x.ruleId === 'live_only')
+    expect(drift).toHaveLength(1)
+    expect(drift[0]).toMatchObject({ target: { kind: 'drift', name: 'objects' }, targets: ['public.api_keys.api_keys_owner_insert', 'public.execute_sql'] })
+    expect(drift[0]!.message).toContain('1 row level security policy and 1 security definer function in your live database are in no migration')
+    expect(driftChoices(drift[0]!.migration!).map((c) => c.target)).toEqual(['public.api_keys.api_keys_owner_insert', 'public.execute_sql'])
+    expect(db.table('reports')).toHaveLength(1)
+    // The report text the fix reads carries only the chosen lines, never the commented other choice.
+    const d = db.table('reports')[0]!.description as string
+    expect(d).toMatch(/^create policy api_keys_owner_insert on public\.api_keys$/m)
+    expect(d).not.toContain('-- drop|')
+    expect(d).not.toContain('-- keep|')
+  })
+
   it('a definer function made by hand is named, with its grants in the draft', async () => {
     const live: Live = { policies: [], definers: [{ name: 'grant_admin', args: 'uid uuid', oid: '4242', def: 'CREATE OR REPLACE FUNCTION public.grant_admin(uid uuid)\n RETURNS void\n LANGUAGE sql\n SECURITY DEFINER\nAS $function$ select 1 $function$\n', grantees: ['service_role'] }] }
     const s = await run.runSecurityCheck(seed() as never, P, deps(live, { ...REPO_WITH_READ_ONLY }), 'manual')
     const f = s.findings.find((x) => x.ruleId === 'live_only')!
-    expect(f.target).toEqual({ kind: 'drift', name: 'function' })
+    expect(f.target).toEqual({ kind: 'drift', name: 'objects' })
     expect(f.migration).toContain('grant execute on function public.grant_admin(uid uuid) to service_role;')
   })
 
@@ -302,7 +319,7 @@ describe('keep or remove, per object', () => {
   }
 
   it('the draft flips each object between kept and removed, and back to the same text', () => {
-    const [f] = evaluateDrift('acme/app@aaaaaaa', [{ schema: 'public', table: 'api_keys', name: 'api_keys_owner_insert', permissive: true, roles: ['authenticated'], cmd: 'INSERT', qual: null, with_check: '(auth.uid() = owner_id)' }], [], (_k, _m, _facts, migration) => ({ migration }) as never)
+    const [f] = evaluateDrift('acme/app@aaaaaaa', [{ schema: 'public', table: 'api_keys', name: 'api_keys_owner_insert', permissive: true, roles: ['authenticated'], cmd: 'INSERT', qual: null, with_check: '(auth.uid() = owner_id)' }], [], (_m, _facts, migration) => ({ migration }) as never)
     const keep = f!.migration!
     expect(keep).toMatch(/^create policy api_keys_owner_insert on public\.api_keys$/m)
     const removed = setDriftChoices(keep, new Set(['public.api_keys.api_keys_owner_insert']))
@@ -353,7 +370,7 @@ describe('keep or remove, per object', () => {
     await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id], reason: 'Nothing calls it', until: null, objects: ['public.execute_sql'] }, NOW)
     const sc = () => (db.table('reports')[0]!.custom_metadata as { security_check: Record<string, unknown> }).security_check
     // Accepted through the API (the settings), not the console: the next scan closes the report itself.
-    db.tables.security_check_settings[0]!.overrides = { accepted: [{ target: 'drift:function', reason: 'reviewed', at: '2026-12-04', only: ['public.grant_admin', 'public.execute_sql'] }] }
+    db.tables.security_check_settings[0]!.overrides = { accepted: [{ target: 'drift:objects', reason: 'reviewed', at: '2026-12-04', only: ['public.grant_admin', 'public.execute_sql'] }] }
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
     expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
     expect(sc()).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'] }, accepted: { reason: 'reviewed' } })
@@ -386,12 +403,12 @@ describe('keep or remove, per object', () => {
 
 describe('accepting a list of live-only objects covers those objects only', () => {
   it('stays accepted for the same objects, and opens again when a new one appears', async () => {
-    const accepted = parseOverrides({ accepted: [{ target: 'drift:policy', reason: 'made by the Supabase dashboard on purpose', at: '2026-12-04', only: ['public.api_keys.api_keys_owner_insert'] }] })
+    const accepted = parseOverrides({ accepted: [{ target: 'drift:objects', reason: 'made by the Supabase dashboard on purpose', at: '2026-12-04', only: ['public.api_keys.api_keys_owner_insert'] }] })
     const db = seed()
     const s1 = await run.runSecurityCheck(db as never, P, deps(LIVE_ONLY_POLICY, REPO_WITH_READ_ONLY), 'manual')
     const f = s1.findings.find((x) => x.ruleId === 'live_only')!
     // Same targets: accepted.
-    const base = { ruleId: 'live_only' as const, key: f.key, target: { kind: 'drift' as const, name: 'policy' }, baseSeverity: 'medium' as const, severity: 'medium' as const, title: f.title, message: f.message, probe: null, evidence: null, migration: null, advisors: [] }
+    const base = { ruleId: 'live_only' as const, key: f.key, target: { kind: 'drift' as const, name: 'objects' }, baseSeverity: 'medium' as const, severity: 'medium' as const, title: f.title, message: f.message, probe: null, evidence: null, migration: null, advisors: [] }
     expect(finalizeFindings([{ ...base, facts: { targets: ['public.api_keys.api_keys_owner_insert'], targetCount: 1 } }], accepted)[0]!.accepted).toMatchObject({ reason: 'made by the Supabase dashboard on purpose' })
     const lapsed = finalizeFindings([{ ...base, facts: { targets: ['public.api_keys.api_keys_owner_insert', 'public.notes.new_one'], targetCount: 2 } }], accepted)[0]!
     expect(lapsed.accepted).toBeNull()

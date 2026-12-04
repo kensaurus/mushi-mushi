@@ -292,16 +292,23 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   for (const t of out.transitions) {
     deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })
   }
-  await deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'security_check_settings', access.projectId, {
-    decision: body.action,
-    reason,
-    until: body.until ?? null,
-    ...(body.action === 'remove' ? { objects: (body.objects ?? []).slice(0, 100) } : {}),
-    // Each finding and what happened to it, so the audit log says more than a count.
-    outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
-  }).catch((e) => {
+  const noAuditRow = (e: unknown) => {
     log.child('security-check').error('security finding decision without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
-  })
+  }
+  if (body.action === 'remove') {
+    // Keep or remove: one audit row per live-only object, so the log says who chose what for each.
+    await Promise.all(out.objectChoices.slice(0, 100).map((o) =>
+      deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'report', o.reportId, { decision: o.choice, object: o.object, reason }).catch(noAuditRow),
+    ))
+  } else {
+    await deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'security_check_settings', access.projectId, {
+      decision: body.action,
+      reason,
+      until: body.until ?? null,
+      // Each finding and what happened to it, so the audit log says more than a count.
+      outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
+    }).catch(noAuditRow)
+  }
   const settings = out.settings ?? (await db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle()).data
   return c.json({ ok: true, data: { results: out.results, settings: settingsView(settings as Record<string, unknown> | null) } })
 }

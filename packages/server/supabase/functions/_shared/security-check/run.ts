@@ -291,9 +291,10 @@ async function checkDrift(db: Db, projectId: string, mcp: SecurityMcp, deps: Sec
   const fByOid = new Map(fdefs.map((f) => [f.oid, f]))
   const policies: LivePolicyDef[] = policyNames.map((p) => pByKey.get(`${p.schema}.${p.table}.${p.name}`) ?? { ...p, permissive: true, roles: [], cmd: 'ALL', qual: null, with_check: null })
   const definers: LiveDefinerDef[] = definerNames.map((f) => ({ ...f, def: fByOid.get(f.oid)?.def ?? null, grantees: fByOid.get(f.oid)?.grantees ?? null }))
-  const findings = evaluateDrift(`${repo.repo}@${repo.sha.slice(0, 7)}`, policies, definers, (kind, message, facts, migration) => {
-    const f = baseFinding('live_only', 'drift', kind, 'medium', message, { ...facts, targetCount: (kind === 'policy' ? only.policies : only.definers).length }, migration)
-    f.title = kind === 'policy' ? 'Policies made outside your migrations' : 'Definer functions made outside your migrations'
+  // One finding for every live-only object: one row to decide on, one Fix it, one pull request.
+  const findings = evaluateDrift(`${repo.repo}@${repo.sha.slice(0, 7)}`, policies, definers, (message, facts, migration) => {
+    const f = baseFinding('live_only', 'drift', 'objects', 'medium', message, { ...facts, targetCount: only.policies.length + only.definers.length }, migration)
+    f.title = 'Policies and functions made outside your migrations'
     return f
   })
   return { ok: true, findings }

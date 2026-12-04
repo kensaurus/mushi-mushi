@@ -30484,13 +30484,14 @@ functions.
 - **Left out:** functions an extension owns, and event trigger functions
   (nobody can call one through the API; Supabase's "auto-enable RLS for new
   tables" snippet, `rls_auto_enable()`, is one).
-- **The finding** lists every live-only policy or function (one finding for
-  policies, one for functions), each with a tick box. Every one is kept by
+- **One finding** lists every live-only policy and function, each with a
+  tick box, so one **Fix it** opens one pull request for all of them. Every one is kept by
   default: its migration writes it down exactly as it is live, with a
   function's own `EXECUTE` grants, which changes nothing live.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
-  audit log). Mushi saves the choice, then opens one pull request with both.
+  audit log, one entry per object). Mushi saves the choice, then opens one
+  pull request with one migration for all of them.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.

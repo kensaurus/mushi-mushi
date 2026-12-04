@@ -14,7 +14,7 @@
  * made. A definer's own EXECUTE grants are copied into its draft instead.
  */
 
-import { qi, type SecFinding } from './check.ts'
+import { DRIFT_DROP_OFF, DRIFT_KEEP_OFF, qi, type SecFinding } from './check.ts'
 
 /** Repo paths read as SQL migrations or declared schemas. */
 const MIGRATION_PATH = /(^|\/)(supabase\/.*|[^/]*migrations?\/.*|schemas?\/.*|[^/]*migration)\.sql$/i
@@ -216,8 +216,8 @@ export function definerSql(f: LiveDefinerDef): string | null {
 // choice can be flipped back without the live definitions.
 
 const OBJECT_MARK = /^-- object: (.+) \| (keep|remove)$/
-const KEEP_OFF = '-- keep| '
-const DROP_OFF = '-- drop| '
+const KEEP_OFF = DRIFT_KEEP_OFF
+const DROP_OFF = DRIFT_DROP_OFF
 
 /**
  * One object's block, kept by default: its drop line (commented out), then its write-down lines.
@@ -276,50 +276,53 @@ function draft(repo: string, header: string, blocks: string[], notes: string[]):
     `-- ${header} exist in your live database, but no SQL file in ${repo} creates them.`,
     '-- Each one has a block below. "keep" writes it down exactly as it is live, so a fresh database,',
     '-- a branch or a restore gets it too, and it is reviewed like any other change: that changes',
-    '-- nothing live. "remove" drops it. Choose on the Security page (tick the ones to remove), or',
-    '-- edit the lines here: the other choice stays in each block, commented out.',
+    '-- nothing live. "remove" drops it. Choose on the Security page: tick the ones to remove.',
     ...notes.map((n) => `-- ${n}`),
     '',
     blocks.join('\n\n'),
   ].join('\n')
 }
 
-/** The findings for one run: at most one for policies and one for definer functions. Every object is kept. */
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * The finding for one run: ONE for every live-only policy and definer function, so a person decides
+ * them on one row and one Fix it writes or drops them all in one pull request. Every object is kept.
+ */
 export function evaluateDrift(
   repo: string,
   policies: readonly LivePolicyDef[],
   definers: readonly LiveDefinerDef[],
-  base: (kind: 'policy' | 'function', message: string, facts: Record<string, unknown>, migration: string | null) => SecFinding,
+  base: (message: string, facts: Record<string, unknown>, migration: string | null) => SecFinding,
 ): SecFinding[] {
-  const out: SecFinding[] = []
-  if (policies.length) {
-    const names = policies.map((p) => `${p.schema}.${p.table}.${p.name}`)
-    const shown = policies.slice(0, MAX_IN_DRAFT)
-    const notes = policies.length > shown.length ? [`${policies.length - shown.length} more are listed on the finding; write them down or drop them the same way.`] : []
-    out.push(base(
-      'policy',
-      `${policies.length} row level security polic${policies.length === 1 ? 'y' : 'ies'} in your live database ${policies.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. Someone made ${policies.length === 1 ? 'it' : 'them'} in the dashboard or by hand, so a fresh database will not have ${policies.length === 1 ? 'it' : 'them'} and nobody reviewed ${policies.length === 1 ? 'it' : 'them'}.`,
-      { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
-      draft(repo, policies.length === 1 ? 'This policy' : 'These policies', shown.map((p) => driftBlock(`${p.schema}.${p.table}.${p.name}`, policySql(p).split('\n'), `drop policy if exists ${qi(p.name)} on ${qi(p.schema)}.${qi(p.table)};`)), notes),
-    ))
-  }
-  if (definers.length) {
-    const names = definers.map((f) => `${f.schema}.${f.name}`)
-    const shown = definers.slice(0, MAX_IN_DRAFT)
-    const notes = definers.length > shown.length ? [`${definers.length - shown.length} more are listed on the finding; write them down or drop them the same way.`] : []
-    const blocks = shown.map((f) => {
+  if (!policies.length && !definers.length) return []
+  const policyNames = policies.map((p) => `${p.schema}.${p.table}.${p.name}`)
+  const definerNames = definers.map((f) => `${f.schema}.${f.name}`)
+  const names = [...policyNames, ...definerNames]
+  const shownPolicies = policies.slice(0, MAX_IN_DRAFT)
+  const shownDefiners = definers.slice(0, MAX_IN_DRAFT)
+  const notes = [
+    ...(policies.length > shownPolicies.length ? [`${policies.length - shownPolicies.length} more policies are listed on the finding; write them down or drop them the same way.`] : []),
+    ...(definers.length > shownDefiners.length ? [`${definers.length - shownDefiners.length} more functions are listed on the finding; write them down or drop them the same way.`] : []),
+  ]
+  const blocks = [
+    ...shownPolicies.map((p) => driftBlock(`${p.schema}.${p.table}.${p.name}`, policySql(p).split('\n'), `drop policy if exists ${qi(p.name)} on ${qi(p.schema)}.${qi(p.table)};`)),
+    ...shownDefiners.map((f) => {
       const sql = definerSql(f)
       const keep = sql ? sql.split('\n') : [`-- Not copied here (longer than ${MAX_DEF_CHARS} characters): write it down from pg_get_functiondef.`]
       return driftBlock(`${f.schema}.${f.name}`, keep, `drop function if exists ${qi(f.schema)}.${qi(f.name)}(${f.args});`)
-    })
-    out.push(base(
-      'function',
-      `${definers.length} security definer function${definers.length === 1 ? '' : 's'} in your live database ${definers.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. ${definers.length === 1 ? 'It runs' : 'They run'} with its owner's rights, and nobody reviewed ${definers.length === 1 ? 'it' : 'them'} in a pull request.`,
-      { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
-      draft(repo, definers.length === 1 ? 'This function' : 'These functions', blocks, notes),
-    ))
-  }
-  return out
+    }),
+  ]
+  const what = [
+    policies.length ? plural(policies.length, 'row level security policy', 'row level security policies') : null,
+    definers.length ? plural(definers.length, 'security definer function', 'security definer functions') : null,
+  ].filter(Boolean).join(' and ')
+  const one = names.length === 1
+  return [base(
+    `${what} in your live database ${one ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. Someone made ${one ? 'it' : 'them'} in the dashboard or by hand, so a fresh database will not have ${one ? 'it' : 'them'} and nobody reviewed ${one ? 'it' : 'them'}.${definers.length ? ' A definer function runs with its owner\'s rights.' : ''}`,
+    { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length, policyCount: policies.length, functionCount: definers.length },
+    draft(repo, one ? (policies.length ? 'This policy' : 'This function') : definers.length && policies.length ? 'These policies and functions' : policies.length ? 'These policies' : 'These functions', blocks, notes),
+  )]
 }
 
 /**

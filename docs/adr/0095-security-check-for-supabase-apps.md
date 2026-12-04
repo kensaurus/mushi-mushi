@@ -163,6 +163,8 @@ answers: is it open, fix it, and is it closed now.
   Extension-owned functions and event trigger functions are left out (an event
   trigger function can not be called through the API, and Supabase's docs give
   `rls_auto_enable()` as a snippet to paste). Rule pack version 2.
+- **One finding** (`drift:objects`) for every live-only policy and definer function, so one Fix it
+  opens one pull request with one migration for all of them (the fix pipeline makes one PR per report).
 - **Draft.** One block per object, marked `-- object: <name> | keep|remove`.
   Kept (the default): real SQL that writes it down as it is live (a function's
   own EXECUTE grants included), so Fix it adds it to the repo without changing
@@ -172,9 +174,10 @@ answers: is it open, fix it, and is it closed now.
 - **Keep or remove is a person's call.** On the Security page a person ticks
   the objects to remove; `decide` (action `remove`) checks each is named by the
   latest finished scan and is in the draft, refuses while a fix runs or a scan
-  holds the app, needs a reason, and is audited. The choice is stored on the
+  holds the app, needs a reason, and writes one audit row per object (keep or remove). The choice is stored on the
   report (`custom_metadata.security_check.remove`), so every later scan redraws
-  the draft from the live catalog with it. The scan marks these reports
+  the draft from the live catalog with it. The report text the fix reads carries only each object's
+  chosen lines (it is capped at 8000 characters); the full draft stays in the report's environment. The scan marks these reports
   `person_only`: the automatic fix gate and spend-down never start them, and
   Fix all skips them.
 - **Never a pass.** No connected repo, no SQL files found, a truncated tree, more

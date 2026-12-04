@@ -490,7 +490,7 @@ describe('made outside your migrations', () => {
     const sql = 'drop policy if exists api_keys_owner_insert on public.api_keys;\ncreate policy api_keys_owner_insert on public.api_keys for insert to authenticated with check ((auth.uid() = owner_id));'
     state.data = response({
       lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, notChecked: [{ check: 'drift', reason: 'No GitHub repo is connected to this app, so Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }] } },
-      findings: [finding({ reportId: 'd1', title: 'Policies made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'policy' }, migration: sql })],
+      findings: [finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: sql })],
     })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
@@ -512,7 +512,7 @@ describe('made outside your migrations', () => {
     '-- drop| drop function if exists public.execute_sql(sql text);',
     'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
   ].join('\n')
-  const driftFinding = () => finding({ reportId: 'd1', title: 'Definer functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'function' }, migration: DRIFT })
+  const driftFinding = () => finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: DRIFT })
   const tick = async (row: Element, target: string) => {
     const box = row.querySelector(`input[aria-label="Remove ${target}"]`) as HTMLInputElement
     await act(async () => box.click())
@@ -521,7 +521,7 @@ describe('made outside your migrations', () => {
   it('tick one to remove: Fix it says what is removed and kept, needs a reason, saves the choice, then starts the fix', async () => {
     state.data = response({ findings: [driftFinding()] })
     state.respond = (path) => path.endsWith('/security-check/decide')
-      ? { ok: true, data: { results: [{ reportId: 'd1', title: 'Definer functions made outside your migrations', outcome: 'chosen', detail: 'Set to remove 1 (public.execute_sql); 1 kept.' }] } }
+      ? { ok: true, data: { results: [{ reportId: 'd1', title: 'Policies and functions made outside your migrations', outcome: 'chosen', detail: 'Set to remove 1 (public.execute_sql); 1 kept.' }] } }
       : { ok: true, data: {} }
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!

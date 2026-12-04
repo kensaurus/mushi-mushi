@@ -11,7 +11,7 @@
  */
 
 import type { getServiceClient } from '../db.ts'
-import { parseOverrides, type SecurityOverrides } from './check.ts'
+import { compactDriftDraft, parseOverrides, type SecurityOverrides } from './check.ts'
 import { laterActive, laterOf, SEC_OPEN_STATUSES } from './read.ts'
 import { driftChoices, setDriftChoices, withDraft } from './drift.ts'
 
@@ -36,6 +36,13 @@ export interface SecDecideResult {
   outcome: 'accepted' | 'later' | 'reopened' | 'chosen' | 'skipped'
   /** One plain sentence: what happened, or why nothing did. */
   detail: string
+}
+
+/** What a saved keep/remove choice did to one live-only object, for one audit row each. */
+export interface SecObjectChoice {
+  reportId: string
+  object: string
+  choice: 'keep' | 'remove'
 }
 
 /** Longest "fix later": a year. Past that it is an acceptance, and should say so. */
@@ -110,7 +117,7 @@ function isDay(d: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d
 }
 
-export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null; transitions: SecTransition[] } | { error: string; conflict?: boolean }> {
+export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null; transitions: SecTransition[]; objectChoices: SecObjectChoice[] } | { error: string; conflict?: boolean }> {
   const today = now.toISOString().slice(0, 10)
   if (input.action === 'later') {
     if (!input.until || !isDay(input.until)) return { error: 'Pick a real day for "fix later".' }
@@ -141,7 +148,7 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
   let runFindings: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> | null = null
 
   const results: SecDecideResult[] = []
-  const moves: Array<{ row: Row; patch: Record<string, unknown>; outcome: SecDecideResult['outcome']; done: string }> = []
+  const moves: Array<{ row: Row; patch: Record<string, unknown>; outcome: SecDecideResult['outcome']; done: string; choices?: SecObjectChoice[] }> = []
   for (const id of ids) {
     const row = rows.get(id)
     if (!row) {
@@ -209,11 +216,12 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       moves.push({
         row,
         outcome: 'chosen',
+        choices: [...inDraft].map((object) => ({ reportId: row.id, object, choice: objects.includes(object) ? 'remove' as const : 'keep' as const })),
         done: objects.length
           ? `Set to remove ${objects.length} (${objects.slice(0, 3).join(', ')}${objects.length > 3 ? ', ...' : ''}); ${kept} kept. Its draft now drops ${objects.length === 1 ? 'it' : 'them'}. Nothing changes live until you merge the fix and apply it.`
           : `All ${kept} kept: its draft writes each one down as it is live.`,
         patch: {
-          description: withDraft(row.description ?? '', next),
+          description: withDraft(row.description ?? '', compactDriftDraft(next)),
           environment: { ...(row.environment ?? {}), securityCheck: { ...(env.securityCheck ?? {}), migration: next } },
           custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc },
         },
@@ -264,6 +272,7 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
     settings = (saved as Record<string, unknown> | null) ?? null
   }
   const transitions: SecTransition[] = []
+  const objectChoices: SecObjectChoice[] = []
 
   for (const m of moves) {
     const from = m.row.status
@@ -292,13 +301,14 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       continue
     }
     results.push({ reportId: m.row.id, title, outcome: m.outcome, detail: m.done })
+    if (m.choices) objectChoices.push(...m.choices)
     const to = typeof m.patch.status === 'string' ? m.patch.status : from
     if (to !== from) transitions.push({ reportId: m.row.id, from, to, reporterTokenHash, closedReason: (m.patch.closed_reason as string | null | undefined) ?? null })
   }
   // Keep the order the person picked them in.
   const order = new Map(ids.map((id, i) => [id, i]))
   results.sort((a, b) => (order.get(a.reportId) ?? 0) - (order.get(b.reportId) ?? 0))
-  return { results, settings, transitions }
+  return { results, settings, transitions, objectChoices }
 }
 
 async function latestFinishedFindings(db: Db, projectId: string): Promise<Array<{ target?: { kind?: string; name?: string }; targets?: string[] }>> {
