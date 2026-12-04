@@ -103,6 +103,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
+  // ADR 0111: fix selected findings together in one pull request.
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
 ]
 
 describe('route groups that run in api-more', () => {
