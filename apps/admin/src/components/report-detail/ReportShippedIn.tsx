@@ -21,7 +21,7 @@ export function ReportShippedIn({ attempts, onLinked }: { attempts: ReportFixAtt
   }
   if (!linkable) return null
   return (
-    <div className="mb-3 rounded-md border border-edge-subtle bg-surface-raised px-3 pb-2.5" id="report-shipped-in">
+    <div className="mb-3" id="report-shipped-in">
       <ShippedInForm fixId={linkable.id} prNumber={linkable.pr_number} onLinked={onLinked} variant="ghost" testIdPrefix="report" />
     </div>
   )
