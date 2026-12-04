@@ -8,7 +8,8 @@
     "build": "next build && node ../../scripts/docs-csp-hashes.mjs out",
     "start": "next start",
     "lint": "eslint . --ext .ts,.tsx",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/app-slug.test.mjs lib/roadmap.test.mjs"
   },
   "dependencies": {
     "@mushi-mushi/brand": "workspace:*",

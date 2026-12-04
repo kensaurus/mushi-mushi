@@ -3,6 +3,7 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { TestersPageShell } from '../../components/TestersPageShell'
+import { appSlugFrom } from '../../../lib/app-slug'
 
 interface BountyTier {
   action: string
@@ -27,7 +28,7 @@ async function fetchApp(slug: string): Promise<AppDetail | null> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? ''
   if (!apiUrl) return null
   try {
-    const res = await fetch(`${apiUrl}/v1/public/marketplace/apps/${slug}`, { cache: 'no-store' })
+    const res = await fetch(`${apiUrl}/v1/public/marketplace/apps/${encodeURIComponent(slug)}`, { cache: 'no-store' })
     if (!res.ok) return null
     const d = await res.json() as {
       id: string; slug: string; name: string; tagline: string | null;
@@ -74,16 +75,22 @@ function actionLabel(action: string): string {
 
 export default function AppDetailClient() {
   const params = useParams<{ slug: string }>()
-  const slug = params.slug
-
-  const joinUrl = `/join/?app=${slug}`
+  const paramSlug = params.slug
 
   const [app, setApp] = useState<AppDetail | null | 'loading'>('loading')
 
   useEffect(() => {
-    if (!slug) return
-    fetchApp(slug).then(setApp)
-  }, [slug])
+    // The live site serves the `_shell` page for every /apps/<slug>/, so the
+    // route param is the placeholder there: the address bar has the real slug.
+    const slug = appSlugFrom(paramSlug, window.location.pathname)
+    let live = true
+    void (slug ? fetchApp(slug) : Promise.resolve(null)).then((a) => {
+      if (live) setApp(a)
+    })
+    return () => {
+      live = false
+    }
+  }, [paramSlug])
 
   if (app === 'loading') {
     return (
@@ -112,6 +119,7 @@ export default function AppDetailClient() {
     )
   }
 
+  const joinUrl = `/join/?app=${encodeURIComponent(app.slug)}`
   const maxPoints = app.bounties.reduce((m, b) => Math.max(m, b.points_per_event), 0)
   const activeBounties = app.bounties.filter(b => b.enabled)
 
