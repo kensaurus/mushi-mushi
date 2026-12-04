@@ -308,6 +308,45 @@ and marks its report Fixed.
 merge stay listed above the table with GitHub's reason and a
 **Merge them when ready** button.
 
+#### Quality gate and rollback
+
+Every fix names who made it: **Made by Cursor · composer-2.5 · lane
+solo-boss** in the fix's details, and a `Mushi-Model` line in the commits a
+local worker makes (ADR 0102). Mushi Mushi records the model the lane ran when
+it took the report, so a lane that changes model later does not rewrite
+history.
+
+Before **Decide for me** queues a PR, the quality gate checks its latest commit
+and gives one verdict:
+
+| Verdict | When | What happens |
+| ------- | ---- | ------------ |
+| **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
+| **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), or a first-time user test stalled. | Not queued and not closed. Push a better commit, or approve it. |
+| **Needs you** | The fix changes screens or copy, and your app does not let its model ship those on its own (or the model is unknown). | Not queued until you press **Approve this commit**. |
+
+Checks Mushi Mushi could not run (no screen score yet, no user test) are
+listed as **Not checked** with every verdict; they never count as a pass.
+
+Next to **Decide for me**, **Quality gate → Change** sets which models may ship
+screen changes without you (by default `claude-opus-*`, `claude-fable-*`,
+`grok-4.7-*` and `gpt-6*`), how big a score drop holds a fix, whether a screen
+change needs a score, and an optional deploy workflow.
+
+To undo something that shipped:
+
+- **Revert this fix** (a merged fix's details) opens a pull request that puts
+  the fix's files back as they were before it merged. It refuses when a later
+  commit touched the same files, and says which.
+- **Roll back** (under **Released in the last day**) opens one revert pull
+  request for the whole release. If you set a deploy workflow (a
+  `workflow_dispatch` workflow such as `.github/workflows/deploy.yml`), it also
+  runs it on a `mushi/rollback-…` branch at the commit before the release, so
+  the old version goes live at once.
+
+Both show every step they ran, what failed and why. Mushi Mushi never merges a
+revert on its own.
+
 ### Prerequisites
 
 | Requirement | Why |
