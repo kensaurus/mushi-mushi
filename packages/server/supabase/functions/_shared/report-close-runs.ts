@@ -13,8 +13,10 @@
  *     finds the lease gone and stops the agent within a minute;
  *   - the report leaves every worker queue;
  *   - a cloud fix that has not started yet is cancelled;
- *   - a cloud agent already running is NOT stopped here (its vendor cancel
- *     lives in fix-dispatch.ts); the result says so and where to stop it.
+ *   - a cloud fix already running is cancelled the way "Cancel" on the
+ *     dispatch does it: the job row first, then the vendor run through the
+ *     `cancelCloud` the caller passes (agent-adapters cancelCloudAgentAttempt).
+ *     A vendor with no stop (GitHub's agent) keeps going; the result says so.
  *
  * Anyone allowed to close the report stops its run: once the report is
  * closed the run has nothing left to fix. A worker key closing a report its
@@ -45,13 +47,21 @@ export interface CloseStop {
   unqueued: number
   /** Cloud fixes that had not started, cancelled. */
   cancelledDispatches: number
-  /** Cloud agent runs already under way, left running. */
+  /** Cloud fixes that were running, stopped (job cancelled and the vendor run stopped). */
+  stoppedCloud: number
+  /** Cloud agent runs still going: their vendor could not be stopped from Mushi. */
   runningCloud: number
   /** True when the work on the report could not be read or ended: the result says to check by hand. */
   failed: boolean
 }
 
-export const EMPTY_CLOSE_STOP: CloseStop = { stoppedRuns: 0, lanes: [], unqueued: 0, cancelledDispatches: 0, runningCloud: 0, failed: false }
+export const EMPTY_CLOSE_STOP: CloseStop = { stoppedRuns: 0, lanes: [], unqueued: 0, cancelledDispatches: 0, stoppedCloud: 0, runningCloud: 0, failed: false }
+
+/** Stops one cloud agent run at its vendor and closes its attempt (agent-adapters cancelCloudAgentAttempt). */
+export type CancelCloud = (
+  db: Db,
+  input: { attemptId: string; projectId: string; kind: string; externalAgentId?: string | null; externalRunId?: string | null },
+) => Promise<{ vendorCancelled: boolean }>
 
 /** A claim this close ended, for the audit row. */
 export interface StoppedClaim {
@@ -72,8 +82,9 @@ export function closeStopMessage(s: CloseStop): string | null {
     parts.push(`Stopped the fix that was running${on}; the machine ends it within a minute.`)
   }
   if (s.cancelledDispatches > 0) parts.push('Cancelled the cloud fix that had not started.')
+  if (s.stoppedCloud > 0) parts.push(`Stopped the cloud ${s.stoppedCloud === 1 ? 'fix' : 'fixes'} that ${s.stoppedCloud === 1 ? 'was' : 'were'} running.`)
   if (s.unqueued > 0 && s.stoppedRuns === 0) parts.push(`Took it out of ${s.unqueued === 1 ? 'a worker queue' : `${s.unqueued} worker queues`}.`)
-  if (s.runningCloud > 0) parts.push('A cloud agent is still working on it: stop it on Fix progress.')
+  if (s.runningCloud > 0) parts.push('A cloud agent may still finish its run, because its service has no stop. Close any PR it opens.')
   if (s.failed) parts.push('Could not check for a running fix: look on Fix progress > Workers.')
   return parts.length ? parts.join(' ') : null
 }
@@ -86,7 +97,7 @@ export function closeStopMessage(s: CloseStop): string | null {
 export async function stopWorkOnClose(
   db: Db,
   reportIds: readonly string[],
-  opts: { now: Date; callerApiKeyId?: string | null; closedAs: string },
+  opts: { now: Date; callerApiKeyId?: string | null; closedAs: string; cancelCloud?: CancelCloud },
 ): Promise<{ byReport: Map<string, CloseStop>; stopped: StoppedClaim[] }> {
   const byReport = new Map<string, CloseStop>()
   const stopped: StoppedClaim[] = []
@@ -106,7 +117,7 @@ export async function stopWorkOnClose(
       const [claimsRes, queueRes, jobsRes] = await Promise.all([
         db.from('work_claims').select('id, report_id, project_id, lane_id, host_id, kind').in('report_id', part).eq('status', 'active').gt('lease_until', nowIso),
         db.from('work_queue').delete().in('report_id', part).select('report_id'),
-        db.from('fix_dispatch_jobs').select('id, report_id, status').in('report_id', part).in('status', ['queued', 'running']),
+        db.from('fix_dispatch_jobs').select('id, report_id, project_id, status').in('report_id', part).in('status', ['queued', 'running']),
       ])
       // A missing work table (a self-host without local workers) holds nothing to stop.
       const missing = (e: { code?: string } | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205')
@@ -146,8 +157,39 @@ export async function stopWorkOnClose(
         }
       }
 
-      const jobs = (jobsRes.data ?? []) as Array<{ id: string; report_id: string; status: string }>
-      for (const j of jobs) if (j.status === 'running') entry(j.report_id).runningCloud++
+      const jobs = (jobsRes.data ?? []) as Array<{ id: string; report_id: string; project_id: string; status: string }>
+      const running = jobs.filter((j) => j.status === 'running')
+      if (running.length) {
+        // Same guarded write as "Cancel" on a running dispatch: a job that just finished is left alone.
+        const { data: halted, error: haltErr } = await db
+          .from('fix_dispatch_jobs')
+          .update({ status: 'cancelled', finished_at: nowIso, error: `Stopped while running: the report was closed (${opts.closedAs}).` })
+          .in('id', running.map((j) => j.id))
+          .eq('status', 'running')
+          .select('id, report_id, project_id, fix_attempt_id, dispatch_metadata')
+        if (haltErr) {
+          for (const j of running) entry(j.report_id).failed = true
+        } else {
+          for (const j of (halted ?? []) as Array<{ report_id: string; project_id: string; fix_attempt_id: string | null; dispatch_metadata: Record<string, unknown> | null }>) {
+            const e = entry(j.report_id)
+            const agent = (j.dispatch_metadata?.cloud_agent ?? null) as { kind?: string; externalAgentId?: string; externalRunId?: string | null } | null
+            if (!agent?.kind || !j.fix_attempt_id) {
+              e.stoppedCloud++
+              continue
+            }
+            let vendorCancelled = false
+            try {
+              vendorCancelled = opts.cancelCloud
+                ? (await opts.cancelCloud(db, { attemptId: j.fix_attempt_id, projectId: j.project_id, kind: agent.kind, externalAgentId: agent.externalAgentId ?? null, externalRunId: agent.externalRunId ?? null })).vendorCancelled
+                : false
+            } catch {
+              vendorCancelled = false
+            }
+            if (vendorCancelled) e.stoppedCloud++
+            else e.runningCloud++
+          }
+        }
+      }
       const queued = jobs.filter((j) => j.status === 'queued')
       if (queued.length) {
         // Same guarded write as "Cancel" on a dispatch: a job the worker just picked up is left alone.

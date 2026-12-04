@@ -47,6 +47,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   return { jwtAuth: pass, adminOrApiKey: () => pass, apiKeyAuth: pass }
 })
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: (...args: unknown[]) => audit(...(args as [])) }))
+// The vendor stop for a running cloud agent: true for Cursor (it has a run cancel), false for GitHub's agent.
+const cancelCloud = vi.fn(async (_db: unknown, input: { kind: string }) => ({ vendorCancelled: input.kind === 'cursor_cloud' }))
+vi.mock('../../supabase/functions/_shared/agent-adapters.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  cancelCloudAgentAttempt: (...args: unknown[]) => cancelCloud(...(args as [unknown, { kind: string }])),
+}))
 
 let app: Hono
 
@@ -75,6 +81,7 @@ beforeEach(() => {
   authMethod = 'jwt'
   apiKeyId = null
   audit.mockClear()
+  cancelCloud.mockClear()
   db = makeFakeDb({
     projects: [{ id: P, name: 'App', owner_id: USER }],
     reports: [report(R1, 'classified'), report(R2, 'classified'), report(R3, 'fixed')],
@@ -133,6 +140,40 @@ describe('closing a report stops its running fix (PATCH)', () => {
     const res = await call('PATCH', `/v1/admin/reports/${R1}`, { status: 'fixed', note: 'gone on main' })
     expect(res.status).toBe(200)
     expect(claim().status).toBe('active')
+  })
+})
+
+describe('closing a report stops its running cloud fix', () => {
+  const running = (kind: string) => ({
+    id: 'j2', project_id: P, report_id: R2, status: 'running', fix_attempt_id: 'a2',
+    dispatch_metadata: { cloud_agent: { kind, externalAgentId: 'agent-1', externalRunId: 'run-1' } },
+  })
+
+  it('a running Cursor agent: the job is cancelled, the vendor run stopped, and the page says so', async () => {
+    db.table('fix_dispatch_jobs').splice(0, 1, running('cursor_cloud'))
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed' })
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'cancelled' })
+    expect(String(db.table('fix_dispatch_jobs')[0]!.error)).toContain('the report was closed (dismissed)')
+    expect(cancelCloud).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ attemptId: 'a2', projectId: P, kind: 'cursor_cloud', externalAgentId: 'agent-1', externalRunId: 'run-1' }))
+    expect(res.json.data?.stopped).toMatchObject({ stoppedCloud: 1, runningCloud: 0 })
+    expect(res.json.data?.message).toContain('Stopped the cloud fix that was running.')
+  })
+
+  it("GitHub's agent has no stop: the job is cancelled and the page says the run may still finish", async () => {
+    db.table('fix_dispatch_jobs').splice(0, 1, running('github_cloud_agent'))
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed' })
+    expect(db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'cancelled' })
+    expect(res.json.data?.stopped).toMatchObject({ stoppedCloud: 0, runningCloud: 1 })
+    expect(res.json.data?.message).toContain('may still finish its run')
+  })
+
+  it('the bulk close stops it too and counts it in its result line', async () => {
+    db.table('fix_dispatch_jobs').splice(0, 1, running('cursor_cloud'))
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R2], action: 'dismiss', reason: 'false_alarm' })
+    expect(res.status).toBe(200)
+    expect(cancelCloud).toHaveBeenCalledTimes(1)
+    expect(res.json.data?.message).toContain('Stopped a cloud fix.')
   })
 })
 
@@ -238,7 +279,9 @@ describe('the pure parts', () => {
 
   it('closeStopMessage says nothing when nothing ran', () => {
     expect(closeStopMessage(EMPTY_CLOSE_STOP)).toBeNull()
-    expect(closeStopMessage({ ...EMPTY_CLOSE_STOP, runningCloud: 1 })).toBe('A cloud agent is still working on it: stop it on Fix progress.')
+    // Closing now stops a running cloud fix; only a vendor with no stop is left running (ADR 0104 amended).
+    expect(closeStopMessage({ ...EMPTY_CLOSE_STOP, runningCloud: 1 })).toBe('A cloud agent may still finish its run, because its service has no stop. Close any PR it opens.')
+    expect(closeStopMessage({ ...EMPTY_CLOSE_STOP, stoppedCloud: 1 })).toBe('Stopped the cloud fix that was running.')
   })
 
   it('latestSaysAlreadyFixed reads the newest attempt only', () => {

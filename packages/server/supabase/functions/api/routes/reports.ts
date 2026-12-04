@@ -34,6 +34,7 @@ import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts'
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
+import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
 import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
@@ -1833,7 +1834,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     let stoppedWork: CloseStop | null = null;
     if (report && closesReport(toStoredStatus(statusBefore), updates.status)) {
       const apiKeyId = c.get('authMethod') === 'apiKey' ? ((c.get('apiKeyId') as string | undefined) ?? null) : null;
-      const res = await stopWorkOnClose(db, [reportId], { now: new Date(), callerApiKeyId: apiKeyId, closedAs: String(updates.status) });
+      const res = await stopWorkOnClose(db, [reportId], { now: new Date(), callerApiKeyId: apiKeyId, closedAs: String(updates.status), cancelCloud: cancelCloudAgentAttempt });
       stoppedWork = res.byReport.get(reportId) ?? EMPTY_CLOSE_STOP;
       for (const s of res.stopped) {
         await logAudit(db, s.projectId, userId, 'fix_dispatch.cancelled', 'work_claim', s.id, {
@@ -2074,12 +2075,16 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     let stoppedRuns = 0;
     const stoppedLanes: string[] = [];
     let stopFailed = 0;
+    let cloudStopped = 0;
+    let cloudLeft = 0;
     if (typeof updates.status === 'string') {
       const closing = allowedIds.filter((id) => closesReport(toStoredStatus(statusBefore.get(id)), updates.status));
       if (closing.length) {
-        const res = await stopWorkOnClose(db, closing, { now: new Date(), closedAs: String(updates.status) });
+        const res = await stopWorkOnClose(db, closing, { now: new Date(), closedAs: String(updates.status), cancelCloud: cancelCloudAgentAttempt });
         for (const st of res.byReport.values()) {
           stoppedRuns += st.stoppedRuns;
+          cloudStopped += st.cancelledDispatches + st.stoppedCloud;
+          cloudLeft += st.runningCloud;
           for (const l of st.lanes) if (!stoppedLanes.includes(l)) stoppedLanes.push(l);
           if (st.failed) stopFailed++;
         }
@@ -2119,6 +2124,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (failed.length) parts.push(`${failed.length} not found or not in your apps.`);
     if (noteMissing.length) parts.push(`The note was not saved on ${noteMissing.length}: add it as a team note.`);
     if (stoppedRuns) parts.push(`Stopped ${stoppedRuns === 1 ? 'the fix' : `${stoppedRuns} fixes`} running on ${stoppedLanes.join(', ') || 'a worker'}.`);
+    if (cloudStopped) parts.push(`Stopped ${cloudStopped === 1 ? 'a cloud fix' : `${cloudStopped} cloud fixes`}.`);
+    if (cloudLeft) parts.push(`${cloudLeft === 1 ? 'A cloud agent' : `${cloudLeft} cloud agents`} may still finish, because the service has no stop. Close any PR it opens.`);
     if (stopFailed) parts.push('Could not check every report for a running fix: look on Fix progress > Workers.');
 
     return c.json({
@@ -2130,7 +2137,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         closed: typeof updates.status === 'string' && closesReport(null, updates.status) ? closed : 0,
         skipped,
         failed: [...failed, ...noteMissing],
-        stopped: { runs: stoppedRuns, lanes: stoppedLanes },
+        stopped: { runs: stoppedRuns, lanes: stoppedLanes, cloud: cloudStopped, cloudLeft },
         message: parts.length ? parts.join(' ') : null,
       },
     });
