@@ -161,6 +161,9 @@ function cap(text: string | null | undefined, max: number): string {
   return t.length > max ? `${t.slice(0, max)} [cut]` : t
 }
 
+/** A line Node itself prints about the runtime: `(node:130) [CODE] Warning: …` and its "Use `node --trace-…`" hint. */
+const NODE_WARNING = /^\(node:\d+\) (?:\[[A-Z0-9_-]+\] )?\w*Warning:|^\(Use `node --trace-/
+
 /**
  * The END of a failed command's output: a
  * hook prints its passing checks first and the failure last (a pre-commit
@@ -169,7 +172,11 @@ function cap(text: string | null | undefined, max: number): string {
 export function failureTail(r: { stdout: string; stderr: string }, max = 600): string {
   // Hook runners (lefthook) colour their output; the escape codes would land in the stored error as text.
   const t = stripVTControlCharacters([r.stdout, r.stderr].map((x) => x.trim()).filter(Boolean).join('\n')).replace(/[ \t]+/g, ' ')
-  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean)
+  const all = t.split('\n').map((l) => l.trim()).filter(Boolean)
+  // Node's own runtime warnings print last and are never the failure: the tail quoted
+  // "(node:130) [UNDICI-EHPA] Warning: …" instead of git's "Committer identity unknown" (2026-12-04).
+  const real = all.filter((l) => !NODE_WARNING.test(l))
+  const lines = real.length ? real : all
   const kept: string[] = []
   let size = 0
   for (let i = lines.length - 1; i >= 0 && size + lines[i]!.length <= max; i--) {
