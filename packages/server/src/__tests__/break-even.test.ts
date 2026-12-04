@@ -345,7 +345,7 @@ describe('the break-even view of a team', () => {
     expect(supa(P1).inputs).toMatchObject({ projectRef: 'refShared' })
   })
 
-  it('splits a shared Supabase project by table prefix; what no app claims is a team line; half or more is overstated', async () => {
+  it('splits a shared Supabase project by table prefix; what no app claims is a team line; a measured share is never overstated', async () => {
     // Made-up table names and prefixes.
     const tables = ['al_one', 'al_two', 'be_one', 'ops_a', 'ops_b', 'misc'].map((name) => ({ name, rls: true }))
     const supaSnap = (pid: string) => ({ kind: 'supabase', project_id: pid, ok: true, is_current: true, observed_at: '2026-11-14T00:00:00Z', snapshot: { resources: [{ kind: 'supabase_project', externalId: 'refShared' }], facts: { tables } } })
@@ -371,10 +371,12 @@ describe('the break-even view of a team', () => {
     expect(half.unattributed.lines).toEqual([])
     expect(half.followUps).toEqual(["Beta: set this app's table prefixes under How? to split the shared Supabase project"])
 
-    // Half the tables or more by count is overstated too, with the importer as the follow-up.
+    // A measured share of half the project or more is shown as measured (owner, 2026-12-03): no label, no follow-up.
     const big = await build([inputs(P1, ['al_', 'ops_']), inputs(P2, ['be_'])])
-    expect(supa(big, P1)).toMatchObject({ monthlyUsd: 16.67, label: 'Supabase project (share overstated)' })
-    expect(big.followUps).toEqual(['Alpha: run the cost importer to split the shared Supabase project by bytes'])
+    expect(supa(big, P1)).toMatchObject({ monthlyUsd: 16.67, label: 'Supabase project', confidence: 'medium' })
+    expect(supa(big, P1).share?.basis).toBe('measured: 4 of 6 tables by prefix (al_, ops_)')
+    expect(supa(big, P1).inputs).not.toHaveProperty('overstated')
+    expect(big.followUps).toEqual([])
   })
 
   it("a GitHub bill imported as 'other' with a github: service replaces the CI estimate", async () => {

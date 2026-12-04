@@ -78,9 +78,10 @@ guessed "monthly cost" field would be wrong in a way nobody could check.
   covers; a pack's AI cost is flagged as not counted.
 - **Shared Supabase project.** Split by each app's table prefixes (by bytes in
   the cost importer), never by the number of apps. Tables no app claims stay a
-  team line. With nothing to split by, or a share of half the project or more,
-  the line is labelled share overstated and the follow-up is listed. The team
-  total counts a shared project once.
+  team line. With nothing to split by, the line is labelled share overstated
+  and the follow-up is listed. The team total counts a shared project once.
+  (Amended 2026-12-04: a share of half the project or more was also labelled
+  overstated; the owner asked that a measured share show as measured.)
 - **Storage.** Four small tables (`break_even_app_inputs`,
   `break_even_org_inputs`, `cost_model_lines`, `cost_model_overrides`):
   members read their team's rows; writes go through the API as owner or admin
