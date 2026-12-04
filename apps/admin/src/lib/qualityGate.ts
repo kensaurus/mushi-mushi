@@ -16,7 +16,7 @@ export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked' | 'not_needed'
 export type QualityMode = 'off' | 'warn' | 'block'
 
-export interface QualityCheck {
+interface QualityCheck {
   id: 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
   status: QualityCheckStatus
   label: string
@@ -127,22 +127,6 @@ export function madeByLine(madeBy: FixQualityView['madeBy']): string {
   const parts = [madeBy.agent ? AGENT_LABEL[madeBy.agent] ?? madeBy.agent : null, madeBy.model, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)
   if (!madeBy.model) parts.push('model not recorded')
   return parts.join(' · ')
-}
-
-/** True for the models this app trusts with screen changes (the server's rule, for display only). */
-export function trustedForScreens(model: string | null, policy: Pick<QualityPolicy, 'uiModels'>): boolean {
-  if (!model) return false
-  const m = model.trim().toLowerCase()
-  const norm = m.replace(/^(cursor|openrouter|anthropic|openai|xai)[-/:]/, '')
-  return policy.uiModels.some((g) => {
-    const re = globRegExp(g)
-    return re.test(m) || re.test(norm)
-  })
-}
-
-function globRegExp(glob: string): RegExp {
-  const body = glob.trim().toLowerCase().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
-  return new RegExp('^' + body + '$')
 }
 
 /** "Trusted for screens: claude-opus-*, grok-4.7-*" from a comma or newline list typed by a person. */

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 
 import { FixQualityPanel } from './FixQualityPanel'
-import { madeByLine, trustedForScreens, parseModelList } from '../../lib/qualityGate'
+import { madeByLine, parseModelList } from '../../lib/qualityGate'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -156,9 +156,7 @@ describe('quality gate helpers', () => {
     expect(madeByLine({ agent: 'claude', model: 'claude-opus-5-5-medium', lane: null })).toBe('Claude Code · claude-opus-5-5-medium')
     expect(madeByLine({ agent: null, model: null, lane: 'glot.it' })).toBe('lane glot.it · model not recorded')
   })
-  it('matches trusted models like the server, with a vendor prefix stripped', () => {
-    expect(trustedForScreens('grok-4.7-xhigh', POLICY)).toBe(true)
-    expect(trustedForScreens('cursor-grok-4.6-xhigh', POLICY)).toBe(false)
+  it('reads a model list one per line or comma separated, without repeats', () => {
     expect(parseModelList('claude-opus-*, grok-4.7-*\ngrok-4.7-*')).toEqual(['claude-opus-*', 'grok-4.7-*'])
   })
 })
