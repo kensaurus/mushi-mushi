@@ -300,16 +300,17 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     .eq('report_id', body.reportId)
     .in('status', ['queued', 'running'])
     .limit(1);
-  // Or it is one of the other reports of a combined fix (ADR 0111).
-  const { data: together } = existing?.length
+  // Or it is one of the other reports of a combined fix (ADR 0111): dispatch_metadata.together.report_ids.
+  const { data: running } = existing?.length
     ? { data: null }
     : await db
         .from('fix_dispatch_jobs')
-        .select('id, status')
+        .select('id, status, dispatch_metadata')
         .eq('project_id', body.projectId)
         .in('status', ['queued', 'running'])
-        .contains('dispatch_metadata', { together: { report_ids: [body.reportId] } })
-        .limit(1);
+        .limit(200);
+  const together = ((running ?? []) as Array<{ id: string; status: string; dispatch_metadata?: { together?: { report_ids?: unknown } } | null }>)
+    .filter((j) => Array.isArray(j.dispatch_metadata?.together?.report_ids) && (j.dispatch_metadata!.together!.report_ids as unknown[]).includes(body.reportId));
   const inFlight = existing?.length ? existing : together;
   if (inFlight?.length) {
     return c.json(

@@ -335,9 +335,9 @@ app.post('/ci-sync', async (c) => {
     .eq('status', 'completed')
     .not('pr_url', 'is', null)
     .is('merged_at', null)
+    .or(sweepDueFilter(nowMs))
     // A combined fix's children follow its lead (ADR 0111): one GitHub read per PR.
     .is('combined_into', null)
-    .or(sweepDueFilter(nowMs))
     .lt('updated_at', cutoff)
     .order('updated_at', { ascending: true })
     .limit(batchLimit)

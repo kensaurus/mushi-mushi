@@ -388,10 +388,12 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       .order('position', { ascending: true })
       .order('created_at', { ascending: true })
       .limit(QUEUE_HEAD)
-  let { data: queueRows, error: qErr } = await readQueue('report_id, position, created_at, combined_report_ids')
+  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null }
+  let read = await readQueue('report_id, position, created_at, combined_report_ids')
   // Before migration 20261204700000: no combined fixes yet.
-  if (qErr?.code === '42703') ({ data: queueRows, error: qErr } = await readQueue('report_id, position, created_at'))
-  if (qErr) throw new Error(`work queue read failed: ${qErr.message}`)
+  if (read.error?.code === '42703') read = await readQueue('report_id, position, created_at')
+  if (read.error) throw new Error(`work queue read failed: ${read.error.message}`)
+  const queueRows = (read.data ?? []) as unknown as QueueRow[]
   // A combined fix (ADR 0111) waits in the queue for a daemon that takes it.
   const combinedOf = new Map(
     ((queueRows ?? []) as Array<{ report_id: string; combined_report_ids?: string[] | null }>)

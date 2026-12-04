@@ -10,13 +10,13 @@ import { apiFetchMutate } from './supabase'
 /** Most findings one request takes (the server's TOGETHER_MAX_SELECTED). */
 export const FIX_TOGETHER_MAX = 20
 
-export interface FixTogetherGroup {
+interface FixTogetherGroup {
   leadReportId: string
   reportIds: string[]
   dispatchId?: string
 }
 
-export interface FixTogetherSkip {
+interface FixTogetherSkip {
   reportId: string
   code: 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo'
   reason: string
@@ -60,7 +60,7 @@ export async function startFixTogether(
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** Who fixes them, in plain words. */
-export function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane'>): string {
+function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane'>): string {
   return r.via === 'worker' && r.lane ? `your worker lane ${r.lane.name}` : 'Mushi cloud'
 }
 

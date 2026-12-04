@@ -88,6 +88,6 @@ describe("one report's own fix and a combined PR", () => {
   it('refuses a single fix of a report inside an open combined PR', () => {
     const src = read('api/routes/fix-dispatch.ts')
     expect(src).toContain("code: 'IN_COMBINED_FIX'")
-    expect(src).toContain(".contains('dispatch_metadata', { together: { report_ids: [body.reportId] } })")
+    expect(src).toContain('(j.dispatch_metadata!.together!.report_ids as unknown[]).includes(body.reportId)')
   })
 })
