@@ -1,0 +1,168 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/report-close-runs.ts
+ * PURPOSE: Closing a report stops the work still running on it (ADR 0104).
+ *
+ * Pentest re-test 2026-12-04: a local worker lane claimed a fresh report, a
+ * person dismissed it, and the coding agent kept going until someone found
+ * the run on Fix progress > Workers and pressed "Stop the run". Closing now
+ * does that in the same request, for every close path (the report page, the
+ * row close, the bulk bar, MCP):
+ *
+ *   - an active local-worker claim ends as `stopped`, exactly as "Stop the
+ *     run" ends it (work-status.ts stopRun): the machine's next heartbeat
+ *     finds the lease gone and stops the agent within a minute;
+ *   - the report leaves every worker queue;
+ *   - a cloud fix that has not started yet is cancelled;
+ *   - a cloud agent already running is NOT stopped here (its vendor cancel
+ *     lives in fix-dispatch.ts); the result says so and where to stop it.
+ *
+ * Anyone allowed to close the report stops its run: once the report is
+ * closed the run has nothing left to fix. A worker key closing a report its
+ * own machine holds (`mushi work` closing what it found already fixed) keeps
+ * its claim: that run is the one closing it.
+ *
+ * Kept small and free of route code: `api` is at Supabase's deploy limit.
+ */
+
+import type { getServiceClient } from './db.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+
+/** Statuses that close a report. A move into one of them from an open status stops its work. */
+export const CLOSING_STATUSES: ReadonlySet<string> = new Set(['dismissed', 'fixed', 'resolved', 'verified'])
+
+/** Whether a status change closes a report that was open. */
+export function closesReport(previous: string | null | undefined, next: unknown): boolean {
+  return typeof next === 'string' && CLOSING_STATUSES.has(next) && !CLOSING_STATUSES.has(String(previous ?? ''))
+}
+
+export interface CloseStop {
+  /** Local worker runs ended as stopped. */
+  stoppedRuns: number
+  /** The lanes those runs were on, for the result line. */
+  lanes: string[]
+  /** Worker queue rows removed. */
+  unqueued: number
+  /** Cloud fixes that had not started, cancelled. */
+  cancelledDispatches: number
+  /** Cloud agent runs already under way, left running. */
+  runningCloud: number
+  /** True when the work on the report could not be read or ended: the result says to check by hand. */
+  failed: boolean
+}
+
+export const EMPTY_CLOSE_STOP: CloseStop = { stoppedRuns: 0, lanes: [], unqueued: 0, cancelledDispatches: 0, runningCloud: 0, failed: false }
+
+/** A claim this close ended, for the audit row. */
+export interface StoppedClaim {
+  id: string
+  reportId: string
+  projectId: string
+  lane: string | null
+  kind: string
+}
+
+const IN_CHUNK = 100
+
+/** What closing did to the work on one report, in one or two plain sentences; null when nothing was running. */
+export function closeStopMessage(s: CloseStop): string | null {
+  const parts: string[] = []
+  if (s.stoppedRuns > 0) {
+    const on = s.lanes.length ? ` on ${s.lanes.join(', ')}` : ''
+    parts.push(`Stopped the fix that was running${on}; the machine ends it within a minute.`)
+  }
+  if (s.cancelledDispatches > 0) parts.push('Cancelled the cloud fix that had not started.')
+  if (s.unqueued > 0 && s.stoppedRuns === 0) parts.push(`Took it out of ${s.unqueued === 1 ? 'a worker queue' : `${s.unqueued} worker queues`}.`)
+  if (s.runningCloud > 0) parts.push('A cloud agent is still working on it: stop it on Fix progress.')
+  if (s.failed) parts.push('Could not check for a running fix: look on Fix progress > Workers.')
+  return parts.length ? parts.join(' ') : null
+}
+
+/**
+ * Stop the work on `reportIds`, which the caller just closed. Never throws:
+ * the close already happened, so a failure comes back as `failed` for the
+ * result line. `callerApiKeyId`: a worker key's own claims are kept.
+ */
+export async function stopWorkOnClose(
+  db: Db,
+  reportIds: readonly string[],
+  opts: { now: Date; callerApiKeyId?: string | null; closedAs: string },
+): Promise<{ byReport: Map<string, CloseStop>; stopped: StoppedClaim[] }> {
+  const byReport = new Map<string, CloseStop>()
+  const stopped: StoppedClaim[] = []
+  const ids = [...new Set(reportIds)]
+  const entry = (id: string) => {
+    let e = byReport.get(id)
+    if (!e) byReport.set(id, (e = { ...EMPTY_CLOSE_STOP, lanes: [] }))
+    return e
+  }
+  const failAll = () => {
+    for (const id of ids) entry(id).failed = true
+  }
+  const nowIso = opts.now.toISOString()
+  try {
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const part = ids.slice(i, i + IN_CHUNK)
+      const [claimsRes, queueRes, jobsRes] = await Promise.all([
+        db.from('work_claims').select('id, report_id, project_id, lane_id, host_id, kind').in('report_id', part).eq('status', 'active').gt('lease_until', nowIso),
+        db.from('work_queue').delete().in('report_id', part).select('report_id'),
+        db.from('fix_dispatch_jobs').select('id, report_id, status').in('report_id', part).in('status', ['queued', 'running']),
+      ])
+      // A missing work table (a self-host without local workers) holds nothing to stop.
+      const missing = (e: { code?: string } | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205')
+      if ((claimsRes.error && !missing(claimsRes.error)) || (queueRes.error && !missing(queueRes.error)) || jobsRes.error) {
+        for (const id of part) entry(id).failed = true
+        continue
+      }
+      for (const q of (queueRes.data ?? []) as Array<{ report_id: string }>) entry(q.report_id).unqueued++
+
+      let claims = (claimsRes.data ?? []) as Array<{ id: string; report_id: string; project_id: string; lane_id: string; host_id: string; kind: string }>
+      if (claims.length && opts.callerApiKeyId) {
+        const { data: own } = await db.from('work_hosts').select('id').eq('api_key_id', opts.callerApiKeyId).in('id', [...new Set(claims.map((c) => c.host_id))])
+        const ownHosts = new Set(((own ?? []) as Array<{ id: string }>).map((h) => h.id))
+        claims = claims.filter((c) => !ownHosts.has(c.host_id))
+      }
+      if (claims.length) {
+        const { data: ended, error: endErr } = await db
+          .from('work_claims')
+          .update({ status: 'done', outcome: 'stopped', failure_kind: null, detail: `Stopped: the report was closed (${opts.closedAs}).`, finished_at: nowIso, updated_at: nowIso })
+          .in('id', claims.map((c) => c.id))
+          .eq('status', 'active')
+          .select('id')
+        if (endErr) {
+          for (const c of claims) entry(c.report_id).failed = true
+        } else {
+          const endedIds = new Set(((ended ?? []) as Array<{ id: string }>).map((r) => r.id))
+          const { data: lanes } = await db.from('work_lanes').select('id, name').in('id', [...new Set(claims.map((c) => c.lane_id))])
+          const laneName = new Map(((lanes ?? []) as Array<{ id: string; name: string }>).map((l) => [l.id, l.name]))
+          for (const c of claims) {
+            if (!endedIds.has(c.id)) continue
+            const e = entry(c.report_id)
+            e.stoppedRuns++
+            const name = laneName.get(c.lane_id) ?? null
+            if (name && !e.lanes.includes(name)) e.lanes.push(name)
+            stopped.push({ id: c.id, reportId: c.report_id, projectId: c.project_id, lane: name, kind: c.kind })
+          }
+        }
+      }
+
+      const jobs = (jobsRes.data ?? []) as Array<{ id: string; report_id: string; status: string }>
+      for (const j of jobs) if (j.status === 'running') entry(j.report_id).runningCloud++
+      const queued = jobs.filter((j) => j.status === 'queued')
+      if (queued.length) {
+        // Same guarded write as "Cancel" on a dispatch: a job the worker just picked up is left alone.
+        const { data: cancelled, error: cancelErr } = await db
+          .from('fix_dispatch_jobs')
+          .update({ status: 'cancelled', finished_at: nowIso, error: `Cancelled before it started: the report was closed (${opts.closedAs}).` })
+          .in('id', queued.map((j) => j.id))
+          .eq('status', 'queued')
+          .select('id, report_id')
+        if (cancelErr) for (const j of queued) entry(j.report_id).failed = true
+        else for (const j of (cancelled ?? []) as Array<{ report_id: string }>) entry(j.report_id).cancelledDispatches++
+      }
+    }
+  } catch {
+    failAll()
+  }
+  return { byReport, stopped }
+}

@@ -1,0 +1,208 @@
+/**
+ * FILE: report-close-stops-work.test.ts
+ * PURPOSE: Closing a report stops the work running on it, and closing as
+ *          fixed carries its evidence (ADR 0104).
+ *
+ * Pentest re-test 2026-12-04: a worker lane claimed a fresh report, a person
+ * dismissed it, and the agent ran on until "Stop the run" was pressed by hand
+ * on Fix progress > Workers. Live walk the same night: eleven reports an
+ * agent called already fixed needed eleven page visits to close, and the
+ * "It is fixed: close" dialog had nowhere to say how it was fixed.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { closeStopMessage, closesReport, EMPTY_CLOSE_STOP } from '../../supabase/functions/_shared/report-close-runs.ts'
+import { latestSaysAlreadyFixed } from '../../supabase/functions/_shared/report-verdict-filter.ts'
+
+const P = '1000000e-0000-4000-8000-000000000001'
+const R1 = '2000000e-0000-4000-8000-000000000001'
+const R2 = '2000000e-0000-4000-8000-000000000002'
+const R3 = '2000000e-0000-4000-8000-000000000003'
+const USER = '3000000e-0000-4000-8000-000000000001'
+const LANE = '4000000e-0000-4000-8000-000000000001'
+const HOST = '5000000e-0000-4000-8000-000000000001'
+const CLAIM = '6000000e-0000-4000-8000-000000000001'
+const OWN_KEY = '7000000e-0000-4000-8000-000000000001'
+
+let db: FakeDb
+let authMethod: 'jwt' | 'apiKey' = 'jwt'
+let apiKeyId: string | null = null
+const audit = vi.fn(async () => {})
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', USER)
+    c.set('authMethod', authMethod)
+    if (apiKeyId) c.set('apiKeyId', apiKeyId)
+    c.set('projectId', P)
+    c.set('isOrgScopedKey', false)
+    await next()
+  }
+  return { jwtAuth: pass, adminOrApiKey: () => pass, apiKeyAuth: pass }
+})
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: (...args: unknown[]) => audit(...(args as [])) }))
+
+let app: Hono
+
+beforeAll(async () => {
+  ;(globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = {
+    env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://x.supabase.co' : k === 'SUPABASE_SERVICE_ROLE_KEY' ? 'srk' : undefined) },
+  }
+  const { registerReportsRoutes } = await import('../../supabase/functions/api/routes/reports.ts')
+  app = new Hono()
+  registerReportsRoutes(app as never)
+})
+
+const FUTURE = new Date(Date.now() + 30 * 60_000).toISOString()
+const report = (id: string, status: string) => ({
+  id,
+  project_id: P,
+  source: 'widget',
+  lane: 'bug',
+  status,
+  reporter_token_hash: 'rk1_person',
+  description: 'button dead',
+  created_at: '2026-12-01T00:00:00Z',
+})
+
+beforeEach(() => {
+  authMethod = 'jwt'
+  apiKeyId = null
+  audit.mockClear()
+  db = makeFakeDb({
+    projects: [{ id: P, name: 'App', owner_id: USER }],
+    reports: [report(R1, 'classified'), report(R2, 'classified'), report(R3, 'fixed')],
+    work_hosts: [{ id: HOST, owner_user_id: USER, hostname: 'box', api_key_id: OWN_KEY, revoked_at: null }],
+    work_lanes: [{ id: LANE, name: 'app-lane', host_id: HOST, project_id: P, mode: 'fix' }],
+    work_claims: [{ id: CLAIM, lane_id: LANE, host_id: HOST, project_id: P, report_id: R1, kind: 'fix', status: 'active', lease_until: FUTURE, claimed_at: new Date().toISOString() }],
+    work_queue: [{ id: 'q1', lane_id: LANE, project_id: P, report_id: R2, position: 1 }],
+    fix_dispatch_jobs: [{ id: 'j1', project_id: P, report_id: R2, status: 'queued' }],
+    report_comments: [],
+    report_bulk_mutations: [],
+  }, { autoId: true })
+  const rpcResult = { data: null, error: null }
+  db.rpc = () => {
+    const pending = Promise.resolve(rpcResult) as Promise<typeof rpcResult> & { maybeSingle: () => Promise<typeof rpcResult> }
+    pending.maybeSingle = () => Promise.resolve(rpcResult)
+    return pending as never
+  }
+})
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await app.request(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+  return { status: res.status, json: (await res.json()) as { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string } } }
+}
+
+const claim = () => db.table('work_claims').find((c) => c.id === CLAIM)!
+
+describe('closing a report stops its running fix (PATCH)', () => {
+  it('dismissing ends the active claim as stopped, audits it and says so', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R1}`, { status: 'dismissed' })
+    expect(res.status).toBe(200)
+    expect(claim()).toMatchObject({ status: 'done', outcome: 'stopped' })
+    expect(String(claim().detail)).toContain('the report was closed (dismissed)')
+    expect(res.json.data?.stopped).toMatchObject({ stoppedRuns: 1, lanes: ['app-lane'] })
+    expect(res.json.data?.message).toBe('Stopped the fix that was running on app-lane; the machine ends it within a minute.')
+    expect(audit).toHaveBeenCalledWith(expect.anything(), P, USER, 'fix_dispatch.cancelled', 'work_claim', CLAIM, expect.objectContaining({ source: 'report_closed', report_id: R1 }))
+  })
+
+  it('closing as fixed takes it out of worker queues and cancels a cloud fix that had not started', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed' })
+    expect(res.status).toBe(200)
+    expect(db.table('work_queue')).toEqual([])
+    expect(db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'cancelled' })
+    expect(res.json.data?.stopped).toMatchObject({ unqueued: 1, cancelledDispatches: 1 })
+  })
+
+  it('a change that does not close leaves the run alone', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R1}`, { severity: 'high' })
+    expect(res.status).toBe(200)
+    expect(claim().status).toBe('active')
+    expect(res.json.data?.stopped).toBeNull()
+  })
+
+  it("a worker key closing a report its own machine holds keeps its own claim", async () => {
+    authMethod = 'apiKey'
+    apiKeyId = OWN_KEY
+    const res = await call('PATCH', `/v1/admin/reports/${R1}`, { status: 'fixed', note: 'gone on main' })
+    expect(res.status).toBe(200)
+    expect(claim().status).toBe('active')
+  })
+})
+
+describe('"How was it fixed?" on the close (PATCH fixed_how)', () => {
+  it('keeps the answer as a team note with the close, written by the team', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed', fixed_how: 'commit 9af682825 (#1346)' })
+    expect(res.status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R2)).toMatchObject({ status: 'fixed' })
+    const notes = db.table('report_comments')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatchObject({ report_id: R2, body: 'How it was fixed: commit 9af682825 (#1346)', visible_to_reporter: false, author_name: 'Team' })
+  })
+
+  it('refuses it on any other status', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', fixed_how: 'x' })
+    expect(res.status).toBe(400)
+    expect(db.table('reports').find((r) => r.id === R2)?.status).toBe('classified')
+  })
+})
+
+describe('bulk "Close as fixed" with one note (POST /bulk close_fixed)', () => {
+  it('closes the open ones, skips the closed one, keeps the note on each and stops their work', async () => {
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R1, R2, R3, '2000000e-0000-4000-8000-0000000000ff'], action: 'close_fixed', note: 'fixed in #1479' })
+    expect(res.status).toBe(200)
+    const d = res.json.data!
+    expect(d.closed).toBe(2)
+    expect(d.skipped).toEqual([{ id: R3, reason: 'Already closed (fixed).' }])
+    expect(d.failed).toEqual([{ id: '2000000e-0000-4000-8000-0000000000ff', reason: 'Not found, or not in your apps.' }])
+    expect(String(d.message)).toContain('Closed 2 as fixed.')
+    expect(String(d.message)).toContain('Skipped 1: already closed.')
+    expect(String(d.message)).toContain('Stopped the fix running on app-lane.')
+    for (const id of [R1, R2]) {
+      const row = db.table('reports').find((r) => r.id === id)!
+      expect(row.status).toBe('fixed')
+      expect(typeof row.fixed_at).toBe('string')
+    }
+    expect(db.table('report_comments').map((n) => [n.report_id, n.body])).toEqual([
+      [R1, 'How it was fixed: fixed in #1479'],
+      [R2, 'How it was fixed: fixed in #1479'],
+    ])
+    expect(claim()).toMatchObject({ status: 'done', outcome: 'stopped' })
+    // Undo works: the table's action check knows set_status.
+    expect(db.table('report_bulk_mutations')[0]).toMatchObject({ action: 'set_status' })
+  })
+
+  it('a bulk dismiss stops the run too', async () => {
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'dismiss', reason: 'false_alarm' })
+    expect(res.status).toBe(200)
+    expect(claim().outcome).toBe('stopped')
+  })
+})
+
+describe('the pure parts', () => {
+  it('closesReport: an open report moving to a closed status', () => {
+    expect(closesReport('classified', 'dismissed')).toBe(true)
+    expect(closesReport('fixing', 'fixed')).toBe(true)
+    expect(closesReport('fixed', 'dismissed')).toBe(false)
+    expect(closesReport('classified', 'fixing')).toBe(false)
+  })
+
+  it('closeStopMessage says nothing when nothing ran', () => {
+    expect(closeStopMessage(EMPTY_CLOSE_STOP)).toBeNull()
+    expect(closeStopMessage({ ...EMPTY_CLOSE_STOP, runningCloud: 1 })).toBe('A cloud agent is still working on it: stop it on Fix progress.')
+  })
+
+  it('latestSaysAlreadyFixed reads the newest attempt only', () => {
+    const verdict = { report_id: 'r', status: 'failed', failure_category: 'already_fixed', created_at: '2026-12-04T01:00:00Z' }
+    const later = { report_id: 'r', status: 'completed', failure_category: null, created_at: '2026-12-04T02:00:00Z', pr_url: 'https://github.com/o/r/pull/1', pr_state: 'open' }
+    expect(latestSaysAlreadyFixed([verdict])).toBe(true)
+    expect(latestSaysAlreadyFixed([verdict, later])).toBe(false)
+    expect(latestSaysAlreadyFixed([])).toBe(false)
+  })
+})
