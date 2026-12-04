@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
+import { useIdleGatedReload } from './userIdle'
 
 /**
  * Realtime channel state surfaced to the UI via `useRealtimeReload` so the
@@ -99,8 +100,11 @@ export function useRealtimeReload(
 
   // Keep the callback fresh across renders without re-subscribing every
   // time the parent re-renders with a new closure.
-  const handlerRef = useRef(onChange)
-  handlerRef.current = onChange
+  // Through the idle gate (lib/userIdle.ts): with nobody at the window a burst of worker writes
+  // reloads the list at most every 5 minutes, then not at all until the user is back.
+  const gated = useIdleGatedReload(onChange)
+  const handlerRef = useRef(gated)
+  handlerRef.current = gated
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const firstPendingRef = useRef<number | null>(null)
