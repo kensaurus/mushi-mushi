@@ -100,6 +100,21 @@ When a check runs out of the AI budget held for it, or hits an error before it f
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
 
+### Only the launch screen
+
+A phone capture opens the app's other screens inside its web view. When it took only
+the launch screen, Overview says why in one line:
+
+- **Your app has no web view Mushi can steer.** A native app (React Native, Flutter,
+  Kotlin or Swift) has none. Add a Maestro flow at `.maestro/mushi-screens.yaml` in your
+  repo: the capture runs it when the computer has [Maestro](https://maestro.mobile.dev)
+  installed. Start from `docs/templates/ux-native/maestro-flow.yaml`, with one
+  `takeScreenshot: ${OUT}/pages/<screen>/settled` per screen. A web view app (Capacitor)
+  needs a debug build, which lets the computer open each page.
+- **Mushi knew no other screen.** The capture opens the screens people opened in the 7
+  days before, as the Mushi SDK reported them. With none, the next capture adds them once
+  they arrive. A Maestro flow picks the screens without waiting.
+
 ## Which build a check shows
 
 A check records the app version, build number, over-the-air update, commit, web address, when the screens were taken, the OS and the device model when the capture knows them:

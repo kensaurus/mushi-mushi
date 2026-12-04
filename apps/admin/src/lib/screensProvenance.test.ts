@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterDeployOf, checkAgain, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
+import { afterDeployOf, checkAgain, launchOnly, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -97,6 +97,32 @@ describe('stoppedEarly (live re-score 2026-12-04)', () => {
 
   it('names another error plainly, without inventing what was left out', () => {
     expect(stoppedEarly({ status: 'done', error: 'Scoring stopped: the server took too long.' }, 0)?.line).toBe('This check stopped early: it hit an error.')
+  })
+})
+
+describe('launchOnly (live re-score 2026-12-04)', () => {
+  const capture = { status: 'done', capture_source: 'adb' as const, saved: 1 }
+
+  it('says why a capture that planned 25 screens holds only the launch screen, and what to do', () => {
+    expect(launchOnly({ ...capture, appCapture: { planned: 25, known: 53 } })).toEqual({
+      line: 'Only the launch screen was taken. Mushi could not open the other 24 planned screens: your app has no web view it can steer.',
+      next: 'A native app: add a Maestro flow at .maestro/mushi-screens.yaml in your repo, and the next capture walks it. A web view app (Capacitor): capture a debug build.',
+    })
+    expect(launchOnly({ ...capture, appCapture: { planned: 2, known: 2 } })?.line).toContain('the other 1 planned screen:')
+  })
+
+  it('says Mushi knew no other screen when the plan held only the launch screen', () => {
+    expect(launchOnly({ ...capture, appCapture: { planned: 1, known: 1 } })?.line).toBe(
+      'Only the launch screen was taken. Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
+    )
+    expect(launchOnly({ ...capture, appCapture: { planned: 1, known: null } })?.next).toContain('.maestro/mushi-screens.yaml')
+  })
+
+  it('says nothing for a fuller capture, a Maestro flow, a check still running, or a website check', () => {
+    expect(launchOnly({ ...capture, saved: 6, appCapture: { planned: 6, known: 6 } })).toBeNull()
+    expect(launchOnly({ ...capture, capture_source: 'maestro', appCapture: { planned: 25, known: 53 } })).toBeNull()
+    expect(launchOnly({ ...capture, status: 'running', appCapture: { planned: 25, known: 53 } })).toBeNull()
+    expect(launchOnly({ status: 'done', saved: 1, appCapture: null })).toBeNull()
   })
 })
 
