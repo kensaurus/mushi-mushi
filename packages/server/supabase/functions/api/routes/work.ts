@@ -91,6 +91,9 @@ import {
   MIN_SEVERITIES,
   onePerGroup,
   parseClaimDone,
+  missingColumn,
+  selectWithFallback,
+  accountRoutingFrom,
   parseHostGuards,
   parseLaneSettings,
   rankWorkCandidates,
@@ -273,28 +276,31 @@ async function ownClaim(db: Db, c: Ctx, claimId: string): Promise<ClaimRow | Ref
  * at most once a week per report on its own (ADR 0048): after that a person
  * decides, with /pipeline's "Requeue".
  */
-async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, source: 'requeue' | 'lease_expired', now: Date): Promise<boolean> {
+async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, source: 'requeue' | 'lease_expired', now: Date, opts: { always?: boolean } = {}): Promise<boolean> {
   // Conflict and audit claims hold no report: there is nothing to put back.
   if (!claim.report_id) return false
-  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
-  const { data: earlier, error } = await db
-    .from('work_claims')
-    .select('claimed_at')
-    .eq('report_id', claim.report_id)
-    .eq('auto_requeued', true)
-    .gte('claimed_at', since)
-  if (error) {
-    wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: error.message })
-    return false
+  if (!opts.always) {
+    const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+    const { data: earlier, error } = await db
+      .from('work_claims')
+      .select('claimed_at')
+      .eq('report_id', claim.report_id)
+      .eq('auto_requeued', true)
+      .gte('claimed_at', since)
+    if (error) {
+      wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: error.message })
+      return false
+    }
+    if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
   }
-  if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
   const lane: QueueLane = { id: claim.lane_id, projectId: claim.project_id, hostId: claim.host_id }
   const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now })
   if ('error' in q) {
     wlog.warn('auto requeue failed', { claimId: claim.id, err: q.error })
     return false
   }
-  await db.from('work_claims').update({ auto_requeued: true, updated_at: now.toISOString() }).eq('id', claim.id)
+  // The once-a-week mark is for the report's own failures, not a spent account's.
+  if (!opts.always) await db.from('work_claims').update({ auto_requeued: true, updated_at: now.toISOString() }).eq('id', claim.id)
   return true
 }
 
@@ -453,14 +459,14 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   if ('error' in elsewhere) throw new Error(`work queues read failed: ${elsewhere.error}`)
   const inflight = new Set<string>()
   const attempts = new Map<string, AttemptLite[]>()
-  const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null }> = []
+  const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null; account_spent?: boolean | null }> = []
   // Skipped runs (6 h) and machine failures (24 h) in one read; each check keeps its own window.
   const endedSince = new Date(now.getTime() - REPORT_INFRA_WINDOW_MS).toISOString()
   for (const part of chunks(ids)) {
     const [jobs, att, skips] = await Promise.all([
       db.from('fix_dispatch_jobs').select('report_id').in('report_id', part).in('status', ['queued', 'running']),
       db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', part),
-      db.from('work_claims').select('report_id, outcome, failure_kind, finished_at').in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince),
+      selectWithFallback<unknown[]>((cols) => db.from('work_claims').select(cols).in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince), 'report_id, outcome, failure_kind, finished_at, account_spent', 'report_id, outcome, failure_kind, finished_at'),
     ])
     if (jobs.error) throw new Error(`dispatch jobs read failed: ${jobs.error.message}`)
     if (att.error) throw new Error(`fix attempts read failed: ${att.error.message}`)
@@ -594,14 +600,13 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (activeErr) return err(c, 'DB_ERROR', 'Could not read the lane\'s claims.', 500)
   const block = laneClaimBlock(cfg, ((active ?? []) as unknown[]).length, now)
   if (block) return c.json({ ok: true, data: { claim: null, reason: block } })
-  const { data: recentRuns } = await db
-    .from('work_claims')
-    .select('failure_kind, detail, finished_at')
-    .eq('lane_id', lane.id)
-    .not('finished_at', 'is', null)
-    .order('claimed_at', { ascending: false })
-    .limit(6)
-  const backoff = laneInfraBackoff((recentRuns ?? []) as Array<{ failure_kind: string | null; detail: string | null; finished_at: string | null }>, now)
+  // ADR 0108: account_spent runs neither count nor break the streak (a database without the column reads as before).
+  const { data: recentRuns } = await selectWithFallback<unknown[]>(
+    (cols) => db.from('work_claims').select(cols).eq('lane_id', lane.id).not('finished_at', 'is', null).order('claimed_at', { ascending: false }).limit(8),
+    'failure_kind, detail, finished_at, account_spent',
+    'failure_kind, detail, finished_at',
+  )
+  const backoff = laneInfraBackoff((recentRuns ?? []) as Array<{ failure_kind: string | null; detail: string | null; finished_at: string | null; account_spent?: boolean | null }>, now)
   if (backoff) return c.json({ ok: true, data: { claim: null, reason: backoff } })
   const leaseUntil = new Date(now.getTime() + WORK_LEASE_MS).toISOString()
   // A first-time user test someone pressed Run now on goes before the lane's own work.
@@ -845,22 +850,22 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const model = (claimModel as { model?: string | null } | null)?.model
     if (model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
   }
-  const { data: ended } = await db
-    .from('work_claims')
-    .update({
-      status: 'done',
-      outcome: d.outcome,
-      failure_kind: d.failureKind,
-      fix_attempt_id: fixId,
-      pr_url: d.prUrl,
-      detail: d.detail,
-      head_after: own.kind === 'conflict' ? d.headAfter : null,
-      finished_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    })
-    .eq('id', own.id)
-    .eq('status', 'active')
-    .select('id')
+  const endFields = {
+    status: 'done',
+    outcome: d.outcome,
+    failure_kind: d.failureKind,
+    fix_attempt_id: fixId,
+    pr_url: d.prUrl,
+    detail: d.detail,
+    head_after: own.kind === 'conflict' ? d.headAfter : null,
+    finished_at: now.toISOString(),
+    updated_at: now.toISOString(),
+  }
+  const endClaim = (fields: Record<string, unknown>) => db.from('work_claims').update(fields).eq('id', own.id).eq('status', 'active').select('id')
+  // ADR 0109: which Cursor account paid; a database without the columns yet still ends the claim.
+  let endedRes = await endClaim(d.account ? { ...endFields, cursor_account_id: d.account.id, account_spent: d.account.spent } : endFields)
+  if (d.account && missingColumn(endedRes.error)) endedRes = await endClaim(endFields)
+  const ended = endedRes.data
   if (!ended || (ended as unknown[]).length === 0) return err(c, 'CLAIM_ENDED', 'This claim already ended.', 409)
   if (own.kind === 'conflict') {
     const { data: laneRow } = await db.from('work_lanes').select('name').eq('id', own.lane_id).maybeSingle()
@@ -876,7 +881,8 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now, fixId, deps)
-  const requeued = d.failureKind === 'infra' ? await autoRequeue(db, own, d.failureKind, 'requeue', now) : false
+  // A spent account's refusal is not the report's: it goes back every time (the worker sets that account aside).
+  const requeued = d.failureKind === 'infra' ? await autoRequeue(db, own, d.failureKind, 'requeue', now, { always: d.account?.spent === true }) : false
   return c.json({ ok: true, data: { requeued } })
 }
 
@@ -1061,10 +1067,11 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     ? []
     : workerKeys.filter((k) => !used.has(k.id)).map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
-  const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown }>()
+  const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>()
   if (hosts.size) {
-    const { data, error } = await db.from('work_hosts').select('id, cursor_account, cursor_login').in('id', [...hosts.keys()])
-    if (!error) for (const r of (data ?? []) as Array<{ id: string; cursor_account: string | null; cursor_login: unknown }>) accounts.set(r.id, r)
+    // ADR 0108: the routing settings of machines with several Cursor accounts (read without them before the migration).
+    const { data, error } = await selectWithFallback<unknown[]>((cols) => db.from('work_hosts').select(cols).in('id', [...hosts.keys()]), 'id, cursor_account, cursor_login, account_routing', 'id, cursor_account, cursor_login')
+    if (!error) for (const r of (data ?? []) as Array<{ id: string; cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>) accounts.set(r.id, r)
   }
 
   const laneIds = lanes.map((l) => l.id)
@@ -1146,6 +1153,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
         // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
         canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
+        // Who pays (ADR 0108): the order, caps and stops its owner set; the meters are in status.accounts.
+        accountRouting: accountRoutingFrom(accounts.get(h.id)?.account_routing ?? null),
       })),
       lanes: lanes
         .map((l) => {

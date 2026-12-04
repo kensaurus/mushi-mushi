@@ -32,7 +32,9 @@ import type { Variables } from '../types.ts'
 import type { getServiceClient } from '../../_shared/db.ts'
 import type { logAudit } from '../../_shared/audit.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../../_shared/byok-scope.ts'
-import { hostOnline, laneConfigFromRow } from '../../_shared/work-lanes.ts'
+import { accountRoutingFrom, hostOnline, laneConfigFromRow, missingColumn, parseAccountRoutingInput } from '../../_shared/work-lanes.ts'
+import { cleanAccounts } from '../../_shared/work-telemetry.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { currentCursorLogin, cursorLoginView, isFinal, newCursorLogin, parseCursorAccount, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { loadAgentCredits } from '../../_shared/agent-credits-load.ts'
@@ -390,10 +392,84 @@ async function readAccountSwitch(c: Ctx, deps: WorkStatusDeps): Promise<Response
   })
 }
 
+/**
+ * ADR 0108: who pays on this machine. Its owner sets, from the console, the
+ * order its Cursor accounts are spent in, where each one stops (a used
+ * percent per pool), "Stop this account", "Stop all", and whether an account
+ * whose usage cannot be read may run at all. The machine picks it up at its
+ * next heartbeat; runs in flight finish on the account they started on.
+ * Audited first (ADR 0090): no row, no change.
+ */
+async function setAccountRouting(c: Ctx, deps: WorkStatusDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const now = deps.now()
+  const owned = await ownedHost(c, db)
+  if ('refusal' in owned) return owned.refusal
+  const host = owned.host
+  const reported = cleanAccounts(host.status?.accounts)
+  if (!reported.length) {
+    return err(c, 'NO_ACCOUNTS', `${host.hostname} reports no Cursor accounts. List them in its worker.json (cursorAccounts) and restart the worker; it reports them within a minute.`, 409)
+  }
+  const body = (await c.req.json().catch(() => null)) as { routing?: unknown; reason?: unknown } | null
+  const parsed = parseAccountRoutingInput(body?.routing, new Set(reported.map((a) => a.id)))
+  if (!parsed.ok) return err(c, 'VALIDATION_ERROR', parsed.message, 400)
+  const next = parsed.value
+  const reason = typeof body?.reason === 'string' ? body.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300) : ''
+  const { data: row, error: readErr } = await db.from('work_hosts').select('account_routing').eq('id', host.id).maybeSingle()
+  if (readErr) {
+    if (missingColumn(readErr)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204610000_worker_account_routing is not applied).', 409)
+    return err(c, 'DB_ERROR', 'Could not read the worker.', 500)
+  }
+  const before = accountRoutingFrom((row as { account_routing?: unknown } | null)?.account_routing ?? null)
+  const { data: lane } = await db.from('work_lanes').select('project_id').eq('host_id', host.id).limit(1).maybeSingle()
+  const projectId = (lane as { project_id: string } | null)?.project_id ?? null
+  if (!projectId) return err(c, 'NO_LANES', `${host.hostname} has no lanes yet, so there is no app to record this change under. Add a lane first.`, 409)
+  const stopped = next.accounts.filter((a) => !a.enabled).map((a) => a.id)
+  const refused = await requireAudit(c as never, db as never, {
+    projectId,
+    actorId: c.get('userId') as string,
+    action: 'worker.account_routing_change',
+    resourceType: 'work_host',
+    resourceId: host.id,
+    metadata: { host: host.hostname, before, after: next, stopped, paused: next.paused, ...(reason ? { reason } : {}) },
+  })
+  if (refused) return refused
+  const { error } = await db.from('work_hosts').update({ account_routing: next, updated_at: now.toISOString() }).eq('id', host.id)
+  if (error) {
+    if (missingColumn(error)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204610000_worker_account_routing is not applied).', 409)
+    return err(c, 'DB_ERROR', 'The change could not be stored.', 500)
+  }
+  const online = hostOnline(host.last_heartbeat_at, now)
+  return c.json({
+    ok: true,
+    data: {
+      routing: next,
+      online,
+      message: online
+        ? `Saved. ${host.hostname} uses it for its next runs, within a minute. Runs already going finish on the account they started on.`
+        : `Saved. ${host.hostname} is offline; it uses this when it checks in again.`,
+    },
+  })
+}
+
+/** The routing settings and the machine's own account report, for its owner. */
+async function readAccountRoutingRoute(c: Ctx, deps: WorkStatusDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const now = deps.now()
+  const owned = await ownedHost(c, db)
+  if ('refusal' in owned) return owned.refusal
+  const host = owned.host
+  const { data: row, error } = await db.from('work_hosts').select('account_routing').eq('id', host.id).maybeSingle()
+  const stored = error ? null : accountRoutingFrom((row as { account_routing?: unknown } | null)?.account_routing ?? null)
+  return c.json({ ok: true, data: { routing: stored, accounts: cleanAccounts(host.status?.accounts), online: hostOnline(host.last_heartbeat_at, now), migrationPending: !!error && missingColumn(error) } })
+}
+
 export function registerWorkStatusRoutes(app: Hono<{ Variables: Variables }>, deps: WorkStatusDeps): void {
   app.get('/v1/admin/work/stats', deps.adminOrApiKeyRead, (c) => stats(c as Ctx, deps))
   app.post('/v1/admin/work/claims/:id/stop', deps.jwtAuth, (c) => stopRun(c as Ctx, deps))
   app.post('/v1/admin/work/hosts/:id/recheck', deps.jwtAuth, (c) => recheck(c as Ctx, deps))
   app.post('/v1/admin/work/hosts/:id/cursor-account', deps.jwtAuth, (c) => switchAccount(c as Ctx, deps))
   app.get('/v1/admin/work/hosts/:id/cursor-login', deps.jwtAuth, (c) => readAccountSwitch(c as Ctx, deps))
+  app.get('/v1/admin/work/hosts/:id/accounts', deps.jwtAuth, (c) => readAccountRoutingRoute(c as Ctx, deps))
+  app.put('/v1/admin/work/hosts/:id/accounts', deps.jwtAuth, (c) => setAccountRouting(c as Ctx, deps))
 }

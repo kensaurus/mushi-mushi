@@ -49,6 +49,8 @@ const SITES: Site[] = [
   { file: 'work.ts', handler: 'async function mintWorkerKey', change: ".from('project_api_keys')\n    .insert(" },
   { file: 'work.ts', handler: 'async function deleteHost', change: ".from('work_hosts').update(" },
   { file: 'work.ts', handler: 'async function setHostLanesPaused', change: ".from('work_lanes')\n      .update({ paused" },
+  // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts).
+  { file: 'work-status.ts', handler: 'async function setAccountRouting', change: ".from('work_hosts').update(" },
   { file: 'projects-crud.ts', handler: 'let autoKey', change: ".from('project_api_keys').insert(" },
   // Project delete.
   { file: 'projects-crud.ts', handler: "app.delete('/v1/admin/projects/:id'", change: 'moveBillingAnchors(' },

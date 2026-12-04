@@ -344,3 +344,84 @@ describe('Switch the Cursor account from the console', () => {
     expect((lanes.body.data.flags as Array<{ kind: string }>).some((f) => f.kind === 'account_check')).toBe(false)
   })
 })
+
+describe('Who pays on a worker with several Cursor accounts (ADR 0108)', () => {
+  const ACCOUNTS = [
+    { id: 'main', email: 'm***@e***.com', state: 'ready', first: 97.4, other: 40, total: null, resetAt: '2026-11-01T07:38:00Z', onDemand: { enabled: false, spentCents: 0 }, plan: 'Ultra', readAgeSec: 120, readError: null, running: 2 },
+    { id: 'spare', email: 'spare@example.com', state: 'spent', first: 12, other: 3, total: null, resetAt: '2026-11-20T00:00:00Z', onDemand: null, plan: null, readAgeSec: 60, readError: null, running: 0, key: 'k-secret' },
+  ]
+  const hbAccounts = (accounts: unknown[] = ACCOUNTS) => {
+    const b = hb([], []) as Record<string, any>
+    return { ...b, status: { ...b.status, accounts } }
+  }
+  const routing = (o: Record<string, unknown> = {}) => ({ paused: false, allowUnmetered: false, accounts: [{ id: 'spare', priority: 1, enabled: true, capFirst: 95, capOther: 90 }, { id: 'main', priority: 2, enabled: false, capFirst: 98, capOther: 98 }], ...o })
+  const put = (s: { app: FakeApp; hostId: string }, body: unknown, who = 'u1') => s.app.call('PUT', '/v1/admin/work/hosts/:id/accounts', { params: { id: s.hostId }, body, ...console_(who) })
+
+  async function withAccounts(accounts: unknown[] = ACCOUNTS) {
+    const s = setup()
+    const first = await s.app.call('POST', '/v1/worker/heartbeat', { body: hbAccounts(accounts) })
+    expect(first.status).toBe(200)
+    return { ...s, first, hostId: s.db.table('work_hosts')[0]!.id as string }
+  }
+
+  it('keeps each account meter, never a key or a full e-mail, and answers no settings until the owner sets some', async () => {
+    const s = await withAccounts()
+    const stored = (s.db.table('work_hosts')[0]!.status as { accounts: Array<Record<string, unknown>> }).accounts
+    expect(stored.map((a) => [a.id, a.state, a.first, a.email])).toEqual([['main', 'ready', 97.4, 'm***@e***.com'], ['spare', 'spent', 12, null]])
+    expect(JSON.stringify(stored)).not.toContain('k-secret')
+    expect(s.first.body.data.accountRouting).toBeNull()
+  })
+
+  it('only the machine owner, from a console session, for accounts the machine reported', async () => {
+    const s = await withAccounts()
+    expect((await put(s, { routing: routing() }, 'u3')).status).toBe(403)
+    const byKey = await s.app.call('PUT', '/v1/admin/work/hosts/:id/accounts', { params: { id: s.hostId }, body: { routing: routing() } })
+    expect(byKey.body.error!.code).toBe('CONSOLE_ONLY')
+    const typo = await put(s, { routing: routing({ accounts: [{ id: 'mian', priority: 1, enabled: true, capFirst: 95, capOther: 95 }] }) })
+    expect(typo.status).toBe(400)
+    expect(typo.body.error!.message).toMatch(/no Cursor account "mian"/)
+    expect((await put(s, { routing: routing({ accounts: [{ id: 'main', priority: 1, enabled: true, capFirst: 101, capOther: 95 }] }) })).status).toBe(400)
+    expect(s.db.table('work_hosts')[0]!.account_routing ?? null).toBeNull()
+    expect(s.db.table('audit_logs')).toHaveLength(0)
+  })
+
+  it('a machine with no accounts listed says how to add them', async () => {
+    const s = setup()
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: hb([], []) })
+    const res = await put({ app: s.app, hostId: s.db.table('work_hosts')[0]!.id as string }, { routing: routing() })
+    expect(res.status).toBe(409)
+    expect(res.body.error!.message).toMatch(/cursorAccounts/)
+  })
+
+  it('saves the order, caps and stops with an audit row, and the machine gets them at its next heartbeat', async () => {
+    const s = await withAccounts()
+    const res = await put(s, { routing: routing(), reason: 'main is near its cap' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.message).toMatch(/Runs already going finish on the account they started on/)
+    const audit = s.db.table('audit_logs') as Array<Record<string, any>>
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({ action: 'worker.account_routing_change', resource_id: s.hostId, project_id: P1, metadata: { stopped: ['main'], reason: 'main is near its cap', before: null } })
+    const beat = await s.app.call('POST', '/v1/worker/heartbeat', { body: hbAccounts() })
+    expect(beat.body.data.accountRouting).toEqual(routing())
+    const lanes = await s.app.call('GET', '/v1/admin/work/lanes', console_('u1'))
+    expect(lanes.body.data.hosts[0].accountRouting).toEqual(routing())
+    expect(lanes.body.data.hosts[0].status.accounts).toHaveLength(2)
+    // "Stop all": one switch for every account.
+    expect((await put(s, { routing: routing({ paused: true }) })).status).toBe(200)
+    expect((s.db.table('audit_logs') as Array<Record<string, any>>)[1]!.metadata).toMatchObject({ paused: true, before: routing() })
+  })
+
+  it("a spent account's refusal goes back to the front every time and is recorded with the account", async () => {
+    const s = await withStuckRun()
+    const spent = { outcome: 'failed', failureKind: 'infra', detail: 'failed (infra): the Cursor agent could not run (usage or sign-in): Increase limits', account: { id: 'main', spent: true } }
+    const first = await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: CLAIM }, body: spent })
+    expect(first.body.data.requeued).toBe(true)
+    expect(s.db.table('work_claims').find((r) => r.id === CLAIM)).toMatchObject({ cursor_account_id: 'main', account_spent: true, auto_requeued: false })
+    // A second spent refusal of the same report goes back too (the once-a-week limit is for the report's own failures).
+    const C2 = '30000002-0000-4000-8000-000000000000'
+    s.db.table('work_claims').push({ ...s.db.table('work_claims').find((r) => r.id === CLAIM)!, id: C2, status: 'active', outcome: null, finished_at: null, failure_kind: null, account_spent: false, cursor_account_id: null })
+    const second = await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: C2 }, body: { ...spent, account: { id: 'spare', spent: true } } })
+    expect(second.body.data.requeued).toBe(true)
+    expect((await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: C2 }, body: { outcome: 'pr_opened', prUrl: 'https://github.com/a/b/pull/1', account: { id: 'spare', spent: true } } })).status).toBe(400)
+  })
+})

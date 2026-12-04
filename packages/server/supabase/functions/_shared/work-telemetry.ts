@@ -53,6 +53,8 @@ export interface RunTelemetry {
   stageSec: number
   model: string | null
   log: string[]
+  /** The Cursor account the run bills (ADR 0108); absent on a machine with one account. */
+  account?: string
 }
 
 export interface SlotTelemetry {
@@ -155,6 +157,7 @@ function cleanRun(raw: unknown): RunTelemetry | null {
     stageSec: Math.min(seconds(r.stageSec) ?? ageSec, ageSec),
     model: typeof r.model === 'string' && MODEL_RE.test(r.model) ? r.model : null,
     log,
+    ...(typeof r.account === 'string' && ACCOUNT_ID_RE.test(r.account) ? { account: r.account } : {}),
   }
 }
 
@@ -244,6 +247,67 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   if (Object.keys(models).length) out.models = models
   const sandbox = cleanSandbox(s.sandbox)
   if (sandbox) out.sandbox = sandbox
+  if (Array.isArray(s.accounts)) out.accounts = cleanAccounts(s.accounts)
+  return out
+}
+
+// ── Cursor accounts on a worker (ADR 0108) ──────────────────────────────────
+
+/** What a worker says about each of its Cursor accounts (worker/cursor-accounts.ts accountTelemetry). */
+export const ACCOUNT_STATES = ['ready', 'spent', 'stopped', 'signed_out', 'cooling', 'on_demand', 'unknown', 'no_key'] as const
+export const ACCOUNT_READ_ERRORS = ['no_key', 'refused', 'rate_limited', 'unavailable', 'unreadable'] as const
+export const ACCOUNT_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+export const ACCOUNTS_MAX = 8
+
+export interface AccountTelemetry {
+  id: string
+  /** Masked (a***@e***.com) or null; a full address is dropped. */
+  email: string | null
+  state: (typeof ACCOUNT_STATES)[number]
+  /** Used percent of Cursor's own models, Other Models, and the combined meter (unified plans send only that). */
+  first: number | null
+  other: number | null
+  total: number | null
+  /** When the included usage resets (ISO). */
+  resetAt: string | null
+  onDemand: { enabled: boolean; spentCents: number } | null
+  plan: string | null
+  readAgeSec: number | null
+  readError: (typeof ACCOUNT_READ_ERRORS)[number] | null
+  running: number
+}
+
+function percent(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000 ? Math.round(v * 10) / 10 : null
+}
+
+/** The heartbeat's `status.accounts`, closed field by field: never a key, never a full e-mail. */
+export function cleanAccounts(raw: unknown): AccountTelemetry[] {
+  if (!Array.isArray(raw)) return []
+  const out: AccountTelemetry[] = []
+  for (const x of raw.slice(0, ACCOUNTS_MAX)) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue
+    const a = x as Record<string, unknown>
+    const id = typeof a.id === 'string' && ACCOUNT_ID_RE.test(a.id) ? a.id : null
+    const state = oneOf(ACCOUNT_STATES, a.state)
+    if (!id || !state || out.some((o) => o.id === id)) continue
+    const reset = typeof a.resetAt === 'string' ? Date.parse(a.resetAt) : NaN
+    const od = a.onDemand as Record<string, unknown> | null | undefined
+    out.push({
+      id,
+      email: typeof a.email === 'string' && MASKED_ACCOUNT_RE.test(a.email) ? a.email : null,
+      state,
+      first: percent(a.first),
+      other: percent(a.other),
+      total: percent(a.total),
+      resetAt: Number.isFinite(reset) ? new Date(reset).toISOString() : null,
+      onDemand: od && typeof od === 'object' && typeof od.enabled === 'boolean' ? { enabled: od.enabled, spentCents: Math.min(Math.max(0, Math.round(Number(od.spentCents) || 0)), 100_000_000) } : null,
+      plan: typeof a.plan === 'string' && /^[A-Za-z0-9 +._-]{1,40}$/.test(a.plan) ? a.plan : null,
+      readAgeSec: seconds(a.readAgeSec),
+      readError: oneOf(ACCOUNT_READ_ERRORS, a.readError),
+      running: Math.min(seconds(a.running) ?? 0, 100),
+    })
+  }
   return out
 }
 

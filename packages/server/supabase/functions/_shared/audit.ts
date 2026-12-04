@@ -56,6 +56,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'ux_timeline.pinned'
   | 'ux_timeline.retention'
   | 'worker.cursor_account_switch'
+  // ADR 0108: who pays on a worker (order, caps, stops of its Cursor accounts)
+  | 'worker.account_routing_change'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
   | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'
