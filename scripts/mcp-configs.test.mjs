@@ -14,16 +14,16 @@
  * regression in any of them fails here as well as in CI's plugin check.
  * The root `.mcp.json` stdio server must be an exact `@mushi-mushi/mcp`
  * version: `@latest` is the `mcp_unpinned` finding, and a caret range is
- * not a pin. The release sync is checked by running
- * `scripts/sync-mcp-pin.mjs` against a temporary config and reading back
- * the exact version it writes.
+ * not a pin. The release sync is checked by writing the files
+ * `scripts/sync-mcp-pin.mjs` reads into a temporary root, running that
+ * script once, and reading back the exact version it writes.
  */
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -239,6 +239,37 @@ describe('packageEntryFiles', () => {
   })
 })
 
+// `${root}/` is false on Windows: an ENOENT path uses a backslash there.
+function pathIsInsideRoot(root, abs) {
+  const style = root.includes('\\') || abs.includes('\\') ? win32 : posix
+  const rel = style.relative(root, abs)
+  return rel !== '' && !rel.startsWith('..') && !style.isAbsolute(rel)
+}
+
+// Paths quoted in scripts/sync-mcp-pin.mjs. Created before the one run.
+function syncPinRelPaths(source) {
+  const list = (name) => {
+    const start = source.indexOf(`const ${name} = [`)
+    if (start < 0) throw new Error(`sync-mcp-pin.mjs has no ${name}`)
+    const open = source.indexOf('[', start)
+    const close = source.indexOf(']', open)
+    if (close < 0) throw new Error(`sync-mcp-pin.mjs ${name} has no closing bracket`)
+    const paths = [...source.slice(open + 1, close).matchAll(/'([^']+)'/g)].map((hit) => hit[1])
+    if (paths.length === 0) throw new Error(`sync-mcp-pin.mjs ${name} is empty`)
+    return paths
+  }
+  const discovery = source.match(/const DISCOVERY_JSON = '([^']+)'/)
+  if (!discovery) throw new Error('sync-mcp-pin.mjs has no DISCOVERY_JSON')
+  return [...list('PINNED_FILES'), ...list('EXACT_PINNED_FILES'), discovery[1]]
+}
+
+function writeSpecFixture(abs) {
+  writeFileSync(
+    abs,
+    abs.endsWith('.json') ? '{"packagePin":"@mushi-mushi/mcp@0.0.0"}\n' : '@mushi-mushi/mcp@latest\n',
+  )
+}
+
 describe('committed files', () => {
   it('every tracked MCP config lints clean', () => {
     const configs = listTrackedJsonFiles(ROOT).filter((rel) =>
@@ -263,22 +294,41 @@ describe('committed files', () => {
     )
   })
 
+  it('counts a backslash after the temp directory as inside the root', () => {
+    const root = 'C:\\Users\\me\\AppData\\Local\\Temp\\mcp-pin-abc'
+    const inside = `${root}\\packages\\cli\\src\\version.ts`
+    assert.equal(inside.startsWith(`${root}/`), false)
+    assert.equal(pathIsInsideRoot(root, inside), true)
+    assert.equal(pathIsInsideRoot(root, `${root}-evil\\secret.txt`), false)
+    assert.equal(pathIsInsideRoot(root, 'D:\\elsewhere\\secret.txt'), false)
+  })
+
   it('sync-mcp-pin writes the exact version into a temporary root .mcp.json', () => {
     // A copy of the script makes its parent directory the root it edits, so
     // the real repo stays untouched. The version here is not the published
     // one: a run that reads the real package.json cannot satisfy the assert.
-    // Other pinned paths are filled from ENOENT, so a formatting change of
-    // the file list still reaches this write. Dropping `.mcp.json` from the
-    // exact-pin set leaves `@latest` in place and fails the assert.
+    // Every path the script names is created first, then it runs once.
+    // Dropping `.mcp.json` from the exact-pin set leaves `@latest` in place
+    // and fails the assert.
     const version = '9.8.7'
     const dir = mkdtempSync(join(tmpdir(), 'mcp-pin-'))
     const script = join(dir, 'scripts', 'sync-mcp-pin.mjs')
     const mcpPath = join(dir, '.mcp.json')
     try {
+      const source = readFileSync(resolve(ROOT, 'scripts/sync-mcp-pin.mjs'), 'utf8')
       mkdirSync(join(dir, 'scripts'), { recursive: true })
-      writeFileSync(script, readFileSync(resolve(ROOT, 'scripts/sync-mcp-pin.mjs')))
+      writeFileSync(script, source)
       mkdirSync(join(dir, 'packages/mcp'), { recursive: true })
       writeFileSync(join(dir, 'packages/mcp/package.json'), JSON.stringify({ version }))
+      for (const rel of syncPinRelPaths(source)) {
+        if (rel === '.mcp.json') continue
+        const abs = join(dir, rel)
+        assert.ok(pathIsInsideRoot(dir, abs), `fixture escapes the temp root: ${rel}`)
+        mkdirSync(dirname(abs), { recursive: true })
+        // JSON stubs also carry packagePin: the discovery catalog is rewritten
+        // only when that field is present. Other files only need a spec literal.
+        writeSpecFixture(abs)
+      }
       writeFileSync(
         mcpPath,
         `${JSON.stringify(
@@ -292,22 +342,7 @@ describe('committed files', () => {
         )}\n`,
       )
 
-      let res
-      for (let i = 0; i < 40; i++) {
-        res = spawnSync(process.execPath, [script], { encoding: 'utf8', cwd: dir })
-        const missing = `${res.stderr ?? ''}`.match(/ENOENT: no such file or directory, open '([^']+)'/)
-        if (!missing) break
-        const abs = missing[1]
-        assert.ok(abs.startsWith(`${dir}/`), `sync script read outside the temp root: ${abs}`)
-        mkdirSync(dirname(abs), { recursive: true })
-        // JSON stubs also carry packagePin: the discovery catalog is rewritten
-        // only when that field is present. Other files only need a spec literal.
-        writeFileSync(
-          abs,
-          abs.endsWith('.json') ? '{"packagePin":"@mushi-mushi/mcp@0.0.0"}\n' : '@mushi-mushi/mcp@latest\n',
-        )
-      }
-
+      const res = spawnSync(process.execPath, [script], { encoding: 'utf8', cwd: dir })
       const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
       assert.equal(res.status, 0, out)
       const raw = readFileSync(mcpPath, 'utf8')
