@@ -642,6 +642,7 @@ const EVENT_STATUS: Record<ReviewVerdict, 'ok' | 'pending' | 'fail'> = { merge: 
 
 export const READY_AFTER_REVIEW_LABEL = 'Marked ready after review; CI runs now'
 export const READY_WITHOUT_REVIEW_LABEL = 'Marked ready without an AI review; CI runs now'
+export const LEFT_DRAFT_LABEL = 'Left a draft: mark it ready for review on GitHub to run its CI'
 
 /** Skips after which a never-reviewed fix-worker PR falls back to the model's own check (ADR 0047). */
 export const NO_REVIEW_FALLBACK_REASONS: ReadonlySet<ReviewSkipReason> = new Set(['review_off', 'no_anthropic_key', 'llm_budget_exceeded'])
@@ -656,6 +657,23 @@ export const NO_REVIEW_FALLBACK_REASONS: ReadonlySet<ReviewSkipReason> = new Set
 export function readiesOnVerdict(attempt: { agent: string; review_passed?: boolean | null }, verdict: ReviewVerdict): boolean {
   if (verdict !== 'merge') return false
   return !FIX_WORKER_AGENTS.has(attempt.agent) || attempt.review_passed !== false
+}
+
+/**
+ * Whether a "merge" review may mark this attempt's draft ready. Mushi's own
+ * PRs (fix-worker, the cloud agents it dispatched) may. A draft from anyone
+ * else, the local worker included, only where the app turned on
+ * project_settings.ready_local_worker_drafts: once ready, Decide for me and
+ * the trains merge it, and on 2026-12-03 such drafts were merged with no
+ * person asked. Before that column exists, as before.
+ *
+ * @internal Exported for tests only.
+ */
+export async function mayReadyDraft(db: SupabaseClient, attempt: { agent: string; project_id: string }): Promise<boolean> {
+  if (FIX_WORKER_AGENTS.has(attempt.agent) || DISPATCHABLE_CLOUD_AGENTS.has(attempt.agent)) return true
+  const { data, error } = await db.from('project_settings').select('ready_local_worker_drafts').eq('project_id', attempt.project_id).maybeSingle()
+  if (error) return (error as { code?: string }).code === '42703' || (error as { code?: string }).code === 'PGRST204'
+  return (data as { ready_local_worker_drafts?: boolean | null } | null)?.ready_local_worker_drafts === true
 }
 
 /**
@@ -987,6 +1005,14 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       const current = await (deps.fetchPr ?? fetchPullRequestDetails)(token, ref, pr.number)
       if (!current || current.headSha !== details.headSha || current.merged || current.state === 'closed') {
         log.info('PR not marked ready: its head moved or it closed during the review', { reviewId: row.id })
+      } else if (current.draft === true && !(await mayReadyDraft(db, attempt))) {
+        await insertReviewEvent(db, row, {
+          status: 'pending',
+          label: LEFT_DRAFT_LABEL,
+          detail: 'This app does not let Mushi mark drafts from local workers ready (Fixes page, merge queue).',
+          dedupe: `review-draft:${row.id}:${details.headSha ?? nowIso}`,
+          payload: { reviewId: row.id, verdict: review.verdict, headSha: details.headSha },
+        })
       } else if (current.draft === true) {
         const ready = await (deps.markReady ?? markPullRequestReady)(token, ref, pr.number)
         if (ready.ok && !ready.alreadyReady) {

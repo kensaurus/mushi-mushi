@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PullRequestDetails } from '../_shared/github.ts'
+import { DRAFT_WAITS_FOR_PERSON } from '../_shared/merge-queue.ts'
 import { pickConflictRows, processRow, runMergeQueue, type MergeQueueDeps, type QueueRow } from './worker.ts'
 
 const { test } = Deno
@@ -155,6 +156,19 @@ test('a clean PR with green CI is merged through the gate, pinned to the head it
   assertEquals([input!.caller, input!.expectedHeadSha, input!.reason], ['service', 'h1', 'merge_queue'])
   assertEquals(lastState(writes)?.state, 'merged')
   assertEquals(writes.some((w) => w.table === 'fix_events' && (w.value as Row).kind === 'merge_queue'), true)
+})
+
+// 2026-12-03: "Decide for me" queued agents' drafts, and the queue marked them ready and merged them.
+test('a draft is marked ready only when a person queued it; one queued by "Decide for me" waits', async () => {
+  const auto = setup(row({ queued_by: null }))
+  const draft = () => Promise.resolve(pull({ draft: true }))
+  assertEquals(await processRow(auto.db, row({ queued_by: null }), deps({ pull: draft })), 'waiting')
+  assertEquals(lastState(auto.writes)?.detail, DRAFT_WAITS_FOR_PERSON)
+
+  const person = setup(row())
+  let readied = 0
+  const out = await processRow(person.db, row(), deps({ pull: draft, ready: () => (readied++, Promise.resolve({ ok: true })) }))
+  assertEquals([out, readied, lastState(person.writes)?.detail], ['waiting', 1, 'Marked ready for review; checking again.'])
 })
 
 test('a stale "merge" verdict after an update waits for the re-review instead of blocking', async () => {

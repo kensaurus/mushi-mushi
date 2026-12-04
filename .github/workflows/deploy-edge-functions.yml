@@ -191,32 +191,37 @@ jobs:
             exit 0
           fi
 
-      - name: Smoke test CORS preflight from kensaur.us
+      # The console moved to its own origin on 2026-12-03: the allowlist names
+      # https://mushi.kensaur.us only, so the old kensaur.us origin gets no
+      # Access-Control-Allow-Origin on purpose. Smoke the origin the console uses.
+      - name: Smoke test CORS preflight from the console origin
+        env:
+          CONSOLE_ORIGIN: https://mushi.kensaur.us
         run: |
           HTTP=$(curl -s -o /dev/null -D /tmp/preflight-headers -w "%{http_code}" \
             -X OPTIONS \
-            -H "Origin: https://kensaur.us" \
+            -H "Origin: $CONSOLE_ORIGIN" \
             -H "Access-Control-Request-Method: GET" \
             -H "Access-Control-Request-Headers: authorization,content-type" \
             "https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/api/v1/admin/dashboard")
           echo "preflight HTTP=$HTTP"
           if [ "$HTTP" != "204" ] && [ "$HTTP" != "200" ]; then
-            echo "::error::CORS preflight from kensaur.us failed (HTTP $HTTP) — allowlist may not have taken effect"
+            echo "::error::CORS preflight from $CONSOLE_ORIGIN failed (HTTP $HTTP) — allowlist may not have taken effect"
             exit 1
           fi
           # A 2xx without the allow-origin header is still a browser CORS
           # failure, so check the headers the console actually needs.
-          if ! grep -qi '^access-control-allow-origin: https://kensaur.us\s*$' /tmp/preflight-headers; then
-            echo "::error::CORS preflight from kensaur.us returned HTTP $HTTP without Access-Control-Allow-Origin: https://kensaur.us"
+          if ! tr -d '\r' < /tmp/preflight-headers | grep -qixF "access-control-allow-origin: $CONSOLE_ORIGIN"; then
+            echo "::error::CORS preflight from $CONSOLE_ORIGIN returned HTTP $HTTP without Access-Control-Allow-Origin: $CONSOLE_ORIGIN"
             cat /tmp/preflight-headers
             exit 1
           fi
           if ! grep -qi '^access-control-allow-credentials: true\s*$' /tmp/preflight-headers; then
-            echo "::error::CORS preflight from kensaur.us is missing Access-Control-Allow-Credentials: true"
+            echo "::error::CORS preflight from $CONSOLE_ORIGIN is missing Access-Control-Allow-Credentials: true"
             cat /tmp/preflight-headers
             exit 1
           fi
-          echo "::notice::CORS preflight from kensaur.us passed (HTTP $HTTP)"
+          echo "::notice::CORS preflight from $CONSOLE_ORIGIN passed (HTTP $HTTP)"
 
       - name: Record the deploy for Mushi Mushi (GitHub deployment)
         # Home and Pipeline said "No deploy seen yet" for mushi-mushi (2026-11-16): Mushi

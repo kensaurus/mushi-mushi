@@ -210,6 +210,14 @@ describe('header Versions chip tooltip/accessible name for non-upgrade states', 
     expect(chipButton.getAttribute('title')).not.toContain('is the latest for this app')
   })
 
+  it('names the installed version, not the published fallback, for an unverified app', () => {
+    const el = renderHeader(rnSnapshot({ sdk_version: '0.24.0', sdk_latest_version: '0.26.1', sdk_status: 'unknown' }))
+    const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native unverified, installed 0.24.0')
+    expect(chipButton.getAttribute('aria-label')).not.toContain('0.26.1')
+    expect(chipButton.getAttribute('title')).toContain('installed 0.24.0')
+  })
+
   it('preserves a deprecated verdict even without an upgrade target (review finding 1, PR #1288 round 2)', () => {
     const el = renderHeader(rnSnapshot({ sdk_version: '0.20.0', sdk_latest_version: null, sdk_status: 'deprecated' }))
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!

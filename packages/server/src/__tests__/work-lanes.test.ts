@@ -35,6 +35,9 @@ import {
   INFLIGHT_LANE_REFRESH_MS,
   recentlySkipped,
   SKIPPED_COOLDOWN_MS,
+  infraLoopingReports,
+  REPORT_INFRA_FAILURES_MAX,
+  REPORT_INFRA_WINDOW_MS,
   WORK_INFRA_PREFIX,
   type AttemptLite,
 } from '../../supabase/functions/_shared/work-lanes.ts'
@@ -271,6 +274,25 @@ describe('recentlySkipped (2026-10-31: 401 skip re-claims of two reports in an h
       NOW,
     )
     expect([...held]).toEqual(['r-just-skipped'])
+  })
+})
+
+describe('infraLoopingReports (2026-10-29: 2,197 infra claims of one report in 33 hours)', () => {
+  const at = (msAgo: number) => new Date(NOW.getTime() - msAgo).toISOString()
+  const infra = (id: string, n: number, msAgo = 60_000) => Array.from({ length: n }, () => ({ report_id: id, failure_kind: 'infra', finished_at: at(msAgo) }))
+  it('holds a report at the cap of machine failures in the window, and nothing short of it', () => {
+    const held = infraLoopingReports(
+      [
+        ...infra('r-loop', REPORT_INFRA_FAILURES_MAX),
+        ...infra('r-five', 5), // the most a report had before it opened a PR
+        ...infra('r-old', REPORT_INFRA_FAILURES_MAX, REPORT_INFRA_WINDOW_MS + 1),
+        ...Array.from({ length: REPORT_INFRA_FAILURES_MAX }, () => ({ report_id: 'r-code', failure_kind: 'code', finished_at: at(1_000) })),
+        ...Array.from({ length: REPORT_INFRA_FAILURES_MAX }, () => ({ report_id: 'r-running', failure_kind: 'infra', finished_at: null })),
+        ...infra(null as unknown as string, REPORT_INFRA_FAILURES_MAX),
+      ],
+      NOW,
+    )
+    expect([...held]).toEqual(['r-loop'])
   })
 })
 

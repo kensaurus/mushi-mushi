@@ -541,6 +541,31 @@ export function recentlySkipped(rows: ReadonlyArray<{ report_id: string | null; 
   return out
 }
 
+/**
+ * Runs of one report that may fail on the machine (failure_kind 'infra', a
+ * lease that ran out included) in REPORT_INFRA_WINDOW_MS before the ranked
+ * list leaves it out. The lane backoff (laneInfraBackoff) does not hold one
+ * bad report: it waits 30 min at most, and resets when another report runs
+ * fine. A branch stuck in a worktree or a broken git object fails every run
+ * of that report only: 2,197 claims of one report in 33 hours (2026-10-29),
+ * 28 of another in two days (2026-11-16). A report that later opened a PR had
+ * at most 5 such failures in the 24 hours before. A queued report is not
+ * held: a person put it there, and a claim takes it off the queue.
+ */
+export const REPORT_INFRA_FAILURES_MAX = 8
+export const REPORT_INFRA_WINDOW_MS = 24 * 3_600_000
+
+/** Reports with REPORT_INFRA_FAILURES_MAX runs or more that ended infra inside the window. */
+export function infraLoopingReports(rows: ReadonlyArray<{ report_id: string | null; failure_kind: string | null; finished_at: string | null }>, now: Date): Set<string> {
+  const n = new Map<string, number>()
+  for (const r of rows) {
+    if (!r.report_id || r.failure_kind !== 'infra' || !r.finished_at) continue
+    const at = Date.parse(r.finished_at)
+    if (Number.isFinite(at) && now.getTime() - at < REPORT_INFRA_WINDOW_MS) n.set(r.report_id, (n.get(r.report_id) ?? 0) + 1)
+  }
+  return new Set([...n].filter(([, k]) => k >= REPORT_INFRA_FAILURES_MAX).map(([id]) => id))
+}
+
 /** The agent account would not run at all (spent usage, a model its plan lacks). Mirrors the CLI daemon's AGENT_UNAVAILABLE. */
 const AGENT_UNAVAILABLE = /ActionRequiredError|Increase limits|usage limit|out of (?:usage|credits)|Cannot use this model/i
 const INFRA_BACKOFF_MS = 60_000

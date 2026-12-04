@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildJourneyLayout, edgeWidth, JOURNEY_LABEL_CLASS, JOURNEY_LABEL_FONT_PX, JOURNEY_MIN_ZOOM, JOURNEY_NODE_SIZE, journeyRoute, SITEMAP_MAX_ROWS, showJourneyEdge, sitemapParents } from './journeyLayout'
+import { buildJourneyLayout, edgeWidth, journeyFrameFit, JOURNEY_LABEL_CLASS, JOURNEY_LABEL_FONT_PX, JOURNEY_MIN_ZOOM, JOURNEY_NODE_SIZE, journeyRoute, SITEMAP_MAX_ROWS, showJourneyEdge, sitemapParents } from './journeyLayout'
 import { allFindingsPrompt, nodeSeverity, type JourneyFinding, type JourneyMap, type JourneyNode } from '../../lib/journeys'
 
 const node = (path: string, over: Partial<JourneyNode> = {}): JourneyNode => ({
@@ -188,5 +188,17 @@ describe('Home Pages card count', () => {
     const page = (path: string, views: number, bugs = 0) => ({ path, label: path, depth: path === '/' ? 0 : 1, views, bugs, broken: false })
     // SBC on 2026-11-13: Home row with nothing, three pages with bugs, three distinct pages.
     expect(countedPages({ pages: [page('/', 0), page('/company', 0, 2), page('/closing', 0, 1), page('/settings', 0, 1)], totalPages: 3, sampled: false })).toHaveLength(3)
+  })
+})
+
+// #1337 live check 2026-12-03: at 1278 px the map was wider than its column and its
+// edges were cut at the right, with nothing saying the map pans.
+describe('journeyFrameFit', () => {
+  it('fits a small map, and says which way a big one goes on', () => {
+    expect(journeyFrameFit({ width: 900, height: 400 }, { width: 600, height: 300 })).toEqual({ fit: true, wider: false, taller: false })
+    expect(journeyFrameFit({ width: 700, height: 400 }, { width: 1400, height: 300 })).toEqual({ fit: false, wider: true, taller: false })
+    expect(journeyFrameFit({ width: 900, height: 640 }, { width: 600, height: 1200 })).toEqual({ fit: false, wider: false, taller: true })
+    // Not measured yet (no layout pass): nothing claimed.
+    expect(journeyFrameFit({ width: 0, height: 0 }, { width: 1400, height: 300 })).toEqual({ fit: true, wider: false, taller: false })
   })
 })

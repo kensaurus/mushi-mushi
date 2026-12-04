@@ -27,7 +27,7 @@ import {
   useNavigationType,
 } from 'react-router-dom'
 import * as Sentry from '@sentry/react'
-import { makeFetchTransport, createTransport } from '@sentry/react'
+import { makeFetchTransport } from '@sentry/react'
 
 // Sentry's transport-related types (Transport, Envelope, BrowserTransportOptions,
 // TransportMakeRequestResponse) live inside @sentry/core and are NOT re-exported
@@ -53,41 +53,48 @@ const TOKEN_QUERY_RX = /([?&](?:api_key|apiKey|token|key|access_token|session)=)
 // reloads. Rate-limit (429) is handled separately by the SDK and must keep
 // flowing to the upstream rate-limit logic.
 const AUTH_FAIL_THRESHOLD = 3
-let consecutiveAuthFails = 0
-let transportDisabled = false
 
-function makeCircuitBreakingTransport(options: BrowserTransportOptions): Transport {
-  const upstream = makeFetchTransport(options)
-  // `createTransport` expects a `makeRequest(request) => Promise<Response>`
-  // function, not an envelope; the upstream transport's `.send(envelope)`
-  // wraps that internally. We just delegate to upstream.send so we observe
-  // the same response shape and bookkeeping the SDK uses.
-  return createTransport(options, async (_request): Promise<SendResult> => {
-    if (transportDisabled) {
-      return { statusCode: 200 } as SendResult
-    }
-    // The createTransport `makeRequest` arg is an envelope-shaped object
-    // that we forward verbatim through the underlying fetch transport's
-    // .send(). Type narrowing isn't possible without reaching into core's
-    // internals, so cast at the boundary. Network-level failures propagate
-    // unchanged so the SDK's own retry policy handles transient issues —
-    // we only trip the breaker on auth-level rejections (401/403).
-    const response = await upstream.send(_request as unknown as SendArg)
-    const status = response?.statusCode
-    if (status === 401 || status === 403) {
-      consecutiveAuthFails += 1
-      if (consecutiveAuthFails >= AUTH_FAIL_THRESHOLD) {
-        transportDisabled = true
-        console.warn(
-          `[mushi:sentry] Sentry transport disabled — DSN rejected ${consecutiveAuthFails} envelopes (HTTP ${status}). ` +
-            'Rotate VITE_SENTRY_DSN or unset it to silence this warning.',
-        )
+/**
+ * Wraps the SDK's own fetch transport at the envelope level: `send(envelope)`
+ * goes straight to the fetch transport, which serializes it, applies rate
+ * limits and records dropped events. Never nest it inside a second
+ * `createTransport`: that hands `send` an already-serialized `{ body }`
+ * request instead of an envelope, and every event is dropped before any
+ * network call.
+ * @internal exported for tests
+ */
+export function makeCircuitBreakingTransport(
+  options: BrowserTransportOptions,
+  fetchImpl?: Parameters<typeof makeFetchTransport>[1],
+): Transport {
+  const upstream = makeFetchTransport(options, fetchImpl)
+  let consecutiveAuthFails = 0
+  let transportDisabled = false
+  return {
+    ...upstream,
+    async send(envelope: SendArg): Promise<SendResult> {
+      if (transportDisabled) return {} as SendResult
+      // Network-level failures propagate unchanged so the SDK's own retry
+      // policy handles transient issues; only auth rejections (401/403) trip
+      // the breaker.
+      const response = await upstream.send(envelope)
+      const status = response?.statusCode
+      if (status === 401 || status === 403) {
+        consecutiveAuthFails += 1
+        if (consecutiveAuthFails >= AUTH_FAIL_THRESHOLD) {
+          transportDisabled = true
+          console.warn(
+            `[mushi:sentry] Sentry transport disabled — DSN rejected ${consecutiveAuthFails} envelopes (HTTP ${status}). ` +
+              'Rotate VITE_SENTRY_DSN or unset it to silence this warning.',
+          )
+        }
+      } else if (status && status >= 200 && status < 300) {
+        consecutiveAuthFails = 0
       }
-    } else if (status && status >= 200 && status < 300) {
-      consecutiveAuthFails = 0
-    }
-    return response as SendResult
-  })
+      return response
+    },
+    flush: (timeout?: number) => upstream.flush(timeout),
+  }
 }
 
 export function initSentry(): void {

@@ -220,3 +220,32 @@ was also no way to act on the advice across every app at once.
   read for it, and Mushi never writes to check. The preview uses what the
   setup check or the last attempt already learned, and the PR attempt itself
   reports the rest in plain words.
+
+## Amendment (2026-12-03): drafts from agents Mushi did not start
+
+### Context
+
+A "merge" review marked every agent's draft ready. A ready PR is one "Decide
+for me" queues and a release train merges. Local workers report their PRs over
+MCP (`fix_attempts.agent = 'mcp'`), and no person had chosen to ship those
+drafts: on 2026-12-03 several were readied by the review and then merged on
+their own.
+
+### Decision
+
+- The review marks a draft ready, as before, when Mushi opened it: fix-worker,
+  or a cloud agent Mushi dispatched.
+- Any other agent's draft is marked ready only when the app turned on
+  `project_settings.ready_local_worker_drafts` (console: **Ready worker
+  drafts**, owners and admins). Otherwise the review records "Left a draft" on
+  the timeline and the PR waits for a person to mark it ready on GitHub.
+- "Decide for me" never queues a draft, and the merge queue and trains mark a
+  draft ready only when a person queued it.
+- The migration turns the switch on where "Decide for me" was on, so those
+  apps keep what they had; new apps start with it off.
+
+### Consequences
+
+On an app with the switch off, a local worker's draft gets no CI until a
+person marks it ready, so its proof waits too. That is the point: readying is
+the step that hands the PR to the automatic merge.

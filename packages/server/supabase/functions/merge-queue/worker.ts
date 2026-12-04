@@ -179,7 +179,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
   const step = nextQueueStep(
     { state: pull.state, merged: pull.merged, draft: pull.draft, mergeable: pull.mergeable, mergeableState: pull.mergeableState, headSha: head },
     checks,
-    { mergeWithoutCi },
+    { mergeWithoutCi, queuedByPerson: !!row.queued_by },
   )
   // A train app's PR comes here only to have its conflict with main resolved
   // (ADR 0044): anything else sends it back to the next train, so it never

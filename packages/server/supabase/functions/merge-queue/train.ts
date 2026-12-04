@@ -16,7 +16,7 @@ import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { gatedTrainMerge, TrainMember } from '../_shared/gated-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
-import { MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, splitRefusedMembers, type ChecksView } from '../_shared/merge-queue.ts'
+import { DRAFT_WAITS_FOR_PERSON, MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, splitRefusedMembers, type ChecksView } from '../_shared/merge-queue.ts'
 import { FOLLOWUP_MAX_PER_PR } from '../_shared/review-followup.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import {
@@ -534,6 +534,8 @@ export async function runTrainTick(
       c.benched = benchReason(history, r.id, c.headSha)
       if (c.benched) {
         notes.set(r.id, { state: 'blocked', detail: c.benched })
+      } else if (c.draft && !r.queued_by) {
+        notes.set(r.id, { state: 'queued', detail: DRAFT_WAITS_FOR_PERSON })
       } else if (c.draft) {
         let detail = 'A draft runs no CI. Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
         if (readied < DRAFTS_READIED_PER_TICK) {

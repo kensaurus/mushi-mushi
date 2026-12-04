@@ -30,6 +30,7 @@ import {
   sanitizedGitConfig,
   saveClaudeToken,
   stripUserinfo,
+  pinAgentBins,
   toolBinds,
   wslInteropOff,
   type BoxTarget,
@@ -199,6 +200,27 @@ describe('what the bubblewrap sandbox shows', () => {
       realpath: (p) => (p === '/home/u/.local/bin/claude' ? '/home/u/.local/share/claude/versions/2.1.0' : p),
     })
     expect(binds).toEqual(['/home/u/.local/bin', '/home/u/.local/share/claude/versions'])
+  })
+
+  // 2026-12-03: an update repointed ~/.local/bin/cursor-agent at a version folder the open
+  // sandbox did not show, and every run failed with "spawn cursor-agent ENOENT".
+  it('pins each agent command to the real file it had when the sandbox opened', () => {
+    const links: Record<string, string> = {
+      'cursor-agent': '/home/u/.local/bin/cursor-agent',
+      claude: '/home/u/.local/bin/claude',
+    }
+    const real: Record<string, string> = {
+      '/home/u/.local/bin/cursor-agent': '/home/u/.local/share/cursor-agent/versions/2026.11.13-eacade1/cursor-agent',
+      '/home/u/.local/bin/claude': '/home/u/.local/share/claude/versions/2.1.0',
+    }
+    const pinned = pinAgentBins((n) => links[n] ?? null, (p) => real[p] ?? p)
+    expect(Object.fromEntries(pinned)).toEqual({
+      'cursor-agent': '/home/u/.local/share/cursor-agent/versions/2026.11.13-eacade1/cursor-agent',
+      claude: '/home/u/.local/share/claude/versions/2.1.0',
+    })
+    // The pinned file sits in the folder toolBinds shows.
+    const binds = toolBinds({ home: '/home/u', pathDirs: [], bins: ['cursor-agent'], nodeExec: '/usr/bin/node', which: (n) => links[n] ?? null, realpath: (p) => real[p] ?? p })
+    expect(binds.some((b) => pinned.get('cursor-agent')!.startsWith(`${b}/`))).toBe(true)
   })
 })
 

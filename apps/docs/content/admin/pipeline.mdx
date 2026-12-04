@@ -122,5 +122,5 @@ On a report's page, on a pipeline group, and on **Reports** when you select rows
 
 ### Create a worker key
 
-A worker key can only take reports for its lanes and record their fixes. It cannot merge, change settings or read keys. **Create a worker key** makes one for the apps you pick and shows it once; pass it to `mushi worker install --key-stdin` on the machine. `mushi worker install` can also make one with your CLI login. Revoking a machine here revokes its key, and the worker stops at its next heartbeat.
+A worker key can only take reports for its lanes and record their fixes. It cannot merge, change settings or read keys. **Create a worker key** makes one for the apps you pick and shows it once; pass it to `mushi worker install --key-stdin` on the machine. `mushi worker install` can also make one with your CLI login. Revoking a machine here revokes its key, and the worker stops at its next heartbeat. A key no machine uses (made and never installed, or left when a machine was set up again) is listed under **Worker keys no machine uses**, with its own **Revoke**.
 

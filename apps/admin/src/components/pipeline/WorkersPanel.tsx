@@ -40,6 +40,7 @@ import {
   patchLane,
   putQueue,
   revokeHost,
+  revokeWorkerKey,
   sinceLabel,
   workersSummary,
   workerAgentLabel,
@@ -50,6 +51,7 @@ import {
   type QueueMove,
   type RunStage,
   type WorkerHost,
+  type WorkerIdleKey,
   type WorkerLane,
   type WorkLanesData,
 } from '../../lib/workers'
@@ -352,6 +354,56 @@ function HostCard({ host, now, onChanged }: { host: WorkerHost; now: number; onC
   )
 }
 
+/**
+ * Worker keys no machine uses: minted and never installed, or left when a machine
+ * was set up again. Only machines were listed here, so such a key stayed live
+ * unseen (revocable only from the MCP page's account keys).
+ */
+function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: number; onChanged: () => void }) {
+  const [asking, setAsking] = useState<WorkerIdleKey | null>(null)
+  const [busy, setBusy] = useState(false)
+  const toast = useToast()
+  if (keys.length === 0) return null
+  const revoke = async (k: WorkerIdleKey) => {
+    setBusy(true)
+    const res = await revokeWorkerKey(k.id)
+    setBusy(false)
+    setAsking(null)
+    ;(res.ok ? toast.success : toast.error)(res.message)
+    if (res.ok) onChanged()
+  }
+  return (
+    <Section title={`Worker keys no machine uses (${keys.length})`} id="workers-idle-keys">
+      <ul className="divide-y divide-edge-subtle" data-testid="workers-idle-keys">
+        {keys.map((k) => (
+          <li key={k.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2" data-testid={`workers-idle-key-${k.id}`}>
+            <span className="text-xs font-semibold text-fg">{k.label ?? 'Worker key'}</span>
+            {k.prefix && <code className="text-2xs text-fg-muted">{k.prefix}…</code>}
+            <span className="text-2xs text-fg-muted">
+              made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'never used'}
+              {k.expiresAt ? '' : ' · no expiry'}
+            </span>
+            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} data-testid={`workers-idle-key-${k.id}-revoke`}>
+              Revoke
+            </Btn>
+          </li>
+        ))}
+      </ul>
+      {asking && (
+        <ConfirmDialog
+          title={`Revoke ${asking.label ?? 'this worker key'}`}
+          body="No machine uses this key now. Once revoked, nothing can use it: a machine you set up with it later needs a new key."
+          confirmLabel="Revoke"
+          tone="danger"
+          loading={busy}
+          onConfirm={() => void revoke(asking)}
+          onCancel={() => setAsking(null)}
+        />
+      )}
+    </Section>
+  )
+}
+
 export function WorkersPanel({ projectId, now }: Props) {
   const path = projectId ? `/v1/admin/work/lanes?projectId=${encodeURIComponent(projectId)}` : '/v1/admin/work/lanes'
   const page = usePageData<WorkLanesData>(path, { scope: projectId ? 'project' : 'enumeration' })
@@ -415,6 +467,7 @@ export function WorkersPanel({ projectId, now }: Props) {
 
   const flags = Array.isArray(data.flags) ? data.flags : []
   const flagList = <WorkerFlags flags={flags} onChanged={reload} />
+  const idleKeys = <IdleWorkerKeys keys={Array.isArray(data.idleKeys) ? data.idleKeys : []} now={now} onChanged={reload} />
 
   if (data.hosts.length === 0) {
     return (
@@ -440,6 +493,7 @@ export function WorkersPanel({ projectId, now }: Props) {
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>
         </Section>
+        {idleKeys}
       </div>
     )
   }
@@ -483,6 +537,7 @@ export function WorkersPanel({ projectId, now }: Props) {
           ))}
         </ul>
       </Section>
+      {idleKeys}
 
       <Section title={`Lanes (${data.lanes.length})`} id="workers-lanes">
         {data.lanes.length === 0 ? (

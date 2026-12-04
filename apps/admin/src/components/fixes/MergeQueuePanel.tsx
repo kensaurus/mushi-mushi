@@ -139,7 +139,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, load])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
@@ -271,6 +271,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             checked={release.mergeWithoutCi === true}
             disabled={saving}
             onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
+          />
+          <Toggle
+            label="Ready worker drafts"
+            ariaLabel="Let Mushi Mushi mark local worker drafts ready after a merge review"
+            checked={release.readyLocalDrafts === true}
+            disabled={saving}
+            onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
           />
         </div>
       )}

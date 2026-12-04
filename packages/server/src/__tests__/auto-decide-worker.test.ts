@@ -96,6 +96,20 @@ describe('runAutoDecide', () => {
     expect(s.closed).toEqual([])
   })
 
+  // 2026-12-03: it queued agents' drafts, and the queue marked them ready and merged them.
+  it('does not queue an approved draft; once GitHub says it is ready, it does', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }])
+    const ready = s.deps.pull
+    s.deps.pull = async (...a) => ({ ...(await ready(...a))!, draft: true })
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.tally).toEqual({ wait: 1 })
+    expect(out.decisions[0].reason).toMatch(/draft/)
+    expect(findQueries(s.queries, 'fix_merge_queue', 'upsert')).toEqual([])
+
+    s.deps.pull = ready
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ queue: 1 })
+  })
+
   it('leaves a PR the queue already knows (queued, merged or removed by a person)', async () => {
     const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }], { queueRows: [{ fix_attempt_id: 'f1', state: 'removed' }] })
     const out = await runAutoDecide(s.db, s.deps)

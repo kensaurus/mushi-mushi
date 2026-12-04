@@ -123,6 +123,26 @@ async function click(el: Element | null) {
 }
 
 describe('WorkersPanel', () => {
+  // 2026-12-03: worker keys no machine used stayed live unseen; only machines were listed here.
+  it('lists worker keys no machine uses and revokes one through the account-key route', async () => {
+    const data = fixture()
+    data.idleKeys = [{ id: 'k1', prefix: 'mushi_1ecd55', label: 'worker:spare', createdAt: '2026-10-27T09:00:00Z', lastSeenAt: null, expiresAt: null }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('workers-idle-key-k1')!.textContent).toContain('worker:spare')
+    expect(q('workers-idle-key-k1')!.textContent).toContain('never used · no expiry')
+    await click(q('workers-idle-key-k1-revoke'))
+    await click(document.querySelector('[data-primary]'))
+    expect(state.calls).toContainEqual({ path: '/v1/admin/mcp/account-keys/k1', method: 'DELETE', body: null })
+
+    // None: no section at all.
+    act(() => root.unmount())
+    root = createRoot(host)
+    state.data = fixture()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('workers-idle-keys')).toBeNull()
+  })
+
   it('shows the Cursor account the lanes spend, and Switch account for the machine\'s owner only', async () => {
     const data = fixture()
     data.hosts[0] = { ...data.hosts[0]!, cursorAccount: 'kensaurus@gmail.com', cursorLogin: { requestId: 'x', state: 'link_ready', account: 'kensaurus@gmail.com', requestedAt: '2026-10-27T11:58:00Z', at: '2026-10-27T11:59:00Z', detail: null }, canSwitchAccount: true }

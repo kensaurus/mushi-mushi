@@ -483,9 +483,9 @@ describe('week and activity', () => {
   })
 
   it('says today when something happened today, else this week, and drops zeros', () => {
-    const lines = buildActivity({ reportsToday: 0, reportsWeek: 12, mergedToday: 3, mergedWeek: 9, prsOpenedWeek: 1, deploysWeek: 2, lastDeploy: { at: ago(H), version: 'v1.4.0' } })
-    expect(lines.map((l) => l.text)).toEqual(['3 fixes merged today', '1 fix PR opened this week', '12 bug reports came in this week', '2 deploys seen this week, latest v1.4.0'])
-    expect(buildActivity({ reportsToday: 0, reportsWeek: 0, mergedToday: 0, mergedWeek: 0, prsOpenedWeek: 0, deploysWeek: 0, lastDeploy: null })).toEqual([])
+    const lines = buildActivity({ reportsToday: 0, reportsWeek: 12, mergedToday: 3, mergedWeek: 9, prsOpenedWeek: 1, versionsWeek: 2, lastDeploy: { at: ago(H), version: 'v1.4.0' } })
+    expect(lines.map((l) => l.text)).toEqual(['3 fixes merged today', '1 fix PR opened this week', '12 bug reports came in this week', '2 new versions went live this week, latest v1.4.0'])
+    expect(buildActivity({ reportsToday: 0, reportsWeek: 0, mergedToday: 0, mergedWeek: 0, prsOpenedWeek: 0, versionsWeek: 0, lastDeploy: null })).toEqual([])
   })
 })
 

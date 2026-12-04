@@ -11,6 +11,8 @@
  * never claims a verdict it can't back up. An explicit `deprecated` backend
  * status is preserved even when `latestVersion` (the upgrade target) hasn't
  * landed yet, instead of being swallowed by the "nothing is known" guard.
+ * An unverified chip shows the app's installed version when one is known and
+ * marks it through `versionSource`; the published number is only the fallback.
  */
 
 import type { SdkStatus } from '../components/SdkVersionBadge'
@@ -98,6 +100,11 @@ export interface VersionChipModel {
   /** True when the switcher would show an upgrade badge for this app. */
   upgrade: boolean
   packageName: string
+  /**
+   * `installed` = this app's own reading; `published` = the npm catalog (or
+   * the admin build's fallback). An unverified chip must say which it shows.
+   */
+  versionSource: 'installed' | 'published'
 }
 
 export function versionChipModel(input: {
@@ -116,6 +123,7 @@ export function versionChipModel(input: {
     compactLabel: 'Latest',
     upgrade: false,
     packageName: '@mushi-mushi/web',
+    versionSource: 'published',
   }
   if (input.sdkPackage !== '@mushi-mushi/react-native') return web
 
@@ -123,12 +131,16 @@ export function versionChipModel(input: {
   // read "Latest SDK", which claimed a verdict ("this release is current for
   // this app") the chip had no basis for — any RN app with a missing reading
   // read as up to date (review finding 1, PR #1288).
+  // The app's installed version wins over the published one when it is
+  // known: showing the catalog number next to "unverified" read as if the
+  // app ran it.
   const pending: VersionChipModel = {
-    version: input.rnVersion,
+    version: input.observedVersion || input.rnVersion,
     label: 'SDK unverified',
     compactLabel: 'Unverified',
     upgrade: false,
     packageName: '@mushi-mushi/react-native',
+    versionSource: input.observedVersion ? 'installed' : 'published',
   }
 
   // An explicit "deprecated" verdict from the backend is real signal even
@@ -167,6 +179,7 @@ export function versionChipModel(input: {
       label: 'SDK update',
       compactLabel: 'Update',
       upgrade: true,
+      versionSource: 'published',
     }
   }
   if (resolution.kind === 'deprecated') {

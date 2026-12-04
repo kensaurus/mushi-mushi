@@ -485,17 +485,21 @@ export async function readProjectHome(
   ))
   const activityP = timed('activity', settle(
     (async () => {
-      const [reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, deploysWeek, deploy] = await Promise.all([
+      const [reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, deploy] = await Promise.all([
         count('reports today', reportCount().gte('created_at', todayStart)),
         count('reports week', reportCount().gte('created_at', weekStart)),
         count('merged today', mergedCount().gte('merged_at', todayStart)),
         count('merged week', mergedCount().gte('merged_at', weekStart)),
         count('prs week', mergedCount().not('pr_url', 'is', null).gte('created_at', weekStart)),
-        count('deploys week', db.from('deploy_observations').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('ok', true).gte('observed_at', weekStart)),
+        // A row is one deploy check, not one deploy: count the versions the checks saw.
+        within(db.from('deploy_observations').select('observed_version').eq('project_id', id).eq('ok', true).not('observed_version', 'is', null).gte('observed_at', weekStart).limit(1000), 'versions week').then(({ data, error }) => {
+          if (error) throw new Error(`versions week: ${error.message}`)
+          return new Set(((data ?? []) as Array<{ observed_version: string }>).map((r) => r.observed_version)).size
+        }),
         deployP,
       ])
       const last = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version } : null
-      return buildActivity({ reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, deploysWeek, lastDeploy: last })
+      return buildActivity({ reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, lastDeploy: last })
     })(),
   ))
 

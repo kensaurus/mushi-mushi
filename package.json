@@ -220,6 +220,8 @@
       "@modelcontextprotocol/sdk>@hono/node-server": ">=2.1.6 <3",
       "ip-address@10": ">=10.7.4 <11",
       "glob@13": ">=13.0.7 <14",
+      "minimatch@10": ">=11.0.9 <12",
+      "workbox-build>glob": ">=13.0.7 <14",
       "proxy-addr@2": ">=2.0.8 <3",
       "shell-quote@1": ">=1.11.0 <2",
       "source-map-js@1": ">=1.2.2 <2",

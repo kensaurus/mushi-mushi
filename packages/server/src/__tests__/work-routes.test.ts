@@ -456,6 +456,29 @@ describe('POST /v1/worker/claim', () => {
     expect(b.body.data.claim.report.id).toBe(R(5))
   })
 
+  // 2026-10-29 / 2026-11-16: one report's own branch broke every run on the
+  // machine; the lane backoff reset whenever another report ran fine.
+  it('leaves out a ranked report whose runs keep failing on the machine; a queued one still goes', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' }), report(2), report(3, { status: 'fixing' })] })
+    const hostId = s.db.table('work_hosts')[0]!.id
+    const ended = (id: string, reportId: string, minAgo: number, over: Record<string, unknown>) => ({
+      id, lane_id: s.laneA, host_id: hostId, project_id: P1, report_id: reportId, kind: 'fix', status: 'done', from_queue: false,
+      claimed_at: new Date(NOW.getTime() - (minAgo + 1) * 60_000).toISOString(), finished_at: new Date(NOW.getTime() - minAgo * 60_000).toISOString(),
+      lease_until: new Date(NOW.getTime() - minAgo * 60_000).toISOString(), auto_requeued: true, ...over,
+    })
+    for (let i = 0; i < 8; i++) s.db.table('work_claims').push(ended(`loop${i}`, R(1), 30 + 10 * i, { outcome: 'failed', failure_kind: 'infra', detail: "failed: git worktree failed: fatal: 'bugfix/x' is already used by worktree" }))
+    // The lane's newest run opened a PR, so the lane itself is not backing off.
+    s.db.table('work_claims').push(ended('ok', R(3), 5, { outcome: 'pr_opened', failure_kind: null, detail: 'pull request opened' }))
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+
+    // A person queues it again (after fixing the machine): the queue is the override.
+    s.db.table('work_lanes').find((l) => l.id === s.laneA)!.concurrency = 4
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   it('a paused lane takes nothing', async () => {
     const s = await registered({ reports: [report(1)] })
     s.db.table('work_lanes').find((l) => l.id === s.laneA)!.paused = true
@@ -692,6 +715,36 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(host.status.agentChecks).toEqual({ cursor: { result: 'missing', ageSec: 5 } })
     expect(host.status.models).toEqual({ cursor: ['grok-4.7-xhigh-fast'] })
     expect(res.body.data.lanes[0].agent).toBeNull()
+  })
+
+  // 2026-12-03: worker keys minted for a machine that never ran (or one set up again) were
+  // revocable only from the MCP page; the Workers page listed machines, not keys.
+  it('lists the caller’s own worker keys that no live machine uses, and nobody else’s', async () => {
+    const s = await registered()
+    const key = (id: string, over: Record<string, unknown> = {}) => ({
+      id, key_prefix: `mushi_${id.slice(0, 6)}`, label: `worker:${id.slice(0, 4)}`, scopes: ['worker:run'], owner_user_id: 'u1', is_org_scoped: true, is_active: true,
+      created_at: '2026-10-27T00:00:00Z', last_seen_at: null, expires_at: null, ...over,
+    })
+    s.db.table('project_api_keys').push(
+      key(KEY), // the registered machine's own key: in use
+      key('a0000001-0000-4000-8000-000000000000'), // never installed
+      key('a0000002-0000-4000-8000-000000000000', { owner_user_id: 'u2' }), // a teammate's
+      key('a0000003-0000-4000-8000-000000000000', { scopes: ['mcp:read'] }), // not a worker key
+      key('a0000004-0000-4000-8000-000000000000', { is_active: false }), // revoked
+      key('a0000005-0000-4000-8000-000000000000', { expires_at: '2026-10-27T11:00:00Z' }), // expired
+    )
+    const res = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(res.body.data.idleKeys).toEqual([
+      { id: 'a0000001-0000-4000-8000-000000000000', prefix: 'mushi_a00000', label: 'worker:a000', createdAt: '2026-10-27T00:00:00Z', lastSeenAt: null, expiresAt: null },
+    ])
+    // A machine someone else registered with the key still counts as using it.
+    s.db.table('work_hosts')[0]!.owner_user_id = 'u2'
+    const shared = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(shared.body.data.idleKeys.map((k: { id: string }) => k.id)).toEqual(['a0000001-0000-4000-8000-000000000000'])
+    // Its machine revoked, the key shows up to be revoked too.
+    s.db.table('work_hosts')[0]!.revoked_at = '2026-10-27T11:00:00Z'
+    const after = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(after.body.data.idleKeys.map((k: { id: string }) => k.id)).toEqual([KEY, 'a0000001-0000-4000-8000-000000000000'])
   })
 })
 
