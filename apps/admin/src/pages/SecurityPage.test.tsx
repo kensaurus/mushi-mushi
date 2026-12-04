@@ -336,6 +336,12 @@ function decideAnswers(outcome: string, detail = 'done') {
 }
 
 describe('accepting a finding', () => {
+  it('a finding back open because new objects appeared since its acceptance names them', () => {
+    state.data = response({ findings: [finding({ ruleId: 'supabase_advisor', probe: null, evidence: null, migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' }, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] })] })
+    render()
+    expect(host.querySelector('[data-testid="security-new-since-accepted"]')!.textContent).toBe('Back open: you accepted it for the objects it named then, and the scan now also finds ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
+  })
+
   it('needs a reason, then accepts and closes its report in one request, and shows the result', async () => {
     state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
     decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
@@ -476,6 +482,99 @@ describe('Fix all', () => {
     expect(fixButtons.length).toBeGreaterThan(0)
     expect(fixButtons.every((b) => b.disabled)).toBe(true)
     await act(async () => { await Promise.resolve() })
+  })
+})
+
+describe('made outside your migrations', () => {
+  it('says where it came from, offers Fix it for its draft, and lists the check when it did not run', () => {
+    const sql = 'drop policy if exists api_keys_owner_insert on public.api_keys;\ncreate policy api_keys_owner_insert on public.api_keys for insert to authenticated with check ((auth.uid() = owner_id));'
+    state.data = response({
+      lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, notChecked: [{ check: 'drift', reason: 'No GitHub repo is connected to this app, so Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }] } },
+      findings: [finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: sql })],
+    })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain('Mushi compared your live database with the SQL files in your connected repo.')
+    expect(button(row, 'Fix it')).toBeDefined()
+    expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')
+  })
+
+  // Each object has a block in the draft; its first line says whether Fix it keeps or removes it.
+  const DRIFT = [
+    '-- These functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+    '',
+    '-- object: public.grant_admin | keep',
+    '-- drop| drop function if exists public.grant_admin(uid uuid);',
+    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
+    '',
+    '-- object: public.execute_sql | keep',
+    '-- drop| drop function if exists public.execute_sql(sql text);',
+    'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
+  ].join('\n')
+  const driftFinding = () => finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: DRIFT })
+  const tick = async (row: Element, target: string) => {
+    const box = row.querySelector(`input[aria-label="Remove ${target}"]`) as HTMLInputElement
+    await act(async () => box.click())
+  }
+
+  it('tick one to remove: Fix it says what is removed and kept, needs a reason, saves the choice, then starts the fix', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide')
+      ? { ok: true, data: { results: [{ reportId: 'd1', title: 'Policies and functions made outside your migrations', outcome: 'chosen', detail: 'Set to remove 1 (public.execute_sql); 1 kept.' }] } }
+      : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.querySelectorAll('[data-testid="security-drift-remove"]')).toHaveLength(2)
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    // Nothing is sent before the confirm.
+    expect(state.mutations).toEqual([])
+    const dialog = document.body.querySelector('[data-testid="security-drift-confirm"]')!
+    expect(document.body.textContent).toContain('Fix it: remove 1, keep 1?')
+    expect(dialog.textContent).toContain('Remove (dropped): public.execute_sql')
+    expect(dialog.textContent).toContain('Keep (written down as it is live): public.grant_admin')
+    const start = button(document.body, 'Start the fix')!
+    expect(start.disabled).toBe(true)
+    await type(dialog.querySelector('input')!, 'Nothing calls it any more')
+    expect(start.disabled).toBe(false)
+    await act(async () => start.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'remove', reportIds: ['d1'], objects: ['public.execute_sql'], reason: 'Nothing calls it any more' }) },
+      { path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) },
+    ])
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 choice saved, 1 fix started.')
+  })
+
+  it('a choice that did not save never starts a fix with the old draft', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide') ? { ok: false, error: { code: 'RUN_IN_PROGRESS', message: 'A security check of this app is running. Try again when it finishes.' } } : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    await type(document.body.querySelector('[data-testid="security-drift-confirm"] input') as HTMLInputElement, 'Nothing calls it')
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/security-check/decide'])
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(result.textContent).toContain('A security check of this app is running. Try again when it finishes. No fix started.')
+  })
+
+  it('with the choice unchanged, Fix it starts the fix with no reason asked and nothing saved', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await act(async () => button(row, 'Fix it')!.click())
+    expect(document.body.textContent).toContain('Fix it: remove 0, keep 2?')
+    expect(document.body.querySelector('[data-testid="security-drift-confirm"] input')).toBeNull()
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) }])
+  })
+
+  it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
+    const plan = fixAllPlan([finding({}), driftFinding()])
+    expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])
+    expect(plan.skip).toEqual([{ f: expect.objectContaining({ reportId: 'd1' }), why: 'Choose which objects to keep and which to remove first: use Fix it on its own row.' }])
   })
 })
 

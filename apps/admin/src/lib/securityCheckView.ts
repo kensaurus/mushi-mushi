@@ -45,6 +45,8 @@ export interface SecFindingView {
   later?: { until: string; reason: string | null; at: string | null } | null
   /** Set when a person accepted it as meant to be this way. */
   accepted?: { reason: string | null; at: string | null } | null
+  /** Accepted before for the objects it named then; these are new since (servers from 2026-12-04 on). */
+  newSinceAccepted?: string[] | null
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -106,6 +108,7 @@ export const CHECK_LABEL: Record<string, string> = {
   anon_read: 'Live test: read with the public key',
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
+  drift: 'Policies and functions made outside your migrations',
 }
 
 const ACTIVE: readonly SecFindingState[] = ['open', 'fixing', 'merged_not_live', 'merged_retest_pending']
@@ -193,6 +196,7 @@ export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'rul
   if (!e) {
     // Say where it came from and whether a live test exists for it at all.
     if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor. There is no live test for this kind of finding."
+    if (f.ruleId === 'live_only') return 'Mushi compared your live database with the SQL files in your connected repo. There is no live test for this kind of finding.'
     if (f.probe === null) return 'From your database settings. There is no live test for this kind of finding.'
     return 'From your database settings. The live test did not run this time: see What this run checked.'
   }
@@ -232,12 +236,28 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
  * What "Fix all" starts and what it leaves, with why. Only open findings with
  * a proposed migration are sent: the rest need a person's choice first.
  */
+/** Why Fix all leaves a "made outside your migrations" finding alone. */
+const DRIFT_CHOOSE = 'Choose which objects to keep and which to remove first: use Fix it on its own row.'
+
+const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
+
+/**
+ * "Made outside your migrations": each object in the finding's draft, and whether its fix
+ * removes it (drops it) or keeps it (writes it down as it is live). Read from the draft's own
+ * `-- object: <name> | keep|remove` lines, so the page shows what Fix it will do.
+ */
+export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
+  if (!migration) return []
+  return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))
+}
+
 export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindingView[]; skip: Array<{ f: SecFindingView; why: string }> } {
   const fix: SecFindingView[] = []
   const skip: Array<{ f: SecFindingView; why: string }> = []
   for (const f of activeFindings(findings)) {
     if (f.state !== 'open') skip.push({ f, why: f.state === 'fixing' ? 'A fix is already running.' : 'Its fix merged: re-test it instead.' })
     else if (f.migration && adviceOnly(f.migration)) skip.push({ f, why: ADVICE_ONLY })
+    else if (f.ruleId === 'live_only') skip.push({ f, why: DRIFT_CHOOSE })
     else if (findingAction(f) !== 'fix') skip.push({ f, why: 'Nothing to fix: accept it if it is meant to be this way.' })
     else if (!f.migration) skip.push({ f, why: 'No draft migration: start it with Fix it on its own, so you review that pull request.' })
     else fix.push(f)
@@ -249,7 +269,7 @@ export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindi
 export interface SecResultRow {
   reportId: string
   title: string
-  outcome: 'started' | 'failed' | 'skipped' | 'accepted' | 'later' | 'reopened'
+  outcome: 'started' | 'failed' | 'skipped' | 'accepted' | 'later' | 'reopened' | 'chosen'
   detail: string
 }
 
@@ -258,6 +278,7 @@ export const RESULT_LABEL: Record<SecResultRow['outcome'], { label: string; tone
   accepted: { label: 'Accepted', tone: 'neutral' },
   later: { label: 'Fix later', tone: 'info' },
   reopened: { label: 'Reopened', tone: 'warn' },
+  chosen: { label: 'Choice saved', tone: 'info' },
   failed: { label: 'Failed', tone: 'danger' },
   skipped: { label: 'Skipped', tone: 'neutral' },
 }
@@ -266,7 +287,7 @@ export const RESULT_LABEL: Record<SecResultRow['outcome'], { label: string; tone
 export function resultSentence(rows: readonly SecResultRow[]): string {
   const n = (o: SecResultRow['outcome']) => rows.filter((r) => r.outcome === o).length
   const parts: string[] = []
-  for (const [o, word] of [['started', 'fix started'], ['accepted', 'accepted'], ['later', 'set for later'], ['reopened', 'reopened'], ['failed', 'failed'], ['skipped', 'skipped']] as const) {
+  for (const [o, word] of [['chosen', 'choice saved'], ['started', 'fix started'], ['accepted', 'accepted'], ['later', 'set for later'], ['reopened', 'reopened'], ['failed', 'failed'], ['skipped', 'skipped']] as const) {
     const k = n(o)
     if (k) parts.push(`${k} ${word === 'fix started' && k > 1 ? 'fixes started' : word}`)
   }

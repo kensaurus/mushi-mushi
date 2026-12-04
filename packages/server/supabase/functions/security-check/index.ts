@@ -12,7 +12,8 @@
 // MCP (read_only=true, the app's own token) and runs read-only live tests on
 // https://<ref>.supabase.co. Nothing is written to the customer's project.
 // Outbound hosts: mcp.supabase.com, <ref>.supabase.co, the app's own
-// deploy-target site (publicFetch, SSRF-guarded).
+// deploy-target site (publicFetch, SSRF-guarded), and api.github.com for the
+// SQL migrations of the app's connected repo (its own GitHub App token, read only).
 //
 // Also (ADR 0107) kind "ai_probe_verify" (who owns the endpoint's host: DNS
 // over HTTPS, the /.well-known file) and kind "ai_probe" (the endpoint
@@ -26,8 +27,9 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
 import { dereferenceMaybeVault } from '../_shared/settings-secrets.ts'
 import { publicFetch } from '../_shared/safe-fetch.ts'
+import { readRepoMigrations } from '../_shared/security-check/drift-repo.ts'
 import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
-import { getDefaultHead, listTree, readBlobsGraphql, resolveRecipeRepo } from '../_shared/recipe-github.ts'
+import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipeRepo } from '../_shared/recipe-github.ts'
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
@@ -60,6 +62,8 @@ const deps: SecurityCheckDeps = {
     const r = await publicFetch(url, { maxBytes: 5 * 1024 * 1024, accept: 'text/html,application/javascript,*/*' })
     return { status: r.status, text: r.text }
   },
+  repoMigrations: (db, projectId) =>
+    readRepoMigrations(db, projectId, { resolveRepo: resolveRecipeRepo, getDefaultHead, listTree, readBlobs: readBlobsGraphql, readBlobText }),
 }
 
 // The AI and agents scan of the app's GitHub repo (ADR 0101): same function, same internal caller.

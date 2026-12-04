@@ -26,7 +26,7 @@
 
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
-import { putOffUntil } from './security-check/later.ts'
+import { personOnly, putOffUntil } from './security-check/later.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -324,6 +324,8 @@ export function decideAutomaticFixGate(input: {
   // A person set this security finding for later (Security page, ADR 0095): nothing fixes it on its own before then.
   const later = putOffUntil(input.report.custom_metadata ?? null, input.now ?? new Date())
   if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on Security.` }
+  // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
+  if (personOnly(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
   const c = diagnosisConfidence(input.report)
   const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`

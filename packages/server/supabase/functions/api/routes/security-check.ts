@@ -19,7 +19,7 @@
  *        choices, audited. A secret key is refused. Test logins go to Vault;
  *        only vault:// refs are stored. An agent cannot turn a rule off.
  *   POST /v1/admin/projects/:id/security-check/decide    jwtAuth (console), non-viewers
- *        { action: accept|later|reopen, reportIds[1..100], reason?, until? }:
+ *        { action: accept|later|reopen|remove, reportIds[1..100], reason?, until?, objects? }:
  *        a person's choice on many findings at once. The overrides and each
  *        finding's report change in the same request; one result per finding
  *        (done, or skipped and why). Audited. An agent cannot accept a finding.
@@ -210,7 +210,7 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
     // Accepting an advisor lint covers the targets it named in the latest run, never ones that appear later.
     // An entry sent back unchanged (same reason and day) keeps the targets it was accepted for, so a
     // client that drops `only` while saving another choice never widens an earlier acceptance.
-    const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => a.target.startsWith('advisor:') && !a.only)
+    const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => (a.target.startsWith('advisor:') || a.target.startsWith('drift:')) && !a.only)
     if (advisorAccepts.length) {
       const { data: cur } = await db.from('security_check_settings').select('overrides').eq('project_id', access.projectId).maybeSingle()
       const stored = parseOverrides((cur as { overrides?: unknown } | null)?.overrides).accepted ?? []
@@ -222,7 +222,7 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
           continue
         }
         seen ??= (((await latestSecurityRun(db as never, access.projectId))?.summary as { findings?: typeof seen } | null)?.findings ?? [])
-        const f = seen!.find((x) => x.target?.kind === 'advisor' && `advisor:${x.target.name}` === a.target)
+        const f = seen!.find((x) => (x.target?.kind === 'advisor' || x.target?.kind === 'drift') && `${x.target.kind}:${x.target.name}` === a.target)
         a.only = Array.isArray(f?.targets) ? f!.targets!.slice(0, 500) : []
       }
     }
@@ -259,10 +259,12 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
 }
 
 const decideSchema = z.object({
-  action: z.enum(['accept', 'later', 'reopen']),
+  action: z.enum(['accept', 'later', 'reopen', 'remove']),
   reportIds: boundedArray(z.string().regex(UUID_RE, 'each report id must be a uuid'), 100, { min: 1, minMessage: 'pick at least one finding' }),
   reason: z.string().trim().max(300).optional(),
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // "remove": the live-only objects to drop on one drift finding (none keeps them all).
+  objects: boundedArray(z.string().min(1).max(220), 500).optional(),
 })
 
 async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
@@ -277,6 +279,7 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   const reason = body.reason?.trim() || null
   if (body.action !== 'reopen' && !reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why. It is kept in the audit log.', 400)
   if (body.action === 'later' && !body.until) return jsonError(c, 'VALIDATION_ERROR', 'Pick the day it comes back.', 400)
+  if (body.action === 'remove' && !body.objects) return jsonError(c, 'VALIDATION_ERROR', 'Name the objects to remove (none keeps them all).', 400)
   // A scan in progress read the choices at its start and would undo this one when it files.
   const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
   if (heldUntil) {
@@ -284,20 +287,28 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
     return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Try again when it finishes.', 409)
   }
   const userId = c.get('userId') as string
-  const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null }, deps.now())
+  const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null, objects: body.objects ?? null }, deps.now())
   if ('error' in out) return jsonError(c, out.conflict ? 'CONFLICT' : 'VALIDATION_ERROR', out.error, out.conflict ? 409 : 400)
   for (const t of out.transitions) {
     deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })
   }
-  await deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'security_check_settings', access.projectId, {
-    decision: body.action,
-    reason,
-    until: body.until ?? null,
-    // Each finding and what happened to it, so the audit log says more than a count.
-    outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
-  }).catch((e) => {
+  const noAuditRow = (e: unknown) => {
     log.child('security-check').error('security finding decision without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
-  })
+  }
+  if (body.action === 'remove') {
+    // Keep or remove: one audit row per live-only object, so the log says who chose what for each.
+    await Promise.all(out.objectChoices.slice(0, 100).map((o) =>
+      deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'report', o.reportId, { decision: o.choice, object: o.object, reason }).catch(noAuditRow),
+    ))
+  } else {
+    await deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'security_check_settings', access.projectId, {
+      decision: body.action,
+      reason,
+      until: body.until ?? null,
+      // Each finding and what happened to it, so the audit log says more than a count.
+      outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
+    }).catch(noAuditRow)
+  }
   const settings = out.settings ?? (await db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle()).data
   return c.json({ ok: true, data: { results: out.results, settings: settingsView(settings as Record<string, unknown> | null) } })
 }

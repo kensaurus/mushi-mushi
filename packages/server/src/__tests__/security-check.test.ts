@@ -837,6 +837,40 @@ describe('security check routes', () => {
     const report = (db: FakeDb, n: number) => db.table('reports').find((r) => r.id === R(n))!
     const accepted = (db: FakeDb) => (db.table('security_check_settings')[0]!.overrides as { accepted: Array<{ target: string; only?: string[] | null }> }).accepted
 
+    it('keep or remove on the drift finding: one audit row per object, and the fix reads only the chosen lines', async () => {
+      const mig = [
+        '-- These policies and functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+        '',
+        '-- object: public.t.p1 | keep',
+        '-- drop| drop policy if exists p1 on public.t;',
+        'create policy p1 on public.t;',
+        '',
+        '-- object: public.f | keep',
+        '-- drop| drop function if exists public.f();',
+        'create function public.f() returns void language sql security definer as $$ select 1 $$;',
+      ].join('\n')
+      const target = { kind: 'drift', name: 'objects' }
+      const db = seed({
+        security_check_runs: [{ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target, targets: ['public.t.p1', 'public.f'] }] } }],
+        reports: [secReport(1, target, { description: 'Why.\n```sql\nold\n```\nHow Mushi re-tests it: x', environment: { securityCheck: { ruleId: 'live_only', target, migration: mig } } })],
+      })
+      const { a, audits } = app(db)
+      const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Nothing calls it' })
+      expect(res.status).toBe(200)
+      const rows = (audits as unknown[][]).filter((x) => x[3] === 'security_check.decided').map((x) => [x[4], x[5], x[6]])
+      expect(rows).toEqual([
+        ['report', R(1), { decision: 'keep', object: 'public.t.p1', reason: 'Nothing calls it' }],
+        ['report', R(1), { decision: 'remove', object: 'public.f', reason: 'Nothing calls it' }],
+      ])
+      const d = report(db, 1).description as string
+      expect(d).toMatch(/^drop function if exists public\.f\(\);$/m)
+      expect(d).toMatch(/^create policy p1 on public\.t;$/m)
+      expect(d).not.toContain('-- keep|')
+      expect(d).not.toContain('-- drop|')
+      // The full draft, with each object's other choice, stays where the page and the next flip read it.
+      expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('-- keep| create function public.f()')
+    })
+
     it('accepts several findings with one reason: the choice and every report change together, audited', async () => {
       const db = seed({
         security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'bucket:logos', reason: 'brand', at: '2026-11-30' }] } }],
@@ -1192,5 +1226,13 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
     const v = findingView({ id: 'r', summary: 's', severity: 'low', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts: { level: 'INFO', remediation: 'https://supabase.com/docs/x' } } } })
     expect(v).toMatchObject({ probe: null, advisorLevel: 'INFO', remediation: 'https://supabase.com/docs/x' })
+  })
+
+  it('a finding back open because its acceptance no longer covers it says which objects are new', async () => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    const row = (facts: Record<string, unknown>) => findingView({ id: 'r', summary: 's', severity: 'low', status: 'reopened', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts } } })
+    expect(row({ acceptanceLapsed: true, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] }).newSinceAccepted).toEqual(['ai_scan_runs', 'ai_scan_settings'])
+    // Accepted again (or never accepted): nothing to say.
+    expect(row({ newSinceAccepted: ['ai_scan_runs'] }).newSinceAccepted).toBeNull()
   })
 })

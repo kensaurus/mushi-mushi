@@ -53,6 +53,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
 | Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
+| Made outside your migrations | A row level security policy (public or storage) or a security definer function that is in your live database but that no SQL file in your connected GitHub repo creates | Medium | Medium. There is no live test |
 
 **Critical always means a live test proved it.** A finding from your settings
 alone is at most High. A live test that reproduces a finding raises it one
@@ -91,6 +92,48 @@ To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Security › Live tests**. Account B
 needs at least one row of its own in each table you want tested. Mushi stores
 the logins in Vault and keeps only references to them.
+
+## Made outside your migrations
+
+Someone may change your database in the Supabase dashboard or by hand. A
+fresh database, a branch or a restore from your migrations will not have that
+change, and nobody reviewed it in a pull request. Mushi reads the SQL files in
+your connected GitHub repo (the default branch, read only, through your GitHub
+App) and compares them with your live policies and security definer
+functions.
+
+- **What counts as a migration:** SQL files under `supabase/`, any
+  `migrations/` or `schemas/` folder, and Prisma's `migration.sql` files.
+  Commented-out statements do not count. A policy made by dynamic SQL counts
+  when its name is a quoted string in a file.
+- **Left out:** functions an extension owns, and event trigger functions
+  (nobody can call one through the API; Supabase's "auto-enable RLS for new
+  tables" snippet, `rls_auto_enable()`, is one).
+- **One finding** lists every live-only policy and function, each with a
+  tick box, so one **Fix it** opens one pull request for all of them. Every one is kept by
+  default: its migration writes it down exactly as it is live, with a
+  function's own `EXECUTE` grants, which changes nothing live.
+- **Remove one that should not exist:** tick it, then **Fix it**. The confirm
+  lists what is removed (dropped) and what is kept, and asks why (kept in the
+  audit log, one entry per object). Mushi saves the choice, then opens one
+  pull request with one migration for all of them.
+  Nothing changes live until you merge it and apply the migration. Later
+  scans keep your choice. If the choice cannot be saved (a scan is running,
+  say), no fix starts.
+- **Mushi never fixes these on its own,** and **Fix all** leaves them out:
+  which objects stay is your call.
+- **Meant to be this way?** accepts the objects it names now. A new
+  live-only object opens it again.
+- It closes, proven, once every object it names is created by a file in your
+  repo or is gone from the live database.
+- **Not checked, never passed:** with no GitHub repo connected, no SQL
+  migrations found, a repo too large to list, more than 3,000 SQL files or
+  16 MB of them, or a file Mushi could not read, the page says "Not checked"
+  and why. A partial read cannot say what is
+  missing.
+- **Grants are not compared.** Supabase grants table and function access to
+  its roles by default, so a live grant cannot be told apart from one a
+  migration made.
 
 ## What "nothing found" means
 
