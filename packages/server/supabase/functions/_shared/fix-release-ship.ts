@@ -39,6 +39,15 @@ export const SHIP_WINDOW_DAYS = 30
 export const BACKFILL_WINDOW_DAYS = 60
 /** The sweep revisits one closed fix at most this often. */
 export const SHIP_REVISIT_MS = 6 * 3600_000
+/**
+ * Of each sweep's rows, at most this many are fixes opened in the last
+ * RECENT_FIX_MS, visited first. The rest go oldest visit first, so none
+ * starves. A release usually ships fixes opened a day or two before it: on
+ * 2026-12-03, 823 closed fixes took about 14 h a round at 10 a tick, and 22
+ * fixes shipped in #1346 waited behind 434 older ones.
+ */
+export const RECENT_FIX_SHARE = 6
+export const RECENT_FIX_MS = 48 * 3600_000
 /** Merged PRs read closely (commits, then files) per fix. */
 const MAX_RELEASES_READ = 6
 /** Closed fixes the merged-PR scan reads from GitHub. */
@@ -240,22 +249,35 @@ export async function reconcileReleaseShips(
   const dryRun = deps.dryRun === true
   const summary: ReleaseShipSummary = { scanned: 0, shipped: [], skipped: 0, dryRun }
   const nowMs = deps.now.getTime()
-  const { data, error } = await db
-    .from('fix_attempts')
-    .select(SHIP_ATTEMPT_COLUMNS)
-    .eq('pr_state', 'closed')
-    .is('merged_at', null)
-    .not('pr_url', 'is', null)
-    .gte('created_at', new Date(nowMs - days * DAY_MS).toISOString())
-    .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
-    .order('updated_at', { ascending: true })
-    .limit(deps.limit ?? 10)
+  const limit = deps.limit ?? 10
+  const windowStart = nowMs - days * DAY_MS
+  const due = (openedSince: number, n: number) =>
+    db
+      .from('fix_attempts')
+      .select(SHIP_ATTEMPT_COLUMNS)
+      .eq('pr_state', 'closed')
+      .is('merged_at', null)
+      .not('pr_url', 'is', null)
+      .gte('created_at', new Date(openedSince).toISOString())
+      .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
+      .order('updated_at', { ascending: true })
+      .limit(n)
+  const [recent, { data, error }] = await Promise.all([due(Math.max(windowStart, nowMs - RECENT_FIX_MS), Math.min(RECENT_FIX_SHARE, limit)), due(windowStart, limit)])
   if (error) {
     log.warn('closed-fix scan failed', { err: error.message })
     return summary
   }
+  // Recent fixes first (a failed read of them only loses the order), then the oldest visits.
+  const rows: ShipAttemptRow[] = []
+  const picked = new Set<string>()
+  for (const r of [...((recent.error ? [] : recent.data ?? []) as ShipAttemptRow[]), ...((data ?? []) as ShipAttemptRow[])]) {
+    if (rows.length >= limit) break
+    if (picked.has(r.id)) continue
+    picked.add(r.id)
+    rows.push(r)
+  }
   const clients = new Map<string, ShipGithub | null>()
-  for (const attempt of (data ?? []) as ShipAttemptRow[]) {
+  for (const attempt of rows) {
     const key = `${attempt.project_id}|${repoOfPrUrl(attempt.pr_url) ?? ''}`
     if (!clients.has(key)) {
       const token = await deps.token(attempt).catch(() => null)

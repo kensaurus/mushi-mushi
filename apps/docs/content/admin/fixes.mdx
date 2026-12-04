@@ -233,6 +233,10 @@ sequenceDiagram
 GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when the
 Opus review says merge on its head, so your CI runs only on an approved commit. A
 console merge of a PR that is still a draft marks it ready first.
+A draft from a local worker (or another agent Mushi did not start) is marked
+ready only when an owner or admin turns on **Ready worker drafts** in the merge
+queue on the Fixes page; otherwise it stays a draft until you mark it ready on
+GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless a team member (not a viewer) overrides it in the console with a

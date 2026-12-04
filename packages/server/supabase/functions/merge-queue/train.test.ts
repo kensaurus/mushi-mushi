@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PullRequestDetails } from '../_shared/github.ts'
+import { DRAFT_WAITS_FOR_PERSON } from '../_shared/merge-queue.ts'
 import { rowsToRewrite, runTrainTick, type TrainDeps, type TrainQueueRow } from './train.ts'
 
 const { test } = Deno
@@ -330,6 +331,16 @@ test('an approved draft is marked ready, one per tick, and rides only after its 
   assertEquals(d.calls, ['ready 1'])
   const [a, b] = tables.fix_merge_queue.map((r) => String(r.detail))
   assertEquals([a.startsWith('Marked ready for review so its CI runs'), b.startsWith('A draft runs no CI.')], [true, true])
+})
+
+test('a draft "Decide for me" queued is never marked ready; it waits for a person', async () => {
+  const rows = [qrow('a', 1, { queued_by: null }), qrow('b', 2)]
+  const { db, tables } = setup(rows)
+  const d = deps({ pull: (_t, _r, n) => Promise.resolve(pull(n, { draft: true })) })
+  assertEquals(await runTrainTick(db, { repo: 'o/r', projectId: 'p1', token: 't', rows, settings }, d), 'nothing_ready')
+  // Only the draft a person queued (b) is marked ready.
+  assertEquals(d.calls, ['ready 2'])
+  assertEquals(tables.fix_merge_queue.find((r) => r.id === 'a')?.detail, DRAFT_WAITS_FOR_PERSON)
 })
 
 test('a member that failed alone at its head is not put back into the next train; a new commit lets it ride', async () => {

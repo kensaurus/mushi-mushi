@@ -97,6 +97,15 @@ export function failuresOnBase(failed: string[], base: ChecksView): boolean {
   return failed.every((n) => baseFailed.has(n) || (ran !== null && !ran.has(n)))
 }
 
+/**
+ * A draft is the agent saying "not done yet" (a local worker opens every PR as
+ * a draft). Mushi marks one ready only when a person queued it; one that
+ * "Decide for me" queued waits for a person to mark it ready on GitHub.
+ * Before 2026-12-03 the queue and the train marked any queued draft ready,
+ * so "Decide for me" queued and merged agents' drafts.
+ */
+export const DRAFT_WAITS_FOR_PERSON = 'A draft: Mushi marks it ready only when a person queued it. Mark it ready for review on GitHub and it merges once its CI is green.'
+
 export type QueueStep =
   | { do: 'done' }
   | { do: 'drop'; reason: string }
@@ -114,10 +123,10 @@ export type QueueStep =
  * superseded; failed checks block (a CI-repair follow-up may fix them, and
  * the queue looks again on every tick).
  */
-export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWithoutCi?: boolean } = {}): QueueStep {
+export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWithoutCi?: boolean; queuedByPerson?: boolean } = {}): QueueStep {
   if (pr.merged) return { do: 'done' }
   if (pr.state && pr.state !== 'open') return { do: 'drop', reason: 'The pull request was closed without merging.' }
-  if (pr.draft) return { do: 'ready' }
+  if (pr.draft) return opts.queuedByPerson === false ? { do: 'wait', reason: DRAFT_WAITS_FOR_PERSON } : { do: 'ready' }
   const s = (pr.mergeableState ?? 'unknown').toLowerCase()
   if (s === 'dirty' || pr.mergeable === false) return { do: 'resolve' }
   if (s === 'behind') return { do: 'update' }

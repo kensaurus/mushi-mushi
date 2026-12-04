@@ -160,6 +160,21 @@ describe('versionChipModel', () => {
     ).toMatchObject({ label: 'SDK unverified', compactLabel: 'Unverified', upgrade: false })
   })
 
+  it('shows the installed version, not the published one, when only the status is unknown', () => {
+    expect(
+      versionChipModel({
+        ...web,
+        sdkPackage: '@mushi-mushi/react-native',
+        observedVersion: '0.24.0',
+        latestVersion: '0.26.1',
+        backendStatus: 'unknown',
+      }),
+    ).toMatchObject({ version: '0.24.0', versionSource: 'installed', label: 'SDK unverified' })
+    expect(
+      versionChipModel({ ...web, sdkPackage: '@mushi-mushi/react-native', backendStatus: 'unknown' }),
+    ).toMatchObject({ version: '0.26.1', versionSource: 'published', label: 'SDK unverified' })
+  })
+
   it('keeps a resolved up-to-date app labelled "Latest SDK" (not the unverified fallback)', () => {
     expect(
       versionChipModel({

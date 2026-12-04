@@ -208,6 +208,26 @@ describe('reconcileReleaseShips', () => {
   })
 })
 
+describe('reconcileReleaseShips visit order', () => {
+  // 2026-12-03: 22 fixes shipped in #1346 waited behind 434 older closed fixes (10 a tick).
+  it('visits fixes opened in the last 48 h first, then the oldest visits, never one twice', async () => {
+    const recentSince = new Date(NOW.getTime() - 48 * 3600_000).toISOString()
+    const row = (id: string) => ({ ...ATTEMPT, id })
+    const { db, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') {
+        const since = q.filters.find((f) => f.method === 'gte' && f.args[0] === 'created_at')?.args[1]
+        return { data: since === recentSince ? [row('recent')] : [row('old-1'), row('old-2'), row('old-3'), row('recent')] }
+      }
+      return { data: null }
+    })
+    // No GitHub token: every visit finds nothing and is stamped, in visit order.
+    const out = await reconcileReleaseShips(db as never, { now: NOW, token: async () => null, limit: 3 })
+    expect(out.scanned).toBe(3)
+    const stamped = findQueries(queries, 'fix_attempts', 'update').map((u) => u.filters.find((f) => f.method === 'eq' && f.args[0] === 'id')?.args[1])
+    expect(stamped).toEqual(['recent', 'old-1', 'old-2'])
+  })
+})
+
 describe('shipScanMergedPr', () => {
   it('a merged release PR promotes the closed fixes it lists and carries', async () => {
     const { db, queries } = scripted()

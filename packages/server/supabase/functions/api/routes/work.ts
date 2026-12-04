@@ -80,7 +80,8 @@ import {
   inLocalCooldown,
   laneInfraBackoff,
   recentlySkipped,
-  SKIPPED_COOLDOWN_MS,
+  infraLoopingReports,
+  REPORT_INFRA_WINDOW_MS,
   laneClaimBlock,
   laneConfigFromRow,
   mayAutoRequeue,
@@ -419,24 +420,27 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   if ('error' in elsewhere) throw new Error(`work queues read failed: ${elsewhere.error}`)
   const inflight = new Set<string>()
   const attempts = new Map<string, AttemptLite[]>()
-  const skipRows: Array<{ report_id: string | null; outcome: string | null; finished_at: string | null }> = []
-  const skippedSince = new Date(now.getTime() - SKIPPED_COOLDOWN_MS).toISOString()
+  const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null }> = []
+  // Skipped runs (6 h) and machine failures (24 h) in one read; each check keeps its own window.
+  const endedSince = new Date(now.getTime() - REPORT_INFRA_WINDOW_MS).toISOString()
   for (const part of chunks(ids)) {
     const [jobs, att, skips] = await Promise.all([
       db.from('fix_dispatch_jobs').select('report_id').in('report_id', part).in('status', ['queued', 'running']),
       db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', part),
-      db.from('work_claims').select('report_id, outcome, finished_at').in('report_id', part).eq('outcome', 'skipped').gte('finished_at', skippedSince),
+      db.from('work_claims').select('report_id, outcome, failure_kind, finished_at').in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince),
     ])
     if (jobs.error) throw new Error(`dispatch jobs read failed: ${jobs.error.message}`)
     if (att.error) throw new Error(`fix attempts read failed: ${att.error.message}`)
     if (skips.error) throw new Error(`skipped claims read failed: ${skips.error.message}`)
     for (const j of (jobs.data ?? []) as Array<{ report_id: string }>) inflight.add(j.report_id)
     for (const a of (att.data ?? []) as AttemptLite[]) attempts.set(a.report_id, [...(attempts.get(a.report_id) ?? []), a])
-    skipRows.push(...((skips.data ?? []) as typeof skipRows))
+    endedRows.push(...((skips.data ?? []) as typeof endedRows))
   }
   // A report the worker just skipped waits SKIPPED_COOLDOWN_MS, queued or not:
   // the same skip would come straight back.
-  const skipped = recentlySkipped(skipRows, now)
+  const skipped = recentlySkipped(endedRows, now)
+  // A report whose own runs keep failing on the machine leaves the ranked list (not the queue).
+  const looping = infraLoopingReports(endedRows, now)
   const free = (id: string) => !claimed.ids.has(id) && !inflight.has(id) && !skipped.has(id)
   // A queued report waits (it stays queued) while anything else works on it:
   // a claim, a cloud dispatch, or a live run or open PR. The 7-day cooldown
@@ -445,7 +449,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   const queuedIds = new Set(queuedReports.map((r) => r.id))
   const busyGroups = await busyReportGroups(db, ranked, queuedReports, (id) => !free(id) || hasLiveAttempt(attempts.get(id) ?? []))
   const rest = onePerGroup(
-    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now)),
+    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !looping.has(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now)),
     busyGroups,
   )
   return [...queuedReports.map((r) => ({ ...r, fromQueue: true })), ...rest.map((r) => ({ ...r, fromQueue: false }))]
@@ -988,6 +992,27 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (byId.error || mine.error) return err(c, 'DB_ERROR', 'Could not read the workers.', 500)
   const hosts = new Map<string, HostRow>()
   for (const h of [...((byId.data ?? []) as HostRow[]), ...((mine.data ?? []) as HostRow[])]) hosts.set(h.id, h)
+  // The caller's worker keys that no live machine uses: minted and never installed, or
+  // left by a machine set up again. Only the Workers page lists machines, so such a key
+  // was revocable only from the MCP page's account keys (2026-12-03: three were missed).
+  const { data: keyRows } = await db
+    .from('project_api_keys')
+    .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
+    .eq('owner_user_id', userId)
+    .eq('is_org_scoped', true)
+    .eq('is_active', true)
+    .limit(200)
+  const workerKeys = ((keyRows ?? []) as Array<{ id: string; key_prefix: string | null; label: string | null; scopes: string[] | null; created_at: string; last_seen_at: string | null; expires_at: string | null }>)
+    .filter((k) => (k.scopes ?? []).includes('worker:run') && !(k.expires_at && Date.parse(k.expires_at) <= now.getTime()))
+  // In use = any unrevoked machine on the key, whoever registered it. A failed read offers no key:
+  // revoking a key a machine still runs on stops that worker.
+  const inUse = workerKeys.length
+    ? await db.from('work_hosts').select('api_key_id').in('api_key_id', workerKeys.map((k) => k.id)).is('revoked_at', null)
+    : { data: [], error: null }
+  const used = new Set(((inUse.data ?? []) as Array<{ api_key_id: string }>).map((h) => h.api_key_id))
+  const idleKeys = inUse.error
+    ? []
+    : workerKeys.filter((k) => !used.has(k.id)).map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
   const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown }>()
   if (hosts.size) {
@@ -1055,6 +1080,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       projects: projectIds.map((id) => ({ id, name: names.get(id) ?? id.slice(0, 8) })),
       // Worst first; the same list the sidebar badge, Home and the CLI read (work-flags.ts).
       flags,
+      // Revoke one with DELETE /v1/admin/mcp/account-keys/:id (its owner only, audited).
+      idleKeys,
       hosts: [...hosts.values()].map((h) => ({
         id: h.id,
         hostname: h.hostname,

@@ -142,6 +142,17 @@ describe('MergeQueuePanel', () => {
     expect(mocks.saved).toEqual([{ mergeWithoutCi: true }])
   })
 
+  // 2026-12-03: a merge review readied local worker drafts, and Decide for me merged them.
+  it('"Ready worker drafts" is off by default and saves as one switch', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true }])
+    const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi mark local worker drafts ready after a merge review"]') as HTMLButtonElement
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw.click())
+    expect(mocks.saved).toEqual([{ readyLocalDrafts: true }])
+  })
+
   it('shows the proof state of a row, and a held row that no CI tested says so (ADR 0083)', async () => {
     await render()
     await answer([
