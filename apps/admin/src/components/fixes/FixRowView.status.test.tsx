@@ -10,7 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FixRowView } from './FixRowView'
+import { FixRowCard, FixRowView } from './FixRowView'
 import { ciRunStatus, fixRunStatus } from './fixRunStatus'
 import type { FixAttempt } from './types'
 
@@ -100,29 +100,24 @@ describe('fix states as marks', () => {
 
 describe('row layout (2026-11-22 design pass)', () => {
   function renderRow(props: { phone?: boolean; selectable?: boolean }) {
+    const rowProps = {
+      fix: fix({ status: 'merged' }),
+      index: 0,
+      isExpanded: false,
+      isInFlight: false,
+      onToggle: vi.fn(),
+      onRetry: vi.fn(),
+      onSelectChange: props.selectable ? vi.fn() : undefined,
+    }
     act(() => {
       root.render(
         createElement(
           MemoryRouter,
           null,
-          createElement(
-            'table',
-            null,
-            createElement(
-              'tbody',
-              null,
-              createElement(FixRowView, {
-                fix: fix({ status: 'merged' }),
-                index: 0,
-                isExpanded: false,
-                isInFlight: false,
-                onToggle: vi.fn(),
-                onRetry: vi.fn(),
-                phone: props.phone,
-                onSelectChange: props.selectable ? vi.fn() : undefined,
-              }),
-            ),
-          ),
+          // A phone gets the stacked row (2026-12-04), wider screens the table row.
+          props.phone
+            ? createElement('ul', null, createElement(FixRowCard, rowProps))
+            : createElement('table', null, createElement('tbody', null, createElement(FixRowView, rowProps))),
         ),
       )
     })
@@ -135,15 +130,22 @@ describe('row layout (2026-11-22 design pass)', () => {
     expect(box).not.toBeNull()
     // Same flex row: the pill and the checkbox's label share a parent.
     expect(box!.closest('label')!.parentElement).toBe(pill!.parentElement)
+    renderRow({ selectable: true, phone: true })
+    const phoneBox = host.querySelector('input[type="checkbox"]')
+    expect(phoneBox!.closest('label')!.parentElement).toBe(host.querySelector('[data-testid="status-pill"]')!.parentElement)
   })
 
-  it('on a phone drops the Started column and shows the time under the agent', () => {
+  it('on a phone is one stacked row with no table cells, and the time beside the agent', () => {
     renderRow({})
     expect(host.querySelectorAll('td')).toHaveLength(7)
     expect(host.querySelector('[data-testid="fix-row-started-phone"]')).toBeNull()
     renderRow({ phone: true })
-    expect(host.querySelectorAll('td')).toHaveLength(6)
-    expect(host.querySelector('[data-testid="fix-row-started-phone"]')).not.toBeNull()
+    expect(host.querySelectorAll('td')).toHaveLength(0)
+    const row = host.querySelector('li[data-testid="fix-row"]')
+    expect(row?.id).toBe('fix-f1')
+    expect(row?.getAttribute('data-tour-id')).toBe('fix-card')
+    const started = host.querySelector('[data-testid="fix-row-started-phone"]')
+    expect(started?.textContent).toContain('Cursor')
   })
 })
 
