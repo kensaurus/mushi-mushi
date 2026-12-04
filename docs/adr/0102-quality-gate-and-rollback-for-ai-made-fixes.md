@@ -143,6 +143,10 @@ of a design review.
   mechanical failures cheaply; the console still shows the PR for a person.
 - The release redeploy depends on the app's own workflow accepting a branch
   ref. Mushi does not deploy anything itself.
+- Follow-ups, not built here: a rollback should freeze the app's next train
+  until the revert merges (Vercel's instant rollback freezes auto-assignment
+  the same way); a model's hold and revert record should be able to demote it
+  from the trusted list; a gate mode "warn" before "block" for new rules.
 - Rejected: a second LLM "design judge" on every PR (cost, and a model's
   taste is exactly what the owner did not trust); blocking cheap models
   outright (they are fine for non-screen work); backfilling every old fix's
