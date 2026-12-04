@@ -2,16 +2,16 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **946** routes.
+> Generated: 2026-12-04 · **952** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 258 |
+| `adminOrApiKey` | 262 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 480 |
+| `jwtAuth` | 482 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -378,6 +378,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | PATCH | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
+| GET | `/v1/admin/projects/:id/ai-scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
+| POST | `/v1/admin/projects/:id/ai-scan/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
+| PUT | `/v1/admin/projects/:id/ai-scan/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
+| GET | `/v1/admin/projects/:id/ai-scan/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | GET | `/v1/admin/projects/:id/assistant` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | PUT | `/v1/admin/projects/:id/assistant` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | GET | `/v1/admin/projects/:id/assistant/logs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
@@ -490,6 +494,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/search-ranks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | POST | `/v1/admin/projects/:id/search-ranks/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | GET | `/v1/admin/projects/:id/security-check` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| POST | `/v1/admin/projects/:id/security-check/decide` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
@@ -798,6 +803,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/content-quality/callback` | `public` | `packages/server/supabase/functions/api/routes/content-quality.ts` |
 | GET | `/v1/design-assets/:projectId` | `public` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/health` | `public` | `packages/server/supabase/functions/api/routes/discovery.ts` |
+| POST | `/v1/ingest/ai-scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | POST | `/v1/ingest/metrics` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/ingest/radar` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/radar.ts` |
 | POST | `/v1/ingest/recipe` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |

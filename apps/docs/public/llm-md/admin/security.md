@@ -155,6 +155,8 @@ turn a rule off; API keys and editor agents cannot.
 | `run_security_check` | `mcp:write` | Starts a check now (at most 6 an hour per app) |
 | `list_security_findings` | `mcp:read` | The findings, their states, evidence and proposed migrations |
 | `verify_fix` | `mcp:write` | Re-tests one finding after its fix merged |
+| `run_ai_scan` | `mcp:write` | Scans the connected GitHub repo for AI and agent risks now (at most 6 an hour per app) |
+| `list_ai_scan_findings` | `mcp:read` | The AI and agents findings, their states, files and lines, and what the last scan read |
 
 ## What Mushi needs
 
@@ -167,3 +169,93 @@ your publishable key under **Security › Live tests** and the next scan runs
 the live tests. Mushi refuses a secret key there. **Live tests** says "public
 key read from Supabase" only when the last run really used a key it read
 there.
+
+## AI and agents
+
+The same page has a second section, **AI and agents**. It checks the parts of
+an AI-built app that no database check sees, with fixed rules and no AI model:
+
+| Scanner | What it looks for |
+| --- | --- |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
+| Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
+
+Each finding names the file and line, why it matters, the fix, and its OWASP
+ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+A static scan proves nothing live, so nothing here is ever **Critical**.
+
+### Run it
+
+- **From your repo or CI** (the whole repo, nothing leaves your machine without
+  `--push`):
+
+  ```bash
+  npx mushi-mushi security scan           # print the findings
+  npx mushi-mushi security scan --push    # send rule, file, line and label to Mushi
+  npx mushi-mushi security scan --user    # also your own ~/.claude.json, ~/.cursor/mcp.json, ~/.claude/skills (printed, never sent)
+  ```
+
+  `--push` needs a project key with the `mcp:write` scope (the public SDK key is
+  refused). It never sends your code or a tool description. Exit code 1 when a
+  finding to fix is high (`--fail-on medium` or `none` to change that).
+- **From the console:** with a GitHub repo connected, the page's one **Scan
+  now** also scans the repo (with only GitHub connected, it runs this scan
+  alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
+  300 source files, likeliest model callers first. In a bigger repo the
+  model-call part is partial; run the CLI in CI for all of it.
+
+### MCP tool pins
+
+`mushi security scan --list-tools` starts the MCP servers in **your own**
+configs, lists their tools and checks each description for hidden orders
+(hidden characters, `` tags, "do not tell the user", reading
+credential files, changing how another tool behaves). A repo's own MCP config
+is started only with `--trust-repo-servers`: a cloned repo's config is someone
+else's command.
+
+A pin is the SHA-256 of a tool's name, description and input schema.
+`--approve-tools` saves them in `~/.mushi/mcp-pins.json`; a later change to any
+of them is a high finding. For the team: push a run with `--list-tools
+--trust-repo-servers --push`, then press **Approve these tools** on the page.
+
+### Bugs, guesses and "closed"
+
+- A fact at medium or above becomes a bug with **Fix it**, like any other
+  finding. **Fix all** starts one fix per open finding and lists any that could
+  not start, with the reason. Guesses (injection wording, the server combination, request text in
+  the system prompt, output into HTML or code, tools that run commands) and low
+  findings are listed under **Worth a look** and never filed.
+- A finding closes as **Closed, proven** only when a complete re-scan no longer
+  finds it: the CLI at the repo root, or a GitHub scan that read every file. A
+  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
+  still finds it, the row says **Merged, still found**. A model-call finding in
+  a repo with more than 300 source files can only be closed by the CLI in CI,
+  and the row says so. An agent saying "already fixed" never closes it.
+- While a scan runs, the page refreshes by itself. When it finishes, **What
+  the last AI and agents scan read** says what the scan closed (with the proof),
+  what it filed new and what came back, then what it read and what it skipped,
+  and why.
+- **Meant to be this way?** accepts one finding for this app, with a reason,
+  in the audit log. A rule turned off stops new reports and never closes one.
+
+### Token use
+
+**Token use** (open it under the AI and agents section, or `mushi security
+tokens`) shows where this app's model calls went in the last 30 days, per stage:
+calls, share of spend, input tokens (median and p95), how much input was read
+from the prompt cache, the models used and the failure rate. It comes from
+Mushi's own record of each call; no model reads it. It suggests, with the number
+that triggered it:
+
+- prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
+  and less than 10% is read from the cache;
+- trimming context, when a stage's p95 input is over 20,000 tokens and three
+  times its median;
+- trying a smaller model on the stage's golden set, when a top model writes
+  short answers (median 300 tokens or less). Mushi never switches a model for
+  you;
+- fixing the cause first, when 10% or more of a stage's calls fail.
+
+A stage needs at least 20 calls in the window before it gets a suggestion.
