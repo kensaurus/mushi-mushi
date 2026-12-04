@@ -426,3 +426,32 @@ test('a merge-queue tick never leases a row a lane claimed after the tick read i
   await runMergeQueue(db, deps({ pull: () => (pulled++, Promise.resolve(pull({ state: 'closed' }))) }))
   assertEquals(pulled, 0)
 })
+
+test('a PR closed or merged outside the queue leaves it on the next tick, even while every train is held', async () => {
+  const rows = [
+    row({ id: 'q-closed', fix_attempt_id: 'fa-c', pr_number: 854 }),
+    row({ id: 'q-merged', fix_attempt_id: 'fa-m', pr_number: 875, state: 'blocked' }),
+    row({ id: 'q-open', fix_attempt_id: 'fa1', pr_number: 7 }),
+    { ...row({ id: 'q-train', fix_attempt_id: 'fa-t', pr_number: 9, state: 'waiting' }), train_id: 't1' },
+  ].map((r) => ({ ...r, claimed_until: null }))
+  const { db } = fakeDb({
+    fix_attempts: [
+      { ...attempt, pr_state: 'open' },
+      { ...attempt, id: 'fa-c', pr_state: 'closed', merged_at: null },
+      { ...attempt, id: 'fa-m', pr_state: 'merged', merged_at: '2026-10-30T17:22:46Z' },
+      { ...attempt, id: 'fa-t', pr_state: 'closed', merged_at: null },
+    ],
+    fix_merge_queue: rows,
+    fix_events: [],
+  })
+  let pulled = 0
+  const held = { mode: 'enforce', check: () => Promise.resolve({ withhold: true }) } as unknown as MergeQueueDeps['healthGate']
+  const tally = await runMergeQueue(db, deps({ healthGate: held, pull: () => (pulled++, Promise.resolve(pull())) }))
+  const state = (id: string) => rows.find((r) => r.id === id) as Record<string, unknown>
+  assertEquals([state('q-closed').state, state('q-closed').detail], ['removed', 'The pull request was closed without merging.'])
+  assertEquals([state('q-merged').state, state('q-merged').merged_at], ['merged', '2026-10-30T17:22:46Z'])
+  // An open PR, and a member of a train (the train settles its own), stay as they were.
+  assertEquals([state('q-open').state, state('q-train').state], ['queued', 'waiting'])
+  assertEquals(tally.settled, 2)
+  assertEquals(pulled, 0)
+})

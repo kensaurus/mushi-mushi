@@ -742,6 +742,17 @@ forwardToApiLoop([
   '/v1/admin/releases/:id/publish',
   '/v1/sdk/me/credits',
 ]);
+// The quality gate and rollback (ADR 0102, quality-gate.ts): served by api-more (api, api-ext and
+// api-loop upload budgets, 2026-12-04).
+forwardToApiMore([
+  '/v1/admin/fixes/:id/quality',
+  '/v1/admin/fixes/:id/quality/recheck',
+  '/v1/admin/fixes/:id/quality/approve',
+  '/v1/admin/fixes/:id/revert',
+  '/v1/admin/releases/trains/:id/rollback',
+  '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
+]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
 forwardToApiLoop([
@@ -819,7 +830,7 @@ forwardToApiExt([
 // site-audit.ts (ADR 0040); deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/site-audit', '/v1/admin/projects/:id/site-audit/run']);
 // merge-queue.ts (ADR 0041); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/projects/:id/release-settings']);
+forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
 // pipeline.ts (console /pipeline); deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/pipeline/fix/:id']);
 // report-sentry.ts (close a closed report's Sentry issues from the report page); deploy size limit, 2026-10-30.

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **963** routes.
+> Generated: 2026-12-04 · **972** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 264 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 491 |
+| `jwtAuth` | 500 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -183,7 +183,11 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/fixes/:id/local-followup` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup/done` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/merge` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| GET | `/v1/admin/fixes/:id/quality` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| POST | `/v1/admin/fixes/:id/quality/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| POST | `/v1/admin/fixes/:id/quality/recheck` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/refresh-ci` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| POST | `/v1/admin/fixes/:id/revert` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/review` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id/timeline` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id/verification` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/verify.ts` |
@@ -299,6 +303,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | POST | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | DELETE | `/v1/admin/merge-queue/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
+| POST | `/v1/admin/merge-queue/:id/restore` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | POST | `/v1/admin/migrations/docs-token` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
 | GET | `/v1/admin/migrations/progress` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
 | DELETE | `/v1/admin/migrations/progress/:guide_slug` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
@@ -459,6 +464,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| PUT | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/projects/:id/radar` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/radar.ts` |
 | POST | `/v1/admin/projects/:id/radar/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/radar.ts` |
 | GET | `/v1/admin/projects/:id/recipe` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
@@ -470,6 +477,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/recipe/history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | POST | `/v1/admin/projects/:id/recipe/refresh` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/recipe/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
+| POST | `/v1/admin/projects/:id/release-freezes/:freezeId/lift` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | PUT | `/v1/admin/projects/:id/release-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | PUT | `/v1/admin/projects/:id/releases/:rid/commit` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/releases/:rid/kit` | `unknown` | `packages/server/supabase/functions/api/routes/release-kits.ts` |
@@ -660,6 +668,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/releases/auto-release` | `unknown` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | POST | `/v1/admin/releases/draft` | `unknown` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | GET | `/v1/admin/releases/stats` | `unknown` | `packages/server/supabase/functions/api/routes/releases.ts` |
+| POST | `/v1/admin/releases/trains/:id/rollback` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/repo/activity` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/repo/overview` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/repo/repos` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |

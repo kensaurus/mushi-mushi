@@ -145,5 +145,19 @@ export async function saveReleaseSettings(projectId: string, patch: Partial<Pick
 }
 
 export async function removeFromMergeQueue(id: string) {
-  return apiFetch<{ id: string; state: MergeQueueState }>(`/v1/admin/merge-queue/${id}`, { method: 'DELETE' })
+  return apiFetch<{ id: string; state: MergeQueueState; restoreWithinMinutes?: number }>(`/v1/admin/merge-queue/${id}`, { method: 'DELETE' })
+}
+
+/** Undo for Remove: puts the PR back in the queue (audited; within a few minutes of Remove). */
+export async function restoreToMergeQueue(id: string) {
+  return apiFetch<{ id: string; state: MergeQueueState }>(`/v1/admin/merge-queue/${id}/restore`, { method: 'POST' })
+}
+
+/**
+ * Rows merged in the last 24 h. A PR merged outside the queue long ago and
+ * only now taken off it is not "merged today" (2026-12-04).
+ */
+export function mergedToday<T extends Pick<MergeQueueRow, 'state' | 'merged_at'>>(rows: T[], now: Date): T[] {
+  const since = now.getTime() - 24 * 3600_000
+  return rows.filter((r) => r.state === 'merged' && (!r.merged_at || Date.parse(r.merged_at) >= since))
 }

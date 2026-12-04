@@ -1,0 +1,244 @@
+/**
+ * FILE: apps/admin/src/components/fixes/FixQualityPanel.tsx
+ * PURPOSE: A fix's quality gate on /fixes (ADR 0102): who made it (agent,
+ *          model, lane), the verdict for its PR's latest checked commit
+ *          (Ship / Held / Needs you) with the reasons and every check, what was
+ *          not checked, and one main action:
+ *            - not merged and held or needs you → "Approve this commit";
+ *            - merged → "Revert this fix" (opens a revert PR; the result
+ *              lists every step);
+ *          plus "Check again" for the PR's current commit.
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+import { Badge, Btn } from '../ui'
+import {
+  approveFixQuality,
+  CHECK_META,
+  loadFixQuality,
+  madeByLine,
+  recheckFixQuality,
+  revertFix,
+  VERDICT_META,
+  type FixQualityView,
+  type RollbackResult,
+} from '../../lib/qualityGate'
+import { RollbackResultView } from './RollbackResultView'
+
+interface Props {
+  fixId: string
+}
+
+export function FixQualityPanel({ fixId }: Props) {
+  const [view, setView] = useState<FixQualityView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert'>(null)
+  const [confirmRevert, setConfirmRevert] = useState(false)
+  const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const [result, setResult] = useState<RollbackResult | null>(null)
+
+  const load = useCallback(async () => {
+    const res = await loadFixQuality(fixId)
+    if (res.ok && res.data) {
+      setView(res.data)
+      setError(null)
+    } else {
+      setError(res.error?.message ?? 'could not load')
+    }
+  }, [fixId])
+
+  useEffect(() => {
+    setView(null)
+    setResult(null)
+    setNotice(null)
+    setConfirmRevert(false)
+    void load()
+  }, [load])
+
+  const recheck = async () => {
+    setBusy('recheck')
+    setNotice(null)
+    const res = await recheckFixQuality(fixId)
+    setBusy(null)
+    if (res.ok && res.data) {
+      setView((v) => (v ? { ...v, quality: res.data!.quality, policy: res.data!.policy } : v))
+      setNotice({ ok: true, message: 'Checked the latest commit just now.' })
+    } else {
+      setNotice({ ok: false, message: res.error?.message ?? 'The check could not run.' })
+    }
+  }
+
+  const approve = async () => {
+    if (!view?.quality) return
+    setBusy('approve')
+    setNotice(null)
+    const res = await approveFixQuality(fixId, view.quality.headSha)
+    setBusy(null)
+    if (res.ok && res.data?.quality) {
+      setView((v) => (v ? { ...v, quality: res.data!.quality } : v))
+      setNotice({ ok: true, message: 'Approved. "Decide for me" may queue this commit now; a new commit is checked again.' })
+    } else {
+      setNotice({ ok: false, message: res.error?.message ?? 'Could not approve it.' })
+    }
+  }
+
+  const revert = async () => {
+    setBusy('revert')
+    setConfirmRevert(false)
+    setResult(null)
+    const res = await revertFix(fixId)
+    setBusy(null)
+    if (res.ok && res.data) {
+      setResult(res.data)
+      void load()
+    } else {
+      setResult({ ok: false, headline: res.error?.message ?? 'The revert could not start.', steps: [], revertPrUrl: null, deployRunUrl: null })
+    }
+  }
+
+  if (error && !view) {
+    return (
+      <p className="text-2xs text-fg-muted" data-testid="fix-quality-error">
+        Quality gate: could not load ({error}).{' '}
+        <button type="button" className="text-accent-foreground underline underline-offset-2" onClick={() => void load()}>
+          Try again
+        </button>
+      </p>
+    )
+  }
+  if (!view) return <p className="text-2xs text-fg-faint">Loading the quality gate…</p>
+
+  const q = view.quality
+  const meta = q ? VERDICT_META[q.verdict] : null
+  const stopped = q && q.verdict !== 'ship' && !q.approvedAt
+  const showApprove = !view.merged && !!stopped
+  const showRevert = view.merged && view.canRevert && !result?.revertPrUrl
+
+  return (
+    <section aria-label="Quality gate" data-testid="fix-quality" className="space-y-1.5 border-t border-rule-subtle pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="text-xs font-medium text-fg">Quality gate</h4>
+          <p className="text-2xs text-fg-muted" data-testid="fix-quality-made-by">
+            Made by {madeByLine(view.madeBy)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {showApprove && (
+            <Btn size="sm" onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
+              Approve this commit
+            </Btn>
+          )}
+          {showRevert && !confirmRevert && (
+            <Btn size="sm" variant="danger" onClick={() => setConfirmRevert(true)} disabled={busy !== null} data-testid="fix-quality-revert">
+              Revert this fix
+            </Btn>
+          )}
+          {!view.merged && (
+            <Btn size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
+              Check again
+            </Btn>
+          )}
+        </div>
+      </div>
+
+      {!view.installed && <p className="text-2xs text-fg-muted">The quality gate is not set up on this server yet.</p>}
+      {view.installed && view.policy.mode === 'off' && <p className="text-2xs text-fg-muted">The quality gate is off for this app (Fixes → Merge queue → Quality gate).</p>}
+      {view.installed && view.policy.mode === 'warn' && <p className="text-2xs text-fg-muted">Warn only: this verdict is shown but stops nothing (Fixes → Merge queue → Quality gate).</p>}
+
+      {q && meta ? (
+        <div className="space-y-1" data-testid="fix-quality-verdict" data-verdict={q.verdict}>
+          <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+            <Badge tone={meta.tone} icon={meta.glyph} className="shrink-0">
+              {meta.word}
+            </Badge>
+            <span className="text-fg-secondary">{q.approvedAt ? 'A person approved this commit.' : meta.sentence}</span>
+            <span className="text-fg-faint">
+              commit <span className="font-mono">{q.headSha.slice(0, 7)}</span>
+            </span>
+          </div>
+          {q.verdict !== 'ship' && q.reasons.length > 0 && (
+            <ul className="list-disc pl-4 text-2xs text-fg-secondary" data-testid="fix-quality-reasons">
+              {q.reasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+          <ul className="space-y-0.5" aria-label="Checks">
+            {q.checks.map((c) => {
+              const cm = CHECK_META[c.status]
+              return (
+                <li key={c.id} className="text-2xs leading-snug" data-testid={`fix-quality-check-${c.id}`} data-status={c.status}>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <Badge tone={cm.tone} icon={cm.glyph} className="shrink-0">
+                      {cm.word}
+                    </Badge>
+                    <span className="text-fg-secondary">{c.label}</span>
+                  </div>
+                  {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}
+                </li>
+              )
+            })}
+          </ul>
+          {q.notChecked.length > 0 && (
+            <p className="text-2xs text-fg-muted" data-testid="fix-quality-not-checked">
+              Not checked: {q.notChecked.join(' ')}
+            </p>
+          )}
+        </div>
+      ) : (
+        view.installed && (
+          <p className="text-2xs text-fg-muted" data-testid="fix-quality-unchecked">
+            Not checked yet. Mushi checks a fix before "Decide for me" queues it{view.merged ? '' : ', or press Check again'}.
+          </p>
+        )
+      )}
+
+      {view.mergedVia && (
+        <p className="text-2xs text-fg-muted">
+          Shipped inside batch{' '}
+          {view.mergedVia.url ? (
+            <a href={view.mergedVia.url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline underline-offset-2">
+              #{view.mergedVia.number}
+            </a>
+          ) : (
+            `#${view.mergedVia.number}`
+          )}
+          .
+        </p>
+      )}
+      {view.revert?.url && !result && (
+        <p className="text-2xs text-fg-muted" data-testid="fix-quality-revert-open">
+          A revert is {view.revert.state === 'pr_merged' ? 'merged' : 'open'}:{' '}
+          <a href={view.revert.url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline underline-offset-2">
+            open the revert PR ↗
+          </a>
+        </p>
+      )}
+
+      {confirmRevert && (
+        <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-confirm">
+          <p className="text-fg">
+            Open a pull request that puts this fix&apos;s files back as they were before it merged? Nothing changes until you merge that pull request on GitHub.
+          </p>
+          <div className="flex gap-1.5">
+            <Btn size="sm" variant="danger" onClick={() => void revert()} loading={busy === 'revert'} data-testid="fix-quality-revert-go">
+              Open the revert PR
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setConfirmRevert(false)}>
+              Keep the fix
+            </Btn>
+          </div>
+        </div>
+      )}
+      {result && <RollbackResultView result={result} testId="fix-revert-result" />}
+
+      {notice && (
+        <p role="status" data-testid="fix-quality-notice" className={`text-2xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}>
+          <span aria-hidden="true">{notice.ok ? '✓ ' : '! '}</span>
+          {notice.message}
+        </p>
+      )}
+    </section>
+  )
+}

@@ -12,6 +12,7 @@ import { FixAttemptFlow } from './FixAttemptFlow'
 import { CursorArtifactsGallery } from './CursorArtifactsGallery'
 import { FixErrorPanel } from './FixErrorPanel'
 import { FixGateChecklist } from './FixGateChecklist'
+import { FixQualityPanel } from './FixQualityPanel'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import { isSuperseded, supersededLabel } from '../../lib/fixReportTruth'
 import { pluralizeWithCount } from '../../lib/format'
@@ -179,6 +180,8 @@ export function FixDetailPanel({
       {canLinkShippedIn(fix) && <ShippedInForm fixId={fix.id} prNumber={fix.pr_number} onLinked={onRefreshed} />}
 
       {fix.pr_url && CLOUD_FIX_AGENTS.has(fix.agent) && <FixGateChecklist fixId={fix.id} />}
+      {/* Who made it and whether it made things worse (ADR 0102): every fix with a pull request. */}
+      {fix.pr_url && <FixQualityPanel fixId={fix.id} />}
 
       {timeline ? (
         <div>

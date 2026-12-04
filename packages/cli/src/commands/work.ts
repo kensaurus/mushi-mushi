@@ -938,9 +938,9 @@ export interface WorkOptions {
 /** `gone`: the report is already fixed on the base branch (its own check no longer reproduces, or the agent found the fix there); it is closed, see work-recheck.ts. */
 type WorkResult = 'pr_opened' | 'no_change' | 'verdict' | 'timeout' | 'skipped' | 'stopped' | 'failed' | 'gone'
 
-/** @internal Exported for tests only. Where a local worker run happened, for the PR body (hashed host id, lane id). */
+/** @internal Exported for tests only. Where a local worker run happened, for the PR body (hashed host id, lane id, model; ADR 0102). */
 export function agentRunWhere(identity: AgentRunIdentity | undefined): string {
-  const parts = [identity?.hostId ? `host ${identity.hostId.slice(0, 12)}` : '', identity?.laneId ? `lane ${identity.laneId}` : ''].filter(Boolean)
+  const parts = [identity?.model ? `model ${identity.model}` : '', identity?.hostId ? `host ${identity.hostId.slice(0, 12)}` : '', identity?.laneId ? `lane ${identity.laneId}` : ''].filter(Boolean)
   return parts.length > 0 ? ` (${parts.join(', ')})` : ''
 }
 

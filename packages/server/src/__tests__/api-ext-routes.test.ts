@@ -96,6 +96,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
   // ADR 0107: endpoint probes (read, set up or remove, prove, run).
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
+  // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
 ]
 
 describe('route groups that run in api-more', () => {

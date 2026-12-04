@@ -649,12 +649,13 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
   }
+  // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
+  const madeBy = { model: typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null, agent: laneAgentOf(lane) ?? null }
   const won = await claimFirstFree(candidates, async (r) => {
-    const { data, error } = await db
-      .from('work_claims')
-      .insert({ kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() })
-      .select('id')
-      .single()
+    const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() }
+    let { data, error } = await db.from('work_claims').insert({ ...base, ...madeBy }).select('id').single()
+    // Before migration 20261204500000 the columns are missing: claim without them rather than stop the worker.
+    if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
     if (error?.code === '23505') return { won: false as const }
     if (error || !data) throw new Error(`claim insert failed: ${error?.message ?? 'no row'}`)
     return { won: true as const, claimId: (data as { id: string }).id }
@@ -834,6 +835,12 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (d.fixId) {
     const { data: fix } = await db.from('fix_attempts').select('id, report_id').eq('id', d.fixId).maybeSingle()
     if ((fix as { report_id?: string } | null)?.report_id === own.report_id) fixId = d.fixId
+  }
+  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
+  if (fixId) {
+    const { data: claimModel } = await db.from('work_claims').select('model').eq('id', own.id).maybeSingle()
+    const model = (claimModel as { model?: string | null } | null)?.model
+    if (model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
   }
   const { data: ended } = await db
     .from('work_claims')
