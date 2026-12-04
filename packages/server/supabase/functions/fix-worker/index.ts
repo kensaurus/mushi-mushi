@@ -1597,7 +1597,7 @@ ${
         );
       const prTitle = fix.summary;
       // Marked AI-generated (EU AI Act Art. 50): a first line here, a label and a commit trailer below.
-      const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((_reportRaw as Record<string, unknown> | null)?.summary as string | null) ?? null, togetherIds.map((id) => ({ id, summary: togetherSummaries.get(id) ?? null }))));
+      const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((leadReport as Record<string, unknown> | null)?.summary as string | null) ?? null, togetherIds.map((id) => ({ id, summary: togetherSummaries.get(id) ?? null }))));
       // One commit with every file, on top of the branch when it exists, its
       // tree built from the base commit the edits were applied to.
       const commit = await commitFixToBranch({
