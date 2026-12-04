@@ -46,6 +46,8 @@ export interface TruthAttempt {
   pr_number?: number | null
   pr_state?: string | null
   merged_at?: string | null
+  /** The merged PR the fix shipped in when its own PR closed unmerged (a batch, F1). */
+  merged_via_pr_number?: number | null
   check_run_conclusion?: string | null
   /** CI verdict for the PR head (Plan 022): an infra stop buckets as `ci_infra`. */
   ci_infra?: unknown
@@ -158,7 +160,8 @@ export function deriveReportFixTruth(input: {
   const base = {
     reportId: input.reportId,
     latestAttemptId: latest?.id ?? null,
-    mergedPrNumber: merged?.pr_number ?? null,
+    // The PR that shipped it: a batch it was folded into, else its own (F1).
+    mergedPrNumber: merged?.merged_via_pr_number ?? merged?.pr_number ?? null,
     fixed: FIXED_REPORT_STATUSES.has(status) || merged != null,
     retryable: false,
     credential: null,
@@ -336,7 +339,8 @@ export function fixDispatchResolvedBlock(
   }
   const merged = [...attempts].sort((a, b) => ts(b) - ts(a)).find(isAttemptMerged)
   if (merged || FIXED_REPORT_STATUSES.has(status)) {
-    const by = merged?.pr_number != null ? `by PR #${merged.pr_number}` : ''
+    const shippedBy = merged?.merged_via_pr_number ?? merged?.pr_number
+    const by = shippedBy != null ? `by PR #${shippedBy}` : ''
     return {
       code: 'ALREADY_FIXED',
       message: `Already fixed${by ? ` ${by}` : ''} — reopen the report to dispatch again.`,
