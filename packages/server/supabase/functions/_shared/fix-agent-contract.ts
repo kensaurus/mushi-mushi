@@ -132,6 +132,8 @@ export interface FixPrBodyInput {
   checkedBy?: readonly string[]
   /** Set when the change needs a careful read: why. */
   needsReview?: string | null
+  /** The other reports one combined pull request fixes (ADR 0111), each with its summary. */
+  alsoReports?: ReadonlyArray<{ id: string; summary?: string | null }>
 }
 
 /**
@@ -142,9 +144,14 @@ export interface FixPrBodyInput {
  * is capped, so the body fits in a PR on a public repo.
  */
 export function fixPrBody(input: FixPrBodyInput): string {
-  const out: string[] = [`Mushi report: ${input.reportId}`]
+  const also = (input.alsoReports ?? []).slice(0, 20)
+  // One line per report: the indexer and the release check read each of them.
+  const out: string[] = [[`Mushi report: ${input.reportId}`, ...also.map((r) => `Mushi report: ${safe(r.id, 64)}`)].join('\n')]
   if (input.needsReview) out.push(`**Needs a careful review:** ${safe(input.needsReview, 300)}`)
-  out.push(`## What broke\n${safe(input.whatBroke, 600) || 'The report gives no summary; see the report.'}`)
+  const broke = also.length
+    ? [input.whatBroke, ...also.map((r) => r.summary)].map((t) => `- ${safe(t, 300) || 'The report gives no summary; see the report.'}`).join('\n')
+    : safe(input.whatBroke, 600) || 'The report gives no summary; see the report.'
+  out.push(`## What broke\n${broke}`)
   const files = input.files.slice(0, 20).map((f) => `- \`${safe(f.path, 200)}\`${f.reason ? `: ${safe(f.reason, 200)}` : ''}`)
   const more = input.files.length > 20 ? [`- and ${input.files.length - 20} more`] : []
   out.push(`## What changed\n${[safe(input.whatChanged, 1500), [...files, ...more].join('\n')].filter(Boolean).join('\n\n') || 'See the diff.'}`)

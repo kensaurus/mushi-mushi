@@ -197,3 +197,40 @@ export function composeTogetherPacket(
   const packet = [head, ...body].join('\n\n')
   return handOff ? `${withPlainWriting(packet)}\n\n${task}` : packet
 }
+
+/** The other reports a cloud dispatch fixes with its own (dispatch_metadata.together.report_ids, the lead left out). */
+export function togetherReportIdsOf(meta: unknown, leadReportId: string): string[] {
+  const t = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).together : null
+  const ids = t && typeof t === 'object' ? (t as Record<string, unknown>).report_ids : null
+  if (!Array.isArray(ids)) return []
+  return [...new Set(ids.filter((x): x is string => typeof x === 'string' && x !== leadReportId))].slice(0, TOGETHER_MAX_PER_PR - 1)
+}
+
+const one = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '')
+
+/**
+ * The report the edge fix model reads for a combined fix (ADR 0111): the
+ * lead's row (its device, console and network evidence stay), with a summary,
+ * description, diagnosis and steps that name every report, numbered. The rest
+ * of the fix-worker (code search, context, prompt, PR) then reads one report,
+ * as for a single fix.
+ */
+export function togetherReportView(lead: Record<string, unknown>, others: ReadonlyArray<Record<string, unknown>>): Record<string, unknown> {
+  if (others.length === 0) return lead
+  const all = [lead, ...others]
+  const s2 = (r: Record<string, unknown>) => (r.stage2_analysis as Record<string, unknown> | null) ?? {}
+  const steps = (r: Record<string, unknown>) => (Array.isArray(r.reproduction_steps) ? (r.reproduction_steps as unknown[]) : (Array.isArray(s2(r).reproductionSteps) ? (s2(r).reproductionSteps as unknown[]) : []))
+  const per = Math.max(400, Math.floor(7_000 / all.length))
+  const head = (r: Record<string, unknown>, i: number) => `Report ${i + 1} of ${all.length} (${String(r.id)})`
+  return {
+    ...lead,
+    summary: `${all.length} bugs fixed together: ${all.map((r) => one(r.summary, 120) || 'no summary').join('; ')}`.slice(0, 480),
+    description: all.map((r, i) => `${head(r, i)}: ${one(r.summary, 200)}\n${one(r.description, per)}`).join('\n\n'),
+    reproduction_steps: all.flatMap((r, i) => steps(r).slice(0, 5).map((s) => `[Report ${i + 1}] ${one(s, 300)}`)),
+    stage2_analysis: {
+      ...s2(lead),
+      rootCause: all.map((r, i) => `${head(r, i)}: ${one(s2(r).rootCause, Math.floor(2_800 / all.length)) || 'not diagnosed'}`).join('\n'),
+      suggestedFix: all.map((r, i) => `${head(r, i)}: ${one(s2(r).suggestedFix, Math.floor(2_800 / all.length)) || 'no suggestion'}`).join('\n'),
+    },
+  }
+}

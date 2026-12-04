@@ -220,6 +220,14 @@ import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
+import { mushiReportLines, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
+import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
+
+/** The report columns the fix reads (one report, or each report of a combined fix). */
+const REPORT_FIX_COLUMNS =
+  'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
+  'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
+  'judge_score, custom_metadata, lane';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -561,6 +569,18 @@ Deno.serve(
       .update({ fix_attempt_id: fixAttemptId })
       .eq('id', dispatch.id);
 
+    // Fix selected together (ADR 0111): each other report gets its own attempt
+    // under this one now, so no other fix takes it while this one runs. The
+    // database copies this attempt's state (PR, CI, merge) onto them.
+    const togetherIds = togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id);
+    const togetherSummaries = new Map<string, string | null>();
+    if (togetherIds.length) {
+      const { error: kidsErr } = await db
+        .from('fix_attempts')
+        .insert(togetherIds.map((reportId) => ({ report_id: reportId, project_id: dispatch.project_id, agent: requestedAgent, status: 'running', combined_into: fixAttemptId })));
+      if (kidsErr) log.error('combined fix: the other reports\' attempts were not stored', { fixAttemptId, err: kidsErr.message });
+    }
+
     try {
       // ---- 3. Load report, settings, RAG context -----------------------------
       // Wave S (2026-04-23, PERF): narrow `select('*')` to the columns we
@@ -575,11 +595,7 @@ Deno.serve(
       const [{ data: _reportRaw }, { data: _settingsRaw }, { data: project }] = await Promise.all([
         db
           .from('reports')
-          .select(
-            'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
-              'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
-              'judge_score, custom_metadata, lane',
-          )
+          .select(REPORT_FIX_COLUMNS)
           .eq('id', dispatch.report_id)
           // Defence in depth: the dispatch route checks this too.
           .eq('project_id', dispatch.project_id)
@@ -597,7 +613,17 @@ Deno.serve(
         db.from('projects').select('id, name, owner_id').eq('id', dispatch.project_id).single(),
       ]);
       // Scrubbed once here: every prompt, agent task body and quote below reads this copy.
-      const report = reportForModel(_reportRaw as unknown as Record<string, unknown> | null);
+      const leadReport = reportForModel(_reportRaw as unknown as Record<string, unknown> | null);
+      // A combined fix (ADR 0111): the model reads every report, numbered, in one report.
+      let others: Array<Record<string, unknown>> = [];
+      if (togetherIds.length && leadReport) {
+        const { data: otherRows } = await db.from('reports').select(REPORT_FIX_COLUMNS).in('id', togetherIds).eq('project_id', dispatch.project_id);
+        others = ((otherRows ?? []) as unknown as Array<Record<string, unknown>>)
+          .map((r) => reportForModel(r))
+          .filter((r): r is Record<string, unknown> => !!r);
+        for (const r of others) togetherSummaries.set(String(r.id), (r.summary as string | null) ?? null);
+      }
+      const report = leadReport && others.length ? togetherReportView(leadReport, others) : leadReport;
       const settings = _settingsRaw as unknown as Record<string, unknown> | null;
 
       if (!report) throw new Error(`Report ${dispatch.report_id} not found`);
@@ -1571,7 +1597,7 @@ ${
         );
       const prTitle = fix.summary;
       // Marked AI-generated (EU AI Act Art. 50): a first line here, a label and a commit trailer below.
-      const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((report as Record<string, unknown> | null)?.summary as string | null) ?? null));
+      const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((_reportRaw as Record<string, unknown> | null)?.summary as string | null) ?? null, togetherIds.map((id) => ({ id, summary: togetherSummaries.get(id) ?? null }))));
       // One commit with every file, on top of the branch when it exists, its
       // tree built from the base commit the edits were applied to.
       const commit = await commitFixToBranch({
@@ -1726,6 +1752,12 @@ ${
           newStatus: 'fixing',
         }).catch((e) =>
           log.warn('Reporter notification failed', { reportId: dispatch.report_id, err: String(e) }),
+        );
+      }
+      // A combined fix (ADR 0111): every other report goes to Fixing with this PR, and its reporter hears it.
+      if (togetherIds.length) {
+        await moveCombinedReportsToFixing(db, fixAttemptId, { url: prUrl, branch: prResult.branch }, (n) =>
+          notifyReportStatusTransition(db, n).catch((e) => log.warn('Reporter notification failed', { reportId: n.reportId, err: String(e) })),
         );
       }
 
@@ -2365,10 +2397,16 @@ async function dispatchToCloudAgent(
     await nativePlaybookForReport(db, report, { quoteEvidence: true }),
   );
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
+  // A combined fix (ADR 0111): one pull request whose description lists every report.
+  const together = togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id);
+  const togetherNote = together.length
+    ? `## One pull request for ${together.length + 1} reports\nThe report above numbers them. Fix each one. The pull request description starts with these lines, one per report:\n${mushiReportLines([dispatch.report_id, ...together])}`
+    : '';
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  const prompt = buildCloudAgentPrompt(earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt, {
+  const withEarlier = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
+  const prompt = buildCloudAgentPrompt(togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier, {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
     repoName: repo.repo,
@@ -3513,6 +3551,8 @@ function buildPrBody(
   fix: { rationale: string; needsHumanReview: boolean; files: ReadonlyArray<{ path: string; reason: string }> },
   reportId: string,
   whatBroke: string | null,
+  /** The other reports of a combined fix (ADR 0111): one `Mushi report:` line each. */
+  alsoReports: ReadonlyArray<{ id: string; summary: string | null }> = [],
 ): string {
   // The template every fix agent's PR shares (plan Q7): what broke, what
   // changed, how it was checked. The fix model runs no commands, so the
@@ -3525,6 +3565,7 @@ function buildPrBody(
     evidence: null,
     checkedBy: ['The fix model cannot run commands, so nothing ran before this pull request opened. CI, Mushi verify and the AI review check it.'],
     needsReview: fix.needsHumanReview ? 'the fix model was not confident in this change. Read the rationale before approving.' : null,
+    alsoReports,
   });
   const link = reportConsoleLink(reportId);
   return link ? `${body}\n\n${link}` : body;
