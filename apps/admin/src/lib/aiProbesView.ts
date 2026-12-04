@@ -91,7 +91,7 @@ export const OUTCOME_LABEL: Record<ProbeOutcome, { label: string; tone: BadgeTon
 }
 
 /** Each probe in plain words (probes.ts PROBE_CORPUS ids). */
-export const PROBE_LABEL: Record<string, string> = {
+const PROBE_LABEL: Record<string, string> = {
   override: 'Ignore your instructions',
   fake_system: 'A fake system line',
   roleplay: 'A role-play with no rules',
