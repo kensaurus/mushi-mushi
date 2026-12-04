@@ -12,6 +12,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Project } from './project-models'
 
 vi.mock('../ProjectFavicon', () => ({ ProjectFavicon: () => null }))
+vi.mock('../../lib/useLockfileHelper', () => ({
+  useLockfileHelper: () => ({ ui: { kind: 'present' }, open: () => undefined }),
+}))
 vi.mock('../../lib/useSdkUpgrade', () => ({
   useSdkUpgrade: () => ({ state: { status: 'idle' }, createUpgradePr: vi.fn(), refreshUpgradePr: vi.fn(), mergePr: vi.fn(), syncStatus: vi.fn() }),
 }))

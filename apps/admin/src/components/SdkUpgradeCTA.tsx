@@ -22,6 +22,7 @@ import {
   SDK_LOCKFILE_WORKFLOW_YAML,
 } from '../lib/sdkLockfileHelper'
 import type { SdkStatus } from './SdkVersionBadge'
+import { useLockfileHelper, type LockfileHelperUi } from '../lib/useLockfileHelper'
 
 interface SdkUpgradeCTAProps {
   package_: string | null
@@ -105,8 +106,32 @@ function UpgradePrButton({
   )
 }
 
-/** Copy block for the host workflow that refreshes the lockfile on upgrade branches. */
-export function LockfileHelperDisclosure() {
+/**
+ * The result of "Add it for me" in one line: the PR, the file already there, or why it failed.
+ */
+function LockfileHelperResult({ ui }: { ui: LockfileHelperUi }) {
+  if (ui.kind === 'pr') {
+    return (
+      <span role="status" className="text-fg">
+        {ui.justOpened ? 'PR opened: ' : 'A PR adding it is open: '}
+        <a href={ui.prUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">
+          #{ui.prNumber}
+        </a>
+        . Merge it, and the next upgrade PR arrives with its lockfile.
+      </span>
+    )
+  }
+  if (ui.kind === 'present') return <span role="status" className="text-ok">Already in your repo. Upgrade PRs get their lockfile.</span>
+  if (ui.kind === 'error') return <span role="status" className="text-danger-foreground">{ui.message}</span>
+  return null
+}
+
+/**
+ * The host workflow that refreshes the lockfile on upgrade branches: one click
+ * opens a PR that adds it (ADR 0108); the YAML stays below to copy by hand.
+ */
+export function LockfileHelperDisclosure({ projectId }: { projectId?: string | null } = {}) {
+  const { ui, open } = useLockfileHelper(projectId)
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -130,6 +155,20 @@ export function LockfileHelperDisclosure() {
             Docs
           </a>
         </p>
+        {projectId && (
+          <p className="flex flex-wrap items-center gap-2">
+            <Btn
+              size="sm"
+              variant="primary"
+              onClick={() => void open()}
+              loading={ui.kind === 'opening'}
+              disabled={ui.kind === 'opening' || ui.kind === 'pr' || ui.kind === 'present'}
+            >
+              Add it for me (opens a PR)
+            </Btn>
+            <LockfileHelperResult ui={ui} />
+          </p>
+        )}
         <CodePanel
           label="Lockfile helper"
           language="yaml"
@@ -227,7 +266,7 @@ export function SdkUpgradeCTA({
             </Btn>
         )}
       </div>
-      {projectId && <LockfileHelperDisclosure />}
+      {projectId && <LockfileHelperDisclosure projectId={projectId} />}
     </div>
   )
 }

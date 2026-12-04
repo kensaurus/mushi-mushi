@@ -41,6 +41,7 @@ export type GithubJob =
   | 'revert_pr'
   | 'ci_cost_fix'
   | 'sdk_upgrade'
+  | 'sdk_lockfile_helper'
 
 interface JobPermissions {
   permissions: Record<string, GithubPermissionLevel>
@@ -124,6 +125,13 @@ export const GITHUB_JOB_PERMISSIONS: Readonly<Record<GithubJob, JobPermissions>>
    * commits the bumped manifests on a branch, opens the PR.
    */
   sdk_upgrade: { permissions: { contents: 'write', pull_requests: 'write' } },
+
+  /**
+   * The console's "Add the lockfile workflow" (ADR 0108): one PR that adds
+   * .github/workflows/mushi-sdk-lockfile.yml for the owner to review. Adding a
+   * workflow file needs workflows: write, so it is required here.
+   */
+  sdk_lockfile_helper: { permissions: { contents: 'write', pull_requests: 'write', workflows: 'write' } },
 })
 
 /**

@@ -6,7 +6,8 @@
 
 import type { getServiceClient } from './db.ts'
 import { ghFetchOptional } from './github-pr.ts'
-import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
+import { parseGithubRepoUrl } from './github.ts'
+import { sdkUpgradeGithubToken } from './sdk-upgrade-token.ts'
 import { log as rootLog } from './logger.ts'
 import { isUmbrellaLauncherOnly, UPGRADEABLE_PACKAGES } from './sdk-upgrade-plan.ts'
 import { upsertProjectSdkObservationAsync } from './sdk-observation.ts'
@@ -123,7 +124,7 @@ export async function scanProjectDeclaredSdk(
   const repoRef = parseGithubRepoUrl(repoUrl)
   if (!repoRef) return null
 
-  const token = await resolveProjectGithubToken(db, projectId)
+  const token = await sdkUpgradeGithubToken(db, projectId, repoUrl)
   if (!token) return null
 
   const { owner, repo } = repoRef
