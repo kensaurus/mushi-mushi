@@ -81,6 +81,26 @@ only a short hint of each key. A key can belong to one app or be shared with you
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
 
+Each Cursor key shows how much of its plan the account has used and when that resets.
+Mushi Mushi reads this every 10 minutes with Cursor's own usage call, which Cursor does
+not document. A new cloud fix starts on the key whose account should pay, in this order:
+
+1. An app's own key first, then its organization's and universal keys, then each key's
+   priority.
+2. Among keys at the same place, the account that resets first, because unused usage is
+   lost at the reset.
+3. Then the account with the most room.
+
+Keys are skipped in these cases:
+
+- A key whose account is at its cap (98%, or 97% with on-demand billing on) is skipped
+  until it resets.
+- A key whose on-demand spend goes up is stopped until its reset.
+- A key whose usage cannot be read counts as unknown. It is tried only after the keys
+  that have room.
+
+**Stop reading its usage** turns the reading off for one key.
+
 **Run AI on** picks Claude or OpenAI for every app in the organization. An owner or
 admin can change it.
 

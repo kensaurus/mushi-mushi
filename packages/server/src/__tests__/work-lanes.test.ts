@@ -11,6 +11,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import * as lanesMod from '../../supabase/functions/_shared/work-lanes.ts'
+import * as telemetry from '../../supabase/functions/_shared/work-telemetry.ts'
 import {
   AUTO_REQUEUE_WINDOW_MS,
   claimFirstFree,
@@ -412,5 +414,61 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(p.value.status.can).toEqual(['cursor_login', 'lane_agent'])
     expect(p.value.lanes[0]!.status).toMatchObject({ agent: 'claude', agentFallback: 'missing' })
     expect(p.value.lanes[1]!.status).not.toHaveProperty('agentFallback')
+  })
+})
+
+describe('Cursor accounts on a worker (ADR 0109)', () => {
+  const NOW = new Date('2026-12-04T09:00:00Z')
+  const at = (minAgo: number) => new Date(NOW.getTime() - minAgo * 60_000).toISOString()
+  const spentRun = (minAgo: number) => ({ failure_kind: 'infra', detail: 'Increase limits', finished_at: at(minAgo), account_spent: true })
+
+  it("a spent account's refusals neither hold the lane back nor break a real streak", () => {
+    expect(lanesMod.laneInfraBackoff([spentRun(1), spentRun(2), spentRun(3)], NOW)).toBeNull()
+    // Without the mark the same rows hold the lane: the mark is what lets the next account run.
+    expect(lanesMod.laneInfraBackoff([spentRun(1), spentRun(2), spentRun(3)].map((r) => ({ ...r, account_spent: false })), NOW)).toMatch(/plan refused/)
+    const machine = { failure_kind: 'infra', detail: 'git fetch: Permission denied', finished_at: at(0.5), account_spent: false }
+    expect(lanesMod.laneInfraBackoff([machine, spentRun(1), { ...machine, finished_at: at(2) }], NOW)).toMatch(/last 2 runs failed on the machine/)
+  })
+
+  it("a spent account's refusals never take a report out of the ranked list", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({ report_id: 'r1', failure_kind: 'infra', finished_at: at(i + 1), account_spent: true }))
+    expect(lanesMod.infraLoopingReports(rows, NOW).size).toBe(0)
+    expect(lanesMod.infraLoopingReports(rows.map((r) => ({ ...r, account_spent: false })), NOW).has('r1')).toBe(true)
+  })
+
+  it('the done body names the account; a spent one goes with a failed run only', () => {
+    const base = { outcome: 'failed', failureKind: 'infra', detail: 'x' }
+    expect(lanesMod.parseClaimDone({ ...base, account: { id: 'main', spent: true } })).toMatchObject({ ok: true, value: { account: { id: 'main', spent: true } } })
+    expect(lanesMod.parseClaimDone(base)).toMatchObject({ ok: true, value: { account: null } })
+    expect(lanesMod.parseClaimDone({ ...base, account: { id: 'Main Account', spent: true } }).ok).toBe(false)
+    expect(lanesMod.parseClaimDone({ outcome: 'no_change', account: { id: 'main', spent: true } }).ok).toBe(false)
+  })
+
+  it('routing settings are checked field by field against the accounts the machine reported', () => {
+    const known = new Set(['main', 'spare'])
+    const good = { paused: false, allowUnmetered: false, accounts: [{ id: 'main', priority: 1, enabled: true, capFirst: 95.04, capOther: 90 }] }
+    expect(lanesMod.parseAccountRoutingInput(good, known)).toEqual({ ok: true, value: { ...good, accounts: [{ ...good.accounts[0], capFirst: 95 }] } })
+    expect(lanesMod.parseAccountRoutingInput({ ...good, accounts: [{ ...good.accounts[0], id: 'other' }] }, known)).toMatchObject({ ok: false, message: expect.stringMatching(/no Cursor account "other"/) })
+    expect(lanesMod.parseAccountRoutingInput({ ...good, accounts: [good.accounts[0], good.accounts[0]] }, known)).toMatchObject({ ok: false, message: expect.stringMatching(/twice/) })
+    expect(lanesMod.parseAccountRoutingInput({ ...good, accounts: [{ ...good.accounts[0], capOther: 20 }] }, known).ok).toBe(false)
+    expect(lanesMod.parseAccountRoutingInput({ ...good, paused: 'yes' }, known).ok).toBe(false)
+    expect(lanesMod.accountRoutingFrom(good)).toEqual(lanesMod.parseAccountRoutingInput(good, known).ok ? (lanesMod.parseAccountRoutingInput(good, known) as { value: unknown }).value : null)
+    expect(lanesMod.accountRoutingFrom({ accounts: 'x' })).toBeNull()
+    expect(lanesMod.accountRoutingFrom(null)).toBeNull()
+  })
+
+  it('the account meters are kept closed: known states, masked e-mails, no extra fields', () => {
+    const cleaned = telemetry.cleanAccounts([
+      { id: 'main', email: 'm***@e***.com', state: 'ready', first: 50.06, other: 1, total: null, resetAt: '2026-12-31T07:38:00Z', onDemand: { enabled: true, spentCents: 12 }, plan: 'Ultra', readAgeSec: 30, readError: null, running: 1, key: 'secret' },
+      { id: 'leak', email: 'person@example.com', state: 'ready' },
+      { id: 'x', state: 'rich' },
+      { id: 'main', state: 'ready' },
+    ])
+    expect(cleaned).toEqual([
+      { id: 'main', email: 'm***@e***.com', state: 'ready', first: 50.1, other: 1, total: null, resetAt: '2026-12-31T07:38:00.000Z', onDemand: { enabled: true, spentCents: 12 }, plan: 'Ultra', readAgeSec: 30, readError: null, running: 1 },
+      { id: 'leak', email: null, state: 'ready', first: null, other: null, total: null, resetAt: null, onDemand: null, plan: null, readAgeSec: null, readError: null, running: 0 },
+    ])
+    expect(telemetry.cleanHostTelemetry({ accounts: [{ id: 'main', state: 'spent' }] })).toMatchObject({ accounts: [{ id: 'main', state: 'spent' }] })
+    expect(lanesMod.HOST_STATES).toContain('account-wait')
   })
 })

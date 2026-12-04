@@ -21,8 +21,13 @@
  *          (the daily probe, or the pool once its cooldown has passed) sets
  *          the status back to active; until then the next key pays.
  *
- *          Cursor has no API for remaining credit, so the limit is a count of
- *          dispatches, not dollars. Open reports rank by severity, the judge
+ *          The daily limit is a count of dispatches. ADR 0109 adds the
+ *          account's own meter (Cursor's undocumented usage call, read by the
+ *          cron into byok_keys.usage_reading): with a reading, each tick stops
+ *          at the account's cap or waits when it spends faster than it needs
+ *          to reach the cap by the account's own reset (cursor-usage-db.ts
+ *          spendDownPace); with none, the count alone applies. The window
+ *          itself still runs to the date the owner typed. Open reports rank by severity, the judge
  *          score and a named component, times 1.3 when the report already has
  *          Sentry or stack evidence. The worker only reads and dispatches; it
  *          never merges anything (fixes open draft PRs as usual).
@@ -51,6 +56,8 @@ export interface SpendDownKey {
   spend_down_model: string | null
   spend_down_daily_limit: number
   spend_down_window_days: number
+  /** The account's last meter reading (ADR 0109, cursor-usage.ts); absent before migration 20261204620000. */
+  usage_reading?: unknown
 }
 
 export type SpendDownState = 'off' | 'not_started' | 'active' | 'expired' | 'key_unusable'

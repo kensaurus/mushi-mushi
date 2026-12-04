@@ -54,6 +54,7 @@ import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { AiPrivacySection } from './AiPrivacySection';
 import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
+import { CursorUsageLine } from './CursorUsageLine';
 import { consoleDate } from '../../lib/format';
 
 interface ProviderMeta {
@@ -286,6 +287,7 @@ export function ByokPanel() {
   const [testPending, setTestPending] = useState<string | null>(null);
   const [expiryEdit, setExpiryEdit] = useState<{ id: string; value: string } | null>(null);
   const [expirySaving, setExpirySaving] = useState(false);
+  const [meterSaving, setMeterSaving] = useState<string | null>(null);
   // Null = the default for the provider: "All my apps" where the user may
   // add one (ADR 0031), else "This organization", else this app.
   const [newScope, setNewScope] = useState<KeyScope | null>(null);
@@ -438,6 +440,23 @@ export function ByokPanel() {
       message: res.ok
         ? `Done. ${scopeReach(scope, sharing, universal)}`
         : describeByokError(res.error, 'The key was not moved. Retry in a moment.').message,
+    });
+    reload();
+  }
+
+  // ADR 0109: whether Mushi reads this Cursor key's usage meter.
+  async function saveUsageMeter(key: PoolKey, on: boolean) {
+    setMeterSaving(key.id);
+    const res = await apiFetch(`/v1/admin/byok/keys/${key.id}/usage-meter`, { method: 'PUT', body: JSON.stringify({ on }) });
+    setMeterSaving(null);
+    setNotice({
+      scope: key.id,
+      ok: res.ok,
+      message: res.ok
+        ? on
+          ? 'Saved. Mushi Mushi reads its usage within 10 minutes.'
+          : 'Saved. Its usage is no longer read; new fixes try keys with a reading first.'
+        : describeByokError(res.error, 'Not saved. Retry in a moment.').message,
     });
     reload();
   }
@@ -613,6 +632,9 @@ export function ByokPanel() {
           <RowStatus status={isReplacedKeyView(view) ? { ...view, label: view.label ?? 'Replaced', mark: 'cancelled' } : view} />
           {poolKey?.provider_slug === 'cursor' && (
             <CursorReachLine reach={poolKey.repoReach} checking={testPending === poolKey.id} onCheckAgain={() => void testKey(k)} />
+          )}
+          {poolKey?.provider_slug === 'cursor' && (
+            <CursorUsageLine keyRow={poolKey} now={Date.now()} canEdit={!readOnly} saving={meterSaving === poolKey.id} onToggle={(on) => void saveUsageMeter(poolKey, on)} />
           )}
           {(() => {
             const first = duplicates.get(k.id);

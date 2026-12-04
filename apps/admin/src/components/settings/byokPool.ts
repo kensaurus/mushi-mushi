@@ -42,6 +42,21 @@ export interface PoolKey {
   movableByMe?: boolean;
   /** Cursor keys: the apps' repos the key's Cursor account can and cannot reach (absent until checked). */
   repoReach?: CursorRepoReach | null;
+  /** Cursor keys (ADR 0109): the account's last usage reading, when it was read, why the last read failed, and whether Mushi reads it. */
+  usage?: CursorKeyUsage | null;
+  usageReadAt?: string | null;
+  usageReadError?: string | null;
+  usageMeter?: boolean;
+}
+
+/** A Cursor key's account meter as the server stored it (_shared/cursor-usage.ts). Percents are used percent. */
+interface CursorKeyUsage {
+  at: string;
+  first: number | null;
+  other: number | null;
+  total: number | null;
+  resetAt: string | null;
+  onDemand: { enabled: boolean; spentCents: number } | null;
 }
 
 /** Cursor keys: which repos the account reaches, from its last check (cursor-repo-reach.ts on the server). */

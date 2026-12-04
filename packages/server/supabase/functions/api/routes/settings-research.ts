@@ -49,6 +49,7 @@ import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sent
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
 import { loadCursorReach, reachSummary, refreshCursorReach } from '../../_shared/cursor-repo-reach.ts';
+import { storedUsage } from '../../_shared/cursor-usage.ts';
 import {
   canManageSharedKeys,
   keyOwnerFilter,
@@ -80,7 +81,7 @@ function appKeyOwner(
  * key from any app even where it does not serve that app. API keys (CLI, MCP)
  * see only the app's rows.
  */
-async function manageKeyOwner(
+export async function manageKeyOwner(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   project: { id: string; organization_id?: string | null },
@@ -238,7 +239,7 @@ function notShareable(c: Context): Response {
  * admin may change, re-test or delete it. Answers 404 when the project cannot
  * see the key at all.
  */
-async function sharedKeyWriteGuard(
+export async function sharedKeyWriteGuard(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   project: { id: string; organization_id?: string | null; organization_role?: string | null },
@@ -3598,6 +3599,16 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .filter((k) => k.provider_slug === 'cursor')
       .map((k) => k.id);
     const reachById = cursorIds.length ? await loadCursorReach(db, cursorIds) : new Map();
+    // ADR 0109: each Cursor key's usage meter, read on its own (no columns before migration 20261204620000).
+    const usageById = new Map<string, { usage: ReturnType<typeof storedUsage>; usageReadAt: string | null; usageReadError: string | null; usageMeter: boolean }>();
+    if (cursorIds.length) {
+      const usageResult = await db.from('byok_keys').select('id, usage_reading, usage_read_at, usage_read_error, usage_meter').in('id', cursorIds);
+      if (!usageResult.error) {
+        for (const r of (usageResult.data ?? []) as Array<{ id: string; usage_reading?: unknown; usage_read_at?: string | null; usage_read_error?: string | null; usage_meter?: boolean | null }>) {
+          usageById.set(r.id, { usage: storedUsage(r.usage_reading), usageReadAt: r.usage_read_at ?? null, usageReadError: r.usage_read_error ?? null, usageMeter: r.usage_meter !== false });
+        }
+      }
+    }
     let orgRepos: string[] = [];
     let appRepos: string[] = [];
     if (reachById.size > 0) {
@@ -3655,6 +3666,8 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           ...(reachById.has(String(key.id))
             ? { repoReach: reachSummary(reachById.get(String(key.id)) ?? null, scope === 'project' ? appRepos : orgRepos) }
             : {}),
+          // A Cursor key: what its account has used, its reset, and whether Mushi reads that (ADR 0109).
+          ...(usageById.has(String(key.id)) ? usageById.get(String(key.id)) : {}),
         };
       })
       .sort((a, b) => scopeRank[a.scope] - scopeRank[b.scope]);

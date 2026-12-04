@@ -463,6 +463,49 @@ work and the console says why. Sign each agent in for the sandbox once with
 (more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
 may see). See [How local agents are isolated](/security/local-agents).
 
+#### Several Cursor accounts on one worker
+
+When one Cursor account runs out of included usage, the worker can send new
+runs to another. List each account in `worker.json` by the environment
+variable that holds its Cursor user API key. Never put the key itself in the
+file:
+
+```json
+{
+  "version": 1,
+  "cursorAccounts": [
+    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com" },
+    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE" }
+  ],
+  "lanes": []
+}
+```
+
+- Every 10 minutes the worker reads each account's usage meter.
+- It sends each new Cursor run to an account that still has room in the pool
+  the run's model uses (Cursor's own models or Other models).
+- By default that is the account whose usage resets first, because unused
+  usage is lost at the reset. If two reset at the same time, the one with more
+  room goes first. You can set your own order in the console instead.
+- An account Cursor refuses for its usage limit is set aside until it has room
+  again. The next run goes to another account, and the other lanes keep
+  working.
+- A run that has already started finishes on its own account.
+- If an account has on-demand billing on, the worker stops sending it runs
+  just before its cap. If its on-demand spend goes up at all, the account is
+  stopped until its reset.
+- Usage the worker cannot read never counts as room. An account whose meter
+  cannot be read runs only when it is the machine's only account, or when you
+  allow it in the console. To skip the meter for an account, set
+  `"meter": false`.
+
+The machine's card on Pipeline > Workers shows **Who pays**: each account's
+meters, its reset date and its state, which account pays now, and which one
+is next. There the machine's owner sets the order and the percent at which
+each account stops. They can also stop one account, or all of them. Each
+change is written to the audit log first. Use either `cursorAccount` (one
+signed-in account) or `cursorAccounts` (one key per account), not both.
+
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
 ### `mushi verify`

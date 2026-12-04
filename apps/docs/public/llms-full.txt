@@ -9295,6 +9295,49 @@ work and the console says why. Sign each agent in for the sandbox once with
 (more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
 may see). See [How local agents are isolated](/security/local-agents).
 
+#### Several Cursor accounts on one worker
+
+When one Cursor account runs out of included usage, the worker can send new
+runs to another. List each account in `worker.json` by the environment
+variable that holds its Cursor user API key. Never put the key itself in the
+file:
+
+```json
+{
+  "version": 1,
+  "cursorAccounts": [
+    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com" },
+    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE" }
+  ],
+  "lanes": []
+}
+```
+
+- Every 10 minutes the worker reads each account's usage meter.
+- It sends each new Cursor run to an account that still has room in the pool
+  the run's model uses (Cursor's own models or Other models).
+- By default that is the account whose usage resets first, because unused
+  usage is lost at the reset. If two reset at the same time, the one with more
+  room goes first. You can set your own order in the console instead.
+- An account Cursor refuses for its usage limit is set aside until it has room
+  again. The next run goes to another account, and the other lanes keep
+  working.
+- A run that has already started finishes on its own account.
+- If an account has on-demand billing on, the worker stops sending it runs
+  just before its cap. If its on-demand spend goes up at all, the account is
+  stopped until its reset.
+- Usage the worker cannot read never counts as room. An account whose meter
+  cannot be read runs only when it is the machine's only account, or when you
+  allow it in the console. To skip the meter for an account, set
+  `"meter": false`.
+
+The machine's card on Pipeline > Workers shows **Who pays**: each account's
+meters, its reset date and its state, which account pays now, and which one
+is next. There the machine's owner sets the order and the percent at which
+each account stops. They can also stop one account, or all of them. Each
+change is written to the audit log first. Use either `cursorAccount` (one
+signed-in account) or `cursorAccounts` (one key per account), not both.
+
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
 ### `mushi verify`
@@ -19338,6 +19381,16 @@ The Claude Code token is kept in `~/.cache/mushi/sandbox/claude.token` (mode
 runs only when you opt in with `"cursorApiKey": true` (or
 `--cursor-api-key`). Claude Code runs never get it.
 
+On a worker with several Cursor accounts (`cursorAccounts`), each run gets only
+the key of the account it runs on, as `CURSOR_API_KEY`. The other accounts'
+keys never reach it. Repo code gets none of them, and `sandboxPassEnv` refuses
+every `CURSOR_API_KEY*` name. To read an account's usage, the worker sends its
+key only to Cursor (`api2.cursor.sh`), and only from the worker process. Cursor
+does not document this usage call. If a reading fails, the account's usage
+counts as unknown. Set `"meter": false` on an account to turn the reading off.
+The heartbeat sends only each account's id, its masked e-mail and its
+percentages.
+
 ## How the fix is pushed
 
 The repo's pre-push hook runs in the sandbox, with no credentials. Then your
@@ -23820,7 +23873,7 @@ itself may still work. When another key still has credits, the page says "The fr
 credits on 2 old Cursor keys ended. The current key works, so fixes still run.", and
 the Cursor card on Integrations says the same.
 
-- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
+- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. Spend-down also paces each key by its account's usage meter. It sends nothing once the account is at its cap. It waits a tick when the account is using its plan faster than it needs to reach the cap by its reset. Without a reading, the daily limit alone applies. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
 - When every app has nothing left to send, the row says so. Watching more of your live sites (below) is the way to find more.
 - **Review follow-ups** sends a pull request the Opus review marked "fix first" back to a new Cursor agent with the review's findings, at most twice per pull request and never on a "hold". The line names the model each round uses; when a **Last round model** is set in Settings → AI keys, the second round, which only happens after the first did not satisfy the reviewer, runs on it (for example Opus while the first stays on Grok).
 
@@ -27692,7 +27745,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 | Machine offline | No heartbeat for 3 minutes; how long, and how many queued reports wait | The command that shows the worker's service and its last log lines on that machine |
 | Stuck run | A run has held an agent space for over 45 minutes: its stage (getting the repo ready, the coding agent, the repo's **commit hook**, its **pre-push hook**, opening the PR), how long it has been in that stage, and its last few log lines | **Stop this run**, open the report, or the command that finds it on the machine |
 | Waiting for an agent space | Lanes waited over 15 minutes, with the runs that hold the spaces and in which stage | Stop the stuck runs, or let the machine run more at once |
-| Cursor account | The account check said another account, signed out, not installed, or did not answer in time (with the load on the machine) | **Switch account** (the machine's owner signs it in as the right account from the console: it finishes its runs, then shows a Cursor sign-in link), **Re-check the account**, or the command to sign in on the machine |
+| Cursor account | The account check said another account, signed out, not installed, or did not answer in time (with the load on the machine). On a worker with several Cursor accounts, **Who pays** replaces this: see [Several Cursor accounts](/sdks/cli#several-cursor-accounts-on-one-worker) | **Switch account** (the machine's owner signs it in as the right account from the console: it finishes its runs, then shows a Cursor sign-in link), **Re-check the account**, or the command to sign in on the machine |
 | GitHub sign-in | `gh` is not signed in on the machine, so no branch can be pushed | `gh auth login` on the machine |
 | Machine waiting | Low memory, the GitHub API quota or a sign-in has held the machine for over 5 minutes | The command that shows what uses the memory or the quota |
 | Machine overloaded | Load of 2 or more per core: checks and git hooks time out | The command that lists what runs there |
@@ -31071,6 +31124,26 @@ Supabase. Keys are stored encrypted in Supabase Vault, and after saving the list
 only a short hint of each key. A key can belong to one app or be shared with your other
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
+
+Each Cursor key shows how much of its plan the account has used and when that resets.
+Mushi Mushi reads this every 10 minutes with Cursor's own usage call, which Cursor does
+not document. A new cloud fix starts on the key whose account should pay, in this order:
+
+1. An app's own key first, then its organization's and universal keys, then each key's
+   priority.
+2. Among keys at the same place, the account that resets first, because unused usage is
+   lost at the reset.
+3. Then the account with the most room.
+
+Keys are skipped in these cases:
+
+- A key whose account is at its cap (98%, or 97% with on-demand billing on) is skipped
+  until it resets.
+- A key whose on-demand spend goes up is stopped until its reset.
+- A key whose usage cannot be read counts as unknown. It is tried only after the keys
+  that have room.
+
+**Stop reading its usage** turns the reading off for one key.
 
 **Run AI on** picks Claude or OpenAI for every app in the organization. An owner or
 admin can change it.
