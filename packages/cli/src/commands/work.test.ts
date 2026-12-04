@@ -22,6 +22,7 @@ import {
   pushChecked,
   checkAgentSignIn,
   commitWithHooks,
+  ensureCommitIdentity,
   hostGitRun,
   agentEnv,
   branchNameFor,
@@ -749,6 +750,62 @@ describe('commitWithHooks', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+// P4 host (2026-12-04): sandboxed git has no home folder, so a fix that passed red-green stopped at
+// "Committer identity unknown". The identity is read on the host and written into the worktree.
+describe('ensureCommitIdentity', () => {
+  const fakeGit = (config: Record<string, string>) => {
+    const writes: string[][] = []
+    const run = vi.fn(async (_cmd: string, args: readonly string[]) => {
+      const a = [...args]
+      if (a[0] === 'config' && a.length === 4 && a[1] === '--local') {
+        writes.push(a.slice(2))
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      const key = a.slice(1).join(' ')
+      return key in config ? { code: 0, stdout: `${config[key]}
+`, stderr: '' } : { code: 1, stdout: '', stderr: '' }
+    })
+    return { run, writes }
+  }
+  const gh = (out: string | null) => vi.fn(async () => (out === null ? { code: 1, stdout: '', stderr: 'not logged in' } : { code: 0, stdout: `${out}
+`, stderr: '' }))
+
+  it("keeps the worktree's own identity and writes nothing", async () => {
+    const { run, writes } = fakeGit({ '--local user.name': 'w', '--local user.email': 'w@example.com' })
+    const g = gh('octo 42')
+    await expect(ensureCommitIdentity('/wt', run as never, g as never)).resolves.toEqual({ name: 'w', email: 'w@example.com' })
+    expect(writes).toEqual([])
+    expect(g).not.toHaveBeenCalled()
+  })
+
+  it("copies the machine's git identity into the worktree, where the sandbox can read it", async () => {
+    const { run, writes } = fakeGit({ 'user.name': 'Kenji', 'user.email': 'k@example.com' })
+    await ensureCommitIdentity('/wt', run as never, gh(null) as never)
+    expect(writes).toEqual([['user.name', 'Kenji'], ['user.email', 'k@example.com']])
+  })
+
+  it("with no git identity, uses the gh account's GitHub no-reply address", async () => {
+    const { run, writes } = fakeGit({})
+    await expect(ensureCommitIdentity('/wt', run as never, gh('octo 42') as never)).resolves.toEqual({ name: 'octo', email: '42+octo@users.noreply.github.com' })
+    expect(writes).toEqual([['user.name', 'octo'], ['user.email', '42+octo@users.noreply.github.com']])
+  })
+
+  it('with neither, a fixed Mushi worker identity, so the commit never fails for it', async () => {
+    const { run } = fakeGit({})
+    await expect(ensureCommitIdentity('/wt', run as never, gh(null) as never)).resolves.toEqual({ name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' })
+  })
+
+  it('commitWithHooks sets the identity before it commits', async () => {
+    const order: string[] = []
+    const box = vi.fn(async () => {
+      order.push('commit')
+      return { code: 0, stdout: '', stderr: '' }
+    })
+    await commitWithHooks('/wt', ['-q', '-m', 'x'], () => {}, box as never, async () => void order.push('identity'))
+    expect(order).toEqual(['identity', 'commit'])
   })
 })
 
