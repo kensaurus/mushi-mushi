@@ -450,6 +450,31 @@ export function nativeConfigPath(report: { source?: unknown; environment?: unkno
 }
 
 /**
+ * The file an AI and agents scan finding names (ADR 0101): an agent rules file,
+ * an MCP config, a model-call file. Like a config check's file, nothing else
+ * finds it (`.claude/settings.json` has no stack frame and no RAG chunk), so the
+ * fix model never saw it and asked a person instead. Null for any other report.
+ */
+export function scanFlaggedPath(report: { source?: unknown; environment?: unknown }): string | null {
+  if (report.source !== 'ai_scan') return null
+  const raw = ((report.environment ?? null) as { aiScan?: { file?: unknown } } | null)?.aiScan?.file
+  if (typeof raw !== 'string') return null
+  const path = raw.trim().replace(/\\/g, '/').replace(/^\.?\/+/, '')
+  if (!path || /^[a-z]:/i.test(path) || path.split('/').some((seg) => seg === '..' || seg === '')) return null
+  return path
+}
+
+/** The npm package an "MCP server runs an unpinned package" finding names (its subject is `server:package[@tag]`), or null. */
+export function unpinnedPackage(report: { source?: unknown; environment?: unknown }): string | null {
+  if (report.source !== 'ai_scan') return null
+  const scan = ((report.environment ?? null) as { aiScan?: { ruleId?: unknown; subject?: unknown } } | null)?.aiScan
+  if (scan?.ruleId !== 'mcp_unpinned' || typeof scan.subject !== 'string') return null
+  const spec = scan.subject.slice(scan.subject.indexOf(':') + 1)
+  const m = /^(@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*|[a-z0-9][\w.-]*)(@[^@/\s]*)?$/i.exec(spec)
+  return m ? m[1]! : null
+}
+
+/**
  * `path` first, ahead of every scored candidate, labelled with `why`. An
  * existing candidate for it keeps its signals and moves up; otherwise a bare
  * one is added. Call after the repo map, which re-sorts by score.

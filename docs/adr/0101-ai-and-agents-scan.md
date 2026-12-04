@@ -144,6 +144,11 @@ could sit past the cap ("0 source files call a model").
   run listed as one `ai_scan` report in the security-check function (`fileListedFinding`),
   and the console starts its fix. Accepting one keeps the key with a reason. Before, a person
   could neither fix nor dismiss one from the console.
+- **Fix it** on a scan finding now reaches a fix. The fix worker pins the flagged file into
+  the model's context (`fix-context.ts` `scanFlaggedPath`, like a config check's file): an
+  agent settings file or an MCP config has no stack frame and no RAG chunk, and all three
+  live fixes on our own apps asked a person because the model never saw it. For an
+  unpinned MCP package the worker adds npm's latest published version as a fact to pin.
 - A key-shaped literal marked fake (in its value or its name) is a fixture, and a Google
   key inside a Firebase web config ships to browsers by design: neither is a model key
   (`core.ts`, both twins).
