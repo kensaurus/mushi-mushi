@@ -20,10 +20,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 
 let routes: typeof import('../../supabase/functions/api/routes/ai-scan.ts')
+let probes: typeof import('../../supabase/functions/api/routes/ai-probes.ts')
 let HonoCtor: typeof import('hono').Hono
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
   routes = await import('../../supabase/functions/api/routes/ai-scan.ts')
+  probes = await import('../../supabase/functions/api/routes/ai-probes.ts')
   HonoCtor = (await import('hono')).Hono
 })
 
@@ -45,23 +47,23 @@ function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
     if (opts.authMethod) c.set('authMethod' as never, opts.authMethod as never)
     await next()
   })
-  routes.registerAiScanRoutes(a as never, {
-    ...routes.defaultAiScanRouteDeps,
+  const shared = {
     getServiceClient: () => db as never,
-    jwtAuth: async (_c, next) => next(),
-    adminOrApiKeyRead: async (_c, next) => next(),
-    adminOrApiKeyWrite: async (_c, next) => next(),
+    jwtAuth: (async (_c: unknown, next: () => Promise<void>) => next()) as never,
+    adminOrApiKeyRead: (async (_c: unknown, next: () => Promise<void>) => next()) as never,
+    adminOrApiKeyWrite: (async (_c: unknown, next: () => Promise<void>) => next()) as never,
     callerCanAccessProject: (async () => ({ allowed: true, role: opts.role ?? 'owner' })) as never,
     claimRateLimit: (async () => ({ allowed: true })) as never,
     logAudit: (async (...args: unknown[]) => { audits.push(args); return null }) as never,
-    invoke: () => {},
-    probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } },
     now: () => NOW,
-  })
+  }
+  probes.registerAiProbeRoutes(a as never, { ...shared, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
+  // The AI and agents read (api-loop) shows probe findings beside the repo's.
+  routes.registerAiScanRoutes(a as never, { ...routes.defaultAiScanRouteDeps, ...shared, invoke: () => {} })
   return { a, runs, audits }
 }
 const send = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
-const base = `/v1/admin/projects/${P}/ai-scan/probes`
+const base = `/v1/admin/projects/${P}/ai-probes`
 
 describe('setting up an endpoint', () => {
   it('saves a checked endpoint with a fresh token and shows the DNS record and the file that prove it', async () => {

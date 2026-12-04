@@ -29,6 +29,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
+  // ADR 0107: endpoint probes (read, set up or remove, prove, run); api-loop upload budget.
+  { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the

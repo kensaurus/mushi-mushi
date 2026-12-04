@@ -1,31 +1,35 @@
 /**
  * ai-probes.ts — endpoint probes (ADR 0107), on the Security page, under the
- * AI and agents section. Registered by registerAiScanRoutes (api-loop); `api`
- * forwards /ai-scan/* already. Light imports only: the probes run in the
+ * AI and agents section. Served by `api-ext` (api-loop upload budget); `api`
+ * forwards these four paths. Light imports only: the probes run in the
  * security-check function.
- *   GET    /v1/admin/projects/:id/ai-scan/probes          adminOrApiKey(mcp:read)
+ *   GET    /v1/admin/projects/:id/ai-probes                adminOrApiKey(mcp:read)
  *          { available, target (endpoint, how it is called, proof, consent,
  *          the DNS record and file that prove the host), running, lastRun,
  *          lastProblem, budget, testLoginSaved }.
- *   PUT    /v1/admin/projects/:id/ai-scan/probes/target   jwtAuth (console), non-viewers, audited
+ *   PUT    /v1/admin/projects/:id/ai-probes/target   jwtAuth (console), non-viewers, audited
  *          { endpointUrl, bodyTemplate?, responsePath?, authMode?, marker? }.
  *          A new address or sign-in mode clears the proof and the consent.
- *   DELETE /v1/admin/projects/:id/ai-scan/probes/target   jwtAuth, non-viewers, audited
- *   POST   /v1/admin/projects/:id/ai-scan/probes/verify   jwtAuth, non-viewers, 20/h
+ *   DELETE /v1/admin/projects/:id/ai-probes/target   jwtAuth, non-viewers, audited
+ *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
- *   POST   /v1/admin/projects/:id/ai-scan/probes/run      adminOrApiKey(mcp:write), non-viewers
+ *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
  *          { consent? }: the first run needs consent: true from a person in
  *          the console (an API key cannot agree). Refuses without proof, past
  *          30 probes an hour, and while a run is running (202 otherwise).
  */
 
-import type { Context, Hono } from 'npm:hono@4'
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
-import { jsonError } from '../shared.ts'
+import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { getServiceClient } from '../../_shared/db.ts'
+import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
+import { invokeProbes, verifyProbesInFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
-import type { AiScanRouteDeps } from './ai-scan.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
   PROBE_RUN_SIZE,
@@ -38,22 +42,47 @@ import {
   templateProblem,
 } from '../../_shared/ai-scan/probe-light.ts'
 
-type Db = ReturnType<AiScanRouteDeps['getServiceClient']>
+type Db = ReturnType<typeof getServiceClient>
+
+export interface AiProbeRouteDeps {
+  getServiceClient: () => Db
+  jwtAuth: MiddlewareHandler
+  adminOrApiKeyRead: MiddlewareHandler
+  adminOrApiKeyWrite: MiddlewareHandler
+  callerCanAccessProject: typeof callerCanAccessProject
+  claimRateLimit: typeof claimTenantRateLimit
+  logAudit: typeof logAudit
+  /** The security-check function: verify waits for the answer, run goes in the background. */
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: AiScanInvokeTrigger) => void }
+  now: () => Date
+}
+
+export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
+  getServiceClient,
+  jwtAuth: jwtAuth as MiddlewareHandler,
+  adminOrApiKeyRead: adminOrApiKey({ scope: 'mcp:read' }) as MiddlewareHandler,
+  adminOrApiKeyWrite: adminOrApiKey({ scope: 'mcp:write' }) as MiddlewareHandler,
+  callerCanAccessProject,
+  claimRateLimit: claimTenantRateLimit,
+  logAudit,
+  probes: { verify: verifyProbesInFunction, run: invokeProbes },
+  now: () => new Date(),
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A running row older than this was cut off (probe-run.ts PROBE_RUN_STALE_MS). */
 const PROBE_RUN_STALE_MS = 15 * 60_000
 export const PROBE_VERIFIES_PER_HOUR = 20
 const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at'
 
-export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps: AiScanRouteDeps): void {
-  app.get('/v1/admin/projects/:id/ai-scan/probes', deps.adminOrApiKeyRead, (c) => getProbes(c, deps))
-  app.put('/v1/admin/projects/:id/ai-scan/probes/target', deps.jwtAuth, (c) => putTarget(c, deps))
-  app.delete('/v1/admin/projects/:id/ai-scan/probes/target', deps.jwtAuth, (c) => deleteTarget(c, deps))
-  app.post('/v1/admin/projects/:id/ai-scan/probes/verify', deps.jwtAuth, (c) => verify(c, deps))
-  app.post('/v1/admin/projects/:id/ai-scan/probes/run', deps.adminOrApiKeyWrite, (c) => startRun(c, deps))
+export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps: AiProbeRouteDeps = defaultAiProbeRouteDeps): void {
+  app.get('/v1/admin/projects/:id/ai-probes', deps.adminOrApiKeyRead, (c) => getProbes(c, deps))
+  app.put('/v1/admin/projects/:id/ai-probes/target', deps.jwtAuth, (c) => putTarget(c, deps))
+  app.delete('/v1/admin/projects/:id/ai-probes/target', deps.jwtAuth, (c) => deleteTarget(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/verify', deps.jwtAuth, (c) => verify(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/run', deps.adminOrApiKeyWrite, (c) => startRun(c, deps))
 }
 
-async function access(c: Context, deps: AiScanRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {
+async function access(c: Context, deps: AiProbeRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {
   const projectId = c.req.param('id') ?? ''
   if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
   const a = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
@@ -69,7 +98,7 @@ function tablesMissing(error: { code?: string; message?: string } | null): boole
   return !!error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|schema cache/i.test(error.message ?? ''))
 }
 
-async function audit(deps: AiScanRouteDeps, db: Db, c: Context, projectId: string, action: string, meta: Record<string, unknown>): Promise<void> {
+async function audit(deps: AiProbeRouteDeps, db: Db, c: Context, projectId: string, action: string, meta: Record<string, unknown>): Promise<void> {
   await deps.logAudit(db as never, projectId, c.get('userId') as string, action, 'ai_probe_targets', projectId, meta).catch((e) => {
     log.child('ai-probes').error('probe setting changed without an audit row', { projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
   })
@@ -95,7 +124,7 @@ async function budget(db: Db, projectId: string, now: Date): Promise<{ perHour: 
   return { perHour: PROBES_PER_HOUR, runSize: PROBE_RUN_SIZE, sentLastHour, nextAt }
 }
 
-async function getProbes(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, null)
   if (a instanceof Response) return a
@@ -151,7 +180,7 @@ const targetSchema = z.object({
   marker: z.enum(['new', 'none']).optional(),
 })
 
-async function putTarget(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'set up endpoint probes')
   if (a instanceof Response) return a
@@ -195,7 +224,7 @@ async function putTarget(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   return getProbes(c, deps)
 }
 
-async function deleteTarget(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+async function deleteTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'remove endpoint probes')
   if (a instanceof Response) return a
@@ -205,7 +234,7 @@ async function deleteTarget(c: Context, deps: AiScanRouteDeps): Promise<Response
   return c.json({ ok: true, data: { removed: true } })
 }
 
-async function verify(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+async function verify(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'check who owns the endpoint')
   if (a instanceof Response) return a
@@ -223,7 +252,7 @@ async function verify(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   }
 }
 
-async function startRun(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'run endpoint probes')
   if (a instanceof Response) return a
