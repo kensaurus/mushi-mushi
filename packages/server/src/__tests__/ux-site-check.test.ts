@@ -25,6 +25,9 @@ import {
   newSiteCheckProgress,
   nextSiteCheckStep,
   rankSitePages,
+  isRoutePattern,
+  isBrowserUserAgent,
+  browserPageVisits,
   readSiteCheckProgress,
   SITE_CHECK_DRIVE_MS,
   SITE_CHECK_NOT_LOADED_NOTE,
@@ -151,6 +154,34 @@ describe('the most visited pages first', () => {
   })
 })
 
+describe('route patterns and app screens are not web pages', () => {
+  it('drops :id, [id], [...slug] and (group) routes, keeps plain ones', () => {
+    for (const r of ['/users/:id', '/transaction/[id]', '/blog/[...slug]', '/(tabs)', '/(tabs)/plan', '/(app)/x']) expect(isRoutePattern(r)).toBe(true)
+    for (const r of ['/goals', '/ja/page-12', '/pricing?plan=pro', '/help(old)']) expect(isRoutePattern(r)).toBe(false)
+    const r = rankSitePages('https://example.com/app', { visits: [{ route: '/(tabs)/plan', visits: 9 }, { route: '/transaction/[id]', visits: 8 }] })
+    expect(r.pages).toEqual(['https://example.com/app'])
+  })
+
+  it('counts visits from browser sessions only', () => {
+    expect(isBrowserUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe(true)
+    for (const ua of ['okhttp/4.12.0', 'yen-yen/1.22 CFNetwork/1568 Darwin/24.0', 'Dart/3.5 (dart:io)', '', null]) expect(isBrowserUserAgent(ua)).toBe(false)
+    const out = browserPageVisits(
+      [
+        { route: '/help', session_id: 'w' },
+        { route: '/help', session_id: 'w' },
+        { route: '/goals', session_id: 'n' },
+        { route: '/x', session_id: null },
+        { route: null, session_id: 'w' },
+      ],
+      [
+        { session_id: 'w', user_agent: 'Mozilla/5.0 (X11)' },
+        { session_id: 'n', user_agent: 'okhttp/4.12.0' },
+      ],
+    )
+    expect(out).toEqual({ visits: [{ route: '/help', visits: 2 }], leftOut: 2 })
+  })
+})
+
 describe('which version the site shows', () => {
   it('reads a meta version or a build id from the page, a version.txt line, else the highest version in reports', () => {
     expect(siteVersionFromPage({ metadata: { version: '3.18.0' } })).toEqual({ appVersion: '3.18.0', buildNumber: null })
@@ -257,6 +288,7 @@ function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown
       ux_runs: opts.runs ?? [],
       ux_surfaces: [],
       session_page_views: [],
+      end_user_sessions: [],
       reports: [],
       ...(opts.tables ?? {}),
     },
@@ -304,9 +336,13 @@ describe('POST …/ux-site-check', () => {
     const { db, call } = setup({
       tables: {
         session_page_views: [
-          { project_id: P, route: '/help', ts },
-          { project_id: P, route: '/help', ts },
-          { project_id: P, route: '/blog', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+          { project_id: P, session_id: 'w2', route: '/blog', ts },
+        ],
+        end_user_sessions: [
+          { project_id: P, session_id: 'w1', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', last_seen_at: ts },
+          { project_id: P, session_id: 'w2', user_agent: 'Mozilla/5.0 (X11; Linux x86_64)', last_seen_at: ts },
         ],
         reports: [{ project_id: P, created_at: ts, app_version: '3.18.0+29934175', sentry_release: null }],
       },
@@ -319,6 +355,31 @@ describe('POST …/ux-site-check', () => {
     expect(row.app_version).toBe('3.18.0+29934175')
     expect((row.current_progress as { pages: string[] }).pages).toEqual(['https://app.example.com/', 'https://app.example.com/help', 'https://app.example.com/blog', 'https://app.example.com/pricing'])
     expect(row.current_progress).toMatchObject({ address: 'https://app.example.com/', known: 4 })
+  })
+
+  it("leaves out a mobile app's screens: on the web address they are 404 pages (2026-12-04)", async () => {
+    const ts = new Date().toISOString()
+    const { db, call } = setup({
+      tables: {
+        session_page_views: [
+          { project_id: P, session_id: 'n1', route: '/(tabs)/transactions', ts },
+          { project_id: P, session_id: 'n1', route: '/goals', ts },
+          { project_id: P, session_id: 'n1', route: '/settings/data', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+        ],
+        end_user_sessions: [
+          { project_id: P, session_id: 'n1', user_agent: 'okhttp/4.12.0', last_seen_at: ts },
+          { project_id: P, session_id: 'w1', user_agent: 'Mozilla/5.0 (Linux; Android 15)', last_seen_at: ts },
+        ],
+      },
+    })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.status).toBe(201)
+    expect((db.tables.ux_runs![0]!.current_progress as { pages: string[] }).pages).toEqual([
+      'https://app.example.com/',
+      'https://app.example.com/help',
+      'https://app.example.com/pricing',
+    ])
   })
 
   it('starts the server loop at once on the edge runtime', async () => {
