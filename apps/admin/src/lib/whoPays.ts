@@ -12,7 +12,7 @@
 
 import type { RunStatus } from '../components/signal/StatusMark'
 
-export const ACCOUNT_STATES = ['ready', 'spent', 'stopped', 'signed_out', 'cooling', 'on_demand', 'unknown', 'no_key'] as const
+const ACCOUNT_STATES = ['ready', 'spent', 'stopped', 'signed_out', 'cooling', 'on_demand', 'unknown', 'no_key'] as const
 export type AccountState = (typeof ACCOUNT_STATES)[number]
 
 /** One Cursor account as the machine last reported it. Percent values are used percent; null = not read. */
@@ -45,7 +45,7 @@ export interface AccountRouting {
   accounts: AccountRoutingEntry[]
 }
 
-export const DEFAULT_CAP = 98
+const DEFAULT_CAP = 98
 
 /** Each state in a few words, with its mark. */
 export const ACCOUNT_STATE: Record<AccountState, { status: RunStatus; label: string }> = {

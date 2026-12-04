@@ -74,7 +74,7 @@ export interface UsageReading {
 }
 
 /** What the console set for one account (ADR 0108). */
-export interface AccountPolicy {
+interface AccountPolicy {
   id: string
   /** 1 first; equal numbers fall back to the earliest reset. */
   priority: number
@@ -93,21 +93,21 @@ export interface RoutingPolicy {
   paused: boolean
 }
 
-export const DEFAULT_CAP = 98
+const DEFAULT_CAP = 98
 /** How often each account's meter is read. Cursor allows 20 calls a minute; this is one per 10 minutes. */
-export const READ_INTERVAL_MS = 10 * 60_000
+const READ_INTERVAL_MS = 10 * 60_000
 /** A reading older than this is unknown (three missed reads). */
 export const STALE_MS = 3 * READ_INTERVAL_MS
 /** Spent with no known reset: look again after this long. */
-export const SPENT_UNKNOWN_RESET_MS = 6 * 3_600_000
+const SPENT_UNKNOWN_RESET_MS = 6 * 3_600_000
 /** Signed out: the next successful reading clears it; until then at least this long. */
-export const SIGNED_OUT_MS = 30 * 60_000
+const SIGNED_OUT_MS = 30 * 60_000
 /** A rate limit with no Retry-After. */
-export const RATE_COOL_MS = 60_000
+const RATE_COOL_MS = 60_000
 /** On-demand on: per running agent, about what one run uses per hour (measured 2026-12-03, grok-4.7-xhigh). */
-export const PERCENT_PER_RUN_HOUR = 0.6
+const PERCENT_PER_RUN_HOUR = 0.6
 /** A spent account comes back when its pool has this much room again. */
-export const ROOM_TO_RETURN = 2
+const ROOM_TO_RETURN = 2
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 const KEY_ENV_RE = /^CURSOR_API_KEY(?:_[A-Z0-9_]{1,40})?$/
@@ -232,7 +232,7 @@ export async function readUsage(
 }
 
 /** How long an access token is used: its own expiry less a minute, else 30 minutes. */
-export function tokenLifeMs(jwt: string, now = Date.now()): number {
+function tokenLifeMs(jwt: string, now = Date.now()): number {
   try {
     const payload = JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: unknown }
     if (typeof payload.exp === 'number') return Math.max(0, Math.min(payload.exp * 1000 - now - 60_000, 6 * 3_600_000))
@@ -486,7 +486,7 @@ export interface AccountTelemetry {
 
 const pct = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10)
 
-export function accountTelemetry(acct: CursorAccountConfig, st: AccountState, pol: AccountPolicy | undefined, hasKey: boolean, now: number): AccountTelemetry {
+function accountTelemetry(acct: CursorAccountConfig, st: AccountState, pol: AccountPolicy | undefined, hasKey: boolean, now: number): AccountTelemetry {
   const r = st.reading
   const fresh = r && now - r.at <= STALE_MS
   const state: AccountTelemetry['state'] = !hasKey
