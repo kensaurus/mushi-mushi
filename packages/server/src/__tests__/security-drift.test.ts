@@ -310,6 +310,8 @@ describe('keep or remove, per object', () => {
     expect(removed).toMatch(/^drop policy if exists api_keys_owner_insert on public\.api_keys;$/m)
     expect(removed).not.toMatch(/^create policy/m)
     expect(removed).toContain('-- keep| create policy api_keys_owner_insert on public.api_keys')
+    // The drop sits right under its marker, so a draft cut short (the report text is capped) still has it.
+    expect(removed).toContain('-- object: public.api_keys.api_keys_owner_insert | remove\ndrop policy if exists api_keys_owner_insert on public.api_keys;\n')
     expect(driftChoices(removed)).toEqual([{ target: 'public.api_keys.api_keys_owner_insert', choice: 'remove' }])
     expect(setDriftChoices(removed, new Set())).toBe(keep)
     // An object nobody named stays as it is; the report text gets the new draft in place.
@@ -342,6 +344,28 @@ describe('keep or remove, per object', () => {
     const back = await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'Kept after all', until: null, objects: [] }, NOW)
     expect('results' in back && back.results[0]!.outcome).toBe('chosen')
     expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).not.toMatch(/^drop function/m)
+  })
+
+  it('a scan that closes or notes the report keeps person_only and the choice: an API accept that lapses, a merged fix not applied', async () => {
+    const db = seed()
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
+    const id = db.table('reports')[0]!.id as string
+    await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id], reason: 'Nothing calls it', until: null, objects: ['public.execute_sql'] }, NOW)
+    const sc = () => (db.table('reports')[0]!.custom_metadata as { security_check: Record<string, unknown> }).security_check
+    // Accepted through the API (the settings), not the console: the next scan closes the report itself.
+    db.tables.security_check_settings[0]!.overrides = { accepted: [{ target: 'drift:function', reason: 'reviewed', at: '2026-12-04', only: ['public.grant_admin', 'public.execute_sql'] }] }
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+    expect(sc()).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'] }, accepted: { reason: 'reviewed' } })
+    // A new live-only definer: the acceptance lapses and the report reopens, still for a person only.
+    const LIVE_THREE: Live = { ...LIVE_TWO, definers: [...LIVE_TWO.definers, { name: 'grant_more', args: '', oid: '4444', def: DEF.replaceAll('grant_admin(uid uuid)', 'grant_more()'), grantees: null }] }
+    await run.runSecurityCheck(db as never, P, deps(LIVE_THREE, REPO_WITH_READ_ONLY), 'cron')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'reopened' })
+    expect(sc()).toMatchObject({ person_only: true })
+    // Its fix merged but is not applied yet: the scan's still-open note keeps both.
+    db.tables.reports[0]!.status = 'fixed'
+    await run.runSecurityCheck(db as never, P, deps(LIVE_THREE, REPO_WITH_READ_ONLY), 'cron')
+    expect(sc()).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'] }, live: 'still_open' })
   })
 
   it('refuses objects the latest scan does not name, a running fix, and other findings', async () => {

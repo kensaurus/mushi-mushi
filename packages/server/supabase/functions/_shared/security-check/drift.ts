@@ -219,9 +219,13 @@ const OBJECT_MARK = /^-- object: (.+) \| (keep|remove)$/
 const KEEP_OFF = '-- keep| '
 const DROP_OFF = '-- drop| '
 
-/** One object's block, kept by default: its write-down lines, then its drop line commented out. */
+/**
+ * One object's block, kept by default: its drop line (commented out), then its write-down lines.
+ * The drop line comes first so a removed object's drop survives when a long draft is cut short
+ * (the report text that the fix reads is capped; a function body can be 30,000 characters).
+ */
 export function driftBlock(target: string, keep: readonly string[], drop: string): string {
-  return [`-- object: ${target} | keep`, ...keep, `${DROP_OFF}${drop}`].join('\n')
+  return [`-- object: ${target} | keep`, `${DROP_OFF}${drop}`, ...keep].join('\n')
 }
 
 /** The draft with each named object removed (dropped) and every other one kept (written down). */

@@ -325,6 +325,16 @@ interface ExistingRow {
 }
 
 /** custom_metadata with any "fix later" choice removed: a finding that comes back is open now. */
+/**
+ * What a scan keeps when it rewrites a report's security_check: that only a person starts its fix,
+ * and their keep/remove choice ("made outside your migrations"). Dropping them would let a later
+ * reopen be fixed on its own with the keep-all draft.
+ */
+function keptChoices(meta: Record<string, unknown> | null): Record<string, unknown> {
+  const sc = ((meta ?? {}) as { security_check?: { person_only?: unknown; remove?: unknown } }).security_check ?? {}
+  return { ...(sc.person_only === true ? { person_only: true } : {}), ...(driftRemoveOf(meta).length ? { remove: sc.remove } : {}) }
+}
+
 function withoutLater(meta: Record<string, unknown> | null): Record<string, unknown> {
   const m = { ...(meta ?? {}) }
   const sc = m.security_check
@@ -556,7 +566,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
           status: 'dismissed',
           closed_reason: 'working_as_intended',
           updated_at: nowIso,
-          custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { accepted: { reason: f.accepted.reason, at: f.accepted.at ?? null, runId } } },
+          custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), accepted: { reason: f.accepted.reason, at: f.accepted.at ?? null, runId } } },
         }).eq('id', prev.id).eq('status', prev.status)
       }
       summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'accepted' })
@@ -595,7 +605,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       // The fix merged, but the live project still shows it: the migration is not applied yet.
       await db.from('reports').update({
         updated_at: nowIso,
-        custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } },
+        custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } },
       }).eq('id', prev.id).eq('status', MERGED_STATUS)
       mergedStillOpen++
       summaryFindings.push({ ...base, reportId: prev.id, state: 'merged_still_open' })

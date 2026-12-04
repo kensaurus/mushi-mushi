@@ -499,12 +499,12 @@ describe('made outside your migrations', () => {
     '-- These functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
     '',
     '-- object: public.grant_admin | keep',
-    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
     '-- drop| drop function if exists public.grant_admin(uid uuid);',
+    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
     '',
     '-- object: public.execute_sql | keep',
-    'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
     '-- drop| drop function if exists public.execute_sql(sql text);',
+    'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
   ].join('\n')
   const driftFinding = () => finding({ reportId: 'd1', title: 'Definer functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'function' }, migration: DRIFT })
   const tick = async (row: Element, target: string) => {
