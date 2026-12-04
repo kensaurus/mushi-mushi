@@ -175,7 +175,7 @@ export interface ShipVerdict {
 const URGENCY: ShipRowState[] = ['blocks', 'needs_you', 'to_fix', 'partial', 'not_checked']
 
 /** The most urgent row that is not OK, first in page order within its state. */
-export function nextStep(rows: readonly ShipRow[]): ShipRow | null {
+function nextStep(rows: readonly ShipRow[]): ShipRow | null {
   for (const s of URGENCY) {
     const r = rows.find((x) => x.state === s)
     if (r) return r
