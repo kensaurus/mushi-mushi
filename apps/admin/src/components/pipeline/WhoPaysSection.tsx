@@ -182,6 +182,9 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
           )
         })}
       </ol>
+      <p className="text-fg-faint" data-testid={`${testId}-terms`}>
+        Each account here pays only for this machine owner&apos;s apps. Usage is read with Cursor&apos;s own usage call, which Cursor does not document. We found nothing in Cursor&apos;s terms about one person using several accounts, which does not mean it is allowed: check your plan&apos;s terms.
+      </p>
       {owner ? (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <span data-testid={`${testId}-auto`}>

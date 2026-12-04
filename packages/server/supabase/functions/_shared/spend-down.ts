@@ -21,8 +21,12 @@
  *          (the daily probe, or the pool once its cooldown has passed) sets
  *          the status back to active; until then the next key pays.
  *
- *          Cursor has no API for remaining credit, so the limit is a count of
- *          dispatches, not dollars. Open reports rank by severity, the judge
+ *          The daily limit is a count of dispatches. ADR 0109 adds the
+ *          account's own meter (Cursor's undocumented usage call, read by the
+ *          cron into byok_keys.usage_reading): with a reading, the window can
+ *          end at the account's reset, and each tick stops at the cap or waits
+ *          when it spends ahead of pace (cursor-usage.ts spendDownPace); with
+ *          none, the count alone applies. Open reports rank by severity, the judge
  *          score and a named component, times 1.3 when the report already has
  *          Sentry or stack evidence. The worker only reads and dispatches; it
  *          never merges anything (fixes open draft PRs as usual).
@@ -38,6 +42,8 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+
 export interface SpendDownKey {
   id: string
   provider_slug: string
@@ -51,6 +57,8 @@ export interface SpendDownKey {
   spend_down_model: string | null
   spend_down_daily_limit: number
   spend_down_window_days: number
+  /** The account's last meter reading (ADR 0109, cursor-usage.ts); absent before migration 20261204620000. */
+  usage_reading?: unknown
 }
 
 export type SpendDownState = 'off' | 'not_started' | 'active' | 'expired' | 'key_unusable'
@@ -182,7 +190,8 @@ export function reportsToRetryAfterHold(
 const DAY_MS = 86_400_000
 
 export function spendDownWindow(key: SpendDownKey, now: Date): SpendDownWindow {
-  const expiresAt = key.credits_expire_at
+  // ADR 0109: with no date typed in, the window ends at the account's own reset (its meter).
+  const expiresAt = creditsEndFor(key.credits_expire_at, storedUsage(key.usage_reading))
   if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !expiresAt) {
     return { state: 'off', startsAt: null, expiresAt: expiresAt ?? null }
   }

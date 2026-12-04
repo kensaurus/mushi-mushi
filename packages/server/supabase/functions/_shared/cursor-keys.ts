@@ -15,6 +15,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
+import { orderCursorKeys } from './cursor-usage.ts'
+import { loadKeyCandidates } from './cursor-usage-db.ts'
 
 const klog = log.child('cursor-keys')
 
@@ -114,35 +116,47 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
 }
 
 /**
- * The key for a new agent: the resolver's pick, or the next one when that one
- * is used up or, given the fix's repo, its account cannot reach it
+ * The key for a new agent (ADR 0109): the pool's keys in the order their
+ * accounts should pay (cursor-usage.ts orderCursorKeys: the owner's order,
+ * then the account that resets first, then the most room; keys with no
+ * reading after those with room; a key at its cap set aside), skipping keys
+ * that are used up or, given the fix's repo, whose account cannot reach it
  * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
  * when every key with a known reach list is blocked from the repo: no agent
- * would get far, so none is started.
+ * would get far, so none is started. The app's Integrations key (no pool row)
+ * stays first, as before.
  */
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
-  opts: { repoUrl?: string | null } & CursorKeyOptions = {},
+  opts: { repoUrl?: string | null; model?: string | null } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
-  const { repoUrl, ...keyOpts } = opts
+  const { repoUrl, model, ...keyOpts } = opts
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
   if (!first?.keyId) return first
-  const [exhausted, reach] = await Promise.all([
+  const [exhausted, reach, pool] = await Promise.all([
     exhaustedCursorKeyIds(db),
     repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
+    resolveLlmKeys(db, projectId, 'cursor'),
   ])
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
-  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
-  const pool = await resolveLlmKeys(db, projectId, 'cursor')
-  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
+  const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
+  const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
+  const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
+  if (pick === first.keyId) return first
+  const next = pick ? pool.find((c) => c.keyId === pick) : undefined
   if (next) {
-    if (blocked(first.keyId)) klog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
+    if (exhausted.has(first.keyId) || blocked(first.keyId) || setAside.has(first.keyId)) {
+      klog.info('Cursor key skipped for a new agent; using the next key', { skipped: first.keyId, next: next.keyId, why: setAside.get(first.keyId) ?? (blocked(first.keyId) ? 'cannot reach the repo' : 'used up') })
+    } else {
+      klog.info('Cursor key chosen by usage', { first: first.keyId, next: next.keyId })
+    }
     return { key: next.key, keyId: next.keyId ?? null, source: 'pool', label: next.label ?? null }
   }
   // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
-  if (!blocked(first.keyId)) return first
-  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
+  // Never a key whose account the meter shows at its cap (ADR 0109): past it, a plan with on-demand on bills.
+  if (!blocked(first.keyId) && !setAside.has(first.keyId)) return first
+  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId) && !setAside.has(c.keyId))
   return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool', label: reaching.label ?? null } : null
 }
 

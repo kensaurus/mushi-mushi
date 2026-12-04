@@ -49,6 +49,7 @@ import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sent
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
 import { loadCursorReach, reachSummary, refreshCursorReach } from '../../_shared/cursor-repo-reach.ts';
+import { storedUsage } from '../../_shared/cursor-usage.ts';
 import {
   canManageSharedKeys,
   keyOwnerFilter,
@@ -3598,6 +3599,16 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .filter((k) => k.provider_slug === 'cursor')
       .map((k) => k.id);
     const reachById = cursorIds.length ? await loadCursorReach(db, cursorIds) : new Map();
+    // ADR 0109: each Cursor key's usage meter, read on its own (no columns before migration 20261204620000).
+    const usageById = new Map<string, { usage: ReturnType<typeof storedUsage>; usageReadAt: string | null; usageReadError: string | null; usageMeter: boolean }>();
+    if (cursorIds.length) {
+      const usageResult = await db.from('byok_keys').select('id, usage_reading, usage_read_at, usage_read_error, usage_meter').in('id', cursorIds);
+      if (!usageResult.error) {
+        for (const r of (usageResult.data ?? []) as Array<{ id: string; usage_reading?: unknown; usage_read_at?: string | null; usage_read_error?: string | null; usage_meter?: boolean | null }>) {
+          usageById.set(r.id, { usage: storedUsage(r.usage_reading), usageReadAt: r.usage_read_at ?? null, usageReadError: r.usage_read_error ?? null, usageMeter: r.usage_meter !== false });
+        }
+      }
+    }
     let orgRepos: string[] = [];
     let appRepos: string[] = [];
     if (reachById.size > 0) {
@@ -3655,6 +3666,8 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           ...(reachById.has(String(key.id))
             ? { repoReach: reachSummary(reachById.get(String(key.id)) ?? null, scope === 'project' ? appRepos : orgRepos) }
             : {}),
+          // A Cursor key: what its account has used, its reset, and whether Mushi reads that (ADR 0109).
+          ...(usageById.has(String(key.id)) ? usageById.get(String(key.id)) : {}),
         };
       })
       .sort((a, b) => scopeRank[a.scope] - scopeRank[b.scope]);
@@ -4140,6 +4153,53 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         .select('id, expires_at')
         .maybeSingle();
       if (error) return dbError(c, error);
+      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: true, data });
+    },
+  );
+
+  /**
+   * PUT /v1/admin/byok/keys/:keyId/usage-meter
+   * ADR 0109: whether Mushi reads this Cursor key's usage meter (Cursor's own,
+   * undocumented dashboard call). Off: its usage counts as unknown, so a key
+   * with a reading goes first. Body: { on: boolean }.
+   */
+  app.put(
+    '/v1/admin/byok/keys/:keyId/usage-meter',
+    adminOrApiKey({ scope: 'mcp:write' }),
+    requireFeature('byok'),
+    async (c) => {
+      const userId = c.get('userId') as string;
+      const keyId = c.req.param('keyId')!;
+      if (!byokKeyIdSchema.safeParse(keyId).success) {
+        return c.json({ ok: false, error: { code: 'INVALID_KEY_ID', message: 'keyId must be a UUID.' } }, 400);
+      }
+      const db = getServiceClient();
+      const apiKeyProjectId = c.get('authMethod') === 'apiKey' ? (c.get('projectId') as string | undefined) : undefined;
+      const resolvedProject = await resolveOwnedProject(c, db, userId, apiKeyProjectId ? { overrideProjectId: apiKeyProjectId } : {});
+      if ('response' in resolvedProject) return resolvedProject.response;
+      const project = resolvedProject.project;
+      const owner = await manageKeyOwner(c, db, project);
+      const sharedDenied = await sharedKeyWriteGuard(c, db, project, keyId, owner);
+      if (sharedDenied) return sharedDenied;
+      const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (typeof raw.on !== 'boolean') {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'on must be true or false.' } }, 400);
+      }
+      const { data, error } = await db
+        .from('byok_keys')
+        .update(raw.on ? { usage_meter: true, usage_read_at: null } : { usage_meter: false, usage_reading: null, usage_read_at: null, usage_read_error: null })
+        .eq('id', keyId)
+        .eq('provider_slug', 'cursor')
+        .or(keyOwnerFilter(owner))
+        .select('id, usage_meter')
+        .maybeSingle();
+      if (error) {
+        if (error.code === '42703' || error.code === 'PGRST204') {
+          return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: 'This server cannot store this yet (migration 20261204620000_worker_account_routing is not applied).' } }, 409);
+        }
+        return dbError(c, error);
+      }
       if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
       return c.json({ ok: true, data });
     },

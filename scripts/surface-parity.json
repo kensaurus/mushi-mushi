@@ -802,6 +802,7 @@
     "PUT /v1/admin/byok/browserbase": {"allow": "jwt-only"},
     "PUT /v1/admin/byok/firecrawl": {"allow": "jwt-only"},
     "PUT /v1/admin/byok/keys/:keyId/expiry": {"allow": "parity-debt"},
+    "PUT /v1/admin/byok/keys/:keyId/usage-meter": {"allow": "parity-debt", "note": "ADR 0109: turn off reading a Cursor key's usage meter, from Settings > AI keys; an MCP tool can follow with the other key settings."},
     "PUT /v1/admin/compliance/retention/:projectId": {"allow": "jwt-only"},
     "PUT /v1/admin/integrations/platform/:kind": {"allow": "credentials"},
     "PUT /v1/admin/me/lifecycle-emails": {"allow": "jwt-only"},
