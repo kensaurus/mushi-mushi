@@ -65,10 +65,10 @@ import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WOR
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
-import { claimFreshEyes, endFreshEyesRun, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
+import { claimFreshEyes, endFreshEyesRun, webCaptureAccount, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
 import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
 import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
-import { CAPTURE_TAKE } from '../../_shared/screens-capture-queue.ts'
+import { CAPTURE_TAKE, CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -620,16 +620,19 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     }
   }
   // A Screens capture someone pressed Capture now on (ADR 0079), for a daemon that drives an emulator.
-  if ((host.takes ?? []).includes(CAPTURE_TAKE)) {
+  // A website's signed-in pages (ADR 0110) go to a daemon that says it takes them ('screens_web').
+  if ((host.takes ?? []).includes(CAPTURE_TAKE) || (host.takes ?? []).includes(CAPTURE_WEB_TAKE)) {
     let cap
     try {
-      cap = await claimCapture(db, lane, host, now, leaseUntil, deps.capture ?? defaultCaptureClaimDeps)
+      const capDeps = deps.capture ?? defaultCaptureClaimDeps
+      // A signed-in check's account is made under the first-time user test's grant rules (ADR 0110).
+      cap = await claimCapture(db, lane, host, now, leaseUntil, { ...capDeps, account: capDeps.account ?? ((d, row, h, at) => webCaptureAccount(d, row, h, at, deps.freshEyes())) })
     } catch (e) {
       wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
       return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)
     }
     if (cap) {
-      // The answer holds the build's download address: never cached.
+      // The answer holds the build's download address, or a test account's password: never cached, shown once.
       c.header('Cache-Control', 'no-store')
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }

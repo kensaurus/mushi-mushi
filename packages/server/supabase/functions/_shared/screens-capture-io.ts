@@ -39,9 +39,13 @@ export interface CaptureRunRow {
   current_progress: unknown
 }
 
-/** Whether a computer of the person's can capture this app now, and the CLI version on it (for the card's line). */
-export async function readCaptureRunner(db: Db, projectId: string, now: Date): Promise<{ runner: Runner; version: string | null } | { error: { message: string } }> {
-  const none = { runner: freshEyesRunner([], [], new Map(), now, CAPTURE_TAKE), version: null }
+/**
+ * Whether a computer of the person's can capture this app now, and the CLI
+ * version on it (for the card's line). `take`: 'screens_capture' for a phone
+ * app (ADR 0079), 'screens_web' for a website's signed-in pages (ADR 0110).
+ */
+export async function readCaptureRunner(db: Db, projectId: string, now: Date, take: string = CAPTURE_TAKE): Promise<{ runner: Runner; version: string | null } | { error: { message: string } }> {
+  const none = { runner: freshEyesRunner([], [], new Map(), now, take), version: null }
   const { data: lanes, error } = await db.from('work_lanes').select('host_id, mode, paused, drain, stop_at, concurrency').eq('project_id', projectId)
   if (error) return ['42P01', 'PGRST205'].includes((error as { code?: string }).code ?? '') ? none : { error }
   const laneRows = (lanes ?? []) as RunnerLane[]
@@ -56,28 +60,36 @@ export async function readCaptureRunner(db: Db, projectId: string, now: Date): P
   const active = new Map<string, number>()
   for (const c of (claims.data ?? []) as Array<{ host_id: string }>) active.set(c.host_id, (active.get(c.host_id) ?? 0) + 1)
   const hostRows = (hosts.data ?? []) as Array<RunnerHost & { mushi_version?: string | null }>
-  const runner = freshEyesRunner(laneRows, hostRows, active, now, CAPTURE_TAKE)
+  const runner = freshEyesRunner(laneRows, hostRows, active, now, take)
   const version = hostRows.find((h) => h.hostname === runner.hostname && !h.revoked_at)?.mushi_version ?? null
   return { runner, version }
 }
 
-/** The app's newest worker captures (any status), newest first. */
-export async function workerCaptureRuns(db: Db, projectId: string, limit = 10): Promise<CaptureRunRow[]> {
+/**
+ * The app's newest worker captures (any status), newest first. `platforms`:
+ * the phone card reads android only, the signed-in card web only; one open
+ * capture per app holds across both (the unique index), so the open one is
+ * looked up in both.
+ */
+export async function workerCaptureRuns(db: Db, projectId: string, limit = 10, platforms: ReadonlyArray<'android' | 'web'> = ['android']): Promise<CaptureRunRow[]> {
   const { data, error } = await db
     .from('ux_runs')
     .select(CAPTURE_RUN_COLUMNS)
     .eq('project_id', projectId)
     .eq('kind', 'scorecard')
-    .eq('platform', 'android')
+    .in('platform', [...platforms])
     .order('started_at', { ascending: false })
     .limit(limit)
   if (error) throw new Error(`worker captures unreadable: ${error.message}`)
-  return ((data ?? []) as CaptureRunRow[]).filter((r) => readWorkerCaptureProgress(r.current_progress))
+  return ((data ?? []) as CaptureRunRow[]).filter((r) => {
+    const p = readWorkerCaptureProgress(r.current_progress)
+    return !!p && platforms.includes(p.platform)
+  })
 }
 
-/** The app's open worker capture (queued or running), or null. */
+/** The app's open worker capture (queued or running, phone or web), or null. */
 export async function openWorkerCapture(db: Db, projectId: string): Promise<CaptureRunRow | null> {
-  return (await workerCaptureRuns(db, projectId)).find((r) => r.status === 'queued' || r.status === 'running') ?? null
+  return (await workerCaptureRuns(db, projectId, 10, ['android', 'web'])).find((r) => r.status === 'queued' || r.status === 'running') ?? null
 }
 
 /** End a capture run that has not ended: its status and reason, its budget given back. */

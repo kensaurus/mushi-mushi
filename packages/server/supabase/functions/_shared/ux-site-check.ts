@@ -63,7 +63,21 @@ export type SiteCheckViewport = keyof typeof SITE_CHECK_VIEWPORTS
 
 export const SiteCheckStart = z
   .object({
-    url: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The address must start with http:// or https://'),
+    // ADR 0110: a website check opens pages signed out. Sign-in details never reach the crawler, not even inside the address.
+    url: z
+      .string()
+      .trim()
+      .url()
+      .max(500)
+      .refine((u) => /^https?:\/\//i.test(u), 'The address must start with http:// or https://')
+      .refine((u) => {
+        try {
+          const x = new URL(u)
+          return !x.username && !x.password
+        } catch {
+          return false
+        }
+      }, 'Leave the sign-in out of the address: this check opens pages signed out. For pages behind a sign-in, use Check signed-in pages.'),
     viewport: z.enum(['phone', 'desktop']).default('phone'),
     /** Save this address as the app's own first (owners and admins; the address must be on the app's own host). */
     save: z.boolean().optional(),

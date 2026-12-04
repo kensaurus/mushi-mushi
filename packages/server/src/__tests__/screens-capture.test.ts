@@ -15,12 +15,18 @@ import {
   capturePagePlan,
   captureScreensKnown,
   captureRunnerLine,
+  captureBuildReady,
+  captureTakeFor,
   cliCanCapture,
+  newWebCaptureProgress,
   newWorkerCaptureProgress,
   parseBuildReady,
   queuedCaptureExpiry,
   readWorkerCaptureProgress,
   uxRunAfterCaptureClaim,
+  webCaptureClaimTarget,
+  webCaptureRunnerLine,
+  webCaptureUrl,
   workerCaptureView,
 } from '../../supabase/functions/_shared/screens-capture-queue.ts'
 
@@ -209,6 +215,61 @@ beforeEach(() => {
     if (/\/actions\/runs\/\d+\/artifacts/.test(u)) return new Response(JSON.stringify({ artifacts: state.artifacts }), { status: 200 })
     return new Response('{}', { status: 404 })
   }) as typeof fetch
+})
+
+describe("a website's signed-in pages (ADR 0110)", () => {
+  const pages = [{ key: '/', path: null, label: 'Start page' }, { key: '/settings', path: '/settings', label: 'Settings' }]
+  const web = () => newWebCaptureProgress({ pages, url: 'https://app.example.com/', viewport: { width: 1440, height: 900 }, hostname: 'k', known: 9 })
+
+  it('reads back as a web capture, ready when queued, for a daemon that takes screens_web', () => {
+    const p = readWorkerCaptureProgress(JSON.parse(JSON.stringify(web())))!
+    expect(p).toMatchObject({ platform: 'web', url: 'https://app.example.com/', viewport: { width: 1440, height: 900 }, repo: null, appId: null, known: 9 })
+    expect(captureBuildReady(p)).toBe(true)
+    expect(captureTakeFor(p)).toBe('screens_web')
+  })
+
+  it('a phone capture queued before ADR 0110 names no platform and is still a phone capture', () => {
+    const old = { ...newWorkerCaptureProgress({ pages, repo: 'acme/shop', hostname: 'k' }) } as Record<string, unknown>
+    delete old.platform
+    delete old.url
+    delete old.viewport
+    const p = readWorkerCaptureProgress(old)!
+    expect(p.platform).toBe('android')
+    expect(captureTakeFor(p)).toBe('screens_capture')
+    expect(captureBuildReady(p)).toBe(false)
+  })
+
+  it('refuses a web capture without a usable address or size, and an unknown platform', () => {
+    expect(readWorkerCaptureProgress({ ...web(), url: 'http://app.example.com/' })).toBeNull()
+    expect(readWorkerCaptureProgress({ ...web(), viewport: { width: 10, height: 900 } })).toBeNull()
+    expect(readWorkerCaptureProgress({ ...web(), platform: 'ios' })).toBeNull()
+  })
+
+  it('opens https addresses, or http on this computer, never one with sign-in details in it', () => {
+    expect(webCaptureUrl('https://app.example.com/admin?x=1#y')).toBe('https://app.example.com/admin')
+    expect(webCaptureUrl('http://localhost:5173')).toBe('http://localhost:5173/')
+    expect(webCaptureUrl('http://app.example.com')).toBeNull()
+    expect(webCaptureUrl('https://me:secret@app.example.com')).toBeNull()
+    expect(webCaptureUrl('ftp://app.example.com')).toBeNull()
+  })
+
+  it('the claim gives every page an address to open, and the account it was given', () => {
+    const t = webCaptureClaimTarget({ local_run_id: '20261204-080000-ab12' }, web(), null)
+    expect(t).toEqual({ runId: '20261204-080000-ab12', platform: 'web', url: 'https://app.example.com/', viewport: { width: 1440, height: 900 }, pages: [{ key: '/', path: '/', label: 'Start page' }, { key: '/settings', path: '/settings', label: 'Settings' }], account: null })
+  })
+
+  it('a check no computer took in 3 hours says to press Check signed-in pages again', () => {
+    const p = web()
+    expect(queuedCaptureExpiry(p, '2026-12-04T05:00:00Z', new Date('2026-12-04T07:00:00Z'))).toBeNull()
+    expect(queuedCaptureExpiry(p, '2026-12-04T03:00:00Z', new Date('2026-12-04T07:00:00Z'))).toContain('Check signed-in pages again')
+  })
+
+  it("the card's line never mentions Android Studio", () => {
+    for (const state of ['ready', 'busy', 'none', 'offline', 'paused', 'outdated'] as const) {
+      expect(webCaptureRunnerLine({ state, hostname: 'k', lastSeenAt: null })).not.toMatch(/Android|emulator/)
+    }
+    expect(webCaptureRunnerLine({ state: 'outdated', hostname: 'k', lastSeenAt: null })).toContain('Update the Mushi CLI on k')
+  })
 })
 
 describe('POST /v1/ux/captures/build-ready', () => {

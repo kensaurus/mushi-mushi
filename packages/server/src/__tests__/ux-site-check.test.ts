@@ -77,6 +77,16 @@ describe('the pages a check takes', () => {
     expect(SiteCheckStart.safeParse({ url: 'ftp://x.example' }).success).toBe(false)
     expect(SiteCheckStart.parse({ url: 'https://x.example' }).viewport).toBe('phone')
   })
+
+  it('never takes sign-in details: the website check opens pages signed out (ADR 0110)', () => {
+    const inAddress = SiteCheckStart.safeParse({ url: 'https://owner:secret@x.example/app' })
+    expect(inAddress.success).toBe(false)
+    expect(JSON.stringify(inAddress.error?.issues)).toContain('Check signed-in pages')
+    expect(SiteCheckStart.safeParse({ url: 'https://owner@x.example' }).success).toBe(false)
+    for (const extra of [{ account: { email: 'a@x.example', password: 'p' } }, { password: 'p' }, { cookies: 'sid=1' }, { headers: { Authorization: 'Bearer t' } }]) {
+      expect(SiteCheckStart.safeParse({ url: 'https://x.example', ...extra }).success).toBe(false)
+    }
+  })
 })
 
 describe('the facts a scrape gives', () => {

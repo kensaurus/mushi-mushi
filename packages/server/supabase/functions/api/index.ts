@@ -938,6 +938,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
   '/v1/admin/projects/:pid/ux-captures/automation/run',
   '/v1/admin/projects/:pid/ux-captures/automation/setup',
+  // Screens' "Check signed-in pages" (ux-capture-signed-in.ts, ADR 0110).
+  '/v1/admin/projects/:pid/ux-captures/signed-in',
 ]);
 // "Use the same GitHub access as <app>" (github-share.ts) and Connections for every app
 // (connections.ts): served by api-loop (api size budget, 2026-12-01).
