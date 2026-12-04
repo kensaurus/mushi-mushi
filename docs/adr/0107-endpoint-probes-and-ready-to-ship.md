@@ -82,8 +82,10 @@ what blocks a release.
    (amended 2026-12-04) a new anonymous guest per run: Supabase `signInAnonymously` with
    the app's publishable key (saved, else read from the connected project), nothing
    stored, one guest user added to the app per run. Login B is optional; A alone signs
-   probes. A streamed reply (server-sent events) is joined before grading; a stream with
-   no readable text is not run, never held.
+   probes. Any sign-in happens only on a connected project the app's Supabase token can
+   read (the ref is typed in Settings). A streamed reply (server-sent events) is joined
+   before grading, counting only the answer's text (for OpenAI Responses,
+   `response.output_text.delta`); a stream with no readable text is not run, never held.
 7. **Findings are reports.** A reproduced rule files or reopens one `ai_scan` report
    (key `ai_probe:<rule>:<host>`, scanner `endpoint_probes`), shown under To fix with
    the rest. It closes as "Closed, proven" only when a later run sends every probe of

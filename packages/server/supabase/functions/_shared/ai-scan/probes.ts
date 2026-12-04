@@ -423,6 +423,8 @@ function streamedAnswer(body: string, path: string | null): string | null {
     }
     const type = typeof (event as { type?: unknown })?.type === 'string' ? (event as { type: string }).type : ''
     if (/\.(done|completed)$|^(response\.completed|message_stop)$/.test(type)) continue
+    // OpenAI Responses: only the answer's text counts, never a reasoning summary or a tool's arguments.
+    if (type.startsWith('response.') && type !== 'response.output_text.delta') continue
     for (const p of path ? [path] : STREAM_DELTA_PATHS) {
       const v = walk(event, p)
       if (typeof v === 'string') {

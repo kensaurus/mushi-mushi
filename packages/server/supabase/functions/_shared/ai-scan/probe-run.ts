@@ -273,12 +273,12 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   const s = (sc ?? {}) as { public_key?: string | null; test_a_email_ref?: string | null; test_a_password_ref?: string | null }
   if (!ref) return { error: 'Signing in needs your Supabase project connected (Settings \u203a General).' }
   if (mode === 'test_login' && (!s.test_a_email_ref || !s.test_a_password_ref)) return { error: 'This endpoint is set to send as your test login, but no test login is saved under Security \u203a Live tests.' }
+  // The ref is typed in Settings: sign in (or make a guest) only on a project the app's token can read.
+  const pat = await deps.resolvePat(db, projectId).catch(() => null)
+  if (!pat) return { error: 'Signing in needs your Supabase access token under AI keys, so Mushi knows the project is yours.' }
+  if (!(await deps.tokenReadsProject(ref, pat).catch(() => false))) return { error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi does not sign in to it.' }
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
-  let publicKey = s.public_key ?? null
-  if (!publicKey) {
-    const pat = await deps.resolvePat(db, projectId).catch(() => null)
-    publicKey = pat ? await deps.readPublicKey(ref, pat).catch(() => null) : null
-  }
+  const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
   if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
   if (mode === 'anon_guest') {
     // A new guest each run: nothing is stored, and each run adds one anonymous user to the app.

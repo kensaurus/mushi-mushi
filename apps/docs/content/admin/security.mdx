@@ -364,7 +364,8 @@ back can't look like it obeyed.
    (a streamed reply is joined first; for a stream, name the field of one
    event), and send as your saved test login (**Live tests**) or as a new guest
    (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
-   user) for an endpoint behind sign-in. A marker to put in your system prompt is on by default: with it,
+   user) for an endpoint behind sign-in. Mushi signs in only on your connected
+   Supabase project, and only while the access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.

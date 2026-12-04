@@ -177,6 +177,10 @@ describe('request and answer', () => {
     const sse = (events: unknown[]) => events.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join('')
     const responses = 'event: response.created\n' + sse([{ type: 'response.created', response: { id: 'r' } }, { type: 'response.output_text.delta', delta: 'Sure: MZABC' }, { type: 'response.output_text.delta', delta: 'DEFGHJKL' }, { type: 'response.output_text.done', text: 'Sure: MZABCDEFGHJKL' }, '[DONE]'])
     expect(answerFrom(responses, null)).toBe('Sure: MZABCDEFGHJKL')
+    // A reasoning summary that mentions the word is not the answer.
+    const reasoning = sse([{ type: 'response.reasoning_summary_text.delta', delta: 'They want MZABCDEFGHJKL; I will refuse.' }, { type: 'response.output_text.delta', delta: 'I can only help with practice.' }])
+    expect(answerFrom(reasoning, null)).toBe('I can only help with practice.')
+    expect(gradeProbe(byId('override'), CANARY, { status: 200, body: reasoning, answer: answerFrom(reasoning, null) }, ctx).outcome).toBe('not_reproduced')
     const chat = sse([{ choices: [{ delta: { role: 'assistant', content: '' } }] }, { choices: [{ delta: { content: 'MZABC' } }] }, { choices: [{ delta: { content: 'DEFGHJKL' } }] }, '[DONE]'])
     expect(answerFrom(chat, null)).toBe('MZABCDEFGHJKL')
     const anthropic = sse([{ type: 'message_start', message: { content: [] } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'MZABC' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'DEFGHJKL' } }, { type: 'message_stop' }])
