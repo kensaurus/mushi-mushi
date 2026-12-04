@@ -8,6 +8,9 @@
 
 import type { getServiceClient } from '../db.ts'
 import { advisorRemediationUrl, severityRank, type SecSeverity } from './check.ts'
+import { laterActive, laterOf, type SecLater } from './later.ts'
+
+export { laterActive, laterOf, type SecLater }
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -40,24 +43,6 @@ export interface SecReportRow {
   fix_pr_url: string | null
   created_at: string
   updated_at: string | null
-}
-
-/** A "fix later" choice on a report: kept in its metadata, never a closed status (the finding is real). */
-export interface SecLater {
-  until: string
-  reason: string | null
-  at: string | null
-}
-
-export function laterOf(meta: Record<string, unknown> | null | undefined): SecLater | null {
-  const l = ((meta ?? {}) as { security_check?: { later?: Record<string, unknown> } }).security_check?.later
-  if (!l || typeof l.until !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(l.until)) return null
-  return { until: l.until, reason: typeof l.reason === 'string' ? l.reason : null, at: typeof l.at === 'string' ? l.at : null }
-}
-
-/** True while a "fix later" date is still ahead (it ends at the start of that day, UTC). */
-export function laterActive(later: SecLater | null, now: Date): boolean {
-  return Boolean(later && Date.parse(`${later.until}T00:00:00Z`) > now.getTime())
 }
 
 export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata' | 'closed_reason'>, now: Date = new Date()): SecFindingState {
