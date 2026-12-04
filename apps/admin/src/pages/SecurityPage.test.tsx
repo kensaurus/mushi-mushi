@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   data: null as unknown,
   ai: null as unknown,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
+  reloads: [] as string[],
 }))
 
 vi.mock('../lib/supabase', async (importOriginal) => ({
@@ -27,7 +28,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => ({ data: path?.endsWith('/ai-scan') ? state.ai : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/ai-scan') ? state.ai : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => { state.reloads.push(path?.endsWith('/ai-scan') ? 'ai' : 'sec') }, lastFetchedAt: null }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
@@ -80,6 +81,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.mutations = []
+  state.reloads = []
   state.ai = null
 })
 
@@ -166,6 +168,42 @@ describe('SecurityPage', () => {
     const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
     await act(async () => scan.click())
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/scan'])
+  })
+})
+
+describe('a running scan', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('refreshes both checks every few seconds while one runs, so the result lands without a reload', () => {
+    vi.useFakeTimers()
+    state.data = response()
+    state.ai = { available: true, githubConnected: true, running: true, lastRun: null, findings: [] }
+    render()
+    expect(host.querySelector('[data-testid="security-status-ai"]')!.textContent).toContain('Scanning your repo now')
+    act(() => vi.advanceTimersByTime(8_100))
+    expect(state.reloads).toEqual(['sec', 'ai', 'sec', 'ai'])
+  })
+
+  it('does not refresh when nothing runs, and after Scan now refreshes only until the watch window ends', async () => {
+    vi.useFakeTimers()
+    state.data = response()
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    act(() => vi.advanceTimersByTime(20_000))
+    expect(state.reloads).toEqual([])
+
+    const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
+    await act(async () => scan.click())
+    state.reloads = []
+    act(() => vi.advanceTimersByTime(4_100))
+    expect(state.reloads).toEqual(['sec', 'ai'])
+
+    act(() => vi.advanceTimersByTime(120_000))
+    state.reloads = []
+    act(() => vi.advanceTimersByTime(20_000))
+    expect(state.reloads).toEqual([])
   })
 })
 

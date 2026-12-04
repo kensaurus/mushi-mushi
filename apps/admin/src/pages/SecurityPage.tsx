@@ -17,7 +17,7 @@
  *       POST /v1/admin/fixes/dispatch                         { reportId, projectId }
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -44,6 +44,11 @@ import {
   withAccepted,
 } from '../lib/securityCheckView'
 
+/** While a check runs, the page refreshes itself until the result lands. */
+const SCAN_POLL_MS = 4_000
+/** After a scan starts, keep refreshing this long even before the run says "running". */
+const SCAN_WATCH_MS = 90_000
+
 export function SecurityPage() {
   const projectId = useActiveProjectId()
   const path = projectId ? `/v1/admin/projects/${projectId}/security-check` : null
@@ -54,6 +59,29 @@ export function SecurityPage() {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
+  const [watchingSince, setWatchingSince] = useState<number | null>(null)
+
+  // A scan's result lands without a reload: refresh while either check runs,
+  // and for a short window after one starts (the first read can come back
+  // before the run is marked running). A hidden tab does no work.
+  const reloadsRef = useRef({ sec: reload, ai: ai.reload })
+  reloadsRef.current = { sec: reload, ai: ai.reload }
+  const anyRunning = Boolean(data?.running || ai.data?.running)
+  useEffect(() => {
+    if (watchingSince == null) return
+    const t = setTimeout(() => setWatchingSince(null), SCAN_WATCH_MS)
+    return () => clearTimeout(t)
+  }, [watchingSince])
+  useEffect(() => {
+    if (!anyRunning && watchingSince == null) return
+    const t = setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      reloadsRef.current.sec()
+      reloadsRef.current.ai()
+    }, SCAN_POLL_MS)
+    return () => clearInterval(t)
+  }, [anyRunning, watchingSince])
+  const watchScan = () => setWatchingSince(Date.now())
 
   // One Scan now runs every check that can run, and says what it skipped and why.
   const plan = scanPlan(data ?? null, ai.data ?? null)
@@ -75,6 +103,7 @@ export function SecurityPage() {
       else failed.push(`AI and agents: ${res.error?.message ?? 'the scan could not start'}`)
     }
     setBusy(null)
+    if (started.length) watchScan()
     const skipped = plan.skipped.length ? ` Not checked: ${plan.skipped.join(' ')}` : ''
     if (started.length) toast.success(`Checking ${started.join(' and ')}`, `The result appears here in a minute.${skipped}`)
     if (failed.length) toast.error(failed.join(' '))
@@ -87,7 +116,10 @@ export function SecurityPage() {
     setBusy(f.reportId)
     const res = await apiFetchMutate(`${path}/verify`, { method: 'POST', body: JSON.stringify({ reportId: f.reportId }) })
     setBusy(null)
-    if (res.ok) toast.success('Re-testing now', 'It closes only if the re-test no longer finds it.')
+    if (res.ok) {
+      watchScan()
+      toast.success('Re-testing now', 'It closes only if the re-test no longer finds it.')
+    }
     else toast.error(res.error?.message ?? 'The re-test could not start.')
     reload()
   }
@@ -181,7 +213,7 @@ export function SecurityPage() {
       )}
 
       {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
-      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} />
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} />
 
       {data?.lastRun && (
         <Section title="What this run checked">

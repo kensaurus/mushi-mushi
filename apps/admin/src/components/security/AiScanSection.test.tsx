@@ -156,6 +156,17 @@ describe('AiScanSection', () => {
     expect(host.querySelector('[data-testid="ai-scan-needs-cli"]')?.textContent).toContain('npx mushi-mushi security scan --push')
   })
 
+  it('a Re-scan tells the page a scan started, so the page refreshes until it lands', async () => {
+    const started = vi.fn()
+    state.data = response({ findings: [finding({ state: 'merged_still_open' })] })
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(AiScanSection, { projectId: 'p1', data: state.data as AiScanResponse, reload: () => {}, onScanStarted: started })))
+    })
+    await click('Re-scan')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-scan/scan', body: JSON.stringify({ reportId: 'r1' }) })
+    expect(started).toHaveBeenCalledTimes(1)
+  })
+
   it('approving tools sends approveTools: latest', async () => {
     await render(response())
     await click('Approve these tools')

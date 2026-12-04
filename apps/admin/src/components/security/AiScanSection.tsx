@@ -41,10 +41,11 @@ import {
 } from '../../lib/aiScanView'
 
 /**
- * The page passes `data` and `reload` (it fetches once for its one Scan now);
+ * The page passes `data` and `reload` (it fetches once for its one Scan now)
+ * and `onScanStarted`, so a Re-scan here refreshes the page until it lands;
  * used alone, the section fetches its own.
  */
-export function AiScanSection({ projectId, data: given, reload: givenReload }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void }) {
+export function AiScanSection({ projectId, data: given, reload: givenReload, onScanStarted }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void; onScanStarted?: () => void }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
   const own = usePageData<AiScanResponse>(given === undefined ? path : null)
   const standalone = given === undefined
@@ -63,6 +64,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
     setBusy(reportId ?? 'scan')
     const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: JSON.stringify(reportId ? { reportId } : {}) })
     setBusy(null)
+    if (res.ok) onScanStarted?.()
     if (res.ok) toast.success(reportId ? 'Re-scanning now' : 'Scanning now', 'It closes only if a full re-scan no longer finds it.')
     else toast.error(res.error?.message ?? 'The scan could not start.')
     reload()
