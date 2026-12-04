@@ -51,10 +51,13 @@ function renderCard(stage: 'plan' | 'do' | 'check' | 'act') {
   )
 }
 
-/** Leaf elements whose whole text is one capital letter: a stage letter, a grade, a stray glyph. */
+/** Elements whose own text is one capital letter: a stage letter, a grade, a stray glyph. */
 function loneLetters(el: HTMLElement): string[] {
   return [...el.querySelectorAll('*')]
-    .filter((n) => n.children.length === 0 && /^[A-Z]$/.test((n.textContent ?? '').trim()))
+    .filter((n) => {
+      const own = [...n.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.textContent ?? '').join('').trim()
+      return /^[A-Z]$/.test(own)
+    })
     .map((n) => n.outerHTML)
 }
 
