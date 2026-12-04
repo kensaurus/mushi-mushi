@@ -30638,8 +30638,10 @@ test.
 
 To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Security › Live tests**. Account B
-needs at least one row of its own in each table you want tested. Mushi stores
-the logins in Vault and keeps only references to them.
+needs at least one row of its own in each table you want tested. Account A
+alone is enough for Mushi to sign in, for example to send endpoint probes to a
+signed-in endpoint; until B is saved, the two-user test shows as not checked.
+Mushi stores the logins in Vault and keeps only references to them.
 
 ## Made outside your migrations
 

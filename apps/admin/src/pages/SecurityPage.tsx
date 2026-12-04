@@ -710,18 +710,18 @@ function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId
             </Btn>
           </div>
           <div>
-            <p className="text-fg-secondary">Two test accounts let Mushi check whether one signed-in user can read another user's rows. Use test accounts, never real ones. Account B needs at least one row of its own. The logins are kept in Vault.</p>
+            <p className="text-fg-secondary">Account A is the login Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
               <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />
-              <Input label="Account B email" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
-              <Input label="Account B password" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
+              <Input label="Account B email (optional)" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
+              <Input label="Account B password (optional)" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
             </div>
             <div className="mt-2 flex gap-2">
-              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email || !b.password} onClick={() => save({ testLogins: { a, b } }, 'Test logins saved.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
+              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
                 Save test logins
               </Btn>
-              {settings.testLoginsSet && (
+              {(settings.testLoginsSet || settings.testLoginASet) && (
                 <Btn size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
                   Remove test logins
                 </Btn>

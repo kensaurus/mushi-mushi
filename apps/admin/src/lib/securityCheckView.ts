@@ -73,6 +73,8 @@ export interface SecurityCheckResponse {
     liveTests: boolean
     publicKeySet: boolean
     testLoginsSet: boolean
+    /** Login A saved (enough to sign endpoint probes). Older servers leave it out. */
+    testLoginASet?: boolean
     rulesOff: Array<{ ruleId: string; reason: string | null }>
     severityOverrides: Array<{ ruleId: string; severity: string }>
     accepted: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
@@ -185,7 +187,7 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
   // live tests off never tried.
   else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi could not read it, paste it below')
   else parts.push('public key not read yet: the next scan reads it')
-  parts.push(`test logins ${settings.testLoginsSet ? 'saved' : 'not set'}`)
+  parts.push(settings.testLoginsSet ? 'test logins saved' : settings.testLoginASet ? 'test login A saved' : 'test logins not set')
   if (settings.rulesOff.length > 0) parts.push(`${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off`)
   return parts.join(' · ')
 }
