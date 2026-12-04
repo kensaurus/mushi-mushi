@@ -129,6 +129,8 @@ export const QUEUE_REQUEST_MAX = 50
 const QUEUE_MOVES = ['top', 'up', 'down', 'bottom', 'remove'] as const
 type QueueMove = (typeof QUEUE_MOVES)[number]
 const CLOSED_STATUSES = new Set(['fixed', 'verified', 'dismissed'])
+/** Claim outcomes that answered a report: another lane's queue row from before the answer is spent. */
+const ANSWERED_OUTCOMES: ReadonlySet<string> = new Set(['pr_opened', 'pushed', 'no_change', 'verdict', 'gone'])
 export const WORKER_KEY_SCOPES = ['worker:run'] as const
 export const WORKER_KEY_MINTS_PER_HOUR = 10
 /** How long a worker key may live, in days; left out, the key lasts until it is revoked. */
@@ -413,6 +415,31 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(r)
+    }
+    // A queued report another lane already answered after it was queued here
+    // (a PR, a verdict such as "already fixed", no change) leaves the queue:
+    // report 049cd260 ran on a second lane 7 minutes after the first lane's
+    // verdict (2026-12-04). Two lanes never hold one report at once
+    // (uq_work_claims_active_report); this stops the second run in a row.
+    // Re-queue it after the answer to run it again on purpose.
+    if (queuedReports.length) {
+      const queuedAt = new Map(((queueRows ?? []) as Array<{ report_id: string; created_at: string }>).map((r) => [r.report_id, Date.parse(r.created_at)]))
+      const { data: answered, error: ansErr } = await db
+        .from('work_claims')
+        .select('report_id, lane_id, outcome, finished_at')
+        .in('report_id', queuedReports.map((r) => r.id))
+        .neq('lane_id', lane.id)
+        .in('outcome', [...ANSWERED_OUTCOMES])
+      if (ansErr) throw new Error(`answered claims read failed: ${ansErr.message}`)
+      const done = new Set(
+        ((answered ?? []) as Array<{ report_id: string; finished_at: string | null }>)
+          .filter((a) => Date.parse(a.finished_at ?? '') > (queuedAt.get(a.report_id) ?? Infinity))
+          .map((a) => a.report_id),
+      )
+      if (done.size) {
+        queuedReports = queuedReports.filter((r) => !done.has(r.id))
+        stale.push(...done)
+      }
     }
     // A queued report that was fixed, dismissed or deleted meanwhile leaves the queue.
     if (stale.length) await db.from('work_queue').delete().eq('lane_id', lane.id).in('report_id', stale)

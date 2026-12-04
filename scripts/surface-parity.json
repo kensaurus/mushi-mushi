@@ -712,6 +712,7 @@
     "POST /v1/admin/reporter-outbox/:id/release": {"mcp": ["release_reporter_update"], "cli": ["outbox release"]},
     "POST /v1/admin/reports/:id/pipeline/retry": {"allow": "jwt-only", "note": "Retry a stuck triage from the report page (report-pipeline.ts)."},
     "POST /v1/admin/reports/:id/promote": {"allow": "jwt-only", "note": "Promote a machine guess from the Signals tab to a bug (report-pipeline.ts, ADR 0075 §7)."},
+    "POST /v1/admin/reports/:id/check-commit": {"allow": "jwt-only"},
     "POST /v1/admin/reports/:id/known-issues": {"allow": "jwt-only"},
     "POST /v1/admin/reports/:id/sentry/close": {"allow": "jwt-only"},
     "POST /v1/admin/reports/:id/request-info": {"mcp": ["request_reporter_info"]},

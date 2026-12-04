@@ -17,11 +17,13 @@ interface Props {
   onSetStatus: (v: string) => void
   onSetSeverity: (v: string) => void
   onDismiss: () => void
+  /** "Close as fixed" with one shared note (ADR 0104). */
+  onCloseFixed?: () => void
   /** More actions for the same selection (e.g. send to a local worker); hidden while the bar is locked. */
   extra?: ReactNode
 }
 
-export function BulkBar({ count, busy, disabledReason = null, onClear, onSetStatus, onSetSeverity, onDismiss, extra }: Props) {
+export function BulkBar({ count, busy, disabledReason = null, onClear, onSetStatus, onSetSeverity, onDismiss, onCloseFixed, extra }: Props) {
   if (count === 0) return null
   const locked = Boolean(disabledReason)
   return (
@@ -49,6 +51,11 @@ export function BulkBar({ count, busy, disabledReason = null, onClear, onSetStat
         options={['critical', 'high', 'medium', 'low']}
         onPick={onSetSeverity}
       />
+      {onCloseFixed ? (
+        <Btn size="sm" variant="ghost" onClick={onCloseFixed} disabled={busy || locked} data-testid="bulk-close-fixed">
+          Close as fixed
+        </Btn>
+      ) : null}
       <Btn size="sm" variant="danger" onClick={onDismiss} disabled={busy || locked}>
         Dismiss
       </Btn>

@@ -399,6 +399,24 @@ describe('POST /v1/worker/claim', () => {
     expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
   })
 
+  // Report 049cd260, 2026-12-04: lane A answered "already fixed" at 01:14; lane B's queue row from
+  // 01:00 then ran it again at 01:21. A queue row older than another lane's answer is spent (ADR 0104).
+  it("drops a queue row another lane answered after it was queued; a row added after the answer still runs", async () => {
+    const s = await registered({ reports: [report(1), report(2)] })
+    s.db.table('work_claims').push({ id: 'c-old', lane_id: s.laneA, host_id: 'h', project_id: P1, report_id: R(1), kind: 'fix', status: 'done', outcome: 'verdict', claimed_at: '2026-10-27T00:55:00Z', finished_at: '2026-10-27T01:14:00Z' })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneB, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T01:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(res.body.data.claim?.report.id).not.toBe(R(1))
+    expect(s.db.table('work_queue').filter((q) => q.report_id === R(1))).toHaveLength(0)
+
+    // Queued again after the answer (a person wants a second run): it goes.
+    const t = await registered({ reports: [report(1), report(2)] })
+    t.db.table('work_claims').push({ id: 'c-old', lane_id: t.laneA, host_id: 'h', project_id: P1, report_id: R(1), kind: 'fix', status: 'done', outcome: 'verdict', claimed_at: '2026-10-27T00:55:00Z', finished_at: '2026-10-27T01:14:00Z' })
+    t.db.table('work_queue').push({ id: 'q2', lane_id: t.laneB, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T01:20:00Z' })
+    const again = await t.app.call('POST', '/v1/worker/claim', { body: { laneId: t.laneB } })
+    expect(again.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   // ADR 0075 §7, traced 2026-12-01: the fix lane took classified code-audit guesses like any bug.
   it('never claims an unpromoted guess, ranked or queued; a queued guess leaves the queue', async () => {
     const s = await registered({

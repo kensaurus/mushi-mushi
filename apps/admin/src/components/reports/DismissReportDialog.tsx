@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { CloseReasonSelect } from './CloseReasonSelect'
+import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 
 interface Props {
   report: { id: string; source?: string | null }
@@ -26,14 +27,15 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
 
   const dismiss = async () => {
     setBusy(true)
-    const res = await apiFetch(`/v1/admin/reports/${report.id}`, {
+    const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${report.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'dismissed', ...(reason ? { closed_reason: reason } : {}) }),
     })
     setBusy(false)
     onClose()
     if (res.ok) {
-      toast.success('Report dismissed', 'To undo it, open the report and change its status.')
+      // The server says what closing stopped, e.g. a fix running on a worker (ADR 0104).
+      toast.success('Report dismissed', closeResultLine('To undo it, open the report and change its status.', res.data))
       onDismissed()
     } else {
       toast.error('Could not dismiss the report', 'Nothing was changed. Try again in a moment.')
@@ -52,7 +54,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       }}
       onConfirm={dismiss}
     >
-      <CloseReasonSelect value={reason} onChange={setReason} source={report.source} />
+      <CloseReasonSelect value={reason} onChange={setReason} />
     </ConfirmDialog>
   )
 }

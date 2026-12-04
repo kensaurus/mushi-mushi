@@ -340,10 +340,18 @@ export function reporterReportsHref(report: {
  * have already gone out, so the dialog says so before anything is sent.
  */
 export function bulkConfirmCopy(
-  pending: { action: 'set_status' | 'set_severity' | 'dismiss'; value?: string },
+  pending: { action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed'; value?: string },
   count: number,
 ): { title: string; body: string; confirmLabel: string } {
   const n = `${count} report${count === 1 ? '' : 's'}`
+  // ADR 0104: one note for all of them, e.g. every report an agent says is already fixed.
+  if (pending.action === 'close_fixed') {
+    return {
+      title: `Close ${n} as fixed?`,
+      body: 'Each reporter is told their bug is fixed, and a fix still running on one is stopped. Reports already closed are skipped. Undo puts the status back, but it cannot take those messages back.',
+      confirmLabel: 'Close as fixed',
+    }
+  }
   if (pending.action === 'set_status' && pending.value === 'fixed') {
     return {
       title: `Mark ${n} fixed?`,

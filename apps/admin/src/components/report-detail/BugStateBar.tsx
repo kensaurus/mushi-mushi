@@ -124,7 +124,7 @@ export function BugStateBar(props: Props) {
               The coding agent: “{reason}”
             </blockquote>
           ) : null}
-          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} />
+          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit />
         </div>
       ) : null}
     </section>
