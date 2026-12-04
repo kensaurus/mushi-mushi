@@ -155,3 +155,9 @@ export function stoppedEarly(run: { status: string; error?: string | null }, unr
   const tail = left.length ? ` ${left.join(', and ').replace(/^./, (c) => c.toUpperCase())}.` : ''
   return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400) }
 }
+
+/** The deploy an automatic check followed ("After deploy 1.4.2"), from its run row's detail; null for a check someone started. */
+export function afterDeployOf(detail: string | null | undefined): string | null {
+  const m = /^After deploy ([^·]{1,60}?)\s*(·|$)/.exec(detail ?? '')
+  return m ? `after deploy ${m[1]!.trim()}` : null
+}

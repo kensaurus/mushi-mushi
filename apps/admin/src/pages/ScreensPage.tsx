@@ -57,7 +57,7 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { checkAgain, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
@@ -407,10 +407,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
             <p
               className="truncate text-xs text-fg-muted"
-              title={[`Check from ${screensDate(run.started_at, { time: true })}`, runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
+              title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
               data-testid="screens-check-line"
             >
-              <span className="font-medium text-fg-secondary">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
+              <span className="font-medium text-fg-secondary">Check from {screensDate(run.started_at, { time: true })}</span>
+              {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
               {pagesLine ? (
                 <>
                   {' · '}

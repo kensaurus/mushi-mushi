@@ -41,6 +41,50 @@ interface SiteCheckInfo {
   perPageUsd: number
   groupUsd: number
   active: { runId: string; status: string } | null
+  /** "Check again after each deploy" (ADR 0110 amendment; absent from older servers). */
+  afterDeploy?: AfterDeployState
+}
+
+interface AfterDeployState {
+  on: boolean
+  /** The kind the automatic check repeats; null = the newest check is one Mushi cannot take again by itself. */
+  kind: 'site' | 'signed_in' | null
+  why: string | null
+}
+
+/**
+ * @internal Exported for tests only. Pure: the toggle's one line and whether
+ * it can be changed. It says what repeats, how often and what it may cost.
+ */
+export function afterDeployLine(s: AfterDeployState, canSave: boolean, cap: string): { text: string; enabled: boolean } {
+  if (!canSave) return { text: s.on ? 'On. Only an owner or admin can change it.' : 'Only an owner or admin can turn this on.', enabled: false }
+  if (!s.kind && !s.on) return { text: s.why ?? 'Mushi cannot repeat your last check by itself.', enabled: false }
+  const what = s.kind === 'signed_in' ? 'its signed-in pages, on your computer' : 'your website'
+  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi checks ${what} again. Each check costs at most ${cap}.`, enabled: true }
+}
+
+function AfterDeployToggle({ projectId, state, canSave, cap, onChanged }: { projectId: string; state: AfterDeployState; canSave: boolean; cap: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const line = afterDeployLine(state, canSave, cap)
+  const flip = async (on: boolean) => {
+    setBusy(true)
+    setError(null)
+    const r = await apiFetchMutate<AfterDeployState>(`/v1/admin/projects/${projectId}/ux-site-check/after-deploy`, { method: 'POST', body: JSON.stringify({ on }) })
+    setBusy(false)
+    if (!r.ok) return setError(r.error?.message ?? 'The setting was not saved.')
+    onChanged()
+  }
+  return (
+    <div className="flex flex-col gap-1" data-testid="screens-after-deploy">
+      <label className={`flex items-center gap-2 text-sm font-medium ${line.enabled ? 'text-fg' : 'text-fg-secondary'}`}>
+        <input type="checkbox" className="size-4" checked={state.on} disabled={!line.enabled || busy} onChange={(e) => void flip(e.target.checked)} />
+        Check again after each deploy
+      </label>
+      <p className="max-w-reading pl-6 text-xs text-fg-muted">{line.text}</p>
+      {error ? <p className="pl-6 text-xs text-danger" role="alert">{error}</p> : null}
+    </div>
+  )
 }
 
 interface Advance {
@@ -332,6 +376,7 @@ export function ScreensSiteCheck({
           {d.canSave ? 'The button saves it in Settings, General, then checks it.' : 'An owner or admin can save it in Settings, General.'}
         </p>
       ) : null}
+      {d?.afterDeploy && d.url ? <AfterDeployToggle projectId={projectId} state={d.afterDeploy} canSave={!!d.canSave} cap={siteCheckCap(d)} onChanged={() => info.reload()} /> : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
     </Card>
   )

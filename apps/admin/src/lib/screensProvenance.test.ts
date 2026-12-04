@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkAgain, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
+import { afterDeployOf, checkAgain, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -97,5 +97,14 @@ describe('stoppedEarly (live re-score 2026-12-04)', () => {
 
   it('names another error plainly, without inventing what was left out', () => {
     expect(stoppedEarly({ status: 'done', error: 'Scoring stopped: the server took too long.' }, 0)?.line).toBe('This check stopped early: it hit an error.')
+  })
+})
+
+describe('afterDeployOf', () => {
+  it('names the deploy an automatic check followed, and nothing for a check someone started', () => {
+    expect(afterDeployOf('After deploy 1.4.2 · Check my site · viewport 412x915')).toBe('after deploy 1.4.2')
+    expect(afterDeployOf('After deploy commit abcdef1 · Signed-in pages')).toBe('after deploy commit abcdef1')
+    expect(afterDeployOf('Check my site · viewport 412x915')).toBeNull()
+    expect(afterDeployOf(null)).toBeNull()
   })
 })

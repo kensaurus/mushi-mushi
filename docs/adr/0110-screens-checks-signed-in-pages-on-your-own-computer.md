@@ -76,3 +76,36 @@ Rejected:
 - A signed-in browser profile on the worker: it needs the person's own
   profile on disk and conflicts with a running browser. It may be added
   later as an opt-in.
+
+## Amendment 2026-12-04: check again after each deploy
+
+The checks above go stale as the app ships: the live re-score of 2026-12-04
+found checks 3 to 13 days old on apps that deploy several times a day.
+
+- **Opt-in per app:** "Check again after each deploy" on the website check
+  card. It is off by default, and an owner or admin turns it on
+  (`project_settings.screens_recheck_after_deploy`, `screens_recheck_by`,
+  migration `20261204610000_screens_recheck_after_deploy.sql`).
+- **The signal** is a production deploy Mushi already records
+  (`deploy_observations`, `ok`, `environment = production`). Every app of
+  the owner reported 6 to 54 in the week before. Mushi releases (none
+  published since May on these apps) and the version a site shows (often not
+  recorded) were too sparse to rely on.
+- **The website check's every-minute tick** looks only at opted-in apps. It
+  starts a check when:
+  - a deploy is newer than the app's newest check and at least 10 minutes
+    old;
+  - no check is open;
+  - no automatic check ran in the last 24 hours;
+  - the person who turned it on is still an owner or admin.
+- **Same kind as the newest finished check,** so a fuller check is never
+  replaced by a thinner one:
+  - a website check repeats as a website check, through the same start
+    code as a press (address, Firecrawl key, budget);
+  - signed-in pages repeat as signed-in pages on a computer that can take
+    them now;
+  - a folder upload or a phone capture is not repeated, and the toggle
+    says why.
+- **The run row's detail** starts "After deploy <version or commit>". The
+  check line shows it, and the next tick uses it to find the last automatic
+  check.
