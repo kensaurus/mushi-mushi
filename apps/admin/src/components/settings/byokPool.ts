@@ -50,7 +50,7 @@ export interface PoolKey {
 }
 
 /** A Cursor key's account meter as the server stored it (_shared/cursor-usage.ts). Percents are used percent. */
-export interface CursorKeyUsage {
+interface CursorKeyUsage {
   at: string;
   first: number | null;
   other: number | null;

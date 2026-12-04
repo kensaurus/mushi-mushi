@@ -96,7 +96,7 @@ export interface RoutingPolicy {
 const DEFAULT_CAP = 98
 /** How often each account's meter is read. Cursor allows 20 calls a minute; this is one per 10 minutes. */
 const READ_INTERVAL_MS = 10 * 60_000
-/** A reading older than this is unknown (three missed reads). */
+/** @internal Exported for tests too. A reading older than this is unknown (three missed reads). */
 export const STALE_MS = 3 * READ_INTERVAL_MS
 /** Spent with no known reset: look again after this long. */
 const SPENT_UNKNOWN_RESET_MS = 6 * 3_600_000
@@ -139,6 +139,7 @@ export function parseCursorAccounts(raw: unknown): { ok: true; value: CursorAcco
 }
 
 /**
+ * @internal Exported for tests too.
  * The policy before the console sets one: every account at the same place, so
  * the one whose included usage resets first is spent first (R6); nothing
  * stopped, the default caps, no unmetered accounts.
@@ -155,6 +156,7 @@ const num = (v: unknown): number | null => {
 }
 
 /**
+ * @internal Exported for tests too.
  * Cursor's GetCurrentPeriodUsage answer, read defensively. Legacy plans send
  * both pools (`autoPercentUsed` first-party, `apiPercentUsed` Other); unified
  * plans send only `totalPercentUsed` and `autoPercentUsed`. `spendLimitUsage`
@@ -195,6 +197,7 @@ const CURSOR_API = 'https://api2.cursor.sh'
 export type ReadError = 'no_key' | 'refused' | 'rate_limited' | 'unavailable' | 'unreadable'
 
 /**
+ * @internal Exported for tests too.
  * One meter read for one key: exchange the user API key for a short access
  * token (cached by the caller), then ask for the current period's usage.
  */
@@ -246,7 +249,7 @@ function tokenLifeMs(jwt: string, now = Date.now()): number {
 
 export type RefusalKind = 'usage' | 'signin' | 'model' | 'rate' | 'other'
 
-/** What kind of "the agent account could not run" a run's text shows (see AGENT_UNAVAILABLE in work-agents.ts). */
+/** @internal Exported for tests too. What kind of "the agent account could not run" a run's text shows (see AGENT_UNAVAILABLE in work-agents.ts). */
 export function refusalKind(text: string): RefusalKind {
   if (/\b429\b|Too Many Requests|rate.?limit(?:ed)?\b/i.test(text) && !/usage limit/i.test(text)) return 'rate'
   if (/Authentication required|Invalid API key|run \/login|OAuth token|agent login/i.test(text)) return 'signin'
@@ -278,11 +281,12 @@ export interface AccountState {
   running: number
 }
 
+/** @internal Exported for tests too. */
 export function newAccountState(): AccountState {
   return { reading: null, readError: null, readAt: null, spentUntil: 0, spentPool: null, signedOutUntil: 0, coolUntil: 0, modelBlocked: new Map(), onDemandBase: null, onDemandUntil: 0, running: 0 }
 }
 
-/** R2: the pool a model bills on an account (null/auto = Cursor's own Auto, first-party). */
+/** @internal Exported for tests too. R2: the pool a model bills on an account (null/auto = Cursor's own Auto, first-party). */
 export function poolFor(model: string | null | undefined, reading: UsageReading | null): Pool {
   const m = (model ?? '').trim().toLowerCase()
   if (!m || m === 'auto') return 'first'
@@ -306,6 +310,7 @@ interface Candidate {
 }
 
 /**
+ * @internal Exported for tests too.
  * R1–R9 for one new run. `keys` says which accounts have their key set on
  * this machine. Pure: the caller passes the time.
  */
@@ -426,7 +431,7 @@ export function routeAccount(
   }
 }
 
-/** R4 + the "spent" exit of R7: what a new reading changes for an account. */
+/** @internal Exported for tests too. R4 + the "spent" exit of R7: what a new reading changes for an account. */
 export function applyReading(st: AccountState, reading: UsageReading, policy: AccountPolicy | undefined, now: number): void {
   st.reading = reading
   st.readAt = now
@@ -454,7 +459,7 @@ export function applyReading(st: AccountState, reading: UsageReading, policy: Ac
   if (reading.resetAt && reading.resetAt <= now) st.spentUntil = 0
 }
 
-/** R7: a run on this account ended with a refusal. */
+/** @internal Exported for tests too. R7: a run on this account ended with a refusal. */
 export function applyRefusal(st: AccountState, kind: RefusalKind, o: { pool: Pool; model: string | null | undefined; now: number; retryAfterMs?: number }): void {
   if (kind === 'usage') {
     st.spentUntil = st.reading?.resetAt && st.reading.resetAt > o.now ? st.reading.resetAt : o.now + SPENT_UNKNOWN_RESET_MS
