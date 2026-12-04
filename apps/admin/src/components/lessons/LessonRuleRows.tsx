@@ -31,7 +31,7 @@ export interface LessonRuleRow {
   approved_at?: string | null
 }
 
-/** @internal Exported for tests. Active and not approved yet. */
+/** Active and not approved yet. */
 export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): boolean {
   return !row.retired_at && !row.approved_at
 }

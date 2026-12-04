@@ -30,7 +30,7 @@ export async function approveLessons(ids: readonly string[]): Promise<{ ok: true
 const lessons = (n: number) => `${n} lesson${n === 1 ? '' : 's'}`
 
 /**
- * @internal Exported for tests. The result as one headline and one line per
+ * The result as one headline and one line per
  * reason a lesson was not approved ("2 not approved: This lesson is retired…").
  */
 export function approveManyResultLines(r: ApproveManyResult): { tone: 'ok' | 'warn' | 'danger'; headline: string; failures: string[] } {

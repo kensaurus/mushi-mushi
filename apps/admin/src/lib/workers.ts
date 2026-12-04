@@ -363,7 +363,7 @@ export interface HostLanesResult {
   draining: Array<{ id: string; name: string }>
 }
 
-/** @internal Exported for tests. The result in plain words: one headline, then each lane left as it was and why. */
+/** The result in plain words: one headline, then each lane left as it was and why. */
 export function hostLanesResultLines(r: HostLanesResult): { ok: boolean; headline: string; skipped: string[] } {
   const verb = r.paused ? 'Paused' : 'Resumed'
   const names = (xs: ReadonlyArray<{ name: string }>) => xs.map((x) => x.name).join(', ')

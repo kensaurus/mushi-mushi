@@ -69,7 +69,7 @@ export function commonLaneSettings(lanes: ReadonlyArray<Pick<WorkerLane, 'config
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
-/** "All 20 lanes: grok-4.7-xhigh-fast · 1 run at once · stop Dec 4." */
+/** "All 20 lanes: 1 run at once · stop Dec 4.", or null when they share none of these. */
 export function commonSettingsLine(common: CommonLaneSettings, lanes: number): string | null {
   const parts: string[] = []
   // The model is not said here: each lane leads with the model it runs (2026-12-04).
@@ -88,9 +88,8 @@ const isClaudeModel = (m: string) => /^(opus|sonnet|haiku|fable)$/.test(m) || /^
  * longer ran (2026-12-04), so the name is the second label. In order: the model of a run in
  * flight, then the agent the machine really runs for this app (a Claude Code fallback spends the
  * Claude plan, whatever Cursor model is set), then the lane's setting, then the agent's default.
- * @internal Exported for tests.
  */
-export function laneHeadline(lane: WorkerLane, host: WorkerHost | undefined, now: number): { model: string; pool: string | null; text: string } {
+function laneHeadline(lane: WorkerLane, host: WorkerHost | undefined, now: number): { model: string; pool: string | null; text: string } {
   const live = !!host && host.online && !host.revoked
   const runsOn = laneAgentView(lane, host).runsOn
   const running = live ? laneRuns(lane, now).find((r) => r.model)?.model ?? null : null
