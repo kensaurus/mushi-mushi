@@ -210,7 +210,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `OPENAI_BASE_URL` | Optional | — | — |
 | `OPENAI_WEBHOOK_SECRET` | Optional | — | — |
 | `MUSHI_OPENAI_BASE_URL_ALLOWLIST` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. http://ollama:11434/v1. |
+| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. `http://ollama:11434/v1`. |
 | `MUSHI_OPENAI_MODEL` | Optional | — | The model that server serves, for every chat call (any name, e.g. qwen3.8:27b). |
 | `MUSHI_OPENAI_EMBEDDING_MODEL` | Optional | — | Its embedding model; must return 1536-dimension vectors. Unset = OpenAI's id. |
 | `MUSHI_OPENAI_MODEL_MAP` | Optional | — | Per-tier renames, which win over MUSHI_OPENAI_MODEL: gpt-6-luna=small,gpt-6.1-terra=large |
@@ -324,7 +324,7 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `MUSHI_PUBLIC_URL` | Optional | — | Public address of the stack. Caddy serves the console at / and the API under /functions/v1, /auth/v1, /rest/v1 and /storage/v1 on the same origin. A domain name (https://mushi.example.com) gets a certificate automatically. |
+| `MUSHI_PUBLIC_URL` | Optional | — | Public address of the stack. Caddy serves the console at / and the API under /functions/v1, /auth/v1, /rest/v1 and /storage/v1 on the same origin. A domain name (`https://mushi.example.com`) gets a certificate automatically. |
 | `MUSHI_SITE_ADDRESS` | Optional | — | — |
 | `POSTGRES_PASSWORD` | Required: generated | — | Required (generated) |
 | `JWT_SECRET` | Required: generated | — | — |
