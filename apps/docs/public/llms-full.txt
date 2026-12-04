@@ -29406,6 +29406,8 @@ has no stop, so its run may still finish: the result says so. Close any PR it op
 **How was it fixed?** The **It is fixed: close** dialogs (on a bug's page, on **Fix progress**
 and **What's stuck**) and the bulk **Close as fixed** have an optional field for a commit, a PR
 link or a short note. It is kept as a team note on the report. The reporter does not see it.
+When a bug's fix PR was closed without merging, its status bar also has **Close as fixed**,
+with the same question.
 Setting the **Status** select to Fixed closes without one.
 
 **Check this commit.** When a coding agent says a bug is already fixed and names a commit, the

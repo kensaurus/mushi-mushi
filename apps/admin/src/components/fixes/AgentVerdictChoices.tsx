@@ -53,7 +53,7 @@ export interface CommitCheck {
 }
 
 /** PATCH the report's status (the report page's own close route), with how it was fixed. */
-async function closeReport(reportId: string, status: Close, fixedHow: string): Promise<{ ok: boolean; message: string; warning?: string | null }> {
+export async function closeReport(reportId: string, status: Close, fixedHow: string): Promise<{ ok: boolean; message: string; warning?: string | null }> {
   const body = { status, ...(status === 'fixed' && fixedHow ? { fixed_how: fixedHow } : {}) }
   const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { method: 'PATCH', body: JSON.stringify(body) })
   if (!res.ok) return { ok: false, message: res.error?.message ?? 'The bug was not closed.' }
