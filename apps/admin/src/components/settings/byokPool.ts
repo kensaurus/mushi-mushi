@@ -47,6 +47,9 @@ export interface PoolKey {
   usageReadAt?: string | null;
   usageReadError?: string | null;
   usageMeter?: boolean;
+  /** Where new fixes stop using this key (used percent per pool); null = 98. */
+  usageCapFirst?: number | null;
+  usageCapOther?: number | null;
 }
 
 /** A Cursor key's account meter as the server stored it (_shared/cursor-usage.ts). Percents are used percent. */

@@ -38,7 +38,8 @@ function route(states: Record<string, AccountState>, o: { model?: string | null;
 
 describe('worker.json cursorAccounts', () => {
   it('takes ids and the variable names that hold the keys', () => {
-    const r = parseCursorAccounts([{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', email: 'A@Example.com' }, { id: 'spare', keyEnv: 'CURSOR_API_KEY', meter: false }])
+    // The meter is off unless asked for (ADR 0109): Cursor's usage call is undocumented.
+    const r = parseCursorAccounts([{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', email: 'A@Example.com', meter: true }, { id: 'spare', keyEnv: 'CURSOR_API_KEY' }])
     expect(r).toEqual({ ok: true, value: [{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', email: 'a@example.com', meter: true }, { id: 'spare', keyEnv: 'CURSOR_API_KEY', meter: false }] })
   })
 
@@ -217,6 +218,17 @@ describe('the account router', () => {
     router.readSoon('main')
     await router.poll()
     expect(router.choose('grok-4.7-xhigh')).toMatchObject({ ok: true, id: 'main' })
+  })
+
+  it('with the meter off (the default) nothing is read, and the wait reason says how to turn it on', async () => {
+    const fetch = async () => {
+      throw new Error('must not be called')
+    }
+    const off = [{ ...A, meter: false }, { ...B, meter: false }]
+    const router = createAccountRouter({ accounts: off, env: { CURSOR_API_KEY_MAIN: 'k1', CURSOR_API_KEY_SPARE: 'k2' }, fetch, now: () => NOW, log: () => {} })
+    await router.poll()
+    expect(router.report().map((a) => [a.id, a.state, a.readError])).toEqual([['main', 'unknown', 'meter_off'], ['spare', 'unknown', 'meter_off']])
+    expect(router.choose('grok-4.7-xhigh')).toMatchObject({ ok: false, why: expect.stringMatching(/main's usage meter is off \(set "meter": true in worker.json/) })
   })
 
   it('an unclassified refusal (words cut off) counts as spent, not as nothing', () => {

@@ -56,3 +56,13 @@ describe('the account and gh checks as they really answered', () => {
     expect('answer' in odd && odd.answer.recheckAccount).toBe(false)
   })
 })
+
+describe('Cursor keys never leave the machine in a log line (ADR 0109)', () => {
+  const hex = (n: number) => 'a1b2c3d4e5f6'.repeat(Math.ceil(n / 12)).slice(0, n)
+  it('hides crsr_, fine-grained grok_ and older key_ keys', () => {
+    for (const key of [`crsr_${'Q7mZ2pK9'.repeat(5)}`, `grok_${hex(32)}_${hex(64)}`, `key_${hex(64)}`]) {
+      const line = cleanLine(`refused: account main with ${key} is out of usage`)
+      expect(line, key.slice(0, 5)).not.toContain(key)
+    }
+  })
+})

@@ -54,7 +54,11 @@ export interface CursorAccountConfig {
   keyEnv: string
   /** The account's e-mail, shown masked; optional. */
   email?: string
-  /** Read the account's usage meter (default true). Off: the account is always "unknown". */
+  /**
+   * Read the account's usage meter: off unless set to true (ADR 0109). The
+   * call is Cursor's own but undocumented, so it is read only when asked.
+   * Off: the account's usage is always "unknown".
+   */
   meter: boolean
 }
 
@@ -133,7 +137,7 @@ export function parseCursorAccounts(raw: unknown): { ok: true; value: CursorAcco
     if (envs.has(o.keyEnv)) return { ok: false, message: `cursorAccounts: ${o.keyEnv} is listed twice (one key, one account)` }
     ids.add(o.id)
     envs.add(o.keyEnv)
-    out.push({ id: o.id, keyEnv: o.keyEnv, ...(typeof o.email === 'string' ? { email: o.email.toLowerCase() } : {}), meter: o.meter !== false })
+    out.push({ id: o.id, keyEnv: o.keyEnv, ...(typeof o.email === 'string' ? { email: o.email.toLowerCase() } : {}), meter: o.meter === true })
   }
   return { ok: true, value: out }
 }
@@ -194,7 +198,7 @@ type FetchFn = (url: string, init: { method: string; headers: Record<string, str
 const CURSOR_API = 'https://api2.cursor.sh'
 
 /** Why a meter read failed, in a word the console can show. Never the key or the token. */
-export type ReadError = 'no_key' | 'refused' | 'rate_limited' | 'unavailable' | 'unreadable'
+export type ReadError = 'no_key' | 'refused' | 'rate_limited' | 'unavailable' | 'unreadable' | 'meter_off'
 
 /**
  * @internal Exported for tests too.
@@ -422,7 +426,8 @@ export function routeAccount(
     return { ok: true, id: fallback.id, pool: fallback.pool, metered: false, why: `${fallback.id}: usage unknown (no fresh meter reading)` }
   }
   // R9
-  const parts = [...blocked, ...unknown.map((u) => `${u.id}'s usage is unknown`)]
+  const meterOff = new Set(i.accounts.filter((a) => !a.meter).map((a) => a.id))
+  const parts = [...blocked, ...unknown.map((u) => (meterOff.has(u.id) ? `${u.id}'s usage meter is off (set "meter": true in worker.json to route by remaining credit)` : `${u.id}'s usage is unknown`))]
   const next = nextFree as number | null
   return {
     ok: false,
@@ -538,7 +543,7 @@ export function createAccountRouter(o: {
   log: (line: string) => void
   intervalMs?: number
 }) {
-  const states = new Map(o.accounts.map((a) => [a.id, newAccountState()]))
+  const states = new Map<string, AccountState>(o.accounts.map((a) => [a.id, { ...newAccountState(), readError: a.meter ? null : 'meter_off' }]))
   const tokens = new Map<string, { value: string; until: number }>()
   const nextRead = new Map<string, number>()
   let policy = defaultPolicy(o.accounts)

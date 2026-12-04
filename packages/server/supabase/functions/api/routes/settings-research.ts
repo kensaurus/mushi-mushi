@@ -3600,12 +3600,13 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .map((k) => k.id);
     const reachById = cursorIds.length ? await loadCursorReach(db, cursorIds) : new Map();
     // ADR 0109: each Cursor key's usage meter, read on its own (no columns before migration 20261204620000).
-    const usageById = new Map<string, { usage: ReturnType<typeof storedUsage>; usageReadAt: string | null; usageReadError: string | null; usageMeter: boolean }>();
+    const usageById = new Map<string, { usage: ReturnType<typeof storedUsage>; usageReadAt: string | null; usageReadError: string | null; usageMeter: boolean; usageCapFirst: number | null; usageCapOther: number | null }>();
     if (cursorIds.length) {
-      const usageResult = await db.from('byok_keys').select('id, usage_reading, usage_read_at, usage_read_error, usage_meter').in('id', cursorIds);
+      const usageResult = await db.from('byok_keys').select('id, usage_reading, usage_read_at, usage_read_error, usage_meter, usage_cap_first, usage_cap_other').in('id', cursorIds);
       if (!usageResult.error) {
-        for (const r of (usageResult.data ?? []) as Array<{ id: string; usage_reading?: unknown; usage_read_at?: string | null; usage_read_error?: string | null; usage_meter?: boolean | null }>) {
-          usageById.set(r.id, { usage: storedUsage(r.usage_reading), usageReadAt: r.usage_read_at ?? null, usageReadError: r.usage_read_error ?? null, usageMeter: r.usage_meter !== false });
+        const pct = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+        for (const r of (usageResult.data ?? []) as Array<{ id: string; usage_reading?: unknown; usage_read_at?: string | null; usage_read_error?: string | null; usage_meter?: boolean | null; usage_cap_first?: unknown; usage_cap_other?: unknown }>) {
+          usageById.set(r.id, { usage: storedUsage(r.usage_reading), usageReadAt: r.usage_read_at ?? null, usageReadError: r.usage_read_error ?? null, usageMeter: r.usage_meter === true, usageCapFirst: pct(r.usage_cap_first), usageCapOther: pct(r.usage_cap_other) });
         }
       }
     }

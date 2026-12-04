@@ -34,8 +34,15 @@
 --   byok_keys.usage_read_error  why the last read failed (refused,
 --                               rate_limited, unavailable, unreadable,
 --                               no_secret), else null.
---   byok_keys.usage_meter       false = never read this key's meter (its
---                               usage then counts as unknown).
+--   byok_keys.usage_meter       true = read this key's meter. OFF by default
+--                               (opt-in, audited): the call is Cursor's own
+--                               but undocumented, so Mushi never reads a
+--                               customer's account without being asked.
+--   byok_keys.usage_cap_first / usage_cap_other
+--                               where new fixes stop using the key (used
+--                               percent of Cursor's own models / Other
+--                               models, 50..100); null = 98 (97 with
+--                               on-demand billing on).
 --
 -- ADDITIVE: nullable columns and columns with safe defaults. Safe
 -- before or after deploying api: the routes read the new columns with a
@@ -66,12 +73,20 @@ ALTER TABLE public.byok_keys
   ADD COLUMN IF NOT EXISTS usage_read_at timestamptz,
   ADD COLUMN IF NOT EXISTS usage_read_error text
     CHECK (usage_read_error IS NULL OR usage_read_error IN ('refused', 'rate_limited', 'unavailable', 'unreadable', 'no_secret')),
-  ADD COLUMN IF NOT EXISTS usage_meter boolean NOT NULL DEFAULT true;
+  ADD COLUMN IF NOT EXISTS usage_meter boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS usage_cap_first numeric
+    CHECK (usage_cap_first IS NULL OR (usage_cap_first >= 50 AND usage_cap_first <= 100)),
+  ADD COLUMN IF NOT EXISTS usage_cap_other numeric
+    CHECK (usage_cap_other IS NULL OR (usage_cap_other >= 50 AND usage_cap_other <= 100));
 
 COMMENT ON COLUMN public.byok_keys.usage_reading IS
   'ADR 0109: the key''s Cursor account meter (used percents, reset, on-demand), read every 10 minutes by the spend-down cron. Never the key or a token.';
 COMMENT ON COLUMN public.byok_keys.usage_meter IS
-  'ADR 0109: false = never read this key''s usage meter (its usage counts as unknown).';
+  'ADR 0109: true = read this key''s usage meter (off by default; turned on in the console, audited, with a reason).';
+COMMENT ON COLUMN public.byok_keys.usage_cap_first IS
+  'ADR 0109: new fixes stop using this key at this used percent of Cursor''s own models (null = 98).';
+COMMENT ON COLUMN public.byok_keys.usage_cap_other IS
+  'ADR 0109: new fixes stop using this key at this used percent of Other models (null = 98).';
 
 COMMENT ON COLUMN public.work_hosts.account_routing IS
   'Who pays on this worker (ADR 0109): the order, caps and stops of its Cursor accounts, set by the machine''s owner in the console and sent in the heartbeat answer. Never a key.';

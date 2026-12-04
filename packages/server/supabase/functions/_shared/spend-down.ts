@@ -56,8 +56,10 @@ export interface SpendDownKey {
   spend_down_model: string | null
   spend_down_daily_limit: number
   spend_down_window_days: number
-  /** The account's last meter reading (ADR 0109, cursor-usage.ts); absent before migration 20261204620000. */
+  /** The account's last meter reading and the key's caps (ADR 0109, cursor-usage.ts); absent before migration 20261204620000. */
   usage_reading?: unknown
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
 }
 
 export type SpendDownState = 'off' | 'not_started' | 'active' | 'expired' | 'key_unusable'

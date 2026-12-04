@@ -58,8 +58,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'worker.cursor_account_switch'
   // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts)
   | 'worker.account_routing_change'
-  // ADR 0109: reading a Cursor key's usage meter turned on or off (an opt-out, so audited)
-  | 'byok.usage_meter_changed'
+  // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed
+  | 'byok.usage_settings_changed'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
   | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'

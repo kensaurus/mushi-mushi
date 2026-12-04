@@ -81,9 +81,12 @@ only a short hint of each key. A key can belong to one app or be shared with you
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
 
-Each Cursor key shows how much of its plan the account has used and when that resets.
-Mushi Mushi reads this every 10 minutes with Cursor's own usage call, which Cursor does
-not document. A new cloud fix starts on the key whose account should pay, in this order:
+Each Cursor key has a usage meter, off until you turn it on. Turning it on asks for a
+reason, which goes in the audit log. Mushi Mushi then reads the account's usage every 10
+minutes with Cursor's own usage call, which Cursor does not document. The key shows how
+much of its plan the account has used, when that resets, and where new fixes stop using
+it (**Where it stops**: 98% by default, per pool, audited). A new cloud fix starts on the
+key whose account should pay, in this order:
 
 1. An app's own key first, then its organization's and universal keys, then each key's
    priority.

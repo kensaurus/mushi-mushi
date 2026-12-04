@@ -7,9 +7,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeDb } from './__stubs__/fake-query-recorder.ts'
 import {
+  capsOf,
   creditsEndFor,
   keyRoom,
   orderCursorKeys,
+  parseUsageSettings,
   poolForModel,
   storedUsage,
   type CursorUsage,
@@ -125,7 +127,7 @@ describe('the meter refresh (spend-down cron)', () => {
     // Hangs until aborted, like a stalled connection.
     const hang = vi.fn((_url: string, init: { signal?: AbortSignal }) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))))
     const t0 = Date.now()
-    // Each read gives up at 50 ms; the pass stops taking new batches after 40 ms: one batch of 4, the other 8 wait.
+    // Each read gives up at 50 ms; the first batch of 4 always runs, and past 40 ms no new batch starts: the other 8 wait.
     const r = await refreshCursorUsage(db as never, { fetch: hang as never, now: NOW, timeoutMs: 50, deadlineMs: 40 })
     expect(Date.now() - t0).toBeLessThan(1_000)
     expect(r).toMatchObject({ read: 0, failed: 4, deferred: 8 })
@@ -151,5 +153,28 @@ describe('the meter refresh (spend-down cron)', () => {
     expect(payload.exhausted_until).toBe(before.resetAt)
     expect(JSON.stringify(queries.map((q) => q.payload))).not.toContain('crsr_secret')
     expect(JSON.stringify(queries.map((q) => q.payload))).not.toContain('tok')
+  })
+})
+
+describe('per-key settings in Settings > AI keys (ADR 0109)', () => {
+  it('turning the meter on needs a reason (off by default); caps are 50..100 or empty for 98', () => {
+    expect(parseUsageSettings({ on: true })).toMatchObject({ ok: false, message: expect.stringMatching(/why Mushi Mushi may read the usage/) })
+    expect(parseUsageSettings({ on: true, reason: 'route to the account with credit left' })).toEqual({ ok: true, value: { on: true, reason: 'route to the account with credit left' } })
+    expect(parseUsageSettings({ on: false })).toEqual({ ok: true, value: { on: false } })
+    expect(parseUsageSettings({ capFirst: 90.04, capOther: null })).toEqual({ ok: true, value: { capFirst: 90, capOther: null } })
+    expect(parseUsageSettings({ capFirst: 120 }).ok).toBe(false)
+    expect(parseUsageSettings({}).ok).toBe(false)
+    expect(parseUsageSettings(null).ok).toBe(false)
+  })
+
+  it("a key's own caps decide when it is set aside, for new agents and for spend-down", () => {
+    const u = usage({ first: 92, other: 92 })
+    expect(capsOf({ usage_cap_first: '90', usage_cap_other: 95 })).toEqual({ first: 90, other: 95 })
+    expect(capsOf({ usage_cap_first: 20 })).toEqual({ first: 98, other: 98 })
+    const r = orderCursorKeys([{ ...cand('strict', u), caps: { first: 90, other: 90 } }, cand('default', u)], null, NOW)
+    expect(r.order).toEqual(['default'])
+    expect(r.setAside.has('strict')).toBe(true)
+    expect(spendDownPace(u, 'first', NOW, { first: 90, other: 90 })).toMatchObject({ state: 'at_cap', why: expect.stringMatching(/this key stops at 90%/) })
+    expect(spendDownPace(u, 'first', NOW)).toEqual({ state: 'go' })
   })
 })

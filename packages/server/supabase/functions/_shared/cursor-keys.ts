@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
-import { orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
+import { capsOf, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
 
 const klog = log.child('cursor-keys')
 
@@ -221,13 +221,13 @@ export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' |
 async function loadKeyCandidates(db: SupabaseClient, keyIds: readonly string[]): Promise<KeyCandidate[]> {
   if (!keyIds.length) return []
   const read = (cols: string) => db.from('byok_keys').select(cols).in('id', [...keyIds])
-  let res = await read('id, priority, project_id, organization_id, usage_reading')
-  if (res.error && /usage_reading|42703|PGRST204/.test(`${res.error.code ?? ''} ${res.error.message ?? ''}`)) res = await read('id, priority, project_id, organization_id')
-  const rows = new Map(((res.error ? [] : (res.data ?? [])) as unknown as Array<{ id: string; priority?: number | null; project_id?: string | null; organization_id?: string | null; usage_reading?: unknown }>).map((r) => [r.id, r]))
+  let res = await read('id, priority, project_id, organization_id, usage_reading, usage_cap_first, usage_cap_other')
+  if (res.error && /usage_|42703|PGRST204/.test(`${res.error.code ?? ''} ${res.error.message ?? ''}`)) res = await read('id, priority, project_id, organization_id')
+  const rows = new Map(((res.error ? [] : (res.data ?? [])) as unknown as Array<{ id: string; priority?: number | null; project_id?: string | null; organization_id?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }>).map((r) => [r.id, r]))
   return keyIds.map((id, i) => {
     const r = rows.get(id)
     if (!r) return { keyId: id, place: [9, i] as [number, number], usage: null }
     const tier = r.project_id ? 0 : r.organization_id ? 1 : 2
-    return { keyId: id, place: [tier, typeof r.priority === 'number' ? r.priority : 100 + i] as [number, number], usage: storedUsage(r.usage_reading) }
+    return { keyId: id, place: [tier, typeof r.priority === 'number' ? r.priority : 100 + i] as [number, number], usage: storedUsage(r.usage_reading), caps: capsOf(r) }
   })
 }

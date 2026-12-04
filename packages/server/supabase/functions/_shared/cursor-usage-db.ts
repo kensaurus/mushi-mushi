@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { freshUsage, keyRoom, storedUsage, type CursorPool, type CursorUsage } from './cursor-usage.ts'
+import { freshUsage, keyRoom, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 
 const ulog = log.child('cursor-usage')
 
@@ -69,11 +69,11 @@ export type SpendDownPace = { state: 'go' } | { state: 'at_cap' | 'ahead'; why: 
  * reset (1.5× the straight line); otherwise go. No reading: go (the daily
  * count limit and Cursor's refusal still apply, as before).
  */
-export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date, cap = 98): SpendDownPace {
+export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date, caps: KeyCaps = { first: 98, other: 98 }): SpendDownPace {
   const fresh = freshUsage(u, now)
   if (!fresh) return { state: 'go' }
-  const r = keyRoom(fresh, pool, cap)
-  if (r.state === 'at_cap') return { state: 'at_cap', why: `Its account has used ${Math.round(r.used)}% of its plan (spend-down stops at ${cap}%).` }
+  const r = keyRoom(fresh, pool, caps)
+  if (r.state === 'at_cap') return { state: 'at_cap', why: `Its account has used ${Math.round(r.used)}% of its plan (this key stops at ${pool === 'other' ? caps.other : caps.first}%).` }
   if (r.state !== 'room' || !fresh.resetAt || !fresh.prev) return { state: 'go' }
   const left = Date.parse(fresh.resetAt) - now.getTime()
   const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
@@ -188,7 +188,8 @@ export async function refreshCursorUsage(
   }
   let deferred = 0
   for (let i = 0; i < due.length; i += CONCURRENCY) {
-    if (Date.now() - started >= deadline) {
+    // The first batch always runs, so every tick reads something however slow the start was.
+    if (i > 0 && Date.now() - started >= deadline) {
       deferred = due.length - i
       break
     }

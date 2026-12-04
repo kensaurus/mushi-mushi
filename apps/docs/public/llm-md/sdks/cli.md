@@ -474,14 +474,16 @@ file:
 {
   "version": 1,
   "cursorAccounts": [
-    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com" },
-    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE" }
+    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com", "meter": true },
+    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE", "meter": true }
   ],
   "lanes": []
 }
 ```
 
-- Every 10 minutes the worker reads each account's usage meter.
+- With `"meter": true`, the worker reads that account's usage meter every 10
+  minutes. The meter is off unless you set it, because it uses Cursor's own
+  usage call, which Cursor does not document.
 - It sends each new Cursor run to an account that still has room in the pool
   the run's model uses (Cursor's own models or Other models).
 - By default that is the account whose usage resets first, because unused
@@ -496,8 +498,8 @@ file:
   stopped until its reset.
 - Usage the worker cannot read never counts as room. An account whose meter
   cannot be read runs only when it is the machine's only account, or when you
-  allow it in the console. To skip the meter for an account, set
-  `"meter": false`.
+  allow it in the console. Without `"meter": true`, an account's usage is
+  unknown.
 
 The machine's card on Pipeline > Workers shows **Who pays**: each account's
 meters, its reset date and its state, which account pays now, and which one

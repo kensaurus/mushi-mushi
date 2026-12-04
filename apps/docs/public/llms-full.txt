@@ -9306,14 +9306,16 @@ file:
 {
   "version": 1,
   "cursorAccounts": [
-    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com" },
-    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE" }
+    { "id": "main", "keyEnv": "CURSOR_API_KEY_MAIN", "email": "you@example.com", "meter": true },
+    { "id": "spare", "keyEnv": "CURSOR_API_KEY_SPARE", "meter": true }
   ],
   "lanes": []
 }
 ```
 
-- Every 10 minutes the worker reads each account's usage meter.
+- With `"meter": true`, the worker reads that account's usage meter every 10
+  minutes. The meter is off unless you set it, because it uses Cursor's own
+  usage call, which Cursor does not document.
 - It sends each new Cursor run to an account that still has room in the pool
   the run's model uses (Cursor's own models or Other models).
 - By default that is the account whose usage resets first, because unused
@@ -9328,8 +9330,8 @@ file:
   stopped until its reset.
 - Usage the worker cannot read never counts as room. An account whose meter
   cannot be read runs only when it is the machine's only account, or when you
-  allow it in the console. To skip the meter for an account, set
-  `"meter": false`.
+  allow it in the console. Without `"meter": true`, an account's usage is
+  unknown.
 
 The machine's card on Pipeline > Workers shows **Who pays**: each account's
 meters, its reset date and its state, which account pays now, and which one
@@ -19387,7 +19389,7 @@ keys never reach it. Repo code gets none of them, and `sandboxPassEnv` refuses
 every `CURSOR_API_KEY*` name. To read an account's usage, the worker sends its
 key only to Cursor (`api2.cursor.sh`), and only from the worker process. Cursor
 does not document this usage call. If a reading fails, the account's usage
-counts as unknown. Set `"meter": false` on an account to turn the reading off.
+counts as unknown. The reading is off unless an account sets `"meter": true`.
 The heartbeat sends only each account's id, its masked e-mail and its
 percentages.
 
@@ -31145,9 +31147,12 @@ only a short hint of each key. A key can belong to one app or be shared with you
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
 
-Each Cursor key shows how much of its plan the account has used and when that resets.
-Mushi Mushi reads this every 10 minutes with Cursor's own usage call, which Cursor does
-not document. A new cloud fix starts on the key whose account should pay, in this order:
+Each Cursor key has a usage meter, off until you turn it on. Turning it on asks for a
+reason, which goes in the audit log. Mushi Mushi then reads the account's usage every 10
+minutes with Cursor's own usage call, which Cursor does not document. The key shows how
+much of its plan the account has used, when that resets, and where new fixes stop using
+it (**Where it stops**: 98% by default, per pool, audited). A new cloud fix starts on the
+key whose account should pay, in this order:
 
 1. An app's own key first, then its organization's and universal keys, then each key's
    priority.

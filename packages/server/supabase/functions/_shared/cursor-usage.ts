@@ -89,18 +89,35 @@ export type KeyRoom =
   | { state: 'at_cap'; used: number }
   | { state: 'unknown' }
 
-/** Room left in the pool a run bills; a full first-party pool spills into Other. On-demand on: the cap drops a point. */
-export function keyRoom(u: CursorUsage | null, pool: CursorPool, cap = CURSOR_KEY_CAP): KeyRoom {
+/** Where a key stops taking new work, per pool (used percent); set per key in Settings > AI keys. */
+export interface KeyCaps {
+  first: number
+  other: number
+}
+
+/** A key's caps from its row: null columns take the default. */
+export function capsOf(row: { usage_cap_first?: unknown; usage_cap_other?: unknown } | null | undefined): KeyCaps {
+  const cap = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
+  const ok = (n: number) => Number.isFinite(n) && n >= 50 && n <= 100
+  const f = cap(row?.usage_cap_first)
+  const o = cap(row?.usage_cap_other)
+  return { first: ok(f) ? f : CURSOR_KEY_CAP, other: ok(o) ? o : CURSOR_KEY_CAP }
+}
+
+/** Room left in the pool a run bills; a full first-party pool spills into Other. On-demand on: each cap drops a point. */
+export function keyRoom(u: CursorUsage | null, pool: CursorPool, caps: KeyCaps = { first: CURSOR_KEY_CAP, other: CURSOR_KEY_CAP }): KeyRoom {
   if (!u) return { state: 'unknown' }
-  const c = cap - (u.onDemand?.enabled ? 1 : 0)
+  const margin = u.onDemand?.enabled ? 1 : 0
+  const cf = caps.first - margin
+  const co = caps.other - margin
   const first = u.first ?? u.total
   const other = u.other ?? u.total
   if (pool === 'first' && first !== null) {
-    if (first < c) return { state: 'room', headroom: c - first, billed: 'first', used: first }
-    if (other !== null && other < c) return { state: 'room', headroom: c - other, billed: 'other', used: other }
+    if (first < cf) return { state: 'room', headroom: cf - first, billed: 'first', used: first }
+    if (other !== null && other < co) return { state: 'room', headroom: co - other, billed: 'other', used: other }
     return { state: 'at_cap', used: first }
   }
-  if (pool === 'other' && other !== null) return other < c ? { state: 'room', headroom: c - other, billed: 'other', used: other } : { state: 'at_cap', used: other }
+  if (pool === 'other' && other !== null) return other < co ? { state: 'room', headroom: co - other, billed: 'other', used: other } : { state: 'at_cap', used: other }
   return { state: 'unknown' }
 }
 
@@ -109,6 +126,8 @@ export interface KeyCandidate {
   keyId: string
   place: [number, number]
   usage: CursorUsage | null
+  /** The key's own caps (default 98 each). */
+  caps?: KeyCaps
 }
 
 /**
@@ -122,7 +141,7 @@ export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | 
   const unknown: KeyCandidate[] = []
   for (const c of cands) {
     const u = freshUsage(c.usage, now)
-    const r = keyRoom(u, poolForModel(model, u))
+    const r = keyRoom(u, poolForModel(model, u), c.caps)
     if (r.state === 'room') room.push({ c, headroom: r.headroom, reset: u?.resetAt ? Date.parse(u.resetAt) : Infinity })
     else if (r.state === 'at_cap') setAside.set(c.keyId, `its account has used ${Math.round(r.used)}% of its plan`)
     else unknown.push(c)
@@ -137,4 +156,39 @@ export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | 
 export function creditsEndFor(creditsExpireAt: string | null | undefined, u: CursorUsage | null): string | null {
   if (creditsExpireAt) return creditsExpireAt
   return u?.resetAt ?? null
+}
+
+/** What a key's usage settings may change to; a message says what is wrong. */
+export interface UsageSettings {
+  on?: boolean
+  capFirst?: number | null
+  capOther?: number | null
+  reason?: string
+}
+
+/**
+ * The body of PUT /v1/admin/byok/keys/:keyId/usage-meter, checked:
+ * at least one setting; caps 50..100 (null = the default 98); turning the
+ * meter on needs a reason of at least 5 characters, kept in the audit row
+ * (the meter is off by default, ADR 0109).
+ */
+export function parseUsageSettings(raw: unknown): { ok: true; value: UsageSettings } | { ok: false; message: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send { on?, capFirst?, capOther?, reason? }.' }
+  const b = raw as Record<string, unknown>
+  const out: UsageSettings = {}
+  if (b.on !== undefined) {
+    if (typeof b.on !== 'boolean') return { ok: false, message: 'on must be true or false.' }
+    out.on = b.on
+  }
+  for (const k of ['capFirst', 'capOther'] as const) {
+    if (b[k] === undefined) continue
+    const v = b[k]
+    if (v !== null && (typeof v !== 'number' || !Number.isFinite(v) || v < 50 || v > 100)) return { ok: false, message: 'Stop at a used percent from 50 to 100, or leave it empty for 98.' }
+    out[k] = v === null ? null : Math.round((v as number) * 10) / 10
+  }
+  if (out.on === undefined && out.capFirst === undefined && out.capOther === undefined) return { ok: false, message: 'Change at least one setting.' }
+  const reason = typeof b.reason === 'string' ? b.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300) : ''
+  if (out.on === true && reason.length < 5) return { ok: false, message: 'Say in a few words why Mushi Mushi may read the usage of this account. It goes in the audit log.' }
+  if (reason) out.reason = reason
+  return { ok: true, value: out }
 }
