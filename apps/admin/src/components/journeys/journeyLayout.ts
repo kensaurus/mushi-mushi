@@ -104,6 +104,7 @@ export function journeyFrameFit(box: { width: number; height: number }, map: { w
   return { fit: false, wider: map.width + pad * 2 > box.width, taller: map.height + pad * 2 > box.height }
 }
 
+/** @internal Exported for journeyLayout.test.ts. */
 export function edgeWidth(moves: number, maxMoves: number): number {
   if (moves <= 0 || maxMoves <= 0) return 1
   return Math.round((1 + (6 * Math.log1p(moves)) / Math.log1p(maxMoves)) * 10) / 10
