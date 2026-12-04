@@ -58,6 +58,20 @@ describe('HelpPopover', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  it('keeps "How Mushi works" hidden below sm, and lets the label wrap', async () => {
+    await render(createElement(HelpPopover, {
+      title: 'How Mushi works',
+      label: 'How Mushi works',
+      children: 'Bugs in, fixes out.',
+    }))
+    const button = trigger()
+    const label = [...button.querySelectorAll('span')].find((el) => el.textContent === 'How Mushi works')
+    expect(label, 'label span').toBeTruthy()
+    expect(label!.className).toMatch(/(^|\s)hidden(\s|$)/)
+    expect(label!.className).toMatch(/(^|\s)sm:inline(\s|$)/)
+    expect(button.className).not.toMatch(/(^|\s)whitespace-nowrap(\s|$)/)
+  })
+
   it('closes on a click outside', async () => {
     await render(createElement(HelpPopover, { title: 'Help', children: 'Body' }))
     await act(async () => trigger().click())
@@ -91,5 +105,20 @@ describe('PageHelpPopover', () => {
     expect(text).toContain('A second model grades each diagnosis.')
     expect(isPageHelpRead('judge')).toBe(true)
     expect(trigger().querySelector('.bg-brand')).toBeNull()
+  })
+
+  it('shows the header label at every width, on one line', async () => {
+    await render(
+      createElement(PageHelpPopover, {
+        title: 'About the docs bridge',
+        whatIsIt: 'Sign-in bridge opened by the docs Migration Hub.',
+      }),
+    )
+    const button = trigger()
+    const label = [...button.querySelectorAll('span')].find((el) => el.textContent === 'How this page works')
+    expect(label, 'label span').toBeTruthy()
+    expect(label!.className).not.toMatch(/(^|\s)hidden(\s|$)/)
+    expect(label!.className).not.toMatch(/(^|\s)sm:inline(\s|$)/)
+    expect(button.className).toMatch(/(^|\s)whitespace-nowrap(\s|$)/)
   })
 })

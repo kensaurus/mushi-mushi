@@ -7,11 +7,13 @@
  *          and the page leads with its data.
  *
  *          - <HelpPopover> takes any content (Home can put its "How Mushi
- *            works" loop in one).
+ *            works" loop in one). The label hides below `sm` unless the
+ *            caller sets `showLabelAlways`.
  *          - <PageHelpPopover> renders a page's registered help (the same
- *            props PageHeaderBar takes) and marks it read when opened. Until
- *            then the trigger carries a small dot: the first-use cue, from
- *            the existing per-route read store (lib/pageHelpRead).
+ *            props PageHeaderBar takes), opts into the always-visible label,
+ *            and marks it read when opened. Until then the trigger carries
+ *            a small dot: the first-use cue, from the existing per-route
+ *            read store (lib/pageHelpRead).
  *          - <PageHelpSections> is the body, shared with the inline panel
  *            Layout shows on an empty page.
  */
@@ -29,8 +31,14 @@ const HELP_POPOVER_WIDTH = 400
 
 /** @public Shared with Home's "How Mushi works" (wave 2, feat/project-home). */
 export interface HelpPopoverProps {
-  /** Visible trigger text, shown at every width next to the "?" glyph. */
+  /** Visible trigger text next to the "?" glyph. Hidden below `sm` unless `showLabelAlways`. */
   label?: string
+  /**
+   * Keep the label visible below `sm`, on one line. Page-header help opts in.
+   * Other placements stay icon-only on a phone, so a long sentence does not
+   * widen their row (Home's "How Mushi works" control is one of those).
+   */
+  showLabelAlways?: boolean
   /** Heading inside the popover. */
   title: string
   children: ReactNode
@@ -44,6 +52,7 @@ export interface HelpPopoverProps {
 /** @public A help popover for any content, e.g. Home's "How Mushi works" loop. */
 export function HelpPopover({
   label = 'How this page works',
+  showLabelAlways = false,
   title,
   children,
   unread = false,
@@ -63,7 +72,7 @@ export function HelpPopover({
         aria-haspopup="dialog"
         data-testid="help-popover-trigger"
         onClick={() => setOpen((v) => !v)}
-        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-edge-subtle px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
+        className={`relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 ${showLabelAlways ? 'whitespace-nowrap ' : ''}rounded-md border border-edge-subtle px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg`}
       >
         <span
           aria-hidden="true"
@@ -71,7 +80,7 @@ export function HelpPopover({
         >
           ?
         </span>
-        <span>{label}</span>
+        <span className={showLabelAlways ? undefined : 'hidden sm:inline'}>{label}</span>
         {unread ? (
           <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" />
         ) : null}
@@ -129,7 +138,7 @@ export function PageHelpSections({ whatIsIt, useCases, howToUse, columns = 1 }: 
   )
 }
 
-/** A page's registered help, opened from the header. Marks it read on open. */
+/** A page's registered help, opened from the header. The label stays visible at every width. Marks it read on open. */
 export function PageHelpPopover({ flowPath, ...content }: PageHelpContent & { flowPath?: string }) {
   const { pathname } = useLocation()
   const routeKey = resolveFlowPath(flowPath ?? pathname)
@@ -146,6 +155,7 @@ export function PageHelpPopover({ flowPath, ...content }: PageHelpContent & { fl
 
   return (
     <HelpPopover
+      showLabelAlways
       title={content.title}
       unread={!read}
       onOpenChange={(open) => {
