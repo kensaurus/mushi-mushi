@@ -15,6 +15,7 @@ import { Badge, Btn, Callout } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, laneTaking, type WorkerLane, type WorkLanesData } from '../../lib/workers'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { modelName } from '../../lib/displayName'
 
 type LaneNow = 'taking' | 'paused' | 'offline'
 const NOW_WORD: Record<LaneNow, string> = { taking: 'taking reports', paused: 'paused or draining', offline: 'offline' }
@@ -131,7 +132,9 @@ function LaneTable({ lanes, nowOf }: { lanes: readonly WorkerLane[]; nowOf: (l: 
               <tr key={l.id} data-testid={`credits-worker-model-${l.id}`}>
                 <td className="py-1.5 pr-3 text-fg">{l.projectName}</td>
                 <td className="py-1.5 pr-3 text-fg-secondary">{l.name}</td>
-                <td className="hidden py-1.5 pr-3 text-fg-secondary sm:table-cell">{l.config.model ?? 'agent default'}</td>
+                <td className="hidden py-1.5 pr-3 text-fg-secondary sm:table-cell" title={l.config.model ?? undefined}>
+                  {l.config.model ? modelName(l.config.model) : 'agent default'}
+                </td>
                 <td className="py-1.5 pr-3">
                   <Badge tone={now === 'taking' ? 'ok' : 'neutral'} className="whitespace-nowrap">{NOW_WORD[now]}</Badge>
                 </td>
