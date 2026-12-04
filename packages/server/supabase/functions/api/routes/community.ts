@@ -15,7 +15,7 @@
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
-import { getServiceClient, getUserClient } from '../../_shared/db.ts'
+import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 
@@ -69,13 +69,14 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     }
 
     const userId = c.get('userId')
-    const authHeader = c.req.header('Authorization')
-    if (!userId || !authHeader) return c.json({ error: 'not_authenticated' }, 401)
+    if (!userId) return c.json({ error: 'not_authenticated' }, 401)
 
-    // User-scoped client so auth.uid() resolves inside the SECURITY DEFINER RPC.
-    const supabase = getUserClient(authHeader)
+    // Service role: the RPC is SECURITY DEFINER and must not be executable by
+    // authenticated (advisor authenticated_security_definer_function_executable).
+    const supabase = getServiceClient()
     const { data, error } = await supabase.rpc('mushi_link_reporter_token', {
       p_reporter_token_hash: body.reporter_token_hash,
+      p_user_id: userId,
     })
 
     if (error) {
@@ -100,13 +101,13 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     const offset = Math.max(0,   parseInt(c.req.query('offset') ?? '0',   10) || 0)
 
     const userId = c.get('userId')
-    const authHeader = c.req.header('Authorization')
-    if (!userId || !authHeader) return c.json({ error: 'not_authenticated' }, 401)
+    if (!userId) return c.json({ error: 'not_authenticated' }, 401)
 
-    const supabase = getUserClient(authHeader)
+    const supabase = getServiceClient()
     const { data, error } = await supabase.rpc('mushi_get_my_cross_app_reports', {
       p_limit:  limit,
       p_offset: offset,
+      p_user_id: userId,
     })
 
     if (error) {
@@ -126,11 +127,12 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
   // Returns the caller's global rank + points from the tester_leaderboard_30d view.
   app.get('/v1/tester/reputation', jwtAuth, async (c) => {
     const userId = c.get('userId')
-    const authHeader = c.req.header('Authorization')
-    if (!userId || !authHeader) return c.json({ error: 'not_authenticated' }, 401)
+    if (!userId) return c.json({ error: 'not_authenticated' }, 401)
 
-    const supabase = getUserClient(authHeader)
-    const { data, error } = await supabase.rpc('mushi_get_my_reputation')
+    const supabase = getServiceClient()
+    const { data, error } = await supabase.rpc('mushi_get_my_reputation', {
+      p_user_id: userId,
+    })
 
     if (error) {
       rlog.error('mushi_get_my_reputation failed', { error: error.message })

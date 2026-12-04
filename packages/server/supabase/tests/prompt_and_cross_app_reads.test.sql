@@ -108,10 +108,10 @@ BEGIN
     RAISE EXCEPTION 'service_role expected 2 prompt rows, got %', v_count;
   END IF;
 
-  -- ── Cross-app reports: own reports only, no other project's key data ───
-  PERFORM set_config('request.jwt.claim.sub', v_tester::text, true);
-  PERFORM set_config('role', 'authenticated', true);
-  v_result := public.mushi_get_my_cross_app_reports(50, 0);
+  -- ── Cross-app reports: service role + p_user_id (the api edge path) ───
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('role', 'service_role', true);
+  v_result := public.mushi_get_my_cross_app_reports(50, 0, v_tester);
   IF (v_result->>'ok')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'tester call failed: %', v_result;
   END IF;
@@ -127,22 +127,22 @@ BEGIN
   END IF;
 
   -- Bad paging input does not error.
-  v_result := public.mushi_get_my_cross_app_reports(-5, -1);
+  v_result := public.mushi_get_my_cross_app_reports(-5, -1, v_tester);
   IF (v_result->>'ok')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'negative paging failed: %', v_result;
   END IF;
 
   -- A signed-in user who is not a tester gets nothing.
-  PERFORM set_config('request.jwt.claim.sub', v_outsider::text, true);
-  v_result := public.mushi_get_my_cross_app_reports(50, 0);
+  v_result := public.mushi_get_my_cross_app_reports(50, 0, v_outsider);
   IF v_result->>'error' IS DISTINCT FROM 'not_a_tester'
      OR jsonb_array_length(v_result->'reports') <> 0 THEN
     RAISE EXCEPTION 'non-tester expected not_a_tester, got %', v_result;
   END IF;
 
   PERFORM set_config('role', 'postgres', true);
-  IF has_function_privilege('anon', 'public.mushi_get_my_cross_app_reports(integer, integer)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'anon must not execute mushi_get_my_cross_app_reports';
+  IF has_function_privilege('anon', 'public.mushi_get_my_cross_app_reports(integer, integer, uuid)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.mushi_get_my_cross_app_reports(integer, integer, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'anon and authenticated must not execute mushi_get_my_cross_app_reports';
   END IF;
 
   RAISE NOTICE 'prompt_and_cross_app_reads: all checks passed';

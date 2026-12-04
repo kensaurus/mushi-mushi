@@ -1,7 +1,7 @@
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 
-import { getServiceClient, getUserClient } from '../../_shared/db.ts';
+import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { resolveOrgPlan } from '../../_shared/org-billing.ts';
@@ -1145,14 +1145,17 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
   });
 
   app.post('/v1/invitations/accept', jwtAuth, async (c) => {
-    const authHeader = c.req.header('Authorization');
     const body = await c.req.json().catch(() => ({}));
     const token = typeof body.token === 'string' ? body.token.trim() : '';
-    if (!token || !authHeader) {
+    const userId = c.get('userId');
+    if (!token) {
       return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'token required' } }, 400);
     }
-    const userDb = getUserClient(authHeader);
-    const { data, error } = await userDb.rpc('accept_invitation', { p_token: token });
+    if (!userId) {
+      return c.json({ ok: false, error: { code: 'UNAUTHENTICATED', message: 'sign in required' } }, 401);
+    }
+    const db = getServiceClient();
+    const { data, error } = await db.rpc('accept_invitation', { p_token: token, p_user_id: userId });
     if (error) {
       // Map the Postgres-level errors raised by accept_invitation() to
       // structured codes so the FE can show targeted UX (e.g. a clear
