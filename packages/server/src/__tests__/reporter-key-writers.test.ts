@@ -80,6 +80,8 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['status-reconciler/index.ts reporter_token_hash', 'sentinel'], // 'cron:status-reconciler'
   ['webhooks-linear-agent/index.ts reporter_token_hash', 'sentinel'], // 'linear-agent'
   ['_shared/security-check/run.ts reporter_token_hash', 'sentinel'], // 'cron:security-check' (ADR 0095): a finding the security check reproduced, no person reported it
+  ['_shared/security-check/decide.ts reporter_token_hash', 'stored'], // reads the report row back and hands its value to the status transition; writes no key
+  ['_shared/ai-scan/record.ts reporter_token_hash', 'sentinel'], // 'cron:ai-scan' (ADR 0101): a finding the AI and agents scan made, no person reported it
   ['_shared/triage-points.ts reporter_token_hash', 'stored'], // the report row's own value, read back and handed to awardPointsForEndUser
   ['mcp/report-shapes.ts reporter_token_hash', 'stored'], // reads only: the ternary `r.reporter_token_hash : ''` skips 'cron:' reports in investigate_app; writes nothing
 ])
