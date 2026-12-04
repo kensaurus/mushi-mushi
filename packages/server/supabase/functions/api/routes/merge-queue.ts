@@ -196,9 +196,17 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (error) return dbError(c, error);
     // A PR closed or merged since it was queued leaves the queue now, so the
     // panel and its "next train leaves" line never count it (2026-12-04).
-    const read = (data ?? []) as Array<Record<string, unknown> & { id: string; fix_attempt_id: string; state: string; train_id?: string | null; claimed_until?: string | null }>;
-    const settled = await settleClosedQueueRows(db, read).catch(() => new Map());
-    const current = read.map((r) => {
+    type QueueRead = Record<string, unknown> & {
+      id: string;
+      fix_attempt_id: string;
+      state: string;
+      head_sha: string | null;
+      train_id?: string | null;
+      claimed_until?: string | null;
+    };
+    const read = (data ?? []) as QueueRead[];
+    const settled = await settleClosedQueueRows(db, read).catch(() => new Map<string, never>());
+    const current: QueueRead[] = read.map((r) => {
       const s = settled.get(r.id);
       return s ? { ...r, state: s.state, detail: s.detail, merged_at: s.merged_at } : r;
     });
@@ -213,11 +221,11 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         .limit(100),
       releaseSettings(db, projectIds),
     ]);
-    const proofs = await rowProofs(db, current as Array<{ fix_attempt_id: string; head_sha: string | null }>);
+    const proofs = await rowProofs(db, current);
     return c.json({
       ok: true,
       data: {
-        rows: (current as Array<Record<string, unknown> & { fix_attempt_id: string; head_sha: string | null }>).map((r) => ({
+        rows: current.map((r) => ({
           ...r,
           proof: proofs.get(`${r.fix_attempt_id}:${r.head_sha ?? ''}`) ?? { state: 'not_run', label: 'Proof: not run' },
         })),
