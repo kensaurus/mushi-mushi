@@ -16,7 +16,7 @@
  */
 
 /** The longest plan a capture takes (the server's plan holds at most 25 too). */
-export const CAPTURE_MAX_SCREENS = 25
+const CAPTURE_MAX_SCREENS = 25
 
 /** Next to a screen's settled.png: why it was not checked. `mushi-ux upload` keeps the picture and never scores it. */
 export const NOT_CHECKED_FILE = 'not-checked.txt'
@@ -52,6 +52,7 @@ export function pickLinkScheme(schemes: readonly string[]): string | null {
  * Expo Router groups (`(tabs)`) are not part of the address; a route with a
  * variable part (`[id]`, `[...rest]`) or a special file (`+not-found`,
  * `_layout`) has no address of its own.
+ * @internal Exported for tests only.
  */
 export function deepLinkPath(route: string): string | null {
   if (!route.startsWith('/')) return null
@@ -94,7 +95,7 @@ export function expoRouterRoutes(files: readonly string[]): string[] {
   return out.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
 }
 
-/** Pure: a screen's name from its route ("/(tabs)/settings/appearance" → "Settings appearance"; the root → "Home"). */
+/** Pure: a screen's name from its route ("/(tabs)/settings/appearance" → "Settings appearance"; the root → "Home"). @internal Exported for tests only. */
 export function routeLabel(route: string): string {
   const path = deepLinkPath(route) ?? ''
   const words = path.split(/[/._~-]+/).filter(Boolean).join(' ')

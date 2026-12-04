@@ -62,9 +62,9 @@ export interface CapturedScreen {
   notChecked?: string
 }
 
-/** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). */
+/** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). @internal Exported for tests only. */
 export const NOT_CHECKED_FILE = 'not-checked.txt'
-/** The page note a not-checked screen closes with; the Screens page reads this prefix. */
+/** The page note a not-checked screen closes with; the Screens page reads this prefix. @internal Exported for tests only. */
 export const NOT_CHECKED_NOTE = 'Not checked: '
 
 /** @internal Exported for tests only. Pure: one plain line, at most 300 characters, or null. */

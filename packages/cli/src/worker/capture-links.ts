@@ -14,13 +14,14 @@
 
 import { deepLinkUrl, NOT_CHECKED_FILE, sameScreenReason, screenSignature } from './capture-routes.js'
 
+/** @internal Exported for tests only. */
 export interface LinkPage {
   key: string
   path: string | null
   label: string
 }
 
-export interface LinkWalkDeps {
+interface LinkWalkDeps {
   appId: string
   scheme: string
   pages: readonly LinkPage[]
@@ -41,7 +42,7 @@ export interface LinkWalkDeps {
   stop: () => boolean
 }
 
-export interface LinkWalkResult {
+interface LinkWalkResult {
   taken: number
   notChecked: number
   /** Routes never opened: no link for them, or the app refused it. */
