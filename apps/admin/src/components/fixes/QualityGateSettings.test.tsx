@@ -158,6 +158,8 @@ describe('QualityGateSettings fix screens', () => {
     await render()
     await tick()
     expect(host.querySelector('[data-testid="screens-signin-grant"]')!.textContent).toContain('hold design regressions')
+    // The end date names its month: "1/3/2027" reads as March in half the world.
+    expect(host.querySelector('[data-testid="screens-signin-grant"]')!.textContent).toMatch(/Jan[a-z]* 3, 2027|3 Jan[a-z]* 2027/)
     await act(async () => (host.querySelector('[data-testid="screens-signin-revoke"]') as HTMLButtonElement).click())
     await tick()
     expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/screens-scoring', { method: 'PUT', body: JSON.stringify({ signInGrant: null }) })

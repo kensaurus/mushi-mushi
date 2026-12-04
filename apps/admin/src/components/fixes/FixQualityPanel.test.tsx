@@ -89,10 +89,29 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-reasons')!.textContent).toContain('composer-2.5')
     expect(q('fix-quality-check-model')!.getAttribute('data-status')).toBe('needs_person')
     expect(q('fix-quality-check-screens')!.textContent).toContain('Not checked')
-    expect(q('fix-quality-not-checked')!.textContent).toContain('No screen score')
+    // Both not-checked notes are the screens and journey checks' own details: said once, in the check.
+    expect(q('fix-quality-check-screens')!.textContent).toContain('No screen score')
+    expect(q('fix-quality-not-checked')).toBeNull()
     // An open PR: approve is the main action; nothing to revert.
     expect(q('fix-quality-approve')).not.toBeNull()
     expect(q('fix-quality-revert')).toBeNull()
+  })
+
+  it('says a reason or a not-checked note once: in its check, or in the list when no check carries it', async () => {
+    const detail = '/settings fell 2.5 on two judgments of each side (noise ±0.5; the hold line is 2).'
+    const quality = {
+      ...HELD,
+      verdict: 'hold',
+      reasons: [detail, 'Another stop that no check carries.'],
+      checks: [{ id: 'screens', status: 'fail', label: 'Screens: 7.5 → 5 on /settings (held)', detail }],
+      notChecked: ['The pull request has more files than Mushi read, so some were not checked.'],
+    }
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })
+    await render()
+    expect(host.textContent!.split(detail).length - 1).toBe(1)
+    expect(q('fix-quality-check-screens')!.textContent).toContain(detail)
+    expect(q('fix-quality-reasons')!.textContent).toBe('Another stop that no check carries.')
+    expect(q('fix-quality-not-checked')!.textContent).toContain('more files than Mushi read')
   })
 
   it('approves the checked commit, and says what that allows', async () => {
@@ -199,6 +218,22 @@ describe('FixQualityPanel screens of the fix', () => {
     expect(q('fix-quality-check-screens')!.textContent).toContain('Screens: 7 → 5 on /settings (held)')
     expect(q('fix-quality-screens-coverage')!.textContent).toBe('3 of 6 pages compared · 2 need a sign-in · 1 did not load without secrets · noise ±0.5, held at a drop of 2')
     expect(q('fix-quality-score-screens')!.textContent).toBe('Score screens again')
+  })
+
+  it('a screen change nobody compared makes Score the main action, ahead of Approve', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view() })
+    await render()
+    const score = q('fix-quality-score-screens')!
+    expect(score.getAttribute('data-main')).toBe('true')
+    // Score comes first; Approve is still there, but not the filled button.
+    expect(score.compareDocumentPosition(q('fix-quality-approve')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a held pair keeps Approve as the main action, Score again beside it', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: HELD_PAIR }) })
+    await render()
+    expect(q('fix-quality-score-screens')!.getAttribute('data-main')).toBeNull()
+    expect(q('fix-quality-approve')!.compareDocumentPosition(q('fix-quality-score-screens')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('a change off the screens offers no Score', async () => {
