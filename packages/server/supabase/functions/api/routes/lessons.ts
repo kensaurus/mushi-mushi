@@ -7,6 +7,7 @@
 //   PATCH /v1/admin/lessons/:id          — retire a lesson or update fields
 //   POST /v1/admin/lessons/:id/approve   — owner/admin approves a lesson (ADR 0089 §11)
 //   POST /v1/admin/lessons/approve-many  — { ids } the same for many lessons in one request
+//   POST /v1/admin/lessons/reject-many   — { ids, reason? } reject many waiting lessons, audited
 //   GET  /v1/admin/lessons/:id/reports   — sample reports for a cluster
 //   GET  /v1/admin/clusters              — list mistake clusters
 //   GET  /v1/admin/clusters/:id          — cluster detail
@@ -90,10 +91,10 @@ const LESSON_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const NOT_FOUND_REASON = 'Lesson not found.'
 
 /** `{ ids }`: lesson ids, each once, at most APPROVE_MANY_MAX. */
-function parseApproveManyBody(raw: unknown): { ok: true; ids: string[] } | { ok: false; message: string } {
+function parseApproveManyBody(raw: unknown, verb: 'approve' | 'reject' = 'approve'): { ok: true; ids: string[] } | { ok: false; message: string } {
   const ids = (raw as { ids?: unknown } | null)?.ids
-  if (!Array.isArray(ids) || ids.length === 0) return { ok: false, message: 'Send ids: the lessons to approve.' }
-  if (ids.length > APPROVE_MANY_MAX) return { ok: false, message: `Approve at most ${APPROVE_MANY_MAX} lessons at once.` }
+  if (!Array.isArray(ids) || ids.length === 0) return { ok: false, message: `Send ids: the lessons to ${verb}.` }
+  if (ids.length > APPROVE_MANY_MAX) return { ok: false, message: `${verb === 'approve' ? 'Approve' : 'Reject'} at most ${APPROVE_MANY_MAX} lessons at once.` }
   if (!ids.every((id) => typeof id === 'string' && LESSON_ID_RE.test(id))) return { ok: false, message: 'Every id must be a lesson id.' }
   return { ok: true, ids: [...new Set((ids as string[]).map((id) => id.toLowerCase()))] }
 }
@@ -275,7 +276,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     let query = db
       .from('lessons')
-      .select('id, rule_text, anti_pattern, summary_paragraph, severity, frequency, last_reinforced_at, promoted_at, retired_at, approved_at, cluster_id, mistake_clusters(name, status, judge_coherence_score, cluster_size)', { count: 'exact' })
+      .select('id, project_id, rule_text, anti_pattern, summary_paragraph, severity, frequency, last_reinforced_at, promoted_at, retired_at, approved_at, cluster_id, mistake_clusters(name, status, judge_coherence_score, cluster_size)', { count: 'exact' })
       .in('project_id', projectIds)
       .order('frequency', { ascending: false })
       .order('last_reinforced_at', { ascending: false })
@@ -297,7 +298,16 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     const { data, count, error } = await query
     if (error) return c.json({ ok: false, error: error.message }, 500)
 
-    return c.json({ ok: true, data, meta: { total: count ?? 0, limit, offset } })
+    // The console's All apps view names each lesson's app (2026-12-04: 58 waiting lessons across 7 apps were
+    // reviewed one app at a time). A failed name read leaves the names out; the lessons still list.
+    const inPage = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((l) => l.project_id))]
+    let projects: Array<{ id: string; name: string }> = []
+    if (authMethod === 'jwt' && inPage.length > 1) {
+      const { data: names } = await db.from('projects').select('id, name').in('id', inPage)
+      projects = ((names ?? []) as Array<{ id: string; name: string | null }>).map((p) => ({ id: p.id, name: p.name ?? 'Untitled app' }))
+    }
+
+    return c.json({ ok: true, data, meta: { total: count ?? 0, limit, offset, projects } })
   })
 
   // ─── Lesson detail ────────────────────────────────────────────────────────
@@ -322,6 +332,8 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
   // ─── Retire / update a lesson ─────────────────────────────────────────────
   const patchLessonSchema = z.object({
     retired: z.boolean().optional(),
+    /** Why a person rejected, retired or restored it; kept in the audit row only. */
+    reason: z.string().trim().max(500).optional(),
     rule_text: z.string().min(1).max(500).optional(),
     severity: z.enum(['info', 'warn', 'critical']).optional(),
   })
@@ -343,6 +355,30 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     const updates: Record<string, unknown> = {}
     if (body.data.retired !== undefined) {
+      // Rejecting a waiting lesson, retiring an approved one and restoring either
+      // change what agents read: the audit row is written first, with the
+      // person's reason (2026-12-04: a waiting lesson was "retired" with no trace).
+      const { data: before, error: readErr } = await db
+        .from('lessons')
+        .select('rule_text, approved_at, retired_at')
+        .eq('id', idParsed.value)
+        .maybeSingle()
+      if (readErr) return dbError(c, readErr)
+      const prev = before as { rule_text: string | null; approved_at: string | null; retired_at: string | null } | null
+      const action = !body.data.retired ? 'lesson.restored' : prev?.approved_at ? 'lesson.retired' : 'lesson.rejected'
+      const refused = await requireAudit(c, db, {
+        projectId: rowAccess.projectId,
+        actorId: userId,
+        action,
+        resourceType: 'lesson',
+        resourceId: idParsed.value,
+        metadata: {
+          rule_text: String(prev?.rule_text ?? '').slice(0, 200),
+          reason: body.data.reason || null,
+          was_approved: !!prev?.approved_at,
+        },
+      })
+      if (refused) return refused
       updates.retired_at = body.data.retired ? new Date().toISOString() : null
     }
     if (body.data.rule_text !== undefined) updates.rule_text = body.data.rule_text
@@ -486,6 +522,81 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       for (const l of toApprove) if (!approved.includes(l.id)) alreadyApproved.push(l.id)
     }
     return c.json({ ok: true, data: { approved, alreadyApproved, failed } })
+  })
+
+  // ─── Reject many waiting lessons (2026-12-04) ─────────────────────────────
+  // The bulk twin of PATCH { retired: true } on a lesson no one approved yet:
+  // each app is checked once, viewers cannot reject, approved or retired ones
+  // are skipped with why, and one lesson.rejected audit row per lesson (with
+  // the reason) is written before the change (no rows, no change).
+  app.post('/v1/admin/lessons/reject-many', jwtAuth, async (c) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const raw = await c.req.json().catch(() => null)
+    const parsed = parseApproveManyBody(raw, 'reject')
+    if (!parsed.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: parsed.message } }, 400)
+    const reasonRaw = (raw as { reason?: unknown } | null)?.reason
+    if (reasonRaw !== undefined && (typeof reasonRaw !== 'string' || reasonRaw.length > 500)) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'reason is text of at most 500 characters.' } }, 400)
+    }
+    const reason = typeof reasonRaw === 'string' && reasonRaw.trim() ? reasonRaw.trim() : null
+
+    const { data: found, error: readErr } = await db
+      .from('lessons')
+      .select('id, project_id, rule_text, approved_at, retired_at, cluster_id')
+      .in('id', parsed.ids)
+    if (readErr) return dbError(c, readErr)
+    type Row = { id: string; project_id: string; rule_text: string | null; approved_at: string | null; retired_at: string | null; cluster_id: string | null }
+    const byId = new Map(((found ?? []) as Row[]).map((r) => [r.id, r]))
+
+    const refusalFor = new Map<string, string | null>()
+    for (const projectId of new Set([...byId.values()].map((r) => r.project_id))) {
+      const access = await assertTargetProjectAccess(c, db, userId, projectId)
+      if (!access.ok) refusalFor.set(projectId, NOT_FOUND_REASON)
+      else refusalFor.set(projectId, access.role === 'viewer' ? 'Viewers can read lessons but cannot reject them.' : null)
+    }
+
+    const failed: Array<{ id: string; reason: string }> = []
+    const alreadyRetired: string[] = []
+    const toReject: Row[] = []
+    for (const id of parsed.ids) {
+      const r = byId.get(id)
+      const refusal = r ? (refusalFor.get(r.project_id) ?? null) : NOT_FOUND_REASON
+      if (refusal) failed.push({ id, reason: refusal })
+      else if (r!.retired_at) alreadyRetired.push(id)
+      else if (r!.approved_at) failed.push({ id, reason: 'This lesson is approved and in use. Retire it on its row instead.' })
+      else toReject.push(r!)
+    }
+
+    const rejected: string[] = []
+    if (toReject.length > 0) {
+      const refused = await requireAudit(c, db, toReject.map((l) => ({
+        projectId: l.project_id,
+        actorId: userId,
+        action: 'lesson.rejected' as const,
+        resourceType: 'lesson',
+        resourceId: l.id,
+        metadata: { rule_text: String(l.rule_text ?? '').slice(0, 200), reason, was_approved: false, bulk: true },
+      })))
+      if (refused) return refused
+      const { data, error } = await db
+        .from('lessons')
+        .update({ retired_at: new Date().toISOString() })
+        .in('id', toReject.map((l) => l.id))
+        .is('retired_at', null)
+        .is('approved_at', null)
+        .select('id, cluster_id')
+      if (error) return dbError(c, error)
+      for (const row of (data ?? []) as Array<{ id: string; cluster_id: string | null }>) {
+        rejected.push(row.id)
+        // As on one lesson: its cluster stops collecting reports. A failure is named, not swallowed.
+        const owner = toReject.find((l) => l.id === row.id)!
+        const cluster = await retirePromotedCluster(db as unknown as ClusterRetireDb, row.cluster_id, owner.project_id)
+        if (cluster.error) failed.push({ id: row.id, reason: `Rejected, but its pattern kept collecting reports: ${cluster.error}` })
+      }
+      for (const l of toReject) if (!rejected.includes(l.id) && !failed.some((f) => f.id === l.id)) alreadyRetired.push(l.id)
+    }
+    return c.json({ ok: true, data: { rejected, alreadyRetired, failed } })
   })
 
   // ─── Source reports for a lesson's cluster ────────────────────────────────
