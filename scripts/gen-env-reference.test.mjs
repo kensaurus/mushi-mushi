@@ -18,29 +18,44 @@ const TEMPLATES = {
 const ENV_PAGE = join(ROOT, 'apps/docs/content/self-hosting/environment.mdx')
 
 /**
- * Anchor targets from the docs compiler (nextra's compileMdx, the pipeline
- * apps/docs/next.config.mjs runs on this .mdx page). remark-gfm has already
- * turned bare URLs into links by the time rehype sees the tree. Syntax
- * highlighting runs after this plugin and does not change those anchors.
+ * Anchor targets after the public MDX compiler runs with GFM enabled.
+ * remark-gfm is the pass that turns a bare URL into a link; a URL inside a
+ * code span stays text. Syntax highlighting is not part of this pass.
+ * Packages resolve from the docs site's Nextra install, through each
+ * package's own export, so a moved Nextra build file does not break the test.
  */
-async function docsLinkTargets(markdown) {
+async function mdxCompiler() {
   const requireFromDocs = createRequire(join(ROOT, 'apps/docs/package.json'))
-  const compileJs = join(dirname(requireFromDocs.resolve('nextra/package.json')), 'dist/server/compile.js')
-  const { compileMdx } = await import(pathToFileURL(compileJs).href)
+  const requireFromNextra = createRequire(requireFromDocs.resolve('nextra/package.json'))
+  const mdxEntry = requireFromNextra.resolve('@mdx-js/mdx')
+  const gfmEntry = requireFromNextra.resolve('remark-gfm')
+  const { compile } = await import(pathToFileURL(mdxEntry).href)
+  const remarkGfm = (await import(pathToFileURL(gfmEntry).href)).default
+  return { compile, remarkGfm, mdxEntry, gfmEntry }
+}
+
+async function docsLinkTargets(markdown) {
+  const { compile, remarkGfm } = await mdxCompiler()
   const hrefs = []
-  await compileMdx(markdown, {
-    defaultShowCopyCode: true,
-    search: { codeblocks: false },
-    staticImage: true,
-    codeHighlight: false,
-    filePath: ENV_PAGE,
-    mdxOptions: {
-      jsx: true,
-      outputFormat: 'program',
-      rehypePlugins: [() => (tree) => collectAnchors(tree, hrefs)],
-    },
+  await compile(markdown, {
+    format: 'mdx',
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [() => (tree) => collectAnchors(tree, hrefs)],
   })
   return hrefs
+}
+
+function packageNameOf(entry) {
+  let dir = dirname(entry)
+  for (;;) {
+    try {
+      return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name
+    } catch {
+      const parent = dirname(dir)
+      if (parent === dir) throw new Error(`no package.json above ${entry}`)
+      dir = parent
+    }
+  }
 }
 
 function collectAnchors(node, hrefs) {
@@ -121,17 +136,27 @@ describe('driftProblems', () => {
 
 describe('environment page links', () => {
   it('does not publish the private model server or the example domain as links', async () => {
-    const page = renderedEnvPage()
-    const hrefs = await docsLinkTargets(page)
+    const generated = renderedEnvPage()
+    const checkedIn = readFileSync(ENV_PAGE, 'utf8').replace(/\r\n/g, '\n')
+    assert.equal(checkedIn, generated)
+    const hrefs = await docsLinkTargets(checkedIn)
     assert.equal(hrefs.some((href) => href.includes('ollama:11434')), false)
     assert.equal(hrefs.some((href) => href.includes('mushi.example.com')), false)
-    assert.match(page, /`http:\/\/ollama:11434\/v1`/)
-    assert.match(page, /`https:\/\/mushi\.example\.com`/)
+    assert.match(checkedIn, /`http:\/\/ollama:11434\/v1`/)
+    assert.match(checkedIn, /`https:\/\/mushi\.example\.com`/)
   })
 
   it('the docs compiler links those urls when a table cell leaves them in prose', async () => {
     const hrefs = await docsLinkTargets('| What |\n| --- |\n| http://ollama:11434/v1 |\n| https://mushi.example.com/ |\n')
     assert.ok(hrefs.some((href) => href.startsWith('http://ollama:11434/v1')))
     assert.ok(hrefs.some((href) => href.includes('mushi.example.com')))
+  })
+
+  it('resolves the MDX compiler and the GFM plugin from their package exports', async () => {
+    const { mdxEntry, gfmEntry } = await mdxCompiler()
+    assert.equal(packageNameOf(mdxEntry), '@mdx-js/mdx')
+    assert.equal(packageNameOf(gfmEntry), 'remark-gfm')
+    const source = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+    assert.equal(source.includes(['dist', 'server', 'compile.js'].join('/')), false)
   })
 })
