@@ -35,6 +35,7 @@ export const SEC_RULE_IDS = [
   'supabase_advisor',
   'secret_key_in_client',
   'bucket_public_listing',
+  'live_only',
 ] as const
 export type SecRuleId = (typeof SEC_RULE_IDS)[number]
 
@@ -267,7 +268,7 @@ export interface SecFinding {
   ruleId: SecRuleId
   /** One open report per key (reports.pattern_key). Advisors that say the same thing share it. */
   key: string
-  target: { kind: 'table' | 'view' | 'bucket' | 'site' | 'advisor'; name: string }
+  target: { kind: 'table' | 'view' | 'bucket' | 'site' | 'advisor' | 'drift'; name: string }
   /** Before any override or live test. Never critical (decideSeverity). */
   baseSeverity: SecSeverity
   severity: SecSeverity
@@ -289,7 +290,7 @@ export interface SecFinding {
 }
 
 /** The checks one run tried, for "what was not checked". */
-export type SecCheckId = 'tables' | 'policies' | 'storage' | 'advisors' | 'served_keys' | 'anon_read' | 'cross_user_read' | 'anon_list'
+export type SecCheckId = 'tables' | 'policies' | 'storage' | 'advisors' | 'served_keys' | 'anon_read' | 'cross_user_read' | 'anon_list' | 'drift'
 
 export const SEC_CHECK_LABELS: Readonly<Record<SecCheckId, string>> = {
   tables: 'Tables and row level security',
@@ -300,6 +301,7 @@ export const SEC_CHECK_LABELS: Readonly<Record<SecCheckId, string>> = {
   anon_read: 'Live test: read with the public key',
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
+  drift: 'Policies and functions made outside your migrations',
 }
 
 // ── Severity ─────────────────────────────────────────────────────────────────
@@ -393,7 +395,7 @@ function keyFor(ruleId: SecRuleId, target: string): string {
   return `security_check:${ruleId}:${target}`.slice(0, 300)
 }
 
-function baseFinding(ruleId: SecRuleId, kind: SecFinding['target']['kind'], name: string, base: SecSeverity, message: string, facts: Record<string, unknown>, migration: string | null): SecFinding {
+export function baseFinding(ruleId: SecRuleId, kind: SecFinding['target']['kind'], name: string, base: SecSeverity, message: string, facts: Record<string, unknown>, migration: string | null): SecFinding {
   const rule = ruleOf(ruleId)
   const sev = capAt(base, 'high')
   return {
@@ -856,7 +858,7 @@ export function parseOverrides(raw: unknown): SecurityOverrides {
   for (const a of Array.isArray(o.accepted) ? o.accepted.slice(0, 200) : []) {
     const t = (a as Record<string, unknown>)?.target
     const at = (a as Record<string, unknown>)?.at
-    if (typeof t === 'string' && /^(table|view|bucket|site|advisor):.{1,200}$/.test(t)) {
+    if (typeof t === 'string' && /^(table|view|bucket|site|advisor|drift):.{1,200}$/.test(t)) {
       out.accepted!.push({
         target: t,
         reason: typeof (a as Record<string, unknown>).reason === 'string' ? String((a as Record<string, unknown>).reason).slice(0, 300) : null,
@@ -886,8 +888,8 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
     let accepted = ov?.enabled === false ? { reason: ov.reason ?? 'Rule turned off for this app.' } : acc ? { reason: acc.reason ?? 'Accepted for this app.', at: acc.at ?? null } : null
     let message = f.message
     let facts = f.facts
-    // An advisor lint accepted for named targets covers those targets only.
-    if (accepted && ov?.enabled !== false && acc?.only && f.target.kind === 'advisor') {
+    // An advisor lint (or a list of live-only objects) accepted for named targets covers those targets only.
+    if (accepted && ov?.enabled !== false && acc?.only && (f.target.kind === 'advisor' || f.target.kind === 'drift')) {
       const targets = Array.isArray(f.facts.targets) ? (f.facts.targets as string[]) : []
       const count = typeof f.facts.targetCount === 'number' ? f.facts.targetCount : targets.length
       const added = targets.filter((t) => !acc.only!.includes(t))

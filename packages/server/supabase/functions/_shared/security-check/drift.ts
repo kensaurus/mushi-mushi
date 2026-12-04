@@ -1,0 +1,248 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/security-check/drift.ts
+ * PURPOSE: "Made outside your migrations" (ADR 0095 amendment 2026-12-04): row
+ *          level security policies and security definer functions that exist
+ *          in the live database but that no SQL file in the app's repo
+ *          creates. Someone made them in the dashboard or by hand: a fresh
+ *          database, a branch or a restore from migrations will not have them,
+ *          and nobody reviewed them in a pull request.
+ *
+ * Pure: no I/O. run.ts reads the repo (drift-repo.ts) and the catalog.
+ *
+ * Grants are not compared: Supabase grants table and function access to its
+ * roles by default, so a live grant cannot be told apart from one a migration
+ * made. A definer's own EXECUTE grants are copied into its draft instead.
+ */
+
+import { qi, type SecFinding } from './check.ts'
+
+/** Repo paths read as SQL migrations or declared schemas. */
+const MIGRATION_PATH = /(^|\/)(supabase\/.*|[^/]*migrations?\/.*|schemas?\/.*|[^/]*migration)\.sql$/i
+const SKIP_PATH = /(^|\/)(node_modules|vendor|\.git|dist|build)\//i
+
+/** The repo files to read, from a tree listing. */
+export function migrationPaths(entries: ReadonlyArray<{ path: string }>): string[] {
+  return entries.map((e) => e.path).filter((p) => MIGRATION_PATH.test(p) && !SKIP_PATH.test(p)).sort()
+}
+
+/** One SQL identifier as Postgres stores it: quoted keeps its case, bare folds to lower case. */
+function ident(raw: string): string {
+  const t = raw.trim()
+  return t.startsWith('"') ? t.slice(1, -1).replace(/""/g, '"') : t.toLowerCase()
+}
+
+const ID = String.raw`(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)`
+const QUALIFIED = String.raw`(${ID})(?:\s*\.\s*(${ID}))?`
+const CREATE_POLICY = new RegExp(String.raw`create\s+policy\s+(?:if\s+not\s+exists\s+)?(${ID})\s+on\s+${QUALIFIED}`, 'gi')
+const RENAME_POLICY = new RegExp(String.raw`alter\s+policy\s+${ID}\s+on\s+${QUALIFIED}\s+rename\s+to\s+(${ID})`, 'gi')
+const CREATE_FUNCTION = new RegExp(String.raw`create\s+(?:or\s+replace\s+)?function\s+${QUALIFIED}\s*\(`, 'gi')
+const SINGLE_QUOTED = /'((?:[^']|'')*)'/g
+
+/** SQL without comments, so a commented-out statement does not count. Strings are kept. */
+export function stripSqlComments(sql: string): string {
+  let out = ''
+  let i = 0
+  while (i < sql.length) {
+    const c = sql[i]!
+    const n = sql[i + 1]
+    if (c === "'") {
+      const end = sql.indexOf("'", i + 1)
+      let j = end
+      while (j !== -1 && sql[j + 1] === "'") j = sql.indexOf("'", j + 2)
+      const stop = j === -1 ? sql.length : j + 1
+      out += sql.slice(i, stop)
+      i = stop
+    } else if (c === '-' && n === '-') {
+      const nl = sql.indexOf('\n', i)
+      i = nl === -1 ? sql.length : nl
+    } else if (c === '/' && n === '*') {
+      const end = sql.indexOf('*/', i + 2)
+      i = end === -1 ? sql.length : end + 2
+      out += ' '
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
+/** What the repo's SQL creates, by name. */
+export interface Declared {
+  /** `table.name` for each policy a file creates (or renames to). */
+  policies: Set<string>
+  /** Function names a file creates. */
+  functions: Set<string>
+  /** Every single-quoted string: a policy made by dynamic SQL (`format('create policy %I …', 'name')`) names itself there. */
+  literals: Set<string>
+}
+
+export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
+  const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set() }
+  for (const f of files) {
+    const sql = stripSqlComments(f.text)
+    for (const m of sql.matchAll(CREATE_POLICY)) d.policies.add(`${ident(m[3] ?? m[2]!)}.${ident(m[1]!)}`)
+    for (const m of sql.matchAll(RENAME_POLICY)) d.policies.add(`${ident(m[2] ?? m[1]!)}.${ident(m[3]!)}`)
+    for (const m of sql.matchAll(CREATE_FUNCTION)) d.functions.add(ident(m[2] ?? m[1]!))
+    for (const m of sql.matchAll(SINGLE_QUOTED)) if (m[1]!.length <= 120) d.literals.add(m[1]!.replace(/''/g, "'"))
+  }
+  return d
+}
+
+export interface LivePolicyName {
+  schema: string
+  table: string
+  name: string
+}
+
+export interface LiveDefinerName {
+  schema: string
+  name: string
+  args: string
+  oid: string
+}
+
+/** Live objects no repo file creates. A policy also counts as made when its name is a quoted string in a file. */
+export function liveOnly(
+  live: { policies: readonly LivePolicyName[]; definers: readonly LiveDefinerName[] },
+  declared: Declared,
+): { policies: LivePolicyName[]; definers: LiveDefinerName[] } {
+  return {
+    policies: live.policies.filter((p) => !declared.policies.has(`${p.table}.${p.name}`) && !declared.literals.has(p.name)),
+    definers: live.definers.filter((f) => !declared.functions.has(f.name)),
+  }
+}
+
+/** A live policy with its full definition, for the draft. */
+export interface LivePolicyDef extends LivePolicyName {
+  permissive: boolean
+  roles: string[]
+  cmd: string
+  qual: string | null
+  with_check: string | null
+}
+
+/** A live definer with its full definition and its EXECUTE grants (null: the default, PUBLIC). */
+export interface LiveDefinerDef extends LiveDefinerName {
+  def: string | null
+  grantees: string[] | null
+}
+
+/** Objects named in one finding and copied into its draft. */
+export const MAX_DRIFT_TARGETS = 500
+const MAX_IN_DRAFT = 50
+/** Longest function body copied into a draft. */
+export const MAX_DEF_CHARS = 30_000
+const ROLES_IN_REVOKE = ['public', 'anon', 'authenticated', 'service_role']
+
+function role(r: string): string {
+  return r === 'public' ? 'public' : qi(r)
+}
+
+export function policySql(p: LivePolicyDef): string {
+  const on = `${qi(p.schema)}.${qi(p.table)}`
+  const parts = [
+    `create policy ${qi(p.name)} on ${on}`,
+    `  as ${p.permissive ? 'permissive' : 'restrictive'}`,
+    `  for ${String(p.cmd || 'ALL').toLowerCase()}`,
+    `  to ${(p.roles.length ? p.roles : ['public']).map(role).join(', ')}`,
+    p.qual ? `  using (${p.qual})` : null,
+    p.with_check ? `  with check (${p.with_check})` : null,
+  ].filter((l): l is string => l !== null)
+  return `drop policy if exists ${qi(p.name)} on ${on};\n${parts.join('\n')};`
+}
+
+export function definerSql(f: LiveDefinerDef): string | null {
+  if (!f.def || f.def.length > MAX_DEF_CHARS) return null
+  const sig = `${qi(f.schema)}.${qi(f.name)}(${f.args})`
+  const lines = [f.def.trim().replace(/;?\s*$/, ';')]
+  if (f.grantees) {
+    lines.push(`revoke all on function ${sig} from ${ROLES_IN_REVOKE.map(role).join(', ')};`)
+    for (const g of f.grantees) lines.push(`grant execute on function ${sig} to ${role(g)};`)
+  }
+  return lines.join('\n')
+}
+
+function draft(repo: string, header: string, written: string[], drops: string[], skipped: string[]): string {
+  return [
+    `-- ${header} exist in your live database, but no SQL file in ${repo} creates them.`,
+    '-- This migration writes them down exactly as they are live, so a fresh database, a branch or',
+    '-- a restore gets them too, and they are reviewed like any other change. It changes nothing live.',
+    '-- If one should not exist, delete its lines here and drop it instead:',
+    ...drops.map((d) => `-- ${d}`),
+    ...(skipped.length ? [`-- Not copied here (too long; write it down from pg_get_functiondef): ${skipped.join(', ')}`] : []),
+    '',
+    ...written,
+  ].join('\n')
+}
+
+/** The findings for one run: at most one for policies and one for definer functions. */
+export function evaluateDrift(
+  repo: string,
+  policies: readonly LivePolicyDef[],
+  definers: readonly LiveDefinerDef[],
+  base: (kind: 'policy' | 'function', message: string, facts: Record<string, unknown>, migration: string | null) => SecFinding,
+): SecFinding[] {
+  const out: SecFinding[] = []
+  if (policies.length) {
+    const names = policies.map((p) => `${p.schema}.${p.table}.${p.name}`)
+    const shown = policies.slice(0, MAX_IN_DRAFT)
+    const more = policies.length > shown.length ? [`-- ${policies.length - shown.length} more are listed on the finding; write them down the same way.`] : []
+    out.push(base(
+      'policy',
+      `${policies.length} row level security polic${policies.length === 1 ? 'y' : 'ies'} in your live database ${policies.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. Someone made ${policies.length === 1 ? 'it' : 'them'} in the dashboard or by hand, so a fresh database will not have ${policies.length === 1 ? 'it' : 'them'} and nobody reviewed ${policies.length === 1 ? 'it' : 'them'}.`,
+      { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
+      draft(repo, policies.length === 1 ? 'This policy' : 'These policies', [...shown.map(policySql), ...more], shown.map((p) => `drop policy if exists ${qi(p.name)} on ${qi(p.schema)}.${qi(p.table)};`), []),
+    ))
+  }
+  if (definers.length) {
+    const names = definers.map((f) => `${f.schema}.${f.name}`)
+    const shown = definers.slice(0, MAX_IN_DRAFT)
+    const written: string[] = []
+    const skipped: string[] = []
+    for (const f of shown) {
+      const sql = definerSql(f)
+      if (sql) written.push(sql)
+      else skipped.push(`${f.schema}.${f.name}`)
+    }
+    if (definers.length > shown.length) written.push(`-- ${definers.length - shown.length} more are listed on the finding; write them down the same way.`)
+    out.push(base(
+      'function',
+      `${definers.length} security definer function${definers.length === 1 ? '' : 's'} in your live database ${definers.length === 1 ? 'is' : 'are'} in no migration in ${repo}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. ${definers.length === 1 ? 'It runs' : 'They run'} with its owner's rights, and nobody reviewed ${definers.length === 1 ? 'it' : 'them'} in a pull request.`,
+      { repo, targets: names.slice(0, MAX_DRIFT_TARGETS), targetCount: names.length },
+      draft(repo, definers.length === 1 ? 'This function' : 'These functions', written, shown.map((f) => `drop function if exists ${qi(f.schema)}.${qi(f.name)}(${f.args});`), skipped),
+    ))
+  }
+  return out
+}
+
+/** Catalog SQL: the names of live policies (public, storage) and of public security definer functions. */
+export const SQL_DRIFT_NAMES = `
+select 'policy' as kind, schemaname as schema, tablename as table, policyname as name, null::text as args, null::text as oid
+  from pg_policies
+ where schemaname in ('public', 'storage')
+union all
+select 'function', n.nspname, null, p.proname, pg_get_function_identity_arguments(p.oid), p.oid::text
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.prosecdef and p.prokind = 'f'
+   and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+`.trim()
+
+function lit(s: string): string {
+  return `'${s.replace(/'/g, "''")}'`
+}
+
+/** Full definitions of the live-only policies (names come from the catalog, quoted as literals). */
+export function sqlPolicyDefs(ps: readonly LivePolicyName[]): string {
+  const rows = ps.map((p) => `(${lit(p.schema)}, ${lit(p.table)}, ${lit(p.name)})`).join(', ')
+  return `select schemaname as schema, tablename as table, policyname as name, permissive = 'PERMISSIVE' as permissive, roles::text[] as roles, cmd, qual, with_check from pg_policies where (schemaname::text, tablename::text, policyname::text) in (values ${rows})`
+}
+
+/** Full definitions and EXECUTE grants of the live-only definers, by oid. */
+export function sqlDefinerDefs(fs: readonly LiveDefinerName[]): string {
+  const oids = fs.map((f) => f.oid).filter((o) => /^\d{1,10}$/.test(o))
+  return `select p.oid::text as oid, left(pg_get_functiondef(p.oid), ${MAX_DEF_CHARS + 1}) as def,
+       case when p.proacl is null then null else coalesce((select array_agg(distinct case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end) from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE'), '{}') end as grantees
+  from pg_proc p where p.oid = any('{${oids.join(',')}}'::oid[])`
+}

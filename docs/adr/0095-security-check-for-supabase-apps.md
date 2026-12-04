@@ -149,3 +149,25 @@ answers: is it open, fix it, and is it closed now.
   A draft that is only commented-out advice needs a person's choice first.
 - Every action ends on a result panel: what started, was accepted, failed or
   was skipped and why, plus what the last scan did not check.
+
+## Amendment 2026-12-04: made outside your migrations
+
+- **Why.** A policy made in the dashboard was live in our own project with no
+  migration behind it. Nothing showed it: the catalog rules judge what a
+  policy allows, not where it came from.
+- **What.** A new rule, `live_only`, and a check, `drift`. The run reads the SQL
+  migrations of the app's connected GitHub repo (default branch, one pinned
+  commit, through `recipe-github.ts`, the same GitHub App reader the recipe and
+  the AI scan use) and lists live row level security policies (public and
+  storage) and public security definer functions that no file creates.
+  Extension-owned functions are left out. Rule pack version 2.
+- **Draft.** Real SQL that writes each object down as it is live (a function's
+  own EXECUTE grants included), so Fix it adds it to the repo without changing
+  anything live; the drop lines are listed, commented out, for the other
+  choice.
+- **Never a pass.** No connected repo, no SQL files found, a truncated tree, more
+  than 3,000 files or 40 MB, or any file not read: "not checked" with the reason,
+  and no open drift finding is closed by that run.
+- **Not compared: grants.** Supabase's default privileges make every live grant
+  look intended.
+- Accepting a drift finding names its objects (`only`), like an advisor lint.

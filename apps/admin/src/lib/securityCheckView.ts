@@ -106,6 +106,7 @@ export const CHECK_LABEL: Record<string, string> = {
   anon_read: 'Live test: read with the public key',
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
+  drift: 'Policies and functions made outside your migrations',
 }
 
 const ACTIVE: readonly SecFindingState[] = ['open', 'fixing', 'merged_not_live', 'merged_retest_pending']
@@ -193,6 +194,7 @@ export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'rul
   if (!e) {
     // Say where it came from and whether a live test exists for it at all.
     if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor. There is no live test for this kind of finding."
+    if (f.ruleId === 'live_only') return 'Mushi compared your live database with the SQL files in your connected repo. There is no live test for this kind of finding.'
     if (f.probe === null) return 'From your database settings. There is no live test for this kind of finding.'
     return 'From your database settings. The live test did not run this time: see What this run checked.'
   }

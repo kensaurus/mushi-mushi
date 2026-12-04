@@ -31,8 +31,11 @@ import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { SEC_OPEN_STATUSES } from './read.ts'
 import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
+import { declaredIn, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
+import type { RepoMigrations } from './drift-repo.ts'
 import {
   applyAuthSettings,
+  baseFinding,
   emptyResultSentence,
   evaluateServedKeys,
   evaluateSnapshot,
@@ -96,6 +99,8 @@ export interface SecurityCheckDeps {
   probeFetch: ProbeFetch
   /** SSRF-guarded public GET for the site scan. */
   fetchText: (url: string) => Promise<{ status: number; text: string } | null>
+  /** The SQL migrations of the app's connected GitHub repo (drift-repo.ts). Absent: the drift check is not run. */
+  repoMigrations?: (db: Db, projectId: string) => Promise<RepoMigrations>
 }
 
 export interface SummaryFinding {
@@ -257,6 +262,41 @@ const RULE_CHECK: Readonly<Record<SecRuleId, SecCheckId>> = {
   bucket_public_listing: 'storage',
   supabase_advisor: 'advisors',
   secret_key_in_client: 'served_keys',
+  live_only: 'drift',
+}
+
+/** The drift check for one run: findings, or why it was not checked (never a pass). */
+async function checkDrift(db: Db, projectId: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[] } | { ok: false; reason: string }> {
+  if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
+  const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
+  if (!repo.ok) return repo
+  const names = await mcp.sql<{ kind: string; schema: string; table: string | null; name: string; args: string | null; oid: string | null }>(SQL_DRIFT_NAMES)
+  if (names === null) return { ok: false, reason: 'Mushi could not read your live policies and functions. Check that your access token has Database (Read).' }
+  const only = liveOnly(
+    {
+      policies: names.filter((n) => n.kind === 'policy' && n.table).map((n) => ({ schema: n.schema, table: n.table!, name: n.name })),
+      definers: names.filter((n) => n.kind === 'function' && n.oid).map((n) => ({ schema: n.schema, name: n.name, args: n.args ?? '', oid: n.oid! })),
+    },
+    declaredIn(repo.files),
+  )
+  const policyNames = only.policies.slice(0, MAX_DRIFT_TARGETS)
+  const definerNames = only.definers.slice(0, MAX_DRIFT_TARGETS)
+  // Full text only for what the drafts copy (at most 50 of each).
+  const [pdefs, fdefs] = await Promise.all([
+    policyNames.length ? mcp.sql<LivePolicyDef>(sqlPolicyDefs(policyNames.slice(0, 50))) : Promise.resolve([] as LivePolicyDef[]),
+    definerNames.length ? mcp.sql<{ oid: string; def: string | null; grantees: string[] | null }>(sqlDefinerDefs(definerNames.slice(0, 50))) : Promise.resolve([]),
+  ])
+  if (pdefs === null || fdefs === null) return { ok: false, reason: 'Mushi could not read the definitions of your live policies and functions. Check that your access token has Database (Read).' }
+  const pByKey = new Map(pdefs.map((p) => [`${p.schema}.${p.table}.${p.name}`, p]))
+  const fByOid = new Map(fdefs.map((f) => [f.oid, f]))
+  const policies: LivePolicyDef[] = policyNames.map((p) => pByKey.get(`${p.schema}.${p.table}.${p.name}`) ?? { ...p, permissive: true, roles: [], cmd: 'ALL', qual: null, with_check: null })
+  const definers: LiveDefinerDef[] = definerNames.map((f) => ({ ...f, def: fByOid.get(f.oid)?.def ?? null, grantees: fByOid.get(f.oid)?.grantees ?? null }))
+  const findings = evaluateDrift(`${repo.repo}@${repo.sha.slice(0, 7)}`, policies, definers, (kind, message, facts, migration) => {
+    const f = baseFinding('live_only', 'drift', kind, 'medium', message, { ...facts, targetCount: (kind === 'policy' ? only.policies : only.definers).length }, migration)
+    f.title = kind === 'policy' ? 'Policies made outside your migrations' : 'Definer functions made outside your migrations'
+    return f
+  })
+  return { ok: true, findings }
 }
 
 function emptySummary(status: SecurityRunSummary['status'], runId: string | null, sentence: string): SecurityRunSummary {
@@ -347,6 +387,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     storage: buckets !== null && storagePolicies !== null,
     advisors: snapshot.advisors !== null,
     served_keys: false,
+    drift: false,
     anon_read: false,
     cross_user_read: false,
     anon_list: false,
@@ -359,6 +400,14 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     return { ...emptySummary('error', runId, 'Mushi could not read your database, so nothing was checked.'), notChecked, warnings: ['The read-only database query failed.'] }
   }
   let findings: SecFinding[] = evaluateSnapshot(snapshot)
+
+  // ── 3b. Made outside your migrations: live policies and definers no repo SQL file creates ──
+  const drift = await checkDrift(db, projectId, mcp, deps)
+  if (drift.ok) {
+    checked.push('drift')
+    readOk.drift = true
+    findings.push(...drift.findings)
+  } else notChecked.push({ check: 'drift', reason: drift.reason })
 
   // ── 4. Live tests ─────────────────────────────────────────────────────────
   let target: ProbeTarget | null = null
@@ -491,7 +540,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   let mergedStillOpen = 0
   let capped = 0
   for (const f of findings) {
-    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...(f.target.kind === 'advisor' && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     const prev = newest.get(f.key) ?? null
     if (f.accepted) {
       // An acceptance saved through the API or MCP (not the console's button) left its report open,

@@ -60,7 +60,7 @@ interface Row {
   reporter_token_hash: string | null
 }
 
-const TARGET_RE = /^(table|view|bucket|site|advisor):.{1,200}$/
+const TARGET_RE = /^(table|view|bucket|site|advisor|drift):.{1,200}$/
 const RUNNING = ['fixing', 'in_progress']
 
 function targetOf(r: Row): { key: string; kind: string; name: string; ruleId: string | null; table: string | null } | null {
@@ -149,11 +149,12 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       if (why) { skip(why); continue }
       if (!target) { skip('Mushi cannot tell what to accept for this finding. Dismiss it on its report instead.'); continue }
       let only: string[] | undefined
-      if (target.kind === 'advisor') {
-        // An advisor lint is accepted for the objects it names now; one that shows up later opens it again.
+      if (target.kind === 'advisor' || target.kind === 'drift') {
+        // An advisor lint (or a list of live-only objects) is accepted for the objects it names now;
+        // one that shows up later opens it again.
         // The latest run that finished: a running or failed run has no full list.
         runFindings ??= await latestFinishedFindings(db, projectId)
-        const f = runFindings!.find((x) => x.target?.kind === 'advisor' && x.target.name === target.name)
+        const f = runFindings!.find((x) => x.target?.kind === target.kind && x.target.name === target.name)
         if (!f || !Array.isArray(f.targets) || f.targets.length === 0) { skip('The latest scan does not list what this finding names. Scan again, then accept it.'); continue }
         only = f.targets.slice(0, 500)
       }

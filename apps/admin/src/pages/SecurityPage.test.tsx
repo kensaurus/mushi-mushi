@@ -479,6 +479,22 @@ describe('Fix all', () => {
   })
 })
 
+describe('made outside your migrations', () => {
+  it('says where it came from, offers Fix it for its draft, and lists the check when it did not run', () => {
+    const sql = 'drop policy if exists api_keys_owner_insert on public.api_keys;\ncreate policy api_keys_owner_insert on public.api_keys for insert to authenticated with check ((auth.uid() = owner_id));'
+    state.data = response({
+      lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, notChecked: [{ check: 'drift', reason: 'No GitHub repo is connected to this app, so Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }] } },
+      findings: [finding({ reportId: 'd1', title: 'Policies made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'policy' }, migration: sql })],
+    })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain('Mushi compared your live database with the SQL files in your connected repo.')
+    expect(button(row, 'Fix it')).toBeDefined()
+    expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')
+  })
+})
+
 describe('statusLine with findings set for later', () => {
   it('never says "nothing found" while one waits', () => {
     const d = response({ findings: [finding({ state: 'later', later: { until: '2027-03-01', reason: null, at: null } })] })
