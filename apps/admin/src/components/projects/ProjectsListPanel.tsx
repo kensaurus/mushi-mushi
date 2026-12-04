@@ -33,7 +33,6 @@ import { SdkUpgradeCTA } from '../SdkUpgradeCTA'
 import { VerifySetupPanel } from '../VerifySetupPanel'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
-import { bottleneckDeepLink, bottleneckHumanHeadline } from '../../lib/pdcaBottleneck'
 import { plainIndexError } from '../../lib/githubAccess'
 import { repoFullName } from '../../lib/githubConnect'
 import { pluralize, consoleDate } from '../../lib/format'
@@ -80,7 +79,6 @@ import {
 import { OpsKeyRow } from '../ops/OpsKeyRow'
 import { KeyActionScopes, isAgentKey } from './KeyActionScopes'
 import { McpConnectedApps } from '../mcp/McpConnectedApps'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 export interface ProjectsListPanelProps {
   projects: Project[]
@@ -266,23 +264,8 @@ export function ProjectsListPanel({
                   </span>
                   <ConfigHelp helpId="projects.active_project" />
                 </span>
-                {project.pdca_bottleneck && project.pdca_bottleneck_label && (
-                  <Link
-                    to={bottleneckDeepLink(
-                      project.pdca_bottleneck,
-                      project.id,
-                      project.pdca_bottleneck_label,
-                    )}
-                    className={`inline-flex max-w-full min-w-0 items-center gap-1 truncate rounded-sm ${CHIP_TONE.warn} px-2 py-0.5 text-2xs font-medium hover:opacity-90 motion-safe:transition-opacity`}
-                    title={`${project.pdca_bottleneck_label} — open to fix`}
-                  >
-                    {bottleneckHumanHeadline({
-                      stage: project.pdca_bottleneck,
-                      label: project.pdca_bottleneck_label,
-                      count: project.pdca_bottleneck_count,
-                    })}
-                  </Link>
-                )}
+                {/* No "Auto-fix stopped on N reports" chip here: the same sentence heads the
+                    callout just below, with its one button (owner, 2026-12-04). */}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1">
@@ -494,9 +477,9 @@ export function ProjectsListPanel({
                       <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <SignalChip
                           tone={key.revoked ? 'neutral' : 'brand'}
-                          className={`font-mono ${key.revoked ? 'line-through opacity-60' : ''}`}
+                          className={key.revoked ? 'line-through opacity-60' : ''}
                         >
-                          {key.key_prefix}…
+                          <code>{key.key_prefix}…</code>
                         </SignalChip>
                         {(key.scopes ?? []).map((s) => (
                           <Badge key={s} className={scopeBadgeTone(s)}>
@@ -745,7 +728,7 @@ function MetricTile({
         className={
           compactValue
             ? 'mt-0.5 min-w-0'
-            : `truncate font-mono text-lg font-semibold tabular-nums leading-tight ${styles.value}`
+            : `truncate text-lg font-semibold tabular-nums leading-tight ${styles.value}`
         }
       >
         {value}
@@ -827,22 +810,23 @@ function ProjectContextRail({ project }: { project: Project }) {
                   href={repo.repo_url}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="truncate font-mono text-sm text-fg hover:underline"
+                  className="truncate text-sm font-medium text-fg hover:underline"
                   title={`Open ${repoLabel} on GitHub`}
                 >
                   {repoLabel}
                 </a>
               ) : (
-                <span className="truncate font-mono text-sm text-fg">{repoLabel}</span>
+                <span className="truncate text-sm font-medium text-fg">{repoLabel}</span>
               )}
               {repo.repo_url && <IconExternalLink className="h-3.5 w-3.5 shrink-0 text-fg-faint" />}
             </span>
             {repo.default_branch && (
               <>
                 <ContextDivider />
-                <SignalChip tone="neutral" className="font-mono uppercase">
-                  {repo.default_branch}
-                </SignalChip>
+                {/* A branch name is case-sensitive: never upper-cased ("MASTER"). */}
+                <span className="text-2xs text-fg-muted" title="Default branch">
+                  <code>{repo.default_branch}</code>
+                </span>
               </>
             )}
             {health && (
@@ -883,7 +867,7 @@ function ProjectContextRail({ project }: { project: Project }) {
         <ContextDetailRow label="Code index" icon={<IconStorage className="h-4 w-4" />}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <span title={`${indexedFiles.toLocaleString()} indexed source files`}>
-              <span className="font-mono text-sm text-fg">{indexedFiles.toLocaleString()}</span>{' '}
+              <span className="text-sm font-medium tabular-nums text-fg">{indexedFiles.toLocaleString()}</span>{' '}
               <span className="text-fg-secondary">{pluralize(indexedFiles, 'file')}</span>
             </span>
             <ContextDivider />
@@ -903,7 +887,7 @@ function ProjectContextRail({ project }: { project: Project }) {
       {showTrend && trend && (
         <ContextDetailRow label="7-day trend" icon={<IconGauge className="h-4 w-4" />}>
           {/* A count moving is not a failure or a pass: neutral, and labelled. */}
-          <span className="font-mono tabular-nums text-fg" title={`${trend.last7d} reports in the last 7 days vs ${trend.prev7d} the week before`}>
+          <span className="tabular-nums text-fg" title={`${trend.last7d} reports in the last 7 days vs ${trend.prev7d} the week before`}>
             {trendLabel(trend)}
           </span>
         </ContextDetailRow>

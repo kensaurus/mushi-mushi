@@ -57,7 +57,7 @@ export function ProjectsSnapshotStrip({ stats }: Props) {
               {f.label}
               <InfoHint content={f.hint} />
             </dt>
-            <dd className={`font-mono text-lg font-bold tabular-nums ${f.accent ?? 'text-fg'}`}>{f.value}</dd>
+            <dd className={`text-lg font-bold tabular-nums ${f.accent ?? 'text-fg'}`}>{f.value}</dd>
           </div>
         ))}
       </dl>
