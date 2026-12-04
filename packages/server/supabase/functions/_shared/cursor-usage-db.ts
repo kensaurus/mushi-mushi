@@ -188,7 +188,8 @@ export async function refreshCursorUsage(
   }
   let deferred = 0
   for (let i = 0; i < due.length; i += CONCURRENCY) {
-    if (Date.now() - started >= deadline) {
+    // The first batch always runs, so every tick reads something however slow the start was.
+    if (i > 0 && Date.now() - started >= deadline) {
       deferred = due.length - i
       break
     }

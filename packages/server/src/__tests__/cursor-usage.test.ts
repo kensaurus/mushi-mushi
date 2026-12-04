@@ -127,7 +127,7 @@ describe('the meter refresh (spend-down cron)', () => {
     // Hangs until aborted, like a stalled connection.
     const hang = vi.fn((_url: string, init: { signal?: AbortSignal }) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))))
     const t0 = Date.now()
-    // Each read gives up at 50 ms; the pass stops taking new batches after 40 ms: one batch of 4, the other 8 wait.
+    // Each read gives up at 50 ms; the first batch of 4 always runs, and past 40 ms no new batch starts: the other 8 wait.
     const r = await refreshCursorUsage(db as never, { fetch: hang as never, now: NOW, timeoutMs: 50, deadlineMs: 40 })
     expect(Date.now() - t0).toBeLessThan(1_000)
     expect(r).toMatchObject({ read: 0, failed: 4, deferred: 8 })
