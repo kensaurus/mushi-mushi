@@ -25,6 +25,7 @@ import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { closeResultLine, type CloseAnswer } from '../lib/closeResult'
 import { usePromoteSignal } from '../lib/promoteSignal'
 import { isValidProjectId, setActiveProjectIdSnapshot } from '../lib/activeProject'
 import { reportDetailPath, skillTriagePermalink } from '../lib/reportUrl'
@@ -268,14 +269,17 @@ export function ReportDetailPage() {
     setSaving(true)
     const previous = report
     setReport({ ...report, ...updates })
-    const res = await apiFetch(`/v1/admin/reports/${id}`, {
+    const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     })
     if (res.ok) {
       setSavedAt(Date.now())
-      const summary = describeTriageUpdate(updates)
+      // The server says what closing stopped (ADR 0104), e.g. a fix running on a worker.
+      const summary = closeResultLine(describeTriageUpdate(updates) ?? '', res.data)
       if (summary) toast.success('Triage saved', summary)
+      if (res.data?.warning) toast.error('Part of it was not saved', res.data.warning)
+      if (res.data?.message && updates.status) reload()
     } else {
       setReport(previous)
       // Plain English, never `message (CODE)`.

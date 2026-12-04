@@ -367,6 +367,8 @@ export interface ReportDetail {
   }> | null
   /** Whether the project's automatic known-fix search is on; null = unknown. */
   known_issues_search_enabled?: boolean | null
+  /** A fix a local worker is running on it now; closing stops it (ADR 0104). */
+  active_run?: { lane: string | null; started_at: string } | null
   // ── Project metadata needed by CodeFramePanel (available when page fetches project) ──
   project?: { repo_url?: string | null } | null
 }
