@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
 import { hostGate, memAvailableGb, pastStop } from './guards.js'
-import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs, workerKeyStore } from './install.js'
+import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs, workerKeyStore, installEndpoint } from './install.js'
 import { stopHint } from './daemon.js'
 
 const P1 = '67a6453c-375d-41d7-833a-b33471159442'
@@ -267,5 +267,20 @@ describe('workerKeyStore', () => {
     expect(workerKeyStore('darwin', true)).toBe('keychain')
     expect(workerKeyStore('win32', true)).toBe('keychain')
     expect(workerKeyStore('win32', false)).toBe('file')
+  })
+})
+
+// Host k (2026-12-04): a console-made key installed with --key-stdin, no `mushi login`, left no
+// endpoint in the config and the daemon stopped with "No API endpoint".
+describe('installEndpoint', () => {
+  const cloud = 'https://cloud.example/functions/v1/api'
+  it('falls back to Mushi Cloud when nothing else names one', () => {
+    expect(installEndpoint({ cloud })).toBe(cloud)
+    expect(installEndpoint({ flag: '', env: '', login: null, cloud })).toBe(cloud)
+  })
+  it('prefers the flag, then MUSHI_API_ENDPOINT, then the CLI login', () => {
+    expect(installEndpoint({ flag: 'https://a', env: 'https://b', login: 'https://c', cloud })).toBe('https://a')
+    expect(installEndpoint({ env: 'https://b', login: 'https://c', cloud })).toBe('https://b')
+    expect(installEndpoint({ login: 'https://c', cloud })).toBe('https://c')
   })
 })

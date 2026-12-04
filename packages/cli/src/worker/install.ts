@@ -58,6 +58,18 @@ function systemdQuote(arg: string): string {
  * key" (host k, 2026-12-04). So Linux uses the 0600 file the daemon reads;
  * macOS and Windows keep the OS keychain when it works.
  */
+/**
+ * The API endpoint `mushi worker install` writes into the worker config: the
+ * flag, MUSHI_API_ENDPOINT, the CLI login's, else Mushi Cloud's. A key made in
+ * the hosted console's Workers tab and installed with --key-stdin on a machine
+ * with no `mushi login` left the config without one, and the daemon stopped
+ * with "No API endpoint" (host k, 2026-12-04). Self-hosted users pass
+ * --endpoint, as the console's install line says.
+ */
+export function installEndpoint(o: { flag?: string; env?: string; login?: string | null; cloud: string }): string {
+  return o.flag || o.env || o.login || o.cloud
+}
+
 export function workerKeyStore(platform: NodeJS.Platform, keychainEnabled: boolean): 'keychain' | 'file' {
   return platform === 'linux' || !keychainEnabled ? 'file' : 'keychain'
 }
