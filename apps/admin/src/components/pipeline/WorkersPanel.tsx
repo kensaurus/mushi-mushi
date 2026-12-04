@@ -341,7 +341,8 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           <Btn size="sm" variant="ghost" disabled={changed.length === 0} loading={busy && !asking} onClick={() => void saveGuards()} data-testid={`${testId}-guards-save`}>
             Save limits
           </Btn>
-          <Btn size="sm" variant="danger" onClick={() => setAsking(true)} data-testid={`${testId}-revoke`}>
+          {/* Named for the machine: several cards each had a bare "Revoke" (P4, 2026-12-04). */}
+          <Btn size="sm" variant="danger" onClick={() => setAsking(true)} aria-label={`Revoke ${host.hostname}`} data-testid={`${testId}-revoke`}>
             Revoke
           </Btn>
         </div>
@@ -485,7 +486,7 @@ function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: 
               made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'never used'}
               {k.expiresAt ? '' : ' · no expiry'}
             </span>
-            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} data-testid={`workers-idle-key-${k.id}-revoke`}>
+            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} aria-label={`Revoke ${k.label ?? 'worker key'}${k.prefix ? ` ${k.prefix}` : ''}`} data-testid={`workers-idle-key-${k.id}-revoke`}>
               Revoke
             </Btn>
           </li>
