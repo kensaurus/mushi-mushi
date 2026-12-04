@@ -291,6 +291,19 @@ describe('buildNeedsYou', () => {
     expect(ranked.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'pipeline_hold'])
   })
 
+  // Scorecard 2026-12-03: the one primary button (the console gives it to the first row) sat on
+  // "host-a is offline", above 47 bugs that needed a decision and a red CI.
+  it('ranks a worker problem that holds no work up under the bugs that need you and a red CI', () => {
+    const offline = { id: 'host_offline:h1', severity: 'danger' as const, title: 'host-a is offline' }
+    const stuck = { id: 'run_stuck:c1', severity: 'danger' as const, title: 'a run has held an agent space for 4 h' }
+    const base = { projectId: 'p1', health: [sig('ci', 'bad')], criticalWaiting: 0, pipeline: null, sdk: null, fixQueue: { needs_you: 47 } }
+    expect(buildNeedsYou({ ...base, workers: [offline] }).map((i) => i.id)).toEqual(['fixes_need_you', 'ci_red', 'worker_host_offline:h1'])
+    // A run that holds work up still leads, and it is the worker row shown even when listed second.
+    const both = buildNeedsYou({ ...base, workers: [offline, stuck] })
+    expect(both.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'fixes_need_you', 'ci_red'])
+    expect(both[0]!.text).toContain('(1 more worker problem on Workers)')
+  })
+
   // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.
   it('with the Fixes queue, shows its one count instead of the per-bug pipeline groups', () => {
     const pipeline = [
