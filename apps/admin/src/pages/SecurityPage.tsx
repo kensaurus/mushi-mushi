@@ -72,6 +72,8 @@ import {
   statusLine,
   type SecFindingView,
   type SecResultRow,
+  type SecDecided,
+  withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
 
@@ -115,6 +117,9 @@ export function SecurityPage() {
   const [watchingSince, setWatchingSince] = useState<number | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [result, setResult] = useState<ActionResult | null>(null)
+  // Decisions the server confirmed, shown until the reloaded page data arrives.
+  const [decided, setDecided] = useState<SecDecided[]>([])
+  useEffect(() => setDecided([]), [data])
   const [confirmFixAll, setConfirmFixAll] = useState(false)
 
   // A scan's result lands without a reload: refresh while either check runs,
@@ -274,13 +279,16 @@ export function SecurityPage() {
         : 'Reopened findings count as open again. The next scan re-tests them.'
     setResult({ title, rows, next: rows.some((r) => r.outcome !== 'skipped') ? next : null })
     setSelected(new Set())
+    // Show what the server confirmed now; the reload replaces it with the fresh page data.
+    setDecided(rows.filter((r) => r.outcome === 'accepted' || r.outcome === 'later' || r.outcome === 'reopened').map((r) => ({ reportId: r.reportId, outcome: r.outcome, reason, until })))
     reload()
   }
 
-  const status = statusLine(data ?? null)
+  const view = withDecisions(data ?? null, decided)
+  const status = statusLine(view)
   const missing = (q: { data: unknown; error: string | null }) => Boolean(q.error && !q.data)
   const verdict = readyToShip({
-    supabase: { data: data ?? null, missing: Boolean(error && !data) },
+    supabase: { data: view, missing: Boolean(error && !data) },
     ai: { data: ai.data ?? null, missing: missing(ai) },
     probes: { data: probes.data ?? null, missing: missing(probes) },
     proof: { data: proof.data ?? null, missing: missing(proof) },
@@ -288,7 +296,7 @@ export function SecurityPage() {
     qualityPolicy: { data: qPolicy.data ?? null, missing: missing(qPolicy) },
     now: new Date(),
   })
-  const findings = data?.findings ?? []
+  const findings = view?.findings ?? []
   const active = activeFindings(findings)
   const later = laterFindings(findings)
   const closed = findings.filter((f) => !active.includes(f) && !later.includes(f))

@@ -294,6 +294,35 @@ export function resultSentence(rows: readonly SecResultRow[]): string {
   return parts.length ? `${parts.join(', ')}.` : 'Nothing was done.'
 }
 
+/** A decision the server confirmed, shown on the page at once while the page data reloads. */
+export interface SecDecided {
+  reportId: string
+  outcome: SecResultRow['outcome']
+  reason: string | null
+  until: string | null
+}
+
+/**
+ * The page data with confirmed decisions applied, so the status line and the lists change the moment
+ * the server answers instead of after the reload. Only outcomes that move a finding count.
+ */
+export function withDecisions(d: SecurityCheckResponse | null, decided: readonly SecDecided[], now: Date = new Date()): SecurityCheckResponse | null {
+  if (!d || decided.length === 0) return d
+  const by = new Map(decided.map((x) => [x.reportId, x]))
+  const today = now.toISOString().slice(0, 10)
+  return {
+    ...d,
+    findings: (d.findings ?? []).map((f): SecFindingView => {
+      const x = by.get(f.reportId)
+      if (!x) return f
+      if (x.outcome === 'accepted') return { ...f, state: 'accepted', later: null, accepted: { reason: x.reason, at: today } }
+      if (x.outcome === 'later' && x.until) return { ...f, later: { until: x.until, reason: x.reason, at: today }, state: 'later' }
+      if (x.outcome === 'reopened') return { ...f, state: 'open', later: null, accepted: null }
+      return f
+    }),
+  }
+}
+
 /** Days from today (UTC) as YYYY-MM-DD, for "fix later". */
 export function dayAfter(days: number, now: Date = new Date()): string {
   return new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10)
