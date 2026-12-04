@@ -49,7 +49,7 @@ const SIZES = {
 type Db = ReturnType<typeof getServiceClient>
 
 /** Whether this person's check would sign in, and the plain reason when not. */
-async function accountState(db: Db, projectId: string, userId: string, role: string | undefined, authMethod: string | undefined): Promise<{ signsIn: boolean; why: string | null }> {
+async function accountState(db: Db, projectId: string, userId: string, role: string | null | undefined, authMethod: string | undefined): Promise<{ signsIn: boolean; why: string | null }> {
   const { data } = await db.from('project_settings').select('fresh_eyes_accounts').eq('project_id', projectId).maybeSingle()
   const mode = testAccountMode((data as { fresh_eyes_accounts?: unknown } | null)?.fresh_eyes_accounts)
   const why = testAccountUnavailable({ mode, role: role ?? 'viewer', isOperator: isOperatorUser(userId), authMethod })

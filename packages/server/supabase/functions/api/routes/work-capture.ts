@@ -59,7 +59,7 @@ export interface CaptureClaimDeps {
 export const defaultCaptureClaimDeps: CaptureClaimDeps = {
   apkUrl: async (db, projectId, p) => {
     const r = await captureRepoAccess(db, projectId)
-    if (!r?.token || `${r.owner}/${r.repo}`.toLowerCase() !== p.repo.toLowerCase() || !p.artifactId) return null
+    if (!r?.token || !p.repo || `${r.owner}/${r.repo}`.toLowerCase() !== p.repo.toLowerCase() || !p.artifactId) return null
     return captureArtifactUrl({ owner: r.owner, repo: r.repo, token: r.token }, p.artifactId)
   },
 }
