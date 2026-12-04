@@ -48,8 +48,9 @@ describe('screenPairFor', () => {
         run('b1', 'base'),
         run('h1', 'head'),
         // Another fix's head, an older head of this fix and a plain website check: none is read.
-        run('x1', 'head', {}, { fix_attempt_id: 'fix-2' }),
-        run('x2', 'head', {}, { head_sha: 'b'.repeat(40) }),
+        // Newer than this fix's own head, so only the fix and head filters keep them out.
+        run('x1', 'head', { started_at: '2026-12-04T12:00:00Z' }, { fix_attempt_id: 'fix-2' }),
+        run('x2', 'head', { started_at: '2026-12-04T12:00:00Z' }, { head_sha: 'b'.repeat(40) }),
         { id: 'w1', project_id: P, kind: 'scorecard', status: 'done', started_at: '2026-12-04T11:00:00Z', current_progress: { kind: 'site_check' } },
       ],
       ux_surfaces: [
@@ -58,6 +59,7 @@ describe('screenPairFor', () => {
         surface('b1', '/settings', 7, 'b', { score_confirm: 7 }),
         surface('h1', '/settings', 5, 'h', { score_confirm: 4 }),
         surface('x1', '/settings', 1, 'x'),
+        surface('x2', '/settings', 2, 'y'),
         surface('w1', '/settings', 9, 'w'),
       ],
     })
