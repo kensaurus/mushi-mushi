@@ -24,6 +24,29 @@ function rank(o: CiOverview) {
   return rankCiAlerts(o, buildCiStatus(o, FIXTURE_NOW), FIXTURE_NOW)
 }
 
+describe('jobs running long', () => {
+  const slowRun = (job: CiOverview['jobs'][number], elapsedS: number, usualS: number) => ({ job, app: 'app', machine: null, elapsedS, usualS, slow: true, leftS: null })
+
+  // Scorecard 2026-12-03 C7: six "X is running long" cards filled the first screen, the same jobs
+  // again in Running now. Two or more are one card with a bar per job, worst first.
+  it('makes one card for two or more, with a bar per job, worst first', () => {
+    const o = ciOverviewFixture()
+    const [a, b] = [{ ...o.jobs[0]!, id: 'ja', jobName: 'Gitleaks' }, { ...o.jobs[1]!, id: 'jb', jobName: 'deno check' }]
+    const status = { ...buildCiStatus(o, FIXTURE_NOW), running: [slowRun(a, 480, 21), slowRun(b, 1200, 300)] }
+    const slow = rankCiAlerts(o, status, FIXTURE_NOW).filter((x) => x.label === 'Running long')
+    expect(slow).toHaveLength(1)
+    expect(slow[0]).toMatchObject({ id: 'slow', title: '2 jobs are running long', debugJobId: 'jb', metric: { value: '+15', unit: 'min' } })
+    expect(slow[0]!.bars!.map((x) => [x.label, x.display])).toEqual([['deno check', '+15 min'], ['Gitleaks', '+8 min']])
+  })
+
+  it('keeps one card per job when only one runs long', () => {
+    const o = ciOverviewFixture()
+    const status = { ...buildCiStatus(o, FIXTURE_NOW), running: [slowRun({ ...o.jobs[0]!, id: 'ja', jobName: 'Gitleaks' }, 480, 21)] }
+    const slow = rankCiAlerts(o, status, FIXTURE_NOW).filter((x) => x.label === 'Running long')
+    expect(slow.map((x) => [x.id, x.title])).toEqual([['slow:ja', 'Gitleaks is running long']])
+  })
+})
+
 describe('rankCiAlerts', () => {
   it('puts every critical problem before every serious one', () => {
     const alerts = rank(ciOverviewFixture())
