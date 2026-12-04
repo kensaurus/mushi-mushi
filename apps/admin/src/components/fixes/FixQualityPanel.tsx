@@ -143,7 +143,8 @@ export function FixQualityPanel({ fixId }: Props) {
       </div>
 
       {!view.installed && <p className="text-2xs text-fg-muted">The quality gate is not set up on this server yet.</p>}
-      {view.installed && !view.policy.enabled && <p className="text-2xs text-fg-muted">The quality gate is off for this app (Fixes → Merge queue → Quality gate).</p>}
+      {view.installed && view.policy.mode === 'off' && <p className="text-2xs text-fg-muted">The quality gate is off for this app (Fixes → Merge queue → Quality gate).</p>}
+      {view.installed && view.policy.mode === 'warn' && <p className="text-2xs text-fg-muted">Warn only: this verdict is shown but stops nothing (Fixes → Merge queue → Quality gate).</p>}
 
       {q && meta ? (
         <div className="space-y-1" data-testid="fix-quality-verdict" data-verdict={q.verdict}>

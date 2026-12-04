@@ -1,16 +1,31 @@
 /**
  * FILE: apps/admin/src/components/fixes/QualityGateSettings.tsx
  * PURPOSE: The app's quality gate policy (ADR 0102), next to "Decide for me":
- *          on/off, which models may ship screen or copy changes without a
+ *          its mode (Block / Warn / Off; a change asks why, for the audit
+ *          log), which models may ship screen or copy changes without a
  *          person, how big a screen score drop holds a fix, whether a screen
  *          change needs a score, and the deploy workflow "Roll back" may run.
+ *          Above it, any merge freeze a rollback set, with "Lift"; below it,
+ *          each model's record and whether it lost trust.
  *          Closed it is one line; "Change" opens the form; Save says what
  *          changed or what is wrong.
  */
 
 import { useEffect, useState } from 'react'
-import { Btn, Toggle } from '../ui'
-import { loadQualityPolicy, parseModelList, saveQualityPolicy, type QualityPolicy } from '../../lib/qualityGate'
+import { Btn, SegmentedControl, Toggle } from '../ui'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import {
+  liftReleaseFreeze,
+  loadQualityPolicy,
+  MODE_META,
+  modelRecordLine,
+  parseModelList,
+  saveQualityPolicy,
+  type ModelRecordRow,
+  type QualityMode,
+  type QualityPolicy,
+  type ReleaseFreeze,
+} from '../../lib/qualityGate'
 
 interface Props {
   projectId: string
@@ -19,6 +34,8 @@ interface Props {
 }
 
 const INPUT = 'w-full rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg font-mono'
+const REASON = 'min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg'
+const MODE_OPTIONS = (['block', 'warn', 'off'] as const).map((id) => ({ id, label: MODE_META[id].word }))
 
 export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [policy, setPolicy] = useState<QualityPolicy | null>(null)
@@ -30,6 +47,14 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [wf, setWf] = useState('')
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const [freezes, setFreezes] = useState<ReleaseFreeze[]>([])
+  const [records, setRecords] = useState<ModelRecordRow[]>([])
+  const [recordDays, setRecordDays] = useState(30)
+  /** A mode the person picked, waiting for their reason. */
+  const [pendingMode, setPendingMode] = useState<QualityMode | null>(null)
+  const [reason, setReason] = useState('')
+  /** The freeze being lifted, waiting for a reason. */
+  const [lifting, setLifting] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -38,6 +63,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
       setPolicy(res.data.policy)
       setInstalled(res.data.installed)
       setWorkflow(res.data.rollbackWorkflow)
+      setFreezes(res.data.freezes ?? [])
+      setRecords(res.data.models ?? [])
+      setRecordDays(res.data.recordDays ?? 30)
       onWorkflow?.(res.data.rollbackWorkflow)
     })
     return () => {
@@ -48,7 +76,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   if (!policy) return null
   if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
-  const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null }, message: string) => {
+  const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {
     setSaving(true)
     setNotice(null)
     const res = await saveQualityPolicy(projectId, patch)
@@ -65,6 +93,57 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
     setNotice({ ok: true, message })
     return true
   }
+
+  const changeMode = async () => {
+    if (!pendingMode) return
+    const ok = await save({ mode: pendingMode, reason: reason.trim() }, `Quality gate: ${MODE_META[pendingMode].word}. ${MODE_META[pendingMode].sentence}`)
+    if (ok) {
+      setPendingMode(null)
+      setReason('')
+    }
+  }
+
+  const lift = async (id: string) => {
+    setSaving(true)
+    setNotice(null)
+    const res = await liftReleaseFreeze(projectId, id, reason.trim())
+    setSaving(false)
+    if (!res.ok) {
+      setNotice({ ok: false, message: res.error?.message ?? 'Could not lift the freeze.' })
+      return
+    }
+    setFreezes((f) => f.filter((x) => x.id !== id))
+    setLifting(null)
+    setReason('')
+    setNotice({ ok: true, message: 'Freeze lifted. Fixes on that repository merge again once they pass every check.' })
+  }
+
+  const reasonRow = (onConfirm: () => void, confirmLabel: string, testId: string) => (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid={testId}>
+      <input
+        className={REASON}
+        value={reason}
+        maxLength={300}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Why? It goes to the audit log."
+        aria-label="Why (goes to the audit log)"
+      />
+      <Btn size="sm" onClick={onConfirm} loading={saving} disabled={reason.trim().length < 3}>
+        {confirmLabel}
+      </Btn>
+      <Btn
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setPendingMode(null)
+          setLifting(null)
+          setReason('')
+        }}
+      >
+        Cancel
+      </Btn>
+    </div>
+  )
 
   const startEdit = () => {
     setModels(policy.uiModels.join(', '))
@@ -84,18 +163,40 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
 
   return (
     <div className="space-y-1 text-2xs" data-testid="quality-gate-settings">
+      {freezes.map((f) => (
+        <div key={f.id} role="status" className="space-y-1" data-testid="release-freeze">
+          <p className="flex flex-wrap items-center gap-1 text-fg-secondary">
+            <StatusGlyph tone="danger" />
+            <span className="font-semibold text-fg">Frozen:</span>
+            <span className="min-w-0">{f.message}</span>
+            {lifting !== f.id && (
+              <Btn size="sm" variant="ghost" onClick={() => { setLifting(f.id); setPendingMode(null); setReason('') }} data-testid="release-freeze-lift">
+                Lift
+              </Btn>
+            )}
+          </p>
+          {lifting === f.id && reasonRow(() => void lift(f.id), 'Lift the freeze', 'release-freeze-reason')}
+        </div>
+      ))}
       <div className="flex flex-wrap items-center gap-2">
-        <Toggle
+        <SegmentedControl
           label="Quality gate"
-          ariaLabel="Hold AI fixes that make screens worse, break design rules, or change screens from a model this app does not trust"
-          checked={policy.enabled}
+          ariaLabel="Quality gate: block, warn or off"
+          size="sm"
+          value={pendingMode ?? policy.mode}
+          options={MODE_OPTIONS}
           disabled={saving}
-          onChange={(enabled) => void save({ enabled }, enabled ? 'Quality gate on.' : 'Quality gate off: AI fixes are no longer held for quality.')}
+          onChange={(mode) => {
+            setNotice(null)
+            setLifting(null)
+            setReason('')
+            setPendingMode(mode === policy.mode ? null : mode)
+          }}
         />
         <span className="min-w-0 text-fg-muted" data-testid="quality-gate-summary">
-          {policy.enabled
-            ? `Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop`
-            : 'Off: fixes are not held for quality.'}
+          {policy.mode === 'off'
+            ? 'Off: fixes are not held for quality.'
+            : `${policy.mode === 'warn' ? 'Warn only · ' : ''}Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop · risky files and vague titles wait for you`}
           {workflow ? ` · rollback redeploys with ${workflow}` : ''}
         </span>
         {!open && (
@@ -104,6 +205,14 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           </Btn>
         )}
       </div>
+      {pendingMode && (
+        <div className="space-y-1">
+          <p className="text-fg-secondary">
+            {MODE_META[pendingMode].word}: {MODE_META[pendingMode].sentence}
+          </p>
+          {reasonRow(() => void changeMode(), `Change to ${MODE_META[pendingMode].word}`, 'quality-gate-mode-reason')}
+        </div>
+      )}
       {open && (
         <div className="space-y-1.5 border-l-2 border-rule pl-2" data-testid="quality-gate-form">
           <label className="block space-y-0.5">
@@ -125,7 +234,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             ariaLabel="Wait for a person when a screen change has no screen score"
             checked={policy.requireScreens}
             disabled={saving}
-            onChange={(requireScreens) => void save({ requireScreens }, requireScreens ? 'Screen changes without a score now wait for you.' : 'Screen changes without a score may ship (listed as not checked).')}
+            onChange={(requireScreens) => void save({ requireScreens }, requireScreens ? 'Screen changes without a score now wait for you.' : 'A first-time user test alone is enough again; with neither, a screen change still waits for you.')}
           />
           <label className="block space-y-0.5">
             <span className="text-fg-secondary">Deploy workflow &quot;Roll back&quot; runs (optional)</span>
@@ -140,6 +249,17 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </Btn>
           </div>
         </div>
+      )}
+      {records.length > 0 && (
+        <p className="text-fg-muted" data-testid="quality-model-records">
+          <span className="text-fg-secondary">Models here, last {recordDays} days: </span>
+          {records.map((m, i) => (
+            <span key={m.model} className={m.demoted ? 'text-warn' : undefined} title={m.why ?? undefined}>
+              {i > 0 ? ' · ' : ''}
+              {modelRecordLine(m)}
+            </span>
+          ))}
+        </p>
       )}
       {notice && (
         <p role="status" data-testid="quality-gate-notice" className={notice.ok ? 'text-fg-secondary' : 'text-warn'}>

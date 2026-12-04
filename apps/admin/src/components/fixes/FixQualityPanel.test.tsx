@@ -23,7 +23,7 @@ import { madeByLine, trustedForScreens, parseModelList } from '../../lib/quality
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const POLICY = { enabled: true, uiModels: ['claude-opus-*', 'grok-4.7-*'], scoreDrop: 1, requireScreens: false, bannedPatterns: [] }
+const POLICY = { mode: 'block' as const, uiModels: ['claude-opus-*', 'grok-4.7-*'], scoreDrop: 1, requireScreens: false, bannedPatterns: [] }
 const HELD = {
   verdict: 'needs_you',
   reasons: ['This app does not let composer-2.5 ship screen or copy changes on its own; a person looks first.'],

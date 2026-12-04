@@ -302,9 +302,17 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           </span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="warn" />
-            <span className="font-semibold text-fg">quality gate</span> → a screen got worse, a design rule broke, or an untrusted model changed a screen: held for you
+            <span className="font-semibold text-fg">quality gate</span> → a screen got worse, a design rule broke, a vague title, a risky file, or a model this app does not trust: held for you
           </span>
           <span className="text-fg-muted">closed PRs can be reopened</span>
+        </p>
+      )}
+      {release && !release.autoDecide && (
+        // Paused is a state a person must see at a glance, not an unticked box (2026-12-04).
+        <p role="status" className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="auto-decide-paused">
+          <StatusGlyph tone="warn" />
+          <span className="font-semibold text-fg">Paused:</span>
+          <span>Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
         </p>
       )}
       {release && <QualityGateSettings projectId={projectId} onWorkflow={setRollbackWorkflow} />}

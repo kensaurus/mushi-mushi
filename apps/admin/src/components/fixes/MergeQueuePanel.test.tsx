@@ -153,9 +153,13 @@ describe('MergeQueuePanel', () => {
     const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge approved fixes and close held ones"]') as HTMLButtonElement
     expect(sw.getAttribute('aria-checked')).toBe('false')
     expect(host.querySelector('[data-testid="auto-decide-note"]')).toBeNull()
+    // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([{ autoDecide: true }])
     expect(host.querySelector('[data-testid="auto-decide-note"]')?.textContent).toContain('up to 3 tries per bug')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')).toBeNull()
   })
 
   it('"Merge without CI" is off by default and saves as one switch (ADR 0083)', async () => {
