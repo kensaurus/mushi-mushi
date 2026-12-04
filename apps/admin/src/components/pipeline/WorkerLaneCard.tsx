@@ -486,7 +486,14 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
       </details>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Toggle label={c.paused ? 'Paused' : offline ? `Takes reports once ${host?.hostname ?? 'its machine'} is back` : 'Taking reports'} checked={!c.paused} disabled={busy === 'paused'} onChange={(on) => void save('paused', { paused: !on })} />
+        {/* A revoked machine never comes back: "Takes reports once <name> is back" promised a run that
+            could not happen, beside a live machine of the same name (2026-12-04). */}
+        <Toggle
+          label={c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes reports once ${host?.hostname ?? 'its machine'} is back` : 'Taking reports'}
+          checked={!c.paused}
+          disabled={busy === 'paused' || !!host?.revoked}
+          onChange={(on) => void save('paused', { paused: !on })}
+        />
         <Toggle label="Drain: finish what runs, take nothing new" checked={c.drain} disabled={busy === 'drain'} onChange={(on) => void save('drain', { drain: on })} />
         {note && (
           <span className={`text-2xs ${note.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`${testId}-note`}>

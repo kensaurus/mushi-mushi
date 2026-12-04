@@ -534,6 +534,21 @@ describe('Workers round-2 review (2026-11-18)', () => {
     expect(lane.textContent).toContain('Takes reports once alienware is back')
   })
 
+  it('a lane on a revoked machine says it takes nothing, never "once it is back"', async () => {
+    const data = fixture()
+    data.hosts[0]!.revoked = true
+    data.lanes[0]!.status = { state: 'idle' }
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    // Revoked machines' lanes are folded away until asked for.
+    const show = [...document.querySelectorAll('button')].find((b) => /Show \d+ old lane/.test(b.textContent ?? ''))
+    if (show) await click(show)
+    const lane = q('worker-lane-l1')!
+    expect(lane.textContent).toContain('alienware was revoked: this lane takes nothing')
+    expect(lane.textContent).not.toContain('is back')
+    expect(lane.textContent).not.toContain('Taking reports')
+  })
+
   it('a lane whose stop date passed says so', async () => {
     const data = fixture()
     data.lanes[0]!.config = { ...data.lanes[0]!.config, stop_at: new Date(NOW - 4 * 86_400_000).toISOString() }
