@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/work.ts
- * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-ext`
+ * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-loop`
  *          (deploy size limit; `api` forwards these paths).
  *
  *   The daemon (`mushi work --daemon`), with a worker:run key only:
