@@ -142,7 +142,7 @@ describe('Screens with an out-of-date check', () => {
       title: 'Labels read as codes',
       problem: 'p',
       fix: 'f',
-      pages: ['/credits'],
+      pages: [{ key: '/credits', label: 'Spend credits', issueTitle: 'Labels read as codes', evidence: 'seen' }],
       confidence: 0.9,
       evidenceSeen: true,
       mark: { verdict: 'bug', reason: null, note: null, at: started, reportId: 'r1', fixed: { pr: 1400, url: null, at: new Date().toISOString() } },

@@ -32,7 +32,7 @@ const cause = (key: string, fixedAt: string | null | 'none'): UxScorecardCause =
   title: `Problem ${key}`,
   problem: 'p',
   fix: 'f',
-  pages: ['/a'],
+  pages: [{ key: '/a', label: 'A', issueTitle: 'Problem', evidence: 'seen' }],
   confidence: 0.9,
   evidenceSeen: true,
   mark:
