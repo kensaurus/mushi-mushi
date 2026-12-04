@@ -1,0 +1,164 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * FILE: apps/admin/src/components/fixes/FixQualityPanel.test.tsx
+ * PURPOSE: A fix's quality gate (ADR 0102): it names the agent and model that
+ *          made the fix, shows the verdict as glyph + word with every reason
+ *          and check, lists what was not checked, offers "Approve this commit"
+ *          for a held open PR and "Revert this fix" (behind a confirm) for a
+ *          merged one, and shows the revert's steps.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
+
+import { FixQualityPanel } from './FixQualityPanel'
+import { madeByLine, trustedForScreens, parseModelList } from '../../lib/qualityGate'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const POLICY = { enabled: true, uiModels: ['claude-opus-*', 'grok-4.7-*'], scoreDrop: 1, requireScreens: false, bannedPatterns: [] }
+const HELD = {
+  verdict: 'needs_you',
+  reasons: ['This app does not let composer-2.5 ship screen or copy changes on its own; a person looks first.'],
+  checks: [
+    { id: 'model', status: 'needs_person', label: 'Model: composer-2.5', detail: 'This app does not let composer-2.5 ship screen or copy changes on its own.' },
+    { id: 'design_rules', status: 'pass', label: 'Design rules: kept', detail: '' },
+    { id: 'screens', status: 'not_checked', label: 'Screens: not scored', detail: 'No screen score for this change yet.' },
+    { id: 'journey', status: 'not_checked', label: 'User test: not run', detail: 'No first-time user test ran on this change.' },
+  ],
+  notChecked: ['No screen score for this change yet.', 'No first-time user test ran on this change.'],
+  uiTouched: true,
+  model: 'composer-2.5',
+  agent: 'cursor',
+  headSha: 'abcdef1234567',
+  approvedAt: null,
+  approvedBy: null,
+  evaluatedAt: '2026-12-04T01:00:00Z',
+}
+
+function view(over: Record<string, unknown> = {}) {
+  return {
+    madeBy: { agent: 'cursor', model: 'composer-2.5', lane: 'solo-boss' },
+    quality: HELD,
+    policy: POLICY,
+    installed: true,
+    merged: false,
+    mergedVia: null,
+    revert: null,
+    canRevert: false,
+    ...over,
+  }
+}
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  mocks.apiFetch.mockReset()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+async function render() {
+  await act(async () => {
+    root.render(createElement(FixQualityPanel, { fixId: 'f1' }))
+  })
+  for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
+}
+const q = (id: string) => host.querySelector(`[data-testid="${id}"]`)
+
+describe('FixQualityPanel', () => {
+  it('names the agent and model, and shows the verdict, reasons, checks and what was not checked', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view() })
+    await render()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/fixes/f1/quality', { cache: 'no-store' })
+    expect(q('fix-quality-made-by')!.textContent).toBe('Made by Cursor · composer-2.5 · lane solo-boss')
+    expect(q('fix-quality-verdict')!.getAttribute('data-verdict')).toBe('needs_you')
+    expect(q('fix-quality-verdict')!.textContent).toContain('Needs you')
+    expect(q('fix-quality-reasons')!.textContent).toContain('composer-2.5')
+    expect(q('fix-quality-check-model')!.getAttribute('data-status')).toBe('needs_person')
+    expect(q('fix-quality-check-screens')!.textContent).toContain('Not checked')
+    expect(q('fix-quality-not-checked')!.textContent).toContain('No screen score')
+    // An open PR: approve is the main action; nothing to revert.
+    expect(q('fix-quality-approve')).not.toBeNull()
+    expect(q('fix-quality-revert')).toBeNull()
+  })
+
+  it('approves the checked commit, and says what that allows', async () => {
+    mocks.apiFetch.mockImplementation(async (path: string, opts?: { method?: string; body?: string }) => {
+      if (path.endsWith('/quality/approve')) {
+        expect(JSON.parse(opts!.body!)).toEqual({ headSha: 'abcdef1234567' })
+        return { ok: true, data: { quality: { ...HELD, approvedAt: '2026-12-04T02:00:00Z' } } }
+      }
+      return { ok: true, data: view() }
+    })
+    await render()
+    await act(async () => (q('fix-quality-approve') as HTMLButtonElement).click())
+    expect(q('fix-quality-verdict')!.textContent).toContain('A person approved this commit.')
+    expect(q('fix-quality-approve')).toBeNull()
+    expect(q('fix-quality-notice')!.textContent).toContain('may queue this commit now')
+  })
+
+  it('reverts a merged fix only after a confirm, and shows every step of the result', async () => {
+    mocks.apiFetch.mockImplementation(async (path: string) => {
+      if (path.endsWith('/revert')) {
+        return {
+          ok: true,
+          data: {
+            ok: false,
+            headline: 'Not reverted: a later change touched the same files.',
+            steps: [
+              { label: 'Find the merge', status: 'done', detail: 'Merged as commit abcdef1.' },
+              { label: 'Check later changes', status: 'failed', detail: 'Later commits changed src/Card.tsx, so a revert could undo their work.' },
+            ],
+            revertPrUrl: null,
+            deployRunUrl: null,
+          },
+        }
+      }
+      return { ok: true, data: view({ merged: true, canRevert: true, quality: { ...HELD, verdict: 'ship', reasons: [] } }) }
+    })
+    await render()
+    expect(q('fix-quality-approve')).toBeNull()
+    await act(async () => (q('fix-quality-revert') as HTMLButtonElement).click())
+    expect(q('fix-quality-revert-confirm')!.textContent).toContain('Nothing changes until you merge')
+    expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).endsWith('/revert'))).toBe(false)
+    await act(async () => (q('fix-quality-revert-go') as HTMLButtonElement).click())
+    expect(q('fix-revert-result-headline')!.textContent).toBe('Not reverted: a later change touched the same files.')
+    expect([...host.querySelectorAll('[data-testid="fix-revert-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'failed'])
+  })
+
+  it('says plainly when the fix was never checked, or the gate is not installed', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: null }) })
+    await render()
+    expect(q('fix-quality-unchecked')!.textContent).toContain('Not checked yet')
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: null, installed: false }) })
+    act(() => root.unmount())
+    root = createRoot(host)
+    await render()
+    expect(host.textContent).toContain('not set up on this server yet')
+  })
+})
+
+describe('quality gate helpers', () => {
+  it('reads who made a fix in plain words', () => {
+    expect(madeByLine({ agent: 'claude', model: 'claude-opus-5-5-medium', lane: null })).toBe('Claude Code · claude-opus-5-5-medium')
+    expect(madeByLine({ agent: null, model: null, lane: 'glot.it' })).toBe('lane glot.it · model not recorded')
+  })
+  it('matches trusted models like the server, with a vendor prefix stripped', () => {
+    expect(trustedForScreens('grok-4.7-xhigh', POLICY)).toBe(true)
+    expect(trustedForScreens('cursor-grok-4.6-xhigh', POLICY)).toBe(false)
+    expect(parseModelList('claude-opus-*, grok-4.7-*\ngrok-4.7-*')).toEqual(['claude-opus-*', 'grok-4.7-*'])
+  })
+})

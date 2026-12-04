@@ -86,6 +86,7 @@ const REGRESSION_SIGNAL_LABEL: Record<RegressionSignal, string> = {
   ci_failed_on_merge: 'CI failed on the merged commit',
   report_reopened: 'The bug report was reopened',
   new_report_in_changed_file: 'A new bug report points at a file this fix changed',
+  person_asked: 'A person asked to revert this fix',
 }
 
 export function regressionLabel(signal: string): string {
