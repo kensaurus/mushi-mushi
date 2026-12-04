@@ -75,7 +75,10 @@ token's whole life.
 6. **Server setting.** `MUSHI_QA_MAIL_DOMAIN` names the receiving domain (Resend's managed
    `<id>.resend.app` subdomain or a domain with Resend's receiving MX record). Without it the
    option says "Mushi's QA mailbox is not set up on this server" and cannot be saved. It uses
-   the existing `RESEND_API_KEY`.
+   `RESEND_RECEIVING_API_KEY` (a full-access Resend key kept apart from the sending key),
+   else `RESEND_API_KEY`. Mushi's own instance receives on `qa-inbox.kensaur.us`, a
+   receiving-only Resend domain (sending off) with its own MX and DKIM records; the apex
+   and `mail.kensaur.us` are untouched.
 
 ## Consequences
 

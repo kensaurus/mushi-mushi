@@ -90,7 +90,7 @@ export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
   probes: { verify: verifyProbesInFunction, run: invokeProbes, qaCode: qaCodeInFunction },
   storeSecret: storeSettingsSecret,
   qaMail: {
-    domain: () => (Deno.env.get('RESEND_API_KEY')?.trim() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null),
+    domain: () => ((Deno.env.get('RESEND_RECEIVING_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim()) ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null),
   },
   now: () => new Date(),
 }

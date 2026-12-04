@@ -140,9 +140,9 @@ const probeDeps: ProbeRunDeps = {
   },
   // ADR 0114: Mushi's QA mailbox, read through Resend's receiving API with Mushi's own key.
   qaMail: {
-    domain: Deno.env.get('RESEND_API_KEY')?.trim() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null,
+    domain: qaMailKey() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null,
     requestCode: (ref, publicKey, email) => gotrue(ref, publicKey, 'otp', { email, create_user: true }).then((r) => ('error' in r ? r : { ok: true as const })),
-    newest: (address, sinceIso) => newestSignInMail((u, init) => fetch(u, init), Deno.env.get('RESEND_API_KEY')?.trim() ?? '', address, sinceIso),
+    newest: (address, sinceIso) => newestSignInMail((u, init) => fetch(u, init), qaMailKey(), address, sinceIso),
     verify: async (ref, publicKey, email, secret) => {
       const r = await gotrue(ref, publicKey, 'verify', 'code' in secret ? { type: 'email', email, token: secret.code } : { type: 'magiclink', token_hash: secret.tokenHash })
       if ('error' in r) return r
@@ -150,6 +150,11 @@ const probeDeps: ProbeRunDeps = {
       return typeof token === 'string' ? { token } : { error: 'the answer held no session' }
     },
   },
+}
+
+/** The Resend key that reads the QA mailbox: its own key when set, else the sending key (ADR 0114). */
+function qaMailKey(): string {
+  return Deno.env.get('RESEND_RECEIVING_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim() || ''
 }
 
 /** One call to the app's own Supabase Auth with its publishable key (ADR 0114). */
