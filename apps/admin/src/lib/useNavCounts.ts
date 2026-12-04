@@ -442,8 +442,13 @@ function onInteraction(): void {
 if (typeof window !== 'undefined') {
   // Back from a paused spell: a change kept while paused is read now.
   onIdleResume(() => {
+    const ctx = pendingRealtimeCtx
+    if (!ctx) return
+    // A planned read waits on the unattended interval: re-plan it as attended (catch up now).
+    if (realtimeTimer) return onWindowFocus()
+    // A change kept while paused had no timer: read it now.
     lastInteractionAt = Date.now()
-    if (pendingRealtimeCtx && !realtimeTimer) requestRealtimeLoad(pendingRealtimeCtx)
+    requestRealtimeLoad(ctx)
   })
   window.addEventListener('focus', onWindowFocus)
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {

@@ -16,9 +16,11 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
 export type IdleState = 'active' | 'slow' | 'paused'
 
+/** @internal Exported for tests only. */
 export const IDLE_SLOW_MS = 2 * 60_000
+/** @internal Exported for tests only. */
 export const IDLE_PAUSE_MS = 15 * 60_000
-export const IDLE_POLL_MS = 5 * 60_000
+const IDLE_POLL_MS = 5 * 60_000
 
 let lastInputAt = Date.now()
 let state: IdleState = 'active'
@@ -71,7 +73,7 @@ export function getIdleState(): IdleState {
   return state
 }
 
-export function subscribeIdle(listener: () => void): () => void {
+function subscribeIdle(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
