@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **944** routes.
+> Generated: 2026-12-04 · **945** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 258 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 478 |
+| `jwtAuth` | 479 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -286,6 +286,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/approve-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/linear-oauth/authorize` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |

@@ -24,6 +24,10 @@ const state = vi.hoisted(() => ({
   db: null as unknown,
   role: 'admin' as 'owner' | 'admin' | 'member',
   auditDown: false,
+  /** Apps where the caller is only a member (approve-many checks each app). */
+  memberIn: new Set<string>(),
+  /** Apps the caller cannot open at all. */
+  unreachable: new Set<string>(),
 }))
 
 const P = '1000000a-0000-4000-8000-000000000000'
@@ -62,7 +66,8 @@ vi.mock('../../supabase/functions/api/shared.ts', () => {
   type C = { req: { param: (n: string) => string }; json: (b: unknown, s?: number) => Response }
   return {
     parseUuidParam: (c: C, name: string) => ({ ok: true, value: c.req.param(name) }),
-    assertTargetProjectAccess: async () => ({ ok: true, role: 'admin' }),
+    assertTargetProjectAccess: async (c: C, _db: unknown, _u: string, pid: string) =>
+      state.unreachable.has(pid) ? { ok: false, response: c.json({ ok: false }, 404) } : { ok: true, role: 'admin' },
     callerProjectIds: async () => ['1000000a-0000-4000-8000-000000000000'],
     intersectOrgAndProjectScope: async () => ['1000000a-0000-4000-8000-000000000000'],
     resolveOwnedProject: async () => ({ project: { id: '1000000a-0000-4000-8000-000000000000', name: 'Demo' } }),
@@ -71,8 +76,8 @@ vi.mock('../../supabase/functions/api/shared.ts', () => {
   }
 })
 vi.mock('../../supabase/functions/api/helpers.ts', () => ({
-  projectConfigDenied: async (c: { json: (b: unknown, s: number) => Response }) =>
-    state.role === 'member'
+  projectConfigDenied: async (c: { json: (b: unknown, s: number) => Response }, _db: unknown, pid: string) =>
+    state.role === 'member' || state.memberIn.has(pid)
       ? c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only project owners and admins can approve lessons.' } }, 403)
       : null,
 }))
@@ -107,6 +112,8 @@ let fake: FakeDb
 beforeEach(() => {
   state.role = 'admin'
   state.auditDown = false
+  state.memberIn = new Set()
+  state.unreachable = new Set()
   fake = makeFakeDb(
     {
       lessons: [
@@ -134,8 +141,8 @@ function app() {
   return a
 }
 
-async function call(method: string, path: string, headers: Record<string, string> = {}) {
-  const res = await app().request(path, { method, headers: { 'content-type': 'application/json', ...headers } })
+async function call(method: string, path: string, headers: Record<string, string> = {}, body?: unknown) {
+  const res = await app().request(path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   return { status: res.status, json: (await res.json()) as { ok: boolean; data?: unknown; error?: { code?: string } } }
 }
 
@@ -180,6 +187,67 @@ describe('approving a lesson', () => {
     const again = await call('POST', `/v1/admin/lessons/${L_WAIT}/approve`)
     expect(again.status).toBe(200)
     expect(audit()).toHaveLength(1)
+  })
+})
+
+describe('approving many lessons at once (Approve selected)', () => {
+  const P2 = '1000000b-0000-4000-8000-000000000000'
+  const P3 = '1000000c-0000-4000-8000-000000000000'
+  const L_WAIT2 = '3000000a-0000-4000-8000-000000000004'
+  const L_OTHER = '3000000b-0000-4000-8000-000000000005'
+  const L_HIDDEN = '3000000c-0000-4000-8000-000000000006'
+  const L_MISSING = '3000000a-0000-4000-8000-0000000000ff'
+  const many = (ids: string[]) => call('POST', '/v1/admin/lessons/approve-many', {}, { ids })
+
+  beforeEach(() => {
+    ;(fake.tables.lessons as Row[]).push(lesson(L_WAIT2), lesson(L_OTHER, { project_id: P2 }), lesson(L_HIDDEN, { project_id: P3 }))
+  })
+
+  it('approves every waiting lesson in one request, with one audit row each written in one insert', async () => {
+    const r = await many([L_WAIT, L_WAIT2])
+    expect(r.status).toBe(200)
+    expect(r.json.data).toEqual({ approved: [L_WAIT, L_WAIT2], alreadyApproved: [], failed: [] })
+    expect(byId(L_WAIT)).toMatchObject({ approved_by: USER })
+    expect(byId(L_WAIT2)).toMatchObject({ approved_by: USER })
+    expect(audit().map((a) => a.resource_id).sort()).toEqual([L_WAIT, L_WAIT2].sort())
+    expect(audit().every((a) => a.action === 'lesson.approved' && a.actor_id === USER)).toBe(true)
+  })
+
+  it('says which were not approved and why; an already approved one is counted apart and not audited again', async () => {
+    state.memberIn = new Set([P2])
+    state.unreachable = new Set([P3])
+    const r = await many([L_WAIT, L_OK, L_RETIRED, L_OTHER, L_HIDDEN, L_MISSING])
+    expect(r.status).toBe(200)
+    const data = r.json.data as { approved: string[]; alreadyApproved: string[]; failed: Array<{ id: string; reason: string }> }
+    expect(data.approved).toEqual([L_WAIT])
+    expect(data.alreadyApproved).toEqual([L_OK])
+    expect(data.failed).toEqual([
+      { id: L_RETIRED, reason: 'This lesson is retired. Restore it first, then approve it.' },
+      { id: L_OTHER, reason: 'Only project owners and admins can approve lessons.' },
+      // Another team's lesson and a missing one read the same: nothing is told about it.
+      { id: L_HIDDEN, reason: 'Lesson not found.' },
+      { id: L_MISSING, reason: 'Lesson not found.' },
+    ])
+    expect(byId(L_OTHER).approved_at).toBeNull()
+    expect(byId(L_HIDDEN).approved_at).toBeNull()
+    expect(audit().map((a) => a.resource_id)).toEqual([L_WAIT])
+  })
+
+  it('no audit rows, no approvals: 503 and every lesson stays unserved', async () => {
+    state.auditDown = true
+    const r = await many([L_WAIT, L_WAIT2])
+    expect(r.status).toBe(503)
+    expect(r.json.error?.code).toBe('AUDIT_UNAVAILABLE')
+    expect(byId(L_WAIT).approved_at).toBeNull()
+    expect(byId(L_WAIT2).approved_at).toBeNull()
+  })
+
+  it('refuses an empty list, a bad id and more than 200 ids, and writes nothing', async () => {
+    expect((await many([])).status).toBe(400)
+    expect((await many(['not-a-uuid'])).status).toBe(400)
+    const tooMany = Array.from({ length: 201 }, (_, i) => `3000000a-0000-4000-8000-${String(i).padStart(12, '0')}`)
+    expect((await many(tooMany)).status).toBe(400)
+    expect(audit()).toHaveLength(0)
   })
 })
 

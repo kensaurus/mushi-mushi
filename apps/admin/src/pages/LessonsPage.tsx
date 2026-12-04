@@ -43,7 +43,9 @@ import {
   type LessonsStats,
   type LessonsTabId,
 } from '../components/lessons/LessonsStatsTypes'
-import { LessonRuleRows } from '../components/lessons/LessonRuleRows'
+import { LessonRuleRows, lessonWaitsForApproval } from '../components/lessons/LessonRuleRows'
+import { LessonApproveBar } from '../components/lessons/LessonApproveBar'
+import { approveLessons, approveManyResultLines, type ApproveManyResult } from '../components/lessons/lessonApproveMany'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../lib/chipTone'
@@ -141,6 +143,10 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null)
   const [retiring, setRetiring] = useState<string | null>(null)
   const [approving, setApproving] = useState<string | null>(null)
+  // "Approve selected": waiting rows ticked, the request in flight, and its last result.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  const [approvingMany, setApprovingMany] = useState(false)
+  const [manyResult, setManyResult] = useState<ApproveManyResult | null>(null)
   const toast = useToast()
   const [showRetired, setShowRetired] = useState<'active' | 'retired'>('active')
 
@@ -196,7 +202,38 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     }
   }, [reload, onChanged, toast])
 
+  const handleApproveMany = useCallback(async (ids: string[]) => {
+    setApprovingMany(true)
+    try {
+      const res = await approveLessons(ids)
+      if (!res.ok) {
+        toast.error('Could not approve lessons', res.message)
+        return
+      }
+      setManyResult(res.data)
+      setSelected(new Set())
+      const lines = approveManyResultLines(res.data)
+      ;(lines.tone === 'ok' ? toast.success : toast.error)(lines.headline)
+      reload()
+      onChanged()
+    } catch {
+      toast.error('Could not approve lessons', 'Check your connection and try again.')
+    } finally {
+      setApprovingMany(false)
+    }
+  }, [reload, onChanged, toast])
+
   if (error) return <ErrorAlert message={error} />
+
+  // Waiting rows only, and only on the active list (a retired lesson is not approved).
+  const waitingIds = showRetired === 'active' && canApproveLessons ? lessons.filter(lessonWaitsForApproval).map((l) => l.id) : []
+  const toggleSelect = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   return (
     <div>
@@ -226,6 +263,17 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         />
       )}
 
+      {(waitingIds.length > 0 || manyResult) && (
+        <LessonApproveBar
+          waitingIds={waitingIds}
+          selected={selected}
+          onSelectAll={(on) => setSelected(on ? new Set(waitingIds) : new Set())}
+          busy={approvingMany}
+          onApprove={(ids) => void handleApproveMany(ids)}
+          result={manyResult}
+        />
+      )}
+
       {lessons.length > 0 && (
         <LessonRuleRows
           // Most-seen first: the rule that fires most is the one worth reading.
@@ -237,6 +285,8 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           approving={approving}
           onApprove={(l) => handleApprove(l.id)}
           canApprove={canApproveLessons}
+          selected={waitingIds.length > 0 ? selected : undefined}
+          onToggleSelect={(l) => toggleSelect(l.id)}
         />
       )}
 

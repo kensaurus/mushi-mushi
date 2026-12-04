@@ -6,6 +6,7 @@
 //   GET  /v1/admin/lessons/:id           — lesson detail + source reports
 //   PATCH /v1/admin/lessons/:id          — retire a lesson or update fields
 //   POST /v1/admin/lessons/:id/approve   — owner/admin approves a lesson (ADR 0089 §11)
+//   POST /v1/admin/lessons/approve-many  — { ids } the same for many lessons in one request
 //   GET  /v1/admin/lessons/:id/reports   — sample reports for a cluster
 //   GET  /v1/admin/clusters              — list mistake clusters
 //   GET  /v1/admin/clusters/:id          — cluster detail
@@ -81,6 +82,20 @@ async function assertClusterRowAccess(
 function intParam(raw: string | undefined, fallback: number, min: number, max: number): number {
   const n = Number.parseInt(raw ?? '', 10)
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+}
+
+/** Lessons one "Approve selected" request may carry: more than a list page (100) shows. */
+export const APPROVE_MANY_MAX = 200
+const LESSON_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const NOT_FOUND_REASON = 'Lesson not found.'
+
+/** `{ ids }`: lesson ids, each once, at most APPROVE_MANY_MAX. */
+function parseApproveManyBody(raw: unknown): { ok: true; ids: string[] } | { ok: false; message: string } {
+  const ids = (raw as { ids?: unknown } | null)?.ids
+  if (!Array.isArray(ids) || ids.length === 0) return { ok: false, message: 'Send ids: the lessons to approve.' }
+  if (ids.length > APPROVE_MANY_MAX) return { ok: false, message: `Approve at most ${APPROVE_MANY_MAX} lessons at once.` }
+  if (!ids.every((id) => typeof id === 'string' && LESSON_ID_RE.test(id))) return { ok: false, message: 'Every id must be a lesson id.' }
+  return { ok: true, ids: [...new Set((ids as string[]).map((id) => id.toLowerCase()))] }
 }
 
 export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
@@ -401,6 +416,76 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       .maybeSingle()
     if (error) return dbError(c, error)
     return c.json({ ok: true, data })
+  })
+
+  // ─── Approve many lessons at once (the console's "Approve selected") ──────
+  // One request for many waiting lessons (an owner had 58, one POST each).
+  // The same rule as the single approve, per app: owners and admins only, and
+  // one audit row per lesson written first, in one insert (no rows, no
+  // approval). The answer names what was approved, what was already
+  // approved, and each lesson that was not, with the reason.
+  app.post('/v1/admin/lessons/approve-many', jwtAuth, async (c) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const parsed = parseApproveManyBody(await c.req.json().catch(() => null))
+    if (!parsed.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: parsed.message } }, 400)
+
+    const { data: found, error: readErr } = await db
+      .from('lessons')
+      .select('id, project_id, rule_text, severity, approved_at, retired_at, cluster_id')
+      .in('id', parsed.ids)
+    if (readErr) return dbError(c, readErr)
+    type Row = { id: string; project_id: string; rule_text: string | null; severity: string | null; approved_at: string | null; retired_at: string | null; cluster_id: string | null }
+    const byId = new Map(((found ?? []) as Row[]).map((r) => [r.id, r]))
+
+    // One access check per app, not per lesson. null = may approve; else why not.
+    const refusalFor = new Map<string, string | null>()
+    for (const projectId of new Set([...byId.values()].map((r) => r.project_id))) {
+      const access = await assertTargetProjectAccess(c, db, userId, projectId)
+      if (!access.ok) {
+        refusalFor.set(projectId, NOT_FOUND_REASON)
+        continue
+      }
+      const denied = await projectConfigDenied(c, db, projectId, userId, 'approve lessons')
+      refusalFor.set(projectId, denied ? 'Only project owners and admins can approve lessons.' : null)
+    }
+
+    const failed: Array<{ id: string; reason: string }> = []
+    const alreadyApproved: string[] = []
+    const toApprove: Row[] = []
+    for (const id of parsed.ids) {
+      const r = byId.get(id)
+      // A lesson in an app the caller cannot open reads as not found: its existence is not told.
+      const refusal = r ? (refusalFor.get(r.project_id) ?? null) : NOT_FOUND_REASON
+      if (refusal) failed.push({ id, reason: refusal })
+      else if (r!.retired_at) failed.push({ id, reason: 'This lesson is retired. Restore it first, then approve it.' })
+      else if (r!.approved_at) alreadyApproved.push(id)
+      else toApprove.push(r!)
+    }
+
+    const approved: string[] = []
+    if (toApprove.length > 0) {
+      const refused = await requireAudit(c, db, toApprove.map((l) => ({
+        projectId: l.project_id,
+        actorId: userId,
+        action: 'lesson.approved' as const,
+        resourceType: 'lesson',
+        resourceId: l.id,
+        metadata: { rule_text: String(l.rule_text ?? '').slice(0, 200), severity: l.severity, cluster_id: l.cluster_id ?? null, bulk: true },
+      })))
+      if (refused) return refused
+      const { data, error } = await db
+        .from('lessons')
+        .update({ approved_at: new Date().toISOString(), approved_by: userId })
+        .in('id', toApprove.map((l) => l.id))
+        .is('approved_at', null)
+        .select('id')
+      if (error) return dbError(c, error)
+      approved.push(...((data ?? []) as Array<{ id: string }>).map((r) => r.id))
+      // Approved by someone else between the read and the write: already approved, not a failure.
+      for (const l of toApprove) if (!approved.includes(l.id)) alreadyApproved.push(l.id)
+    }
+    return c.json({ ok: true, data: { approved, alreadyApproved, failed } })
   })
 
   // ─── Source reports for a lesson's cluster ────────────────────────────────
