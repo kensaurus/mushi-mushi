@@ -149,7 +149,7 @@ export function parseQualityPolicyPatch(body: unknown): { ok: true; patch: Recor
 
 const TEST_PATH = /(^|\/)(__tests__|__mocks__|tests?|e2e|fixtures|stories)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$/i
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html|css|scss|sass|less|mdx)$/i
-const COPY_FILE = /(^|\/)(locales?|i18n|translations|messages|lang)\/[^/]+\.(json|ya?ml|po|ts|js)$|(^|\/)copy[^/]*\.[cm]?[jt]s$|(^|\/)strings[^/]*\.(json|ts|js|xml)$/i
+const COPY_FILE = /(^|\/)(locales?|i18n|translations|messages|lang)\/(?:[^/]+\/)*[^/]+\.(json|ya?ml|po|ts|js)$|(^|\/)copy[^/]*\.[cm]?[jt]s$|(^|\/)strings[^/]*\.(json|ts|js|xml)$/i
 /** Files where colour values belong: the design tokens themselves. */
 const TOKEN_FILE = /(^|\/)(tokens?|theme|themes|design-tokens|palette)(\/|[._-][^/]*$)|(^|\/)(globals|variables|tokens?)\.(s?css|less)$|tailwind\.config\.[cm]?[jt]s$/i
 
