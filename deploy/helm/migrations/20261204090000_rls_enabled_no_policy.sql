@@ -14,20 +14,25 @@
 -- alone. Idempotent: a second apply finds no remaining tables.
 --
 -- CREATE POLICY takes an exclusive lock and holds it until this
--- transaction ends. lock_timeout is transaction-local so a busy table
--- aborts the migration (it can be retried) instead of stalling tables
--- this loop already locked. The setting ends with the transaction.
+-- transaction ends. The five-second lock_timeout is set inside the DO
+-- block and restored to its previous value before the block ends. A
+-- transaction-local setting placed before this block does not apply when
+-- a runner autocommits each statement, so the loop would wait on a busy
+-- table while holding locks it already took. A timeout aborts the
+-- migration; it can be retried. A surrounding transaction keeps the
+-- timeout it had.
 --
 -- Does not grant or revoke anything. Access stays what it was.
 -- ============================================================================
-
-set local lock_timeout = '5s';
 
 DO $$
 DECLARE
   rec record;
   n integer := 0;
+  prev_lock_timeout text;
 BEGIN
+  prev_lock_timeout := current_setting('lock_timeout');
+  PERFORM set_config('lock_timeout', '5s', true);
   FOR rec IN
     SELECT c.relname AS tablename
       FROM pg_catalog.pg_class c
@@ -47,6 +52,7 @@ BEGIN
     );
     n := n + 1;
   END LOOP;
+  PERFORM set_config('lock_timeout', prev_lock_timeout, true);
   RAISE NOTICE 'rls_enabled_no_policy: added deny-all policies on % table(s)', n;
 END
 $$;
