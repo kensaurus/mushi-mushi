@@ -94,12 +94,51 @@ export interface PageVisits {
 }
 
 /**
+ * A route written as a file-router pattern, not an address: `:id`, `[id]`,
+ * `[...slug]`, or an Expo / Next route group such as `(tabs)`. Opening one on
+ * the web shows the site's 404 page.
+ */
+export function isRoutePattern(route: string): boolean {
+  return route.includes(':') || /\[[^\]]*\]/.test(route) || /(^|\/)\([^)/]*\)(\/|$)/.test(route)
+}
+
+/** A browser's user agent. A native app's own HTTP client (okhttp, CFNetwork, Dart) is not one. */
+export function isBrowserUserAgent(ua: string | null | undefined): boolean {
+  return typeof ua === 'string' && /^Mozilla\/\d/.test(ua.trim())
+}
+
+/**
+ * Pure: page visits from browser sessions only, per route. A website check
+ * takes the pages people open in a browser. A mobile app's screens are routes
+ * too (`/(tabs)/transactions`, `/goals`), but on the app's web address they are
+ * 404 pages: a check of one such site took 17 copies of its 404 page
+ * (2026-12-04). Native screens belong to the app capture (screens-capture-plan).
+ */
+export function browserPageVisits(
+  views: ReadonlyArray<{ route: string | null; session_id: string | null }>,
+  sessions: ReadonlyArray<{ session_id: string; user_agent: string | null }>,
+): { visits: PageVisits[]; leftOut: number } {
+  const browser = new Set(sessions.filter((s) => isBrowserUserAgent(s.user_agent)).map((s) => s.session_id))
+  const n = new Map<string, number>()
+  let leftOut = 0
+  for (const v of views) {
+    if (!v.route) continue
+    if (!v.session_id || !browser.has(v.session_id)) {
+      leftOut++
+      continue
+    }
+    n.set(v.route, (n.get(v.route) ?? 0) + 1)
+  }
+  return { visits: [...n].map(([route, visits]) => ({ route, visits })), leftOut }
+}
+
+/**
  * Pure: the pages a check takes, most visited first (live walk 2026-12-01: a
  * check took 25 pages but not the two people open most). Order: the address
  * itself, then the pages real visitors opened in the last 7 days by visits,
  * then the rest of the site map. A visit's route may carry the app's base
- * path or not (`/ja/page-12` and `/my-app/ja/page-12` are one page). Routes with
- * a `:param` (a pattern, not a page) are left out. `known` is every page the
+ * path or not (`/ja/page-12` and `/my-app/ja/page-12` are one page). Route
+ * patterns (`:param`, `[id]`, a `(group)`) are left out: they are not pages. `known` is every page the
  * check could have taken (the "M" of "checked N of M").
  */
 export function rankSitePages(base: string, input: { visits?: readonly PageVisits[]; links?: readonly string[] }, max = SITE_CHECK_MAX_PAGES): { pages: string[]; known: number } {
@@ -116,7 +155,7 @@ export function rankSitePages(base: string, input: { visits?: readonly PageVisit
   const visited = new Map<string, { url: string; visits: number }>()
   for (const v of input.visits ?? []) {
     const route = (v.route ?? '').trim()
-    if (!route.startsWith('/') || route.includes(':') || !(v.visits > 0)) continue
+    if (!route.startsWith('/') || isRoutePattern(route) || !(v.visits > 0)) continue
     const inside = !prefix || route === prefix || route.startsWith(`${prefix}/`) || route.startsWith(`${prefix}?`)
     const full = inside ? `${origin}${route}` : `${origin}${prefix}${route === '/' ? '' : route}`
     let key: string

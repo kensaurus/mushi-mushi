@@ -72,6 +72,7 @@ import { UX_SCORECARD_PROMPT_VERSION } from '../../_shared/ux-scorecard.ts'
 import { shotHashOfBytes } from '../../_shared/ux-score-cache.ts'
 import {
   allowedSiteUrl,
+  browserPageVisits,
   canStartStep,
   captureReadiness,
   newSiteCheckProgress,
@@ -555,22 +556,40 @@ async function cancel(c: Ctx): Promise<Response> {
 
 // ── Choosing the pages and the version ──────────────────────────────────────
 
-/** The app's own page visits in the last 7 days, per route (the newest VISITS_READ). Best effort: none on an error. */
+/**
+ * The app's own page visits in the last 7 days from browser sessions, per route
+ * (the newest VISITS_READ). A mobile app's screens are left out: on the web
+ * address they are 404 pages (browserPageVisits). Best effort: none on an error.
+ */
 async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVisits[]> {
-  const { data, error } = await db
-    .from('session_page_views')
-    .select('route')
-    .eq('project_id', projectId)
-    .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
-    .order('ts', { ascending: false })
-    .limit(VISITS_READ)
+  const since = new Date(now.getTime() - VISITS_WINDOW_MS).toISOString()
+  const [views, sessions] = await Promise.all([
+    db
+      .from('session_page_views')
+      .select('route, session_id')
+      .eq('project_id', projectId)
+      .gte('ts', since)
+      .order('ts', { ascending: false })
+      .limit(VISITS_READ),
+    db
+      .from('end_user_sessions')
+      .select('session_id, user_agent')
+      .eq('project_id', projectId)
+      .gte('last_seen_at', since)
+      .order('last_seen_at', { ascending: false })
+      .limit(VISITS_READ),
+  ])
+  const error = views.error ?? sessions.error
   if (error) {
     slog.warn('page visits unreadable; pages ranked by the site map only', { projectId, err: error.message })
     return []
   }
-  const n = new Map<string, number>()
-  for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
-  return [...n].map(([route, visits]) => ({ route, visits }))
+  const { visits, leftOut } = browserPageVisits(
+    (views.data ?? []) as Array<{ route: string | null; session_id: string | null }>,
+    (sessions.data ?? []) as Array<{ session_id: string; user_agent: string | null }>,
+  )
+  if (leftOut) slog.debug('page visits outside a browser left out', { projectId, leftOut })
+  return visits
 }
 
 /**
