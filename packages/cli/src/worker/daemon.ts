@@ -63,7 +63,8 @@ import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
 import { findCaptureSetup, runCaptureClaim } from './capture.js'
-import type { CaptureTarget } from './capture-protocol.js'
+import type { CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
+import { runWebCaptureClaim } from './web-capture.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
@@ -176,6 +177,8 @@ export interface DaemonDeps {
   freshEyes?: (t: FreshEyesTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Takes a Screens capture on this machine's emulator (ADR 0079). Without it the daemon does not offer to take them. */
   capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** Takes a website's signed-in pages in this machine's browser (ADR 0110). Without it the daemon does not offer to take them. */
+  webCapture?: (t: WebCaptureTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Where agents and repo code run (ADR 0087). Without one no run starts: each fails at once as the machine's. */
   sandbox?: Sandbox
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
@@ -429,7 +432,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `takes`: the claim kinds beyond the lanes' modes this daemon runs (a closed list on the server).
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : [])], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : [])], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -747,7 +750,12 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const run = deps.freshEyes
         const t = k.freshEyes
         startJob(lane, k.id, 'fresh_eyes', `first-time user test ${t.runId}`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
-      } else if (k.kind === 'capture' && deps.capture) {
+      } else if (k.kind === 'capture' && k.capture.platform === 'web' && deps.webCapture) {
+        // Any lane of the app takes it in this machine's browser. Never log the target (it can hold a password).
+        const run = deps.webCapture
+        const t = k.capture
+        startJob(lane, k.id, 'capture', `Screens signed-in pages ${t.runId}: ${t.pages.length} page(s)`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
+      } else if (k.kind === 'capture' && k.capture.platform === 'android' && deps.capture) {
         // Any lane of the app takes it on this machine's emulator. Never log the build address.
         const run = deps.capture
         const t = k.capture
@@ -1196,6 +1204,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     wake: () => wake(),
     repos,
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
+    // A website's signed-in pages (ADR 0110) need the same mushi-ux a first-time user test does.
+    webCapture: (t, o) => runWebCaptureClaim(t, { ...o, apiKey: key, endpoint }),
     ...(capture.ok
       ? {
           capture: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) =>

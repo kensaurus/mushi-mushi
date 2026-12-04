@@ -28,7 +28,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
-import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type CaptureTarget } from './capture-protocol.js'
+import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { parseAllowHosts, parsePassEnv, parseSandboxSetting, type SandboxSetting } from './sandbox.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
@@ -241,7 +241,7 @@ type ParsedClaim = { agent: LocalAgent | null } & (
   | { kind: 'conflict'; id: string; model: string | null; conflict: ConflictTarget }
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
-  | { kind: 'capture'; id: string; model: string | null; capture: CaptureTarget }
+  | { kind: 'capture'; id: string; model: string | null; capture: CaptureTarget | WebCaptureTarget }
 )
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
