@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **963** routes.
+> Generated: 2026-12-04 · **965** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 264 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 491 |
+| `jwtAuth` | 493 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -592,6 +592,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
+| GET | `/v1/admin/projects/:pid/ux-captures/signed-in` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-signed-in.ts` |
+| POST | `/v1/admin/projects/:pid/ux-captures/signed-in` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-signed-in.ts` |
 | GET | `/v1/admin/projects/:pid/ux-runs` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
 | GET | `/v1/admin/projects/:pid/ux-runs/:runId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
 | PUT | `/v1/admin/projects/:pid/ux-runs/:runId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
