@@ -469,6 +469,22 @@
     "body": { "reportId": "{reportId}" },
     "hints": { "destructive": false, "idempotent": false }
   },
+  "run_ai_scan": {
+    "scope": "mcp:write",
+    "description": "Scan the app's connected GitHub repo for AI and agent risks (background; at most 6 an hour). Poll list_ai_scan_findings.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/ai-scan/scan",
+    "body": {},
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "list_ai_scan_findings": {
+    "scope": "mcp:read",
+    "description": "The AI and agents scan's findings: filed reports with state, file and line, OWASP ids; the latest run's unfiled guesses and what did not run.",
+    "method": "GET",
+    "path": "/v1/admin/projects/{projectId}/ai-scan",
+    "requiresProject": true,
+    "hints": { "destructive": false, "idempotent": true }
+  },
   "refresh_recipe": {
     "scope": "mcp:write",
     "description": "Re-read mushi.recipe.json and the design tokens from the repo and store a new recipe snapshot (at most once per 5 minutes).",

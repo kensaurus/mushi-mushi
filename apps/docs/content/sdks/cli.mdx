@@ -757,6 +757,25 @@ request the branch is the merge ref.
 
 ---
 
+## AI and agents scan (security)
+
+Fixed rules, no model, over agent skills and rules, MCP configs and the code
+that calls a model ([Security › AI and agents](/admin/security#ai-and-agents)).
+
+```bash
+mushi security scan                        # this repo; prints findings, exit 1 on a high one
+mushi security scan --push                 # send rule, file, line and label (never code); needs an mcp:write key
+mushi security scan --user                 # also your own agent configs (printed, never sent)
+mushi security scan --list-tools           # start your own MCP servers, check tool descriptions and pins
+mushi security scan --list-tools --approve-tools   # pin the listed tools in ~/.mushi/mcp-pins.json
+mushi security scan --fail-on medium       # CI gate level: high (default), medium or none
+mushi security show                        # the findings Mushi has for this project
+mushi security tokens --days 30            # where this app's model tokens went, and what would cut them
+```
+
+A repo's own MCP servers start only with `--trust-repo-servers`. Only a run at
+the repo root, with no file limit hit, can close a finding in Mushi.
+
 ## Store listings
 
 Copy the live App Store and Google Play listings into the repo once, so the

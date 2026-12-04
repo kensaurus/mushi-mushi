@@ -17,7 +17,7 @@
  *       POST /v1/admin/fixes/dispatch                         { reportId, projectId }
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -29,6 +29,8 @@ import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
+import { AiScanSection } from '../components/security/AiScanSection'
+import { aiStatusLine, scanPlan, worstTone, type AiScanResponse } from '../lib/aiScanView'
 import {
   activeFindings,
   CHECK_LABEL,
@@ -42,22 +44,71 @@ import {
   withAccepted,
 } from '../lib/securityCheckView'
 
+/** While a check runs, the page refreshes itself until the result lands. */
+const SCAN_POLL_MS = 4_000
+/** After a scan starts, keep refreshing this long even before the run says "running". */
+const SCAN_WATCH_MS = 90_000
+
 export function SecurityPage() {
   const projectId = useActiveProjectId()
   const path = projectId ? `/v1/admin/projects/${projectId}/security-check` : null
   const { data, loading, error, reload } = usePageData<SecurityCheckResponse>(path)
+  // ADR 0101: the AI and agents scan shares the page's one Scan now.
+  const aiPath = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
+  const ai = usePageData<AiScanResponse>(aiPath)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
+  const [watchingSince, setWatchingSince] = useState<number | null>(null)
 
+  // A scan's result lands without a reload: refresh while either check runs,
+  // and for a short window after one starts (the first read can come back
+  // before the run is marked running). A hidden tab does no work.
+  const reloadsRef = useRef({ sec: reload, ai: ai.reload })
+  reloadsRef.current = { sec: reload, ai: ai.reload }
+  const anyRunning = Boolean(data?.running || ai.data?.running)
+  useEffect(() => {
+    if (watchingSince == null) return
+    const t = setTimeout(() => setWatchingSince(null), SCAN_WATCH_MS)
+    return () => clearTimeout(t)
+  }, [watchingSince])
+  useEffect(() => {
+    if (!anyRunning && watchingSince == null) return
+    const t = setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      reloadsRef.current.sec()
+      reloadsRef.current.ai()
+    }, SCAN_POLL_MS)
+    return () => clearInterval(t)
+  }, [anyRunning, watchingSince])
+  const watchScan = () => setWatchingSince(Date.now())
+
+  // One Scan now runs every check that can run, and says what it skipped and why.
+  const plan = scanPlan(data ?? null, ai.data ?? null)
+  // One status for the page: the Supabase check and, when it is set up, the AI and agents scan.
+  const aiStatus = ai.data?.available ? aiStatusLine(ai.data) : null
   const scan = async () => {
-    if (!path) return
+    if (!path || !aiPath) return
     setBusy('scan')
-    const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: '{}' })
+    const started: string[] = []
+    const failed: string[] = []
+    if (plan.supabase) {
+      const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: '{}' })
+      if (res.ok) started.push('your Supabase data')
+      else failed.push(`Supabase: ${res.error?.message ?? 'the check could not start'}`)
+    }
+    if (plan.ai) {
+      const res = await apiFetchMutate(`${aiPath}/scan`, { method: 'POST', body: '{}' })
+      if (res.ok) started.push("your repo's agents, MCP servers and model calls")
+      else failed.push(`AI and agents: ${res.error?.message ?? 'the scan could not start'}`)
+    }
     setBusy(null)
-    if (res.ok) toast.success('Checking now', 'The result appears here in a minute.')
-    else toast.error(res.error?.message ?? 'The check could not start.')
+    if (started.length) watchScan()
+    const skipped = plan.skipped.length ? ` Not checked: ${plan.skipped.join(' ')}` : ''
+    if (started.length) toast.success(`Checking ${started.join(' and ')}`, `The result appears here in a minute.${skipped}`)
+    if (failed.length) toast.error(failed.join(' '))
     reload()
+    ai.reload()
   }
 
   const retest = async (f: SecFindingView) => {
@@ -65,7 +116,10 @@ export function SecurityPage() {
     setBusy(f.reportId)
     const res = await apiFetchMutate(`${path}/verify`, { method: 'POST', body: JSON.stringify({ reportId: f.reportId }) })
     setBusy(null)
-    if (res.ok) toast.success('Re-testing now', 'It closes only if the re-test no longer finds it.')
+    if (res.ok) {
+      watchScan()
+      toast.success('Re-testing now', 'It closes only if the re-test no longer finds it.')
+    }
     else toast.error(res.error?.message ?? 'The re-test could not start.')
     reload()
   }
@@ -113,13 +167,13 @@ export function SecurityPage() {
       <PageHeaderBar
         title="Security"
         icon={<IconShieldCheck />}
-        purpose="Find what your Supabase data leaves open, fix it, and prove it's closed."
+        purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
         helpTitle="About Security"
         helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. A fix is a migration in a pull request; the finding closes only when a re-test proves it closed."
-        helpHowToUse="Scan now. Fix the open findings from the top. After the fix merges and the migration is applied, Mushi re-tests it."
+        helpHowToUse="Scan now runs every check your connections allow: your Supabase data, and your repo's agent skills, MCP servers and model calls. Fix the open findings from the top. After a fix merges, Mushi re-tests it."
       >
-        {data?.available && data.supabaseConnected ? (
-          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || data.running} aria-busy={busy === 'scan' || undefined}>
+        {plan.supabase || plan.ai ? (
+          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || plan.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
@@ -130,8 +184,13 @@ export function SecurityPage() {
       {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
 
       {data && (
-        <Callout tone={status.tone} label="Status">
-          <span data-testid="security-status">{status.text}</span>
+        <Callout tone={worstTone(status.tone, aiStatus?.tone ?? 'neutral')} label="Status">
+          <span data-testid="security-status">{aiStatus ? `Supabase data: ${status.text}` : status.text}</span>
+          {aiStatus && (
+            <span className="block" data-testid="security-status-ai">
+              AI and agents: {aiStatus.text}
+            </span>
+          )}
         </Callout>
       )}
 
@@ -152,6 +211,9 @@ export function SecurityPage() {
           </ul>
         </Section>
       )}
+
+      {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} />
 
       {data?.lastRun && (
         <Section title="What this run checked">
@@ -195,6 +257,7 @@ export function SecurityPage() {
       )}
 
       {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
+
     </div>
   )
 }

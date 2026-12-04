@@ -198,6 +198,8 @@ describe('MCP protocol handshake', () => {
       // re-testing a fix are writes; list_security_findings only reads.
       'run_security_check',
       'verify_fix',
+      // The AI and agents scan (ADR 0101): starting a scan files and closes reports.
+      'run_ai_scan',
     ])
     for (const t of tools) {
       expect(t.annotations, `${t.name} annotations`).toBeTruthy()

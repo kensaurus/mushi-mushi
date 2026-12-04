@@ -390,6 +390,25 @@ export const TOOL_CATALOG: ToolSpec[] = [
     useCase: 'I applied the RLS migration: prove the hole is closed.',
   },
   {
+    name: 'run_ai_scan',
+    title: 'Run the AI and agents scan',
+    description:
+      "Scan this app's connected GitHub repo now for AI and agent risks (ADR 0101), with fixed rules and no model: agent skills, rules and settings (hidden characters, a download piped into a shell, reading credentials and sending them out, prompt-injection wording, permissions turned off, broken or duplicate skills), MCP configs (secrets written in, unpinned packages, plain-http remotes, whole-disk or shell access, auto-approve, untrusted input + private data + a way out together), and source files that call a model (a model key in browser code or in source, request text in the system prompt, model output used as HTML or code, model tools that run commands). Reads the default branch at one commit through the app's GitHub App; at most 300 source files, so a big repo's model-call scan is partial and closes nothing (run `npx mushi-mushi security scan --push` in CI for all of it). Facts at medium or above become reports; guesses are listed only. It runs in the background: poll list_ai_scan_findings until lastRun changes. At most 6 scans an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs; 409 NOT_CONNECTED without a GitHub repo. Optional projectId; optional reportId to re-test one finding. Returns { queued, projectId, runId, startedAt }. Write: it files and closes reports; nothing in the repo changes.",
+    scope: 'mcp:write',
+    hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
+    useCase: 'Do my agent skills, MCP servers or model calls leave anything open?',
+  },
+  {
+    name: 'list_ai_scan_findings',
+    title: 'List AI and agents findings',
+    description:
+      "Return the AI and agents scan's findings for one app (ADR 0101): the filed reports, open first, each with reportId, ruleId, title, why, fix, severity (never critical: a static scan proves nothing live), the file and line, OWASP ids (LLM Top 10 2025, Agentic Top 10 2026) and state (open | fixing | reopened | merged_still_open = merged but the re-scan still finds it | closed_proven = a complete re-scan no longer finds it | dismissed | closed). Also lastRun: where it came from (cli or github), files read per scanner, whether each scanner read everything (only a complete run closes findings), the findings not filed (guesses and low ones, worth a look), MCP tools waiting for approval, and what did not run. Never file text or tool descriptions. An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only.",
+    scope: 'mcp:read',
+    hints: { readOnly: true, idempotent: true, openWorld: true },
+    returnsUntrusted: true,
+    useCase: 'What did the AI and agents scan find, and which findings are proven closed?',
+  },
+  {
     name: 'refresh_recipe',
     title: 'Refresh the app recipe',
     description:

@@ -35,6 +35,7 @@ import { applyDeferredAlreadyFixed } from './agent-verdict.ts';
 import { keepAlive } from './background.ts';
 import { closeReportPipelines } from './report-pipelines-close.ts';
 import { invokeSecurityCheck } from './security-check/invoke.ts';
+import { invokeAiScan } from './ai-scan/invoke.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -321,6 +322,10 @@ export async function finalizeFixMerge(
   // "Closed, proven" only when the re-test no longer reproduces it.
   if (justMerged && (report as { source?: string | null } | null)?.source === 'security_check') {
     invokeSecurityCheck(attempt.project_id, 'fix_merged');
+  }
+  // An AI and agents finding's fix merged: re-scan the repo now (ADR 0101).
+  if (justMerged && (report as { source?: string | null } | null)?.source === 'ai_scan') {
+    invokeAiScan(attempt.project_id, 'fix_merged');
   }
 
   // External trackers, in the background so a GitHub merge webhook still

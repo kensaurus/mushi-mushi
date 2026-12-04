@@ -1022,6 +1022,8 @@ forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webho
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The security check for Supabase apps (ADR 0095); api size budget.
 forwardToApiLoop(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
+// The AI and agents scan (ADR 0101): agent skills, MCP configs, model calls; api size budget.
+forwardToApiLoop(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

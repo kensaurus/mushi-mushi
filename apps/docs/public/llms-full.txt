@@ -7014,7 +7014,7 @@ at `/v1/agent-card` for proxies that strip dotfiles.
 ```mermaid
 flowchart TB
   subgraph Inbound["Inbound to Mushi Mushi"]
-    MCP["MCP — both stdio AND Streamable HTTP<br/>154 tools / 8 resources / 6 prompts"]
+    MCP["MCP — both stdio AND Streamable HTTP<br/>156 tools / 8 resources / 6 prompts"]
     REST["REST /v1/admin/*<br/>OpenAPI 3.1 at /openapi.json<br/>adminOrApiKey({ scope: 'mcp:read|write' })"]
     A2A["A2A v1.0.0 /v1/a2a/tasks<br/>create / get / cancel / SSE subscribe"]
     AGUI["AG-UI v0.4 SSE<br/>fix dispatch stream<br/>API key OR JWT"]
@@ -7062,7 +7062,7 @@ your client:
 }
 ```
 
-The full tool catalog (154 tools, 8 resources, 6 prompts) lives in
+The full tool catalog (156 tools, 8 resources, 6 prompts) lives in
 [`@mushi-mushi/mcp`](/sdks/mcp) — see also the generated catalog at
 [`MCP tools reference`](/sdks/mcp-tools). Tools that move money
 (`dispatch_fix`, `transition_status`, `submit_fix_result`, `trigger_judge`,
@@ -7238,7 +7238,7 @@ helpful message for unregistered ids.
 
 | Orchestrator                                        | Recommended path                 | Why                                                                                                                                                                                                              |
 | --------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cursor / Cursor Agents**                          | stdio MCP                        | Already supported, 154 tools instantly. Add `@mushi-mushi/mcp` to `mcpServers` in agent config                                                                                                                   |
+| **Cursor / Cursor Agents**                          | stdio MCP                        | Already supported, 156 tools instantly. Add `@mushi-mushi/mcp` to `mcpServers` in agent config                                                                                                                   |
 | **Claude Agent SDK / Claude Desktop / Claude Code** | stdio MCP                        | Same path, same surface                                                                                                                                                                                          |
 | **OpenAI Agents SDK** (TS / Python)                 | Streamable HTTP MCP              | Per OpenAI's MCP guide, Streamable HTTP and stdio are preferred over deprecated SSE. Mushi Mushi's hosted MCP at `/functions/v1/mcp` fits                                                                              |
 | **ChatGPT Agent**                                   | Streamable HTTP MCP              | Same — no subprocess in the hosted runtime                                                                                                                                                                       |
@@ -9583,6 +9583,25 @@ request the branch is the merge ref.
 
 ---
 
+## AI and agents scan (security)
+
+Fixed rules, no model, over agent skills and rules, MCP configs and the code
+that calls a model ([Security › AI and agents](/admin/security#ai-and-agents)).
+
+```bash
+mushi security scan                        # this repo; prints findings, exit 1 on a high one
+mushi security scan --push                 # send rule, file, line and label (never code); needs an mcp:write key
+mushi security scan --user                 # also your own agent configs (printed, never sent)
+mushi security scan --list-tools           # start your own MCP servers, check tool descriptions and pins
+mushi security scan --list-tools --approve-tools   # pin the listed tools in ~/.mushi/mcp-pins.json
+mushi security scan --fail-on medium       # CI gate level: high (default), medium or none
+mushi security show                        # the findings Mushi has for this project
+mushi security tokens --days 30            # where this app's model tokens went, and what would cut them
+```
+
+A repo's own MCP servers start only with `--trust-repo-servers`. Only a run at
+the repo root, with no file limit hit, can close a finding in Mushi.
+
 ## Store listings
 
 Copy the live App Store and Google Play listings into the repo once, so the
@@ -10804,7 +10823,7 @@ read the contract before drafting a fix.
 ```
 
 See [`@mushi-mushi/mcp`](https://www.npmjs.com/package/@mushi-mushi/mcp)
-on npm for the full **154-tool** catalog and
+on npm for the full **156-tool** catalog and
 [Connecting your orchestrator](/concepts/orchestrator-interop) for the
 non-MCP surfaces (REST, A2A, AG-UI SSE).
 
@@ -10957,7 +10976,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 
   Auto-generated from `packages/mcp/src/catalog.ts`. Do not edit by hand — run `pnpm gen:mcp-tools-doc`.
 
-**154 tools** · **8 resources** · **6 prompts**
+**156 tools** · **8 resources** · **6 prompts**
 
 ## Read tools (`mcp:read`)
 
@@ -10988,6 +11007,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `get_store_status` | Store review status | Return the latest store review of an app: listing text in the repo vs what is live on the App Store and Google Play (listing_drift, a language out of sync, store length limits), listing claims checked against the code (listing_claim_contradicts_code: for example "never leaves your phone" while the code uploads, or "open source" for a private repo), privacy labels vs data-collecting SDKs, iOS screenshots that look Android-shaped or older than recent releases, and a pre-submission checklist with a risk per item. Each result is ok \| finding \| unknown (not checked, never healthy). This is a check against the code, not legal advice. status never_run means it has not run yet; it runs from the console. Returns \{ projectId, checkedAt, status, results, checklist, findings }. Read-only. |
 | `get_radar` | Hole checks (radar) | Return the hole checks that catch a problem before a user hits it: store names that differ between the App Store and Google Play, a store listing missing a language, a domain or HTTPS certificate about to expire, missing security headers, a broken privacy link, storage rows deleted with SQL (files left behind and billed), and an Android target SDK or iOS build that the stores will refuse. scope "project" (default; projectId optional) returns every check with state ok \| finding \| unknown \| error, a plain-English reason, and each finding with its fix; unknown means not checked and never means healthy. scope "organization" (organizationId optional, account-level key) returns the open findings of every app. Read-only. To run the checks again, use the console Recipe page. |
 | `list_security_findings` | List security findings | Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open \| fixing \| merged_retest_pending \| merged_not_live = merged but the live project still shows it, apply the migration \| closed_proven = a re-test proved it gone \| dismissed \| closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
+| `list_ai_scan_findings` | List AI and agents findings | Return the AI and agents scan's findings for one app (ADR 0101): the filed reports, open first, each with reportId, ruleId, title, why, fix, severity (never critical: a static scan proves nothing live), the file and line, OWASP ids (LLM Top 10 2025, Agentic Top 10 2026) and state (open \| fixing \| reopened \| merged_still_open = merged but the re-scan still finds it \| closed_proven = a complete re-scan no longer finds it \| dismissed \| closed). Also lastRun: where it came from (cli or github), files read per scanner, whether each scanner read everything (only a complete run closes findings), the findings not filed (guesses and low ones, worth a look), MCP tools waiting for approval, and what did not run. Never file text or tool descriptions. An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
 | `get_release_calendar` | Release calendar | Return the release calendar of one organization: per app, what is live, the fixes merged since (waiting to ship) and the store state, plus a suggested batch of apps to release now versus next that respects the estimated CI minutes of each build. Mushi only proposes the batch; your CI builds and submits. Optional organizationId (UUID); omitted, the only organization of the key owner is used, and a 400 ORG_REQUIRED lists the choices when there are several. Needs an account-level key; a project-bound key gets 403. Returns \{ rows, batchSuggestion, note }. Read-only. |
 | `get_code_health` | Code health | Return the code health your CI pushed for one project: files over the size budget (god files) from the latest code_health run, each with severity, file, line, message and suggested fix, the bundle-size and largest-file trends, and a summary \{ error_count, warn_count, max_loc, latest_bundle_kb }. latestRunAt null means CI has never pushed (add MUSHI_INGEST_KEY to CI). Optional projectId and days (trend window, 1–365, default 30); a project-bound key reads its own project, an account-level key must pass projectId (400 PROJECT_REQUIRED otherwise). Returns \{ trends, godFiles, latestRunAt, latestRunStatus, summary }. Read-only. Use explain_finding with a god-file id for its fix; split the file before adding to it. |
 | `get_timeline` | The app release by release | Return how one app got better, release by release (Plan 025, ADR 0072), without screenshots: rail ('releases' when the app has release rows, else 'runs': each UX or scorecard run is a stop), points oldest first [\{ id, kind (release \| unreleased \| run), at, label, title, status, version, runs (run ids), cost_usd (what the runs' AI calls cost; null = not recorded), judged (verdicts that were a model call), cached (verdicts reused because the page had not changed), score (the newest scorecard mean, 1-10), improved_screens, reports_closed, reports [\{ id, title }], baselines (screens pinned to it) }], surfaces [\{ key, label, path, latest_score, first_score, frames (pinned shots) }], month (the last 30 days: releases, reports_closed, top_reports, screens_improved, runs, cost_usd, judged, cached, movers [\{ key, label, from, to }]) and settings \{ keep_releases }. Optional projectId (defaults to the configured project). Read-only, no model call. Use get_surface_history with a surface key for that screen's screenshots, scores and kept changes; get_ux_run with a run id for one run. |
@@ -11073,6 +11093,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `run_radar` | Run the hole checks now | Start the hole checks (radar) for one project now instead of waiting for the daily run: store names, listing languages, domain and certificate expiry, security headers, the privacy link, and the connector-backed checks. The checks run in the background; poll get_radar until checkedAt changes. At most one run per project every 10 minutes (429 RATE_LIMITED with Retry-After otherwise). Optional projectId (defaults to the server-configured project). Returns \{ started, projectId, startedAt }. Write: it records a new gate run; nothing in your app or repo changes. |
 | `run_security_check` | Run the security check | Start the security check of this app's connected Supabase project now (ADR 0095): tables with row level security off, USING (true) policies that expose other users' rows or let anyone write, views that skip row level security, public buckets anyone can list, Supabase's own security advisor, and Supabase secret keys in the live site's JavaScript. On the app's own connected project only, it then runs read-only live tests: one row read with only the public key (kept: status, count, column names and a hash, never row data), a file listing with the public key, and, when two test logins are saved in the console, whether account A can read account B's rows. Severity critical needs a live test that reproduced it. It runs in the background: poll list_security_findings until lastRun changes. At most 6 runs an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs. Optional projectId. Returns \{ queued, projectId, startedAt }. Write: it files reports; nothing in the Supabase project changes. |
 | `verify_fix` | Re-test a security fix | Re-test one security finding after its fix merged and its migration was applied (ADR 0095). Starts a security check run of the finding's app; the report closes as closed_proven only when the re-test no longer reproduces it (a live test that reads no rows, or the database settings no longer showing it). A merged fix whose migration is not applied yet stays merged_not_live. Takes reportId (a security_check report) and optional projectId. Poll list_security_findings for the state. At most 6 runs an app an hour. Write: it can close the report; nothing in the Supabase project changes. |
+| `run_ai_scan` | Run the AI and agents scan | Scan this app's connected GitHub repo now for AI and agent risks (ADR 0101), with fixed rules and no model: agent skills, rules and settings (hidden characters, a download piped into a shell, reading credentials and sending them out, prompt-injection wording, permissions turned off, broken or duplicate skills), MCP configs (secrets written in, unpinned packages, plain-http remotes, whole-disk or shell access, auto-approve, untrusted input + private data + a way out together), and source files that call a model (a model key in browser code or in source, request text in the system prompt, model output used as HTML or code, model tools that run commands). Reads the default branch at one commit through the app's GitHub App; at most 300 source files, so a big repo's model-call scan is partial and closes nothing (run `npx mushi-mushi security scan --push` in CI for all of it). Facts at medium or above become reports; guesses are listed only. It runs in the background: poll list_ai_scan_findings until lastRun changes. At most 6 scans an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs; 409 NOT_CONNECTED without a GitHub repo. Optional projectId; optional reportId to re-test one finding. Returns \{ queued, projectId, runId, startedAt }. Write: it files and closes reports; nothing in the repo changes. |
 | `refresh_recipe` | Refresh the app recipe | Read mushi.recipe.json and the design-token files from the connected repo again and store a new recipe snapshot, instead of waiting for the daily refresh. At most once per project every 5 minutes (429 RATE_LIMITED otherwise). Optional projectId. Returns \{ ok, state, reason, snapshotId, tokensHash, manifestPresent, tokenCount, issues } where state is ok \| drift \| unknown \| not_connected \| error and issues lists manifest problems with their path. Write: it stores a snapshot; nothing in the repo changes. Use after editing mushi.recipe.json or the tokens; then read get_app_recipe or get_design_tokens. |
 | `run_design_deviance` | Run the design deviance scan | Refresh the design tokens and start a new deviance scan of the repo (off-token colours, fonts, spacing, radius, contrast below AA, raw interactive elements). The scan reads up to 1,500 files in the background: the result is \{ refresh, run } with run.status "running" (poll get_design_deviance until running clears), or run null when the repo has no tokens to compare against (refresh says why). At most one scan per project every 5 minutes (429 RATE_LIMITED otherwise). Optional projectId. Write: it records a scan; nothing in the repo changes. |
 | `run_store_review` | Run the store review | Run the store review for one project now: listing text in the repo against what is live on the App Store and Google Play, listing claims against the code, privacy labels against data-collecting SDKs, screenshots, length limits and the pre-submission checklist. Each result is ok \| finding \| unknown (not checked, never healthy). This is a check against the code, not legal advice. At most one review per project every 30 minutes (429 RATE_LIMITED otherwise). Optional projectId. Returns \{ projectId, checkedAt, status, results, checklist, findings, note }; read it again later with get_store_status. Write: it records a gate run; nothing is submitted to a store. |
@@ -26784,7 +26805,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab lists every tool the server has (**154 tools**, 8 resources, 6 prompts).
+**Catalog** tab lists every tool the server has (**156 tools**, 8 resources, 6 prompts).
 An editor gets twelve of them by default (the `core` set) and turns on the rest when it
 asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
@@ -30318,6 +30339,8 @@ keys and editor agents cannot.
 | `run_security_check` | `mcp:write` | Starts a check now (at most 6 an hour per app) |
 | `list_security_findings` | `mcp:read` | The findings, their states, evidence and proposed migrations |
 | `verify_fix` | `mcp:write` | Re-tests one finding after its fix merged |
+| `run_ai_scan` | `mcp:write` | Scans the connected GitHub repo for AI and agent risks now (at most 6 an hour per app) |
+| `list_ai_scan_findings` | `mcp:read` | The AI and agents findings, their states, files and lines, and what the last scan read |
 
 ## What Mushi needs
 
@@ -30325,6 +30348,96 @@ The Supabase access token the app already connected with (one project;
 Database and Advisors at Read). Mushi reads the publishable key with it. If
 the token can't read the key, save your publishable key under
 **Security › Live tests**. Mushi refuses a secret key there.
+
+## AI and agents
+
+The same page has a second section, **AI and agents**. It checks the parts of
+an AI-built app that no database check sees, with fixed rules and no AI model:
+
+| Scanner | What it looks for |
+| --- | --- |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
+| Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
+
+Each finding names the file and line, why it matters, the fix, and its OWASP
+ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+A static scan proves nothing live, so nothing here is ever **Critical**.
+
+### Run it
+
+- **From your repo or CI** (the whole repo, nothing leaves your machine without
+  `--push`):
+
+  ```bash
+  npx mushi-mushi security scan           # print the findings
+  npx mushi-mushi security scan --push    # send rule, file, line and label to Mushi
+  npx mushi-mushi security scan --user    # also your own ~/.claude.json, ~/.cursor/mcp.json, ~/.claude/skills (printed, never sent)
+  ```
+
+  `--push` needs a project key with the `mcp:write` scope (the public SDK key is
+  refused). It never sends your code or a tool description. Exit code 1 when a
+  finding to fix is high (`--fail-on medium` or `none` to change that).
+- **From the console:** with a GitHub repo connected, the page's one **Scan
+  now** also scans the repo (with only GitHub connected, it runs this scan
+  alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
+  300 source files, likeliest model callers first. In a bigger repo the
+  model-call part is partial; run the CLI in CI for all of it.
+
+### MCP tool pins
+
+`mushi security scan --list-tools` starts the MCP servers in **your own**
+configs, lists their tools and checks each description for hidden orders
+(hidden characters, `` tags, "do not tell the user", reading
+credential files, changing how another tool behaves). A repo's own MCP config
+is started only with `--trust-repo-servers`: a cloned repo's config is someone
+else's command.
+
+A pin is the SHA-256 of a tool's name, description and input schema.
+`--approve-tools` saves them in `~/.mushi/mcp-pins.json`; a later change to any
+of them is a high finding. For the team: push a run with `--list-tools
+--trust-repo-servers --push`, then press **Approve these tools** on the page.
+
+### Bugs, guesses and "closed"
+
+- A fact at medium or above becomes a bug with **Fix it**, like any other
+  finding. **Fix all** starts one fix per open finding and lists any that could
+  not start, with the reason. Guesses (injection wording, the server combination, request text in
+  the system prompt, output into HTML or code, tools that run commands) and low
+  findings are listed under **Worth a look** and never filed.
+- A finding closes as **Closed, proven** only when a complete re-scan no longer
+  finds it: the CLI at the repo root, or a GitHub scan that read every file. A
+  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
+  still finds it, the row says **Merged, still found**. A model-call finding in
+  a repo with more than 300 source files can only be closed by the CLI in CI,
+  and the row says so. An agent saying "already fixed" never closes it.
+- While a scan runs, the page refreshes by itself. When it finishes, **What
+  the last AI and agents scan read** says what the scan closed (with the proof),
+  what it filed new and what came back, then what it read and what it skipped,
+  and why.
+- **Meant to be this way?** accepts one finding for this app, with a reason,
+  in the audit log. A rule turned off stops new reports and never closes one.
+
+### Token use
+
+**Token use** (open it under the AI and agents section, or `mushi security
+tokens`) shows where this app's model calls went in the last 30 days, per stage:
+calls, share of spend, input tokens (median and p95), how much input was read
+from the prompt cache, the models used and the failure rate. It comes from
+Mushi's own record of each call; no model reads it. It suggests, with the number
+that triggered it:
+
+- prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
+  and less than 10% is read from the cache;
+- trimming context, when a stage's p95 input is over 20,000 tokens and three
+  times its median;
+- trying a smaller model on the stage's golden set, when a top model writes
+  short answers (median 300 tokens or less). Mushi never switches a model for
+  you;
+- fixing the cause first, when 10% or more of a stage's calls fail.
+
+A stage needs at least 20 calls in the window before it gets a suggestion.
 
 ---
 

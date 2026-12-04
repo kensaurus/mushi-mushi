@@ -61,6 +61,7 @@ const SOURCE_LABEL: Record<string, { title: string; detail: string }> = {
   security_scan: { title: 'Found by your CI security scan', detail: 'no user reported it' },
   native_config: { title: 'Found by the native config check', detail: 'a setting your plugin never reads' },
   security_check: { title: 'Found by the security check', detail: 'your Supabase data is open' },
+  ai_scan: { title: 'Found by the AI and agents scan', detail: 'agent setup or model call' },
   library_modernizer: { title: 'Found by the library check', detail: 'outdated dependency' },
   skill_run: { title: 'Found by a skill run', detail: 'improvement round' },
   fresh_eyes: { title: 'Found by a first-user test', detail: 'new-user journey' },
@@ -293,6 +294,11 @@ const NO_MODEL_WORDS: Record<string, { title: string; detail: string; why: strin
     title: 'Written from a template: no AI needed',
     detail: 'security check',
     why: "Mushi Mushi read your Supabase project's settings and, where it could, tested them live with your public key. The report names the rule, what the test showed and a proposed migration. No AI model decided it; it closes only when the re-test proves it fixed.",
+  },
+  ai_scan: {
+    title: 'Written from a template: no AI needed',
+    detail: 'AI and agents scan',
+    why: 'Mushi Mushi read your agent skills, rules, MCP configs or model calls with fixed rules and filed what it found: the rule, the file and line, why it matters and the fix. No AI model decided it; it closes only when a full re-scan no longer finds it.',
   },
   sdk_health: {
     title: 'Written from a template: no AI needed',
