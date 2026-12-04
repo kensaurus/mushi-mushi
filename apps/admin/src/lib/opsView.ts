@@ -190,6 +190,33 @@ export interface FeedThreadItem {
    * this one started. Null when there was none on this page.
    */
   lastEndedAt?: string | null
+  /** When the newest copy folded into this row arrived (set only when copies were folded). */
+  latestAt?: string
+}
+
+/**
+ * Follow-ups that repeat their opening event (same kind, severity, title and body) fold into it:
+ * one release failure showed as a row plus three identical replies, each with its own Acknowledge
+ * (scorecard 2026-12-03 C7). Returns the thread without them and their ids, oldest first.
+ */
+function foldRepeatedReplies(t: ThreadView): { thread: ThreadView; repeatIds: string[]; latestAt: string | null } {
+  const e = t.event
+  const same = (r: OpsEvent) => r.kind === e.kind && r.severity === e.severity && r.title === e.title && (r.body ?? '') === (e.body ?? '')
+  const repeats = t.replies.filter(same)
+  if (repeats.length === 0) return { thread: t, repeatIds: [], latestAt: null }
+  return { thread: { event: e, replies: t.replies.filter((r) => !same(r)) }, repeatIds: repeats.map((r) => r.id), latestAt: repeats[repeats.length - 1]!.occurred_at }
+}
+
+/** A thread as one feed row, its repeated follow-ups folded in. */
+function threadItem(t: ThreadView, lastEndedAt?: string | null): FeedThreadItem {
+  const f = foldRepeatedReplies(t)
+  return {
+    kind: 'thread',
+    thread: f.thread,
+    ids: [t.event.id, ...f.repeatIds],
+    ...(lastEndedAt !== undefined ? { lastEndedAt } : {}),
+    ...(f.latestAt ? { latestAt: f.latestAt } : {}),
+  }
 }
 
 /**
@@ -251,7 +278,7 @@ export function arrangeFeed(events: OpsEvent[]): ArrangedFeed {
   const pinned = threads
     .filter(needsLook)
     .sort((a, b) => rank(a.event.severity) - rank(b.event.severity) || Date.parse(b.event.occurred_at) - Date.parse(a.event.occurred_at))
-    .map((thread): FeedThreadItem => ({ kind: 'thread', thread, ids: [thread.event.id], lastEndedAt: lastEndedBefore(thread, threads) }))
+    .map((thread): FeedThreadItem => threadItem(thread, lastEndedBefore(thread, threads)))
 
   const singles: FeedThreadItem[] = []
   const seen = new Map<string, FeedThreadItem>()
@@ -264,7 +291,7 @@ export function arrangeFeed(events: OpsEvent[]): ArrangedFeed {
       copy.ids.push(e.id)
       continue
     }
-    const item: FeedThreadItem = { kind: 'thread', thread, ids: [e.id] }
+    const item: FeedThreadItem = threadItem(thread)
     if (key) seen.set(key, item)
     singles.push(item)
   }

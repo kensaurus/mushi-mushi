@@ -109,6 +109,23 @@ describe('slackState and money', () => {
 })
 
 describe('needsLookView', () => {
+  // Scorecard 2026-12-03 C7: one release failure was a row plus three identical follow-ups, each
+  // with its own Acknowledge, and the heading counted four. It is one row, x4, acknowledged at once.
+  it('folds follow-ups that repeat their opening event into it, and counts the row once', () => {
+    const base = { category: 'releases' as const, kind: 'release.failed', title: 'Mobile release stopped at the checks', body: 'Commit: 1d87412' }
+    const events = [
+      ev({ ...base, id: 'r0', thread_key: 'k', occurred_at: '2026-11-17T00:00:00Z' }),
+      ev({ ...base, id: 'r1', parent_id: 'r0', occurred_at: '2026-11-17T00:10:00Z' }),
+      ev({ ...base, id: 'r2', parent_id: 'r0', occurred_at: '2026-11-17T01:00:00Z' }),
+      ev({ ...base, id: 'other', parent_id: 'r0', title: 'Release retried', occurred_at: '2026-11-17T01:30:00Z' }),
+    ]
+    const view = needsLookView(events)
+    expect(view.failures).toHaveLength(1)
+    expect(view.failures[0]).toMatchObject({ ids: ['r0', 'r1', 'r2'], latestAt: '2026-11-17T01:00:00Z' })
+    expect(view.failures[0]!.thread.replies.map((r) => r.id)).toEqual(['other'])
+    expect(view.count).toBe(2)
+  })
+
   it('splits failures from warnings, worst first, and its count is exactly the rows listed', () => {
     const events = [
       ev({ id: 'w', severity: 'warn', title: 'Error: Word not found', occurred_at: '2026-11-17T04:40:00Z' }),

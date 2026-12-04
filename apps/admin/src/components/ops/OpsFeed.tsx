@@ -66,6 +66,7 @@ function EventRow({
   slackEnabled,
   severityHeaded = false,
   lastEndedAt = null,
+  latestAt = null,
 }: {
   e: OpsEvent
   app: OpsApp | undefined
@@ -84,6 +85,8 @@ function EventRow({
   severityHeaded?: boolean
   /** An open problem: when the last incident like it ended (lib/opsView lastEndedAt). */
   lastEndedAt?: string | null
+  /** Repeats folded in: when the newest arrived ("×4 · last 4h ago"). */
+  latestAt?: string | null
 }) {
   const sev = SEVERITY_META[e.severity]
   const slack = slackState(e)
@@ -155,9 +158,15 @@ function EventRow({
             {slack.label}
           </Badge>
         )}
-        <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
-          {agoText(e.occurred_at, now)}
-        </time>
+        {copies > 1 && latestAt ? (
+          <time dateTime={latestAt} title={`First ${consoleDate(e.occurred_at, { time: true })}, last ${consoleDate(latestAt, { time: true })}`} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums" data-testid={`ops-latest-${e.id}`}>
+            last {agoText(latestAt, now)}
+          </time>
+        ) : (
+          <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+            {agoText(e.occurred_at, now)}
+          </time>
+        )}
         {e.acked_at ? (
           <span className="text-2xs font-semibold text-ok-foreground" title={`Acknowledged ${consoleDate(e.acked_at, { time: true })}`}>
             ✓ Seen
@@ -189,7 +198,7 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
   const ackThis = item.ids.length > 1 ? () => onAckMany(item.ids) : onAck
   return (
     <>
-      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} />
+      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} />
       {replies.length > 0 && (
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (
