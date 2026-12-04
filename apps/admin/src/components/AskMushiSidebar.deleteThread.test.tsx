@@ -11,21 +11,19 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls = vi.hoisted(() => [] as Array<{ path: string; method: string }>)
+const store = vi.hoisted(() => ({
+  threads: [] as Array<{ threadId: string; title: string; lastAt: string; messageCount: number; totalCostUsd: number }>,
+}))
 vi.mock('streamdown', () => ({ Streamdown: ({ children }: { children: unknown }) => children }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: async (path: string, init?: { method?: string }) => {
     calls.push({ path, method: init?.method ?? 'GET' })
-    if (init?.method === 'DELETE') return { ok: true, data: { deleted: path.split('/').pop() } }
-    if (path.startsWith('/v1/admin/ask-mushi/threads?'))
-      return {
-        ok: true,
-        data: {
-          threads: [
-            { threadId: '11111111-1111-4111-8111-111111111111', title: 'Probe thread', lastAt: '2026-12-04T05:00:00Z', messageCount: 13, totalCostUsd: 0 },
-            { threadId: '22222222-2222-4222-8222-222222222222', title: 'Why did triage stall?', lastAt: '2026-12-03T05:00:00Z', messageCount: 2, totalCostUsd: 0 },
-          ],
-        },
-      }
+    if (init?.method === 'DELETE') {
+      const id = path.split('/').pop()
+      store.threads = store.threads.filter((t) => t.threadId !== id)
+      return { ok: true, data: { deleted: id } }
+    }
+    if (path.startsWith('/v1/admin/ask-mushi/threads?')) return { ok: true, data: { threads: store.threads } }
     return { ok: true, data: { threads: [] } }
   },
 }))
@@ -43,6 +41,10 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   calls.length = 0
+  store.threads = [
+    { threadId: '11111111-1111-4111-8111-111111111111', title: 'Probe thread', lastAt: '2026-12-04T05:00:00Z', messageCount: 13, totalCostUsd: 0 },
+    { threadId: '22222222-2222-4222-8222-222222222222', title: 'Why did triage stall?', lastAt: '2026-12-03T05:00:00Z', messageCount: 2, totalCostUsd: 0 },
+  ]
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -73,5 +75,8 @@ describe('Ask Mushi history', () => {
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([{ path: '/v1/admin/ask-mushi/threads/11111111-1111-4111-8111-111111111111', method: 'DELETE' }])
     expect(list()).not.toContain('Probe thread')
     expect(list()).toContain('Why did triage stall?')
+    // Resume recent (the empty state) reloads too: the deleted thread is never offered again.
+    expect(document.body.textContent).not.toContain('Probe thread')
+    expect(calls.filter((c) => c.path.includes('limit=3')).length).toBeGreaterThan(1)
   })
 })

@@ -102,6 +102,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   const [threadId, setThreadId] = useState<string>(() => uuid())
   const [intentOverride, setIntentOverride] = useState<AskMushiIntent | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // Bumped when a thread is deleted, so Resume recent never offers it again.
+  const [threadsVersion, setThreadsVersion] = useState(0)
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -610,6 +612,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             onPick={hydrateThread}
             onClose={() => setHistoryOpen(false)}
             onDeleted={(id) => {
+              setThreadsVersion((v) => v + 1)
               if (id === threadId) startNewThread()
             }}
           />
@@ -629,6 +632,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             onSend={(t) => { void sendTurn(t) }}
             onResumeThread={(id) => { void hydrateThread(id) }}
             resuming={pending}
+            threadsVersion={threadsVersion}
           />
         )}
 
@@ -696,6 +700,8 @@ interface EmptyPromptProps {
   /** Load a prior thread from the server (Resume recent). */
   onResumeThread: (threadId: string) => void
   resuming?: boolean
+  /** Changes when a thread is deleted: the recent list reloads. */
+  threadsVersion?: number
 }
 
 // Curated subset of slash commands surfaced as chips in the empty state.
@@ -709,7 +715,7 @@ const QUICK_SLASH_CHIPS: { command: string; label: string; hint: string }[] = [
   { command: '/draft-pr-summary', label: 'PR summary', hint: 'Draft a Markdown PR description.' },
 ]
 
-function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming }: EmptyPromptProps) {
+function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming, threadsVersion = 0 }: EmptyPromptProps) {
   const suggestions =
     ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)
   const actions = ctx?.actions ?? []
@@ -730,7 +736,7 @@ function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming }
     return () => {
       cancelled = true
     }
-  }, [route])
+  }, [route, threadsVersion])
 
   return (
     <div className="space-y-4">
