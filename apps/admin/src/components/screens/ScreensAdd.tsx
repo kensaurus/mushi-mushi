@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
-import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_UPLOAD, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_CHECK, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
 const PER_SCREEN_USD = 0.05
@@ -130,7 +130,7 @@ export function ScreensAdd({
   const start = async () => {
     if (!prepared?.screens.length) return
     setError(null)
-    const screens = prepared.screens.slice(0, SCREENS_MAX_PER_UPLOAD)
+    const screens = prepared.screens.slice(0, SCREENS_MAX_PER_CHECK)
     rememberAttempt(projectId, prepared)
     const build = {
       ...prepared.build,
@@ -155,7 +155,7 @@ export function ScreensAdd({
     }
   }
 
-  const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_UPLOAD)
+  const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_CHECK)
   const busy = progress != null && progress.step !== 'done'
   const pct = progress ? Math.round((stepBase(progress.step) + (progress.total ? progress.done / progress.total : 0) * stepSpan(progress.step)) * 100) : 0
 
@@ -186,7 +186,7 @@ export function ScreensAdd({
               {[
                 prepared.duplicates.length ? `${prepared.duplicates.length} duplicate ${prepared.duplicates.length === 1 ? 'picture' : 'pictures'} left out` : null,
                 prepared.rejected.length ? `${prepared.rejected.length} not added (${prepared.rejected[0]!.why})` : null,
-                prepared.screens.length > SCREENS_MAX_PER_UPLOAD ? `only the first ${SCREENS_MAX_PER_UPLOAD} go in one review` : null,
+                prepared.screens.length > SCREENS_MAX_PER_CHECK ? `only the first ${SCREENS_MAX_PER_CHECK} go in one check` : null,
               ].filter(Boolean).join(' · ') || 'No duplicates.'}
             </p>
           </div>

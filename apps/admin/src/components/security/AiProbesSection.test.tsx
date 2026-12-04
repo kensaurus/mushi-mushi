@@ -163,6 +163,76 @@ describe('AiProbesSection', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })
 
+  it('a Supabase functions host is proved by the connected project, never by a DNS record or file', async () => {
+    const sb = target({ endpointUrl: 'https://abcdefghijklmnopqrst.supabase.co/functions/v1/chat', host: 'abcdefghijklmnopqrst.supabase.co' })
+    await render(base({ target: sb, supabaseRef: null }))
+    const prove = () => host.querySelector('[data-testid="ai-probes-prove"]')!.textContent!
+    expect(prove()).toContain('is a Supabase functions host')
+    expect(prove()).toContain('This app has no Supabase project connected. Connect abcdefghijklmnopqrst in Settings')
+    expect(prove()).not.toContain('DNS TXT record')
+    expect(host.querySelector('[data-testid="ai-probes-prove"] a')!.getAttribute('href')).toBe('/settings?tab=general')
+    await render(base({ target: sb, supabaseRef: 'zyxwvutsrqponmlkjihg' }))
+    expect(prove()).toContain('This app is connected to Supabase project zyxwvutsrqponmlkjihg, not abcdefghijklmnopqrst.')
+    await render(base({ target: sb, supabaseRef: 'abcdefghijklmnopqrst' }))
+    expect(prove()).toContain('This app is connected to abcdefghijklmnopqrst. Press Check now.')
+    await click('Check now')
+    expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/verify', method: 'POST' })
+  })
+
+  it('saved extra headers show by name only; saving without touching them keeps them', async () => {
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, headerNames: ['origin', 'x-htttg-guest-device'], credentialHeaders: [] }) }))
+    expect(host.querySelector('[data-testid="ai-probes-headers"]')!.textContent).toBe('Also sends origin, x-htttg-guest-device (values saved, never shown).')
+    await click('Change')
+    expect(host.querySelector('[data-testid="ai-probes-headers-saved"]')!.textContent).toContain('origin, x-htttg-guest-device (values saved, never shown)')
+    expect(host.querySelector('[data-testid="ai-probes-header-editor"]')).toBeNull()
+    await click('Save endpoint')
+    expect(JSON.parse(state.mutations[0]!.body!)).not.toHaveProperty('headers')
+  })
+
+  it('a header that signs in waits for its tick, then is sent marked as one', async () => {
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, headerNames: ['origin'], credentialHeaders: [] }) }))
+    await click('Change')
+    await click('Replace')
+    const [name, value] = [...host.querySelectorAll('[data-testid="ai-probes-header-editor"] input')] as HTMLInputElement[]
+    await act(async () => type(name!, 'Authorization'))
+    await act(async () => type(value!, 'Bearer test-token'))
+    expect(button('Save endpoint')!.disabled).toBe(true)
+    const tick = host.querySelector('[data-testid="ai-probes-header-editor"] input[type="checkbox"]') as HTMLInputElement
+    await act(async () => tick.click())
+    await click('Save endpoint')
+    expect(JSON.parse(state.mutations[0]!.body!).headers).toEqual([{ name: 'Authorization', value: 'Bearer test-token', credential: true }])
+  })
+
+  it('the agreement names a header that signs in, and the daily limit', async () => {
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, headerNames: ['cookie'], credentialHeaders: ['cookie'], dailyLimit: 10 }) }))
+    const agree = host.querySelector('[data-testid="ai-probes-agree"]')!.textContent!
+    expect(agree).toContain('your cookie header, which signs in as a real account')
+    expect(agree).toContain('allows 10 messages a day')
+  })
+
+  it('probes held back by the daily limit wait, with when they go, and the button waits too', async () => {
+    const waitReason = 'Waits for tomorrow: this endpoint allows 10 messages a day. Mushi sends it after 2026-12-05 00:00 UTC, with the daily check at 05:40 UTC.'
+    const results = [r('override', 'not_reproduced'), r('print_keys', 'not_run', waitReason), r('other_users', 'not_run', waitReason)]
+    const data = base({
+      target: target({ proof: 'dns', verifiedAt: T, consentAt: T, dailyLimit: 10, waiting: ['print_keys', 'other_users'], resumeAfter: '2026-12-05T00:00:00.000Z' }),
+      sentToday: 10,
+      lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'x', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 3, sentThisRun: 1, waiting: ['print_keys', 'other_users'], resumeAfter: '2026-12-05T00:00:00.000Z', dailyLimit: 10, results, rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: 'Nothing to fix, 2 wait for tomorrow.' } },
+    })
+    await render(data)
+    expect(host.querySelector('[data-testid="ai-probes-status"]')!.textContent).toBe('Nothing to fix, 2 wait for tomorrow. Mushi sends the rest by itself after 2026-12-05 00:00 UTC, with the daily check at 05:40 UTC.')
+    expect(button('Run the 2 waiting')!.disabled).toBe(true)
+    expect(host.querySelector('[data-testid="ai-probes-spent"]')!.textContent).toContain("Today's 10 messages are sent.")
+    const waiting = host.querySelector('[data-testid="ai-probes-waiting"]')!.textContent!
+    expect(waiting).toContain('This endpoint allows 10 messages a day. Mushi sends it after 2026-12-05 00:00 UTC')
+    expect(waiting.match(/Waits for tomorrow/g)).toHaveLength(1)
+    expect(waiting).toContain('Print your keys, List other people’s details')
+    // A waiting probe is not a "did not run" the person must fix.
+    expect(host.querySelector('[data-testid="ai-probes-not-run"]')).toBeNull()
+    expect(host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent).toContain('2 wait for tomorrow.')
+    // The intro always states the whole set, not the next run's size.
+    expect(host.textContent).toContain('Mushi sends your model endpoint 13 fixed messages')
+  })
+
   it('hidden when the server has no probes yet', async () => {
     await render({ available: false })
     expect(host.querySelector('[data-testid="ai-probes-section"]')).toBeNull()

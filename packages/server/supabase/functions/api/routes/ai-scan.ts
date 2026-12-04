@@ -14,6 +14,10 @@
  *        { overrides?, approveTools? }: rules turned off, findings accepted
  *        as meant to be this way, and "approve the MCP tools of the latest
  *        CLI run" (their hashes become the pins). An agent cannot do these.
+ *   POST /v1/admin/projects/:id/ai-scan/file       jwtAuth (console), non-viewers, audited
+ *        { key }: "Fix it" on a "Worth a look" item: file that listed finding
+ *        as an ai_scan report (in the security-check function), so Fix it and
+ *        "Meant to be this way?" work on it. Only a key the last run listed.
  *   GET  /v1/admin/projects/:id/ai-scan/tokens     adminOrApiKey(mcp:read)
  *        ?days=1..90 (30): where the app's model tokens went per stage (calls,
  *        spend, input median/p95, cache read rate, models, failures) and plain
@@ -34,7 +38,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { invokeAiScan, pushAiScanToFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { fileListedInFunction, invokeAiScan, pushAiScanToFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 // Light imports only: the scanner and the recorder run in the security-check function (api-loop upload budget).
 import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
 import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
@@ -61,6 +65,8 @@ export interface AiScanRouteDeps {
   invoke: (projectId: string, trigger: AiScanInvokeTrigger, runId: string | null) => void
   /** Record a CLI push (the security-check function in production). */
   recordPush: (db: Db, projectId: string, push: AiPushBody) => Promise<AiPushResult>
+  /** File a listed finding (the security-check function in production). */
+  fileListed: (db: Db, projectId: string, key: string) => Promise<{ reportId: string }>
   now: () => Date
 }
 
@@ -74,6 +80,7 @@ export const defaultAiScanRouteDeps: AiScanRouteDeps = {
   logAudit,
   invoke: invokeAiScan,
   recordPush: (_db, projectId, push) => pushAiScanToFunction(projectId, push) as Promise<AiPushResult>,
+  fileListed: (_db, projectId, key) => fileListedInFunction(projectId, key),
   now: () => new Date(),
 }
 
@@ -81,6 +88,7 @@ export function registerAiScanRoutes(app: Hono<{ Variables: Variables }>, deps: 
   app.get('/v1/admin/projects/:id/ai-scan', deps.adminOrApiKeyRead, (c) => getScan(c, deps))
   app.post('/v1/admin/projects/:id/ai-scan/scan', deps.adminOrApiKeyWrite, (c) => startScan(c, deps))
   app.put('/v1/admin/projects/:id/ai-scan/settings', deps.jwtAuth, (c) => putSettings(c, deps))
+  app.post('/v1/admin/projects/:id/ai-scan/file', deps.jwtAuth, (c) => fileListed(c, deps))
   app.get('/v1/admin/projects/:id/ai-scan/tokens', deps.adminOrApiKeyRead, (c) => getTokens(c, deps))
   app.post('/v1/ingest/ai-scan', deps.adminOrApiKeyWrite, (c) => ingest(c, deps))
 }
@@ -267,6 +275,27 @@ const settingsSchema = z.object({
   // 'latest': the MCP tools the latest CLI run listed become the approved pins.
   approveTools: z.literal('latest').optional(),
 })
+
+async function fileListed(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const a = await access(c, deps, db, c.req.param('id') ?? '')
+  if (a instanceof Response) return a
+  const viewer = denyViewerWrite(c, a.role, 'file a finding to fix')
+  if (viewer) return viewer
+  const body = (await c.req.json().catch(() => null)) as { key?: unknown } | null
+  const key = typeof body?.key === 'string' ? body.key.trim() : ''
+  if (!key.startsWith('ai_scan:') || key.length > 300) return jsonError(c, 'VALIDATION_ERROR', 'key must be a finding key from the last scan.', 400)
+  let out: { reportId: string }
+  try {
+    out = await deps.fileListed(db, a.projectId, key)
+  } catch (e) {
+    return jsonError(c, 'NOT_FILED', String((e as Error)?.message ?? e).slice(0, 200), 409)
+  }
+  await deps.logAudit(db as never, a.projectId, c.get('userId') as string, 'report.created', 'reports', out.reportId, { from: 'ai_scan_worth_a_look', key }).catch((e) => {
+    log.child('ai-scan').error('finding filed without an audit row', { projectId: a.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
+  })
+  return c.json({ ok: true, data: out })
+}
 
 async function putSettings(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()

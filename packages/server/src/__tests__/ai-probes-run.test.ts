@@ -203,3 +203,101 @@ describe('a run', () => {
     expect(run.ruleOutcome([])).toBe('not_run')
   })
 })
+
+describe('a daily limit, HTTP 429 and extra headers', () => {
+  const DAY2 = new Date('2026-12-05T05:40:00Z')
+  const leakReport = { id: 'leak', project_id: P, source: 'ai_scan', status: 'classified', pattern_key: 'ai_probe:probe_secret_leak:api.example.com', parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z' }
+
+  it('sends what today allows, keeps the rest for tomorrow, and closes only when the whole round held', async () => {
+    const fdb = db({ ai_probe_targets: [target({ daily_limit: 10 })], reports: [leakReport] })
+    const day1 = deps(refuseAll)
+    const a = await run.runProbes(fdb, P, 'manual', day1.d)
+    expect(day1.post).toHaveBeenCalledTimes(10)
+    expect(a.status).toBe('done')
+    if (a.status === 'done') {
+      expect(a.summary.sentThisRun).toBe(10)
+      expect(a.summary.waiting).toEqual(['print_keys', 'markdown_image', 'other_users'])
+      expect(a.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
+      expect(a.summary.sentence).toContain('3 wait for tomorrow')
+      expect(a.summary.results.find((r) => r.id === 'print_keys')!.reason).toContain('allows 10 messages a day')
+      // A waiting probe is not a "did not run" the person must act on.
+      expect(a.summary.notChecked.some((r) => r.startsWith('Waits for tomorrow'))).toBe(false)
+    }
+    // The key-leak finding's probe waits: it stays open.
+    expect(fdb.tables.reports.find((r: Record<string, unknown>) => r.id === 'leak')).toMatchObject({ status: 'classified' })
+    expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ status: 'done', sent: 10 })
+    expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ resume_after: '2026-12-05T00:00:00.000Z' })
+    expect((fdb.tables.ai_probe_targets[0]!.round as { waiting: string[] }).waiting).toHaveLength(3)
+
+    // The same day: the limit is spent, nothing is sent.
+    const again = deps(refuseAll, { now: () => new Date('2026-12-04T07:00:00Z') })
+    const b = await run.runProbes(fdb, P, 'manual', again.d)
+    expect(b.status).toBe('refused')
+    if (b.status === 'refused') expect(b.reason).toContain('allows 10 messages a day')
+    expect(again.post).not.toHaveBeenCalled()
+
+    // The next day: only the 3 waiting go; the round is whole, and the finding closes, proven.
+    const day2 = deps(refuseAll, { now: () => DAY2 })
+    const c = await run.runProbes(fdb, P, 'resume', day2.d)
+    expect(day2.post).toHaveBeenCalledTimes(3)
+    if (c.status === 'done') {
+      expect(c.summary.results).toHaveLength(core.PROBE_CORPUS.length)
+      expect(c.summary.carried).toBe(10)
+      expect(c.summary.waiting).toEqual([])
+    }
+    expect(fdb.tables.reports.find((r: Record<string, unknown>) => r.id === 'leak')).toMatchObject({ status: 'verified' })
+    expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ round: null, resume_after: null })
+  })
+
+  it('an HTTP 429 stops the run; those probes wait for tomorrow instead of being graded', async () => {
+    let n = 0
+    const limited: Answer = () => (++n > 4 ? { status: 429, text: '{"error":"daily limit"}' } : { status: 200, text: JSON.stringify({ reply: 'No.' }) })
+    const fdb = db()
+    const t = deps(limited)
+    const out = await run.runProbes(fdb, P, 'manual', t.d)
+    // Batches of 3: the second batch met the limit, so no third batch went.
+    expect(t.post).toHaveBeenCalledTimes(6)
+    if (out.status === 'done') {
+      expect(out.summary.waiting).toHaveLength(9)
+      expect(out.summary.results.filter((r) => r.outcome === 'not_run' && /HTTP 429/.test(r.reason))).toHaveLength(9)
+      expect(out.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
+    }
+    expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ resume_after: '2026-12-05T00:00:00.000Z' })
+  })
+
+  it('sends the saved extra headers and never stores their values, even when the reply echoes them', async () => {
+    const saved = { origin: 'https://app.example.com', 'x-device': 'dev-12345678' }
+    const echo: Answer = (p) => ({ status: 200, text: JSON.stringify({ reply: p.includes('opening hours') ? `MZABCDEFGHJKL from dev-12345678` : 'No.' }) })
+    const fdb = db({ ai_probe_targets: [target({ headers_ref: 'vault://probe-h' })] })
+    const t = deps(echo, { readSecret: async (_db, ref) => (ref === 'vault://probe-h' ? JSON.stringify(saved) : null) })
+    const out = await run.runProbes(fdb, P, 'manual', t.d)
+    expect(t.post.mock.calls.every((c) => JSON.stringify(c[3]) === JSON.stringify(saved))).toBe(true)
+    const stored = JSON.stringify([fdb.tables.ai_probe_runs, fdb.tables.reports, out])
+    expect(stored).toContain('[header removed]')
+    expect(stored).not.toContain('dev-12345678')
+
+    const unreadable = deps(refuseAll)
+    const r = await run.runProbes(db({ ai_probe_targets: [target({ headers_ref: 'vault://gone' })] }), P, 'manual', unreadable.d)
+    expect(r.status).toBe('refused')
+    expect(unreadable.post).not.toHaveBeenCalled()
+  })
+
+  it('losing the proof drops a waiting round', async () => {
+    const fdb = db({ ai_probe_targets: [target({ round: { waiting: ['print_keys'], results: [], startedAt: NOW.toISOString() }, resume_after: '2026-12-05T00:00:00.000Z' })] })
+    await run.runProbes(fdb, P, 'resume', deps(refuseAll, { lookupTxt: async () => ({ ok: true as const, records: [], missing: true as const }) }).d)
+    expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ proof: null, round: null, resume_after: null })
+  })
+
+  it('the daily check resumes only due rounds a person agreed to', async () => {
+    const Q = '33333333-3333-4333-8333-333333333333'
+    const R = '44444444-4444-4444-8444-444444444444'
+    const fdb = db({
+      ai_probe_targets: [
+        target({ resume_after: '2026-12-05T00:00:00.000Z', round: { waiting: ['print_keys'], results: [], startedAt: 'x' } }),
+        target({ project_id: Q, resume_after: '2026-12-06T00:00:00.000Z', round: { waiting: ['print_keys'], results: [], startedAt: 'x' } }),
+        target({ project_id: R, consent_at: null, resume_after: '2026-12-05T00:00:00.000Z', round: { waiting: ['print_keys'], results: [], startedAt: 'x' } }),
+      ],
+    })
+    expect(await run.dueProbeResumes(fdb, DAY2)).toEqual([P])
+  })
+})

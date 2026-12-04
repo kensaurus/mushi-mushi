@@ -7,9 +7,10 @@
 -- functions host, a DNS TXT record or a file) and a person agrees in the
 -- console. Reproduced probes become `ai_scan` reports (no new source).
 --
---   1. ai_probe_targets: one endpoint per app, how to call it, the ownership
---      token and proof, the optional marker planted in the system prompt,
---      and who agreed when.
+--   1. ai_probe_targets: one endpoint per app, how to call it (extra header
+--      values in Vault), the ownership token and proof, the optional marker
+--      planted in the system prompt, who agreed when, and a daily limit with
+--      the probes still waiting for the next day.
 --   2. ai_probe_runs: each run's summary (outcome per probe, a fixed reason
 --      and a short excerpt with keys removed; never a whole reply). `sent`
 --      counts against 30 probes an hour; one running run per app.
@@ -34,14 +35,32 @@ CREATE TABLE IF NOT EXISTS public.ai_probe_targets (
   last_check_error text CHECK (last_check_error IS NULL OR char_length(last_check_error) <= 400),
   consent_by       uuid,
   consent_at       timestamptz,
+  -- Extra headers (an allowlisted Origin, a device id): names here, values in
+  -- one Vault secret. A credential header (Authorization, Cookie, ...) is kept
+  -- only when a person marked it as one.
+  header_names       text[] NOT NULL DEFAULT '{}' CHECK (cardinality(header_names) <= 8),
+  credential_headers text[] NOT NULL DEFAULT '{}' CHECK (credential_headers <@ header_names),
+  headers_ref        text CHECK (headers_ref IS NULL OR headers_ref LIKE 'vault://%'),
+  -- The endpoint's own messages-a-day limit: a run sends only what today
+  -- allows; the rest waits in `round` and goes after resume_after.
+  daily_limit      integer CHECK (daily_limit IS NULL OR daily_limit BETWEEN 1 AND 100),
+  round            jsonb CHECK (round IS NULL OR (jsonb_typeof(round) = 'object' AND octet_length(round::text) <= 65536)),
+  resume_after     timestamptz,
   created_by       uuid,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT ai_probe_targets_proof_pair CHECK ((proof IS NULL) = (verified_at IS NULL))
+  CONSTRAINT ai_probe_targets_proof_pair CHECK ((proof IS NULL) = (verified_at IS NULL)),
+  CONSTRAINT ai_probe_targets_headers_pair CHECK ((headers_ref IS NULL) = (cardinality(header_names) = 0)),
+  CONSTRAINT ai_probe_targets_resume_pair CHECK (resume_after IS NULL OR round IS NOT NULL)
 );
 
+-- The daily security check resumes waiting rounds.
+CREATE INDEX IF NOT EXISTS ai_probe_targets_resume_idx
+  ON public.ai_probe_targets (resume_after)
+  WHERE resume_after IS NOT NULL;
+
 COMMENT ON TABLE public.ai_probe_targets IS
-  'ADR 0107: the model endpoint an app lets Mushi probe. Nothing is sent until proof is set (re-checked at every run) and a person agreed (consent_at). No secrets: a signed-in endpoint uses the app''s saved test login.';
+  'ADR 0107: the model endpoint an app lets Mushi probe. Nothing is sent until proof is set (re-checked at every run) and a person agreed (consent_at). A signed-in endpoint uses the app''s saved test login; extra header values live in Vault (headers_ref), names only here. round/resume_after: probes waiting for the endpoint''s next day.';
 
 ALTER TABLE public.ai_probe_targets ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.ai_probe_targets FROM anon, authenticated;
@@ -50,7 +69,7 @@ REVOKE ALL ON TABLE public.ai_probe_targets FROM anon, authenticated;
 CREATE TABLE IF NOT EXISTS public.ai_probe_runs (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id   uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
-  trigger      text NOT NULL CHECK (trigger IN ('manual', 'mcp', 'fix_merged')),
+  trigger      text NOT NULL CHECK (trigger IN ('manual', 'mcp', 'fix_merged', 'resume')),
   status       text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'done', 'refused', 'error')),
   sent         integer NOT NULL DEFAULT 0 CHECK (sent BETWEEN 0 AND 100),
   started_at   timestamptz NOT NULL DEFAULT now(),

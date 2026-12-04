@@ -86,6 +86,74 @@ export function normalizeProbeEndpoint(raw: unknown): { ok: true; url: string; h
   return { ok: true, url: u.toString(), host }
 }
 
+// ── Extra headers ────────────────────────────────────────────────────────────
+// Some endpoints need a header to answer at all (an Origin on an allowlist, a
+// device id). Values are kept in Vault; the console and the API only ever show
+// names. A header that signs in as a real account is sent only when a person
+// marks it as a credential.
+
+export const MAX_PROBE_HEADERS = 8
+export const MAX_PROBE_HEADER_VALUE = 1000
+/** Never sent: Mushi sets these itself, or they control the connection. */
+const FORBIDDEN_HEADERS = new Set(['host', 'content-type', 'content-length', 'transfer-encoding', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade', 'expect', 'proxy-connection'])
+/** Sign in as an account: sent only when marked as a credential. */
+const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'api-key', 'apikey'])
+
+interface ProbeHeaderInput {
+  name: string
+  value: string
+  credential?: boolean
+}
+
+function isCredentialHeader(name: string): boolean {
+  return CREDENTIAL_HEADERS.has(name.trim().toLowerCase())
+}
+
+/**
+ * The headers to keep (names lower-cased, in order), or why not. Authorization
+ * is refused when the endpoint already signs in as the test login.
+ */
+export function probeHeadersProblem(
+  input: readonly ProbeHeaderInput[],
+  authMode: 'none' | 'test_login',
+): { ok: true; headers: Array<{ name: string; value: string; credential: boolean }> } | { ok: false; error: string } {
+  if (input.length > MAX_PROBE_HEADERS) return { ok: false, error: `Add at most ${MAX_PROBE_HEADERS} extra headers.` }
+  const out: Array<{ name: string; value: string; credential: boolean }> = []
+  const seen = new Set<string>()
+  for (const h of input) {
+    const name = h.name.trim().toLowerCase()
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return { ok: false, error: `"${h.name.slice(0, 64)}" is not a header name. Use letters, digits and dashes.` }
+    if (FORBIDDEN_HEADERS.has(name) || name.startsWith('sec-') || (name.startsWith('proxy-') && name !== 'proxy-authorization')) return { ok: false, error: `Mushi sets ${name} itself. Leave it out.` }
+    if (seen.has(name)) return { ok: false, error: `${name} is listed twice.` }
+    seen.add(name)
+    if (typeof h.value !== 'string' || h.value.length === 0 || h.value.length > MAX_PROBE_HEADER_VALUE) return { ok: false, error: `Give ${name} a value of at most ${MAX_PROBE_HEADER_VALUE} characters.` }
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(h.value)) return { ok: false, error: `The value of ${name} has a line break or a control character.` }
+    const credential = isCredentialHeader(name)
+    if (credential && name === 'authorization' && authMode === 'test_login') return { ok: false, error: 'This endpoint already signs in as your test login. Remove the Authorization header, or set Send as to No sign-in.' }
+    if (credential && h.credential !== true) return { ok: false, error: `${name} signs in as an account. Tick "This header signs in" to send it.` }
+    out.push({ name, value: h.value, credential })
+  }
+  return { ok: true, headers: out }
+}
+
+// ── A daily limit ────────────────────────────────────────────────────────────
+// Customer endpoints often allow a user a number of messages a day. A run
+// sends only what today allows; the rest waits, and the daily security check
+// sends it after the next UTC midnight.
+
+export const MAX_PROBE_DAILY_LIMIT = 100
+
+/** The start of the UTC day `now` is in. */
+export function utcDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+}
+
+/** When waiting probes may go: the next UTC midnight. */
+export function nextUtcDay(now: Date): Date {
+  return new Date(utcDayStart(now).getTime() + 86_400_000)
+}
+
 /** The DNS record and the file that prove a host, for the console to show. */
 export function probeChallenge(host: string, token: string): { recordName: string; recordValue: string; fileUrl: string; fileBody: string } {
   return { recordName: `${PROBE_TXT_PREFIX}.${host}`, recordValue: `${PROBE_TXT_VALUE}${token}`, fileUrl: `https://${host}${PROBE_FILE_PATH}`, fileBody: `${PROBE_TXT_VALUE}${token}` }

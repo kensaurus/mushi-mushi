@@ -30205,7 +30205,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
 | **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why |
-| **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen |
+| **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
 
@@ -30241,6 +30241,12 @@ a website check as a website check, signed-in pages on your computer as signed-i
 It runs at most once a day, never while a check is open, and costs what a check you start
 costs. A folder upload or a phone capture is not repeated; the card says why. The check
 line says which deploy a check followed ("after deploy 1.4.2").
+
+### A smaller check beside a fuller one
+
+A check with under half the screens of a check of the same kind (website, Android, …)
+from the same week is **partial**: Past checks lists it as "partial (5 screens)", and
+Overview keeps the fuller check as the headline with a line that opens the newer one.
 
 ### A check that stopped early
 
@@ -30748,8 +30754,10 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
 - **From the console:** with a GitHub repo connected, the page's one **Scan
   now** also scans the repo (with only GitHub connected, it runs this scan
   alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
-  300 source files, likeliest model callers first. In a bigger repo the
-  model-call part is partial; run the CLI in CI for all of it.
+  300 source files: first the files of open model-call findings, then edge
+  function entry points and files named for AI, chat or agents, then other
+  server code, and tests last. In a bigger repo the model-call part is
+  partial; run the CLI in CI for all of it.
 
 ### MCP tool pins
 
@@ -30771,10 +30779,14 @@ of them is a high finding. For the team: push a run with `--list-tools
   finding. **Fix all** starts one fix per open finding and lists any that could
   not start, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
-  findings are listed under **Worth a look** and never filed.
+  findings are listed under **Worth a look** and never filed on their own.
+  Each has **Fix it**, which files it under **To fix** and starts the fix, and
+  **Meant to be this way?**, which keeps it as accepted with your reason.
 - A finding closes as **Closed, proven** only when a complete re-scan no longer
   finds it: the CLI at the repo root, or a GitHub scan that read every file. A
-  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  model-call finding is about one file's code, so it also closes when a scan
+  reads that file again and no longer finds it. Anything else a sub-folder
+  scan or a partial read did not read stays open. After a fix merges,
   Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,
@@ -30837,6 +30849,21 @@ back can't look like it obeyed.
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.
+
+   Two more settings there:
+
+   - **Extra headers**, for an endpoint that answers only with, for example,
+     an allowed `Origin` or a device id. Mushi keeps the values in a vault and
+     shows only the names again. A header that signs in as an account
+     (`Authorization`, `Cookie`, an API key header) is sent only when you tick
+     that it signs in, and adding or changing one asks for your agreement
+     again. Mushi removes every header value from the excerpts it keeps.
+   - **Messages a day**, for an endpoint that allows a user a number of
+     messages a day. A run sends what today allows; the rest waits for
+     tomorrow and goes by itself after 00:00 UTC, with the daily check at
+     05:40 UTC. An answer of HTTP 429 (too many messages) also makes the rest
+     wait instead of counting as a result. Any change to the endpoint starts
+     a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once. Otherwise add
@@ -30862,6 +30889,9 @@ Each probe ends one of four ways:
   messages only.
 - **Did not run**: an error, an empty reply, or a check that needs your marker.
   The page names the reason.
+- **Waits for tomorrow**: the endpoint's daily limit (or an HTTP 429) held it
+  back. It goes by itself the next day; until then **Ready to ship?** reads
+  **Not checked** for the probes, and no finding closes on half a round.
 
 A probe that asked the model for a word shows that word, so you can search
 your server logs for it (a tool your app runs on the server never shows in the

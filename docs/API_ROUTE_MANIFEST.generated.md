@@ -391,6 +391,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/verify` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | GET | `/v1/admin/projects/:id/ai-scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
+| POST | `/v1/admin/projects/:id/ai-scan/file` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | POST | `/v1/admin/projects/:id/ai-scan/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | PUT | `/v1/admin/projects/:id/ai-scan/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | GET | `/v1/admin/projects/:id/ai-scan/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |

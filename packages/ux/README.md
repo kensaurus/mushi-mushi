@@ -140,6 +140,9 @@ mushi-ux scorecard --url https://example.com/admin/ \
 
 The worker then runs `mushi-ux upload <dir> --platform web --source playwright`.
 
+`mushi-ux upload` takes up to 200 screens as one check. Above 60 it sends them in parts of 60
+into the same run, as the console does.
+
 ## Explore signed-in screens
 
 `mushi-ux explore` runs short sessions where a model picks what a curious or careless user would do next (forms with odd input, back and reload mid-task, double-clicks, filters that match nothing), in the same read-only browser and cached profile as the audit. The model only chooses actions; code decides what is a bug.

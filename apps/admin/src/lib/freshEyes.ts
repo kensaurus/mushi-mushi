@@ -16,7 +16,7 @@ import type { PersonaFields } from './personas'
 /** A persona as the test page reads it (GET …/fresh-eyes `personas`): the saved fields, no brief. */
 export type FreshEyesPersona = PersonaFields & { id: string }
 
-export type FreshEyesStallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps'
+export type FreshEyesStallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps' | 'unverified'
 
 export interface FreshEyesStep {
   n: number
@@ -152,6 +152,7 @@ export const STALL_LABEL: Record<FreshEyesStallReason, string> = {
   model_gave_up: 'Did not know what to do next',
   model_unavailable: 'The model did not answer (not your app)',
   out_of_steps: 'Ran out of steps',
+  unverified: 'Not verified: nothing proved the goal',
 }
 
 /** "6 min 12 s", "45 s", "1 h 3 min". */

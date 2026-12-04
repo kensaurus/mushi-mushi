@@ -99,6 +99,8 @@ import {
   nativeConfigPath,
   pinContextCandidate,
   rankContextCandidates,
+  scanFlaggedPath,
+  unpinnedPackage,
   underRepoGlobs,
   FULL_CONTEXT_LIMITS,
   type FullFileContext,
@@ -155,6 +157,19 @@ import { budgetSnapshot, checkAutofixBudget, dispatchTrigger, fixCostReserve, is
 import { type AnthropicCacheUsage, extractCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts';
 import { siblingDispatchRow } from '../_shared/sibling-dispatch.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
+import { publicFetch } from '../_shared/safe-fetch.ts';
+
+/** npm's latest published version of a package, or null (SSRF-checked, 4 s). */
+async function npmLatestVersion(pkg: string): Promise<string | null> {
+  try {
+    const r = await publicFetch(`https://registry.npmjs.org/${pkg.replace('/', '%2F')}/latest`, { timeoutMs: 4000, maxBytes: 512 * 1024, accept: 'application/json' });
+    if (r.status !== 200) return null;
+    const v = (JSON.parse(r.text) as { version?: unknown }).version;
+    return typeof v === 'string' && /^\d+\.\d+\.\d+([-+][\w.-]+)?$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 import { notifyTeamFixEvent } from '../_shared/team-notify.ts';
 import { notifyReportStatusTransition } from '../_shared/report-status-notify.ts';
 import {
@@ -1080,8 +1095,15 @@ ${
       // falls back to the OpenAI pool. Quota/auth failures mark the exhausted
       // key and advance to the next one automatically (Phase 0 multi-key pool).
 
+      // An unpinned MCP package (ADR 0101): the model cannot look a version up and
+      // asked a person for one, so it gets npm's latest as a fact to pin.
+      const pinPkg = unpinnedPackage(report);
+      const pinTo = pinPkg ? await npmLatestVersion(pinPkg) : null;
+      const promptReport = pinPkg && pinTo
+        ? { ...report, description: `${(report.description as string | null | undefined) ?? ''}\n\nVersion to pin: npm's latest published version of ${pinPkg} is ${pinTo} (registry.npmjs.org, ${new Date().toISOString().slice(0, 10)}). Pin exactly this version.` }
+        : report;
       const userPrompt = buildUserPrompt(
-        report,
+        promptReport,
         settings,
         codeContext,
         repo,
@@ -3229,8 +3251,9 @@ async function assembleFullFileContext(
   // A Mushi Mushi config check (ADR 0086): the fix is in the config file the
   // check read, which nothing above finds. It seeds the repo map, so the code
   // that imports it ranks near it, and is pinned first again after the map.
-  const configPath = nativeConfigPath(report);
-  const configWhy = 'the config file the Mushi Mushi check flagged';
+  // An AI and agents scan finding (ADR 0101) names its file the same way.
+  const configPath = nativeConfigPath(report) ?? scanFlaggedPath(report);
+  const configWhy = report.source === 'ai_scan' ? 'the file the AI and agents scan flagged' : 'the config file the Mushi Mushi check flagged';
   const evidence = rankContextCandidates({
     literalHits,
     indexLiteralHits,
