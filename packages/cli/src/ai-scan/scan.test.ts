@@ -62,6 +62,16 @@ describe('scanRepo', () => {
     expect(loose.complete.llm_calls).toBe(false)
   })
 
+  it('skips a file over 1 MB and still reads the small ones', () => {
+    const big = `${PUSH_FREE_TEXT}
+${'x'.repeat(1024 * 1024)}`
+    const root = tree({ 'AGENTS.md': PUSH_FREE_TEXT, 'CLAUDE.md': big })
+    const s = scanRepo(root)
+    expect(s.scanned.agent_rules).toBe(1)
+    expect(s.findings.filter((f) => f.file === 'CLAUDE.md')).toEqual([])
+    expect(s.findings.filter((f) => f.file === 'AGENTS.md').map((f) => f.ruleId)).toEqual(['injection_text'])
+  })
+
   it('refuses a folder that does not exist', () => {
     expect(() => scanRepo(join(tmpdir(), 'mushi-no-such-dir-xyz'))).toThrow()
   })
