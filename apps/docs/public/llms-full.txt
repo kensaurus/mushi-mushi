@@ -23873,7 +23873,7 @@ itself may still work. When another key still has credits, the page says "The fr
 credits on 2 old Cursor keys ended. The current key works, so fixes still run.", and
 the Cursor card on Integrations says the same.
 
-- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
+- **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. Spend-down also paces each key by its account's usage meter. It sends nothing once the account is at its cap. It waits a tick when the account is using its plan faster than it needs to reach the cap by its reset. Without a reading, the daily limit alone applies. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
 - When every app has nothing left to send, the row says so. Watching more of your live sites (below) is the way to find more.
 - **Review follow-ups** sends a pull request the Opus review marked "fix first" back to a new Cursor agent with the review's findings, at most twice per pull request and never on a "hold". The line names the model each round uses; when a **Last round model** is set in Settings → AI keys, the second round, which only happens after the first did not satisfy the reviewer, runs on it (for example Opus while the first stays on Grok).
 
@@ -31073,6 +31073,26 @@ Supabase. Keys are stored encrypted in Supabase Vault, and after saving the list
 only a short hint of each key. A key can belong to one app or be shared with your other
 apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
 [Spend credits](/admin/credits)).
+
+Each Cursor key shows how much of its plan the account has used and when that resets.
+Mushi Mushi reads this every 10 minutes with Cursor's own usage call, which Cursor does
+not document. A new cloud fix starts on the key whose account should pay, in this order:
+
+1. An app's own key first, then its organization's and universal keys, then each key's
+   priority.
+2. Among keys at the same place, the account that resets first, because unused usage is
+   lost at the reset.
+3. Then the account with the most room.
+
+Keys are skipped in these cases:
+
+- A key whose account is at its cap (98%, or 97% with on-demand billing on) is skipped
+  until it resets.
+- A key whose on-demand spend goes up is stopped until its reset.
+- A key whose usage cannot be read counts as unknown. It is tried only after the keys
+  that have room.
+
+**Stop reading its usage** turns the reading off for one key.
 
 **Run AI on** picks Claude or OpenAI for every app in the organization. An owner or
 admin can change it.

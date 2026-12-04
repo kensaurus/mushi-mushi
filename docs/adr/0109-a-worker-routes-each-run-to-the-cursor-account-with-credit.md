@@ -17,10 +17,17 @@ Code: `packages/cli/src/worker/cursor-accounts.ts`, `worker/daemon.ts`, `worker/
 (`cleanAccounts`), `api/routes/work-heartbeat.ts`, `api/routes/work-status.ts`
 (`PUT /v1/admin/work/hosts/:id/accounts`), `api/routes/work.ts`; migration
 `20261204620000_worker_account_routing.sql`; console
-`apps/admin/src/components/pipeline/WhoPaysSection.tsx`, `lib/whoPays.ts`.
+`apps/admin/src/components/pipeline/WhoPaysSection.tsx`, `lib/whoPays.ts`. Cloud keys and
+spend-down: `_shared/cursor-usage.ts`, `_shared/cursor-usage-db.ts`, `_shared/cursor-keys.ts`
+(`cursorKeyForNewWork`), `_shared/agent-adapters.ts` (`markCursorKeyExhausted`),
+`_shared/spend-down.ts` (`spendDownWindow`), `spend-down-worker/index.ts`,
+`api/routes/settings-research.ts` (`PUT /v1/admin/byok/keys/:keyId/usage-meter`, the key
+list), console `components/settings/CursorUsageLine.tsx`.
 Tests: `cursor-accounts.test.ts`, `daemon.test.ts`, `protocol.test.ts`, `sandbox.test.ts`
-(CLI); `work-lanes.test.ts`, `work-status-routes.test.ts`, `audit-required-sites.test.ts`
-(server); `whoPays.test.ts`, `WorkersPanel.test.tsx` (console).
+(CLI); `work-lanes.test.ts`, `work-status-routes.test.ts`, `audit-required-sites.test.ts`,
+`cursor-usage.test.ts` (incl. parity with the CLI router), `agent-adapters.test.ts`,
+`spend-down.test.ts` (server); `whoPays.test.ts`, `WorkersPanel.test.tsx`,
+`CursorUsageLine.test.ts` (console).
 Research: `cursor-routing-2026-12-04.md` (operator notes, not in the repo).
 
 ## Context
@@ -119,6 +126,36 @@ and it matched the dashboard within a point on 2026-12-03.
    - The meter call sends the key only to Cursor, from the worker process.
      `"meter": false` turns it off for an account.
 
+7. **The same rules for the keys in Settings > AI keys** (cloud agents and
+   spend-down use the same Cursor accounts).
+   - Every spend-down tick (pg_cron, every 10 minutes) reads each active Cursor
+     key's meter, at most every 10 minutes per key, and stores it in
+     `byok_keys.usage_reading`. It never stores the key or the token.
+   - A key whose on-demand spend rose since its last reading in the same cycle
+     gets `exhausted_until` = its reset. It is billing past its plan.
+   - A new cloud agent (`cursorKeyForNewWork`) tries the pool in this order:
+     - the owner's place first: the app's own keys, then its organization's,
+       then universal keys (ADR 0023/0031), then each key's priority;
+     - at the same place, the account that resets first, then the most room;
+     - keys with no fresh reading after every key with room, in the owner's
+       order (as before this ADR).
+   - A key whose account is at its cap (98%, a point lower with on-demand on) is
+     set aside. It is never the last resort either.
+   - The app's Integrations key (no pool row) stays first, as before.
+   - A key Cursor refuses as spent rests until its account's reset when no
+     renewal date was typed in.
+   - Spend-down's window ends at the date the owner typed, else at the account's
+     own reset from its meter.
+   - Each tick paces the account:
+     - it dispatches nothing at the cap;
+     - it waits when the account uses its plan faster than 1.5× the straight
+       line to its cap by its reset;
+     - with no reading, the daily count limit applies, as before.
+     The summary says why (`pace`).
+   - Settings > AI keys shows each Cursor key's meter, its reset and what
+     happens at the cap. It has a switch to stop reading that key's usage
+     (`usage_meter`; off = unknown).
+
 ## Consequences
 
 - **Deploy order.** Apply the migration before the functions. Until it is applied:
@@ -133,11 +170,15 @@ and it matched the dashboard within a point on 2026-12-03.
   - With one account, nothing changes.
   - With several, accounts with unknown usage wait unless the owner allows them.
   - The refusal path still sets a spent account aside.
-- **Terms.** We found no Cursor term about one person holding several accounts.
-  That is not proof that it is allowed. Each account's key is added by its holder,
-  on a machine its owner runs, for that owner's apps only.
-- **Not covered yet.**
-  - The cloud key pool (ADR 0023) and spend-down (ADR 0028) still skip a key only
-    after Cursor refuses it, and spend-down still counts dispatches. Either can use
-    the same meter later. Spend-down's note that "Cursor has no API for remaining
-    credit" is out of date.
+- **Terms.** `[unverified]` We found no Cursor term about one person holding
+  several accounts. That is not proof that it is allowed.
+  - Each account's key is added by its holder, on a machine its owner runs, for
+    that owner's apps only.
+  - Cloud keys keep ADR 0023/0031's scoping: a key serves only the apps its owner
+    shares it with.
+  - The console says this in the "Who pays" section.
+- **Cloud dispatch reads one more small row set** (the pool keys' readings) per new
+  agent. The meter calls run only in the spend-down cron, never in a dispatch.
+- **ADR 0028 changes.** Spend-down no longer needs a typed expiry date when the
+  meter can be read. Its note that "Cursor has no API for remaining credit" was
+  updated.
