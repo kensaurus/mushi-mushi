@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { siteCheckBlocker, siteCheckCap, siteCheckLine } from './ScreensSiteCheck'
+import { siteCheckAction, siteCheckBlocker, siteCheckCap, siteCheckLine, siteCheckPrefill } from './ScreensSiteCheck'
 
 describe('Check my website', () => {
   it('says where the check is, in plain words', () => {
@@ -25,5 +25,28 @@ describe('Check my website', () => {
     expect(siteCheckBlocker({ loading: false, error: null, info: ready }, '  ', false)?.reason).toBe("Enter your site's address to check it.")
     expect(siteCheckBlocker({ loading: false, error: null, info: ready }, 'https://a.example', false)).toBeNull()
     expect(siteCheckBlocker({ loading: true, error: null, info: null }, '', true)).toBeNull()
+  })
+})
+
+// Owner 2026-12-04: the console moved to mushi.kensaur.us (ADR 0091); Screens kept offering kensaur.us/mushi-mushi.
+describe('an app that moved', () => {
+  const moved = { from: 'https://kensaur.us/mushi-mushi', to: 'https://mushi.kensaur.us', lastSeenFrom: '2026-10-22T00:52:06Z', lastSeenTo: '2026-12-04T05:16:53Z' }
+
+  it('fills in where the app runs now, and saves it before checking', () => {
+    const info = { url: 'https://kensaur.us/mushi-mushi', suggested: null, moved, canSave: true }
+    expect(siteCheckPrefill(info)).toBe('https://mushi.kensaur.us')
+    expect(siteCheckAction(info, 'https://mushi.kensaur.us')).toEqual({ label: "Use https://mushi.kensaur.us as this app's address", save: true })
+    // Checking the old address on purpose does not save anything.
+    expect(siteCheckAction(info, 'https://kensaur.us/mushi-mushi')).toEqual({ label: 'Check my site', save: false })
+    // Someone who cannot save is only told.
+    expect(siteCheckAction({ ...info, canSave: false }, 'https://mushi.kensaur.us').save).toBe(false)
+  })
+
+  it('takes the address Overview sent, and keeps a saved address that did not move', () => {
+    expect(siteCheckPrefill({ url: 'https://mushi.kensaur.us/', suggested: null, moved: null }, 'https://mushi.kensaur.us')).toBe('https://mushi.kensaur.us')
+    expect(siteCheckPrefill({ url: 'https://glot.example', suggested: null, moved: null })).toBe('https://glot.example')
+    expect(siteCheckPrefill({ url: null, suggested: 'https://kensaur.us/yen-yen', moved: null }, 'javascript:alert(1)')).toBe('https://kensaur.us/yen-yen')
+    // A different saved address is a plain check (a retry of a sub-path is never saved as the app's address).
+    expect(siteCheckAction({ url: 'https://glot.example', canSave: true, moved: null }, 'https://glot.example/app')).toEqual({ label: 'Check my site', save: false })
   })
 })

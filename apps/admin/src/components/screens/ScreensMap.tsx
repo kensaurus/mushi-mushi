@@ -26,6 +26,8 @@ import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 interface MapVerdicts {
   projectId: string
   runId: string
+  /** When the check shown started. */
+  checkedAt?: string | null
   causes: readonly UxScorecardCause[]
   onChanged: () => void
 }
@@ -299,7 +301,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
                       if (cause && verdicts) {
                         return (
                           <div className="mt-2.5 pl-4">
-                            <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={cause} screenKey={screen.key} onChanged={verdicts.onChanged} />
+                            <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={cause} screenKey={screen.key} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} />
                           </div>
                         )
                       }

@@ -24,6 +24,15 @@
  *          address: ?check=<id>&screen=<path>&finding=<cause key> (the older
  *          ?run=<id> still opens a check).
  *
+ *          Owner 2026-12-04 ("why are all the screens still so low score?"):
+ *          the only check was 12 days old with 48 fixes merged since, its age
+ *          a muted line under the scores. Now an out-of-date check (3 days,
+ *          or any fix since) leads the page with "Check again" as its one
+ *          main button, and its numbers say they are from before; a check
+ *          taken where the app no longer runs says where it runs now, with a
+ *          one-click "Check <there>"; a finding whose bug's fix shipped is
+ *          "Fixed in PR #N" and not counted.
+ *
  * Data: GET /v1/admin/projects/:pid/ux-scorecard?shots=1[&run=<id>] (the UX
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
@@ -46,10 +55,10 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { runProvenance, staleCheckNote } from '../lib/screensProvenance'
+import { checkAgain, runProvenance } from '../lib/screensProvenance'
 import {
   accuracyLabel,
-  causeDismissed,
+  causeCounted,
   causeIsSerious,
   compareSummary,
   downloadAllLabel,
@@ -229,7 +238,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             projectId={projectId}
             primary={!failedLine && !filesReady}
             retry={siteRetry}
-            onDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null }); q.reload() }}
+            // "Check <where the app runs now>" on Overview: the address to check (and save) instead.
+            prefill={params.get('site')}
+            onDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null, site: null }); q.reload() }}
             onFailed={() => { setSiteRetry(null); q.reload() }}
           />
           <ScreensAutoCapture projectId={projectId} />
@@ -268,9 +279,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const seriousCauses = data!.causes.filter(causeIsSerious)
   const manyCauses = manyScreenCauses(data!.causes, data!.rows)
   const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
-  const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => !causeDismissed(c)).length
+  // A cause whose bug's fix shipped since the check is listed apart and not counted either (owner 2026-12-04).
+  const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => causeCounted(c, run.started_at)).length
   // The tile's detail counts only rows its list shows.
-  const contradictions = manyCauses.filter((c) => c.kind === 'contradiction' && !causeDismissed(c)).length
+  const contradictions = manyCauses.filter((c) => c.kind === 'contradiction' && causeCounted(c, run.started_at)).length
   const accuracy = accuracyLabel(data!.accuracy)
   // R9: the newest check is the headline (it shows the newest build), and says when it covers less than the last one.
   const smaller = smallerThanLast(run, data!.runs)
@@ -278,6 +290,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const verdicts = {
     projectId,
     runId: run.local_run_id,
+    checkedAt: run.started_at,
     onChanged: () => {
       if (runId) q.reload()
       else set({ check: run.local_run_id })
@@ -293,7 +306,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
   // The newest check only: an older one picked on purpose is already labelled with its date.
-  const staleNote = runId ? null : staleCheckNote(run.started_at)
+  const again = runId ? null : checkAgain(run.started_at, data!.fixesSince)
+  // Where the app runs now, when this check looked where it used to (ADR 0091 moved the console).
+  const moved = runId ? null : (data!.moved ?? null)
+  const checkThere = (to: string) => set({ view: 'add', site: to })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
     <ScreensRunningCheck
@@ -331,7 +347,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
             {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
           </Btn>
-          <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+          {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
+          <Btn size="sm" variant={failedLine || readyLine || again || moved ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
         </>,
       )}
       {tabs}
@@ -342,6 +359,27 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
       ) : (
         <>
+          {/* An out-of-date check leads (owner 2026-12-04): its age, the fixes since, one "Check again". */}
+          {again || moved ? (
+            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+                <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
+                <Btn
+                  size="sm"
+                  variant={failedLine || readyLine ? 'ghost' : 'primary'}
+                  onClick={() => (moved ? checkThere(moved.to) : set({ view: 'add' }))}
+                  data-testid="screens-check-again"
+                >
+                  {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
+                </Btn>
+              </p>
+              <p className="text-xs text-fg-secondary">
+                {[moved && again ? again.line : null, again?.scoresNote ?? null, moved ? `Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null]
+                  .filter(Boolean)
+                  .join(' ')}
+              </p>
+            </div>
+          ) : null}
           {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
           <div className="flex flex-col gap-1">
             {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
@@ -359,20 +397,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               ) : ''}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
-            {staleNote ? (
-              <p className="flex flex-wrap items-center gap-x-2 border-l-2 border-warn pl-2 text-xs text-fg" role="status" data-testid="screens-stale">
-                <span>{staleNote}</span>
-                <button type="button" className="font-medium text-link underline-offset-2 hover:underline" onClick={() => set({ view: 'add' })}>
-                  Check new screens
-                </button>
-              </p>
-            ) : null}
             {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
                 100 px tall. Each tile's sub-line is the hover text and is read after the number;
                 Serious and On many screens open the list below, filtered. */}
             <StatLine
               data-testid="screens-summary"
-              label="This check in numbers"
+              label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
               // How it compares is a muted note after the numbers, not a paragraph of its own (ADR 0081).
               // The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's.
               suffixTitle={
@@ -428,7 +458,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <figure className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
                 <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
                 <figcaption className="text-2xs leading-relaxed text-fg-muted">
-                  <span className="block font-medium text-fg-secondary">Screens by score</span>
+                  <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
                   <span className="block">
                     <span className="text-danger-foreground">■</span> 1–4 need work {summary.bands.needsWork}
                   </span>
@@ -464,6 +494,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       )}
     </div>
   )
+}
+
+/** "mushi.kensaur.us", "kensaur.us/mushi-mushi/admin": an address without its scheme or a trailing slash. */
+function plainAddress(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
 }
 
 /** A check that can be compared: finished, with screens. */

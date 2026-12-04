@@ -78,17 +78,43 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
     .join(' · ')
 }
 
-/** Days after which a check is called out of date: about one release cycle. */
-const STALE_CHECK_DAYS = 7
+/**
+ * Days after which a check is called out of date. Three, not seven (owner
+ * 2026-12-04: a 12-day-old check headlined the page in a small muted line,
+ * and every app's "check again" bar is "over 3 days old").
+ */
+const STALE_CHECK_DAYS = 3
+
+/** The lead line of an out-of-date check: its age, the fixes since, and what that means for its scores. */
+export interface CheckAgain {
+  days: number
+  fixes: number
+  /** "Your last check is 12 days old, and 48 fixes shipped since." */
+  line: string
+  /** "These scores are from 21 Nov, before them." */
+  scoresNote: string
+}
 
 /**
- * "This check is 11 days old." when the check is older than a week, else null. An 11-day-old
- * check read as the app's current state (scorecard 2026-12-02).
+ * Pure: the check is out of date (three days or more), or fixes shipped
+ * after it started (owner 2026-12-04: "why are all the screens still so low
+ * score?": 48 fixes had merged since the only check). Null while it is
+ * current. Leads the page with "Check again"; its scores read as from before.
  */
-export function staleCheckNote(startedAt: string | null | undefined, now: number = Date.now()): string | null {
+export function checkAgain(startedAt: string | null | undefined, fixesSince: { count: number } | null | undefined, now: number = Date.now()): CheckAgain | null {
   if (!startedAt) return null
   const t = Date.parse(startedAt)
   if (!Number.isFinite(t)) return null
-  const days = Math.floor((now - t) / 86_400_000)
-  return days >= STALE_CHECK_DAYS ? `This check is ${days} days old, so it may not show your app as it is now.` : null
+  const days = Math.max(0, Math.floor((now - t) / 86_400_000))
+  const fixes = Math.max(0, fixesSince?.count ?? 0)
+  if (days < STALE_CHECK_DAYS && fixes === 0) return null
+  const age = days === 0 ? 'from today' : days === 1 ? '1 day old' : `${days} days old`
+  const shipped = fixes === 1 ? '1 fix shipped since' : `${fixes} fixes shipped since`
+  const when = day(startedAt)
+  return {
+    days,
+    fixes,
+    line: fixes ? `Your last check is ${age}, and ${shipped}.` : `Your last check is ${age}. Your app may have changed since.`,
+    scoresNote: fixes ? `These scores are from ${when}, before ${fixes === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.`,
+  }
 }

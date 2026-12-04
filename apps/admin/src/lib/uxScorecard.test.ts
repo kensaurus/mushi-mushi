@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  causeCounted,
+  causeFixedSince,
   downloadAllLabel,
   causeIsSerious,
   causeScreenList,
@@ -317,5 +319,24 @@ describe('downloadAllLabel', () => {
     expect(downloadAllLabel([shot(null), shot(null, false)])).toBe('Download all 2 (with 1 not scored)')
     expect(downloadAllLabel([shot(null), shot(null)])).toBe('Download all 2')
     expect(downloadAllLabel([{ url: null, row: null }])).toBe('Download all')
+  })
+})
+
+// Owner 2026-12-04: a finding whose bug's fix shipped after the check is not an open serious problem.
+describe('a finding fixed since the check', () => {
+  const at = '2026-11-21T13:03:57Z'
+  const bug = (fixed: { pr: number | null; url: string | null; at: string | null } | null) => ({
+    mark: { verdict: 'bug' as const, reason: null, note: null, at: '2026-12-02T00:00:00Z', reportId: 'r', fixed },
+  })
+  it('is set apart and not counted until a new check confirms it', () => {
+    expect(causeFixedSince(bug({ pr: 1346, url: null, at: '2026-12-03T00:00:00Z' }), at)).toBe(true)
+    expect(causeCounted(bug({ pr: 1346, url: null, at: '2026-12-03T00:00:00Z' }), at)).toBe(false)
+    expect(causeFixedSince(bug({ pr: null, url: null, at: null }), at)).toBe(true)
+  })
+  it('stays open when the fix shipped before the check that still sees it, or never shipped', () => {
+    expect(causeFixedSince(bug({ pr: 1200, url: null, at: '2026-11-20T00:00:00Z' }), at)).toBe(false)
+    expect(causeCounted(bug(null), at)).toBe(true)
+    expect(causeCounted({ mark: { verdict: 'not_a_problem', reason: 'wrong', note: null, at, reportId: null } }, at)).toBe(false)
+    expect(causeCounted({ mark: null }, at)).toBe(true)
   })
 })

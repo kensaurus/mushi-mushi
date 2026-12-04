@@ -1,0 +1,85 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * FILE: apps/admin/src/components/screens/ScreensCauses.test.tsx
+ * PURPOSE: "Fix these first" after fixes shipped (owner 2026-12-04: "why are
+ *          all the screens still so low score?"). On the console's only check
+ *          36 of the 47 causes had been made bugs whose fixes merged, and all
+ *          of them still read as open serious problems. A cause whose fix
+ *          shipped after the check is listed apart, "Fixed since this check:
+ *          check again to confirm", and is not counted; one whose fix shipped
+ *          before the check that still sees it stays open.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../lib/supabase', () => ({ apiFetchMutate: vi.fn() }))
+
+import { ScreensCauses } from './ScreensCauses'
+import type { UxScorecardCause } from '../../lib/uxScorecard'
+
+const CHECKED = '2026-11-21T13:03:57Z'
+const cause = (key: string, fixedAt: string | null | 'none'): UxScorecardCause => ({
+  patternKey: `ux:copy:${key}`,
+  dimension: 'copy',
+  severity: 'high',
+  kind: 'shared',
+  title: `Problem ${key}`,
+  problem: 'p',
+  fix: 'f',
+  pages: ['/a'],
+  confidence: 0.9,
+  evidenceSeen: true,
+  mark:
+    fixedAt === 'none'
+      ? null
+      : { verdict: 'bug', reason: null, note: null, at: '2026-11-22T00:00:00Z', reportId: `r-${key}`, fixed: { pr: 1346, url: null, at: fixedAt } },
+})
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+describe('Fix these first after fixes shipped', () => {
+  it('lists a cause fixed since the check apart, with its PR, and counts only the open ones', () => {
+    const causes = [cause('open', 'none'), cause('shipped', '2026-12-03T00:00:00Z'), cause('did-not-hold', '2026-11-20T00:00:00Z')]
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ScreensCauses, {
+            causes,
+            rows: [{ key: '/a', label: 'A', sameAs: null }],
+            filter: 'all',
+            onFilter: vi.fn(),
+            onOpenScreen: vi.fn(),
+            verdicts: { projectId: 'p', runId: 'run', onChanged: vi.fn(), checkedAt: CHECKED },
+          }),
+        ),
+      ),
+    )
+    const heading = host.querySelector('h2')!.textContent
+    expect(heading).toBe('Fix these first2')
+    const open = [...host.querySelectorAll('ol')[0]!.querySelectorAll('[data-testid="screens-cause"]')].map((li) => li.getAttribute('data-finding'))
+    expect(open).toEqual(['ux:copy:open', 'ux:copy:did-not-hold'])
+    const fixed = host.querySelector('[data-testid="screens-causes-fixed"]')!
+    expect(fixed.querySelector('summary')!.textContent).toBe('Fixed since this check (1): check again to confirm')
+    expect(fixed.querySelector('[data-testid="finding-fixed"]')!.textContent).toBe('Fixed in PR #1346 on 3 Dec. Check again to confirm')
+    expect(host.textContent).toContain('Fixed in PR #1346 on 20 Nov, but still seen on this check')
+  })
+})

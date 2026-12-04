@@ -25,10 +25,21 @@ import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { apiFetchMutate } from '../../lib/supabase'
 import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
 
-/** Pure: the line a marked finding shows. */
-export function markLine(mark: NonNullable<UxScorecardCause['mark']>): string {
+/**
+ * Pure: the line a marked finding shows. A bug whose fix shipped says so, with
+ * the PR (owner 2026-12-04: shipped fixes stayed "Made a bug" in red): after
+ * the check, "check again to confirm"; before it, the fix did not clear it.
+ * `checkedAt`: when the check shown started.
+ */
+export function markLine(mark: NonNullable<UxScorecardCause['mark']>, checkedAt?: string | null): string {
   const on = screensDate(mark.at)
   if (mark.verdict === 'confirmed') return `Confirmed${on ? ` on ${on}` : ''}`
+  if (mark.verdict === 'bug' && mark.fixed) {
+    const pr = mark.fixed.pr ? `Fixed in PR #${mark.fixed.pr}` : 'Marked fixed'
+    const when = mark.fixed.at ? screensDate(mark.fixed.at) : ''
+    const after = !mark.fixed.at || !checkedAt || Date.parse(mark.fixed.at) > Date.parse(checkedAt)
+    return after ? `${pr}${when ? ` on ${when}` : ''}. Check again to confirm` : `${pr} on ${when}, but still seen on this check`
+  }
   if (mark.verdict === 'bug') return `Made a bug${on ? ` on ${on}` : ''}`
   const why = NOT_A_PROBLEM_REASONS.find((r) => r.id === mark.reason)?.label.split(':')[0]?.toLowerCase()
   return `Marked not a problem${on ? ` on ${on}` : ''}${why ? ` (${why})` : ''}`
@@ -56,6 +67,7 @@ export function ScreensFindingActions({
   screenKey,
   onChanged,
   compact = false,
+  checkedAt = null,
 }: {
   projectId: string
   /** The check this finding is shown in. */
@@ -67,6 +79,8 @@ export function ScreensFindingActions({
   onChanged: () => void
   /** A list row: copy under More, laid out in the caller's flex row. */
   compact?: boolean
+  /** When the check shown started: a fix that shipped after it says "check again to confirm". */
+  checkedAt?: string | null
 }) {
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState<NotAProblemReason>('capture_fault')
@@ -142,8 +156,15 @@ export function ScreensFindingActions({
     <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
         <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`} data-testid="finding-mark">
-          <span className="font-medium text-fg">{markLine(mark)}</span>
+          <span className="font-medium text-fg" data-testid={mark.fixed ? 'finding-fixed' : undefined}>
+            {markLine(mark, checkedAt)}
+          </span>
           {mark.note ? <span>“{mark.note}”</span> : null}
+          {mark.fixed?.url && mark.fixed.pr ? (
+            <a className="font-medium text-brand hover:underline" href={mark.fixed.url} target="_blank" rel="noreferrer">
+              PR #{mark.fixed.pr}
+            </a>
+          ) : null}
           {mark.verdict === 'bug' && mark.reportId ? (
             <Link className="font-medium text-brand hover:underline" to={`/reports/${mark.reportId}`}>
               Open the bug

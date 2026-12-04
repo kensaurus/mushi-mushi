@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBuildLabel, runProvenance, staleCheckNote, versionedLabel } from './screensProvenance'
+import { runBuildLabel, runProvenance, checkAgain, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -45,11 +45,25 @@ describe('which build a check shows', () => {
 })
 
 // Scorecard 2026-12-02: a check from 21 Nov was shown on 2 Dec as the current state, with no age.
-describe('staleCheckNote', () => {
-  const now = Date.parse('2026-12-02T12:00:00Z')
-  it('says how old a check over a week old is', () => {
-    expect(staleCheckNote('2026-11-21T22:03:00Z', now)).toBe('This check is 10 days old, so it may not show your app as it is now.')
-    expect(staleCheckNote('2026-11-30T12:00:00Z', now)).toBeNull()
-    expect(staleCheckNote(null, now)).toBeNull()
+// Owner 2026-12-04: still the headline at 12 days old, in a muted line, with 48 fixes merged since.
+// The rule changed from "a week old" to "three days old, or any fix shipped since" (checkAgain).
+describe('checkAgain', () => {
+  const now = Date.parse('2026-12-04T06:00:00Z')
+  it('leads with the age and the fixes since, and says the scores are from before them', () => {
+    expect(checkAgain('2026-11-21T13:03:57Z', { count: 48 }, now)).toEqual({
+      days: 12,
+      fixes: 48,
+      line: 'Your last check is 12 days old, and 48 fixes shipped since.',
+      scoresNote: 'These scores are from 21 Nov, before those fixes.',
+    })
+  })
+  it('calls a check three days old out of date, even with no fix since', () => {
+    expect(checkAgain('2026-11-30T19:20:48Z', { count: 0 }, now)?.line).toBe('Your last check is 3 days old. Your app may have changed since.')
+    expect(checkAgain('2026-12-01T14:02:31Z', { count: 0 }, now)).toBeNull()
+    expect(checkAgain('2026-12-01T14:02:31Z', null, now)).toBeNull()
+  })
+  it('calls a recent check out of date once a fix shipped after it', () => {
+    expect(checkAgain('2026-12-04T01:00:00Z', { count: 1 }, now)?.line).toBe('Your last check is from today, and 1 fix shipped since.')
+    expect(checkAgain(null, { count: 3 }, now)).toBeNull()
   })
 })
