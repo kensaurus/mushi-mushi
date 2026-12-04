@@ -235,7 +235,7 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
  * a proposed migration are sent: the rest need a person's choice first.
  */
 /** Why Fix all leaves a "made outside your migrations" finding alone. */
-export const DRIFT_CHOOSE = 'Choose which objects to keep and which to remove first: use Fix it on its own row.'
+const DRIFT_CHOOSE = 'Choose which objects to keep and which to remove first: use Fix it on its own row.'
 
 const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
 
