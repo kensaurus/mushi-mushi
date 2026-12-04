@@ -516,7 +516,10 @@ describe('Local workers on /credits', () => {
     await render()
     const row = host.querySelector('[data-testid="credits-worker-model-l1"]')!
     expect(row.textContent).toContain('tsumagoi')
-    expect(row.textContent).toContain('claude-opus-5-5-medium')
+    // The model reads as its name (scorecard C2); the raw slug stays on hover.
+    expect(row.textContent).toContain('Claude Opus 5.5 Medium')
+    expect(row.textContent).not.toContain('claude-opus-5-5-medium')
+    expect(row.querySelector('[title="claude-opus-5-5-medium"]')).not.toBeNull()
     expect(row.textContent).toContain('taking reports')
     expect(host.querySelector('[data-testid="credits-worker-models"] a[href="/pipeline?tab=workers"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="credits-idle"]')).toBeNull()
