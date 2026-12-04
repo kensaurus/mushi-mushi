@@ -52,7 +52,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       }}
       onConfirm={dismiss}
     >
-      <CloseReasonSelect value={reason} onChange={setReason} source={report.source} />
+      <CloseReasonSelect value={reason} onChange={setReason} />
     </ConfirmDialog>
   )
 }

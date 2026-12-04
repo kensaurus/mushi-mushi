@@ -4,10 +4,14 @@
  *          and the bulk bar, so every close path offers the same reasons.
  *
  * The reporter sees matching copy ("We couldn't reproduce it. Reply if it
- * happens again."); spam and a false alarm close silently. A false alarm is
- * offered only when Mushi's own check filed the report. Values are
+ * happens again."); spam and "Test or false alarm" close silently. Values are
  * `reports_closed_reason_check`. Missing info is not a close — use "Ask for
  * more info" in the Reporter view instead.
+ *
+ * "Test or false alarm" (`false_alarm`) is offered for every report since
+ * 2026-12-04 (ADR 0104): a tester's own SDK report had no fitting reason and
+ * was closed as "No reason" (pentest re-test). Before, it was only for a
+ * report Mushi's own check filed.
  */
 
 export interface CloseReason {
@@ -15,15 +19,6 @@ export interface CloseReason {
   label: string
   /** Needs the report grouped under its canonical one first (report page only). */
   needsGroup?: boolean
-  /** Only when Mushi's own check filed the report. There is no human reporter. */
-  ownCheck?: boolean
-}
-
-/** `reports.source` values Mushi files itself. Same set the API accepts. */
-const MUSHI_CHECK_SOURCES = new Set<string>(['site_audit', 'site_watch', 'security_advisory', 'security_scan', 'fresh_eyes', 'code_audit', 'ux_scorecard', 'native_config', 'security_check'])
-
-function isMushiCheckSource(source: string | null | undefined): boolean {
-  return typeof source === 'string' && MUSHI_CHECK_SOURCES.has(source)
 }
 
 export const CLOSE_REASONS: readonly CloseReason[] = [
@@ -32,16 +27,11 @@ export const CLOSE_REASONS: readonly CloseReason[] = [
   { value: 'working_as_intended', label: 'Works as intended' },
   { value: 'duplicate', label: 'Same as another report', needsGroup: true },
   { value: 'spam', label: 'Spam (reporter is not told)' },
-  { value: 'false_alarm', label: "False alarm (Mushi Mushi's check was wrong)", ownCheck: true },
+  { value: 'false_alarm', label: 'Test or false alarm (nobody is told)' },
 ]
 
 /** Reasons a list or bulk close can offer without looking at each report. */
-export const QUICK_CLOSE_REASONS: readonly CloseReason[] = CLOSE_REASONS.filter((r) => !r.needsGroup && !r.ownCheck)
-
-/** Reasons the close picker may offer for a report from `source`. */
-export function closeReasonsFor(source: string | null | undefined): readonly CloseReason[] {
-  return isMushiCheckSource(source) ? CLOSE_REASONS : CLOSE_REASONS.filter((r) => !r.ownCheck)
-}
+export const QUICK_CLOSE_REASONS: readonly CloseReason[] = CLOSE_REASONS.filter((r) => !r.needsGroup)
 
 /**
  * The message the reporter gets, word for word, for the confirm dialog
@@ -75,7 +65,7 @@ export function closeReasonSentryNotice(reason: string): string {
 /** What closing tells the reporter(s), for the confirm dialog. */
 export function closeReasonNotice(reason: string, count = 1): string {
   if (reason === 'spam') return count === 1 ? 'Closed as spam: the reporter is not told.' : 'Closed as spam: reporters are not told.'
-  if (reason === 'false_alarm') return "Closed as a false alarm: nobody is told. Mushi Mushi's check was wrong."
+  if (reason === 'false_alarm') return count === 1 ? 'Closed as a test or false alarm: nobody is told.' : 'Closed as tests or false alarms: nobody is told.'
   const who = count === 1 ? 'The reporter sees' : 'Each reporter sees'
   return `${who} “${REPORTER_SEES[reason] ?? 'Closed.'}”`
 }

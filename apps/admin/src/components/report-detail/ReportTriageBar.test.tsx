@@ -355,14 +355,15 @@ describe('ReportTriageBar Not a code bug', () => {
       ?.querySelector('select') as HTMLSelectElement
   }
 
-  it('does not offer a false alarm on a widget report', async () => {
-    const reason = await openClosePicker('widget')
-    expect(Array.from(reason.options).map((o) => o.value)).not.toContain('false_alarm')
+  // Pentest re-test 2026-12-04: a tester's own SDK report had no fitting reason (ADR 0104).
+  it('offers "Test or false alarm" on a widget report too', async () => {
+    const reason = await openClosePicker('site_audit')
+    expect(Array.from(reason.options).map((o) => o.value)).toContain('false_alarm')
   })
 
-  it('offers a false alarm on a site audit and closes with it', async () => {
+  it('closes a widget report as a test or false alarm', async () => {
     const onTriage = vi.fn(async () => {})
-    const reason = await openClosePicker('site_audit', onTriage)
+    const reason = await openClosePicker('widget', onTriage)
     expect(Array.from(reason.options).map((o) => o.value)).toContain('false_alarm')
     await act(async () => {
       reason.value = 'false_alarm'

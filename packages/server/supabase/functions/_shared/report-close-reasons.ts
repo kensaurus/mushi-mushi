@@ -6,9 +6,11 @@
  * as "couldn't reproduce" all told their reporters only "closed" (HHTP,
  * 2026-10-09). The reporter message and the console both follow the reason.
  *
- * `false_alarm` is only for a report Mushi's own check filed (site audit,
- * live-site watch, known vulnerability). There is no human reporter, so that
- * close sends no notification (`silentClosedReason`).
+ * `false_alarm` reads "Test or false alarm" in the console: a test report
+ * someone sent to try the setup, or a check of Mushi's that was wrong. It
+ * sends no notification (`silentClosedReason`). Until 2026-12-04 it was only
+ * for a report Mushi's own check filed, so a tester's own SDK report could
+ * only be closed as "No reason" (pentest re-test, 2026-12-04; ADR 0104).
  */
 
 /** `reports_closed_reason_check` (20261002120000, plus false_alarm, deferred_over_cap and expired_no_progress). */
@@ -25,26 +27,6 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * `reports.source` values Mushi files itself. Kept in step with the console.
- * fresh_eyes and code_audit joined on 2026-10-28: the first live fresh-eyes
- * run filed four runner artifacts that could not be closed as a false alarm.
- */
-const MUSHI_CHECK_SOURCES: ReadonlySet<string> = new Set([
-  'site_audit',
-  'site_watch',
-  'security_advisory',
-  // The host's own CI scan (mushi-security.yml, ADR 0074).
-  'security_scan',
-  'fresh_eyes',
-  'code_audit',
-  'ux_scorecard',
-  // Config keys the installed native plugin never reads (ADR 0086).
-  'native_config',
-  // The security check for Supabase apps (ADR 0095).
-  'security_check',
-])
-
-/**
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
  */
@@ -55,8 +37,8 @@ export function silentClosedReason(reason: string | null | undefined): boolean {
 }
 
 /**
- * Whether `reason` may be stored on a report from `source`. A false alarm on
- * a person's report would dismiss their bug and tell them nothing.
+ * Whether `reason` may be stored on a report from `source` by a person or a
+ * key (the PATCH route). The two reasons Mushi sets itself are refused there.
  */
 export function closedReasonAllowed(reason: string, source: string | null | undefined): boolean {
   if (!CLOSED_REASONS.has(reason)) return false
@@ -64,21 +46,21 @@ export function closedReasonAllowed(reason: string, source: string | null | unde
   if (reason === 'deferred_over_cap') return source === 'code_audit'
   // Only an expiry sets it (report-expiry.ts), with the old status kept for Undo.
   if (reason === 'expired_no_progress') return false
-  if (reason !== 'false_alarm') return true
-  return typeof source === 'string' && MUSHI_CHECK_SOURCES.has(source)
+  return true
 }
 
 /**
  * Reasons a bulk close accepts (`reports_closed_reason_check`, minus
  * "duplicate": that needs each report grouped under its canonical report
- * first, which a bulk close cannot check row by row, and minus "false_alarm":
- * a batch can mix a person's report with a check).
+ * first, which a bulk close cannot check row by row, and minus the two
+ * reasons Mushi sets itself). "Test or false alarm" joined on 2026-12-04.
  */
 export const BULK_CLOSED_REASONS: ReadonlySet<string> = new Set([
   'not_reproducible',
   'wont_fix',
   'working_as_intended',
   'spam',
+  'false_alarm',
 ])
 
 /**

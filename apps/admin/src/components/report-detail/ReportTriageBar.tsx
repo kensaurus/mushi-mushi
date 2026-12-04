@@ -21,7 +21,7 @@ import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
-import { closeReasonSentryNotice, closeReasonsFor } from '../../lib/closeReasons'
+import { CLOSE_REASONS, closeReasonSentryNotice } from '../../lib/closeReasons'
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
@@ -215,7 +215,7 @@ export function ReportTriageBar({
             className="!w-auto"
           >
             <option value="">No reason</option>
-            {closeReasonsFor(report.source).map((r) => (
+            {CLOSE_REASONS.map((r) => (
               <option key={r.value} value={r.value} disabled={r.needsGroup && !report.report_group_id}>
                 {r.label}
                 {r.needsGroup && !report.report_group_id ? ' (group it first)' : ''}

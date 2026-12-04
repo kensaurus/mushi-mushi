@@ -99,19 +99,20 @@ describe('DismissReportDialog', () => {
     expect(onDismissed).toHaveBeenCalledTimes(1)
   })
 
-  it('offers a false alarm only when Mushi Mushi filed the report, and stores it', async () => {
+  // Since 2026-12-04 (ADR 0104) a person's own test report closes as "Test or false alarm" too.
+  it('offers "Test or false alarm" on a person’s report and on a check, and stores it', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
-    await render({ id: 'r1', source: 'widget' })
-    expect(reasonValues()).not.toContain('false_alarm')
-
     await render({ id: 'r1', source: 'site_audit' })
+    expect(reasonValues()).toContain('false_alarm')
+
+    await render({ id: 'r1', source: 'widget' })
     expect(reasonValues()).toContain('false_alarm')
     const select = document.body.querySelector('select') as HTMLSelectElement
     await act(async () => {
       select.value = 'false_alarm'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(document.body.textContent).toContain("Closed as a false alarm: nobody is told. Mushi Mushi's check was wrong.")
+    expect(document.body.textContent).toContain('Closed as a test or false alarm: nobody is told.')
     await act(async () => button('Dismiss')?.click())
     expect(apiFetch).toHaveBeenCalledWith(
       '/v1/admin/reports/r1',

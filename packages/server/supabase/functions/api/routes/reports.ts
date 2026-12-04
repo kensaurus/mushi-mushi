@@ -1685,18 +1685,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           400,
         );
       }
-      // A false alarm means Mushi's check was wrong. On a person's report it
-      // would dismiss their bug and tell them nothing.
-      if (
-        updates.closed_reason === 'false_alarm' &&
-        !closedReasonAllowed('false_alarm', (report as { source?: string | null } | null)?.source)
-      ) {
+      // The reasons Mushi sets itself (the backlog cap, an expiry) are not set by hand.
+      // "Test or false alarm" fits any report since 2026-12-04 (ADR 0104).
+      if (!closedReasonAllowed(updates.closed_reason, (report as { source?: string | null } | null)?.source)) {
         return c.json(
           {
             ok: false,
             error: {
               code: 'VALIDATION_ERROR',
-              message: 'closed_reason "false_alarm" is only for a report Mushi\'s own check filed',
+              message: `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
             },
           },
           400,
