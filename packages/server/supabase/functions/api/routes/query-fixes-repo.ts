@@ -122,6 +122,74 @@ async function movePrimaryRepo(
 /** Report statuses a newly opened fix PR moves to `fixing` (never fixed, resolved, verified or dismissed). */
 const OPEN_FOR_FIXING = ['new', 'pending', 'submitted', 'queued', 'classified', 'grouped', 'triaged', 'in_progress', 'reopened'];
 
+/** Stored events merged into one repo activity response. */
+const REPO_ACTIVITY_EVENT_CAP = 2000;
+
+interface RepoActivityStoredRow {
+  fix_attempt_id: string;
+  kind: string;
+  status: string | null;
+  label: string;
+  detail: string | null;
+  at: string;
+}
+
+/**
+ * The function is missing until migration 20261204500000 is applied
+ * (PostgREST PGRST202, or Postgres 42883 when the call skips PostgREST).
+ */
+function isMissingRepoActivityFn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === 'PGRST202' || error.code === '42883') return true;
+  return /could not find the function|function .* does not exist/i.test(error.message ?? '');
+}
+
+/**
+ * Newest stored events for these attempts, by event time (`at`), for this
+ * project only.
+ *
+ * `project_id = $p and fix_attempt_id = any($ids) order by at desc limit 2000`
+ * is planned from the project index and was cancelled (57014), which this
+ * route returned as HTTP 500. `repo_activity_events` starts from the attempt
+ * ids, so the read uses (fix_attempt_id, at) and still drops another
+ * project's row. Before that function exists, each attempt is read on its
+ * own with the same project filter and the same `at` order. A list of
+ * attempt ids in one statement is the scan that timed out.
+ */
+async function loadRepoActivityEvents(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  attemptIds: string[],
+): Promise<{ rows: RepoActivityStoredRow[]; error: { code?: string; message?: string; details?: string | null; hint?: string | null } | null }> {
+  const rpc = await db.rpc('repo_activity_events', {
+    p_project_id: projectId,
+    p_attempt_ids: attemptIds,
+    p_limit: REPO_ACTIVITY_EVENT_CAP,
+  });
+  if (!rpc.error) {
+    return { rows: Array.isArray(rpc.data) ? (rpc.data as RepoActivityStoredRow[]) : [], error: null };
+  }
+  if (!isMissingRepoActivityFn(rpc.error)) return { rows: [], error: rpc.error };
+  const rows: RepoActivityStoredRow[] = [];
+  for (let i = 0; i < attemptIds.length; i += 25) {
+    const parts = await Promise.all(attemptIds.slice(i, i + 25).map((id) =>
+      db
+        .from('fix_events')
+        .select('fix_attempt_id, kind, status, label, detail, at')
+        .eq('project_id', projectId)
+        .eq('fix_attempt_id', id)
+        .order('at', { ascending: false })
+        .limit(REPO_ACTIVITY_EVENT_CAP),
+    ));
+    for (const part of parts) {
+      if (part.error) return { rows: [], error: part.error };
+      rows.push(...((part.data ?? []) as RepoActivityStoredRow[]));
+    }
+  }
+  rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  return { rows: rows.slice(0, REPO_ACTIVITY_EVENT_CAP), error: null };
+}
+
 export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/query/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
@@ -1629,7 +1697,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // GitHub webhook handler and ci-sync write. A stored row wins per kind
     // for its attempt (the per-fix timeline's mergeStoredFixTimeline rule),
     // so nothing appears twice and stages without a stored row still show.
-    // Cap on attempt count + per-row synthesis keeps the response fast.
+    // Stored rows come from repo_activity_events (one index lookup per
+    // attempt, newest by `at`, this project only). Cap on attempt count
+    // keeps the response fast.
     const { data: fixes } = await db
       .from('fix_attempts')
       .select(
@@ -1668,15 +1738,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
-      const { data: stored, error: storedErr } = await db
-        .from('fix_events')
-        .select('fix_attempt_id, kind, status, label, detail, at')
-        .eq('project_id', projectId)
-        .in('fix_attempt_id', fixIds)
-        .order('at', { ascending: false })
-        .limit(2000);
+      const { rows: stored, error: storedErr } = await loadRepoActivityEvents(db, projectId, fixIds);
       if (storedErr) return dbError(c, storedErr);
-      for (const e of stored ?? []) {
+      for (const e of stored) {
         const list = storedByFix.get(e.fix_attempt_id) ?? [];
         list.push({
           kind: e.kind as RepoActivityEvent['kind'],

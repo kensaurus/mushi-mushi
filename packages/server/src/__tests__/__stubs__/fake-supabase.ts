@@ -452,7 +452,34 @@ export class FakeDb {
     }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
+    if (fn === 'repo_activity_events' && !this.options.rpc) return this.repoActivityEvents(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+  }
+
+  /**
+   * `public.repo_activity_events` (migration 20261204500000): this project's
+   * events for the given attempts, newest event time first, capped by p_limit.
+   * An event whose attempt id was asked for but whose project_id differs is
+   * left out.
+   */
+  private repoActivityEvents(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    const failure = this.options.failRead?.('fix_events') ?? null
+    if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    const ids = new Set((args.p_attempt_ids as unknown[]) ?? [])
+    const cap = Number(args.p_limit ?? 2000)
+    const rows = this.table('fix_events')
+      .filter((e) => e.project_id === args.p_project_id && ids.has(e.fix_attempt_id))
+      .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')))
+      .slice(0, Number.isFinite(cap) && cap > 0 ? cap : 0)
+      .map((e) => ({
+        fix_attempt_id: e.fix_attempt_id,
+        kind: e.kind,
+        status: e.status ?? null,
+        label: e.label,
+        detail: e.detail ?? null,
+        at: e.at,
+      }))
+    return { data: rows, error: null }
   }
 
   /**
