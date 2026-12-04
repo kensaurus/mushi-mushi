@@ -50,7 +50,7 @@ import { REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../
 import { runInBackground } from '../../_shared/background.ts';
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
-import { attachCombinedAttempts, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
+import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
@@ -1028,7 +1028,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
   // the person accepted an MCP elicitation for exactly this fix and key.
   // ---------------------------------------------------------------------------
   app.post('/v1/admin/fixes/:id/merge', adminOrApiKey({ scope: 'fixes:merge' }), async (c) => {
-    const fixId = c.req.param('id')!;
+    const db0 = getServiceClient();
+    // A combined fix's other reports (ADR 0111) merge through the lead, which owns the PR and its review.
+    const fixId = await leadAttemptId(db0, c.req.param('id')!);
     const userId = c.get('userId') as string;
     const authMethod = c.get('authMethod') as string | undefined;
     const db = getServiceClient();
@@ -1079,9 +1081,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
   // running is a 409, and each fix is limited to 3 re-runs an hour.
   // ---------------------------------------------------------------------------
   app.post('/v1/admin/fixes/:id/review', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
-    const fixId = c.req.param('id')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
+    // A combined fix (ADR 0111) is reviewed once, on its lead.
+    const fixId = await leadAttemptId(db, c.req.param('id')!);
 
     const { data: attempt, error: fetchErr } = await db
       .from('fix_attempts')
@@ -1271,10 +1274,12 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // GitHub webhook handler (push / pull_request / check_run) and ci-sync.
     // Stored rows win per kind; stages they lack are filled from the attempt
     // columns (see _shared/fix-timeline.ts).
+    // A combined fix's other reports (ADR 0111) show the lead's events, review and checks: one PR.
+    const prAttemptId = await leadAttemptId(db, fix.id);
     const { data: storedEvents } = await db
       .from('fix_events')
       .select('kind, status, label, detail, at')
-      .eq('fix_attempt_id', fix.id)
+      .eq('fix_attempt_id', prAttemptId)
       .order('at', { ascending: true })
       .limit(200);
 
@@ -1291,8 +1296,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // ADR 0035: the merge gates for the current head, the automatic-merge
     // outcome and any regression after a Mushi merge.
     const [review, verification] = await Promise.all([
-      loadFixReview(db, fix.id, (fix.commit_sha as string | null) ?? null),
-      loadFixVerification(db, fix.id, (fix.commit_sha as string | null) ?? null),
+      loadFixReview(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
+      loadFixVerification(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
     ]);
 
     if (storedEvents && storedEvents.length > 0) {

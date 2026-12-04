@@ -66,6 +66,7 @@ import { liveRevertGithub } from '../_shared/revert-prs-github.ts'
 import { prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts'
 import { ciGithub, refreshFixCiInfra } from '../_shared/ci-jobs.ts'
 import type { FixCiInfra } from '../_shared/ci-infra.ts'
+import { leadAttemptId } from '../_shared/fix-together-fanout.ts'
 
 const log = rootLog.child('ci-sync')
 const app = new Hono()
@@ -295,10 +296,12 @@ app.post('/ci-sync', async (c) => {
   }
 
   if (body.fix_attempt_id) {
+    // A combined fix's other reports (ADR 0111) sync through the lead, which owns the PR.
+    const attemptId = await leadAttemptId(db, body.fix_attempt_id)
     const { data: attempt, error } = await db
       .from('fix_attempts')
       .select(ATTEMPT_COLUMNS)
-      .eq('id', body.fix_attempt_id)
+      .eq('id', attemptId)
       .maybeSingle()
     if (error) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
@@ -308,7 +311,7 @@ app.post('/ci-sync', async (c) => {
     // A person linked the closed fix to the merged PR it shipped in (console, F1).
     const shippedIn = Number(body.shipped_in)
     if (Number.isSafeInteger(shippedIn) && shippedIn > 0) {
-      const { data: fresh } = await db.from('fix_attempts').select(SHIP_ATTEMPT_COLUMNS).eq('id', body.fix_attempt_id).maybeSingle()
+      const { data: fresh } = await db.from('fix_attempts').select(SHIP_ATTEMPT_COLUMNS).eq('id', attemptId).maybeSingle()
       const row = (fresh ?? attempt) as ShipAttemptRow
       const token = await shipToken(db)(row)
       const shipped = token ? await linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn) : { linked: false as const, reason: 'unreadable' as const }
