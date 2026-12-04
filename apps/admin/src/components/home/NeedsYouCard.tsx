@@ -139,15 +139,28 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
   )
 }
 
-function FixFirst({ section, quiet }: { section: HomeSection<FixFirstItem[]> | undefined; quiet: boolean }) {
-  const items = section?.status === 'ok' ? (section.data ?? []) : []
+/**
+ * @internal Exported for tests.
+ * Where the card's one primary button goes: the first row on the card, whichever list it is in.
+ * Each "Fix these first" one-click fix and the first Needs you row were all primary, so the card
+ * showed up to four (ADR 0099: one primary per section). A first cause with only a guided fix has
+ * no button to make primary, so the first Needs you row keeps it.
+ */
+export function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean): 'fix_first' | 'needs_you' | null {
+  if (primaryElsewhere) return null
+  const first = fixFirst[0]
+  if (!first) return 'needs_you'
+  return first.fix?.kind === 'one_click' ? 'fix_first' : 'needs_you'
+}
+
+function FixFirst({ items, primary }: { items: readonly FixFirstItem[]; primary: boolean }) {
   if (items.length === 0) return null
   return (
     <div className="mb-2 border-b border-rule-subtle pb-2" data-testid="home-fix-first">
       <p className="mb-1 text-2xs font-semibold text-fg-secondary">Fix these first</p>
       <ol className="divide-y divide-edge-subtle">
-        {items.slice(0, 3).map((item) => (
-          <FixFirstRow key={item.key} item={item} quiet={quiet} />
+        {items.map((item, i) => (
+          <FixFirstRow key={item.key} item={item} quiet={!(primary && i === 0)} />
         ))}
       </ol>
     </div>
@@ -157,7 +170,9 @@ function FixFirst({ section, quiet }: { section: HomeSection<FixFirstItem[]> | u
 export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
   const stayOnThisApp = useStayOnThisApp()
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
-  const hasRootCauses = fixFirst?.status === 'ok' && (fixFirst.data ?? []).length > 0
+  const causes = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
+  const hasRootCauses = causes.length > 0
+  const primary = primaryRow(causes, primaryElsewhere)
   // Every read answered, nothing waits, and the app has real reports.
   const trulyClear = !hasRootCauses && partial.length === 0 && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
@@ -183,7 +198,7 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
           After the setup step above:
         </p>
       )}
-      <FixFirst section={fixFirst} quiet={primaryElsewhere} />
+      <FixFirst items={causes} primary={primary === 'fix_first'} />
       <HomeSectionBody section={section} what="what needs you" notConnectedText="Nothing to check yet.">
         {(items) => {
           const all = [...leading, ...items].slice(0, NEEDS_YOU_LIMIT)
@@ -208,8 +223,8 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                           </ol>
                         ) : null}
                       </div>
-                      {/* One primary action: the costliest item; the rest are text links (ADR 0099). */}
-                      <Btn size="sm" variant={i === 0 && !primaryElsewhere ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
+                      {/* One primary action: the first row on the card; the rest are text links (ADR 0099). */}
+                      <Btn size="sm" variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
                         {item.action.label}
                       </Btn>
                     </li>
