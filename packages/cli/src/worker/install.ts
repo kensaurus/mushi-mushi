@@ -50,6 +50,30 @@ function systemdQuote(arg: string): string {
  * The systemd user unit. The key is never in
  * it: the daemon reads the keychain or its 0600 file.
  */
+/**
+ * Where `mushi worker install` keeps the worker key. On Linux the daemon runs
+ * as a systemd user service or under another service manager, which has no
+ * unlocked keychain: a key saved to the keychain from the install's shell
+ * (WSL, ssh) was out of the daemon's reach, and it stopped with "No worker
+ * key" (host k, 2026-12-04). So Linux uses the 0600 file the daemon reads;
+ * macOS and Windows keep the OS keychain when it works.
+ */
+/**
+ * The API endpoint `mushi worker install` writes into the worker config: the
+ * flag, MUSHI_API_ENDPOINT, the CLI login's, else Mushi Cloud's. A key made in
+ * the hosted console's Workers tab and installed with --key-stdin on a machine
+ * with no `mushi login` left the config without one, and the daemon stopped
+ * with "No API endpoint" (host k, 2026-12-04). Self-hosted users pass
+ * --endpoint, as the console's install line says.
+ */
+export function installEndpoint(o: { flag?: string; env?: string; login?: string | null; cloud: string }): string {
+  return o.flag || o.env || o.login || o.cloud
+}
+
+export function workerKeyStore(platform: NodeJS.Platform, keychainEnabled: boolean): 'keychain' | 'file' {
+  return platform === 'linux' || !keychainEnabled ? 'file' : 'keychain'
+}
+
 export function systemdUnit(o: { node: string; cli: string; path: string; configPath?: string }): string {
   const exec = [o.node, o.cli, 'work', '--daemon', ...(o.configPath ? ['--worker-config', o.configPath] : [])].map(systemdQuote).join(' ')
   return `[Unit]
