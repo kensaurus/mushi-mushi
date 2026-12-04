@@ -4,17 +4,24 @@
  *          screen change and whether this app trusts it, design rules on the
  *          added lines, screen scores before and after, first-time user tests,
  *          and the one verdict (ship / hold / needs_you). Missing evidence is
- *          "not checked", never a pass.
+ *          "not checked", never a pass. Also: path risk tiers, the PR title,
+ *          a model losing trust on its record, the AI review only adding a
+ *          stop, and the gate's off / warn / block mode.
  */
 
 import { describe, expect, it } from 'vitest'
 import {
+  aiReviewCheck,
+  changeRisk,
   designRuleHits,
   evaluateQuality,
+  isGenericTitle,
   isUiPath,
+  modelStanding,
   modelTrustedForUi,
   parseQualityPolicyPatch,
-  qualityAllowsQueue,
+  pathRisk,
+  qualityAllows,
   qualityPolicyFromRow,
   QUALITY_POLICY_DEFAULTS,
   type ChangedFile,
@@ -67,9 +74,9 @@ describe('model policy', () => {
     expect(r.uiTouched).toBe(false)
   })
 
-  it('an app can trust another model', () => {
+  it('an app can trust another model (once something checked the screen)', () => {
     const policy = qualityPolicyFromRow({ quality_ui_models: ['composer-*'] })
-    const r = evaluateQuality(input({ model: 'composer-2.5', policy, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }] }))
+    const r = evaluateQuality(input({ model: 'composer-2.5', policy, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 7 }] }))
     expect(r.verdict).toBe('ship')
   })
 })
@@ -147,10 +154,15 @@ describe('screen scores', () => {
     expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('pass')
   })
 
-  it('no after-score is "not checked" and is listed, and needs a person when the app requires scores', () => {
-    const shipped = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 8, after: null }] }))
-    expect(shipped.verdict).toBe('ship')
-    expect(shipped.notChecked.join(' ')).toContain('No screen score')
+  it('no after-score is "not checked" and is listed; with no user test either, a person looks (was: ship)', () => {
+    // Changed 2026-12-04 (ADR 0102 follow-up): a screen change nothing checked is not a pass.
+    const unchecked = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 8, after: null }] }))
+    expect(unchecked.verdict).toBe('needs_you')
+    expect(unchecked.reasons.join(' ')).toContain('nothing checked them')
+    expect(unchecked.notChecked.join(' ')).toContain('No screen score')
+    const tested = evaluateQuality(input({ files: ui, journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
+    expect(tested.verdict).toBe('ship')
+    expect(tested.notChecked.join(' ')).toContain('No screen score')
     const strict = evaluateQuality(input({ files: ui, policy: { ...P, requireScreens: true } }))
     expect(strict.verdict).toBe('needs_you')
   })
@@ -181,17 +193,133 @@ describe('the verdict', () => {
   })
 
   it('with the gate off everything ships, and the checks are still shown', () => {
-    const r = evaluateQuality(input({ policy: { ...P, enabled: false }, files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }] }))
+    const r = evaluateQuality(input({ policy: { ...P, mode: 'off' }, files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }] }))
     expect(r.verdict).toBe('ship')
     expect(r.reasons).toEqual(['The quality gate is off for this app.'])
     expect(r.checks.find((c) => c.id === 'design_rules')!.status).toBe('fail')
   })
 
-  it('only a ship, or a head a person approved, may be queued', () => {
-    expect(qualityAllowsQueue({ verdict: 'ship' })).toBe(true)
-    expect(qualityAllowsQueue({ verdict: 'hold' })).toBe(false)
-    expect(qualityAllowsQueue({ verdict: 'needs_you', approved_at: '2026-12-04T00:00:00Z' })).toBe(true)
-    expect(qualityAllowsQueue(null)).toBe(false)
+  it('in block mode only a ship, or a head a person approved, may merge on its own; no verdict is a stop', () => {
+    expect(qualityAllows('block', { verdict: 'ship' })).toBe(true)
+    expect(qualityAllows('block', { verdict: 'hold' })).toBe(false)
+    expect(qualityAllows('block', { verdict: 'needs_you', approvedAt: '2026-12-04T00:00:00Z' })).toBe(true)
+    expect(qualityAllows('block', null)).toBe(false)
+  })
+
+  it('warn shows the verdict but stops nothing; off stops nothing', () => {
+    expect(qualityAllows('warn', { verdict: 'hold' })).toBe(true)
+    expect(qualityAllows('off', null)).toBe(true)
+    const warned = evaluateQuality(input({ policy: { ...P, mode: 'warn' }, files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }] }))
+    expect(warned.verdict).toBe('hold')
+  })
+
+  it('a UI change nothing checked needs a person even from a trusted model', () => {
+    const r = evaluateQuality(input({ files: [{ filename: 'src/Card.tsx', patch: patch('<p className="text-fg">Hi</p>') }] }))
+    expect(r.verdict).toBe('needs_you')
+    expect(r.reasons).toHaveLength(1)
+    expect(r.reasons[0]).toContain('nothing checked them')
+  })
+})
+
+describe('risk by path', () => {
+  const f = (filename: string): ChangedFile => ({ filename, patch: patch('x') })
+
+  it('reads the database, CI, dependencies, agent instructions, sign-in and payments as high', () => {
+    for (const p of [
+      'packages/server/supabase/migrations/20261204_a.sql',
+      '.github/workflows/ci.yml',
+      'package.json',
+      'pnpm-lock.yaml',
+      'CLAUDE.md',
+      '.cursor/rules/a.mdc',
+      'src/lib/auth/session.ts',
+      'src/hooks/useAuth.ts',
+      'src/features/billing/Plan.tsx',
+      'android/app/src/main/AndroidManifest.xml',
+    ]) {
+      expect(pathRisk(p).tier, p).toBe('high')
+    }
+  })
+
+  it('does not read words that merely contain a sensitive word as high', () => {
+    expect(pathRisk('src/features/lessons/LessonCard.tsx').tier).toBe('medium')
+    expect(pathRisk('src/components/AuthorByline.tsx').tier).toBe('medium')
+    expect(pathRisk('src/pages/miracle.tsx').tier).toBe('medium')
+  })
+
+  it('reads copy, styles, docs and tests as low, and other code as medium', () => {
+    expect(changeRisk([f('locales/ja/common.json'), f('src/styles/app.css'), f('docs/a.md'), f('src/a.test.ts')], true).tier).toBe('low')
+    expect(changeRisk([f('src/styles/app.css'), f('src/lib/date.ts')], true).tier).toBe('medium')
+    expect(changeRisk([f('src/lib/date.ts')], false).tier).toBe('high')
+  })
+
+  it('a high-risk change needs a person whichever model wrote it, screen change or not', () => {
+    const r = evaluateQuality(input({ model: 'claude-opus-5-5', files: [f('supabase/migrations/1_grants.sql')] }))
+    expect(r.uiTouched).toBe(false)
+    expect(r.verdict).toBe('needs_you')
+    expect(r.riskTier).toBe('high')
+    expect(r.reasons[0]).toContain('the database')
+  })
+})
+
+describe('the pull request title', () => {
+  it('holds a title that says nothing', () => {
+    expect(isGenericTitle('fix: fix the reported bug')).toBe(true)
+    expect(isGenericTitle('fix: bug fix (MUSHI-3a17d2bf)')).toBe(true)
+    expect(isGenericTitle('Fix issue')).toBe(true)
+    expect(isGenericTitle('fix(ui): small improvements')).toBe(true)
+    const r = evaluateQuality(input({ title: 'fix: fix the reported bug', files: [{ filename: 'src/lib/date.ts', patch: patch('x') }] }))
+    expect(r.verdict).toBe('hold')
+    expect(r.reasons[0]).toContain('does not say what changed')
+  })
+
+  it('keeps real worker titles, with their prefix, MUSHI tag and cut ending', () => {
+    expect(isGenericTitle('fix: known security hole in qs 6.16.0: upgrade to 6.16.1 (MUSHI-e83fe51f)')).toBe(false)
+    expect(isGenericTitle('fix: scoped_rate_limit_claim RPC hits Postgres… (MUSHI-df4737f0)')).toBe(false)
+    expect(isGenericTitle('fix(journeys): let a person see the whole flow map')).toBe(false)
+  })
+
+  it('an unread title is "not checked", not a hold', () => {
+    const r = evaluateQuality(input({ files: [{ filename: 'src/lib/date.ts', patch: patch('x') }] }))
+    expect(r.checks.find((c) => c.id === 'title')!.status).toBe('not_checked')
+    expect(r.verdict).toBe('ship')
+  })
+})
+
+describe('a model losing trust on its record', () => {
+  it('two reverts, or three holds-or-reverts at 30% or more, demote it', () => {
+    expect(modelStanding({ fixes: 20, holds: 0, reverts: 2 }).demoted).toBe(true)
+    expect(modelStanding({ fixes: 8, holds: 3, reverts: 0 }).demoted).toBe(true)
+    expect(modelStanding({ fixes: 20, holds: 3, reverts: 0 }).demoted).toBe(false)
+    expect(modelStanding({ fixes: 2, holds: 1, reverts: 1 }).demoted).toBe(false)
+    expect(modelStanding(null).demoted).toBe(false)
+  })
+
+  it('a demoted model needs a person even off the screens and even when the app trusts it', () => {
+    const r = evaluateQuality(input({ model: 'grok-4.7-xhigh', modelRecord: { fixes: 6, holds: 2, reverts: 1 }, files: [{ filename: 'src/lib/date.ts', patch: patch('x') }] }))
+    expect(r.verdict).toBe('needs_you')
+    expect(r.reasons[0]).toContain('lost this app\'s trust')
+  })
+
+  it('a good record never grants trust to a model off the list', () => {
+    const r = evaluateQuality(input({ model: 'composer-2.5', modelRecord: { fixes: 50, holds: 0, reverts: 0 }, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 8 }] }))
+    expect(r.verdict).toBe('needs_you')
+  })
+})
+
+describe('the AI review only adds a stop', () => {
+  it('a hold from the AI review holds, a fix-first asks a person', () => {
+    expect(aiReviewCheck('hold').status).toBe('fail')
+    expect(aiReviewCheck('fix_first').status).toBe('needs_person')
+    const r = evaluateQuality(input({ aiReview: 'hold', files: [{ filename: 'src/lib/date.ts', patch: patch('x') }] }))
+    expect(r.verdict).toBe('hold')
+  })
+
+  it('a merge verdict lifts nothing another check found', () => {
+    const r = evaluateQuality(input({ aiReview: 'merge', model: 'composer-2.5', files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 7 }] }))
+    expect(r.verdict).toBe('needs_you')
+    const held = evaluateQuality(input({ aiReview: 'merge', files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }] }))
+    expect(held.verdict).toBe('hold')
   })
 })
 
@@ -199,7 +327,16 @@ describe('policy', () => {
   it('defaults every missing or bad field', () => {
     expect(qualityPolicyFromRow(null)).toEqual(P)
     expect(qualityPolicyFromRow({ quality_score_drop: 99, quality_ui_models: ['bad model name!'] })).toEqual({ ...P, uiModels: [] })
-    expect(qualityPolicyFromRow({ quality_gate_enabled: false }).enabled).toBe(false)
+    expect(qualityPolicyFromRow({ quality_gate_mode: 'warn' }).mode).toBe('warn')
+    expect(qualityPolicyFromRow({ quality_gate_mode: 'maybe' }).mode).toBe('block')
+    expect(P.mode).toBe('block')
+  })
+
+  it('a mode change needs a reason; the first console build\'s enabled flag maps to block / off', () => {
+    expect(parseQualityPolicyPatch({ mode: 'warn' })).toEqual({ ok: false, message: 'Say why you change the gate\'s mode (a few words). It goes to the audit log.' })
+    expect(parseQualityPolicyPatch({ mode: 'warn', reason: 'trial week' })).toEqual({ ok: true, patch: { quality_gate_mode: 'warn' } })
+    expect(parseQualityPolicyPatch({ mode: 'on', reason: 'x y z' })).toEqual({ ok: false, message: 'mode is off, warn or block.' })
+    expect(parseQualityPolicyPatch({ enabled: false, reason: 'not now' })).toEqual({ ok: true, patch: { quality_gate_mode: 'off' } })
   })
 
   it('validates a change and says what is wrong in plain words', () => {

@@ -991,3 +991,71 @@ describe('GET /v1/admin/fixes/:id/timeline — carries the merge checks (ADR 003
     expect(res.json.data.verification.gates).toEqual([expect.objectContaining({ id: 'ci', status: 'pending' })])
   })
 })
+
+describe('the quality gate at the shared merge gate (ADR 0102)', () => {
+  async function serviceMerge() {
+    const { gatedMergePullRequest } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    return gatedMergePullRequest(db as never, {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      number: 195,
+      fixAttemptId: FIX,
+      caller: 'service',
+      reason: 'merge_queue',
+      expectedHeadSha: 'sha1',
+      merge: { mergeMethod: 'squash' },
+    } as never)
+  }
+  const SETTINGS = [{ project_id: P, quality_gate_mode: 'block', quality_ui_models: ['grok-4.7-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [] }]
+  const hexFile = { filename: 'src/Card.tsx', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1,2 @@\n+const c = "#ff0000"' }
+  const migration = { filename: 'supabase/migrations/20261204_grants.sql', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+grant all on t to anon;' }
+
+  it('Mushi never merges a held head on its own; a console member is refused; an owner overrides with a reason (audited)', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS })
+    mocks.files.mockResolvedValue({ files: [hexFile], complete: true })
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'QUALITY_HOLD' })
+    const member = await call('POST', MERGE, {})
+    expect(member.status).toBe(409)
+    expect(member.json.error.code).toBe('QUALITY_HOLD')
+    expect(member.json.error.message).toContain('hex code')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Token added in the same release' })
+    expect(res.status).toBe(200)
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
+    expect(meta).toMatchObject({ gate_overrides: ['QUALITY_HOLD'], override_reason: 'Token added in the same release' })
+  })
+
+  it('a high-risk change needs a person: Mushi waits, a person in the console is that person', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS })
+    mocks.files.mockResolvedValue({ files: [migration], complete: true })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: false, code: 'QUALITY_NEEDS_YOU' })
+    expect((out as { message: string }).message).toContain('the database')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    const person = await call('POST', MERGE, {})
+    expect(person.status).toBe(200)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('warn mode stores the verdict and stops nothing', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ ...SETTINGS[0], quality_gate_mode: 'warn' }] })
+    mocks.files.mockResolvedValue({ files: [hexFile], complete: true })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: true })
+    expect(db.table('fix_quality_checks')).toEqual([expect.objectContaining({ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'hold' })])
+  })
+
+  it('a rolled-back release freezes the repo: Mushi merges no fix there until the revert merges', async () => {
+    const freeze = { id: 'rb1', project_id: P, repo: 'acme/app', merge_sha: 'abcdef1234', revert_pr_url: 'https://github.com/acme/app/pull/77', lifted_at: null, created_at: '2026-12-04T02:00:00Z' }
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, release_rollbacks: [freeze] })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: false, code: 'RELEASE_FROZEN' })
+    expect((out as { message: string }).message).toContain('pull/77')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    // Another repo of the app is not frozen.
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, release_rollbacks: [{ ...freeze, repo: 'acme/other' }] })
+    expect(await serviceMerge()).toMatchObject({ ok: true })
+  })
+})

@@ -10,8 +10,10 @@
  *   POST /v1/admin/fixes/:id/revert              open a revert PR for a merged fix; the result lists every step
  *   POST /v1/admin/releases/trains/:id/rollback  owner/admin: revert a merged release, and redeploy the commit
  *                                                before it when the app set a deploy workflow
- *   GET  /v1/admin/projects/:id/quality-policy   the app's policy
- *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it
+ *   GET  /v1/admin/projects/:id/quality-policy   the app's policy, its open release freezes, and each
+ *                                                model's record (and whether it lost trust)
+ *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it (a mode change needs a reason)
+ *   POST /v1/admin/projects/:id/release-freezes/:freezeId/lift  owner/admin: lift a freeze with a reason
  *   GET  /v1/admin/quality/fixes                 ?projectId= recent fix PRs with model and verdict
  *
  * Console session (jwtAuth) only: these act on GitHub for the app.
@@ -26,15 +28,17 @@ import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
-import { approveQuality, evaluateFixQuality, fixMadeBy, loadQualityPolicy, readQuality } from '../../_shared/quality-gate-db.ts'
-import { parseQualityPolicyPatch, QUALITY_POLICY_DEFAULTS } from '../../_shared/quality-gate.ts'
-import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
+import { approveQuality, evaluateFixQuality, fixMadeBy, loadQualityPolicy, modelRecordFor, readQuality } from '../../_shared/quality-gate-db.ts'
+import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLICY_DEFAULTS, type QualityPolicy } from '../../_shared/quality-gate.ts'
+import { activeFreezes, freezeMessage, liftFreeze, revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** What a server without the gate's tables reports: off. */
+const NOT_INSTALLED_POLICY: QualityPolicy = { ...QUALITY_POLICY_DEFAULTS, mode: 'off' }
 const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, pr_url, pr_number, pr_state, commit_sha, summary, llm_model, merged_at, merge_commit_sha, merged_via_pr_number, merged_via_pr_url, repo_id'
 
 interface AttemptRow extends RevertFixAttempt {
@@ -71,7 +75,7 @@ function ownerOrAdmin(c: Ctx, role: string | null, action: string): Response | n
 }
 
 /** The PR's head now, with a read-only token for its repo; null when GitHub cannot be read. */
-async function prHead(db: Db, attempt: AttemptRow): Promise<{ token: string; ref: { owner: string; repo: string }; n: number; headSha: string; open: boolean; merged: boolean } | null> {
+async function prHead(db: Db, attempt: AttemptRow): Promise<{ token: string; ref: { owner: string; repo: string }; n: number; headSha: string; title: string | null; open: boolean; merged: boolean } | null> {
   const pr = prRef(attempt.pr_url)
   if (!pr) return null
   const token = await resolveProjectGithubToken(db, attempt.project_id, await installationIdForAttempt(db, attempt), {
@@ -81,7 +85,7 @@ async function prHead(db: Db, attempt: AttemptRow): Promise<{ token: string; ref
   const ref = { owner: pr.owner, repo: pr.repo }
   const details = await fetchPullRequestDetails(token, ref, pr.n).catch(() => null)
   if (!details?.headSha) return null
-  return { token, ref, n: pr.n, headSha: details.headSha, open: details.state === 'open', merged: details.merged === true }
+  return { token, ref, n: pr.n, headSha: details.headSha, title: details.title ?? null, open: details.state === 'open', merged: details.merged === true }
 }
 
 async function latestQuality(db: Db, fixAttemptId: string) {
@@ -95,6 +99,20 @@ async function revertOf(db: Db, fixAttemptId: string) {
   const rows = (data ?? []) as Array<{ signal: string; revert_state: string; revert_pr_url: string | null; created_at: string }>
   const open = rows.find((r) => r.revert_pr_url && (r.revert_state === 'pr_opened' || r.revert_state === 'pr_merged'))
   return open ? { state: open.revert_state, url: open.revert_pr_url, signal: open.signal } : null
+}
+
+/** Each model that made a fix here lately, with its record and whether it lost trust (at most 10). */
+async function modelRecords(db: Db, projectId: string, now: Date) {
+  const since = new Date(now.getTime() - MODEL_RECORD_DAYS * 24 * 3600_000).toISOString()
+  const { data } = await db.from('fix_quality_checks').select('model').eq('project_id', projectId).gte('evaluated_at', since).not('model', 'is', null).limit(1000)
+  const names = [...new Set(((data ?? []) as Array<{ model: string }>).map((r) => r.model))].slice(0, 10)
+  const out: Array<{ model: string; fixes: number; holds: number; reverts: number; demoted: boolean; why: string | null }> = []
+  for (const model of names) {
+    const record = await modelRecordFor(db, projectId, model, now).catch(() => null)
+    if (!record) continue
+    out.push({ model, ...record, ...modelStanding(record) })
+  }
+  return out.sort((a, b) => Number(b.demoted) - Number(a.demoted) || b.fixes - a.fixes)
 }
 
 export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -115,7 +133,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       data: {
         madeBy: { agent: madeBy.agent ?? attempt.agent, model: madeBy.model, lane: madeBy.lane },
         quality,
-        policy: policy ?? { ...QUALITY_POLICY_DEFAULTS, enabled: false },
+        policy: policy ?? NOT_INSTALLED_POLICY,
         installed: policy !== null,
         merged,
         mergedVia: attempt.merged_via_pr_number ? { number: attempt.merged_via_pr_number, url: attempt.merged_via_pr_url } : null,
@@ -141,6 +159,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         files: () => fetchPullRequestFiles(head.token, head.ref, head.n),
         now: new Date(),
         force: true,
+        title: head.title,
       })
       if (!out) return jsonError(c, 'NOT_INSTALLED', 'The quality gate is not set up on this server yet.', 409)
       return c.json({ ok: true, data: { quality: out.quality, policy: out.policy } })
@@ -211,7 +230,22 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
     const { data: s } = await db.from('project_settings').select('rollback_workflow').eq('project_id', projectId).maybeSingle()
-    return c.json({ ok: true, data: { projectId, installed: policy !== null, policy: policy ?? { ...QUALITY_POLICY_DEFAULTS, enabled: false }, rollbackWorkflow: (s as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null } })
+    const now = new Date()
+    // Open freezes as stored; the merge paths lift one when its revert merged (no GitHub call here).
+    const freezes = policy ? await activeFreezes(db, { projectId, now }).catch(() => []) : []
+    const models = policy ? await modelRecords(db, projectId, now) : []
+    return c.json({
+      ok: true,
+      data: {
+        projectId,
+        installed: policy !== null,
+        policy: policy ?? NOT_INSTALLED_POLICY,
+        rollbackWorkflow: (s as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null,
+        freezes: freezes.map((f) => ({ ...f, message: freezeMessage(f) })),
+        models,
+        recordDays: MODEL_RECORD_DAYS,
+      },
+    })
   })
 
   app.put('/v1/admin/projects/:id/quality-policy', jwtAuth, async (c: Ctx) => {
@@ -223,13 +257,39 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
     const forbidden = ownerOrAdmin(c, access.role ?? null, 'change the quality gate')
     if (forbidden) return forbidden
-    const parsed = parseQualityPolicyPatch(await c.req.json().catch(() => null))
+    const body = await c.req.json().catch(() => null)
+    const parsed = parseQualityPolicyPatch(body)
     if (!parsed.ok) return jsonError(c, 'VALIDATION_ERROR', parsed.message, 400)
+    const before = await loadQualityPolicy(db, projectId).catch(() => null)
     const { error } = await db.from('project_settings').update(parsed.patch).eq('project_id', projectId)
     if (error) return dbError(c, error)
     await logAudit(db, projectId, userId, 'settings.updated', 'quality_policy', undefined, parsed.patch).catch(() => {})
+    // A mode change is its own audit line: who, from what, to what, and why (ADR 0102).
+    if (parsed.patch.quality_gate_mode !== undefined && parsed.patch.quality_gate_mode !== before?.mode) {
+      const reason = String((body as { reason?: unknown } | null)?.reason ?? '').trim().slice(0, 300)
+      await logAudit(db, projectId, userId, 'quality.mode_changed', 'quality_policy', undefined, { from: before?.mode ?? null, to: parsed.patch.quality_gate_mode, reason }).catch(() => {})
+    }
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
     return c.json({ ok: true, data: { projectId, policy } })
+  })
+
+  app.post('/v1/admin/projects/:id/release-freezes/:freezeId/lift', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    const freezeId = c.req.param('freezeId') ?? ''
+    if (!UUID_RE.test(projectId) || !UUID_RE.test(freezeId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project or freeze id.', 400)
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const forbidden = ownerOrAdmin(c, access.role ?? null, 'lift a release freeze')
+    if (forbidden) return forbidden
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+    if (reason.length < 3 || reason.length > 300) return jsonError(c, 'VALIDATION_ERROR', 'Say why you lift the freeze (3 to 300 characters). It goes to the audit log.', 400)
+    const ok = await liftFreeze(db, { projectId, id: freezeId, userId, reason, now: new Date() }).catch(() => false)
+    if (!ok) return jsonError(c, 'NOT_FOUND', 'That freeze is not open any more.', 404)
+    await logAudit(db, projectId, userId, 'release.freeze_lifted', 'release_rollback', freezeId, { reason }).catch(() => {})
+    return c.json({ ok: true, data: { lifted: true } })
   })
 
   app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {

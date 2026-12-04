@@ -29,6 +29,9 @@
  *              branch names them; "Merge without CI" lets an untested head
  *              through, never a failing one);
  *            - the diff weakens no test and touches no protected path.
+ *            - for a fix PR, the quality gate (ADR 0102) in block mode: its
+ *              verdict on this head is ship or a person approved it, and no
+ *              rollback froze merges on the repo.
  *          Only a person in the console who is an owner or admin can merge
  *          past a failed gate, with a reason that goes to the audit log
  *          (`override` + `overrideReason`). An API key or MCP never can.
@@ -49,6 +52,8 @@ import { decidePrGate, loadReviewsForPr, type GateCaller, type GateEvaluation } 
 import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
 import { safetyCheck } from './safety-stops.ts'
+import { qualityDecision } from './quality-gate-db.ts'
+import { activeFreezes, freezeMessage } from './quality-rollback.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -176,6 +181,69 @@ async function ciRefusal(
     return { code: 'NO_CI', message: NO_CI_DETAIL, overridable: true }
   }
   return null
+}
+
+/**
+ * The quality gate on a fix PR head (ADR 0102): a rollback freeze on the repo,
+ * then the verdict (block mode: ship or a person's approval). Each refusal is
+ * overridable by a console owner/admin with a reason; a service caller never
+ * overrides. A gate that cannot run refuses too: missing evidence is not a pass.
+ */
+async function qualityGateRefusals(
+  db: SupabaseClient,
+  input: {
+    projectId: string
+    token: string
+    ref: GithubRepoRef
+    number: number
+    attemptId: string | null
+    headSha: string
+    title?: string | null
+    /** A person in the console: they are the "you" a needs-you verdict waits for. */
+    person?: boolean
+  },
+): Promise<GateFailure[]> {
+  const out: GateFailure[] = []
+  const repo = `${input.ref.owner}/${input.ref.repo}`
+  try {
+    const frozen = await activeFreezes(db, {
+      projectId: input.projectId,
+      repo,
+      isMerged: async (url) => {
+        const m = /\/pull\/(\d+)/.exec(url)
+        if (!m) return null
+        const p = await fetchPullRequest(input.token, input.ref, Number(m[1]))
+        return p ? p.merged : null
+      },
+      now: new Date(),
+    })
+    if (frozen[0]) out.push({ code: 'RELEASE_FROZEN', message: freezeMessage(frozen[0]), overridable: true })
+  } catch (err) {
+    out.push({ code: 'QUALITY_UNAVAILABLE', message: `Mushi could not read the release freeze (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); it tries again.`, overridable: true })
+  }
+  if (!input.attemptId) return out
+  try {
+    const { data } = await db.from('fix_attempts').select('id, project_id, branch, llm_model').eq('id', input.attemptId).maybeSingle()
+    const attempt = data as { id: string; project_id: string; branch: string | null; llm_model: string | null } | null
+    if (!attempt) return out
+    const q = await qualityDecision(db, {
+      attempt,
+      headSha: input.headSha,
+      files: () => fetchPullRequestFiles(input.token, input.ref, input.number),
+      now: new Date(),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+    })
+    if (!q.allowed && !(input.person && q.quality?.verdict === 'needs_you')) {
+      out.push({
+        code: q.quality?.verdict === 'hold' ? 'QUALITY_HOLD' : 'QUALITY_NEEDS_YOU',
+        message: `Not merged: ${q.reason}. Approve it on the fix, or have an owner or admin merge anyway with a reason.`,
+        overridable: true,
+      })
+    }
+  } catch (err) {
+    out.push({ code: 'QUALITY_UNAVAILABLE', message: `The quality gate could not check this commit (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); it tries again.`, overridable: true })
+  }
+  return out
 }
 
 /** One gate that refused, and whether a console owner/admin may merge past it with a reason. */
@@ -354,6 +422,19 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     if (ci) failures.push(ci)
     const weakened = await weakenedTestsRefusal(db, input.token, ref, input.projectId, input.number, input.fixAttemptId)
     if (weakened) failures.push({ ...weakened, overridable: weakened.code === 'TESTS_WEAKENED' })
+    // The quality gate (ADR 0102) for code Mushi's agents wrote; a person's own PR has none.
+    if (agentPr) {
+      failures.push(...(await qualityGateRefusals(db, {
+        projectId: input.projectId,
+        token: input.token,
+        ref,
+        number: input.number,
+        attemptId: input.fixAttemptId ?? gate.attemptIds[0] ?? null,
+        headSha: currentHead,
+        title: (pull as { title?: string | null }).title,
+        person,
+      })))
+    }
   } else {
     failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi cannot check it; it tries again.', overridable: false })
   }
@@ -425,7 +506,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -471,7 +552,27 @@ export async function gatedTrainMerge(
     // Each member's own diff, so a dependency fix keeps its lockfile (ADR 0083).
     const weakened = await weakenedTestsRefusal(db, input.token, input.ref, input.projectId, m.prNumber, m.fixAttemptId)
     if (weakened?.code === 'GITHUB_READ_FAILED') return { ok: false, code: weakened.code, message: weakened.message, refused: [] }
-    if (weakened) refused.push({ prNumber: m.prNumber, reason: weakened.message, blocked: true })
+    if (weakened) {
+      refused.push({ prNumber: m.prNumber, reason: weakened.message, blocked: true })
+      continue
+    }
+    // The quality gate (ADR 0102) on each member's own head; a train has no person to override it.
+    const memberPull = await fetchPullRequest(input.token, input.ref, m.prNumber).catch(() => null)
+    const quality = await qualityGateRefusals(db, {
+      projectId: input.projectId,
+      token: input.token,
+      ref: input.ref,
+      number: m.prNumber,
+      attemptId: m.fixAttemptId,
+      headSha: m.headSha,
+      title: memberPull?.title ?? null,
+    })
+    const unavailable = quality.find((f) => f.code === 'QUALITY_UNAVAILABLE')
+    if (unavailable) return { ok: false, code: 'QUALITY_UNAVAILABLE', message: unavailable.message, refused: [] }
+    const frozen = quality.find((f) => f.code === 'RELEASE_FROZEN')
+    if (frozen) return { ok: false, code: 'RELEASE_FROZEN', message: frozen.message, refused: [] }
+    const held = quality.find((f) => f.code === 'QUALITY_HOLD' || f.code === 'QUALITY_NEEDS_YOU')
+    if (held) refused.push({ prNumber: m.prNumber, reason: held.message, blocked: true })
   }
   if (refused.length) {
     return { ok: false, code: 'MEMBER_REFUSED', message: `${refused.length} pull request${refused.length === 1 ? '' : 's'} in the train no longer pass the review gate.`, refused }

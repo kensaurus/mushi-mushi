@@ -52,7 +52,7 @@ export interface AutoDecideDeps {
    * The quality gate (ADR 0102) for a PR head that would be queued: its stored
    * or fresh verdict, and whether the gate is on for the app. Absent → no gate.
    */
-  quality?: (db: SupabaseClient, attempt: AttemptRow, token: string, ref: GithubRepoRef, headSha: string) => Promise<{ gateOn: boolean; row: QualityGateRow | null }>
+  quality?: (db: SupabaseClient, attempt: AttemptRow, token: string, ref: GithubRepoRef, headSha: string, title?: string | null) => Promise<{ gateOn: boolean; row: QualityGateRow | null }>
 }
 
 export interface AttemptRow {
@@ -265,7 +265,7 @@ export async function runAutoDecide(
       if (decision.do === 'queue' && pr.draft) decision = { do: 'wait', reason: 'The AI review says merge, but it is a draft: it is queued once someone marks it ready for review on GitHub.' }
       // The quality gate (ADR 0102): only a ship, or a head a person approved, is queued.
       if (decision.do === 'queue' && deps.quality && headSha) {
-        const q = await deps.quality(db, a, token, ref, headSha)
+        const q = await deps.quality(db, a, token, ref, headSha, (pr as { title?: string | null }).title ?? null)
         decision = gateQueue(decision, q.row, q.gateOn)
       }
       line(decision)

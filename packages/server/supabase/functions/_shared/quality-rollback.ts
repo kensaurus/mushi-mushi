@@ -264,6 +264,14 @@ export async function rollbackRelease(
     const anyDone = steps.some((s) => s.status === 'done' && (s.url ?? null) !== null)
     const state = !anyFailed ? 'done' : anyDone ? 'partial' : 'failed'
     if (train.merge_sha) {
+      // The stored row is the freeze: no fix merges and no train opens on this repo until it lifts.
+      steps.push({
+        label: 'Freeze merges',
+        status: 'done',
+        detail: revertPrUrl
+          ? `Mushi merges no fix on ${train.repo} until the revert pull request merges, so the next release cannot ship this change again.`
+          : `Mushi merges no fix on ${train.repo} until an owner or admin lifts the freeze in Fixes → Quality gate.`,
+      })
       await db.from('release_rollbacks').insert({
         project_id: train.project_id,
         train_id: train.id,
@@ -335,4 +343,78 @@ export async function rollbackRelease(
         ? 'The version before is deploying, but the revert pull request was not opened.'
         : 'Not rolled back. See the steps for why.'
   return finish(headline)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The freeze after a rollback (ADR 0102): once a release of a repository is
+// rolled back, Mushi merges no fix and opens no release train there until the
+// revert pull request merges (the freeze lifts itself) or an owner or admin
+// lifts it with a reason. Otherwise the next train ships the bad change again.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ReleaseFreeze {
+  id: string
+  repo: string
+  mergeSha: string
+  revertPrUrl: string | null
+  createdAt: string
+}
+
+const FREEZE_COLUMNS = 'id, repo, merge_sha, revert_pr_url, created_at'
+
+function isMissing(error: { code?: string } | null | undefined): boolean {
+  return error?.code === '42P01' || error?.code === '42703' || error?.code === 'PGRST204' || error?.code === 'PGRST205'
+}
+
+/**
+ * The open freezes of an app (all its repositories, or one), newest first. A
+ * freeze whose revert pull request merged is lifted here. `isMerged` answers
+ * null when GitHub cannot be read: the freeze then stays.
+ */
+export async function activeFreezes(
+  db: SupabaseClient,
+  input: { projectId: string; repo?: string | null; isMerged?: (prUrl: string) => Promise<boolean | null>; now: Date },
+): Promise<ReleaseFreeze[]> {
+  const { data, error } = await db
+    .from('release_rollbacks')
+    .select(FREEZE_COLUMNS)
+    .eq('project_id', input.projectId)
+    .is('lifted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(20)
+  if (error) {
+    if (isMissing(error as { code?: string })) return []
+    throw new Error(`freeze read failed: ${error.message}`)
+  }
+  const want = input.repo?.toLowerCase() ?? null
+  const out: ReleaseFreeze[] = []
+  for (const r of (data ?? []) as Array<{ id: string; repo: string; merge_sha: string; revert_pr_url: string | null; created_at: string }>) {
+    if (want && r.repo.toLowerCase() !== want) continue
+    if (r.revert_pr_url && input.isMerged && (await input.isMerged(r.revert_pr_url).catch(() => null)) === true) {
+      await db.from('release_rollbacks').update({ lifted_at: input.now.toISOString(), lift_reason: 'The revert pull request merged.' }).eq('id', r.id).is('lifted_at', null)
+      continue
+    }
+    out.push({ id: r.id, repo: r.repo, mergeSha: r.merge_sha, revertPrUrl: r.revert_pr_url, createdAt: r.created_at })
+  }
+  return out
+}
+
+/** One sentence for a merge refusal, a train row or the console banner. */
+export function freezeMessage(f: ReleaseFreeze): string {
+  return f.revertPrUrl
+    ? `A release of ${f.repo} was rolled back, so Mushi merges no fix there until its revert pull request merges (${f.revertPrUrl}). An owner or admin can lift the freeze in Fixes → Quality gate.`
+    : `A release of ${f.repo} was rolled back, so Mushi merges no fix there until an owner or admin lifts the freeze in Fixes → Quality gate.`
+}
+
+/** An owner or admin lifts a freeze (the route checks the role and audits it). False when it was not open. */
+export async function liftFreeze(db: SupabaseClient, input: { projectId: string; id: string; userId: string; reason: string; now: Date }): Promise<boolean> {
+  const { data, error } = await db
+    .from('release_rollbacks')
+    .update({ lifted_at: input.now.toISOString(), lifted_by: input.userId, lift_reason: input.reason.slice(0, 300) })
+    .eq('id', input.id)
+    .eq('project_id', input.projectId)
+    .is('lifted_at', null)
+    .select('id')
+  if (error) throw new Error(`freeze lift failed: ${error.message}`)
+  return Array.isArray(data) && data.length > 0
 }

@@ -11,7 +11,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'user.logged_in' | 'user.logged_out'
   | 'fix.attempted' | 'fix.reviewed' | 'fix.merge'
   // ADR 0102: the quality gate and rollback.
-  | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back'
+  | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back' | 'quality.mode_changed' | 'release.freeze_lifted'
   // A person's OK for an action a key asked for (ADR 0088)
   | 'approval.approved' | 'approval.declined'
   | 'integration.synced' | 'plugin.executed'

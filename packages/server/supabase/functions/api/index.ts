@@ -743,6 +743,7 @@ forwardToApiLoop([
   '/v1/admin/fixes/:id/revert',
   '/v1/admin/releases/trains/:id/rollback',
   '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
   '/v1/admin/quality/fixes',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop

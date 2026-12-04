@@ -6,13 +6,16 @@
 -- 2. fix_quality_checks: one verdict (ship / hold / needs_you) per fix PR
 --    head, with the checks behind it (model policy, design rules, screen
 --    scores, first-time user test) and an optional person's approval.
--- 3. Per-app policy on project_settings: the gate on/off, which models may
+-- 3. Per-app policy on project_settings: the gate's mode (off / warn /
+--    block, default block; every change audited with a reason), which models may
 --    ship screen changes without a person, the score drop that holds a fix,
 --    whether screen scores are required, extra banned patterns, and an
 --    optional deploy workflow "Roll back this release" may run.
 -- 4. fix_regressions.signal gains 'person_asked': "Revert this fix" from the
 --    console opens the same revert PR the regression path opens.
--- 5. release_rollbacks: what "Roll back this release" did, step by step.
+-- 5. release_rollbacks: what "Roll back this release" did, step by step. An
+--    open row (lifted_at NULL) freezes the repo: no fix merges and no release
+--    train opens there until the revert PR merges or an owner/admin lifts it.
 
 -- ── 1. Attribution ──────────────────────────────────────────────────────────
 ALTER TABLE public.work_claims
@@ -64,7 +67,8 @@ GRANT SELECT ON TABLE public.fix_quality_checks TO authenticated;
 
 -- ── 3. Per-app policy ───────────────────────────────────────────────────────
 ALTER TABLE public.project_settings
-  ADD COLUMN IF NOT EXISTS quality_gate_enabled boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS quality_gate_mode text NOT NULL DEFAULT 'block'
+    CHECK (quality_gate_mode IN ('off', 'warn', 'block')),
   ADD COLUMN IF NOT EXISTS quality_ui_models text[] NOT NULL
     DEFAULT ARRAY['claude-opus-*', 'claude-fable-*', 'grok-4.7-*', 'gpt-6*']::text[]
     CHECK (cardinality(quality_ui_models) <= 20),
@@ -76,8 +80,8 @@ ALTER TABLE public.project_settings
   ADD COLUMN IF NOT EXISTS rollback_workflow text
     CHECK (rollback_workflow IS NULL OR rollback_workflow ~ '^\.github/workflows/[A-Za-z0-9._-]{1,80}\.ya?ml$');
 
-COMMENT ON COLUMN public.project_settings.quality_gate_enabled IS
-  'ADR 0102: hold AI fixes whose screen score drops, that break a design rule or a first-time user test, or that change screens from a model not trusted for that.';
+COMMENT ON COLUMN public.project_settings.quality_gate_mode IS
+  'ADR 0102: off = the gate does not run; warn = it shows its verdict but stops nothing; block = only a ship (or a head a person approved) merges without a person. Holds: screen score drop, broken design rule, stalled first-time user test, vague PR title, AI review hold. Needs a person: high-risk paths, a screen change from a model not trusted for that or one that lost trust on its record, a screen change nothing checked.';
 COMMENT ON COLUMN public.project_settings.quality_ui_models IS
   'ADR 0102: models (glob, * = any text) that may ship screen or copy changes without a person. Any other model''s screen change waits for a person.';
 COMMENT ON COLUMN public.project_settings.quality_score_drop IS
@@ -103,14 +107,21 @@ CREATE TABLE IF NOT EXISTS public.release_rollbacks (
   revert_pr_url   text,
   deploy_run_url  text,
   requested_by    uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  created_at      timestamptz NOT NULL DEFAULT now()
+  lifted_at       timestamptz,
+  lifted_by       uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  lift_reason     text CHECK (lift_reason IS NULL OR char_length(lift_reason) <= 300),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  -- lifted_by goes NULL when the account is deleted, or the revert merging lifted it.
+  CONSTRAINT release_rollbacks_lift_pair CHECK (lifted_by IS NULL OR lifted_at IS NOT NULL)
 );
 
 COMMENT ON TABLE public.release_rollbacks IS
-  'ADR 0102: each "Roll back this release": the revert PR of the release merge and, when the app set a deploy workflow, the redeploy of the commit before it. Members read; the service role writes.';
+  'ADR 0102: each "Roll back this release": the revert PR of the release merge and, when the app set a deploy workflow, the redeploy of the commit before it. A row with lifted_at NULL freezes merges and release trains on its repo until the revert PR merges or an owner/admin lifts it. Members read; the service role writes.';
 
 CREATE INDEX IF NOT EXISTS release_rollbacks_project_recent
   ON public.release_rollbacks (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS release_rollbacks_open_freeze
+  ON public.release_rollbacks (project_id, created_at DESC) WHERE lifted_at IS NULL;
 CREATE INDEX IF NOT EXISTS release_rollbacks_train
   ON public.release_rollbacks (train_id) WHERE train_id IS NOT NULL;
 

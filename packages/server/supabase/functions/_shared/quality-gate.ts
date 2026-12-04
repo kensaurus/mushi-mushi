@@ -31,7 +31,15 @@
  */
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
-export type QualityCheckId = 'model' | 'design_rules' | 'screens' | 'journey'
+export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
+/**
+ * off: the gate does not run. warn: it runs and shows its verdict, but nothing
+ * waits for it. block: only a ship, or a head a person approved, merges on its
+ * own. Every change of mode is audited with who and why.
+ */
+export type QualityMode = 'off' | 'warn' | 'block'
+export const QUALITY_MODES: readonly QualityMode[] = ['off', 'warn', 'block']
+export type RiskTier = 'low' | 'medium' | 'high'
 export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked' | 'not_needed'
 
 export interface QualityCheck {
@@ -45,7 +53,7 @@ export interface QualityCheck {
 }
 
 export interface QualityPolicy {
-  enabled: boolean
+  mode: QualityMode
   /** Globs (`*` = any text) of models that may ship screen or copy changes without a person. */
   uiModels: string[]
   /** A screen whose 0-10 score falls by this many points or more holds the fix. */
@@ -57,7 +65,9 @@ export interface QualityPolicy {
 }
 
 export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
-  enabled: true,
+  // block, not the research's "start in warn": the gate is what lets
+  // "Decide for me" run again after the 2026-12-04 cheap-model day (ADR 0102).
+  mode: 'block',
   uiModels: ['claude-opus-*', 'claude-fable-*', 'grok-4.7-*', 'gpt-6*'],
   scoreDrop: 1,
   requireScreens: false,
@@ -72,7 +82,7 @@ export const QUALITY_LIMITS = {
 
 /** API field → project_settings column. */
 export const QUALITY_POLICY_FIELDS: Record<keyof QualityPolicy, string> = {
-  enabled: 'quality_gate_enabled',
+  mode: 'quality_gate_mode',
   uiModels: 'quality_ui_models',
   scoreDrop: 'quality_score_drop',
   requireScreens: 'quality_require_screens',
@@ -91,8 +101,9 @@ export function qualityPolicyFromRow(row: Record<string, unknown> | null | undef
   const d = QUALITY_POLICY_DEFAULTS
   const models = stringList(r.quality_ui_models)?.filter((m) => QUALITY_LIMITS.uiModels.pattern.test(m)) ?? null
   const drop = typeof r.quality_score_drop === 'number' && Number.isInteger(r.quality_score_drop) && r.quality_score_drop >= 1 && r.quality_score_drop <= 10 ? r.quality_score_drop : d.scoreDrop
+  const mode = QUALITY_MODES.includes(r.quality_gate_mode as QualityMode) ? (r.quality_gate_mode as QualityMode) : d.mode
   return {
-    enabled: r.quality_gate_enabled !== false,
+    mode,
     uiModels: models ?? d.uiModels,
     scoreDrop: drop,
     requireScreens: r.quality_require_screens === true,
@@ -104,9 +115,18 @@ export function qualityPolicyFromRow(row: Record<string, unknown> | null | undef
 export function parseQualityPolicyPatch(body: unknown): { ok: true; patch: Record<string, unknown> } | { ok: false; message: string } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const patch: Record<string, unknown> = {}
-  if (b.enabled !== undefined) {
+  if (b.mode !== undefined) {
+    if (!QUALITY_MODES.includes(b.mode as QualityMode)) return { ok: false, message: 'mode is off, warn or block.' }
+    patch.quality_gate_mode = b.mode
+  } else if (b.enabled !== undefined) {
+    // The first console build sent enabled: true / false.
     if (typeof b.enabled !== 'boolean') return { ok: false, message: 'enabled is true or false.' }
-    patch.quality_gate_enabled = b.enabled
+    patch.quality_gate_mode = b.enabled ? 'block' : 'off'
+  }
+  if (patch.quality_gate_mode !== undefined) {
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : ''
+    if (reason.length < 3) return { ok: false, message: "Say why you change the gate's mode (a few words). It goes to the audit log." }
+    if (reason.length > 300) return { ok: false, message: 'The reason is at most 300 characters.' }
   }
   if (b.uiModels !== undefined) {
     const list = stringList(b.uiModels)
@@ -195,8 +215,49 @@ export function modelTrustedForUi(model: string | null | undefined, policy: Pick
   })
 }
 
-export function modelCheck(model: string | null | undefined, ui: boolean, policy: QualityPolicy): QualityCheck {
+/**
+ * A model's record on this app over the last MODEL_RECORD_DAYS: its fixes the
+ * gate checked, how many it held, and how many were reverted after merging.
+ */
+export interface ModelRecord {
+  fixes: number
+  holds: number
+  reverts: number
+}
+
+export const MODEL_RECORD_DAYS = 30
+
+/**
+ * Whether a model lost this app's trust on its record. The record can only
+ * take trust away, never grant it: a model off the list stays off however
+ * well it does. Two reverts, or three holds-or-reverts making up at least 30%
+ * of its fixes, demote it; it earns trust back as old fixes leave the window.
+ */
+export function modelStanding(record: ModelRecord | null | undefined): { demoted: boolean; why: string | null } {
+  if (!record) return { demoted: false, why: null }
+  const bad = record.holds + record.reverts
+  if (record.reverts >= 2) {
+    return { demoted: true, why: `${record.reverts} of its fixes here were reverted in the last ${MODEL_RECORD_DAYS} days` }
+  }
+  if (bad >= 3 && bad / Math.max(record.fixes, 1) >= 0.3) {
+    return { demoted: true, why: `${bad} of its ${Math.max(record.fixes, bad)} fixes here were held or reverted in the last ${MODEL_RECORD_DAYS} days` }
+  }
+  return { demoted: false, why: null }
+}
+
+export function modelCheck(model: string | null | undefined, ui: boolean, policy: QualityPolicy, record?: ModelRecord | null): QualityCheck {
   const name = model?.trim() || null
+  const standing = name ? modelStanding(record) : { demoted: false, why: null }
+  if (name && standing.demoted) {
+    // Any change, screen or not: the model's own record says a person looks.
+    return {
+      id: 'model',
+      status: 'needs_person',
+      label: `Model: ${name} (lost trust)`,
+      detail: `${name} lost this app's trust: ${standing.why}. A person looks at its fixes until its record improves.`,
+      evidence: { model: name, record },
+    }
+  }
   if (!ui) {
     return { id: 'model', status: 'not_needed', label: name ? `Model: ${name}` : 'Model: unknown', detail: 'No screen or copy change, so any model may ship it after the code review.', evidence: { model: name } }
   }
@@ -213,6 +274,142 @@ export function modelCheck(model: string | null | undefined, ui: boolean, policy
     detail: `This app does not let ${name} ship screen or copy changes on its own; a person looks first. Change it in Fixes → Quality gate.`,
     evidence: { model: name, trusted: policy.uiModels },
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Risk by path: low = copy, styles, docs, tests; medium = other code;
+// high = what a person must always see, whatever the model.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Whole words of a path: split on / . _ - and camelCase ("useAuthSession.ts" → use, auth, session, ts). */
+function pathWords(path: string): string[] {
+  return path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+/** Path words that mean sign-in, permissions or money ("lesson" or "author" are not "sso" or "auth"). */
+const SENSITIVE_WORDS = new Set([
+  'auth', 'authn', 'authz', 'oauth', 'sso', 'saml', 'login', 'logout', 'signin', 'signup', 'session', 'sessions', 'password', 'passwords',
+  'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls', 'secret', 'secrets', 'crypto', 'payment', 'payments', 'billing', 'stripe',
+  'checkout', 'invoice', 'invoices', 'wallet', 'wallets', 'ledger', 'ledgers', 'subscription', 'subscriptions', 'purchase', 'purchases',
+  'revenuecat', 'paywall', 'iap', 'entitlement', 'entitlements',
+])
+
+type HighRiskRule = { what: string } & ({ re: RegExp } | { test: (path: string) => boolean })
+
+const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
+  { re: /(^|\/)migrations?\/|\.sql$/i, what: 'the database' },
+  { re: /(^|\/)(\.github|\.circleci|\.buildkite)\/|(^|\/)(\.gitlab-ci\.ya?ml|Jenkinsfile|azure-pipelines\.ya?ml|bitbucket-pipelines\.yml)$/i, what: 'CI' },
+  {
+    re: /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?|deno\.(json|jsonc|lock)|Cargo\.(toml|lock)|go\.(mod|sum)|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|Pipfile(\.lock)?|Gemfile(\.lock)?|composer\.(json|lock)|Podfile(\.lock)?|Package\.(swift|resolved)|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|gradle\.properties)$/i,
+    what: 'dependencies',
+  },
+  {
+    re: /(^|\/)(CLAUDE|AGENTS|GEMINI|COPILOT)\.md$|(^|\/)(\.cursor|\.claude|\.windsurf|\.mushi)\/|(^|\/)(\.cursorrules|\.windsurfrules|copilot-instructions\.md)$/i,
+    what: 'instructions for coding agents',
+  },
+  { test: (p) => pathWords(p).some((w) => SENSITIVE_WORDS.has(w)), what: 'sign-in, permissions or payments' },
+  {
+    re: /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]+\.tf|config\.toml|vercel\.json|netlify\.toml|wrangler\.toml|firebase\.json|capacitor\.config\.[cm]?[jt]s(on)?|AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|app\.json|eas\.json)$|(^|\/)\.env[^/]*$/i,
+    what: 'deploy and app configuration',
+  },
+]
+
+const LOW_RISK = /\.(css|scss|sass|less|md|mdx|txt|png|jpe?g|gif|webp|avif|svg|ico)$/i
+
+/** The risk of one changed path, and what it touches when high. */
+export function pathRisk(path: string): { tier: RiskTier; what: string | null } {
+  const high = HIGH_RISK.find((h) => ('re' in h ? h.re.test(path) : h.test(path)))
+  if (high) return { tier: 'high', what: high.what }
+  if (TEST_PATH.test(path) || COPY_FILE.test(path) || LOW_RISK.test(path) || TOKEN_FILE.test(path)) return { tier: 'low', what: null }
+  return { tier: 'medium', what: null }
+}
+
+const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 }
+
+/** The highest risk among the files; an unread file list counts as high. */
+export function changeRisk(files: readonly ChangedFile[], complete: boolean): { tier: RiskTier; high: Array<{ file: string; what: string }> } {
+  const high: Array<{ file: string; what: string }> = []
+  let tier: RiskTier = files.length === 0 ? 'medium' : 'low'
+  for (const f of files) {
+    const r = pathRisk(f.filename)
+    if (r.tier === 'high') high.push({ file: f.filename, what: r.what ?? 'a sensitive area' })
+    if (TIER_RANK[r.tier] > TIER_RANK[tier]) tier = r.tier
+  }
+  if (!complete) tier = 'high'
+  return { tier, high }
+}
+
+export function riskCheck(files: readonly ChangedFile[], complete: boolean): QualityCheck {
+  const { tier, high } = changeRisk(files, complete)
+  if (!complete) {
+    return { id: 'risk', status: 'needs_person', label: 'Risk: unknown', detail: 'Mushi could not read every file this change touches, so a person looks first.', evidence: { tier } }
+  }
+  if (tier === 'high') {
+    const areas = [...new Set(high.map((h) => h.what))]
+    return {
+      id: 'risk',
+      status: 'needs_person',
+      label: 'Risk: high',
+      detail: `It changes ${areas.join(', ')} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
+      evidence: { tier, high: high.slice(0, 20) },
+    }
+  }
+  return { id: 'risk', status: 'pass', label: `Risk: ${tier}`, detail: tier === 'low' ? 'Only copy, styles, docs or tests.' : 'App code, but no database, CI, dependencies, sign-in, payments or agent instructions.', evidence: { tier } }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The pull request's title: a worker PR titled "fix: fix the reported bug"
+// tells a reviewer nothing, and often means the agent did not know either.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const FILLER_WORDS = new Set([
+  'fix', 'fixes', 'fixed', 'fixing', 'bug', 'bugs', 'bugfix', 'issue', 'issues', 'problem', 'problems', 'error', 'errors',
+  'the', 'a', 'an', 'this', 'that', 'it', 'its', 'some', 'small', 'minor', 'misc', 'various', 'stuff', 'things', 'thing',
+  'reported', 'report', 'reports', 'user', 'users', 'update', 'updates', 'updated', 'change', 'changes', 'changed', 'tweak', 'tweaks',
+  'improve', 'improves', 'improved', 'improvement', 'improvements', 'resolve', 'resolves', 'resolved', 'address', 'addresses', 'addressed',
+  'patch', 'wip', 'code', 'for', 'of', 'in', 'on', 'to', 'and', 'with', 'from', 'by', 'as', 'is', 'per', 'mushi', 'apply', 'applied', 'make', 'work',
+])
+
+/** The words of a title after its conventional prefix, a "(MUSHI-…)" tag and a trailing "…" are cut. */
+export function titleWords(title: string): string[] {
+  const t = title
+    .replace(/^\s*\w+(\([^)]*\))?!?:\s*/, '')
+    .replace(/\(\s*MUSHI-[0-9a-f-]+\s*\)/gi, ' ')
+    .replace(/(…|\.\.\.)\s*$/, ' ')
+  return t.toLowerCase().split(/[^a-z0-9._@/#-]+/).map((w) => w.replace(/^[._-]+|[._-]+$/g, '')).filter(Boolean)
+}
+
+/** True when the title says nothing about the change (fewer than two words that are not filler). */
+export function isGenericTitle(title: string): boolean {
+  return titleWords(title).filter((w) => !FILLER_WORDS.has(w)).length < 2
+}
+
+export function titleCheck(title: string | null | undefined): QualityCheck {
+  if (title === null || title === undefined) {
+    return { id: 'title', status: 'not_checked', label: 'Title: not read', detail: 'Mushi did not read the pull request title.' }
+  }
+  const shown = title.trim().slice(0, 80)
+  if (isGenericTitle(title)) {
+    return {
+      id: 'title',
+      status: 'fail',
+      label: 'Title: says nothing',
+      detail: `The title "${shown}" does not say what changed. Rename the pull request to what it fixes, then check again.`,
+      evidence: { title: shown },
+    }
+  }
+  return { id: 'title', status: 'pass', label: 'Title: specific', detail: `"${shown}"`, evidence: { title: shown } }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI review: it can only add a hold or a person, never lift one.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function aiReviewCheck(verdict: string | null | undefined): QualityCheck {
+  if (verdict === 'hold') return { id: 'ai_review', status: 'fail', label: 'AI review: do not merge', detail: 'The AI review of this commit says do not merge it.' }
+  if (verdict === 'fix_first') return { id: 'ai_review', status: 'needs_person', label: 'AI review: changes asked', detail: 'The AI review of this commit asked for changes.' }
+  if (verdict === 'merge') return { id: 'ai_review', status: 'pass', label: 'AI review: merge', detail: 'The AI review says merge. That lifts nothing the other checks found.' }
+  return { id: 'ai_review', status: 'not_checked', label: 'AI review: none yet', detail: 'No AI review finished on this commit yet.' }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -448,6 +645,12 @@ export interface QualityInput {
   scores: readonly ScreenScore[]
   journeys: readonly JourneyRun[]
   policy: QualityPolicy
+  /** The PR title; undefined or null when Mushi did not read it (not checked). */
+  title?: string | null
+  /** The model's record on this app (holds and reverts); it can only take trust away. */
+  modelRecord?: ModelRecord | null
+  /** The latest finished AI review verdict on this head; it can only add a hold or a person. */
+  aiReview?: string | null
 }
 
 export interface QualityResult {
@@ -456,38 +659,56 @@ export interface QualityResult {
   reasons: string[]
   checks: QualityCheck[]
   uiTouched: boolean
+  riskTier: RiskTier
   /** Checks that could not be run: shown with every verdict, so a ship never hides a gap. */
   notChecked: string[]
 }
 
+/**
+ * One verdict from every check. The strictest wins: any fail holds, else any
+ * needs_person asks a person, else ship. Nothing here can turn a hold or a
+ * person into a ship: the AI review and the model's record only add checks
+ * that fail or ask for a person, and missing evidence is "not checked".
+ */
 export function evaluateQuality(input: QualityInput): QualityResult {
   const { policy } = input
   // An incomplete file list may hide a screen file: treat it as a screen change.
   const ui = uiFiles(input.files).length > 0 || !input.filesComplete
+  const screens = screensCheck(input.scores, ui, policy)
+  const journey = journeyCheck(input.journeys, ui)
   const checks: QualityCheck[] = [
-    modelCheck(input.model, ui, policy),
+    modelCheck(input.model, ui, policy, input.modelRecord ?? null),
+    riskCheck(input.files, input.filesComplete),
+    titleCheck(input.title),
+    aiReviewCheck(input.aiReview ?? null),
     designRulesCheck(input.files, ui, policy),
-    screensCheck(input.scores, ui, policy),
-    journeyCheck(input.journeys, ui),
+    screens,
+    journey,
   ]
+  const riskTier = changeRisk(input.files, input.filesComplete).tier
   const notChecked = checks.filter((c) => c.status === 'not_checked').map((c) => c.detail)
   if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi read, so some were not checked.')
-  if (!policy.enabled) {
-    return { verdict: 'ship', reasons: ['The quality gate is off for this app.'], checks, uiTouched: ui, notChecked }
+  if (policy.mode === 'off') {
+    return { verdict: 'ship', reasons: ['The quality gate is off for this app.'], checks, uiTouched: ui, riskTier, notChecked }
   }
   const failed = checks.filter((c) => c.status === 'fail')
   if (failed.length > 0) {
-    return { verdict: 'hold', reasons: failed.map((c) => c.detail), checks, uiTouched: ui, notChecked }
+    return { verdict: 'hold', reasons: failed.map((c) => c.detail), checks, uiTouched: ui, riskTier, notChecked }
   }
-  const person = checks.filter((c) => c.status === 'needs_person')
+  const person = checks.filter((c) => c.status === 'needs_person').map((c) => c.detail)
+  // A screen change nothing looked at is not a pass: no score and no user test ran on it.
+  if (ui && screens.status === 'not_checked' && journey.status === 'not_checked') {
+    person.push('It changes screens, and nothing checked them: no screen score and no first-time user test ran on this commit. Run Screens on its branch, or look yourself.')
+  }
   if (person.length > 0) {
-    return { verdict: 'needs_you', reasons: person.map((c) => c.detail), checks, uiTouched: ui, notChecked }
+    return { verdict: 'needs_you', reasons: person, checks, uiTouched: ui, riskTier, notChecked }
   }
   return {
     verdict: 'ship',
-    reasons: [ui ? 'Nothing Mushi checked got worse, and this model may ship screen changes here.' : 'No screen or copy change.'],
+    reasons: [ui ? 'Nothing Mushi checked got worse, and this model may ship screen changes here.' : `No screen or copy change, and its risk is ${riskTier}.`],
     checks,
     uiTouched: ui,
+    riskTier,
     notChecked,
   }
 }
@@ -499,8 +720,13 @@ export function qualityHeadline(verdict: QualityVerdict): string {
   return 'Quality gate: needs you'
 }
 
-/** True when this verdict may be queued to merge without a person (a person's approval of the head also counts). */
-export function qualityAllowsQueue(row: { verdict: QualityVerdict; approved_at?: string | null } | null): boolean {
+/**
+ * True when Mushi may merge this head without a person. off and warn never
+ * stop a merge (warn still shows the verdict); block lets only a ship, or a
+ * head a person approved, through. No verdict in block mode is a stop.
+ */
+export function qualityAllows(mode: QualityMode, row: { verdict: QualityVerdict; approvedAt?: string | null } | null): boolean {
+  if (mode !== 'block') return true
   if (!row) return false
-  return row.verdict === 'ship' || !!row.approved_at
+  return row.verdict === 'ship' || !!row.approvedAt
 }

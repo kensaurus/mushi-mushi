@@ -13,10 +13,14 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   evaluateQuality,
+  MODEL_RECORD_DAYS,
+  qualityAllows,
   qualityPolicyFromRow,
   QUALITY_POLICY_COLUMNS,
   type ChangedFile,
   type JourneyRun,
+  type ModelRecord,
+  type QualityMode,
   type QualityPolicy,
   type QualityResult,
   type QualityVerdict,
@@ -138,6 +142,54 @@ export async function journeysFor(db: SupabaseClient, projectId: string, headSha
   return runs.map((r) => ({ goal: r.goal ?? 'reach the goal', reached: r.status === 'done' || r.status === 'failed' ? r.reached ?? null : null, stalledAt: r.stalled_at }))
 }
 
+/**
+ * A model's record on this app over the last MODEL_RECORD_DAYS (ADR 0102):
+ * the fixes the gate checked, the ones it held, and the ones reverted or
+ * caught regressing after merge. Null when it cannot be read (no demotion).
+ * Before 2026-12-04 no fix named its model, so every record starts empty.
+ */
+export async function modelRecordFor(db: SupabaseClient, projectId: string, model: string, now: Date): Promise<ModelRecord | null> {
+  const since = new Date(now.getTime() - MODEL_RECORD_DAYS * 24 * 3600_000).toISOString()
+  const { data: checks, error } = await db
+    .from('fix_quality_checks')
+    .select('fix_attempt_id, verdict')
+    .eq('project_id', projectId)
+    .eq('model', model)
+    .gte('evaluated_at', since)
+    .limit(1000)
+  if (error) return null
+  const fixes = new Set<string>()
+  const holds = new Set<string>()
+  for (const r of (checks ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) {
+    fixes.add(r.fix_attempt_id)
+    if (r.verdict === 'hold') holds.add(r.fix_attempt_id)
+  }
+  const { data: regs } = await db.from('fix_regressions').select('fix_attempt_id').eq('project_id', projectId).gte('created_at', since).limit(300)
+  const regIds = [...new Set(((regs ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))]
+  let reverts = 0
+  if (regIds.length) {
+    const { data: atts } = await db.from('fix_attempts').select('id').in('id', regIds).eq('llm_model', model)
+    for (const a of (atts ?? []) as Array<{ id: string }>) {
+      reverts++
+      fixes.add(a.id)
+    }
+  }
+  return { fixes: fixes.size, holds: holds.size, reverts }
+}
+
+/** The latest finished AI review verdict on this exact head, or null. */
+export async function aiReviewFor(db: SupabaseClient, fixAttemptId: string, headSha: string): Promise<string | null> {
+  const { data } = await db
+    .from('fix_reviews')
+    .select('verdict, completed_at')
+    .eq('fix_attempt_id', fixAttemptId)
+    .eq('head_sha', headSha)
+    .eq('status', 'completed')
+    .order('completed_at', { ascending: false })
+    .limit(1)
+  return ((data ?? []) as Array<{ verdict: string | null }>)[0]?.verdict ?? null
+}
+
 function rowToStored(row: Record<string, unknown>, notChecked: string[] = []): StoredQuality {
   const checks = Array.isArray(row.checks) ? (row.checks as QualityResult['checks']) : []
   return {
@@ -170,7 +222,15 @@ export async function readQuality(db: SupabaseClient, fixAttemptId: string, head
  */
 export async function evaluateFixQuality(
   db: SupabaseClient,
-  input: { attempt: QualityAttempt; headSha: string; files: QualityFilesFn; now: Date; force?: boolean },
+  input: {
+    attempt: QualityAttempt
+    headSha: string
+    files: QualityFilesFn
+    now: Date
+    force?: boolean
+    /** The PR title as GitHub has it now; omitted = not checked. */
+    title?: string | null
+  },
 ): Promise<{ policy: QualityPolicy; quality: StoredQuality } | null> {
   const { attempt, headSha, now } = input
   // The head goes into a filter: a commit sha only.
@@ -182,9 +242,11 @@ export async function evaluateFixQuality(
 
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
-  const [scores, journeys] = await Promise.all([
+  const [scores, journeys, modelRecord, aiReview] = await Promise.all([
     screenScoresFor(db, attempt.project_id, headSha, attempt.branch),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
+    madeBy.model ? modelRecordFor(db, attempt.project_id, madeBy.model, now) : Promise.resolve(null),
+    aiReviewFor(db, attempt.id, headSha),
   ])
   const result = evaluateQuality({
     // Mushi could not list the files: nothing is known, so treat it as an unread screen change.
@@ -194,6 +256,9 @@ export async function evaluateFixQuality(
     scores,
     journeys,
     policy,
+    title: input.title,
+    modelRecord,
+    aiReview,
   })
   const row = {
     fix_attempt_id: attempt.id,
@@ -230,4 +295,32 @@ export async function approveQuality(db: SupabaseClient, fixAttemptId: string, h
     .select('id')
   if (error) throw new Error(`quality approval failed: ${error.message}`)
   return Array.isArray(data) && data.length > 0
+}
+
+/** What a merge path needs from the gate: may Mushi merge this head without a person, and if not, why. */
+export interface QualityGateAnswer {
+  allowed: boolean
+  mode: QualityMode
+  /** Why it waits, in one sentence; null when allowed. */
+  reason: string | null
+  quality: StoredQuality | null
+}
+
+/**
+ * The one place every merge path asks the gate (ADR 0102): "Decide for me",
+ * the verified merge, the release trains and the shared merge gate. A server
+ * without the gate's tables answers allowed (mode off), as before the gate.
+ */
+export async function qualityDecision(db: SupabaseClient, input: Parameters<typeof evaluateFixQuality>[1]): Promise<QualityGateAnswer> {
+  const out = await evaluateFixQuality(db, input)
+  if (!out) return { allowed: true, mode: 'off', reason: null, quality: null }
+  const allowed = qualityAllows(out.policy.mode, out.quality)
+  if (allowed) return { allowed, mode: out.policy.mode, reason: null, quality: out.quality }
+  const why = out.quality.reasons[0] ?? 'no reason recorded'
+  return {
+    allowed,
+    mode: out.policy.mode,
+    reason: out.quality.verdict === 'hold' ? `the quality gate holds it: ${why}` : `a person looks first: ${why}`,
+    quality: out.quality,
+  }
 }
