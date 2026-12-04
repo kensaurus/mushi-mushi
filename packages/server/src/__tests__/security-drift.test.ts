@@ -41,6 +41,8 @@ const P = '1000000c-0000-4000-8000-000000000000'
 const REF = 'abcdefghijklmnopqrst'
 const NOW = new Date('2026-12-04T06:00:00Z')
 const SHA = 'a'.repeat(40)
+/** A report id the fake db never makes (its ids are random v4). */
+const OTHER_ID = '5000000d-aaaa-4000-8000-000000000000'
 
 describe('which repo files are migrations', () => {
   it('reads supabase/, migrations/ and schemas/ SQL, never node_modules', () => {
@@ -397,7 +399,9 @@ describe('keep or remove, per object', () => {
     db.tables.reports[0]!.status = 'fixing'
     const running = await decide(['public.execute_sql'])
     expect('results' in running && running.results[0]).toMatchObject({ outcome: 'skipped', detail: expect.stringContaining('A fix is running') })
-    expect(await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id, id.replace(/.$/, '0')], reason: 'why', until: null, objects: [] }, NOW)).toEqual({ error: 'Choose what to remove on one finding at a time.' })
+    // A second id that can never equal the first (the fake db's ids are random; editing one could collide).
+    const other = id === OTHER_ID ? OTHER_ID.replace('aaaa', 'bbbb') : OTHER_ID
+    expect(await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [id, other], reason: 'why', until: null, objects: [] }, NOW)).toEqual({ error: 'Choose what to remove on one finding at a time.' })
   })
 })
 
