@@ -68,6 +68,8 @@ export interface RunTrack {
   stage: RunStage
   stageAt: number
   log: string[]
+  /** The Cursor account this run bills (ADR 0108); absent on a machine with one account. */
+  account?: string
 }
 
 export function newRun(runId: string, kind: RunKind, o: { reportId?: string | null; model?: string | null; now: number; stage?: RunStage }): RunTrack {
@@ -93,7 +95,7 @@ const sec = (ms: number) => Math.max(0, Math.round(ms / 1000))
 
 /** A run as the heartbeat sends it. */
 export function runStatus(run: RunTrack, now: number) {
-  return { runId: run.runId, kind: run.kind, reportId: run.reportId, ageSec: sec(now - run.startedAt), stage: run.stage, stageSec: sec(now - run.stageAt), model: run.model, log: [...run.log] }
+  return { runId: run.runId, kind: run.kind, reportId: run.reportId, ageSec: sec(now - run.startedAt), stage: run.stage, stageSec: sec(now - run.stageAt), model: run.model, log: [...run.log], ...(run.account ? { account: run.account } : {}) }
 }
 
 /** Who holds an agent space, as the heartbeat sends it. */

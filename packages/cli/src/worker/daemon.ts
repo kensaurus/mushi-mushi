@@ -66,6 +66,7 @@ import { findCaptureSetup, runCaptureClaim } from './capture.js'
 import type { CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
 import { runWebCaptureClaim } from './web-capture.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
+import { createAccountRouter, type AccountRouter, type Choice, type Pool } from './cursor-accounts.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
 import {
@@ -183,6 +184,19 @@ export interface DaemonDeps {
   sandbox?: Sandbox
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
   sandboxStatus?: SandboxStatus
+  /**
+   * The machine's Cursor accounts (worker.json `cursorAccounts`, ADR 0108):
+   * each new Cursor run goes to the account the router picks, on that
+   * account's key. Without it every Cursor run uses the machine's one sign-in.
+   */
+  accounts?: AccountRouter
+}
+
+/** The Cursor account a run bills (ADR 0108), and the pool and model it was chosen for. */
+interface RunAccount {
+  id: string
+  pool: Pool
+  model: string | null | undefined
 }
 
 /** The heartbeat's `sandbox` field (ADR 0087). */
@@ -332,6 +346,47 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     if (m && !use) once(`model:${a}:${m}`, null, `the lane model ${m} is not a ${agentSpec(a).label} model; using ${agentSpec(a).label}'s default`)
     return use
   }
+  /**
+   * ADR 0108: the sandbox a run on this Cursor account gets (its key, nothing
+   * else). Throws inside the run, so the claim fails as the machine's.
+   */
+  const boxFor = (acct: RunAccount | null): Sandbox => {
+    const b = box()
+    if (!acct) return b
+    const key = deps.accounts?.keyFor(acct.id)
+    if (!key) throw new MushiCliError('E_INTERNAL', `the Cursor account ${acct.id} has no key on this machine any more`)
+    if (!b.forCursorKey) throw new MushiCliError('E_INTERNAL', 'this sandbox cannot run Cursor on a chosen account')
+    return b.forCursorKey(key)
+  }
+  /** The account for a new Cursor run, or why none can take it. Null when the machine routes nothing (one sign-in, or not Cursor). */
+  const chooseAccount = (runAgent: LocalAgent, runModel: string | null | undefined): { acct: RunAccount } | { wait: Extract<Choice, { ok: false }> } | null => {
+    if (!deps.accounts || runAgent !== 'cursor') return null
+    const ch = deps.accounts.choose(runModel)
+    if (!ch.ok) return { wait: ch }
+    accountWhy = null
+    return { acct: { id: ch.id, pool: ch.pool, model: runModel } }
+  }
+  /** Why no account can take a run, last said (shown as the machine's wait reason when every lane waits for one). */
+  let accountWhy: string | null = null
+  /** A lane waits for an account: not a failure, so no backoff; it asks again when one frees up (at most IDLE_MS). */
+  function accountWait(lane: LaneRuntime, now: number, wait: Extract<Choice, { ok: false }>): void {
+    const at = wait.retryAt ?? now + IDLE_MS
+    lane.nextClaimAt = Math.max(lane.nextClaimAt, Math.min(now + IDLE_MS, Math.max(now + 60_000, at)))
+    if (!lane.running.size && !lane.followup) lane.state = 'account-wait'
+    accountWhy = wait.why
+    once(`account-wait:${lane.local.name}:${wait.why.replace(/\d/g, '')}`, lane, `waiting for a Cursor account: ${wait.why}`)
+  }
+  /**
+   * A run on a chosen account ended with the account refusing: that account
+   * is set aside (cursor-accounts.ts R7) and the next run goes to another.
+   * True when the refusal belongs to the account, so the lanes do not wait and
+   * the lane's machine-failure streak does not grow.
+   */
+  const accountRefused = (acct: RunAccount | null, unavailable: boolean, text: string): boolean => {
+    if (!acct || !unavailable || !deps.accounts) return false
+    deps.accounts.refused(acct.id, text, acct)
+    return true
+  }
   /** Per agent: no claims on it before this time (it ran out of usage or was signed out, ADR 0080). */
   const agentDownUntil = new Map<LocalAgent, number>()
   /** Each agent's sign-in: the machine's own from its readings, the others from the watch. Unclear never blocks. */
@@ -368,6 +423,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   // for good and stayed offline 11 hours. It now stops only after the key is
   // refused on KEY_REFUSALS_TO_STOP heartbeats in a row.
   let keyRefusals = 0
+  /** The first meter reads are awaited, so the first claims already know which account has room. */
+  let firstAccountRead = true
 
   function stopAll(why: string): void {
     stopped = why
@@ -449,6 +506,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         ...(deps.cursorLogin?.report() ? { cursorLogin: deps.cursorLogin.report() } : {}),
         // Where the agents run (ADR 0087): the console shows it in plain words.
         ...(deps.sandboxStatus ? { sandbox: { state: deps.sandboxStatus.state, detail: cleanLine(deps.sandboxStatus.detail) ?? '', ...sandboxDisk() } } : {}),
+        // ADR 0109: each Cursor account's meter and state (ids and masked e-mails, never a key).
+        ...(deps.accounts ? { accounts: deps.accounts.report() } : {}),
       },
       lanes: lanes.map((l) => {
         const { agentMs, ...counts } = l.counters
@@ -489,7 +548,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     say(lane, `  the machine or the agent account failed ${lane.infraStreak} time${lane.infraStreak === 1 ? '' : 's'} in a row: next claim in ${Math.round(wait / 60_000)} min`)
   }
 
-  function startRun(lane: LaneRuntime, claim: ClaimFromServer, runAgent: LocalAgent = agent): void {
+  function startRun(lane: LaneRuntime, claim: ClaimFromServer, runAgent: LocalAgent = agent, acct: RunAccount | null = null): void {
     const ac = new AbortController()
     lane.running.set(claim.id, ac)
     lane.state = 'working'
@@ -497,8 +556,12 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     lane.servedAt = t0
     const runModel = model(claim.model ?? lane.config?.model, runAgent)
     const track = newRun(claim.id, 'fix', { reportId: claim.report.id, model: runModel, now: t0, stage: 'prepare' })
+    if (acct) {
+      track.account = acct.id
+      deps.accounts?.begin(acct.id)
+    }
     lane.tracks.set(claim.id, track)
-    say(lane, `claimed ${claim.report.id.slice(0, 8)}: ${(claim.report.summary ?? '').slice(0, 80)}`)
+    say(lane, `claimed ${claim.report.id.slice(0, 8)}: ${(claim.report.summary ?? '').slice(0, 80)}${acct ? ` (on Cursor account ${acct.id})` : ''}`)
     const run = (async () => {
       let out: WorkOutcome
       try {
@@ -513,7 +576,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           earlier: claim.earlier,
           signal: ac.signal,
           onStage: (stage) => setStage(track, stage, deps.now()),
-          sandbox: box(),
+          sandbox: boxFor(acct),
           identity: { hostId: deps.host.hostId, laneId: claim.laneId, model: runModel ?? null },
         })
       } catch (err) {
@@ -527,7 +590,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       if (out.result === 'failed') lane.counters.errors++
       lane.last = `${claim.report.id.slice(0, 8)} → ${out.outcome}`.slice(0, 160)
       say(lane, `  → ${out.outcome}${out.prUrl ? ` ${out.prUrl}` : ''}`)
-      afterRun(lane, machineFailed(out.result, out.failureKind, out.outcome), out.agentUnavailable === true, runAgent)
+      const spent = accountRefused(acct, out.agentUnavailable === true, out.outcome)
+      afterRun(lane, !spent && machineFailed(out.result, out.failureKind, out.outcome), !spent && out.agentUnavailable === true, runAgent)
       const done = await deps.call<{ requeued: boolean }>(`/v1/worker/claims/${claim.id}/done`, {
         method: 'POST',
         body: JSON.stringify({
@@ -537,6 +601,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           prUrl: out.prUrl ?? null,
           // `gone`: the server closes the report with this as its team note.
           detail: (out.result === 'gone' && out.note ? out.note : out.outcome).slice(0, 1000),
+          // ADR 0108: the account that paid, and whether it was spent (then the report goes back, uncounted).
+          ...(acct ? { account: { id: acct.id, spent } } : {}),
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
@@ -544,6 +610,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     })()
       .catch((err: unknown) => say(lane, `  run error: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => {
+        if (acct) deps.accounts?.end(acct.id)
         lane.running.delete(claim.id)
         lane.tracks.delete(claim.id)
         pending.delete(run)
@@ -553,13 +620,17 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** A conflict or audit run: the same lease, counters and done call as a fix run. */
-  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>, runAgent: LocalAgent = agent): void {
+  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>, runAgent: LocalAgent = agent, acct: RunAccount | null = null): void {
     const ac = new AbortController()
     lane.running.set(claimId, ac)
     lane.state = 'working'
     const t0 = deps.now()
     lane.servedAt = t0
     const track = newRun(claimId, kind, { model: lane.config?.model ?? null, now: t0 })
+    if (acct) {
+      track.account = acct.id
+      deps.accounts?.begin(acct.id)
+    }
     lane.tracks.set(claimId, track)
     const log = (l: string) => {
       pushLog(track, l)
@@ -580,7 +651,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       if (out.result === 'failed') lane.counters.errors++
       lane.last = `${out.result}: ${out.detail}`.slice(0, 160)
       say(lane, `  → ${out.result}: ${out.detail}`)
-      afterRun(lane, machineFailed(out.result, out.failureKind, out.detail), out.result === 'failed' && AGENT_UNAVAILABLE.test(out.detail), runAgent)
+      const unavailable = out.result === 'failed' && AGENT_UNAVAILABLE.test(out.detail)
+      const spent = accountRefused(acct, unavailable, out.detail)
+      afterRun(lane, !spent && machineFailed(out.result, out.failureKind, out.detail), !spent && unavailable, runAgent)
       const done = await deps.call<{ requeued: boolean }>(`/v1/worker/claims/${claimId}/done`, {
         method: 'POST',
         body: JSON.stringify({
@@ -588,12 +661,14 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           failureKind: out.result === 'failed' || out.result === 'timeout' ? (out.failureKind ?? 'code') : null,
           detail: out.detail.slice(0, 1000),
           ...(out.headAfter ? { headAfter: out.headAfter } : {}),
+          ...(acct ? { account: { id: acct.id, spent } } : {}),
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
     })()
       .catch((err: unknown) => say(lane, `  run error: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => {
+        if (acct) deps.accounts?.end(acct.id)
         lane.running.delete(claimId)
         lane.tracks.delete(claimId)
         pending.delete(run)
@@ -610,16 +685,19 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     }
   }
 
-  function startFollowup(lane: LaneRuntime, f: LocalFollowupCandidate): void {
+  function startFollowup(lane: LaneRuntime, f: LocalFollowupCandidate, runAgent: LocalAgent = laneAgent(lane), acct: RunAccount | null = null): void {
     lane.followup = true
     const t0 = deps.now()
     lane.servedAt = t0
     // A follow-up holds an agent space like a claim does, so the console sees it too.
     const runId = `followup-${f.fixId.replace(/-/g, '').slice(0, 8).toLowerCase()}`
     const track = newRun(runId, 'followup', { model: lane.config?.model ?? null, now: t0, stage: 'prepare' })
+    if (acct) {
+      track.account = acct.id
+      deps.accounts?.begin(acct.id)
+    }
     lane.tracks.set(runId, track)
-    say(lane, `follow-up ${f.prUrl ?? f.fixId}`)
-    const runAgent = laneAgent(lane)
+    say(lane, `follow-up ${f.prUrl ?? f.fixId}${acct ? ` (on Cursor account ${acct.id})` : ''}`)
     const followUpModel = model(lane.config?.model, runAgent)
     const run = Promise.resolve()
       .then(() =>
@@ -632,7 +710,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
             say(lane, l.trim())
           },
           onStage: (stage) => setStage(track, stage, deps.now()),
-          sandbox: box(),
+          sandbox: boxFor(acct),
           identity: { hostId: deps.host.hostId, laneId: lane.serverId, model: followUpModel ?? null },
         }),
       )
@@ -642,13 +720,14 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         if (/^failed/.test(r.outcome)) lane.counters.errors++
         lane.last = `follow-up → ${r.outcome}`.slice(0, 160)
         say(lane, `  → ${r.outcome}`)
-        if (r.agentUnavailable) afterRun(lane, true, true, runAgent)
+        if (r.agentUnavailable && !accountRefused(acct, true, r.outcome)) afterRun(lane, true, true, runAgent)
       })
       .catch((err: unknown) => {
         lane.counters.errors++
         say(lane, `  follow-up error: ${err instanceof Error ? err.message : String(err)}`)
       })
       .finally(() => {
+        if (acct) deps.accounts?.end(acct.id)
         lane.counters.agentMs += deps.now() - t0
         lane.followup = false
         lane.tracks.delete(runId)
@@ -686,8 +765,12 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     const takesFollowups = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
     const appFollowupsAt = followupsEmptyUntil.get(lane.local.projectId) ?? 0
     if (takesFollowups && now >= lane.nextFollowupAt && now >= appFollowupsAt && !lane.followup && agents() < g.max_agents) {
-      const listed = await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
-      if (listed.ok && listed.data.fixes.length > 0) startFollowup(lane, listed.data.fixes[0]!)
+      // ADR 0108: a follow-up runs on a Cursor account too; with none free it waits like a claim.
+      const fuAgent = laneAgent(lane)
+      const fuAccount = chooseAccount(fuAgent, model(c.model, fuAgent))
+      const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
+      if (!listed) lane.nextFollowupAt = now + Math.min(IDLE_MS, 5 * 60_000)
+      else if (listed.ok && listed.data.fixes.length > 0) startFollowup(lane, listed.data.fixes[0]!, fuAgent, fuAccount && 'acct' in fuAccount ? fuAccount.acct : null)
       else {
         lane.nextFollowupAt = now + (listed.ok ? IDLE_MS : BACKOFF_MS)
         if (listed.ok) followupsEmptyUntil.set(lane.local.projectId, lane.nextFollowupAt)
@@ -699,6 +782,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       return
     }
     while (!stopped && lane.running.size < c.concurrency && agents() < g.max_agents && now >= lane.nextClaimAt) {
+      // ADR 0108: with Cursor accounts, claim nothing that no account could run (no claim, no failure).
+      const preAgent = pick(lane.wantAgent).agent
+      const pre = chooseAccount(preAgent, model(c.model, preAgent))
+      if (pre && 'wait' in pre) {
+        accountWait(lane, now, pre.wait)
+        return
+      }
       const r = await deps.call<{ claim: unknown; reason?: string }>('/v1/worker/claim', { method: 'POST', body: JSON.stringify({ laneId: lane.serverId }) })
       if (refusedByKey(r)) {
         if (revokedForSure(r)) stopAll(`the server refused this worker's key (${(r as { error: { code: string } }).error.code}); it was revoked or lost access`)
@@ -735,17 +825,26 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // The claim names the lane's agent as the server saw it; the heartbeat's is the fallback (ADR 0080).
       const runAgent = laneAgent(lane, k.agent ?? lane.wantAgent)
       const jobModel = model(k.model ?? lane.config?.model, runAgent)
+      // The claim may name another agent or model than the lane's: choose its account again (agent-run kinds only).
+      const usesAgent = (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) || (k.kind === 'conflict' && c.mode === 'conflicts') || (k.kind === 'audit' && c.mode === 'audit')
+      const routed = usesAgent ? chooseAccount(runAgent, jobModel) : null
+      if (routed && 'wait' in routed) {
+        await giveBack(lane, k.id, routed.wait.why)
+        accountWait(lane, now, routed.wait)
+        return
+      }
+      const acct = routed && 'acct' in routed ? routed.acct : null
       if (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) {
-        startRun(lane, k.raw as unknown as ClaimFromServer, runAgent)
+        startRun(lane, k.raw as unknown as ClaimFromServer, runAgent, acct)
       } else if (k.kind === 'conflict' && c.mode === 'conflicts') {
         const t = k.conflict
         startJob(lane, k.id, 'conflict', `conflict ${t.repo}#${t.prNumber} (${t.headRef} at ${t.headSha.slice(0, 7)})`, (signal, log) =>
-          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: box() }),
-        runAgent)
+          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: boxFor(acct) }),
+        runAgent, acct)
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
-          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: box() }),
-        runAgent)
+          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: boxFor(acct) }),
+        runAgent, acct)
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
         const run = deps.freshEyes
@@ -808,6 +907,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       say(null, `the console set the Cursor account to ${maskEmail(answer.cursorAccount)}`)
     }
     if (answer.cursorLogin && account) deps.cursorLogin?.start(answer.cursorLogin.requestId, account)
+    // ADR 0108: the console's order, caps and stops; then read the meters that are due (the first read is awaited).
+    if (deps.accounts) {
+      deps.accounts.setPolicy(answer.accountRouting)
+      const reads = deps.accounts.poll()
+      if (firstAccountRead) await reads
+      firstAccountRead = false
+    }
     for (const l of lanes) {
       const server = answer.lanes.find((s) => s.name === l.local.name && s.projectId === l.local.projectId)
       l.serverId = server?.id ?? null
@@ -852,7 +958,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       if (stopped) break
       await laneStep(l, now, guards)
     }
-    if (lanes.every((l) => l.state === 'idle' || l.state === 'paused' || l.state === 'stopped' || l.state === 'not-ready')) hostState = 'idle'
+    const resting = (st: string) => st === 'idle' || st === 'paused' || st === 'stopped' || st === 'not-ready'
+    if (lanes.every((l) => resting(l.state))) hostState = 'idle'
+    else if (accountWhy && lanes.every((l) => resting(l.state) || l.state === 'account-wait')) {
+      // Every lane that wants work waits for a Cursor account: say why once, for the machine.
+      hostState = 'account-wait'
+      waitWhy = cleanLine(accountWhy)
+    }
   }
 
   /** Stop taking work; the claims still running are told "stopped" (their fix rows close through workOne). */
@@ -1053,10 +1165,35 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     log: (l) => process.stdout.write(`worker: ${l}\n`),
   })
   const sandbox = opened.ok ? opened.sandbox : undefined
+  // ADR 0108: more than one Cursor account, each on its own key; each new Cursor run goes to one with room.
+  const accounts = cfg.cursorAccounts?.length
+    ? createAccountRouter({
+        accounts: cfg.cursorAccounts,
+        env: process.env,
+        fetch: (url, init) => fetch(url, init),
+        now: () => Date.now(),
+        log: (l) => process.stdout.write(`${l}
+`),
+      })
+    : undefined
+  if (accounts) {
+    const missing = cfg.cursorAccounts!.filter((a) => !accounts.keyFor(a.id))
+    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0108).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}
+`)
+  }
   const sandboxStatus: SandboxStatus = opened.ok ? { state: opened.sandbox.state, detail: opened.sandbox.summary } : { state: 'none', detail: `${opened.why}. ${opened.fix}` }
   process.stdout.write(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
   // An agent's own commands (sign-in check, model list, Cursor login) run where its runs do: the sandbox keeps a sign-in of its own.
-  const toolRun = (a: LocalAgent): RunFn => (sandbox ? sandbox.agentTool(a) : runProc)
+  // With Cursor accounts (ADR 0108), Cursor's own commands run on the key of the account next in line.
+  const toolRun = (a: LocalAgent): RunFn => {
+    if (a === 'cursor' && accounts && sandbox?.forCursorKey) {
+      const ch = accounts.choose(null)
+      const key = (ch.ok ? accounts.keyFor(ch.id) : null) ?? cfg.cursorAccounts!.map((x) => accounts.keyFor(x.id)).find(Boolean) ?? null
+      if (key) return sandbox.forCursorKey(key).agentTool('cursor')
+    }
+    return sandbox ? sandbox.agentTool(a) : runProc
+  }
+  const cursorKeyCheck = cursorApiKey || !!accounts
   // A Cursor account and "Switch account" are Cursor's: a Claude Code worker checks `claude auth status` for its own lanes.
   const cursorAccount = agent === 'cursor' ? cfg.cursorAccount : undefined
   // ADR 0080: a lane may ask for Cursor on a Claude Code machine. Where cursor-agent is installed the
@@ -1071,7 +1208,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     listed: cursorInstalled ? ['cursor'] : [],
     // Cursor on a Claude Code machine is narrowed to the account the console named, as on a Cursor machine.
     check: async (a) => {
-      const s = await checkAgentSignIn(a, toolRun(a), undefined, { cursorApiKey })
+      const s = await checkAgentSignIn(a, toolRun(a), undefined, { cursorApiKey: cursorKeyCheck })
       if (a === 'cursor' && cursorInstalled) {
         otherCursorCheck = { result: cursorCheckResult(s, otherCursorAccount), at: Date.now(), detail: s.detail, ...(otherCursorAccount ? { account: otherCursorAccount } : {}) }
       }
@@ -1144,7 +1281,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     ...(cursorAccount ? { cursorAccount } : {}),
     // The readings' sign-in gate holds whichever agent runs, checked where its runs happen; its check is filed under that agent's name.
     agent,
-    checkCursor: () => checkAgentSignIn(agent, toolRun(agent), undefined, { cursorApiKey }),
+    checkCursor: () => checkAgentSignIn(agent, toolRun(agent), undefined, { cursorApiKey: cursorKeyCheck }),
     ...(agent === 'cursor' ? {} : { otherCursor: () => otherCursorCheck }),
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
@@ -1186,7 +1323,11 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     ...(cursorAccount ? { cursorAccount } : {}),
     agent,
     agentWatch,
-    ...(agent === 'cursor'
+    // With Cursor accounts each one is a key: no sign-in switch (ADR 0108); the console sets their order instead.
+    ...(accounts ? { accounts } : {}),
+    ...(accounts
+      ? {}
+      : agent === 'cursor'
       ? { setCursorAccount: (a: string) => readings.setAccount(a), cursorLogin }
       : cursorInstalled
         ? {

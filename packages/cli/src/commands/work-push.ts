@@ -86,7 +86,7 @@ export function githubRepo(url: string): string | null {
 /** Host git without credentials: what reads the mirror. */
 export function hostGitEnvNoCreds(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
-  for (const k of Object.keys(env)) if (/^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY$|SSH_AUTH_SOCK$|GIT_ASKPASS$)/i.test(k)) delete env[k]
+  for (const k of Object.keys(env)) if (/^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY(?:_[A-Z0-9_]+)?$|SSH_AUTH_SOCK$|GIT_ASKPASS$)/i.test(k)) delete env[k]
   return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' }
 }
 

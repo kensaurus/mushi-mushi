@@ -18,6 +18,7 @@ import {
   bwrapArgs,
   callerEnv,
   canaryVerdict,
+  offToolEnv,
   openSandbox,
   parseAllowHosts,
   parsePassEnv,
@@ -67,7 +68,7 @@ describe('settings', () => {
 
   it('sandboxPassEnv never passes a credential Mushi uses itself', () => {
     expect(parsePassEnv(['NPM_TOKEN', 'PRIVATE_REGISTRY_TOKEN'])).toEqual(['NPM_TOKEN', 'PRIVATE_REGISTRY_TOKEN'])
-    for (const n of ['GH_TOKEN', 'GITHUB_TOKEN', 'MUSHI_WORKER_KEY', 'CURSOR_API_KEY', 'ANTHROPIC_API_KEY', 'AWS_SECRET_ACCESS_KEY', 'SSH_AUTH_SOCK', 'gh_token']) {
+    for (const n of ['GH_TOKEN', 'GITHUB_TOKEN', 'MUSHI_WORKER_KEY', 'CURSOR_API_KEY', 'CURSOR_API_KEY_SPARE', 'ANTHROPIC_API_KEY', 'AWS_SECRET_ACCESS_KEY', 'SSH_AUTH_SOCK', 'gh_token']) {
       expect(() => parsePassEnv([n]), n).toThrow(/Mushi uses itself/)
     }
     expect(() => parsePassEnv(['A B'])).toThrow(/not a variable name/)
@@ -789,4 +790,39 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       rmSync(home, { recursive: true, force: true })
     }
   }, 120_000)
+})
+
+describe('one Cursor account per run (ADR 0108)', () => {
+  const base = { PATH: '/usr/bin', HOME: '/home/u', CURSOR_API_KEY: 'k-default', CURSOR_API_KEY_MAIN: 'k-main', CURSOR_API_KEY_SPARE: 'k-spare' }
+
+  it("an agent's own commands see only the chosen account's key, as CURSOR_API_KEY", () => {
+    const env = offToolEnv(base, 'cursor', { cursorKey: 'k-spare' })
+    expect(env.CURSOR_API_KEY).toBe('k-spare')
+    expect(Object.keys(env).filter((k) => k.startsWith('CURSOR_API_KEY_'))).toEqual([])
+    // No account chosen and no opt-in: no Cursor key at all.
+    expect(offToolEnv(base, 'cursor', {}).CURSOR_API_KEY).toBeUndefined()
+    expect(Object.values(offToolEnv(base, 'claude', { cursorKey: 'k-spare' }))).not.toContain('k-spare')
+  })
+
+  it("a run on an account gets that key and none of the others' (sandbox off)", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-acct-'))
+    try {
+      const seen: NodeJS.ProcessEnv[] = []
+      const run = async (_c: string, _a: readonly string[], o: { env?: NodeJS.ProcessEnv } = {}) => (seen.push(o.env ?? {}), { code: 0, stdout: '', stderr: '', timedOut: false })
+      const sb = ((await openSandbox({ setting: 'off', run, home, base })) as { sandbox: Sandbox }).sandbox
+      const wt = join(home, 'wt')
+      mkdirSync(wt)
+      await sb.forCursorKey!('k-main').agent('cursor', { wt, repoDir: null, git: null, gitFile: null })('cursor-agent', ['-p', 'x'])
+      await sb.forCursorKey!('k-main').repo({ wt, repoDir: null, git: null, gitFile: null })('npm', ['test'])
+      await sb.agent('cursor', { wt, repoDir: null, git: null, gitFile: null })('cursor-agent', ['-p', 'x'])
+      expect(seen[0]!.CURSOR_API_KEY).toBe('k-main')
+      expect(JSON.stringify(seen[0])).not.toMatch(/k-spare|k-default/)
+      // Repo code never gets a Cursor key.
+      expect(JSON.stringify(seen[1])).not.toMatch(/k-main|k-spare|k-default/)
+      // The plain sandbox keeps the old rule: no key unless the worker opted in.
+      expect(seen[2]!.CURSOR_API_KEY).toBeUndefined()
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
 })

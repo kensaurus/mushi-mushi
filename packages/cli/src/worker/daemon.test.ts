@@ -3,6 +3,7 @@ import type { ApiResult } from '../cli-shared.js'
 import { assertWorkerKey, createDaemon, createHostReadings, cursorStateFor, fairOrder, infraBackoffMs, machineFailed, modelFor, noSandboxProblem, workerHostId, type DaemonDeps } from './daemon.js'
 import type { WorkerConfig } from './protocol.js'
 import type { Sandbox } from './sandbox.js'
+import { createAccountRouter } from './cursor-accounts.js'
 
 /** A sandbox the daemon hands to its runs (the runs are fakes here, so it runs nothing). */
 const FAKE_SANDBOX = {
@@ -727,5 +728,102 @@ describe('the sandbox, on the daemon (ADR 0087)', () => {
     expect(noSandboxProblem('bubblewrap (bwrap) is not installed', 'Install it (sudo apt install bubblewrap).')).toBe(
       'No sandbox for coding agents on this machine (bubblewrap (bwrap) is not installed), so this lane takes no work. Install it (sudo apt install bubblewrap).',
     )
+  })
+})
+
+describe('Cursor accounts on one machine (ADR 0108)', () => {
+  const T = Date.parse('2026-10-27T12:00:00Z')
+  const ACCOUNTS = [
+    { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', email: 'main@example.com', meter: true },
+    { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', meter: true },
+  ]
+  /** Each account's meter, by its access token. */
+  function router(usage: Record<string, { first: number; other: number }>, env: Record<string, string> = { CURSOR_API_KEY_MAIN: 'k-main', CURSOR_API_KEY_SPARE: 'k-spare' }) {
+    const fetch = async (url: string, init: { headers: Record<string, string> }) => {
+      if (url.endsWith('exchange_user_api_key')) return { status: 200, json: async () => ({ accessToken: `t-${init.headers.Authorization!.slice('Bearer k-'.length)}` }) }
+      const u = usage[init.headers.Authorization!.slice('Bearer t-'.length)]!
+      return { status: 200, json: async () => ({ planUsage: { autoPercentUsed: u.first, apiPercentUsed: u.other }, billingCycleEnd: String(T + 5 * 86_400_000) }) }
+    }
+    return createAccountRouter({ accounts: ACCOUNTS, env, fetch, now: () => T, log: () => {} })
+  }
+  /** The fake sandbox, with a view per key that remembers which key it runs on. */
+  const keyed = { ...FAKE_SANDBOX, forCursorKey: (key: string) => ({ ...FAKE_SANDBOX, keyedTo: key }) } as unknown as Sandbox
+  const keyOf = (o: { sandbox?: unknown }) => (o.sandbox as { keyedTo?: string }).keyedTo
+  const cursorClaim = (id: string) => ok({ claim: { id, laneId: LANE, agent: 'cursor', model: 'grok-4.7-xhigh', report: { id: R1, summary: 'x', fix_attempts: [] }, earlier: [] } })
+  const C2 = '8000000b-0000-4000-8000-000000000000'
+  const spent = { reportId: R1, result: 'failed' as const, failureKind: 'infra' as const, agentUnavailable: true, outcome: 'failed (infra): the Cursor agent could not run (usage or sign-in): You are out of usage. Increase limits', fixId: 'f1' }
+
+  it("runs a claim on the account with room, on that account's key, and says which account paid", async () => {
+    const accounts = router({ main: { first: 99, other: 99 }, spare: { first: 20, other: 20 } })
+    const keys: Array<string | undefined> = []
+    const { daemon, calls } = harness({
+      claim: [cursorClaim(CLAIM)],
+      workOne: async (_api, _d, o) => (keys.push(keyOf(o)), { reportId: R1, result: 'no_change', outcome: 'no change' }),
+      extra: { accounts, sandbox: keyed },
+    })
+    await daemon.tick()
+    await daemon.settle()
+    expect(keys).toEqual(['k-spare'])
+    expect(calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)!.body).toMatchObject({ outcome: 'no_change', account: { id: 'spare', spent: false } })
+  })
+
+  it('a spent account sends the next claim to the other one; no lane waits and no machine failure is counted', async () => {
+    const accounts = router({ main: { first: 40, other: 40 }, spare: { first: 20, other: 20 } })
+    const keys: Array<string | undefined> = []
+    const { daemon, calls, logs } = harness({
+      claim: [cursorClaim(CLAIM), cursorClaim(C2)],
+      workOne: async (_api, _d, o) => {
+        keys.push(keyOf(o))
+        return keyOf(o) === 'k-main' ? spent : { reportId: R1, result: 'no_change', outcome: 'no change' }
+      },
+      extra: { accounts, sandbox: keyed },
+    })
+    await daemon.tick()
+    await daemon.settle()
+    await daemon.tick()
+    await daemon.settle()
+    expect(keys).toEqual(['k-main', 'k-spare'])
+    expect(calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)!.body).toMatchObject({ failureKind: 'infra', account: { id: 'main', spent: true } })
+    expect(logs.join('\n')).not.toMatch(/no lane claims for 30 min/)
+    expect(daemon.lanes[0]!.infraStreak).toBe(0)
+  })
+
+  it('claims nothing while no account can take a run, and says why for the machine', async () => {
+    const accounts = router({ main: { first: 99, other: 99 }, spare: { first: 99, other: 99 } })
+    const { daemon, calls } = harness({ claim: [cursorClaim(CLAIM)], extra: { accounts, sandbox: keyed } })
+    await daemon.tick()
+    expect(calls.some((c) => c.path === '/v1/worker/claim')).toBe(false)
+    expect(daemon.lanes[0]!.state).toBe('account-wait')
+    expect(daemon.hostState).toBe('account-wait')
+    await daemon.tick()
+    const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { status: { waitWhy?: string; accounts: Array<Record<string, unknown>> } }
+    expect(hb.status.waitWhy).toMatch(/No Cursor account can take a run: main is at its cap; spare is at its cap/)
+    expect(hb.status.accounts.map((a) => [a.id, a.state, a.first])).toEqual([['main', 'ready', 99], ['spare', 'ready', 99]])
+    expect(JSON.stringify(hb)).not.toMatch(/k-main|k-spare|t-main|t-spare|main@example/)
+  })
+
+  it("follows the console: a stopped account takes nothing, and the order it sets wins", async () => {
+    const accounts = router({ main: { first: 10, other: 10 }, spare: { first: 10, other: 10 } })
+    const routing = { paused: false, allowUnmetered: false, accounts: [{ id: 'main', priority: 1, enabled: false, capFirst: 98, capOther: 98 }, { id: 'spare', priority: 2, enabled: true, capFirst: 98, capOther: 98 }] }
+    const keys: Array<string | undefined> = []
+    const { daemon } = harness({
+      heartbeat: ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG }], refused: [], renewed: [], lost: [], accountRouting: routing }),
+      claim: [cursorClaim(CLAIM)],
+      workOne: async (_api, _d, o) => (keys.push(keyOf(o)), { reportId: R1, result: 'no_change', outcome: 'no change' }),
+      extra: { accounts, sandbox: keyed },
+    })
+    await daemon.tick()
+    await daemon.settle()
+    expect(keys).toEqual(['k-spare'])
+  })
+
+  it('a sandbox that cannot bind a key fails the claim as the machine, never on the wrong account', async () => {
+    const accounts = router({ main: { first: 10, other: 10 }, spare: { first: 10, other: 10 } })
+    let started = 0
+    const { daemon, calls } = harness({ claim: [cursorClaim(CLAIM)], workOne: async () => (started++, { reportId: R1, result: 'no_change', outcome: 'no change' }), extra: { accounts } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(started).toBe(0)
+    expect(calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)!.body).toMatchObject({ outcome: 'failed', detail: expect.stringMatching(/cannot run Cursor on a chosen account/) })
   })
 })
