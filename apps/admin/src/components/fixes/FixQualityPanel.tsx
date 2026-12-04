@@ -130,6 +130,10 @@ export function FixQualityPanel({ fixId }: Props) {
 
   const q = view.quality
   const meta = q ? VERDICT_META[q.verdict] : null
+  // A reason or a not-checked note that only repeats a check's own detail is said once, in that check.
+  const inChecks = new Set((q?.checks ?? []).filter((c) => c.status !== 'pass' && c.status !== 'not_needed').map((c) => c.detail))
+  const reasons = (q?.reasons ?? []).filter((r) => !inChecks.has(r))
+  const notChecked = (q?.notChecked ?? []).filter((n) => !inChecks.has(n))
   // This commit already has a base/head capture (its screens check carries pair evidence): offer Score again.
   const screensPaired = q?.checks.some((c) => c.id === 'screens' && screensCoverageLine(c.evidence) !== null) ?? false
   const stopped = q && q.verdict !== 'ship' && !q.approvedAt
@@ -192,9 +196,9 @@ export function FixQualityPanel({ fixId }: Props) {
               commit <span className="font-mono">{q.headSha.slice(0, 7)}</span>
             </span>
           </div>
-          {q.verdict !== 'ship' && q.reasons.length > 0 && (
+          {q.verdict !== 'ship' && reasons.length > 0 && (
             <ul className="list-disc pl-4 text-2xs text-fg-secondary" data-testid="fix-quality-reasons">
-              {q.reasons.map((r) => (
+              {reasons.map((r) => (
                 <li key={r}>{r}</li>
               ))}
             </ul>
@@ -220,9 +224,9 @@ export function FixQualityPanel({ fixId }: Props) {
               )
             })}
           </ul>
-          {q.notChecked.length > 0 && (
+          {notChecked.length > 0 && (
             <p className="text-2xs text-fg-muted" data-testid="fix-quality-not-checked">
-              Not checked: {q.notChecked.join(' ')}
+              Not checked: {notChecked.join(' ')}
             </p>
           )}
         </div>

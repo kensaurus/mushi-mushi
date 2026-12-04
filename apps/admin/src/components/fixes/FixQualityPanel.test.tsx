@@ -89,10 +89,29 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-reasons')!.textContent).toContain('composer-2.5')
     expect(q('fix-quality-check-model')!.getAttribute('data-status')).toBe('needs_person')
     expect(q('fix-quality-check-screens')!.textContent).toContain('Not checked')
-    expect(q('fix-quality-not-checked')!.textContent).toContain('No screen score')
+    // Both not-checked notes are the screens and journey checks' own details: said once, in the check.
+    expect(q('fix-quality-check-screens')!.textContent).toContain('No screen score')
+    expect(q('fix-quality-not-checked')).toBeNull()
     // An open PR: approve is the main action; nothing to revert.
     expect(q('fix-quality-approve')).not.toBeNull()
     expect(q('fix-quality-revert')).toBeNull()
+  })
+
+  it('says a reason or a not-checked note once: in its check, or in the list when no check carries it', async () => {
+    const detail = '/settings fell 2.5 on two judgments of each side (noise ±0.5; the hold line is 2).'
+    const quality = {
+      ...HELD,
+      verdict: 'hold',
+      reasons: [detail, 'Another stop that no check carries.'],
+      checks: [{ id: 'screens', status: 'fail', label: 'Screens: 7.5 → 5 on /settings (held)', detail }],
+      notChecked: ['The pull request has more files than Mushi read, so some were not checked.'],
+    }
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })
+    await render()
+    expect(host.textContent!.split(detail).length - 1).toBe(1)
+    expect(q('fix-quality-check-screens')!.textContent).toContain(detail)
+    expect(q('fix-quality-reasons')!.textContent).toBe('Another stop that no check carries.')
+    expect(q('fix-quality-not-checked')!.textContent).toContain('more files than Mushi read')
   })
 
   it('approves the checked commit, and says what that allows', async () => {
