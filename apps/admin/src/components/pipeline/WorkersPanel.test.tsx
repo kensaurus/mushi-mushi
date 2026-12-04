@@ -16,19 +16,21 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { laneTaking, myLanesFor, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
   paths: [] as Array<string | null>,
   calls: [] as Array<{ path: string; method: string; body: unknown }>,
+  /** The next write's answer, when a test needs one (null: the default). */
+  answer: null as unknown,
 }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string, opts: { method?: string; body?: string } = {}) => {
     state.calls.push({ path, method: opts.method ?? 'GET', body: opts.body ? JSON.parse(opts.body) : null })
-    return { ok: true, data: { results: [], reportIds: [] } }
+    return { ok: true, data: state.answer ?? { results: [], reportIds: [] } }
   },
 }))
 vi.mock('../../lib/usePageData', () => ({
@@ -101,6 +103,7 @@ beforeEach(() => {
   state.data = fixture()
   state.paths = []
   state.calls = []
+  state.answer = null
 })
 
 afterEach(() => {
@@ -841,5 +844,25 @@ describe('Takes: Captures only (2026-12-04)', () => {
     expect(q('worker-lane-l1-queue-captures-only')!.textContent).toContain('Remove them, or send them to another lane')
     expect(myLanesFor(data, data.lanes[0]!.projectId).map((l) => l.id)).not.toContain('l1')
     expect(laneTaking(data.lanes[0]!, data.hosts.find((h) => h.id === data.lanes[0]!.hostId), NOW)).toBe(false)
+  })
+})
+
+// 2026-12-04: report a8fd4aca sat queued behind its open worker PR #1365 with no reason shown.
+describe('a queued report that waits behind an open fix PR', () => {
+  it('the queue row says which PR it waits on, with a link', async () => {
+    const data = fixture()
+    data.lanes[0]!.queue = [{ reportId: 'r1', title: 'Undersized target', severity: null, status: 'classified', source: 'console', position: 0, openPr: { number: 1365, url: 'https://github.com/o/r/pull/1365' } }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const link = q('worker-lane-l1-queue-r1-open-pr') as HTMLAnchorElement
+    expect(link.textContent).toBe('waits: PR #1365 is open')
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/1365')
+  })
+
+  it('adding one says it waits until that PR is merged or closed', async () => {
+    state.answer = { laneId: 'l1', reportIds: ['r1', 'r2'], added: 2, moved: 0, skippedClosed: 0, heldOpenPr: 1 }
+    const res = await putQueue('l1', ['r1', 'r2'], 'end')
+    expect(res).toMatchObject({ ok: true })
+    expect((res as { message: string }).message).toBe('Added 2 reports to the end of the queue. One already has an open fix PR, so it waits until that PR is merged or closed.')
   })
 })

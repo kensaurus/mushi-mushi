@@ -560,6 +560,18 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                     same as #{dupes[i]}
                   </span>
                 )}
+                {q.openPr && (
+                  <a
+                    href={q.openPr.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 whitespace-nowrap text-2xs text-fg-muted underline hover:text-fg"
+                    title="The lane takes it once this pull request is merged or closed."
+                    data-testid={`${testId}-queue-${q.reportId}-open-pr`}
+                  >
+                    waits: {q.openPr.number ? `PR #${q.openPr.number}` : 'its PR'} is open
+                  </a>
+                )}
                 {q.severity && <Badge tone="neutral">{q.severity}</Badge>}
                 <span className="flex shrink-0 gap-0.5">
                   <Btn size="sm" variant="ghost" aria-label="Move to the top: fix it next" title="Move to the top: fix it next" disabled={i === 0 || busy != null} loading={busy === `top:${q.reportId}`} onClick={() => void move(q.reportId, 'top')} data-testid={`${testId}-queue-${q.reportId}-top`}>

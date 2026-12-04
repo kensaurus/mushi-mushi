@@ -866,6 +866,22 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(back.body.data.agent).toBeNull()
   })
 
+  // 2026-12-04: report a8fd4aca sat queued behind its open worker PR #1365 with no reason shown.
+  it('a queued report with an open fix PR says it waits on that PR, and adding one says so', async () => {
+    const s = await registered({ reports: [report(1), report(2)] })
+    s.db.table('fix_attempts').push(
+      { id: 'f1', report_id: R(1), project_id: P1, status: 'completed', agent: 'mcp', pr_url: 'https://github.com/o/r/pull/1365', pr_number: 1365, pr_state: 'open', merged_at: null, created_at: '2026-10-27T10:00:00Z' },
+      { id: 'f2', report_id: R(2), project_id: P1, status: 'completed', agent: 'mcp', pr_url: 'https://github.com/o/r/pull/1300', pr_number: 1300, pr_state: 'closed', merged_at: null, created_at: '2026-10-26T10:00:00Z' },
+    )
+    const add = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body: { reportIds: [R(1), R(2)], append: true }, vars: jwt })
+    expect(add.status).toBe(200)
+    expect(add.body.data.heldOpenPr).toBe(1)
+    const res = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    const queue = (res.body.data.lanes as Array<{ id: string; queue: Array<{ reportId: string; openPr: unknown }> }>).find((l) => l.id === s.laneA)!.queue
+    expect(queue.find((q) => q.reportId === R(1))!.openPr).toEqual({ number: 1365, url: 'https://github.com/o/r/pull/1365' })
+    expect(queue.find((q) => q.reportId === R(2))!.openPr).toBeNull()
+  })
+
   it('the lanes answer says which machines run the agent each app asks for', async () => {
     const s = await registered()
     await s.app.call('POST', '/v1/worker/heartbeat', { body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }]), host: { hostId: HOST_HASH, hostname: 'alienware', platform: 'wsl2', version: '0.44.0', can: ['cursor_login', 'lane_agent'] }, status: { state: 'idle', agentChecks: { cursor: { result: 'missing', ageSec: 5 } }, models: { cursor: ['grok-4.7-xhigh-fast', '--rm'] } } } })

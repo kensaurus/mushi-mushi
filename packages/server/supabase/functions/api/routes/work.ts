@@ -1193,6 +1193,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   // A closed report still in a queue (the next queue write or claim drops it) is not shown or counted.
   const waiting = queue.filter((q) => !CLOSED_STATUSES.has(reports.get(q.report_id)?.status ?? ''))
+  const openPrs = await openFixPrs(db, waiting.map((q) => q.report_id))
   const { data: projectRows } = await db.from('projects').select('id, name').in('id', projectIds)
   const names = new Map(((projectRows ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]))
   const title = (id: string) => reports.get(id)?.summary ?? `Report ${id.slice(0, 8)}`
@@ -1268,7 +1269,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             active: mineClaims.filter(isActive).map((x) => ({ claimId: x.id, kind: x.kind, reportId: x.report_id, title: claimTitle(x), since: x.claimed_at, leaseUntil: x.lease_until, fromQueue: x.from_queue })),
             queue: waiting
               .filter((q) => q.lane_id === l.id)
-              .map((q) => ({ reportId: q.report_id, title: title(q.report_id), severity: reports.get(q.report_id)?.severity ?? null, status: reports.get(q.report_id)?.status ?? null, source: q.source, position: q.position })),
+              .map((q) => ({ reportId: q.report_id, title: title(q.report_id), severity: reports.get(q.report_id)?.severity ?? null, status: reports.get(q.report_id)?.status ?? null, source: q.source, position: q.position, openPr: openPrs.get(q.report_id) ?? null })),
             recent: finished.slice(0, 20).map((x) => ({
               claimId: x.id,
               kind: x.kind,
@@ -1372,6 +1373,24 @@ async function waitingQueue(db: Db, lane: LaneRow): Promise<QueueRow[] | { error
   return rows.filter((r) => open.has(r.report_id))
 }
 
+/**
+ * The open fix PR each report waits behind: a queued report is held while it
+ * has one (claimCandidates, hasLiveAttempt), and the queue row says so
+ * (2026-12-04: a report with open PR #1365 sat queued with no reason shown).
+ * A failed read shows no reason rather than failing the page.
+ */
+async function openFixPrs(db: Db, reportIds: readonly string[]): Promise<Map<string, { number: number | null; url: string }>> {
+  const out = new Map<string, { number: number | null; url: string }>()
+  for (const part of chunks([...new Set(reportIds)])) {
+    const { data, error } = await db.from('fix_attempts').select('report_id, pr_number, pr_url, pr_state').in('report_id', part).not('pr_url', 'is', null).is('merged_at', null)
+    if (error) continue
+    for (const a of (data ?? []) as Array<{ report_id: string; pr_number: number | null; pr_url: string; pr_state: string | null }>) {
+      if ((a.pr_state === 'open' || a.pr_state === 'draft' || !a.pr_state) && !out.has(a.report_id)) out.set(a.report_id, { number: a.pr_number ?? null, url: a.pr_url })
+    }
+  }
+  return out
+}
+
 async function queueAnswer(c: Ctx, db: Db, laneId: string, extra: Record<string, unknown> = {}): Promise<Response> {
   const { data: rows } = await db.from('work_queue').select('report_id, position').eq('lane_id', laneId).order('position', { ascending: true }).order('created_at', { ascending: true })
   return c.json({ ok: true, data: { laneId, reportIds: ((rows ?? []) as Array<{ report_id: string }>).map((r) => r.report_id), ...extra } })
@@ -1436,7 +1455,9 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       if ('error' in q) return err(c, 'DB_ERROR', 'The reports could not be queued. Try again.', 500)
     }
     await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_queue', lane.id, { lane: lane.name, append: !front, front, reports: ids.length }).catch(() => {})
-    return queueAnswer(c, db, lane.id, { added, moved: ids.length - added, skippedClosed })
+    // Queued all the same (the PR may close unmerged), but the answer says which wait behind an open PR.
+    const heldOpenPr = (await openFixPrs(db, ids)).size
+    return queueAnswer(c, db, lane.id, { added, moved: ids.length - added, skippedClosed, heldOpenPr })
   }
 
   // Replace: the list is the queue, in this order.

@@ -118,7 +118,8 @@ export interface WorkerLane {
   lastSeenAt: string
   /** A conflict or audit run holds no report (reportId null). */
   active: Array<{ claimId: string; kind?: ClaimKind; reportId: string | null; title: string; since: string; leaseUntil: string; fromQueue: boolean }>
-  queue: Array<{ reportId: string; title: string; severity: string | null; status: string | null; source: string; position: number }>
+  /** `openPr`: the open fix PR the report waits behind (the lane takes it once that PR closes unmerged). */
+  queue: Array<{ reportId: string; title: string; severity: string | null; status: string | null; source: string; position: number; openPr?: { number: number | null; url: string } | null }>
   recent: Array<{
     claimId: string
     kind?: ClaimKind
@@ -479,19 +480,20 @@ export const QUEUE_REQUEST_MAX = 50
 const reportsWord = (n: number) => (n === 1 ? 'the report' : `${n} reports`)
 
 /** Plain words for what an add did, from the server's counts (added, moved, skipped as already closed). */
-function queueAddMessage(add: QueueAdd, counts: { added?: number; moved?: number; skippedClosed?: number }): string {
+function queueAddMessage(add: QueueAdd, counts: { added?: number; moved?: number; skippedClosed?: number; heldOpenPr?: number }): string {
   const added = counts.added ?? 0
   const moved = counts.moved ?? 0
   const parts: string[] = []
   if (added) parts.push(add === 'top' ? `Put ${reportsWord(added)} at the top of the queue.` : `Added ${reportsWord(added)} to the end of the queue.`)
   if (moved) parts.push(add === 'top' ? `Moved ${moved === 1 ? 'one already queued' : `${moved} already queued`} to the top.` : `${moved === 1 ? 'One was' : `${moved} were`} already queued.`)
   if (counts.skippedClosed) parts.push(`Skipped ${counts.skippedClosed} already fixed or dismissed.`)
+  if (counts.heldOpenPr) parts.push(`${counts.heldOpenPr === 1 ? 'One already has' : `${counts.heldOpenPr} already have`} an open fix PR, so ${counts.heldOpenPr === 1 ? 'it waits' : 'they wait'} until that PR is merged or closed.`)
   return parts.join(' ') || 'Nothing changed.'
 }
 
 /** Add reports to a lane's queue (`add`), or replace the whole queue with this list (no `add`). */
 export async function putQueue(laneId: string, reportIds: string[], add?: QueueAdd): Promise<WriteResult> {
-  const res = await apiFetch<{ laneId: string; reportIds: string[]; added?: number; moved?: number; skippedClosed?: number }>(`/v1/admin/work/lanes/${encodeURIComponent(laneId)}/queue`, {
+  const res = await apiFetch<{ laneId: string; reportIds: string[]; added?: number; moved?: number; skippedClosed?: number; heldOpenPr?: number }>(`/v1/admin/work/lanes/${encodeURIComponent(laneId)}/queue`, {
     method: 'PUT',
     scope: 'enumeration',
     body: JSON.stringify(add === 'top' ? { reportIds, front: true } : add === 'end' ? { reportIds, append: true } : { reportIds }),
