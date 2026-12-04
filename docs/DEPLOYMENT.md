@@ -235,7 +235,11 @@ lookups or a `SET ROLE` smoke test) and check `get_advisors` for new ERROR-level
 findings before declaring the deploy done.
 
 **GraphQL exposure advisors (policy).** `pg_graphql_anon_table_exposed` is
-fixed per table: revoke `anon`. `pg_graphql_authenticated_table_exposed`
+closed by `20261204010000_graphql_anon_select_sweep`: revoke SELECT from
+`anon` (and leftover PUBLIC / column grants) on every public table, view and
+matview, and from default privileges so a new table does not get it. Public
+marketplace, leaderboard and roadmap reads go through service-role edge
+routes, not the unsigned anon key. `pg_graphql_authenticated_table_exposed`
 (about 217 tables, aggregated) is accepted for every table members read under
 RLS: it keeps `GRANT SELECT … TO authenticated` plus a member policy such as
 `private.is_project_member(project_id)`, and RLS decides the rows (see
@@ -243,7 +247,8 @@ RLS: it keeps `GRANT SELECT … TO authenticated` plus a member policy such as
 `authenticated` SELECT only, never INSERT, UPDATE, DELETE or TRUNCATE (RLS does
 not cover TRUNCATE). A table only the service role touches revokes both
 roles, which also removes it from the GraphQL schema (`migration_progress`,
-`llm_run_reservations`). New tables pick one of the two in their migration.
+`llm_run_reservations`). New tables grant `authenticated` when members read
+them under RLS; they never grant SELECT to `anon`.
 
 **Jul 2026 reliability trio** (CLI auth + SDK config + backend hardening — see
 [`docs/operators/sdk-reliability-overhaul.md`](operators/sdk-reliability-overhaul.md)):
