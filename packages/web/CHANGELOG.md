@@ -1,5 +1,26 @@
 # @mushi-mushi/web
 
+## 1.41.0
+
+### Minor Changes
+
+- fa57067: Screenshots now mask what people typed into form fields by default. Text inputs, textareas, selects and `contenteditable` areas show dots of the same length, in DOM screenshots and in tab-share captures. Labels, placeholders and buttons stay readable. To keep the values, set `privacy: { unmaskInputs: true }`. Password and card fields stay blacked out either way. React Native capture is not covered by this change.
+
+### Patch Changes
+
+- fa57067: The in-app assistant now says "The assistant isn't set up yet." when the app has no AI key for it, instead of asking the user to check their connection. The "File a report instead" link stays.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- 366fe80: Rage-click detection no longer fires on clicks a person repeats on purpose: selecting text (a drag, or a double or triple click), tapping while a list scrolls, stepping a number (`input[type=number]`, `role=spinbutton`, the +/− buttons beside them, increment and decrement controls), and playing or pausing audio and video. Three quick clicks on a button that does nothing still open the reporter.
+- e63c3b1: The widget now has a capture switch. When Mushi takes its own screenshot of a page for Screens, the report sheet stays hidden and never opens, and automatic prompts do not run. The switch is on when `window.__MUSHI_CAPTURE__` is `true`, when `sessionStorage['mushi:capture']` is `'1'`, or when the address carries `mushi_monitor`. Before, a website check could photograph the "Send feedback" sheet over the page, and the review blamed the app for it.
+- fa57067: The Ask tab now always says it is an AI assistant ("You're chatting with an AI, not a person. Answers can be wrong.", translated in every SDK language), shown once above the thread, above the thread on web and React Native. Operators can still set the tab label and greeting; they cannot replace or hide this notice. Each AI reply in the web widget carries `data-ai-generated="true"`, and `MushiAssistantReply` gains optional `ai_generated` and `model` fields that the server now returns.
+- fa57067: The widget says when an AI is talking or wrote the text (EU AI Act Art. 50). The Ask assistant always shows "You're chatting with an AI, not a person." above the conversation, even when the host sets its own greeting, and its answers carry `data-ai-generated`. In "Your reports", a title the classifier wrote is marked, and one line under the list says the titles are written by AI. The lines come in English, Spanish, Japanese, Thai and Chinese; a custom locale without them falls back to English. `MushiReporterReport` gains the optional `title_ai_generated` field.
+- Updated dependencies [fa57067]
+- Updated dependencies [366fe80]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+  - @mushi-mushi/core@1.41.0
+
 ## 1.40.0
 
 ### Minor Changes

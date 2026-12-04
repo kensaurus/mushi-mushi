@@ -1,5 +1,49 @@
 # mushi-mushi
 
+## 1.41.0
+
+### Patch Changes
+
+- e0b44d8: `mushi-mushi/eslint` ships its rules once: the `import` entry loads the CommonJS build instead of carrying a second copy, so the package is about 60 kB smaller unpacked. Both `import mushi from 'mushi-mushi/eslint'` and `require('mushi-mushi/eslint')` work as before.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- Updated dependencies [e0b44d8]
+- Updated dependencies [fa57067]
+- Updated dependencies [7e89bcc]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [2ff6f6f]
+- Updated dependencies [fa57067]
+- Updated dependencies [bbe9af2]
+- Updated dependencies [366fe80]
+- Updated dependencies [366fe80]
+- Updated dependencies [366fe80]
+- Updated dependencies [e0b44d8]
+- Updated dependencies [e63c3b1]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [0a111be]
+- Updated dependencies [2ff6f6f]
+- Updated dependencies [e63c3b1]
+- Updated dependencies [fa57067]
+- Updated dependencies [032713a]
+- Updated dependencies [5d4bd0e]
+- Updated dependencies [0a111be]
+- Updated dependencies [d91f4b2]
+  - @mushi-mushi/cli@0.44.0
+  - @mushi-mushi/web@1.41.0
+  - @mushi-mushi/core@1.41.0
+  - @mushi-mushi/node@1.3.8
+
 ## 1.40.1
 
 ### Patch Changes
