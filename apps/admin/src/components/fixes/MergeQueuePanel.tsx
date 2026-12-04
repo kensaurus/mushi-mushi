@@ -25,6 +25,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
+import { ConfirmDialog } from '../ConfirmDialog'
 import { groupQueueRows, heldReasonOf, withoutReasonCode } from '../../lib/heldReason'
 import { StageTrain, type TrainStage } from '../signal/StageTrain'
 import { StatusGlyph } from '../signal/StatusGlyph'
@@ -36,8 +37,10 @@ import {
   isActiveQueueRow,
   loadMergeQueue,
   mergeQueueSummary,
+  mergedToday,
   prLink,
   removeFromMergeQueue,
+  restoreToMergeQueue,
   saveReleaseSettings,
   trainLine,
   type MergeQueueRow,
@@ -105,6 +108,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const [showMerged, setShowMerged] = useState(false)
   const [showAllRows, setShowAllRows] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
+  // Remove asks first, then offers Undo (2026-12-04: four rows went with no confirm and no way back).
+  const [confirmRemove, setConfirmRemove] = useState<MergeQueueRow | null>(null)
   const [trains, setTrains] = useState<ReleaseTrain[]>([])
   const [release, setRelease] = useState<ReleaseSettings | null>(null)
   const [saving, setSaving] = useState(false)
@@ -156,14 +161,30 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     }
   }
 
+  const undo = async (row: MergeQueueRow) => {
+    const res = await restoreToMergeQueue(row.id)
+    if (!res.ok) {
+      toast.push({ tone: 'error', message: res.error?.message ?? 'Could not put it back in the queue.' })
+      return
+    }
+    toast.success(`#${row.pr_number} is back in the queue`)
+    void load()
+  }
+
   const remove = async (row: MergeQueueRow) => {
     setRemoving(row.id)
     const res = await removeFromMergeQueue(row.id)
     setRemoving(null)
+    setConfirmRemove(null)
     if (!res.ok) {
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not take it out of the queue.' })
       return
     }
+    const minutes = res.data?.restoreWithinMinutes ?? 15
+    toast.success(`#${row.pr_number} taken out of the queue`, `Undo puts it back within ${minutes} minutes.`, {
+      label: 'Undo',
+      onClick: () => void undo(row),
+    })
     void load()
   }
 
@@ -180,7 +201,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       </section>
     )
   }
-  const merged = shown.filter((r) => r.state === 'merged')
+  const merged = mergedToday(shown, new Date())
   // Held rows first (each says why), then the one each repo is working on.
   const listed = [...active].sort((a, b) => Number(b.state === 'blocked') - Number(a.state === 'blocked'))
   const groups = groupQueueRows(listed)
@@ -235,7 +256,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     <Card className="p-3 space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-fg-secondary">Merge queue</h3>
-        <p className="text-2xs text-fg-muted">{mergeQueueSummary(shown)}</p>
+        <p className="text-2xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
       </div>
       {release && (
         <div className="flex flex-wrap items-center gap-2">
@@ -379,7 +400,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                       {i === 0 ? `${g.repo}#${g.pr_number}` : `#${g.pr_number}`}
                     </a>
                     {many && (
-                      <Btn variant="ghost" size="sm" className="!px-1 !text-3xs pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove #${g.pr_number} from the queue`} title="Remove from the queue" loading={removing === g.id} onClick={() => void remove(g)}>
+                      <Btn variant="ghost" size="sm" className="!px-1 !text-3xs pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove #${g.pr_number} from the queue`} title="Remove from the queue" loading={removing === g.id} onClick={() => setConfirmRemove(g)}>
                         ✕
                       </Btn>
                     )}
@@ -394,7 +415,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                 <span className="text-fg-faint">· <RelativeTime value={r.updated_at} /></span>
               </span>
               {!many && (
-                <Btn variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => void remove(r)}>
+                <Btn variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => setConfirmRemove(r)}>
                   Remove
                 </Btn>
               )}
@@ -434,6 +455,18 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             </ul>
           )}
         </div>
+      )}
+      {confirmRemove && (
+        <ConfirmDialog
+          title={`Take #${confirmRemove.pr_number} out of the queue?`}
+          body="Mushi Mushi stops merging this pull request. The pull request stays open on GitHub. You can undo this for a few minutes."
+          details={<span className="font-mono">{confirmRemove.repo}#{confirmRemove.pr_number}</span>}
+          confirmLabel="Remove"
+          tone="danger"
+          loading={removing === confirmRemove.id}
+          onConfirm={() => remove(confirmRemove)}
+          onCancel={() => setConfirmRemove(null)}
+        />
       )}
     </Card>
     </section>

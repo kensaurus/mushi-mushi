@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
   saved: [] as unknown[],
   rolledBack: [] as string[],
+  removed: [] as string[],
+  restored: [] as string[],
+  success: vi.fn(),
 }))
 vi.mock('../../lib/qualityGate', async (importOriginal) => {
   const actual = await importOriginal<typeof QualityGateLib>()
@@ -40,7 +43,7 @@ vi.mock('../../lib/qualityGate', async (importOriginal) => {
   }
 })
 
-vi.mock('../../lib/toast', () => ({ useToast: () => ({ push: vi.fn() }) }))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ push: vi.fn(), success: mocks.success }) }))
 vi.mock('../../lib/mergeQueue', async (importOriginal) => {
   const actual = await importOriginal<typeof MergeQueueLib>()
   return {
@@ -49,6 +52,14 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
     saveReleaseSettings: async (_projectId: string, patch: unknown) => {
       mocks.saved.push(patch)
       return { ok: true, data: {} }
+    },
+    removeFromMergeQueue: async (id: string) => {
+      mocks.removed.push(id)
+      return { ok: true, data: { id, state: 'removed', restoreWithinMinutes: 15 } }
+    },
+    restoreToMergeQueue: async (id: string) => {
+      mocks.restored.push(id)
+      return { ok: true, data: { id, state: 'queued' } }
     },
   }
 })
@@ -222,6 +233,42 @@ describe('MergeQueuePanel', () => {
     expect(remove.className).toContain('pointer-coarse:min-h-11')
   })
 
+  // 2026-12-04: four rows were removed from the live console with no confirm and no way back.
+  it('Remove asks first, then offers an Undo that puts the PR back', async () => {
+    mocks.removed.length = 0
+    mocks.restored.length = 0
+    mocks.success.mockReset()
+    await render()
+    await answer([row()])
+    const remove = host.querySelector('button[aria-label="Remove #7 from the queue"]') as HTMLButtonElement
+    await act(async () => remove.click())
+    expect(mocks.removed).toEqual([])
+    expect(document.body.textContent).toContain('Take #7 out of the queue?')
+    const confirm = document.body.querySelector('button[data-primary]') as HTMLButtonElement
+    expect(confirm.textContent).toContain('Remove')
+    await act(async () => confirm.click())
+    expect(mocks.removed).toEqual(['q1'])
+    expect(document.body.textContent).not.toContain('Take #7 out of the queue?')
+    expect(mocks.success).toHaveBeenCalledTimes(1)
+    const [title, description, action] = mocks.success.mock.calls[0] as [string, string, { label: string; onClick: () => void }]
+    expect(title).toBe('#7 taken out of the queue')
+    expect(description).toContain('15 minutes')
+    expect(action.label).toBe('Undo')
+    await act(async () => action.onClick())
+    expect(mocks.restored).toEqual(['q1'])
+  })
+
+  it('Cancel in the confirm keeps the PR in the queue', async () => {
+    mocks.removed.length = 0
+    await render()
+    await answer([row()])
+    await act(async () => (host.querySelector('button[aria-label="Remove #7 from the queue"]') as HTMLButtonElement).click())
+    const cancel = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Cancel') as HTMLButtonElement
+    await act(async () => cancel.click())
+    expect(mocks.removed).toEqual([])
+    expect(document.body.textContent).not.toContain('Take #7 out of the queue?')
+  })
+
   it('renders nothing without an active app', async () => {
     await render(null)
     expect(host.innerHTML).toBe('')
@@ -239,7 +286,8 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
         row({ id: 'b', state: 'queued', pr_number: 8 }),
         row({ id: 'c', state: 'resolving', pr_number: 9 }),
         row({ id: 'd', state: 'blocked', pr_number: 10, detail: 'The follow-up Cursor key cannot be used here (key_used_up).' }),
-        row({ id: 'e', state: 'merged', pr_number: 11, merged_at: '2026-10-24T01:00:00Z' }),
+        // Merged an hour ago: "Merged today" counts merges of the last 24 h (2026-12-04).
+        row({ id: 'e', state: 'merged', pr_number: 11, merged_at: new Date(Date.now() - 3600_000).toISOString() }),
       ],
       [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }],
       [{ id: 't1', project_id: 'p1', repo: 'o/r', pr_number: 99, state: 'testing', members: [1, 2, 3], attempt: 1, detail: null, created_at: '2026-10-24T00:00:00Z', updated_at: '2026-10-24T00:00:00Z', merged_at: null }],

@@ -25192,7 +25192,10 @@ leaves the others in that repo behind; the queue does the clicks for you:
    merge does.
 
 The **Merge when ready** panel on `/fixes` shows each queued PR, what it is
-waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out. You can leave
+waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out
+after you confirm; the PR stays open on GitHub. **Undo** in the message that follows puts it back within 15
+minutes. Both are in the audit log. A PR closed or merged on GitHub leaves the queue on its own, so the
+queue and its "next train leaves" line count only PRs that can still merge. You can leave
 the page; the queue runs every 5 minutes.
 
 #### Release trains

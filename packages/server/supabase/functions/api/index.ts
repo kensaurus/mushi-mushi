@@ -823,7 +823,7 @@ forwardToApiExt([
 // site-audit.ts (ADR 0040); deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/site-audit', '/v1/admin/projects/:id/site-audit/run']);
 // merge-queue.ts (ADR 0041); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/projects/:id/release-settings']);
+forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
 // pipeline.ts (console /pipeline); deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/pipeline/fix/:id']);
 // report-sentry.ts (close a closed report's Sentry issues from the report page); deploy size limit, 2026-10-30.

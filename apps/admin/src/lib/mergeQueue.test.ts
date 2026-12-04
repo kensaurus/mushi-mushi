@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { intervalLabel, isActiveQueueRow, mergeQueueSummary, prLink, trainLine } from './mergeQueue'
+import { intervalLabel, isActiveQueueRow, mergeQueueSummary, mergedToday, prLink, trainLine } from './mergeQueue'
 
 describe('merge queue copy', () => {
   it('summarises the queue in one line, leaving empty parts out', () => {
@@ -27,5 +27,19 @@ describe('merge queue copy', () => {
   })
   it('names the interval in words', () => {
     expect([60, 180, 360, 1440, 2880, 45].map(intervalLabel)).toEqual(['every hour', 'every 3 hours', 'every 6 hours', 'once a day', 'every 2 days', 'every 45 min'])
+  })
+})
+
+describe('mergedToday', () => {
+  // 2026-12-04: a PR merged outside the queue in October is taken off it now; it did not merge today.
+  it('keeps merges of the last 24 hours and leaves older ones out', () => {
+    const now = new Date('2026-12-04T08:00:00Z')
+    const rows = [
+      { id: 'a', state: 'merged' as const, merged_at: '2026-12-04T01:00:00Z' },
+      { id: 'b', state: 'merged' as const, merged_at: '2026-10-30T17:22:46Z' },
+      { id: 'c', state: 'merged' as const, merged_at: null },
+      { id: 'd', state: 'queued' as const, merged_at: null },
+    ]
+    expect(mergedToday(rows, now).map((r) => r.id)).toEqual(['a', 'c'])
   })
 })
