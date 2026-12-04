@@ -1,5 +1,5 @@
 /**
- * ADR 0113: Mushi's QA mailbox. Address minting, the receiving domain setting,
+ * ADR 0114: Mushi's QA mailbox. Address minting, the receiving domain setting,
  * reading a sign-in code out of a mail, and reading only the right mailbox.
  */
 import { describe, expect, it } from 'vitest'

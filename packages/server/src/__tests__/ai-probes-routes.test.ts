@@ -277,7 +277,7 @@ describe('extra headers and a daily limit', () => {
     expect(get.budget.runSize).toBe(3)
   })
 
-  describe('QA mailbox (ADR 0113)', () => {
+  describe('QA mailbox (ADR 0114)', () => {
     it('choosing it mints one address for the app, kept on change and removal, and shows it', async () => {
       const db = seed({ ai_qa_mailboxes: [] })
       const { a } = app(db)

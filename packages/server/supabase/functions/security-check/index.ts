@@ -138,7 +138,7 @@ const probeDeps: ProbeRunDeps = {
     const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))
     return typeof s === 'string' ? { error: s } : { token: s.token }
   },
-  // ADR 0113: Mushi's QA mailbox, read through Resend's receiving API with Mushi's own key.
+  // ADR 0114: Mushi's QA mailbox, read through Resend's receiving API with Mushi's own key.
   qaMail: {
     domain: Deno.env.get('RESEND_API_KEY')?.trim() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null,
     requestCode: (ref, publicKey, email) => gotrue(ref, publicKey, 'otp', { email, create_user: true }).then((r) => ('error' in r ? r : { ok: true as const })),
@@ -152,7 +152,7 @@ const probeDeps: ProbeRunDeps = {
   },
 }
 
-/** One call to the app's own Supabase Auth with its publishable key (ADR 0113). */
+/** One call to the app's own Supabase Auth with its publishable key (ADR 0114). */
 async function gotrue(ref: string, publicKey: string, path: 'otp' | 'verify', body: Record<string, unknown>): Promise<{ body: unknown } | { error: string }> {
   try {
     const r = await fetch(`https://${encodeURIComponent(ref)}.supabase.co/auth/v1/${path}`, {

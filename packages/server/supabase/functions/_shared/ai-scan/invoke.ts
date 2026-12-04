@@ -101,7 +101,7 @@ export async function fileListedInFunction(projectId: string, key: string): Prom
   return body.data
 }
 
-/** ADR 0113: "Show the latest code" runs in the security-check function (the app's proved project, its key, the mailbox). Waits. */
+/** ADR 0114: "Show the latest code" runs in the security-check function (the app's proved project, its key, the mailbox). Waits. */
 export async function qaCodeInFunction(projectId: string): Promise<unknown> {
   if (typeof Deno === 'undefined') throw new Error('no Deno runtime')
   const supabaseUrl = Deno.env.get('SUPABASE_URL')

@@ -114,7 +114,7 @@ function isCredentialHeader(name: string): boolean {
 
 /**
  * How Mushi signs in before probing: not at all, as test login A, as a new
- * anonymous guest, or through Mushi's QA mailbox with an emailed code (ADR 0113).
+ * anonymous guest, or through Mushi's QA mailbox with an emailed code (ADR 0114).
  */
 export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest' | 'qa_mailbox'
 

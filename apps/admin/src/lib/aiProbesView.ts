@@ -98,7 +98,7 @@ export interface AiProbesResponse {
   /** The Supabase project connected to this app (Settings › General). */
   supabaseRef?: string | null
   testLoginSaved?: boolean
-  /** ADR 0113: whether this server has a QA mailbox, and this app's address once chosen. */
+  /** ADR 0114: whether this server has a QA mailbox, and this app's address once chosen. */
   qaMailbox?: { available: boolean; address: string | null }
   defaultBodyTemplate?: string
 }

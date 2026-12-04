@@ -1,4 +1,4 @@
-# 0113. A Mushi QA mailbox signs in to apps that sign in by emailed code
+# 0114. A Mushi QA mailbox signs in to apps that sign in by emailed code
 
 Status: Accepted (2026-12-04). The lead of the 2026-12-04 run asked for a way to probe
 apps whose users sign in only with an emailed code, preferring no long-lived token; the

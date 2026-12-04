@@ -1,4 +1,4 @@
--- Mushi QA mailbox (ADR 0113): endpoint probes can sign in to an app whose
+-- Mushi QA mailbox (ADR 0114): endpoint probes can sign in to an app whose
 -- users sign in only by emailed code. Each app gets one receiving address on
 -- Mushi's own domain; at each run Mushi asks the app for a code, reads it from
 -- that mailbox and verifies it. Nothing that signs in is stored: this table
@@ -16,7 +16,7 @@ ALTER TABLE public.ai_qa_mailboxes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.ai_qa_mailboxes FROM anon, authenticated;
 
 COMMENT ON TABLE public.ai_qa_mailboxes IS
-  'ADR 0113: the QA mailbox address of an app (local part only; the domain is the server setting MUSHI_QA_MAIL_DOMAIN). Service role only.';
+  'ADR 0114: the QA mailbox address of an app (local part only; the domain is the server setting MUSHI_QA_MAIL_DOMAIN). Service role only.';
 
 -- Send as "A Mushi QA mailbox". The two checks below are re-stated in full so
 -- they hold even where an earlier copy of 20261204201000 (4,000-character

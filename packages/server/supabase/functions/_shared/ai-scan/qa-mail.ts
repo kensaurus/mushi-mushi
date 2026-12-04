@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/ai-scan/qa-mail.ts
- * PURPOSE: Mushi's QA mailbox (ADR 0113). Each app gets one receiving address
+ * PURPOSE: Mushi's QA mailbox (ADR 0114). Each app gets one receiving address
  *          on Mushi's domain; endpoint probes sign in to an app whose users
  *          sign in only by emailed code by asking the app for a code, reading
  *          it here and verifying it with the app. Nothing that signs in is kept.

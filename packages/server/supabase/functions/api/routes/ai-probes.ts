@@ -17,7 +17,7 @@
  *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
  *   POST   /v1/admin/projects/:id/ai-probes/qa-mailbox/code   jwtAuth, owners and admins, 20/h, audited
- *          ADR 0113: Mushi asks the app's proved project for a sign-in code for
+ *          ADR 0114: Mushi asks the app's proved project for a sign-in code for
  *          the QA address and shows the code that arrives (or, when the app just
  *          sent one, the one from the last 2 minutes), so a person can sign in
  *          once as the QA user. Runs in the security-check function. The code is
@@ -74,7 +74,7 @@ export interface AiProbeRouteDeps {
   probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void; qaCode: (projectId: string) => Promise<unknown> }
   /** Extra header values go to Vault; the row keeps the `vault://` ref. */
   storeSecret: typeof storeSettingsSecret
-  /** Mushi's QA mailbox (ADR 0113): the receiving domain, or null when it is not set up here. */
+  /** Mushi's QA mailbox (ADR 0114): the receiving domain, or null when it is not set up here. */
   qaMail: { domain: () => string | null }
   now: () => Date
 }
@@ -122,7 +122,7 @@ async function qaAddressOf(db: Db, projectId: string, domain: string | null): Pr
   return local ? qaAddress(local, domain) : null
 }
 
-/** ADR 0113: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
+/** ADR 0114: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
 async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const projectId = c.req.param('id') ?? ''
@@ -256,7 +256,7 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
       // The Supabase project connected to this app: its functions host is proved by the connection.
       supabaseRef: ((ps.data ?? null) as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null,
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
-      // ADR 0113: whether this server has a QA mailbox, and this app's address once chosen.
+      // ADR 0114: whether this server has a QA mailbox, and this app's address once chosen.
       qaMailbox: { available: Boolean(deps.qaMail.domain()), address: await qaAddressOf(db, a.projectId, deps.qaMail.domain()) },
     },
   })

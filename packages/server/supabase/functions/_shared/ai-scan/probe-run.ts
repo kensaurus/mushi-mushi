@@ -106,7 +106,7 @@ export interface ProbeRunDeps {
   /** A new anonymous guest on the app's own Supabase (signInAnonymously): an access token, or why not. */
   signInAnonymously: (ref: string, publicKey: string) => Promise<{ token: string } | { error: string }>
   /**
-   * Mushi's QA mailbox (ADR 0113): the server's receiving domain (null: not set
+   * Mushi's QA mailbox (ADR 0114): the server's receiving domain (null: not set
    * up here), the app's own code request and verify, and the newest sign-in
    * mail to the address since a time.
    */
@@ -323,7 +323,7 @@ export const QA_MAIL_TRIES = 15
 const QA_MAIL_WAIT_MS = 4_000
 
 /**
- * ADR 0113: ask the app for a sign-in code for the QA address (the same call its
+ * ADR 0114: ask the app for a sign-in code for the QA address (the same call its
  * sign-in screen makes), read the newest mail after the request, and verify it
  * with the app. The code and the session stay in this run only.
  */
@@ -355,7 +355,7 @@ async function qaMailboxSignIn(db: Db, projectId: string, ref: string, publicKey
 const JUST_ASKED = /\bHTTP 429\b/
 
 /**
- * ADR 0113 "Show the latest code": for a person signing in to their app once as
+ * ADR 0114 "Show the latest code": for a person signing in to their app once as
  * the QA user. Only inside a window Mushi opens with its own code request to the
  * app's proved project: a new code (shown when it arrives), or HTTP 429 because
  * the person just asked from the app (mail of the last 2 minutes). Never older
