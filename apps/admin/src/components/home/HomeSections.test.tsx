@@ -22,7 +22,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
 import { HealthStrip, healthAtLabel, showHealthDetail } from './HealthStrip'
 import { NeedsYouCard } from './NeedsYouCard'
-import { ReleaseCard, releaseIsEmpty, releaseScopeNote, releaseStuckLine } from './ReleaseCard'
+import { ReleaseCard, releaseIsEmpty, releaseStuckLine } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
@@ -343,16 +343,22 @@ describe('ReleaseCard', () => {
     expect(hrefs()).toEqual(expect.arrayContaining(['/reports?status=open&severity=critical', '/reports?status=open&severity=low', '/reports?status=open']))
   })
 
-  // Scorecard 2026-12-02: "54 waiting + 6 being written" beside "53 open bugs", "Deployed 0" beside
-  // "51 deploys seen this week". The stations say they count fix work.
-  it('says the stations count fix work, apart from open bugs and every deploy', async () => {
-    const r = release({ stations: [{ id: 'waiting', label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix', label: 'Being written or reviewed', count: 6, stuck: 5 }, ...release().stations.slice(1)] })
-    await render(createElement(ReleaseCard, { section: ok(r), projectId: P }))
-    const note = byTestId('home-release-scope')!.textContent!
-    expect(note).toContain('Deployed counts fixes, not every deploy')
-    expect(note).toContain('60 on the way')
-    expect(note).toContain('Open bugs (10)')
-    expect(releaseScopeNote({ stations: r.stations, waiting: { counts: r.waiting!.counts, total: 60 } })).not.toContain('Open bugs')
+  // Scorecard 2026-12-03: "55 stuck" beside stations of 12 + 43 + 1 + 4 read as a wrong sum, and a
+  // footnote explained that the stations count fix work. The line now leads with the total in
+  // progress, the late stations say "Fixes merged" / "Fixes deployed" (server labels), no footnote.
+  it('says the work in progress and the stuck part in one line that adds up with the stations, with no footnote', async () => {
+    const stations = [
+      { id: 'waiting' as const, label: 'Waiting for a fix', count: 12, stuck: 9 },
+      { id: 'fix' as const, label: 'Being written or reviewed', count: 43, stuck: 42 },
+      { id: 'ci' as const, label: 'CI', count: 1, stuck: 0 },
+      { id: 'train' as const, label: 'Waiting to merge', count: 4, stuck: 4 },
+      { id: 'merged' as const, label: 'Fixes merged', count: 0, stuck: 0 },
+      { id: 'deployed' as const, label: 'Fixes deployed', count: 1, stuck: 0 },
+    ]
+    await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
+    expect(byTestId('home-release-stuck')!.textContent).toContain('60 in progress, 55 stuck: 9 waiting for a fix, 42 being written or reviewed, 4 waiting to merge.')
+    expect(byTestId('home-release-scope')).toBeNull()
+    expect(text()).not.toContain('The stations follow')
   })
 
   // Scorecard 2026-12-02: Health read "Passing" while the stations carried "11 stuck" and "16 stuck"
@@ -360,13 +366,13 @@ describe('ReleaseCard', () => {
   it('says the stuck work in one line, from the stations it sums', async () => {
     const stations = [{ id: 'waiting' as const, label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix' as const, label: 'Being written or reviewed', count: 6, stuck: 16 }, ...release().stations.slice(2).map((s) => ({ ...s, stuck: 0 }))]
     await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
-    expect(byTestId('home-release-stuck')!.textContent).toContain('27 stuck: 11 waiting for a fix, 16 being written or reviewed.')
+    expect(byTestId('home-release-stuck')!.textContent).toContain('62 in progress, 27 stuck: 11 waiting for a fix, 16 being written or reviewed.')
     expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
   })
 
   it('keeps an acronym station whole in the stuck line', () => {
     const stations = release().stations.map((s) => ({ ...s, stuck: s.id === 'ci' || s.id === 'train' ? 1 : 0 }))
-    expect(releaseStuckLine(stations)).toBe('2 stuck: 1 in CI, 1 waiting to merge.')
+    expect(releaseStuckLine(stations)).toBe('8 in progress, 2 stuck: 1 in CI, 1 waiting to merge.')
   })
 
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.

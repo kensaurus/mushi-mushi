@@ -198,7 +198,7 @@ describe('release', () => {
     // and "In train" was internal jargon. "47 Fixes, all stuck" sat beside
     // "3 fix PRs open" (live walk 2026-12-01): the station says what it counts.
     const labels = buildStations([stage('pr', 1, 0)]).map((s) => s.label)
-    expect(labels).toEqual(['Waiting for a fix', 'Being written or reviewed', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
+    expect(labels).toEqual(['Waiting for a fix', 'Being written or reviewed', 'CI', 'Waiting to merge', 'Fixes merged', 'Fixes deployed'])
   })
 
   it("adds up to Progress's Stuck: the stuck before a fix starts sit in Waiting for a fix (re-check 2026-12-01 night)", () => {
