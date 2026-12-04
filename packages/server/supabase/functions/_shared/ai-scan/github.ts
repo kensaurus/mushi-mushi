@@ -24,8 +24,23 @@ export const MAX_AGENT_FILES = 300
 export const MAX_SOURCE_FILES = 300
 const MAX_AGENT_BYTES = 256 * 1024
 const MAX_SOURCE_BYTES = 200 * 1024
-/** Paths that usually hold model calls, read first when the source read is capped. */
-const LIKELY_MODEL_PATH = /(^|\/)(api|server|functions|actions|routes|lib|services?|ai|llm|chat|agents?|prompts?|openai|anthropic|gemini|bot|assistant|edge)(\/|[-_.])/i
+/** Names that say a file talks to a model: read first when the source read is capped. */
+const MODEL_WORD_PATH = /(^|\/)(ai|llm|chat|agents?|prompts?|openai|anthropic|gemini|claude|bot|assistant|ask|tutor|copilot|completions?|embeddings?)(\/|[-_.])/i
+/** Where server code lives: read next. */
+const SERVER_PATH = /(^|\/)(api|server|functions|actions|routes|lib|services?|edge)(\/|[-_.])/i
+/** A Supabase or Netlify edge function's entry point: one per function, where a model call usually sits. */
+const FUNCTION_ENTRY = /(^|\/)(supabase|netlify)\/(edge-)?functions\/[^/]+\/index\.(ts|js|mjs)$/i
+const TEST_PATH = /(^|\/)(__tests__|tests?|spec|e2e|fixtures?|mocks?)\/|\.(test|spec)\.[cm]?[jt]sx?$/i
+
+/** How likely a path holds a model call: function entries and model words first, tests last. */
+function modelPathRank(path: string): number {
+  let rank = 0
+  if (FUNCTION_ENTRY.test(path)) rank += 4
+  if (MODEL_WORD_PATH.test(path)) rank += 3
+  if (SERVER_PATH.test(path)) rank += 1
+  if (TEST_PATH.test(path)) rank -= 5
+  return rank
+}
 
 export interface GithubScanDeps extends RecordDeps {
   resolveRepo: (db: Db, projectId: string) => Promise<RecipeRepoResolution>
@@ -37,7 +52,7 @@ export interface GithubScanDeps extends RecordDeps {
 /** Which tree paths to read: every agent file (capped), then source files, likeliest first. */
 export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>): { agent: string[]; source: string[]; agentTotal: number; sourceTotal: number } {
   const agent: string[] = []
-  const source: Array<{ path: string; likely: boolean }> = []
+  const source: Array<{ path: string; rank: number }> = []
   let agentTotal = 0
   let sourceTotal = 0
   for (const e of entries) {
@@ -45,13 +60,13 @@ export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>
     if (!kind) continue
     if (kind === 'source') {
       sourceTotal++
-      if (e.size <= MAX_SOURCE_BYTES) source.push({ path: e.path, likely: LIKELY_MODEL_PATH.test(e.path) })
+      if (e.size <= MAX_SOURCE_BYTES) source.push({ path: e.path, rank: modelPathRank(e.path) })
       continue
     }
     agentTotal++
     if (e.size <= MAX_AGENT_BYTES) agent.push(e.path)
   }
-  source.sort((a, b) => Number(b.likely) - Number(a.likely) || a.path.localeCompare(b.path))
+  source.sort((a, b) => b.rank - a.rank || a.path.localeCompare(b.path))
   return { agent: agent.slice(0, MAX_AGENT_FILES), source: source.slice(0, MAX_SOURCE_FILES).map((s) => s.path), agentTotal, sourceTotal }
 }
 

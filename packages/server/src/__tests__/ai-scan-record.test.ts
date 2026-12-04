@@ -190,6 +190,20 @@ describe('GitHub reader', () => {
     expect(pick.sourceTotal).toBe(gh.MAX_SOURCE_FILES + 6)
   })
 
+  it('a big repo reads edge function entries and model-named files before other server code, and tests last', () => {
+    // Shaped like a real app: hundreds of lib/ and function helper files sort before the one entry that calls a model.
+    const entries = [
+      ...Array.from({ length: gh.MAX_SOURCE_FILES + 50 }, (_, i) => ({ path: `apps/web/lib/h${String(i).padStart(4, '0')}.ts`, size: 100 })),
+      ...Array.from({ length: 40 }, (_, i) => ({ path: `supabase/functions/_shared/u${i}.ts`, size: 100 })),
+      { path: 'supabase/functions/ask-anything/index.ts', size: 100 },
+      { path: 'supabase/functions/ask-anything/index.test.ts', size: 100 },
+      { path: 'src/features/tutor/reply.ts', size: 100 },
+    ]
+    const pick = gh.pickPaths(entries)
+    expect(pick.source.slice(0, 2)).toEqual(['supabase/functions/ask-anything/index.ts', 'src/features/tutor/reply.ts'])
+    expect(pick.source).not.toContain('supabase/functions/ask-anything/index.test.ts')
+  })
+
   it('a capped source read is partial: it lists why and closes no model-call finding', async () => {
     const db = seed()
     await rec.recordAiScan(db as never, P, input([rec.canonicalFinding({ ruleId: 'llm_key_in_client', file: 'src/x.ts', line: 1, subject: 'VITE_OPENAI_API_KEY', message: 'm' })!]), deps)
