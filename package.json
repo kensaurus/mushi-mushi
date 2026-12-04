@@ -387,11 +387,6 @@
             "ask-harness/vite.config.ts"
           ]
         }
-      },
-      "packages/launcher": {
-        "ignoreFiles": [
-          "scripts/eslint-esm.mjs!"
-        ]
       }
     }
   }
