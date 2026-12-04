@@ -60,7 +60,7 @@ async function flush() {
   for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve() })
 }
 
-function render() {
+function render(fix: FixAttempt = FIX, onRefreshed?: () => void) {
   act(() => {
     root.render(
       createElement(
@@ -69,7 +69,7 @@ function render() {
         createElement(
           ToastProvider,
           null,
-          createElement(FixDetailPanel, { fix: FIX, timeline: [], traceUrl: null, onRetry: async () => {} }),
+          createElement(FixDetailPanel, { fix, timeline: [], traceUrl: null, onRetry: async () => {}, onRefreshed }),
         ),
       ),
     )
@@ -99,5 +99,45 @@ describe('FixDetailPanel', () => {
     render()
     const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Open source report')
     expect(link?.getAttribute('href')).toBe('/mushi-mushi/admin/reports/r1')
+  })
+})
+
+describe('a fix that shipped in another PR (F1)', () => {
+  const CLOSED = { ...FIX, pr_state: 'closed', merged_at: null } as FixAttempt
+
+  it('offers "Shipped in PR #" on a closed fix whatever its report says, and links it', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { shipped: { linked: true, release: { number: 1339, url: 'https://github.com/o/r/pull/1339' } } } })
+    const onRefreshed = vi.fn()
+    for (const report_status of ['fixed', 'fixing', 'triaged']) {
+      render({ ...CLOSED, report_status, report_fix_state: report_status === 'fixed' ? 'resolved' : 'failed' } as FixAttempt, onRefreshed)
+      const form = document.querySelector('[data-testid="fix-shipped-in"]')
+      expect(form, report_status).not.toBeNull()
+      expect(form!.textContent).toContain('PR #7 closed without merging')
+    }
+    const input = document.querySelector('[data-testid="fix-shipped-in"] input') as HTMLInputElement
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(input, '#1339')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => (document.querySelector('[data-testid="fix-shipped-in"]') as HTMLFormElement).requestSubmit())
+    await flush()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/fixes/f1/refresh-ci', { method: 'POST', body: JSON.stringify({ shippedIn: 1339 }) })
+    expect(document.body.textContent).toContain('Linked: shipped in #1339')
+    expect(onRefreshed).toHaveBeenCalled()
+  })
+
+  it('once linked it says "Shipped in PR #N" with the link, and offers no form', () => {
+    render({ ...FIX, pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' } as FixAttempt)
+    const link = document.querySelector('[data-testid="fix-shipped-in-pr"]') as HTMLAnchorElement
+    expect(link.textContent).toBe('Shipped in PR #1339 ↗')
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/1339')
+    expect(document.querySelector('[data-testid="fix-shipped-in"]')).toBeNull()
+  })
+
+  it('a link recorded while the PR still reads closed offers no second form', () => {
+    render({ ...CLOSED, merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' } as FixAttempt)
+    expect(document.querySelector('[data-testid="fix-shipped-in"]')).toBeNull()
+    expect(document.querySelector('[data-testid="fix-shipped-in-pr"]')).not.toBeNull()
   })
 })

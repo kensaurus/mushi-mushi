@@ -19246,6 +19246,13 @@ Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
 agent's refreshed sign-in.
 
+These homes are removed for you. An agent run's home goes when the run ends.
+A worktree's home goes when no step has used it for two hours. When a
+worker's run folders pass 10 GB, the homes idle longest go first. When a
+worker starts, it also removes the folders that stopped workers left behind,
+for example after a crash. The worker's card in the console shows how much
+disk its run folders use.
+
 ### Allowed hosts
 
 By default: the agents' APIs and sign-in (Anthropic, Cursor), package
@@ -25190,6 +25197,22 @@ and marks its report Fixed.
 merge stay listed above the table with GitHub's reason and a
 **Merge them when ready** button.
 
+#### Fixes you fold into a batch yourself
+
+You can also fold fix PRs into your own batch PR and close them. Put a
+`Mushi report: ` line in the batch PR's description for each report, or
+comment `Folded into #` on each fix PR you close. When the batch
+merges, Mushi Mushi finds each fix's lines in the merged code and marks the
+report Fixed. **Refresh from GitHub** on the fix checks it now.
+
+If you changed a fix while folding it, Mushi Mushi may not recognise it.
+Its row says **PR #N closed without merging. Shipped in another PR? Link
+it**, and the bug's page shows the same form, whatever the bug's status
+(even one you already marked Fixed). Enter the batch PR's number under
+**Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
+PR is merged and names the fix. The row and the bug's page then say
+**Shipped in PR #N**, linked to that PR.
+
 ### Prerequisites
 
 | Requirement | Why |
@@ -27740,8 +27763,8 @@ and the tables no app claims stay under **Team costs not tied to one app**. The
 more exact.
 
 Without prefixes, a line carries the whole project and reads **share
-overstated**. So does an app whose table share is half the project or more. The
-card lists what to set to fix it. A shared project counts once in the team
+overstated**. The card lists what to set to fix it. A share measured by
+prefixes is shown as measured, however large it is. A shared project counts once in the team
 total, and is never divided by the number of apps.
 
 ### Stripe

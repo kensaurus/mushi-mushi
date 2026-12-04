@@ -76,6 +76,9 @@ export interface ReportFixAttempt {
   error: string | null
   /** Set once the PR landed (webhook, console merge, or ci-sync poll). */
   merged_at?: string | null
+  /** The merged PR this fix shipped in when its own PR closed unmerged (a batch, F1). */
+  merged_via_pr_number?: number | null
+  merged_via_pr_url?: string | null
   started_at: string | null
   completed_at: string | null
   created_at: string

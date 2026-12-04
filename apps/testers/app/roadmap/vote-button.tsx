@@ -69,7 +69,7 @@ export function VoteButton({ apiUrl, slug, requestId, initialVoteCount }: VoteBu
     setCount((c) => Math.max(0, c + (nextVoted ? 1 : -1)))
 
     try {
-      const res = await fetch(`${apiUrl}/v1/public/roadmap/${slug}/${requestId}/vote`, {
+      const res = await fetch(`${apiUrl}/v1/public/roadmap/${encodeURIComponent(slug)}/${encodeURIComponent(requestId)}/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ visitorId: getVisitorId() }),

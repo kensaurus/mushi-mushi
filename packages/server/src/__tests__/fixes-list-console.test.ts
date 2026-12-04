@@ -107,6 +107,18 @@ describe('GET /v1/admin/fixes', () => {
     callerIds = [P]
   })
 
+  it('F1 returns the merged PR a closed fix shipped in, so its row says "Shipped in PR #N"', async () => {
+    db = makeFakeDb({
+      fix_attempts: [
+        attempt(1, { pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' }),
+      ],
+    })
+    const res = await get('/v1/admin/fixes')
+    expect(lastColumns).toContain('merged_via_pr_number')
+    expect(lastColumns).toContain('merged_via_pr_url')
+    expect(res.json.data.fixes[0]).toMatchObject({ merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' })
+  })
+
   it('#89 returns the agent and CI-sync fields the rows render', async () => {
     db = makeFakeDb({
       fix_attempts: [

@@ -17,10 +17,12 @@ import { isSuperseded, supersededLabel } from '../../lib/fixReportTruth'
 import { pluralizeWithCount } from '../../lib/format'
 import { formatTokens } from '../charts'
 import type { FixAttempt } from './types'
-import { Btn, Input, RelativeTime } from '../ui'
+import { RelativeTime } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { describeCiRefresh, describeShippedIn, type CiRefreshResult } from '../../lib/fixRetry'
+import { describeCiRefresh, type CiRefreshResult } from '../../lib/fixRetry'
+import { canLinkShippedIn } from '../../lib/shippedIn'
+import { ShippedInForm, ShippedInLink } from './ShippedInForm'
 import * as Sentry from '@sentry/react'
 
 interface InventoryActionSummary {
@@ -140,6 +142,8 @@ export function FixDetailPanel({
             {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} ↗`}
           </a>
         )}
+        {/* The merged PR its change shipped in, when its own PR closed unmerged (F1). */}
+        <ShippedInLink fix={fix} />
         {fix.pr_url && (
           <button
             type="button"
@@ -172,7 +176,7 @@ export function FixDetailPanel({
         )}
       </div>
 
-      {fix.pr_url && fix.pr_state === 'closed' && !fix.merged_at && <ShippedInForm fixId={fix.id} onLinked={onRefreshed} />}
+      {canLinkShippedIn(fix) && <ShippedInForm fixId={fix.id} prNumber={fix.pr_number} onLinked={onRefreshed} />}
 
       {fix.pr_url && CLOUD_FIX_AGENTS.has(fix.agent) && <FixGateChecklist fixId={fix.id} />}
 
@@ -282,46 +286,3 @@ export function FixDetailPanel({
   )
 }
 
-/**
- * A fix PR closed without merging whose change shipped in another PR (folded
- * into a batch by hand, F1): the person names that PR and Mushi checks it is
- * merged and mentions this fix before marking the bug fixed.
- */
-function ShippedInForm({ fixId, onLinked }: { fixId: string; onLinked?: () => void }) {
-  const toast = useToast()
-  const [pr, setPr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const n = Number(pr.replace(/^#/, '').trim())
-  const valid = Number.isSafeInteger(n) && n > 0
-  const link = async () => {
-    if (!valid || busy) return
-    setBusy(true)
-    try {
-      const res = await apiFetch<CiRefreshResult>(`/v1/admin/fixes/${fixId}/refresh-ci`, { method: 'POST', body: JSON.stringify({ shippedIn: n }) })
-      const out = describeShippedIn(n, res)
-      if (out.tone === 'success') toast.success(out.title, out.description)
-      else toast.error(out.title, out.description)
-      if (res.ok && res.data?.shipped?.linked) onLinked?.()
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <form
-      className="flex flex-wrap items-end gap-2 border-t border-rule-subtle pt-2 text-xs"
-      data-testid="fix-shipped-in"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void link()
-      }}
-    >
-      <p className="w-full text-fg-secondary">This PR closed without merging. If its change shipped in another PR, such as a batch, link that PR.</p>
-      <div className="w-28">
-        <Input label="Shipped in PR #" inputMode="numeric" value={pr} onChange={(e) => setPr(e.target.value)} placeholder="1339" />
-      </div>
-      <Btn size="sm" variant="primary" type="submit" disabled={!valid} loading={busy} data-testid="fix-shipped-in-link">
-        Link
-      </Btn>
-    </form>
-  )
-}
