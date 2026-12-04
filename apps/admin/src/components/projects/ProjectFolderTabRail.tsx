@@ -120,8 +120,7 @@ function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
   const critical = project.open_critical ?? 0
   const heartbeat = projectHeartbeat(project)
   const silent = heartbeat !== 'fresh' && heartbeat !== 'unknown'
-  const stuck = Boolean(project.pdca_bottleneck && project.pdca_bottleneck_label)
-  if (critical <= 0 && !silent && !stuck) return null
+  if (critical <= 0 && !silent) return null
 
   return (
     <span className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -142,14 +141,21 @@ function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
           {HEARTBEAT_LABEL[heartbeat]}
         </SignalChip>
       ) : null}
-      {stuck ? (
-        // A mark, not the sentence: "Auto-fix stopped on N reports" sat on 8 of 10 rows (round 3).
-        // The rail says it once above the list (StuckSummary); the selected app's panel links to it.
-        <span className="inline-flex items-center" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
-          <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
-          <span className="sr-only">{projectStuckHeadline(project)}</span>
-        </span>
-      ) : null}
+    </span>
+  )
+}
+
+/**
+ * A mark, not the sentence: "Auto-fix stopped on N reports" sat on 8 of 10 rows (round 3). The rail
+ * says it once above the list (StuckSummary); the selected app's panel links to it. It sits at the
+ * end of the reports line: alone on a line of its own it read as a stray dot (2026-12-04).
+ */
+function StuckMark({ project }: { project: ProjectFolderTabItem }) {
+  if (!project.pdca_bottleneck || !project.pdca_bottleneck_label) return null
+  return (
+    <span className="inline-flex items-center" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
+      <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
+      <span className="sr-only">{projectStuckHeadline(project)}</span>
     </span>
   )
 }
@@ -223,8 +229,9 @@ function FolderTabButton({
         <ProjectFavicon {...source} size={14} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-medium text-fg">{project.name}</span>
-          <span className="block whitespace-nowrap text-2xs text-fg-muted tabular-nums">
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-2xs text-fg-muted tabular-nums">
             {project.report_count.toLocaleString()} reports
+            <StuckMark project={project} />
           </span>
           <ProjectAttentionRow project={project} />
         </span>
@@ -262,6 +269,7 @@ function FolderTabButton({
             <span className="tabular-nums">{project.report_count.toLocaleString()} reports</span>
           </span>
           {lastReport ? <span className="whitespace-nowrap" title="Last report">· {lastReport}</span> : null}
+          <StuckMark project={project} />
         </span>
         <ProjectAttentionRow project={project} />
       </span>

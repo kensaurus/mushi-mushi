@@ -550,11 +550,9 @@ export function ProjectsListPanel({
                   <div className="text-xs font-medium text-fg">
                     Preview, configure & install the SDK widget
                   </div>
-                  <div className="text-2xs">
-                    <InlineProof className="border-0 bg-transparent px-0 py-0">
-                      Live mock preview · 4-corner position picker · theme · capture flags · auto-updating snippet
-                    </InlineProof>
-                  </div>
+                  <p className="text-2xs text-fg-muted">
+                    Preview it live, pick a corner and theme, and copy a snippet that updates as you go.
+                  </p>
                 </div>
               </div>
               <span
