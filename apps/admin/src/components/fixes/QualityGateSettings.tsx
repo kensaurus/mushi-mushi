@@ -313,7 +313,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           </div>
           {screens.signInGrant ? (
             <p className="text-fg-muted" data-testid="screens-signin-grant">
-              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString()}
+              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
               {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
               <Btn size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
                 Revoke
