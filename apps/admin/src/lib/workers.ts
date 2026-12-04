@@ -68,6 +68,8 @@ export interface WorkerHost {
   canSwitchAccount?: boolean
   /** True when its Mushi CLI runs the coding agent each app asks for (ADR 0080); older ones run their default everywhere. */
   canLaneAgent?: boolean
+  /** True when its Mushi CLI fixes several findings in one pull request (ADR 0111). */
+  canFixTogether?: boolean
 }
 
 /** The coding agents a worker runs (ADR 0080). */
