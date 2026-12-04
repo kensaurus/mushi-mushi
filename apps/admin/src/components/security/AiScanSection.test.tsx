@@ -233,5 +233,7 @@ describe('aiScanView', () => {
 
   it('names where the run came from and which scanner was partial', () => {
     expect(coverageLine(response().lastRun!.summary!)).toBe('Read by the CLI at abcdef1. Agent skills and rules: 4 files; MCP servers: 1 file; Model calls in your code: 120 files (partial). 3 source files call a model.')
+    const one = { ...response().lastRun!.summary!, modelCallFiles: 1 }
+    expect(coverageLine(one)).toMatch(/\. 1 source file calls a model\.$/)
   })
 })

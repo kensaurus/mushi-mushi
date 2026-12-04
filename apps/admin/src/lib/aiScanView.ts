@@ -130,7 +130,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
 export function coverageLine(run: AiRunSummary): string {
   const where = run.origin === 'github' ? 'your GitHub repo' : 'the CLI'
   const parts = (['agent_rules', 'mcp_config', 'llm_calls'] as const).map((s) => `${SCANNER_LABEL[s]}: ${run.scanned[s]} file${run.scanned[s] === 1 ? '' : 's'}${run.complete[s] ? '' : ' (partial)'}`)
-  return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source files call a model.`
+  return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source file${run.modelCallFiles === 1 ? ' calls' : 's call'} a model.`
 }
 
 /**
