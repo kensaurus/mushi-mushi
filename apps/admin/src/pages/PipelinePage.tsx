@@ -30,7 +30,7 @@
 
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -93,6 +93,7 @@ export function PipelinePage() {
   const setScopeChoice = useSetProjectScopeMode()
   const scope: Scope = projectId ? scopeChoice : 'all'
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const tab: Tab = searchParams.get('tab') === 'workers' ? 'workers' : 'pipeline'
   const setTab = useCallback(
     (next: Tab) => {
@@ -431,7 +432,8 @@ export function PipelinePage() {
                 </a>
               ) : nothingOpens ? (
                 // Nothing opens fixes: the one thing to do is give the bugs someone who fixes them.
-                <Btn size="sm" variant="primary" onClick={() => setTab('workers')} data-testid="pipeline-top-workers">
+                // /credits#who-fixes shows, per app, who fixes, who pays and the one step that is missing.
+                <Btn size="sm" variant="primary" onClick={() => navigate('/credits#who-fixes')} data-testid="pipeline-top-workers">
                   Set up who fixes
                 </Btn>
               ) : undefined

@@ -9,6 +9,8 @@
  *          your own Cursor account (ADR 0048).
  *          Detailed forms stay where they were (Settings, Inventory); this
  *          page answers "is anything spending them, and on what?".
+ *          First section: who fixes each app's bugs, in order, and which
+ *          account pays (WhoFixesSection; owner, 2026-12-02).
  */
 
 import { useState } from 'react'
@@ -22,6 +24,8 @@ import { CreditCountdowns } from '../components/credits/CreditCountdowns'
 import { FirecrawlLevers, type FirecrawlBalance } from '../components/credits/FirecrawlLevers'
 import { SkillRunsCard } from '../components/credits/SkillRunsCard'
 import { LocalWorkerModels } from '../components/credits/LocalWorkerModels'
+import { WhoFixesSection } from '../components/credits/WhoFixesSection'
+import { WHO_FIXES_PATH, type WhoFixesData } from '../lib/whoFixes'
 import { usePageData } from '../lib/usePageData'
 import { useAgentCredits } from '../lib/agentCredits'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
@@ -62,8 +66,10 @@ export function CreditsPage() {
   const now = new Date(useNow(60_000))
   const credits = usePageData<CreditsResponse>('/v1/admin/byok/credits')
   const spendDown = usePageData<SpendDownResponse>('/v1/admin/byok/spend-down')
-  // /pipeline links here (#cursor-fix-bugs) when auto-fix is on but no Cursor key can dispatch.
-  useScrollToHash(!!spendDown.data)
+  // Every app the user can open, with the keys Cursor was asked about (GET /v1/admin/who-fixes).
+  const whoFixes = usePageData<WhoFixesData>(WHO_FIXES_PATH, { scope: 'enumeration' })
+  // /pipeline links here (#cursor-fix-bugs, #who-fixes) when auto-fix is on but no Cursor key can dispatch.
+  useScrollToHash(!!spendDown.data && (!!whoFixes.data || !!whoFixes.error))
   const followups = usePageData<ReviewFollowupsResponse | null>('/v1/admin/byok/review-followups')
   const projects = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects')
 
@@ -142,6 +148,16 @@ export function CreditsPage() {
       />
       {agentCredits.state?.out && <AgentCreditsOutCard state={agentCredits.state} />}
       {error && <PageLoadError error={error} resource="credit settings" endpoint="/v1/admin/byok/spend-down" onRetry={() => { spendDown.reload(); credits.reload() }} />}
+
+      <Section title="Who fixes your bugs, and who pays" id="who-fixes">
+        {whoFixes.data ? (
+          <WhoFixesSection data={whoFixes.data} lanes={lanes.data} now={now} />
+        ) : whoFixes.error ? (
+          <PageLoadError error={whoFixes.error} resource="who fixes your apps" endpoint={WHO_FIXES_PATH} onRetry={() => whoFixes.reload()} />
+        ) : (
+          <p className="text-xs text-fg-muted">Asking Cursor about the keys your fixes use…</p>
+        )}
+      </Section>
 
       <Section title="Cursor: fix bugs" id="cursor-fix-bugs">
         {/* Until the keys are read, say so: an empty list here reads "No Cursor key yet" (2026-10-31). */}

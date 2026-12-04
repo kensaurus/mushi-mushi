@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
     ],
   } as unknown,
   lanes: null as unknown,
+  whoFixes: null as unknown,
 }))
 
 const WORKER_LANES = {
@@ -124,7 +125,9 @@ vi.mock('../lib/usePageData', () => ({
             ? { available: true, canManage: true, settings: { enabled: true, keyId: null, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5', dailyLimit: 200 } }
             : path === '/v1/admin/projects'
               ? { projects: [{ id: 'p1', name: 'mushi-mushi' }, { id: 'p2', name: 'tsumagoi' }, { id: 'p3', name: 'lets-talk' }] }
-              : path === '/v1/admin/work/lanes'
+              : path === '/v1/admin/who-fixes'
+                ? state.whoFixes
+                : path === '/v1/admin/work/lanes'
                 // Lanes stay on `state.lanes` so a test can swap the fixture
                 // (empty lanes). Flags are read here, not copied onto the
                 // fixture, because the idle-credits test replaces
@@ -155,6 +158,7 @@ beforeEach(() => {
   state.calls = []
   state.lanes = WORKER_LANES
   state.workerFlags = []
+  state.whoFixes = null
   state.watches = {
     p1: { watch: { base_url: 'https://kensaur.us/mushi-mushi', page_limit: 100, status: 'active', estimated_credits_per_month: 6000 }, openPages: [], suggestedUrl: null, firecrawlReady: true },
     p2: { watch: { base_url: 'https://tsumagoi.kensaur.us', page_limit: 30, status: 'active', estimated_credits_per_month: 1800 }, openPages: [], suggestedUrl: null, firecrawlReady: true },
@@ -508,6 +512,39 @@ describe('firecrawlBalance', () => {
   it('takes the first Firecrawl key that reported a balance', () => {
     expect(firecrawlBalance({ keys: [{ id: 'a', provider: 'firecrawl', credits: { kind: 'error' } }, { id: 'b', provider: 'firecrawl', credits: { kind: 'credits', remaining: 5, limit: 10, periodEnd: null } }] })).toEqual({ remaining: 5, limit: 10, periodEnd: null })
     expect(firecrawlBalance(null)).toBeNull()
+  })
+})
+
+describe('Who fixes your bugs, and who pays', () => {
+  it('leads the page sections: the accounts, then one row per app with its next step', async () => {
+    state.whoFixes = {
+      generatedAt: '2026-10-23T02:00:00Z',
+      accounts: [
+        { id: 'integrations:p1', kind: 'integrations', label: null, keyHint: null, appName: 'mushi-mushi', spendDown: false, state: 'refused', checkedAt: '2026-10-23T02:00:00Z', checkedLive: true, until: null },
+        { id: 'k-team', kind: 'shared', label: 'Team key', keyHint: null, appName: null, spendDown: false, state: 'works', checkedAt: '2026-10-23T02:00:00Z', checkedLive: true, until: null },
+      ],
+      apps: [
+        {
+          projectId: 'p1', name: 'mushi-mushi', mode: 'on_request', hasRepo: true, cloudAgent: 'cursor_cloud',
+          cursor: [{ accountId: 'integrations:p1', skip: 'refused', fixes: false }, { accountId: 'k-team', skip: null, fixes: true }],
+          cursorFixer: 'k-team', spendDownBy: null, followups: { on: true, accountId: 'k-team' }, ai: null,
+        },
+        { projectId: 'p3', name: 'lets-talk', mode: 'on_request', hasRepo: false, cloudAgent: 'cursor_cloud', cursor: [], cursorFixer: null, spendDownBy: null, followups: { on: false, accountId: null }, ai: null },
+      ],
+    }
+    await render()
+    const section = host.querySelector('[data-testid="who-fixes"]')!
+    const sections = [...host.querySelectorAll('[data-testid="who-fixes"], [data-testid="credits-worker-models"]')]
+    expect(sections[0]).toBe(section)
+    expect(section.querySelector('[data-testid="who-fixes-status"]')!.textContent).toBe('1 of 2 apps cannot be fixed now.')
+    expect(section.querySelector('[data-testid="who-fixes-account-k-team"]')!.textContent).toContain('Works, checked just now')
+    expect(section.querySelector('[data-testid="who-fixes-account-k-team"]')!.textContent).toContain('mushi-mushi')
+    expect(section.querySelector('[data-testid="who-fixes-account-integrations:p1"]')!.textContent).toContain('Cursor refused it')
+    // The app no one can fix leads, with why and its one step.
+    const rows = [...section.querySelectorAll('[data-testid^="who-fixes-app-"][data-testid$="-action"]')]
+    expect(rows.map((a) => a.textContent)).toEqual(['Connect a repo →', 'Remove the refused key →'])
+    expect(section.querySelector('[data-testid="who-fixes-app-p3-why"]')!.textContent).toBe('No GitHub repo is connected, and no worker takes its bugs.')
+    expectRestingUnderline(section)
   })
 })
 
