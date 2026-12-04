@@ -79,6 +79,10 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'prompt.proposal_dismissed'
   // A person approves an AI-written lesson before it is served (ADR 0089 §11).
   | 'lesson.approved'
+  // A person rejects a waiting lesson, retires an approved one, or restores either (2026-12-04).
+  | 'lesson.rejected'
+  | 'lesson.retired'
+  | 'lesson.restored'
   // ADR 0090: tamper-evident trail
   | 'prompt.promoted'
   | 'prompt.activated'

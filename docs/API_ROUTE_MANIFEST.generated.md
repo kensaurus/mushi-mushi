@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **975** routes.
+> Generated: 2026-12-04 · **977** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 264 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 503 |
+| `jwtAuth` | 505 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -292,6 +292,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/approve-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/reject-many` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/linear-oauth/authorize` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | DELETE | `/v1/admin/linear-oauth/disconnect` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/integrations.ts` |
@@ -390,6 +391,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/verify` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | GET | `/v1/admin/projects/:id/ai-scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
+| POST | `/v1/admin/projects/:id/ai-scan/file` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | POST | `/v1/admin/projects/:id/ai-scan/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | PUT | `/v1/admin/projects/:id/ai-scan/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | GET | `/v1/admin/projects/:id/ai-scan/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-scan.ts` |

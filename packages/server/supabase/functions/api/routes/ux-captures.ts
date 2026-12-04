@@ -33,7 +33,7 @@ import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from '../../_shared/llm-reservations.ts'
-import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
+import { capturesBodyError, capturesPartRefusal, capturesSurfaceKeys, capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
@@ -86,12 +86,22 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('id', runRowId)
       if (error) return dbError(c, error)
     } else if (body.runId) {
-      const { data: prior, error } = await db.from('ux_runs').select('id, kind, status').eq('project_id', projectId).eq('local_run_id', body.runId).maybeSingle()
+      const { data: prior, error } = await db.from('ux_runs').select('id, kind, status, counts').eq('project_id', projectId).eq('local_run_id', body.runId).maybeSingle()
       if (error) return dbError(c, error)
       if (!prior || (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'No scorecard run with that id in this app.', 404)
       if ((prior as { status: string }).status !== 'running') return jsonError(c, 'RUN_ENDED', 'That run has ended. Upload to a new run.', 409)
       runRowId = (prior as { id: string }).id
       localRunId = body.runId
+      // A later part of a check sent in parts: never past the screens its first part held budget for.
+      // A retry re-sends pages already saved, so only the pages this part adds count.
+      const { count, error: cErr } = await db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', runRowId)
+      if (cErr) return dbError(c, cErr)
+      const keys = capturesSurfaceKeys(body)
+      const { data: have, error: hErr } = await db.from('ux_surfaces').select('surface_key').eq('run_id', runRowId).in('surface_key', keys)
+      if (hErr) return dbError(c, hErr)
+      const planned = Number((prior as { counts?: { pages?: unknown } | null }).counts?.pages)
+      const refused = capturesPartRefusal({ first: false, adding: keys.length - ((have ?? []) as unknown[]).length, planned: Number.isFinite(planned) ? planned : null, saved: count ?? 0 })
+      if (refused) return jsonError(c, 'TOO_MANY_PAGES', refused, 409)
     } else {
       runRowId = crypto.randomUUID()
       localRunId = newLocalRunId(now, crypto.getRandomValues(new Uint8Array(4)))
@@ -100,11 +110,16 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
 
     const plan = capturesPlan(body, { projectId, runRowId, now })
     if (!plan.ok) return jsonError(c, 'VALIDATION_ERROR', plan.message)
+    if (created) {
+      const refused = capturesPartRefusal({ first: true, totalPages: body.totalPages, adding: body.pages.length, planned: null, saved: 0 })
+      if (refused) return jsonError(c, 'VALIDATION_ERROR', refused)
+    }
 
     // Scoring is reserved before the run exists (ADR 0073): one call a page plus the grouping, capped by maxCostUsd.
     let reservedUsd: number | null = null
     if (created) {
-      const held = await reserveRunBudget(db, { projectId, uxRunId: runRowId, kind: 'scorecard', usd: scorecardReserveUsd(body.pages.length, body.maxCostUsd), createdBy: userId, now })
+      // A check sent in parts holds budget for every screen it will have, on its first part.
+      const held = await reserveRunBudget(db, { projectId, uxRunId: runRowId, kind: 'scorecard', usd: scorecardReserveUsd(body.totalPages ?? body.pages.length, body.maxCostUsd), createdBy: userId, now })
       if (!held.ok) return jsonError(c, held.code, held.message, held.status)
       reservedUsd = held.reservedUsd
       const { error } = await db.from('ux_runs').insert({ id: runRowId, ...capturesRunRow(body, { projectId, localRunId, userId, viewport, now }) })

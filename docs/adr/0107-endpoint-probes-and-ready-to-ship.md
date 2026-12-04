@@ -119,6 +119,30 @@ what blocks a release.
   others need a test endpoint.
 - **A score or "passed".** Probes held against these messages only.
 
+## Amendment 2026-12-04: a daily limit, extra headers
+
+Running the probes on our own apps showed two things an end user could not do
+from the console:
+
+- **Customer endpoints have a messages-a-day limit** (for example 10 tutor turns a
+  day for a free account). A run now sends only what today allows
+  (`ai_probe_targets.daily_limit`); the rest waits in `round` with `resume_after` set
+  to the next UTC midnight, and the daily `security-check` cron (05:40 UTC) hands each
+  due round to its own `security-check` call (trigger `resume`), so a round never eats
+  the Supabase sweep's time. An HTTP 429 stops the run and the unsent probes wait the
+  same way: they are never graded. Results of earlier days are carried into the round,
+  rule outcomes are computed over the whole round, and a finding closes only when the
+  whole round held. Any change to the target, a removal or a lost proof drops the round.
+- **Some endpoints answer only with a header** (an allowlisted `Origin`, a device id).
+  `PUT …/target { headers }` keeps the values in one Vault secret (kind `ai_probe`);
+  the row keeps names (`header_names`, `credential_headers`) and the ref. No read, MCP
+  tool or audit row carries a value. Host, Content-Type, Content-Length and the
+  hop-by-hop headers are refused; a header that signs in (Authorization, Cookie, API
+  key headers) is kept only when a person marks it, never beside the test login's
+  Authorization, and adding or changing one clears the agreement. Every saved value is
+  removed from excerpts and reasons before they are stored. Removing the headers or the
+  endpoint overwrites the secret first.
+
 ## Consequences
 
 - New tables `ai_probe_targets` and `ai_probe_runs` (service role only), migration
@@ -129,4 +153,8 @@ what blocks a release.
   `security-check` function.
 - `_shared/security-check/probe.ts` exports `signIn` for the test login.
 - Probing spends the customer's model credits: 13 calls a run, at most 30 an hour.
+- The amendment adds `daily_limit`, `round`, `resume_after`, `header_names`,
+  `credential_headers` and `headers_ref` to `ai_probe_targets`, the trigger `resume`, and
+  an index on `resume_after` (all in `20261204201000_ai_probes.sql`, not yet live when
+  amended).
 - Not built: a CLI `mushi security probe` for CI without MCP, and per-app custom probes.

@@ -95,11 +95,11 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // ADR 0095 + 2026-12-04 POST …/decide (accept, fix later or reopen many findings at once).
   { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
-  { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
+  { file: 'ai-scan', register: 'registerAiScanRoutes', count: 6 },
   // ADR 0107: endpoint probes (read, set up or remove, prove, run).
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
   // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
-  { file: 'lessons', register: 'registerLessonsRoutes', count: 11 },
+  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },

@@ -190,6 +190,20 @@ describe('GitHub reader', () => {
     expect(pick.sourceTotal).toBe(gh.MAX_SOURCE_FILES + 6)
   })
 
+  it('a big repo reads edge function entries and model-named files before other server code, and tests last', () => {
+    // Shaped like a real app: hundreds of lib/ and function helper files sort before the one entry that calls a model.
+    const entries = [
+      ...Array.from({ length: gh.MAX_SOURCE_FILES + 50 }, (_, i) => ({ path: `apps/web/lib/h${String(i).padStart(4, '0')}.ts`, size: 100 })),
+      ...Array.from({ length: 40 }, (_, i) => ({ path: `supabase/functions/_shared/u${i}.ts`, size: 100 })),
+      { path: 'supabase/functions/ask-anything/index.ts', size: 100 },
+      { path: 'supabase/functions/ask-anything/index.test.ts', size: 100 },
+      { path: 'src/features/tutor/reply.ts', size: 100 },
+    ]
+    const pick = gh.pickPaths(entries)
+    expect(pick.source.slice(0, 2)).toEqual(['supabase/functions/ask-anything/index.ts', 'src/features/tutor/reply.ts'])
+    expect(pick.source).not.toContain('supabase/functions/ask-anything/index.test.ts')
+  })
+
   it('a capped source read is partial: it lists why and closes no model-call finding', async () => {
     const db = seed()
     await rec.recordAiScan(db as never, P, input([rec.canonicalFinding({ ruleId: 'llm_key_in_client', file: 'src/x.ts', line: 1, subject: 'VITE_OPENAI_API_KEY', message: 'm' })!]), deps)
@@ -206,6 +220,27 @@ describe('GitHub reader', () => {
     expect(out.summary.complete).toEqual({ agent_rules: true, mcp_config: true, llm_calls: false })
     expect(out.summary.notChecked.join(' ')).toContain(`read ${gh.MAX_SOURCE_FILES} of ${gh.MAX_SOURCE_FILES + 1} source files`)
     expect(db.table('reports')[0].status).toBe('classified')
+  })
+
+  it('a capped read still reads the file of an open model-call finding first, and closes it when that file no longer has it', async () => {
+    const db = seed()
+    const file = 'zz/public/firebase-messaging-sw.js'
+    await rec.recordAiScan(db as never, P, input([rec.canonicalFinding({ ruleId: 'llm_key_in_source', file, line: 5, subject: 'Google', message: 'm' })!]), deps)
+    // The file sorts last and its path says nothing about models: only its open finding puts it in the capped read.
+    const entries = [...Array.from({ length: gh.MAX_SOURCE_FILES + 20 }, (_, i) => ({ path: `src/api/f${i}.ts`, size: 10 })), { path: file, size: 10 }]
+    const out = await gh.runGithubAiScan(db as never, P, 'manual', {
+      now: () => NOW,
+      resolveRepo: async () => ({ ok: true, repo: {} as never }),
+      getDefaultHead: async () => ({ branch: 'main', sha: 'f'.repeat(40) }),
+      listTree: async () => ({ entries, truncated: false }),
+      readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, 'export const x = 1'])),
+    })
+    expect(out.status).toBe('done')
+    if (out.status !== 'done') return
+    expect(out.summary.complete.llm_calls).toBe(false)
+    const report = db.table('reports')[0]
+    expect(report.status).toBe('verified')
+    expect((report.custom_metadata as { resolution: { proof: string } }).resolution.proof).toBe(`A re-scan (the connected GitHub repo at fffffff) read ${file} again and no longer finds it.`)
   })
 
   it('says why when no repo is connected', async () => {
@@ -243,12 +278,44 @@ describe('ai scan routes', () => {
       invoke: (id: string, trigger: string, runId: string | null) => invoked.push(`${id}:${trigger}:${runId ? 'run' : 'none'}`),
       // In production the security-check function records the push; here, the same code in-process.
       recordPush: (d, pid, push) => rec.recordPush(d as never, pid, push, { now: () => NOW }),
+      // In production the security-check function files it; here, the same code in-process.
+      fileListed: async (d, pid, key) => {
+        const out = await rec.fileListedFinding(d as never, pid, key, NOW)
+        if ('error' in out) throw new Error(out.error)
+        return out
+      },
       now: () => NOW,
     })
     return { a, invoked, audits }
   }
   const push = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) })
   const pushBody = (findings: unknown[], complete = ALL) => ({ scanned: { agent_rules: 1, mcp_config: 1, llm_calls: 3 }, complete, modelCallFiles: 1, findings })
+
+  it('Fix it on a Worth a look item files it once, from the last run only; viewers cannot', async () => {
+    const db = seed()
+    const found = scanAiFiles([UNPINNED, INJECTION, OVERSIZED]).findings
+    const s = await rec.recordAiScan(db as never, P, input(found), deps)
+    const guess = s.findings.find((f) => f.ruleId === 'injection_text')!
+    expect(guess.state).toBe('listed')
+    const { a, audits } = app(db)
+    const first = await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))
+    expect(first.status).toBe(200)
+    const id = ((await first.json()) as { data: { reportId: string } }).data.reportId
+    const filed = db.table('reports').find((r) => r.id === id)!
+    expect(filed).toMatchObject({ source: 'ai_scan', status: 'classified', pattern_key: guess.key, reporter_token_hash: 'cron:ai-scan' })
+    expect((filed.environment as { aiScan: { ruleId: string; file: string } }).aiScan).toMatchObject({ ruleId: 'injection_text', file: guess.file })
+    expect(JSON.stringify(audits)).toContain('report.created')
+    // Twice is one report.
+    const again = await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))
+    expect(((await again.json()) as { data: { reportId: string } }).data.reportId).toBe(id)
+    expect(db.table('reports').filter((r) => r.pattern_key === guess.key)).toHaveLength(1)
+    // A key the last run did not list is refused; so is a viewer.
+    expect((await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: 'ai_scan:injection_text:nowhere.md:x' }))).status).toBe(409)
+    // So is a fact the run filed itself: only a "Worth a look" item is filed this way.
+    const fact = s.findings.find((f) => f.state === 'filed')!
+    expect((await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: fact.key }))).status).toBe(409)
+    expect((await app(db, { role: 'viewer' }).a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))).status).toBe(403)
+  })
 
   it('a push rebuilds each finding from the rule table and files it', async () => {
     const db = seed()

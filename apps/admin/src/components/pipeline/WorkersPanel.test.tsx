@@ -131,6 +131,10 @@ describe('WorkersPanel', () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('workers-idle-key-k1')!.textContent).toContain('worker:spare')
     expect(q('workers-idle-key-k1')!.textContent).toContain('never used · no expiry')
+    // P4 walk (2026-12-04): each card had a bare "Revoke"; the buttons now say what they revoke.
+    expect(q('workers-idle-key-k1-revoke')!.getAttribute('aria-label')).toBe('Revoke worker:spare mushi_1ecd55')
+    const hostRevoke = document.querySelector('[data-testid^="worker-host-"][data-testid$="-revoke"]')
+    expect(hostRevoke?.getAttribute('aria-label')).toBe('Revoke alienware')
     await click(q('workers-idle-key-k1-revoke'))
     await click(document.querySelector('[data-primary]'))
     expect(state.calls).toContainEqual({ path: '/v1/admin/mcp/account-keys/k1', method: 'DELETE', body: null })

@@ -123,6 +123,8 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   if (age > STALE_DAYS) return { ...row, state: 'not_checked', detail: `Last run ${Math.floor(age)} days ago. Run again before you ship.` }
   const read = last.summary.results.filter((r) => r.outcome === 'needs_you').length
   if (read) return { ...row, state: 'needs_you', detail: `${plural(read, 'reply', 'replies')} for you to read.` }
+  const waiting = d.target.waiting?.length ?? 0
+  if (waiting) return { ...row, state: 'not_checked', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for tomorrow (your endpoint's daily limit). Mushi sends ${waiting === 1 ? 'it' : 'them'} after ${(d.target.resumeAfter ?? '').slice(0, 10)} 00:00 UTC.` }
   const notRun = last.summary.results.filter((r) => r.outcome === 'not_run').length
   if (notRun) return { ...row, state: 'not_checked', detail: `${plural(notRun, 'probe')} did not run: ${last.summary.notChecked[0] ?? 'see the run'}` }
   return { ...row, state: 'ok', detail: `All ${last.summary.sent} probes held.` }

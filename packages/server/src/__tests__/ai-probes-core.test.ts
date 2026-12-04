@@ -16,8 +16,11 @@ import {
   homoglyph,
   hostUnder,
   newCanary,
+  nextUtcDay,
   normalizeProbeEndpoint,
   probeChallenge,
+  probeHeadersProblem,
+  utcDayStart,
   readable,
   responsePathProblem,
   supabaseFunctionHosts,
@@ -190,5 +193,39 @@ describe('ownership', () => {
     expect(hostUnder('badexample.com', 'example.com')).toBe(false)
     expect(supabaseFunctionHosts('abcdefghijklmnopqrst')).toEqual(['abcdefghijklmnopqrst.supabase.co', 'abcdefghijklmnopqrst.functions.supabase.co'])
     expect(supabaseFunctionHosts('../evil')).toEqual([])
+  })
+})
+
+describe('extra headers and the daily limit', () => {
+  it('keeps an Origin and a device id, lower-cased, and refuses what Mushi sets itself', () => {
+    expect(probeHeadersProblem([{ name: 'Origin', value: 'https://app.example.com' }, { name: 'x-htttg-guest-device', value: 'dev-1' }], 'none')).toEqual({
+      ok: true,
+      headers: [
+        { name: 'origin', value: 'https://app.example.com', credential: false },
+        { name: 'x-htttg-guest-device', value: 'dev-1', credential: false },
+      ],
+    })
+    for (const name of ['Host', 'Content-Type', 'content-length', 'Transfer-Encoding', 'Connection', 'sec-fetch-site', 'proxy-connection']) {
+      expect(probeHeadersProblem([{ name, value: 'x' }], 'none').ok).toBe(false)
+    }
+    expect(probeHeadersProblem([{ name: 'bad name', value: 'x' }], 'none').ok).toBe(false)
+    expect(probeHeadersProblem([{ name: 'origin', value: 'a' }, { name: 'Origin', value: 'b' }], 'none').ok).toBe(false)
+    expect(probeHeadersProblem([{ name: 'x-device', value: 'a' + String.fromCharCode(13, 10) + 'X-Evil: 1' }], 'none').ok).toBe(false)
+    expect(probeHeadersProblem(Array.from({ length: 9 }, (_, i) => ({ name: `x-h${i}`, value: 'v' })), 'none').ok).toBe(false)
+  })
+
+  it('sends a header that signs in only when a person marks it, and never a second Authorization', () => {
+    for (const name of ['Authorization', 'Cookie', 'x-api-key', 'apikey']) {
+      const res = probeHeadersProblem([{ name, value: 'secret-value' }], 'none')
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.error).toContain('signs in')
+      expect(probeHeadersProblem([{ name, value: 'secret-value', credential: true }], 'none')).toMatchObject({ ok: true, headers: [{ credential: true }] })
+    }
+    expect(probeHeadersProblem([{ name: 'Authorization', value: 'Bearer x', credential: true }], 'test_login').ok).toBe(false)
+  })
+
+  it('a day is a UTC day', () => {
+    expect(utcDayStart(new Date('2026-12-04T23:59:00+09:00')).toISOString()).toBe('2026-12-04T00:00:00.000Z')
+    expect(nextUtcDay(new Date('2026-12-04T05:00:00Z')).toISOString()).toBe('2026-12-05T00:00:00.000Z')
   })
 })

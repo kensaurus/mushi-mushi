@@ -181,6 +181,8 @@ export interface UxScorecardRun {
   capture_source?: UxCaptureSource | null
   /** Screens the run actually saved (the GET counts them; counts.pages is the number sent). */
   saved?: number | null
+  /** Under half the screens of a check of the same kind that week: listed as partial, never the headline (absent on an older server). */
+  partial?: boolean
   /** Which build the screens show (absent before 2026-11-30). */
   app_version?: string | null
   build_number?: string | null
@@ -591,6 +593,15 @@ export function smallerThanLast(run: Pick<UxScorecardRun, 'local_run_id' | 'star
   const platform = runPlatform(run)
   const prev = runs.find((r) => r.local_run_id !== run.local_run_id && r.started_at < run.started_at && r.status === 'done' && runPlatform(r) === platform && typeof r.saved === 'number' && r.saved > 0)
   return prev && prev.saved! > now ? { now, before: prev.saved! } : null
+}
+
+/**
+ * A check newer than the one shown that was set aside as partial, for the
+ * Overview line ("A newer check … took only 5 screens"). Only when the page
+ * shows its default check, not one picked on purpose.
+ */
+export function newerPartialCheck(shown: Pick<UxScorecardRun, 'started_at'>, runs: readonly UxScorecardRun[]): UxScorecardRun | null {
+  return runs.find((r) => r.partial === true && r.started_at > shown.started_at) ?? null
 }
 
 /** One screen in a side-by-side comparison of two checks. */

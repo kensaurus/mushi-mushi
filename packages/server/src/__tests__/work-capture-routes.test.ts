@@ -106,7 +106,12 @@ const queued = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, apkUrl: string | null = APK, fe?: ReturnType<typeof work.defaultWorkRouteDeps.freshEyes>) {
+function setup(
+  seed: Record<string, Array<Record<string, unknown>>> = {},
+  apkUrl: string | null = APK,
+  fe?: ReturnType<typeof work.defaultWorkRouteDeps.freshEyes>,
+  safety?: typeof work.defaultWorkRouteDeps.safety,
+) {
   const db: FakeDb = makeFakeDb(
     { projects: [{ id: GLOT, name: 'glot.it' }], ux_runs: [], ...seed },
     {
@@ -128,6 +133,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, apkUrl
     logAudit: (async () => {}) as never,
     freshEyes: () => fe ?? { mint: (async () => ({ ok: false })) as never, isOperator: () => false, hookAccount: (async () => ({ ok: false, message: 'x' })) as never },
     capture: { apkUrl: apk },
+    ...(safety ? { safety } : {}),
     now: () => NOW,
   })
   return { db, app, apk }
@@ -157,6 +163,24 @@ describe('heartbeat', () => {
     expect((await register(setup({ ux_runs: [queued()] }).app)).answer.wake).toEqual([])
     // Still building: nothing to take yet.
     expect((await register(setup({ ux_runs: [queued({ current_progress: progress({ artifactId: null }) })] }).app, ['screens_capture'])).answer.wake).toEqual([])
+  })
+})
+
+// A capture-only machine (2026-12-04): Android re-captures from a host with no sandbox ("sandbox": "off").
+// Its lanes carry a lane safety stop, so they take captures and never code work.
+describe('a lane under a safety stop', () => {
+  const stopped = async () => ({ allowed: false as const, reason: 'Lane stopped by its owner (capture only).', code: 'SAFETY_STOP' })
+
+  it('still takes a queued capture, then gets no code work and says why', async () => {
+    const s = setup({ ux_runs: [queued()] }, APK, undefined, stopped as never)
+    const { laneId } = await register(s.app, ['screens_capture'])
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(first.body.data.claim).toMatchObject({ kind: 'capture' })
+    await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: first.body.data.claim.id }, body: { outcome: 'failed', failureKind: 'infra', detail: 'test' } })
+
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(next.body.data).toMatchObject({ claim: null, safety: 'SAFETY_STOP' })
+    expect(s.db.tables.work_claims!.map((c) => c.kind)).toEqual(['capture'])
   })
 })
 

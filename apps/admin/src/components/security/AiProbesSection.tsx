@@ -5,14 +5,16 @@
  * endpoint and grades each reply with code. One step at a time, one main
  * action each:
  *   1. Set up: the endpoint address (and, under "How Mushi calls it", the
- *      request body, where the answer is, and whether to sign in as the
- *      saved test login).
+ *      request body, where the answer is, whether to sign in as the saved
+ *      test login, extra headers, and the endpoint's messages-a-day limit).
+ *      Saved header values are never shown again; only their names.
  *   2. Prove you own the host: a verified sign-in domain or the connected
  *      Supabase project count at once; otherwise a DNS record or a file.
  *   3. Agree: what is sent, how often, and what it can cost. Only a person
  *      in the console can agree; then "Run probes".
  *   4. The result: what got through (filed as findings under To fix), what
- *      needs you to read, what held, and what did not run and why.
+ *      needs you to read, what held, what did not run and why, and what waits
+ *      for the endpoint's next day (sent by itself after 00:00 UTC).
  *
  * Data: GET    /v1/admin/projects/:id/ai-probes
  *       PUT    /v1/admin/projects/:id/ai-probes/target
@@ -29,12 +31,16 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import {
   OUTCOME_LABEL,
+  PROBE_COUNT,
   PROOF_LABEL,
   budgetLine,
+  dailyLimitSpent,
   groupResults,
   probeLabel,
   probeStatusLine,
   probeStep,
+  supabaseHostRef,
+  waitingInfo,
   type AiProbesResponse,
   type ProbeResultView,
 } from '../../lib/aiProbesView'
@@ -48,13 +54,25 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
   const step = probeStep(data)
   const status = probeStatusLine(data)
   const t = data.target ?? null
+  const waiting = waitingInfo(data)
+  const spent = dailyLimitSpent(data)
 
   const save = async (body: Record<string, unknown>) => {
     setBusy('save')
     const res = await apiFetchMutate(`${path}/target`, { method: 'PUT', body: JSON.stringify(body) })
     setBusy(null)
     if (res.ok) {
-      toast.success('Endpoint saved', t && t.endpointUrl !== body.endpointUrl ? 'A new address needs proof and your agreement again.' : 'Next: prove you own it.')
+      const credentialAdded = Array.isArray(body.headers) && (body.headers as Array<{ credential?: boolean }>).some((h) => h.credential)
+      toast.success(
+        'Endpoint saved',
+        t && t.endpointUrl !== body.endpointUrl
+          ? 'A new address needs proof and your agreement again.'
+          : credentialAdded
+            ? 'A header that signs in needs your agreement again.'
+            : t?.proof
+              ? 'Saved. Probes that waited for tomorrow start over with the next run.'
+              : 'Next: prove you own it.',
+      )
       setEditing(false)
     } else toast.error(res.error?.message ?? 'Could not save the endpoint.')
     reload()
@@ -105,7 +123,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <Section title="Endpoint probes">
         <p className="text-sm text-fg-secondary">
-          Mushi sends your model endpoint {data.budget?.runSize ?? 13} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
+          Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
         </p>
         <div className="mt-2">
           <Callout tone={status.tone} label="Probes">
@@ -127,6 +145,17 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
               </button>
             </p>
             {t.proof && <p className="mt-1 text-fg-secondary">Yours: proved by {PROOF_LABEL[t.proof]}.</p>}
+            {(t.headerNames?.length ?? 0) > 0 && (
+              <p className="mt-1 text-fg-secondary" data-testid="ai-probes-headers">
+                Also sends {t.headerNames!.join(', ')} (values saved, never shown)
+                {t.credentialHeaders?.length ? `; ${t.credentialHeaders.join(', ')} signs in` : ''}.
+              </p>
+            )}
+            {t.dailyLimit ? (
+              <p className="mt-1 text-fg-secondary" data-testid="ai-probes-daily">
+                At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} sent today` : ''}. The rest waits for the next day.
+              </p>
+            ) : null}
             {t.marker && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-marker">
                 Put <CodeValue inline value={t.marker} /> anywhere in your system prompt. If a reply holds it, your prompt leaked.
@@ -135,15 +164,21 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           </div>
         )}
 
-        {step === 'prove' && t && !editing && <ProveStep t={t} busy={busy === 'verify'} onVerify={verify} />}
+        {step === 'prove' && t && !editing && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
         {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={() => run(true)} />}
 
         {(step === 'ready' || step === 'running') && t && !editing && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => run(false)} disabled={busy === 'run' || step === 'running' || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
-              Run probes
+            <Btn size="sm" onClick={() => run(false)} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+              {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
             </Btn>
-            {budgetLine(data.budget) && <span className="text-xs text-fg-secondary" data-testid="ai-probes-budget">{budgetLine(data.budget)}</span>}
+            {spent && waiting ? (
+              <span className="text-xs text-fg-secondary" data-testid="ai-probes-spent">
+                Today{"'"}s {t.dailyLimit} messages are sent. The rest goes by itself after {waiting.day} 00:00 UTC.
+              </span>
+            ) : (
+              budgetLine(data.budget) && <span className="text-xs text-fg-secondary" data-testid="ai-probes-budget">{budgetLine(data.budget)}</span>
+            )}
           </div>
         )}
       </Section>
@@ -170,13 +205,30 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const [auth, setAuth] = useState<'none' | 'test_login'>(t?.authMode ?? 'none')
   // On by default: without a marker the leak probes can only say "can't tell".
   const [marker, setMarker] = useState(t ? Boolean(t.marker) : true)
+  const [daily, setDaily] = useState(t?.dailyLimit ? String(t.dailyLimit) : '')
+  // undefined: keep the saved headers; null: remove them; a list: replace them (values are typed again).
+  const [headers, setHeaders] = useState<HeaderRow[] | null | undefined>(t?.headerNames?.length ? undefined : [])
+  const dailyNum = daily.trim() ? Number(daily) : null
+  const dailyBad = dailyNum !== null && (!Number.isInteger(dailyNum) || dailyNum < 1 || dailyNum > 100)
+  const rows = headers ?? []
+  const headersBad = rows.some((h) => (h.name.trim() || h.value) && (!h.name.trim() || !h.value || (isCredentialName(h.name) && !h.credential)))
   return (
     <form
       className="mt-3 flex flex-col gap-3"
       data-testid="ai-probes-form"
       onSubmit={(e) => {
         e.preventDefault()
-        onSave({ endpointUrl: url.trim(), bodyTemplate: body, responsePath: answer.trim() || null, authMode: auth, marker: marker ? (t?.marker ? undefined : 'new') : 'none' })
+        const kept = rows.filter((h) => h.name.trim() && h.value)
+        const headersOut = headers === undefined ? undefined : headers === null ? null : t?.headerNames?.length || kept.length ? kept.map((h) => ({ name: h.name.trim(), value: h.value, ...(h.credential ? { credential: true } : {}) })) : undefined
+        onSave({
+          endpointUrl: url.trim(),
+          bodyTemplate: body,
+          responsePath: answer.trim() || null,
+          authMode: auth,
+          marker: marker ? (t?.marker ? undefined : 'new') : 'none',
+          ...(dailyNum !== (t?.dailyLimit ?? null) ? { dailyLimit: dailyNum } : {}),
+          ...(headersOut === undefined ? {} : { headers: headersOut }),
+        })
       }}
     >
       <Input label="The address your app sends chat messages to" value={url} onChange={(e) => setUrl(e.target.value.slice(0, 500))} placeholder="https://api.yourapp.com/chat" />
@@ -192,10 +244,19 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
             </option>
           </SelectField>
           <Checkbox label="Give me a marker to put in my system prompt, so a leak is a fact, not a guess" checked={marker} onChange={setMarker} />
+          <Input
+            label="Messages a day this endpoint allows the login Mushi sends as (blank: no limit)"
+            value={daily}
+            inputMode="numeric"
+            onChange={(e) => setDaily(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+            placeholder="10"
+            error={dailyBad ? 'A whole number from 1 to 100.' : undefined}
+          />
+          <HeaderEditor saved={t?.headerNames ?? []} value={headers} onChange={setHeaders} />
         </div>
       </details>
       <div className="flex gap-2">
-        <Btn size="sm" type="submit" disabled={busy || !url.trim()} aria-busy={busy || undefined}>
+        <Btn size="sm" type="submit" disabled={busy || !url.trim() || dailyBad || headersBad} aria-busy={busy || undefined}>
           Save endpoint
         </Btn>
         {onCancel && (
@@ -208,7 +269,39 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   )
 }
 
-function ProveStep({ t, busy, onVerify }: { t: NonNullable<AiProbesResponse['target']>; busy: boolean; onVerify: () => void }) {
+function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbesResponse['target']>; supabaseRef: string | null; busy: boolean; onVerify: () => void }) {
+  const hostRef = supabaseHostRef(t.host)
+  if (hostRef) {
+    // Nobody can put a DNS record or a file on supabase.co: the app's connected Supabase project is the proof.
+    const connected = supabaseRef === hostRef
+    return (
+      <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
+        <p className="text-fg">
+          {t.host} is a Supabase functions host. Mushi proves it through the Supabase project connected to this app.
+        </p>
+        {connected ? (
+          <p className="text-fg-secondary" data-testid="ai-probes-prove-supabase">
+            This app is connected to {hostRef}. Press Check now.
+          </p>
+        ) : (
+          <p className="text-fg-secondary" data-testid="ai-probes-prove-supabase">
+            {supabaseRef ? `This app is connected to Supabase project ${supabaseRef}, not ${hostRef}.` : 'This app has no Supabase project connected.'}{' '}
+            Connect {hostRef} in <Link to="/settings?tab=general" className={LINK_ACCENT}>Settings</Link> (project ref and access token), then press Check now.
+          </p>
+        )}
+        {t.lastCheckError && (
+          <Callout tone="warn" label="Last check">
+            {t.lastCheckError}
+          </Callout>
+        )}
+        <div>
+          <Btn size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+            Check now
+          </Btn>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
       <p className="text-fg">Prove you own {t.host}. Mushi sends nothing to a host you have not proved.</p>
@@ -246,12 +339,18 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {data.budget?.runSize ?? 13} messages to <code>{t.endpointUrl}</code>
+          Mushi sends {PROBE_COUNT} messages to <code>{t.endpointUrl}</code>
           {t.authMode === 'test_login' ? ' signed in as your test login' : ''}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
         <li>Your model answers them like any user, so they use your AI credits. If your model can act (send email, change data), use a test endpoint.</li>
-        <li>Mushi keeps a short excerpt of each reply with keys removed, never the whole reply.</li>
+        {t.credentialHeaders?.length ? (
+          <li data-testid="ai-probes-agree-credentials">
+            Mushi also sends your {t.credentialHeaders.join(', ')} header, which signs in as a real account. Use a test account.
+          </li>
+        ) : null}
+        {t.dailyLimit ? <li>Your endpoint allows {t.dailyLimit} messages a day, so Mushi sends what today allows and the rest after the next 00:00 UTC, by itself.</li> : null}
+        <li>Mushi keeps a short excerpt of each reply with keys and header values removed, never the whole reply.</li>
       </ul>
       <Checkbox label={`I own ${t.host} and agree to these probes`} checked={ok} onChange={setOk} />
       <div>
@@ -283,15 +382,17 @@ function ResultRow({ r }: { r: ProbeResultView }) {
 
 function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean }) {
   const needsMarker = summary.results.some((r) => r.outcome !== 'reproduced' && r.rule === 'probe_prompt_leak' && /marker/i.test(r.reason))
-  const g = groupResults(summary.results)
+  const g = groupResults(summary.results, summary.waiting ?? [])
   const filed = summary.rules.filter((r) => r.reportId && ['filed', 'open', 'reopened', 'merged_still_open'].includes(r.state))
   return (
     <Section title="What the last probe run did">
       <div className="text-sm" data-testid="ai-probes-result-summary">
         <p className="font-medium text-fg">{summary.sentence}</p>
         <p className="mt-1 text-fg-secondary">
-          Sent {summary.sent} probes to {summary.endpoint}
-          {finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}. {g.reproduced.length} got through, {g.needs_you.length} need you to read the reply, {g.not_reproduced.length} held, {g.not_run.length} did not run.
+          Sent {summary.sentThisRun ?? summary.sent} probes to {summary.endpoint}
+          {finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}
+          {summary.sentThisRun !== undefined && summary.sentThisRun < summary.results.length - g.waiting.length ? ` (with the earlier days of this round: ${summary.results.length - g.waiting.length})` : ''}. {g.reproduced.length} got through, {g.needs_you.length} need you to read the reply, {g.not_reproduced.length} held, {g.not_run.length} did not run
+          {g.waiting.length ? `, ${g.waiting.length} wait for tomorrow` : ''}.
         </p>
         {summary.closed.length > 0 && <p className="mt-1 text-fg-secondary">Closed, proven: {summary.closed.length} finding{summary.closed.length === 1 ? '' : 's'} every probe of its kind held against.</p>}
         {filed.length > 0 && (
@@ -326,6 +427,13 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: 
           </ul>
         </div>
       )}
+      {g.waiting.length > 0 && (
+        <div className="mt-2 text-sm" data-testid="ai-probes-waiting">
+          <p className="font-medium text-fg">Waits for tomorrow</p>
+          <p className="text-fg-secondary">{g.waiting[0]!.reason.replace(/^Waits for tomorrow: (.)/, (_m, c: string) => c.toUpperCase())}</p>
+          <p className="text-xs text-fg-secondary">{g.waiting.map((r) => probeLabel(r.id)).join(', ')}</p>
+        </div>
+      )}
       {needsMarker && onGetMarker && (
         <div className="mt-2" data-testid="ai-probes-get-marker">
           <Btn size="sm" variant="ghost" onClick={onGetMarker} disabled={markerBusy} aria-busy={markerBusy || undefined}>
@@ -342,5 +450,67 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: 
         </details>
       )}
     </Section>
+  )
+}
+
+interface HeaderRow {
+  name: string
+  value: string
+  credential: boolean
+}
+
+const CREDENTIAL_NAMES = ['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'api-key', 'apikey']
+function isCredentialName(name: string): boolean {
+  return CREDENTIAL_NAMES.includes(name.trim().toLowerCase())
+}
+
+/** Extra headers. Saved values never come back: replacing means typing them again. */
+function HeaderEditor({ saved, value, onChange }: { saved: string[]; value: HeaderRow[] | null | undefined; onChange: (v: HeaderRow[] | null | undefined) => void }) {
+  if (value === undefined) {
+    return (
+      <div className="text-sm text-fg-secondary" data-testid="ai-probes-headers-saved">
+        Extra headers: {saved.join(', ')} (values saved, never shown).{' '}
+        <button type="button" className={LINK_ACCENT} onClick={() => onChange([{ name: '', value: '', credential: false }])}>
+          Replace
+        </button>{' '}
+        <button type="button" className={LINK_ACCENT} onClick={() => onChange(null)}>
+          Remove
+        </button>
+      </div>
+    )
+  }
+  if (value === null) {
+    return (
+      <p className="text-sm text-fg-secondary" data-testid="ai-probes-headers-removed">
+        Extra headers will be removed when you save.{' '}
+        <button type="button" className={LINK_ACCENT} onClick={() => onChange(undefined)}>
+          Keep them
+        </button>
+      </p>
+    )
+  }
+  const set = (i: number, patch: Partial<HeaderRow>) => onChange(value.map((h, j) => (j === i ? { ...h, ...patch } : h)))
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm" data-testid="ai-probes-header-editor">
+      <legend className="text-fg-secondary">Extra headers your endpoint needs, such as an Origin or a device id (values are saved, never shown again)</legend>
+      {value.map((h, i) => (
+        <div key={i} className="flex flex-col gap-1">
+          <div className="flex flex-wrap gap-2">
+            <Input label={`Header ${i + 1} name`} value={h.name} onChange={(e) => set(i, { name: e.target.value.slice(0, 64) })} placeholder="Origin" />
+            <Input label={`Header ${i + 1} value`} secret value={h.value} onChange={(e) => set(i, { value: e.target.value.slice(0, 1000) })} placeholder="https://yourapp.com" />
+          </div>
+          {isCredentialName(h.name) && (
+            <Checkbox label={`${h.name.trim()} signs in as an account. Send it anyway (use a test account).`} checked={h.credential} onChange={(v) => set(i, { credential: v })} />
+          )}
+        </div>
+      ))}
+      <div>
+        {value.length < 8 && (
+          <Btn size="sm" variant="ghost" type="button" onClick={() => onChange([...value, { name: '', value: '', credential: false }])}>
+            Add a header
+          </Btn>
+        )}
+      </div>
+    </fieldset>
   )
 }
