@@ -102,7 +102,15 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                 <span className="flex min-w-0 items-center gap-1">
                   {tone && <StatusGlyph tone={tone} className="h-2.5 w-2.5" />}
                   <span className={`text-3xs leading-tight font-bold tracking-wider uppercase wrap-break-word ${tone ? TONE_INK[tone] : 'text-fg-secondary'}`}>
-                    <span className="tabular-nums text-fg-faint">{i + 1}</span> {s.label}
+                    {/* A step marker, not a number beside the count: "4 IN REVIEW" over "12" read as two counts (2026-12-04). */}
+                    <span
+                      className="mr-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-edge align-middle tabular-nums font-semibold tracking-normal text-fg-faint"
+                      aria-label={`Step ${i + 1}`}
+                      data-testid={`pipeline-stage-${s.id}-step`}
+                    >
+                      {i + 1}
+                    </span>
+                    {s.label}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-3xs leading-tight text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>

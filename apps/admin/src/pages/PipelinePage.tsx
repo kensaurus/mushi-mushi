@@ -403,6 +403,14 @@ export function PipelinePage() {
                           <>
                             Start here: <span className="font-medium">{top.group.label}</span>
                             {topApps && <span className="text-fg-secondary"> in {topApps}</span>}.
+                            {/* The button runs the whole section: say so, so "10 PRs" beside "(12)" adds up (2026-12-04). */}
+                            {heroRun?.section && heroRun.groupIds.length > 1 ? (
+                              <span className="text-fg-secondary" data-testid="pipeline-top-scope">
+                                {' '}
+                                {ACTION_META[heroRun.action].label} covers {heroRun.groupIds.length - 1} more{' '}
+                                {heroRun.groupIds.length === 2 ? 'group' : 'groups'} with it ({heroRun.ids.length} in all).
+                              </span>
+                            ) : null}
                           </>
                         : nothingOpens
                           ? agentCredits.state?.out
