@@ -348,3 +348,16 @@ describe('policy', () => {
     expect(parseQualityPolicyPatch({})).toEqual({ ok: false, message: 'Nothing to change.' })
   })
 })
+
+// Judge noise (2026-12-04): the same build judged twice moves a page by about 0.5 (p90 1.7), so a
+// 1-point line held about 44% of untouched pages. New apps start at 2 (migration default and code).
+describe('the score-drop default', () => {
+  it('is 2 points, in the code and in the migration', async () => {
+    const { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow } = await import('../../supabase/functions/_shared/quality-gate.ts')
+    expect(QUALITY_POLICY_DEFAULTS.scoreDrop).toBe(2)
+    expect(qualityPolicyFromRow({}).scoreDrop).toBe(2)
+    const { readFileSync } = await import('node:fs')
+    const sql = readFileSync(new URL('../../supabase/migrations/20261204500000_quality_gate.sql', import.meta.url), 'utf8')
+    expect(sql).toMatch(/quality_score_drop smallint NOT NULL DEFAULT 2[^0-9]/)
+  })
+})

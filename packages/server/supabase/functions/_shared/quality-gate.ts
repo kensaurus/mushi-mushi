@@ -69,7 +69,9 @@ export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
   // "Decide for me" run again after the 2026-12-04 cheap-model day (ADR 0102).
   mode: 'block',
   uiModels: ['claude-opus-*', 'claude-fable-*', 'grok-4.7-*', 'gpt-6*'],
-  scoreDrop: 1,
+  // 2, not 1: the same build judged twice moves a page by about 0.5 (p90 1.7), so a 1-point line held
+  // about 44% of untouched pages (measured 2026-12-04; ADR 0112).
+  scoreDrop: 2,
   requireScreens: false,
   bannedPatterns: [],
 }
