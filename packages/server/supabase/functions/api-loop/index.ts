@@ -21,6 +21,7 @@
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
  *          (github-share.ts) and Connections for every app (connections.ts).
  *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
+ *          Since 2026-12-04: who fixes each app and who pays (who-fixes.ts).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
@@ -78,6 +79,7 @@ import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
+import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 
 ensureSentry('api-loop')
 
@@ -146,6 +148,8 @@ registerIdentityRoutes(app)
 registerSafetyRoutes(app)
 // Each app's paying-customer target from its cost lines (ADR 0098, 2026-12-02).
 registerBreakEvenRoutes(app)
+// Who fixes each app's bugs, in order, and which account pays (/credits, 2026-12-04).
+registerWhoFixesRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
