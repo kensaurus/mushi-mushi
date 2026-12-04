@@ -50,31 +50,43 @@ export function mcpAuthAccessPlan(
   const visible = all.map((p) => ({ id: p.id, name: p.name, role: p.organization_role ?? null }))
   const connectable = all.filter(canConnect).map((p) => ({ id: p.id, name: p.name }))
   if (visible.length === 0) return { visible, connectable, modes: [], defaultMode: null }
-  const modes: McpAuthAccess[] = ['account', 'selected', ...(connectable.length > 0 ? (['project'] as const) : [])]
-  // Several projects: one connection for all of them is what the user wants
-  // (QA: "can only approve one project at a time"). One project: keep the
-  // narrowest grant that works.
-  const defaultMode: McpAuthAccess = visible.length > 1 || connectable.length === 0 ? 'account' : 'project'
+  // Narrowest first. "All my projects" is offered, never preselected: the
+  // G18 incident (2026-12-02) was an approval of all projects with write.
+  const modes: McpAuthAccess[] = [...(connectable.length > 0 ? (['project'] as const) : []), 'selected', 'account']
+  const defaultMode: McpAuthAccess = connectable.length > 0 ? 'project' : 'selected'
   return { visible, connectable, modes, defaultMode }
 }
 
+export interface McpAuthConsentStart {
+  access: McpAuthAccess | null
+  /** The one-project choice, '' when nothing is preselected. */
+  projectId: string
+  selectedIds: string[]
+  allowWrite: boolean
+}
+
 /**
- * Where the consent form starts (ADR 0097). A read-only sign-in (a
- * `?features=chat` URL, or a client that asked for read access only) starts
- * on one project, and write stays off until the user ticks it. Otherwise the
- * plan's default, with write on when the client asked for it, as before.
- * `writeRequested` undefined: an older server that cannot tell, so nothing
- * changes.
+ * Where the consent form starts (ADR 0097, G18). Every sign-in starts on ONE
+ * project, the app the person has open in the console (`currentProjectId`,
+ * the header switcher's choice), and read only: write stays off until ticked.
+ *   - The current app can take a project key (owner/admin): "One project", it.
+ *   - The current app is visible but not manageable: "Only the projects I
+ *     pick", with just it ticked (an account key limited to it, acting with
+ *     the person's own role).
+ *   - No current app, or one this account cannot see: nothing preselected,
+ *     so the person must pick before Approve works. Never the list's first
+ *     project, and never "All my projects".
  */
-export function mcpAuthConsentDefaults(
-  txn: { write_requested?: boolean; read_only_url?: boolean },
-  plan: McpAuthAccessPlan,
-): { access: McpAuthAccess | null; selectedIds: string[]; allowWrite: boolean } {
-  const readOnly = txn.read_only_url === true || txn.write_requested === false
-  if (readOnly && plan.visible.length > 0) {
-    return { access: 'selected', selectedIds: [plan.visible[0].id], allowWrite: false }
+export function mcpAuthConsentDefaults(plan: McpAuthAccessPlan, currentProjectId: string | null): McpAuthConsentStart {
+  const none: McpAuthConsentStart = { access: plan.defaultMode, projectId: '', selectedIds: [], allowWrite: false }
+  if (!currentProjectId || plan.visible.length === 0) return none
+  if (plan.connectable.some((p) => p.id === currentProjectId)) {
+    return { access: 'project', projectId: currentProjectId, selectedIds: [], allowWrite: false }
   }
-  return { access: plan.defaultMode, selectedIds: [], allowWrite: txn.write_requested !== false }
+  if (plan.visible.some((p) => p.id === currentProjectId)) {
+    return { access: 'selected', projectId: '', selectedIds: [currentProjectId], allowWrite: false }
+  }
+  return none
 }
 
 /** POST /v1/mcp-oauth/approve body for the chosen access, or null while incomplete. */

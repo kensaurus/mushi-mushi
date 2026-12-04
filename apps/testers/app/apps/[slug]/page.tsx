@@ -12,6 +12,7 @@
  */
 import type { Metadata } from 'next'
 import AppDetailClient from './AppDetailClient'
+import { PLACEHOLDER_SLUG } from '../../../lib/app-slug'
 
 // Every /apps/<slug>/ request is served this same shell by the CloudFront
 // router, so per-slug metadata can never reach crawlers — keep the shell
@@ -23,9 +24,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 }
 
-export const PLACEHOLDER_SLUG = '_shell'
-
-// The shell is always emitted. The router rewrites EVERY /apps/<slug>/ to
+// The shell is always emitted (lib/app-slug.ts reads the real slug from the
+// address bar there). The router rewrites EVERY /apps/<slug>/ to
 // `_shell/index.html`, so a build that emitted only the known slugs left the
 // rewrite target missing and every app-detail link 404'd.
 export async function generateStaticParams() {

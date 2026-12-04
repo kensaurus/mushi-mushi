@@ -48,6 +48,13 @@ Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
 agent's refreshed sign-in.
 
+These homes are removed for you. An agent run's home goes when the run ends.
+A worktree's home goes when no step has used it for two hours. When a
+worker's run folders pass 10 GB, the homes idle longest go first. When a
+worker starts, it also removes the folders that stopped workers left behind,
+for example after a crash. The worker's card in the console shows how much
+disk its run folders use.
+
 ### Allowed hosts
 
 By default: the agents' APIs and sign-in (Anthropic, Cursor), package

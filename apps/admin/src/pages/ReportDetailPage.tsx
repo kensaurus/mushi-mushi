@@ -76,6 +76,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
+import { ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
 import { DiagnosisVerdict, ReportDiagnosisGraph } from '../components/report-detail/ReportDiagnosisGraph'
@@ -758,6 +759,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           </ReportFixActions>
         </div>
       ) : null}
+
+      {/* A fix PR closed without merging because its change shipped in another PR (a batch):
+          link that PR here, whatever the report's status, then "Shipped in PR #N" (F1). */}
+      <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} />
 
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
 

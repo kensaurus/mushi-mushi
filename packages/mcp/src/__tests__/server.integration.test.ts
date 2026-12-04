@@ -198,6 +198,8 @@ describe('MCP protocol handshake', () => {
       // re-testing a fix are writes; list_security_findings only reads.
       'run_security_check',
       'verify_fix',
+      // The AI and agents scan (ADR 0101): starting a scan files and closes reports.
+      'run_ai_scan',
     ])
     for (const t of tools) {
       expect(t.annotations, `${t.name} annotations`).toBeTruthy()
@@ -287,6 +289,22 @@ describe('tool → REST contract', () => {
     const out = res.structuredContent as { steps: Array<{ action: string; tool?: string; args?: Record<string, unknown> }>; summary: string }
     expect(out.steps[0]).toMatchObject({ action: 'Answer 2 reporters waiting for a reply', tool: 'get_report_timeline', args: { reportId: 'r-wait' } })
     expect(out.summary).toContain('Answer 2 reporters waiting for a reply')
+  })
+
+  it('triage_next_steps leaves a security finding set for later out of the chores', async () => {
+    fetchStub.enqueue({
+      ok: true,
+      data: {
+        reports: [
+          { id: 's-later', status: 'classified', severity: 'high', title: 'Advisor: definers', reporter_token_hash: 'cron:security-check', security_later_until: '2999-01-01' },
+          { id: 's-due', status: 'classified', severity: 'high', title: 'Advisor: pg_net', reporter_token_hash: 'cron:security-check', security_later_until: '2000-01-01' },
+        ],
+        total: 2,
+      },
+    })
+    const res = await client.callTool({ name: 'triage_next_steps', arguments: {} })
+    const out = res.structuredContent as { steps: Array<{ action: string }> }
+    expect(out.steps.map((s) => s.action)).toEqual(['Batch 1 maintenance chore (dependency bumps)'])
   })
 
   it('get_repo_digest calls the digest route and wraps the repo text as untrusted data', async () => {

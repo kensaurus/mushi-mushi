@@ -536,6 +536,10 @@ export async function findAlreadyFixedProof(
   if (report.source === 'security_check') {
     return { proof: null, missing: 'a security finding closes only when the security check re-tests it and it no longer reproduces' };
   }
+  // The same for the AI and agents scan (ADR 0101): a full re-scan proves it, a commit does not.
+  if (report.source === 'ai_scan') {
+    return { proof: null, missing: 'an AI and agents finding closes only when a full re-scan no longer finds it' };
+  }
   const commits = namedCommits(reason);
   if (commits.length === 0) {
     return {

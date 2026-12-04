@@ -256,6 +256,37 @@ function withheldWriteFailed(c: Context, action: 'approve' | 'deny', id: string,
   }, 500)
 }
 
+// ─── Public roadmap ───────────────────────────────────────────
+
+type RoadmapDb = ReturnType<typeof getServiceClient>
+
+/**
+ * The project whose public roadmap `slug` names: a project's own slug, else a
+ * public marketplace app's slug. The testers site links every app it lists to
+ * /roadmap/?app=<app slug> (F2, 2026-12-04), and an app's slug need not match
+ * its project's. A paused or private app names no roadmap.
+ */
+export async function resolveRoadmapProject(
+  supabase: RoadmapDb,
+  slug: string,
+): Promise<{ id: string; name: string; slug: string } | null> {
+  const { data: project } = await supabase
+    .from('projects')
+    .select('id, name, slug')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (project) return project as { id: string; name: string; slug: string }
+  const { data: app } = await supabase
+    .from('published_apps')
+    .select('project_id, name, slug')
+    .eq('slug', slug)
+    .eq('visibility', 'public')
+    .maybeSingle()
+  const row = app as { project_id?: string | null; name?: string | null; slug?: string | null } | null
+  if (!row?.project_id) return null
+  return { id: row.project_id, name: row.name ?? slug, slug: row.slug ?? slug }
+}
+
 // ─── Route registration ───────────────────────────────────────
 
 export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables }>) {
@@ -335,11 +366,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   app.get('/v1/public/roadmap/:projectSlug', async (c) => {
     const slug = c.req.param('projectSlug')!
     const supabase = getServiceClient()
-    const { data: project } = await supabase
-      .from('projects')
-      .select('id, name, slug')
-      .eq('slug', slug)
-      .maybeSingle()
+    const project = await resolveRoadmapProject(supabase, slug)
     if (!project) return c.json({ error: 'not_found' }, 404)
 
     // Curated PII-free projection: never expose user_email / user_id /
@@ -387,7 +414,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const tokenHash = await reporterKey(`roadmap:${visitor}`)
 
     const supabase = getServiceClient()
-    const { data: project } = await supabase.from('projects').select('id').eq('slug', slug).maybeSingle()
+    const project = await resolveRoadmapProject(supabase, slug)
     if (!project) return c.json({ error: 'not_found' }, 404)
 
     // This endpoint is unauthenticated/public — never trust the :id param. Confirm

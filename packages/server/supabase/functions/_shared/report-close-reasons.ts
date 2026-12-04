@@ -42,6 +42,8 @@ const MUSHI_CHECK_SOURCES: ReadonlySet<string> = new Set([
   'native_config',
   // The security check for Supabase apps (ADR 0095).
   'security_check',
+  // The AI and agents scan (ADR 0101).
+  'ai_scan',
 ])
 
 /**

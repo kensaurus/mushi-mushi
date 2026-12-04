@@ -98,6 +98,7 @@ const ACTION_OPTIONS = [
   'fix.applied',
   'fix.failed',
   'settings.updated',
+  'security_check.decided',
   'integration.connected',
   'integration.disconnected',
   'compliance.dsar.filed',
@@ -106,6 +107,7 @@ const ACTION_OPTIONS = [
   'project.deleted',
   'api_key.minted',
   'api_key.revoked',
+  'api_key.refreshed',
   'plugin.installed',
   'plugin.uninstalled',
 ]

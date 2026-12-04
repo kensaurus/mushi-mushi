@@ -451,6 +451,28 @@ describe('runSpendDownForKey', () => {
     expect(calls.map((c) => c.reportId)).toEqual(['promoted'])
   })
 
+  // ADR 0095 (2026-12-04): a security finding a person set for later waits for its day.
+  it('never dispatches a security finding set for later until its day', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'security_check', confidence: 1 }
+    const db = seed({
+      reports: [
+        { ...row, id: 'later', component: 'database', created_at: '2026-10-19T00:00:00Z', custom_metadata: { security_check: { later: { until: '2026-11-01', reason: 'after adoption' } } } },
+        { ...row, id: 'due', component: 'database', created_at: '2026-10-18T00:00:00Z', custom_metadata: { security_check: { later: { until: '2026-10-20', reason: 'was due today' } } } },
+      ],
+      fix_dispatch_jobs: [],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => {
+        calls.push(input as never)
+        return { ok: true }
+      },
+    })
+    expect(calls.map((c) => c.reportId)).toEqual(['due'])
+  })
+
   it('dispatches a stacked or Sentry report ahead of an otherwise equal newer one', async () => {
     const base = {
       project_id: P1,

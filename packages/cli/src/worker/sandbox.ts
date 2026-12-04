@@ -34,8 +34,9 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync, type Dirent } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
+import { homedir, hostname } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import type { LocalAgent } from '../commands/work-agents.js'
@@ -637,6 +638,8 @@ export interface Sandbox {
   refused(): string[]
   /** How many connections the proxy refused since it started. */
   refusedCount(): number
+  /** The run folders' disk use as last measured, and the cap they are pruned to (bubblewrap only; the heartbeat sends it). */
+  disk?(): { bytes: number; capBytes: number } | null
   close(): Promise<void>
 }
 
@@ -655,12 +658,126 @@ export interface SandboxOptions {
   log?: (line: string) => void
   /** Whether this Linux is WSL, and its /etc/wsl.conf (tests; read from the machine otherwise). */
   wsl?: { isWsl: boolean; conf: string | null }
+  /** Cap on the run folders' size (tests; RUN_FOLDERS_MAX_BYTES otherwise). */
+  maxRunBytes?: number
+  /** The clock (tests). */
+  now?: () => number
+  /** Whether a process id is a running process (tests; process.kill(pid, 0) otherwise). */
+  alive?: (pid: number) => boolean
 }
 
 export type OpenResult = { ok: true; sandbox: Sandbox } | { ok: false; state: 'none'; why: string; fix: string }
 
 /** Longer than any one run (agent, install, hooks, tests): a run's own home older than this is gone. */
 const RUN_HOME_TTL_MS = 12 * 60 * 60_000
+/**
+ * A worktree's repo home is used by install, then commit and tests after the
+ * agent (at most 30 min). Not used for this long, its job is over: removed.
+ */
+const RUN_HOME_IDLE_MS = 2 * 60 * 60_000
+/** Over the size cap, homes idle this long go first: longer than any agent run, so no job loses its home mid-run. */
+const RUN_HOME_MIN_IDLE_MS = 35 * 60_000
+/**
+ * Cap on one worker's run folders. Each run home holds an npm cache and
+ * whatever the agent downloads (about 0.5 GB a run); without a cap they
+ * reached 20 GB per worker (2026-12-03).
+ */
+const RUN_FOLDERS_MAX_BYTES = 10 * 1024 ** 3
+/** How often the run folders are measured (a walk of the folder, off the heartbeat). */
+const DISK_MEASURE_MS = 5 * 60_000
+
+/** Is a process id a running process? EPERM means it is, as another user. */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** The file in runs-<pid> that names the machine the worker ran on. */
+const OWNER_FILE = '.owner'
+
+/**
+ * @internal Exported for tests only.
+ * Removes what workers that are gone left in the sandbox folder: rt-, runs-,
+ * hooks- and canary- folders of process ids that no longer run. A worker
+ * removes its own on a clean stop; a crash, a kill or an out-of-memory stop
+ * left them, about 20 GB each (2026-12-03). Several workers can share one
+ * folder, so only stopped ones are touched: a running id, this process, or a
+ * folder another machine made (its runs-<pid>/.owner) is kept.
+ */
+export function sweepStoppedWorkers(root: string, o: { alive?: (pid: number) => boolean; self?: number; host?: string } = {}): { workers: number; folders: number; freedBytes: number | null } {
+  const alive = o.alive ?? pidAlive
+  const self = o.self ?? process.pid
+  const host = o.host ?? hostname()
+  let names: string[]
+  try {
+    names = readdirSync(root)
+  } catch {
+    return { workers: 0, folders: 0, freedBytes: null }
+  }
+  const byPid = new Map<number, string[]>()
+  for (const n of names) {
+    const m = /^(?:rt|runs|hooks|canary)-(\d+)$/.exec(n)
+    if (!m) continue
+    const pid = Number(m[1])
+    if (!Number.isSafeInteger(pid) || pid <= 0 || pid === self) continue
+    byPid.set(pid, [...(byPid.get(pid) ?? []), n])
+  }
+  const free = (): number | null => {
+    try {
+      const s = statfsSync(root)
+      return Number(s.bavail) * Number(s.bsize)
+    } catch {
+      return null
+    }
+  }
+  const before = free()
+  let workers = 0
+  let folders = 0
+  for (const [pid, dirs] of byPid) {
+    if (alive(pid)) continue
+    const owner = readTextOrNull(join(root, `runs-${pid}`, OWNER_FILE))?.trim()
+    if (owner && owner !== host) continue
+    workers++
+    for (const d of dirs) {
+      rmSync(join(root, d), { recursive: true, force: true })
+      folders++
+    }
+  }
+  const after = workers ? free() : before
+  return { workers, folders, freedBytes: before !== null && after !== null ? Math.max(0, after - before) : null }
+}
+
+/** Bytes under a folder, links not followed; 0 for what cannot be read. */
+async function folderBytes(dir: string): Promise<number> {
+  let total = 0
+  let entries: Dirent[]
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  for (const e of entries) {
+    const p = join(dir, e.name)
+    if (e.isDirectory()) total += await folderBytes(p)
+    else {
+      try {
+        total += (await lstat(p)).size
+      } catch {
+        // Removed meanwhile.
+      }
+    }
+  }
+  return total
+}
+
+/** "131 GB", "512 MB". */
+function bytesInWords(n: number): string {
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`
+}
 
 /**
  * The files of an agent's sign-in, relative to its home, copied back out of a
@@ -833,8 +950,19 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const bwrap = which('bwrap', pathDirs)
   if (!bwrap) return { ok: false, state: 'none', why: 'bubblewrap (bwrap) is not installed', fix: `Install it (sudo apt install bubblewrap, or dnf install bubblewrap) and restart, ${optOut}` }
 
+  /**
+   * runDir is shown read-only to every run (at BOX_RT), so it holds only what
+   * all runs share: the proxy bridge and socket, the canary and an empty git
+   * config. Each run's home and git config copy live in runsDir, outside it,
+   * and are bound into that run alone.
+   */
+  const swept = sweepStoppedWorkers(root, o.alive ? { alive: o.alive } : {})
+  if (swept.workers) o.log?.(`  sandbox: removed the run folders of ${swept.workers} stopped worker(s)${swept.freedBytes ? `, ${bytesInWords(swept.freedBytes)} freed` : ''}`)
   const runDir = join(root, `rt-${process.pid}`)
+  const runsDir = join(root, `runs-${process.pid}`)
   mkdirSync(runDir, { recursive: true })
+  mkdirSync(runsDir, { recursive: true })
+  writeFileSync(join(runsDir, OWNER_FILE), `${hostname()}\n`)
   writeFileSync(join(runDir, 'bridge.mjs'), BRIDGE_SOURCE)
   writeFileSync(join(runDir, 'canary.mjs'), CANARY_SOURCE)
   writeFileSync(join(runDir, 'global.gitconfig'), '')
@@ -862,30 +990,97 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   for (const h of Object.values(homes)) mkdirSync(h, { recursive: true })
   // The shared repo home of earlier versions: nothing reads it any more.
   rmSync(join(root, 'home-repo'), { recursive: true, force: true })
-  const live = new Map<string, number>()
+  const now = o.now ?? Date.now
+  const capBytes = o.maxRunBytes ?? RUN_FOLDERS_MAX_BYTES
+  /** Each run home: made at, last used at, calls running in it now, bytes when last measured. */
+  const live = new Map<string, { made: number; at: number; busy: number; bytes: number }>()
   let seq = 0
+  let measuredBytes = 0
+  let measuredAt = Number.NEGATIVE_INFINITY
+  let measuring: Promise<void> | null = null
+  const drop = (d: string) => {
+    rmSync(d, { recursive: true, force: true })
+    live.delete(d)
+  }
+  /**
+   * Removes the homes no run uses: idle for RUN_HOME_IDLE_MS (or older than
+   * RUN_HOME_TTL_MS); and, while the run folders are over the size cap, the
+   * longest idle ones past RUN_HOME_MIN_IDLE_MS. A home a call runs in is
+   * never removed. Returns how many went for the cap.
+   */
+  const prune = (): number => {
+    const t = now()
+    for (const [d, h] of live) if (h.busy === 0 && (t - h.at > RUN_HOME_IDLE_MS || t - h.made > RUN_HOME_TTL_MS)) drop(d)
+    let total = [...live.values()].reduce((s, h) => s + h.bytes, 0)
+    let forCap = 0
+    if (total <= capBytes) return 0
+    const idle = [...live].filter(([, h]) => h.busy === 0 && t - h.at > RUN_HOME_MIN_IDLE_MS).sort(([, a], [, b]) => a.at - b.at)
+    for (const [d, h] of idle) {
+      if (total <= capBytes) break
+      drop(d)
+      total -= h.bytes
+      forCap++
+    }
+    return forCap
+  }
+  /** Measures every run home (a walk, so at most every DISK_MEASURE_MS and never on the heartbeat), then prunes to the cap. */
+  const measure = async (): Promise<void> => {
+    let total = 0
+    for (const [d, h] of live) {
+      h.bytes = await folderBytes(d)
+      total += h.bytes
+    }
+    measuredBytes = total
+    measuredAt = now()
+    if (total > capBytes) {
+      const n = prune()
+      if (n) {
+        o.log?.(`  sandbox: run folders were over ${bytesInWords(capBytes)} (${bytesInWords(total)}): removed ${n} idle run home(s)`)
+        measuredBytes = [...live.values()].reduce((s, h) => s + h.bytes, 0)
+      }
+    }
+  }
+  const measureSoon = () => {
+    if (measuring || now() - measuredAt < DISK_MEASURE_MS) return
+    measuring = measure().finally(() => {
+      measuring = null
+    })
+  }
   /**
    * A home of its own for one run (an agent run, or one worktree's repo
    * code): nothing a run writes there (git or npm config, agent memory or
    * rules) reaches another run or another repo. An agent's run starts from
-   * a copy of its sign-in home and hands back only the sign-in (keepSignIn).
-   * Homes older than any run can last are removed as new ones are made, and
-   * all of them on close.
+   * a copy of its sign-in home, hands back only the sign-in (keepSignIn),
+   * and its home is removed when it ends. A repo home goes when no call has
+   * used it for a while (prune), and all of them on close.
    */
   const freshHome = (kind: string, seed?: string): string => {
-    const now = Date.now()
-    for (const [d, at] of live) {
-      if (now - at > RUN_HOME_TTL_MS) {
-        rmSync(d, { recursive: true, force: true })
-        live.delete(d)
-      }
-    }
-    const d = join(runDir, `home-${kind}-${++seq}`)
+    prune()
+    measureSoon()
+    const d = join(runsDir, `home-${kind}-${++seq}`)
     rmSync(d, { recursive: true, force: true })
     if (seed && existsSync(seed)) cpSync(seed, d, { recursive: true })
     else mkdirSync(d, { recursive: true })
-    live.set(d, now)
+    const t = now()
+    live.set(d, { made: t, at: t, busy: 0, bytes: 0 })
     return d
+  }
+  /** Runs one call in a home, marked in use meanwhile; a home pruned since starts again empty. */
+  const inHome = (d: string, run: RunFn): RunFn => async (cmd, args, opts) => {
+    let h = live.get(d)
+    if (!h) {
+      mkdirSync(d, { recursive: true })
+      h = { made: now(), at: now(), busy: 0, bytes: 0 }
+      live.set(d, h)
+    }
+    h.busy++
+    h.at = now()
+    try {
+      return await run(cmd, args, opts)
+    } finally {
+      h.busy--
+      h.at = now()
+    }
   }
   /** Branches Mushi's runs were made on (`worktree add -B`): the refs runs may move. */
   const runBranches = new Set<string>()
@@ -902,7 +1097,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const sanitizedFor = async (t: BoxTarget): Promise<string | null> => {
     if (!t.git || !t.repoDir) return null
     const r = await o.run('git', ['config', '--null', '--list'], { cwd: t.repoDir, timeoutMs: 30_000, env: { ...base, GIT_CONFIG_PARAMETERS: undefined } })
-    const file = configs.get(t.git.commonDir) ?? join(runDir, `gitconfig-${configs.size}`)
+    const file = configs.get(t.git.commonDir) ?? join(runsDir, `gitconfig-${configs.size}`)
     configs.set(t.git.commonDir, file)
     writeFileSync(file, sanitizedGitConfig(r.code === 0 ? r.stdout : ''))
     return file
@@ -910,8 +1105,8 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const exists = (p: string) => existsSync(p)
   /**
    * One copy of the clone's hooks folder per run (per target: install, agent,
-   * commit and tests of one worktree see the same copy). Outside runDir, which
-   * every sandbox sees read-only. Copies older than any run can last are
+   * commit and tests of one worktree see the same copy). Outside runDir (which
+   * every sandbox sees read-only), like the run homes. Copies older than any run can last are
    * removed as new ones are made, and all of them on close.
    */
   const hooksRoot = join(root, `hooks-${process.pid}`)
@@ -1003,16 +1198,18 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const sandbox: Sandbox = {
     state: 'bwrap',
     summary: `bubblewrap sandbox: no home folder, no credentials, writes only to the worktree, network only to ${allow.length} allowed hosts`,
-    repo: (t) => boxed(freshHome('repo'), repoEnvBox(base, o.passEnv), t),
-    agent: (agent, t) => {
+    repo: (t) => {
+      const d = freshHome('repo')
+      return inHome(d, boxed(d, repoEnvBox(base, o.passEnv), t))
+    },
+    // Each call is one agent run in a home of its own, removed when the run ends.
+    agent: (agent, t) => async (cmd, args, opts) => {
       const runHome = freshHome(agent, homes[agent])
-      const run = boxed(runHome, agentEnvFor(agent), t)
-      return async (cmd, args, opts) => {
-        try {
-          return await run(cmd, args, opts)
-        } finally {
-          keepSignIn(agent, runHome)
-        }
+      try {
+        return await inHome(runHome, boxed(runHome, agentEnvFor(agent), t))(cmd, args, opts)
+      } finally {
+        keepSignIn(agent, runHome)
+        drop(runHome)
       }
     },
     agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent), toolTarget(agent)),
@@ -1022,9 +1219,15 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     },
     refused: () => proxy.refused(),
     refusedCount: () => proxy.refusedCount(),
+    disk: () => {
+      measureSoon()
+      return { bytes: measuredBytes, capBytes }
+    },
     close: async () => {
+      await measuring?.catch(() => undefined)
       await proxy.close()
       rmSync(runDir, { recursive: true, force: true })
+      rmSync(runsDir, { recursive: true, force: true })
       rmSync(hooksRoot, { recursive: true, force: true })
     },
   }
@@ -1035,6 +1238,8 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     await sandbox.close()
     return { ok: false, state: 'none', why: `bubblewrap is installed but the sandbox does not hold: ${failed.join('; ')}`, fix: `Check that unprivileged user namespaces are allowed (Ubuntu 24.04+: an AppArmor profile for bwrap), ${optOut}` }
   }
+  // The canary's run home has done its job: it neither waits out the idle time nor counts against the cap.
+  for (const d of [...live.keys()]) drop(d)
   return { ok: true, sandbox }
 }
 

@@ -39,6 +39,7 @@
  */
 
 import { isLowConfidenceReport } from '../_shared/autofix-brakes.ts'
+import { putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../_shared/sample-report.ts'
@@ -203,6 +204,8 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     SpendDownCandidate & SpendDownEvidenceRow & { status: string; proactive_trigger?: string | null; confidence?: number | null; stage2_confidence?: unknown; env_platform?: string | null }
   >).filter(
     (r) =>
+      // A security finding a person set for later (ADR 0095) waits for its day.
+      !putOffUntil((r.custom_metadata as Record<string, unknown> | null) ?? null, now) &&
       !isLowConfidenceReport({
         source: r.source ?? null,
         platform: r.env_platform ?? null,

@@ -378,6 +378,13 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
     expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).toContain('security check re-tests it')
   })
 
+  it('an AI and agents finding is never closed by a named commit, only by a full re-scan (ADR 0101)', async () => {
+    const { db, queries } = proofWorld({ report: { source: 'ai_scan' } })
+    expect(await v.resolveAlreadyFixed(db, TARGET, 'now', { credentials: creds, readCommit: FIXING_COMMIT }, { reason: 'Fixed by 4f1e2d3c.' })).toBe('parked')
+    expect(resolvedWrites(queries)).toHaveLength(0)
+    expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).toContain('full re-scan')
+  })
+
   it('a parked verdict comments on the Sentry issue once and never resolves it', async () => {
     const { db, queries } = proofWorld({ links: [LINK] })
     const s = sentry()

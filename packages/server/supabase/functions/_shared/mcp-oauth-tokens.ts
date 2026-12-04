@@ -13,7 +13,13 @@
  * Refresh tokens are stored as SHA-256 only and are single use. Presenting a
  * used one again means it was copied, so the connection is revoked
  * (OAuth 2.1 section 4.3.1, refresh-token reuse detection) and every later
- * refresh gets invalid_grant.
+ * refresh gets invalid_grant. A connection that was already ended (in the
+ * console, or by an earlier reuse) is just "revoked": no second revocation.
+ *
+ * Audit (ADR 0090): the caller's `beforeRotate` writes the rotation's audit
+ * row before the token is spent; when it cannot, nothing changes and the token
+ * stays usable. A revocation made here is reported in the outcome (`revoked`)
+ * so the caller can record it; the revocation itself never waits on that row.
  *
  * One exception, the refresh grace: a client that sends the same refresh
  * token twice within REFRESH_GRACE_MS (two tabs, a retried request whose
@@ -164,10 +170,21 @@ export interface OAuthKeyRow {
   allowed_project_ids?: string[] | null
 }
 
+/** Why a refresh ended a connection: a spent token came back, or its approver lost access. */
+export type OAuthRevokeReason = 'refresh_reuse' | 'access_lost'
+
+/** A connection this refresh revoked, for the caller's audit row. */
+export interface OAuthRevocation {
+  key: OAuthKeyRow
+  userId: string
+  clientId: string
+  reason: OAuthRevokeReason
+}
+
 export type RefreshOutcome =
   /** `grace`: a repeat within REFRESH_GRACE_MS got the pair already issued (log it). */
   | { ok: true; accessToken: string; refreshToken: string; expiresIn: number; scopes: string[]; grace?: true }
-  | { ok: false; error: 'invalid_grant' | 'server_error'; description: string; revoked?: boolean }
+  | { ok: false; error: 'invalid_grant' | 'server_error'; description: string; revoked?: OAuthRevocation }
   | { ok: false; error: 'temporarily_unavailable'; description: string; retryAfterSeconds: number }
 
 const KEY_COLUMNS = 'id, is_active, scopes, project_id, is_org_scoped, owner_user_id, allowed_project_ids'
@@ -189,10 +206,17 @@ export async function rotateRefreshToken(
     stillAuthorized: (key: OAuthKeyRow, userId: string) => Promise<boolean | 'unknown'>
     /** Per-user rate limit, applied once the token's user is known; null = under the limit. */
     rateLimit?: (userId: string) => Promise<{ retryAfterSeconds: number } | null>
+    /**
+     * Records the rotation (ADR 0090) before anything changes. False = the row
+     * could not be written: the refresh fails with server_error and the token
+     * stays unspent, so the client can retry.
+     */
+    beforeRotate?: (key: OAuthKeyRow, rotation: { userId: string; clientId: string; nextKeyPrefix: string }) => Promise<boolean>
   },
 ): Promise<RefreshOutcome> {
   const { refreshToken, clientId, nowMs } = opts
-  const dead = (description: string, revoked = false): RefreshOutcome => ({ ok: false, error: 'invalid_grant', description, revoked })
+  const dead = (description: string, revoked?: OAuthRevocation): RefreshOutcome =>
+    revoked ? { ok: false, error: 'invalid_grant', description, revoked } : { ok: false, error: 'invalid_grant', description }
   if (!refreshToken.startsWith(REFRESH_TOKEN_PREFIX)) return dead('Unknown refresh token. Sign in again.')
 
   const tokenHash = await sha256hex(refreshToken)
@@ -224,12 +248,26 @@ export async function rotateRefreshToken(
   if (authorized === 'unknown') return { ok: false, error: 'server_error', description: 'Could not check access; retry.' }
   if (!authorized) {
     await revokeOAuthConnection(db, key.id, nowMs)
-    return dead('You no longer have access to what this connection was granted. Sign in again.', true)
+    return dead('You no longer have access to what this connection was granted. Sign in again.', {
+      key,
+      userId: token.user_id as string,
+      clientId: token.client_id as string,
+      reason: 'access_lost',
+    })
   }
 
   // The replacement exists before the claim, so a parallel refresh that loses
   // the claim finds it and is handed the same pair (the grace).
   const access = newAccessKey()
+  // Audit first (ADR 0090): no rotation without its row. Nothing is spent yet.
+  if (opts.beforeRotate) {
+    const recorded = await opts.beforeRotate(key, {
+      userId: token.user_id as string,
+      clientId: token.client_id as string,
+      nextKeyPrefix: access.prefix,
+    })
+    if (!recorded) return { ok: false, error: 'server_error', description: 'Could not record the refresh; retry in a minute.' }
+  }
   const accessExpiresAt = accessExpiresAtIso(nowMs)
   const nextRefresh = await issueRefreshToken(db, {
     apiKeyId: key.id,
@@ -283,6 +321,7 @@ const SPENT_COLUMNS = 'token_hash, api_key_id, client_id, user_id, resource, exp
 interface SpentToken {
   api_key_id: string
   client_id: string
+  user_id: string
   used_at: string
   replaced_by_hash?: string | null
   replacement_sealed?: string | null
@@ -292,13 +331,22 @@ interface SpentToken {
  * A spent refresh token was presented again (the caller already checked the
  * client_id). Within REFRESH_GRACE_MS, while the replacement is unused and in
  * the same connection, hand back that same pair. Anything else is reuse: the
- * connection ends.
+ * connection ends. A connection already ended (removed in the console, which
+ * spends its tokens, or ended by an earlier reuse) is only reported as revoked.
  */
 async function graceOrReuse(db: Db, spent: SpentToken, presented: string, nowMs: number): Promise<RefreshOutcome> {
+  const { data: keyData } = await db.from('project_api_keys').select(KEY_COLUMNS).eq('id', spent.api_key_id).maybeSingle()
+  const key = keyData as OAuthKeyRow | null
+  if (!key || !key.is_active) return { ok: false, error: 'invalid_grant', description: 'This connection was revoked. Sign in again.' }
   const pair = await gracePair(db, spent, presented, nowMs)
   if (pair) return pair
   await revokeOAuthConnection(db, spent.api_key_id, nowMs)
-  return { ok: false, error: 'invalid_grant', description: 'This refresh token was already used, so the connection was ended. Sign in again.', revoked: true }
+  return {
+    ok: false,
+    error: 'invalid_grant',
+    description: 'This refresh token was already used, so the connection was ended. Sign in again.',
+    revoked: { key, userId: spent.user_id, clientId: spent.client_id, reason: 'refresh_reuse' },
+  }
 }
 
 async function gracePair(db: Db, spent: SpentToken, presented: string, nowMs: number): Promise<RefreshOutcome | null> {

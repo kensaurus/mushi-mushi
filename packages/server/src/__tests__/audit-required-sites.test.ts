@@ -43,6 +43,7 @@ const SITES: Site[] = [
   { file: 'cli-auth.ts', handler: "app.delete('/v1/cli/projects/:id/keys/:keyPrefix/revoke'", change: '.update({ is_active: false' },
   { file: 'mcp-oauth.ts', handler: 'const oauthKeyScopes = approvedKeyScopes(', change: ".from('project_api_keys').insert(" },
   { file: 'mcp-admin.ts', handler: "parent.delete('/v1/admin/mcp/account-keys/:keyId'", change: '.update({ is_active: false' },
+  { file: 'mcp-connections.ts', handler: "app.delete('/v1/admin/mcp/connections/:clientId'", change: '.update({ is_active: false' },
   { file: 'ci.ts', handler: 'async function mintRunnerKey', change: 'deps.mintKey(' },
   { file: 'ops.ts', handler: 'async function mintOpsKey', change: 'deps.mintKey(' },
   { file: 'work.ts', handler: 'async function mintWorkerKey', change: ".from('project_api_keys')\n    .insert(" },

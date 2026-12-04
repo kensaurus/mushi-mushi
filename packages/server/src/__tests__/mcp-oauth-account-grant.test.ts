@@ -126,7 +126,7 @@ beforeEach(() => {
 describe('POST /v1/mcp-oauth/approve — all my projects', () => {
   it('mints one account key for every project the approver can reach, with agent scopes only', async () => {
     state.db = seed('mcp:read mcp:write')
-    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account' } })
+    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
     expect(res.status).toBe(200)
     expect(new URL(res.body.data!.redirect_to).searchParams.get('code')).toMatch(/^[0-9a-f]{64}$/)
 
@@ -202,7 +202,7 @@ describe('POST /v1/mcp-oauth/token after an account grant', () => {
   it('returns the account key and reports only the scopes it carries', async () => {
     state.db = seed('mcp:read mcp:write')
     const a = app()
-    const approved = await a.call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account' } })
+    const approved = await a.call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
     const code = new URL(approved.body.data!.redirect_to).searchParams.get('code')!
     const res = await a.call('POST', '/v1/mcp-oauth/token', {
       form: { grant_type: 'authorization_code', code, code_verifier: VERIFIER, client_id: CLIENT },
@@ -296,9 +296,15 @@ describe('read-only sign-ins and the write opt-in (ADR 0097)', () => {
     expect(keys()[0].scopes).toEqual(['mcp:read'])
   })
 
-  it('an editor sign-in from a console without the opt-in keeps write, as before', async () => {
+  // G18 (2026-12-04): write is never implied. Before, an approval without
+  // allow_write kept write on an editor URL; now it is read only everywhere.
+  it('an editor sign-in approved without allow_write is read only: write needs the tick', async () => {
     state.db = seedChat('mcp:read mcp:write', 'https://kensaur.us/mushi-mushi/hosted-mcp/')
     await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account' } })
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+
+    state.db = seedChat('mcp:read mcp:write', 'https://kensaur.us/mushi-mushi/hosted-mcp/')
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
     expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
   })
 

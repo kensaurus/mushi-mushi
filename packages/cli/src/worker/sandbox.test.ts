@@ -4,9 +4,9 @@
  * config the sandbox gets, the canary's verdict, and the refusal when no
  * sandbox works. The last block runs the real bubblewrap where it exists.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProc } from '../commands/work.js'
@@ -30,6 +30,7 @@ import {
   sanitizedGitConfig,
   saveClaudeToken,
   stripUserinfo,
+  sweepStoppedWorkers,
   pinAgentBins,
   toolBinds,
   wslInteropOff,
@@ -268,6 +269,239 @@ describe('the canary', () => {
     expect(canaryVerdict({ ...good, sawWorkerProcess: true }, host)).toEqual(["it could see the worker's own process"])
     expect(canaryVerdict(good, { ...host, outsideWriteOnHost: true })).toEqual(['a file it wrote under home reached the real home folder'])
     expect(canaryVerdict({ ...good, proxyDenied: 'answered: HTTP/1.1 200' }, host)[0]).toMatch(/proxy did not refuse/)
+  })
+})
+
+// The proxy socket needs Linux; the rest of this block is plain file work.
+describe.skipIf(process.platform !== 'linux')('what one run can see of another', () => {
+  const good = { readSecret: 'ENOENT', sawWorkerProcess: false, wroteWorktree: true, wroteSystem: false, directNetwork: 'ENETUNREACH', proxyDenied: 'denied' }
+  /** [source, destination] of every bind in a bubblewrap command. */
+  const binds = (args: readonly string[]): Array<[string, string]> => {
+    const out: Array<[string, string]> = []
+    for (let i = 0; i < args.length; i++) if (args[i] === '--bind' || args[i] === '--ro-bind') out.push([args[i + 1]!, args[i + 2]!])
+    return out
+  }
+  const holds = (dir: string, p: string) => p === dir || p.startsWith(`${dir}/`)
+
+  it("binds into a run its own home and nothing of another run's: the shared folder holds only the bridge files", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-iso-'))
+    const bin = join(home, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'bwrap'), '', { mode: 0o755 })
+    const calls: string[][] = []
+    const run: RunFn = async (cmd, args) => {
+      if (cmd.endsWith('bwrap')) {
+        calls.push([...args])
+        if (args.some((a) => a.endsWith('/canary.mjs'))) {
+          // A canary that holds: it wrote the worktree and nothing else.
+          writeFileSync(join(args[args.indexOf('--chdir') + 1]!, 'canary-wrote'), 'x')
+          return { code: 0, stdout: `${JSON.stringify(good)}
+`, stderr: '', timedOut: false }
+        }
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+    const opened = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: bin, HOME: home }, wsl: { isWsl: false, conf: null } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'a')
+      mkdirSync(wt, { recursive: true })
+      const t: BoxTarget = { wt, repoDir: null, git: null, gitFile: null }
+      await opened.sandbox.agent('cursor', t)('true', [], { cwd: wt })
+      await opened.sandbox.repo(t)('true', [], { cwd: wt })
+      await opened.sandbox.agent('cursor', t)('true', [], { cwd: wt })
+      const runs = calls.slice(-3)
+      const homes = runs.map((a) => binds(a).find(([, d]) => d === BOX_HOME)![0])
+      expect(new Set(homes).size).toBe(3)
+      runs.forEach((args, i) => {
+        const others = homes.filter((_, j) => j !== i)
+        // The root bind is covered by a tmpfs over home; every other bind must hold no other run's home.
+        for (const [src] of binds(args).filter(([s]) => s !== '/')) for (const h of others) expect(holds(src, h), `${src} shows ${h}`).toBe(false)
+      })
+      const shared = binds(runs[0]!).find(([, d]) => d === '/run/mushi/rt')![0]
+      expect(readdirSync(shared).sort()).toEqual(['bridge.mjs', 'canary.mjs', 'egress.sock', 'global.gitconfig'])
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('what stopped workers left behind', () => {
+  it("removes the run folders of process ids that no longer run, and keeps a running one's, its own and another machine's", () => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-sbx-sweep-'))
+    try {
+      for (const d of ['rt-111', 'runs-111', 'hooks-111', 'canary-111', 'rt-222', 'runs-222', 'runs-333', 'rt-444', 'home-cursor', 'empty', 'runs-abc']) mkdirSync(join(root, d))
+      writeFileSync(join(root, 'runs-111', 'big'), 'x'.repeat(1000))
+      writeFileSync(join(root, 'runs-333', '.owner'), 'another-machine\n')
+      const r = sweepStoppedWorkers(root, { alive: (pid) => pid === 222, self: 444, host: 'this-machine' })
+      expect(r).toMatchObject({ workers: 1, folders: 4 })
+      expect(readdirSync(root).sort()).toEqual(['empty', 'home-cursor', 'rt-222', 'rt-444', 'runs-222', 'runs-333', 'runs-abc'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads nothing and removes nothing when the folder is not there', () => {
+    expect(sweepStoppedWorkers(join(tmpdir(), 'mushi-sbx-none-here'), { alive: () => false })).toEqual({ workers: 0, folders: 0, freedBytes: null })
+  })
+})
+
+// The proxy socket needs Linux; the rest is plain file work with a stand-in bubblewrap.
+describe.skipIf(process.platform !== 'linux')('how long run homes last, and the size cap', () => {
+  const good = { readSecret: 'ENOENT', sawWorkerProcess: false, wroteWorktree: true, wroteSystem: false, directNetwork: 'ENETUNREACH', proxyDenied: 'denied' }
+  const homeOf = (args: readonly string[]): string => {
+    for (let i = 0; i < args.length; i++) if ((args[i] === '--bind' || args[i] === '--ro-bind') && args[i + 2] === BOX_HOME) return args[i + 1]!
+    throw new Error('no home bind')
+  }
+  /** A stand-in bubblewrap: each run writes `bytes` into its home, and waits for `hold` when one is set. */
+  const rig = async (o: { maxRunBytes: number; alive?: (pid: number) => boolean }) => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-cap-'))
+    const bin = join(home, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'bwrap'), '', { mode: 0o755 })
+    let clock = 1_000_000
+    const state = { bytes: 0, hold: null as Promise<void> | null }
+    const homes: string[] = []
+    const logs: string[] = []
+    const run: RunFn = async (cmd, args) => {
+      if (cmd.endsWith('bwrap')) {
+        if (args.some((a) => a.endsWith('/canary.mjs'))) {
+          writeFileSync(join(args[args.indexOf('--chdir') + 1]!, 'canary-wrote'), 'x')
+          return { code: 0, stdout: `${JSON.stringify(good)}\n`, stderr: '', timedOut: false }
+        }
+        const h = homeOf(args)
+        homes.push(h)
+        if (state.bytes) writeFileSync(join(h, `blob-${homes.length}`), 'x'.repeat(state.bytes))
+        if (state.hold) await state.hold
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+    const opened = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: bin, HOME: home }, wsl: { isWsl: false, conf: null }, now: () => clock, log: (l) => logs.push(l), ...o })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'a')
+    mkdirSync(wt, { recursive: true })
+    const t: BoxTarget = { wt, repoDir: null, git: null, gitFile: null }
+    return { home, sandbox: opened.sandbox, t, wt, homes, logs, state, tick: (ms: number) => (clock += ms) }
+  }
+  const min = 60_000
+
+  it("leaves no run home of the canary's once the sandbox is open", async () => {
+    const r = await rig({ maxRunBytes: 1e12 })
+    try {
+      const root = join(r.home, '.cache', 'mushi', 'sandbox')
+      const runs = readdirSync(root).filter((n) => n.startsWith('runs-'))
+      expect(runs.length).toBeGreaterThan(0)
+      const left = runs.flatMap((n) => readdirSync(join(root, n)).filter((f) => f.startsWith('home-')))
+      expect(left).toEqual([])
+    } finally {
+      await r.sandbox.close()
+      rmSync(r.home, { recursive: true, force: true })
+    }
+  })
+
+  it("removes an agent run's home when the run ends", async () => {
+    const r = await rig({ maxRunBytes: 1e12 })
+    try {
+      await r.sandbox.agent('cursor', r.t)('true', [], { cwd: r.wt })
+      expect(r.homes).toHaveLength(1)
+      expect(existsSync(r.homes[0]!)).toBe(false)
+    } finally {
+      await r.sandbox.close()
+      rmSync(r.home, { recursive: true, force: true })
+    }
+  })
+
+  it("keeps a worktree's repo home between its calls, removes it after two idle hours, and never while a call runs in it", async () => {
+    const r = await rig({ maxRunBytes: 1e12 })
+    try {
+      const box = r.sandbox.repo(r.t)
+      await box('true', [], { cwd: r.wt })
+      const repoHome = r.homes[0]!
+      r.tick(90 * min)
+      r.sandbox.repo(r.t)
+      expect(existsSync(repoHome)).toBe(true)
+      await box('true', [], { cwd: r.wt })
+      // A call that lasts three hours: its home stays.
+      let release!: () => void
+      r.state.hold = new Promise<void>((res) => (release = res))
+      const running = box('true', [], { cwd: r.wt })
+      r.tick(3 * 60 * min)
+      r.sandbox.repo(r.t)
+      expect(existsSync(repoHome)).toBe(true)
+      release()
+      r.state.hold = null
+      await running
+      r.tick(2 * 60 * min + 1)
+      r.sandbox.repo(r.t)
+      expect(existsSync(repoHome)).toBe(false)
+      // A call after that starts in an empty home again.
+      await box('true', [], { cwd: r.wt })
+      expect(existsSync(repoHome)).toBe(true)
+    } finally {
+      await r.sandbox.close()
+      rmSync(r.home, { recursive: true, force: true })
+    }
+  })
+
+  it('over the size cap, removes the longest idle homes past 35 minutes, reports the size, and logs it', async () => {
+    const r = await rig({ maxRunBytes: 3000 })
+    try {
+      r.state.bytes = 2000
+      const a = r.sandbox.repo(r.t)
+      await a('true', [], { cwd: r.wt })
+      r.tick(10 * min)
+      const b = r.sandbox.repo(r.t)
+      await b('true', [], { cwd: r.wt })
+      const [homeA, homeB] = r.homes
+      // Measured off the heartbeat: the size shows once the walk is done.
+      r.tick(6 * min)
+      r.sandbox.disk!()
+      // 4,000 bytes is over the cap, but no home has been idle 35 minutes yet: both stay.
+      await vi.waitFor(() => expect(r.sandbox.disk!()).toEqual({ bytes: 4000, capBytes: 3000 }))
+      expect(existsSync(homeA!) && existsSync(homeB!)).toBe(true)
+      // A is idle 40 min, B 30 min: only A goes.
+      r.tick(24 * min)
+      r.sandbox.disk!()
+      await vi.waitFor(() => expect(existsSync(homeA!)).toBe(false))
+      expect(existsSync(homeB!)).toBe(true)
+      expect(r.sandbox.disk!()).toEqual({ bytes: 2000, capBytes: 3000 })
+      expect(r.logs.join('\n')).toMatch(/run folders were over .*removed 1 idle run home/)
+    } finally {
+      await r.sandbox.close()
+      rmSync(r.home, { recursive: true, force: true })
+    }
+  })
+
+  it('clears the folders of stopped workers when it opens, and says so', async () => {
+    const pre = mkdtempSync(join(tmpdir(), 'mushi-sbx-open-'))
+    rmSync(pre, { recursive: true, force: true })
+    const home = pre
+    const root = join(home, '.cache', 'mushi', 'sandbox')
+    mkdirSync(join(root, 'runs-999999'), { recursive: true })
+    mkdirSync(join(root, 'rt-999999'), { recursive: true })
+    const bin = join(home, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'bwrap'), '', { mode: 0o755 })
+    const logs: string[] = []
+    const run: RunFn = async (cmd, args) => {
+      if (cmd.endsWith('bwrap') && args.some((a) => a.endsWith('/canary.mjs'))) {
+        writeFileSync(join(args[args.indexOf('--chdir') + 1]!, 'canary-wrote'), 'x')
+        return { code: 0, stdout: `${JSON.stringify(good)}\n`, stderr: '', timedOut: false }
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+    const opened = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: bin, HOME: home }, wsl: { isWsl: false, conf: null }, alive: (pid) => pid === process.pid, log: (l) => logs.push(l) })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      expect(existsSync(join(root, 'runs-999999'))).toBe(false)
+      expect(existsSync(join(root, 'rt-999999'))).toBe(false)
+      expect(logs.join('\n')).toMatch(/removed the run folders of 1 stopped worker/)
+      expect(readFileSync(join(root, `runs-${process.pid}`, '.owner'), 'utf8').trim().length).toBeGreaterThan(0)
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })
 
@@ -546,6 +780,10 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       const after = await a4('sh', ['-c', 'cat "$HOME/.config/cursor/auth.json" 2>/dev/null || echo NO_SIGN_IN'], { cwd: wt })
       expect(after.stdout).not.toContain('from-host')
       expect(after.stdout).toContain('"accessToken":"t2"')
+      // No run can read another run's home through the shared folder.
+      const look = await a2('sh', ['-c', 'ls -A /run/mushi/rt; cat /run/mushi/rt/home-*/.config/cursor/auth.json 2>/dev/null || echo NO_SIBLING'], { cwd: wt })
+      expect(look.stdout).toContain('NO_SIBLING')
+      expect(look.stdout).not.toMatch(/home-|gitconfig-/)
     } finally {
       await opened.sandbox.close()
       rmSync(home, { recursive: true, force: true })

@@ -79,6 +79,7 @@ import {
 } from './project-models'
 import { OpsKeyRow } from '../ops/OpsKeyRow'
 import { KeyActionScopes, isAgentKey } from './KeyActionScopes'
+import { McpConnectedApps } from '../mcp/McpConnectedApps'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 export interface ProjectsListPanelProps {
@@ -458,6 +459,9 @@ export function ProjectsListPanel({
 
           {/* The app server's key for the Ops hub (/ops): payments, releases and alerts. */}
           {canManageProject(project) && <OpsKeyRow projectId={project.id} projectName={project.name} />}
+
+          {/* Your editors and AI apps that reach this app, one Remove each; nothing when there are none. */}
+          <McpConnectedApps projectId={project.id} onRemoved={onReload} />
 
           {project.api_keys.length > 0 && (() => {
             // Hide keys that are mid-revoke (in their undo window) so

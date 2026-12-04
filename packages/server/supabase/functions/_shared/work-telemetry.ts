@@ -250,13 +250,24 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
 /** Where a machine's coding agents run (ADR 0087): the bubblewrap sandbox, off on purpose, or none (its lanes take no work). */
 export const SANDBOX_STATES = ['bwrap', 'off', 'none'] as const
 
-/** The heartbeat's `status.sandbox`: a closed word and one cleaned line; null when missing or malformed (an older worker). */
-export function cleanSandbox(raw: unknown): { state: (typeof SANDBOX_STATES)[number]; detail: string } | null {
+/** A run-folder size in GB from the heartbeat: 0 to 100,000, one decimal; null otherwise. */
+function diskGb(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100_000 ? Math.round(v * 10) / 10 : null
+}
+
+/**
+ * The heartbeat's `status.sandbox`: a closed word, one cleaned line, and the
+ * run folders' size and cap in GB when the worker sends them (CLI 2026-12-04);
+ * null when missing or malformed (an older worker).
+ */
+export function cleanSandbox(raw: unknown): { state: (typeof SANDBOX_STATES)[number]; detail: string; diskGb?: number; diskCapGb?: number } | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const v = raw as Record<string, unknown>
   const state = oneOf(SANDBOX_STATES, v.state)
   if (!state) return null
-  return { state, detail: cleanLogLine(v.detail) ?? '' }
+  const used = diskGb(v.diskGb)
+  const cap = diskGb(v.diskCapGb)
+  return { state, detail: cleanLogLine(v.detail) ?? '', ...(used !== null ? { diskGb: used } : {}), ...(used !== null && cap !== null ? { diskCapGb: cap } : {}) }
 }
 
 const AGENTS = ['cursor', 'claude'] as const

@@ -110,5 +110,3 @@ export const PAGE_SCAFFOLD_START_HERE = [
   'FeedbackPage',
   'FeatureBoardPage',
 ] as const
-
-export type PageScaffoldCanonical = (typeof PAGE_SCAFFOLD_CANONICAL)[number]

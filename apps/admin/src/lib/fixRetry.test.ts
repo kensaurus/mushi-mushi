@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   commonRetryAgent,
   describeCiRefresh,
+  describeShippedIn,
   retryAgentFor,
   retryDispatchBody,
 } from './fixRetry'
@@ -52,5 +53,20 @@ describe('describeCiRefresh (QA 88)', () => {
     expect(failed.tone).toBe('error')
     expect(failed.description).toMatch(/Check the GitHub connection in Integrations/)
     expect(describeCiRefresh({ ok: false, error: { code: 'CI_SYNC_TIMEOUT' } }).title).toMatch(/didn't answer in time/)
+  })
+})
+
+describe('a closed fix that shipped in another PR (F1)', () => {
+  it('Refresh from GitHub says where it shipped once Mushi finds it', () => {
+    expect(describeCiRefresh({ ok: true, data: { merged_at: '2026-12-03T05:40:00Z', merged_via_pr_number: 1339 } })).toMatchObject({ tone: 'success', title: 'Shipped in #1339' })
+  })
+
+  it('"It shipped in PR #N" says linked, or why not and what to do', () => {
+    expect(describeShippedIn(1339, { ok: true, data: { shipped: { linked: true, release: { number: 1339, url: 'u' } } } })).toEqual({ tone: 'success', title: 'Linked: shipped in #1339', description: 'The bug is marked fixed.' })
+    const notNamed = describeShippedIn(1341, { ok: true, data: { shipped: { linked: false, reason: 'not_named' } } })
+    expect(notNamed).toMatchObject({ tone: 'error', title: 'Not linked to #1341' })
+    expect(notNamed.description).toMatch(/Mushi report: <report id>/)
+    expect(describeShippedIn(9, { ok: true, data: { shipped: { linked: false, reason: 'something_new' } } }).description).toMatch(/GitHub couldn't be read/)
+    expect(describeShippedIn(9, { ok: false, error: { code: 'FORBIDDEN' } }).title).toBe("You can't link this fix")
   })
 })

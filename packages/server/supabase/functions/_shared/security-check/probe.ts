@@ -111,7 +111,19 @@ export function countFromContentRange(h: string | null): number | null {
  * row came back. The body is hashed and its first row's keys kept; the
  * values are dropped here and go nowhere.
  */
-export async function anonReadProbe(target: ProbeTarget, table: string, fetcher: ProbeFetch, now: () => Date, select = '*'): Promise<ProbeEvidence> {
+export async function anonReadProbe(
+  target: ProbeTarget,
+  table: string,
+  fetcher: ProbeFetch,
+  now: () => Date,
+  select = '*',
+  /**
+   * The settings say nothing filters this relation (a view or materialized
+   * view that skips row level security, or a table with it off). Then an
+   * empty answer means it holds no rows right now, not that it is closed.
+   */
+  opts: { unfiltered?: boolean } = {},
+): Promise<ProbeEvidence> {
   const at = now().toISOString()
   if (!IDENT_RE.test(table)) return { kind: 'anon_read', at, reproduced: null, detail: 'The table name cannot be tested safely.' }
   // `*`, or the columns anon is granted (probeSelectOf): `*` is refused when one column is not granted.
@@ -147,6 +159,9 @@ export async function anonReadProbe(target: ProbeTarget, table: string, fetcher:
   const first = rows[0]
   const columns = first && typeof first === 'object' ? Object.keys(first as Record<string, unknown>).sort().slice(0, 60) : []
   rows = null
+  if (got === 0 && opts.unfiltered) {
+    return { kind: 'anon_read', at, reproduced: null, status: res.status, count: 0, columns: [], evidenceHash, detail: 'A request with only the public key was let in but read no rows, because it holds none right now. The test cannot say until it has rows.' }
+  }
   if (got === 0) return { kind: 'anon_read', at, reproduced: false, status: res.status, count: 0, columns: [], evidenceHash, detail: 'A request with only the public key read no rows.' }
   const count = Math.max(got, countFromContentRange(res.headers.get('content-range')) ?? got)
   return {

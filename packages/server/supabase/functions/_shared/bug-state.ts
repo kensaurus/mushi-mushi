@@ -402,21 +402,36 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
     const merged = attempts.find(isAttemptMerged) ?? null
-    if (!merged) return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+    if (!merged) {
+      // Its newest PR closed unmerged: the change may have shipped in another
+      // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).
+      const newestPr = attempts.find((a) => Boolean(a.pr_url))
+      if (newestPr && newestPr.pr_state === 'closed') {
+        return make('closed', `Marked as fixed. Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
+      }
+      return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+    }
+    // Shipped inside another merged PR (a release or a batch): name that PR,
+    // never the fix's own closed one (F1, 2026-12-04).
+    const via = merged.merged_via_pr_number
+    const shipped = typeof via === 'number' && via > 0
+    const liveLine = shipped
+      ? `The fix shipped in PR #${via} and is running in production.`
+      : `The fix in ${prName(merged)} is merged and running in production.`
     // A production deploy containing the merge commit was seen (fix-live.ts):
     // the list and the bug page say Live from the same stored column.
     const liveAt = attempts.filter((a) => isAttemptMerged(a) && a.live_at).map((a) => a.live_at as string).sort()[0]
     if (liveAt) {
-      return { ...make('live', `The fix in ${prName(merged)} is merged and running in production.`, NONE, false), live_since: liveAt }
+      return { ...make('live', liveLine, NONE, false), live_since: liveAt }
     }
     if (deployLive?.state === 'live') {
-      return make('live', `The fix in ${prName(merged)} is merged and running in production.`, NONE, false)
+      return make('live', liveLine, NONE, false)
     }
     const tail =
       deployLive?.state === 'not_live'
         ? ' It is not in production yet.'
         : ' Mushi Mushi has not seen it in production yet.'
-    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+    return make('merged', shipped ? `The fix shipped in PR #${via}.${tail}` : `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
   }
 
   // A machine guess waits for a person (ADR 0075 §7), whatever its fix

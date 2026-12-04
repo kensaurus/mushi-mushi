@@ -1,0 +1,138 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The bug page links a fix that shipped in another PR (F1, 2026-12-04). Four
+ * live reports whose fix PRs were folded into a batch were already marked
+ * fixed by hand, and their pages offered no way to say which PR shipped
+ * them. The form now shows on the report page whatever its status, and
+ * "Shipped in PR #N" once linked.
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReportFixAttempt } from './types'
+
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
+
+import { ReportShippedIn } from './ReportShippedIn'
+import { ToastProvider } from '../../lib/toast'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  mocks.apiFetch.mockReset()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  document.body.innerHTML = ''
+})
+
+function att(over: Partial<ReportFixAttempt> = {}): ReportFixAttempt {
+  return {
+    id: 'fa1',
+    status: 'completed',
+    agent: 'mcp',
+    pr_url: 'https://github.com/o/r/pull/1307',
+    pr_number: 1307,
+    branch: null,
+    commit_sha: null,
+    files_changed: null,
+    lines_changed: null,
+    review_passed: null,
+    check_run_status: null,
+    check_run_conclusion: null,
+    pr_state: 'closed',
+    llm_model: null,
+    failure_category: null,
+    error: null,
+    merged_at: null,
+    started_at: null,
+    completed_at: null,
+    created_at: '2026-12-02T14:24:50Z',
+    ...over,
+  }
+}
+
+function render(attempts: ReportFixAttempt[], onLinked = vi.fn()) {
+  act(() => {
+    root.render(createElement(ToastProvider, null, createElement(ReportShippedIn, { attempts, onLinked })))
+  })
+  return onLinked
+}
+
+async function flush() {
+  for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve() })
+}
+
+describe('ReportShippedIn (F1)', () => {
+  it('a closed unmerged fix PR gets the "Shipped in PR #" form, and linking it reloads the page', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { shipped: { linked: true, release: { number: 1339, url: 'https://github.com/o/r/pull/1339' } } } })
+    const onLinked = render([att()])
+    const form = host.querySelector('[data-testid="report-shipped-in"]') as HTMLFormElement
+    expect(form.textContent).toContain('PR #1307 closed without merging')
+    const input = form.querySelector('input') as HTMLInputElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '1339')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => form.requestSubmit())
+    await flush()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/fixes/fa1/refresh-ci', { method: 'POST', body: JSON.stringify({ shippedIn: 1339 }) })
+    expect(onLinked).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refused link says why and does not reload', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { shipped: { linked: false, reason: 'not_merged' } } })
+    const onLinked = render([att()])
+    const form = host.querySelector('[data-testid="report-shipped-in"]') as HTMLFormElement
+    const input = form.querySelector('input') as HTMLInputElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '1350')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => form.requestSubmit())
+    await flush()
+    expect(document.body.textContent).toContain('That PR is not merged yet.')
+    expect(onLinked).not.toHaveBeenCalled()
+  })
+
+  it('once linked the page says "Shipped in PR #N" with the link', () => {
+    render([att({ pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' })])
+    const link = host.querySelector('[data-testid="report-shipped-in-pr"]') as HTMLAnchorElement
+    expect(link.textContent).toBe('Shipped in PR #1339 ↗')
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/1339')
+    expect(host.querySelector('form')).toBeNull()
+  })
+
+  it('nothing to link: an open PR, a fix merged on its own PR, or no PR', () => {
+    render([att({ pr_state: 'open' })])
+    expect(host.innerHTML).toBe('')
+    render([att({ pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z' })])
+    expect(host.innerHTML).toBe('')
+    render([att({ pr_url: null, pr_number: null, pr_state: null, status: 'failed' })])
+    expect(host.innerHTML).toBe('')
+    render([])
+    expect(host.innerHTML).toBe('')
+  })
+
+  it('only the newest PR is linked: an older closed PR behind a newer open one is not', () => {
+    render([att({ id: 'new', pr_state: 'open', pr_number: 1400, created_at: '2026-12-03T00:00:00Z' }), att()])
+    expect(host.querySelector('form')).toBeNull()
+    render([att({ id: 'new', pr_url: null, pr_number: null, pr_state: null, status: 'failed', created_at: '2026-12-03T00:00:00Z' }), att()])
+    expect((host.querySelector('form') as HTMLFormElement).textContent).toContain('PR #1307')
+  })
+})
+
+it('the bug page renders it for every report, not only an open PR', () => {
+  const page = readFileSync(resolve(__dirname, '../../pages/ReportDetailPage.tsx'), 'utf8')
+  expect(page).toMatch(/<ReportShippedIn attempts=\{report\.fix_attempts\} onLinked=\{onReload\} \/>/)
+})

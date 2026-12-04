@@ -592,7 +592,52 @@ const k = "${leaked}"
     expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null, only: null }])
   })
 
-  describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
+  describe('a scan keeps what a person chose on the Security page (2026-12-04)', () => {
+  const prevReport = (over: Record<string, unknown>) => ({ id: 'rep-1', project_id: P, source: 'security_check', pattern_key: KEY, parent_report_id: null, severity: 'high', created_at: '2026-12-01T00:00:00Z', environment: {}, custom_metadata: {}, ...over })
+
+  it('reopens a report an acceptance closed once that acceptance is gone', async () => {
+    const db = seed({ reports: [prevReport({ status: 'dismissed', closed_reason: 'working_as_intended', custom_metadata: { security_check: { accepted: { reason: 'x' } } } })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === KEY)!.state).toBe('reopened')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'reopened', closed_reason: null })
+  })
+
+  it('leaves a report a person dismissed on its own page (no acceptance) as they left it', async () => {
+    const db = seed({ reports: [prevReport({ status: 'dismissed', closed_reason: 'working_as_intended' })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed' })
+  })
+
+  it('never closes a report under a running fix, even when its target is accepted', async () => {
+    const db = seed({
+      security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:notes', reason: 'public notes' }] } }],
+      reports: [prevReport({ status: 'fixing' })],
+    })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'fixing' })
+  })
+
+  it('keeps a "fix later" choice on an open report, and drops it when a closed finding comes back', async () => {
+    const later = { security_check: { later: { until: '2027-01-15', reason: 'after adoption' } } }
+    const open = seed({ reports: [prevReport({ status: 'classified', custom_metadata: later })] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(open as never, P, d, 'manual')
+    expect(open.table('reports')[0]!.custom_metadata).toEqual(later)
+    // The run's sentence does not count it as open.
+    expect(s.sentence).toMatch(/^Nothing open now\. 1 set for later\./)
+
+    const regressed = seed({ reports: [prevReport({ status: 'verified', custom_metadata: later })] })
+    await run.runSecurityCheck(regressed as never, P, deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } }).d, 'manual')
+    const r = regressed.table('reports')[0]!
+    expect(r.status).toBe('reopened')
+    expect((r.custom_metadata as { security_check?: { later?: unknown } }).security_check?.later).toBeUndefined()
+  })
+})
+
+describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
     // Every signed-in user reads every row of a table that has an owner; anon has no grant.
     const progress = (columns = ['id', 'user_id', 'email', 'xp']) => rel('progress', { anon_select: false, columns, owner_columns: ['user_id'] })
     const signedInRead = () => pol('progress', { roles: ['authenticated'] })
@@ -672,6 +717,7 @@ describe('security check routes', () => {
     const invoked: string[] = []
     const stored: Array<{ column: string; value: string }> = []
     const audits: unknown[] = []
+    const transitions: Array<Record<string, unknown>> = []
     const a = new HonoCtor()
     a.use('*', async (c, next) => {
       c.set('userId' as never, 'user-a' as never)
@@ -691,9 +737,10 @@ describe('security check routes', () => {
         return `vault://mushi/integration/${projectId}/${kind}/${column}`
       }) as never,
       invoke: (id: string, trigger: string) => invoked.push(`${id}:${trigger}`),
+      transition: ((_db: unknown, t: Record<string, unknown>) => { transitions.push(t) }) as never,
       now: () => NOW,
     })
-    return { a, invoked, stored, audits }
+    return { a, invoked, stored, audits, transitions }
   }
 
   it('refuses a secret key as the public key, and saves a publishable one', async () => {
@@ -775,6 +822,186 @@ describe('security check routes', () => {
     expect(put2.status).toBe(200)
     expect(stored().find((x) => x.target === entry.target)!.only).toEqual(['a', 'b', 'c'])
   })
+
+  describe('decide: accept, later and reopen in one request', () => {
+    const LINT = 'authenticated_security_definer_function_executable'
+    const R = (n: number) => `5000000c-0000-4000-8000-00000000000${n}`
+    const secReport = (n: number, target: { kind: string; name: string }, over: Record<string, unknown> = {}) => ({
+      id: R(n), project_id: P, source: 'security_check', status: 'classified', closed_reason: null, parent_report_id: null,
+      summary: `finding ${n}`, pattern_key: `security_check:x:${target.kind}:${target.name}`, created_at: '2026-12-01T00:00:00Z', updated_at: null,
+      environment: { securityCheck: { ruleId: target.kind === 'advisor' ? 'supabase_advisor' : 'rls_off_exposed', target } }, custom_metadata: { keep: 1 },
+      ...over,
+    })
+    const runWith = (targets: string[]) => ({ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target: { kind: 'advisor', name: LINT }, targets }] } })
+    const post = (a: InstanceType<typeof HonoCtor>, body: unknown) => a.request(`/v1/admin/projects/${P}/security-check/decide`, { method: 'POST', body: JSON.stringify(body) })
+    const report = (db: FakeDb, n: number) => db.table('reports').find((r) => r.id === R(n))!
+    const accepted = (db: FakeDb) => (db.table('security_check_settings')[0]!.overrides as { accepted: Array<{ target: string; only?: string[] | null }> }).accepted
+
+    it('accepts several findings with one reason: the choice and every report change together, audited', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'bucket:logos', reason: 'brand', at: '2026-11-30' }] } }],
+        security_check_runs: [runWith(['accept_invitation', 'get_my_rank'])],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' }), secReport(2, { kind: 'advisor', name: LINT })],
+      })
+      const { a, audits, transitions } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(1), R(2)], reason: 'Checked by hand' })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { data: { results: Array<{ reportId: string; outcome: string; detail: string }>; settings: { accepted: unknown[] } } }
+      expect(body.data.results.map((r) => r.outcome)).toEqual(['accepted', 'accepted'])
+      expect(body.data.results[1]!.detail).toContain('the 2 objects it names now')
+      expect(accepted(db)).toEqual([
+        { target: 'bucket:logos', reason: 'brand', at: '2026-11-30', only: null },
+        { target: 'table:catalog', reason: 'Checked by hand', at: '2026-12-02' },
+        { target: `advisor:${LINT}`, reason: 'Checked by hand', at: '2026-12-02', only: ['accept_invitation', 'get_my_rank'] },
+      ])
+      for (const n of [1, 2]) {
+        expect(report(db, n)).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+        expect(report(db, n).custom_metadata).toMatchObject({ keep: 1, security_check: { accepted: { reason: 'Checked by hand', at: '2026-12-02', by: 'user-a' } } })
+      }
+      expect(JSON.stringify(audits)).toContain('"decision":"accept"')
+      expect(JSON.stringify(audits)).toContain('"security_check.decided"')
+      expect(JSON.stringify(audits)).toContain(`{"reportId":"${R(1)}","outcome":"accepted"}`)
+      // The same side effects as a status change on the report page (plugin event, Sentry links).
+      expect(transitions.map((t) => `${t.reportId}:${t.previousStatus}->${t.newStatus}`)).toEqual([`${R(1)}:classified->dismissed`, `${R(2)}:classified->dismissed`])
+      expect(report(db, 1)).toMatchObject({ closed_via: 'person' })
+      // The page shows them as accepted, not open.
+      const get = (await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { findings: Array<{ state: string; accepted: unknown }> } }
+      expect(get.data.findings.map((f) => f.state)).toEqual(['accepted', 'accepted'])
+      expect(get.data.findings[0]!.accepted).toEqual({ reason: 'Checked by hand', at: '2026-12-02' })
+    })
+
+    it('says why it skipped each finding it could not accept, and refuses without a reason or for a viewer', async () => {
+      const db = seed({
+        security_check_runs: [runWith([])],
+        reports: [
+          secReport(1, { kind: 'table', name: 'a' }, { status: 'fixing' }),
+          secReport(2, { kind: 'advisor', name: LINT }),
+          secReport(3, { kind: 'table', name: 'c' }, { status: 'dismissed', closed_reason: 'working_as_intended' }),
+          { ...secReport(4, { kind: 'table', name: 'd' }), source: 'sdk' },
+        ],
+      })
+      const { a } = app(db)
+      expect((await post(a, { action: 'accept', reportIds: [R(1)] })).status).toBe(400)
+      expect((await post(a, { action: 'accept', reportIds: [], reason: 'x' })).status).toBe(400)
+      expect((await post(app(db, 'viewer').a, { action: 'accept', reportIds: [R(1)], reason: 'x' })).status).toBe(403)
+      const res = await post(a, { action: 'accept', reportIds: [R(1), R(2), R(3), R(4)], reason: 'x' })
+      const results = ((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results
+      expect(results.map((r) => r.outcome)).toEqual(['skipped', 'skipped', 'skipped', 'skipped'])
+      expect(results.map((r) => r.detail)).toEqual([
+        'A fix is running for it. Cancel the fix on Fixes first, or let it finish.',
+        'The latest scan does not list what this finding names. Scan again, then accept it.',
+        'It is already accepted for this app.',
+        'Not a security finding in this app.',
+      ])
+      expect(report(db, 1).status).toBe('fixing')
+      expect(db.table('security_check_settings')).toEqual([])
+    })
+
+    it('a failed save changes no report', async () => {
+      const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
+        autoId: true,
+        failWrite: (table, op) => (table === 'security_check_settings' && (op === 'insert' || op === 'update') ? 'boom' : null),
+      })
+      const res = await post(app(db).a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(res.status).toBe(400)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('fix later keeps the report open but off the open list until its day, then it is open again', async () => {
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+      const { a } = app(db)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2026-12-02' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2028-01-01' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption' })).status).toBe(400)
+      const res = await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2027-01-15' })
+      expect(((await res.json()) as { data: { results: Array<{ outcome: string }> } }).data.results[0]!.outcome).toBe('later')
+      expect(report(db, 1).status).toBe('classified')
+      const get = async () => ((await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { findings: Array<{ state: string; later: unknown }> } }).data.findings[0]!
+      expect(await get()).toMatchObject({ state: 'later', later: { until: '2027-01-15', reason: 'After adoption', at: '2026-12-02' } })
+      // On its day it is open again, with no one touching it.
+      const { findingState } = await import('../../supabase/functions/_shared/security-check/read.ts')
+      expect(findingState(report(db, 1) as never, new Date('2027-01-15T00:00:00Z'))).toBe('open')
+      expect(findingState(report(db, 1) as never, new Date('2027-01-14T23:59:00Z'))).toBe('later')
+    })
+
+    it('refuses report ids from another app, a real day only, and a scan in progress', async () => {
+      const other = '9000000c-0000-4000-8000-000000000000'
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' }), { ...secReport(2, { kind: 'table', name: 'x' }), project_id: other }] })
+      const { a } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(2)], reason: 'x' })
+      expect(((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results[0]).toMatchObject({ outcome: 'skipped', detail: 'Not a security finding in this app.' })
+      expect(report(db, 2).status).toBe('classified')
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'x', until: '2026-13-45' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'x', until: '2026-02-30' })).status).toBe(400)
+      db.table('security_check_leases').push({ project_id: P, run_id: 'r', claimed_until: new Date(NOW.getTime() + 30_000).toISOString() })
+      const busy = await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(busy.status).toBe(409)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('needs a console session: a caller the session check refuses changes nothing', async () => {
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+      const a = new HonoCtor()
+      routes.registerSecurityCheckRoutes(a as never, {
+        ...routes.defaultSecurityRouteDeps,
+        getServiceClient: () => db as never,
+        jwtAuth: async (c) => c.json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'console session required' } }, 401),
+        adminOrApiKeyRead: async (_c, next) => next(),
+        adminOrApiKeyWrite: async (_c, next) => next(),
+      })
+      expect((await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })).status).toBe(401)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('never drops a choice saved in between, and stops at 200 accepted targets', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, updated_at: '2026-12-02T05:00:00Z', overrides: { accepted: [] } }],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' })],
+      })
+      // Another tab saves after this request read the settings and before it writes them.
+      const from = db.from.bind(db)
+      ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+        const q = from(t) as { update: (...x: unknown[]) => unknown }
+        if (t !== 'security_check_settings') return q
+        const upd = q.update.bind(q)
+        q.update = (...x: unknown[]) => {
+          db.table('security_check_settings')[0]!.updated_at = '2026-12-02T05:00:01Z'
+          return upd(...x)
+        }
+        return q
+      }
+      const { a } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(res.status).toBe(409)
+      expect(report(db, 1).status).toBe('classified')
+
+      const full = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: Array.from({ length: 200 }, (_, i) => ({ target: `table:t${i}`, reason: 'r' })) } }],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' })],
+      })
+      const r2 = await post(app(full).a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(((await r2.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results[0]!.detail).toContain('200 accepted targets')
+    })
+
+    it('reopen undoes an acceptance (choice and report) and brings a later finding back now', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:catalog', reason: 'x', at: '2026-12-01' }, { target: 'bucket:logos', reason: 'brand' }] } }],
+        reports: [
+          secReport(1, { kind: 'table', name: 'catalog' }, { status: 'dismissed', closed_reason: 'working_as_intended', custom_metadata: { security_check: { accepted: { reason: 'x' } } } }),
+          secReport(2, { kind: 'table', name: 'later' }, { custom_metadata: { security_check: { later: { until: '2027-01-01', reason: 'y' } } } }),
+          secReport(3, { kind: 'table', name: 'open' }),
+        ],
+      })
+      const { a } = app(db)
+      const res = await post(a, { action: 'reopen', reportIds: [R(1), R(2), R(3)] })
+      const results = ((await res.json()) as { data: { results: Array<{ outcome: string }> } }).data.results
+      expect(results.map((r) => r.outcome)).toEqual(['reopened', 'reopened', 'skipped'])
+      expect(accepted(db).map((x) => x.target)).toEqual(['bucket:logos'])
+      expect(report(db, 1)).toMatchObject({ status: 'reopened', closed_reason: null })
+      expect((report(db, 1).custom_metadata as { security_check: Record<string, unknown> }).security_check.accepted).toBeUndefined()
+      expect((report(db, 2).custom_metadata as { security_check: Record<string, unknown> }).security_check.later).toBeUndefined()
+    })
+  })
 })
 
 describe('an accepted advisor lint covers the targets it named', () => {
@@ -792,5 +1019,178 @@ describe('an accepted advisor lint covers the targets it named', () => {
     expect(f!.accepted).toBeNull()
     expect(f!.message).toContain('new since then: c')
     expect(f!.facts.newSinceAccepted).toEqual(['c'])
+  })
+})
+
+// ── 2026-12-04: what the Security page said against what was true ───────────
+
+describe('the run says why the live tests had no key, and the page reads it from the run', () => {
+  const noKeyTools = (keysAnswer: { text: string | null; error: string | null }) => ({
+    mcpFor: () => ({
+      async sql<T>(q: string) {
+        if (q.includes('storage')) return [] as T[]
+        if (q.includes('pg_policies')) return [] as T[]
+        return [rel('board', { kind: 'matview', rls_enabled: false, columns: ['tester_id', 'handle'], anon_columns: ['handle'] })] as T[]
+      },
+      async tool(name: string) {
+        if (name === 'get_advisors') return { status: 200, text: '{"lints":[]}', error: null }
+        if (name === 'get_publishable_keys') return { status: 200, ...keysAnswer }
+        return { status: 200, text: null, error: 'unknown tool' }
+      },
+    }),
+  })
+
+  it('a token that may not read the API keys is named as the reason, not "no publishable key"', async () => {
+    const { d, probed } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'MCP error -32600: You do not have permission to perform this action' }))
+    const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+    expect(probed).toEqual([])
+    expect(s.liveTests).toEqual({ on: true, publicKey: null, problem: expect.stringContaining("not allowed to read this project's API keys") })
+    const anon = s.notChecked.find((n) => n.check === 'anon_read')!
+    expect(anon.reason).toContain("Your Supabase access token is not allowed to read this project's API keys")
+    expect(anon.reason).toContain('Paste the publishable (anon) key under Security › Live tests')
+    expect(s.sentence).toMatch(/^1 finding\. None was tested live: /)
+  })
+
+  it('a saved publishable key runs the tests and is named as the source', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, public_key: PUB, overrides: {} }] })
+    const { d, probed } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'MCP error -32600: You do not have permission to perform this action' }))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.liveTests).toEqual({ on: true, publicKey: 'saved', problem: null })
+    expect(probed.some((p) => p.includes('/rest/v1/board'))).toBe(true)
+    expect(s.sentence).not.toContain('None was tested live')
+  })
+
+  it('a key read through the token is named as read from Supabase', async () => {
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 1 } })
+    const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+    expect(s.liveTests).toEqual({ on: true, publicKey: 'supabase', problem: null })
+    expect(run.publicKeyProblem(null, false)).toBe('Supabase listed no enabled publishable key for this project.')
+  })
+
+  it('an empty materialized view with no row level security is "cannot say", never "did not reproduce"', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, public_key: PUB, overrides: {} }] })
+    const { d } = deps({ relations: null, policies: null, anonRows: {} }, noKeyTools({ text: null, error: 'denied' }))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    const f = s.findings.find((x) => x.ruleId === 'view_bypasses_rls')!
+    expect(f.evidence).toMatchObject({ reproduced: null })
+    expect(f.evidence!.detail).toContain('holds none right now')
+  })
+})
+
+describe('accepted findings leave no report open, and reopen when new targets appear', () => {
+  const lint = 'authenticated_security_definer_function_executable'
+  const AKEY = `security_check:supabase_advisor:advisor:${lint}`
+  const advisorTools = (fns: string[]) => ({
+    mcpFor: () => ({
+      async sql<T>(q: string) {
+        return (q.includes('pg_class') ? [] : []) as T[]
+      },
+      async tool(name: string) {
+        if (name === 'get_advisors') return { status: 200, text: JSON.stringify({ lints: fns.map((n) => ({ name: lint, title: 'Signed-In Users Can Execute SECURITY DEFINER Function', level: 'WARN', metadata: { schema: 'public', name: n, type: 'function' } })) }), error: null }
+        if (name === 'get_publishable_keys') return { status: 200, text: JSON.stringify([{ name: 'default', api_key: PUB }]), error: null }
+        return { status: 200, text: null, error: 'unknown tool' }
+      },
+    }),
+  })
+  const openReport = (status = 'classified', extra: Record<string, unknown> = {}) => ({ id: 'r-adv', project_id: P, source: 'security_check', status, pattern_key: AKEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'supabase_advisor', target: { kind: 'advisor', name: lint }, probe: null } }, custom_metadata: {}, created_at: '2026-12-03T00:00:00Z', ...extra })
+  const accepted = { accepted: [{ target: `advisor:${lint}`, reason: 'caller-scoped', at: '2026-12-04', only: ['a', 'b'] }] }
+
+  it('an acceptance saved through the API dismisses the open report as working as intended', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: accepted }], reports: [openReport()] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('accepted')
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+    expect(findingState(r as never)).toBe('accepted')
+  })
+
+  it('a turned-off rule leaves its open report as it is (turning a rule off is not accepting a finding)', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: { rules: { supabase_advisor: { enabled: false, reason: 'noisy' } } } }], reports: [openReport()] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a']))
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
+  })
+
+  it('a dismissed acceptance reopens, naming the new target, when the lint names one more', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: accepted }], reports: [openReport('dismissed', { closed_reason: 'working_as_intended' })] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b', 'c']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.reopened).toBe(1)
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('reopened')
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r.status).toBe('reopened')
+    expect(String(r.description)).toContain('new since then: c')
+  })
+
+  it('a person’s plain dismissal stays dismissed', async () => {
+    const db = seed({ reports: [openReport('dismissed', { closed_reason: 'false_alarm' })] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b', 'c']))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.findings.find((f) => f.key === AKEY)!.state).toBe('dismissed')
+  })
+
+  it('a lint with more than 50 targets can be accepted and stays accepted', () => {
+    const fns = Array.from({ length: 217 }, (_, i) => `t${i}`)
+    const lints = fns.map((n) => ({ name: 'pg_graphql_authenticated_table_exposed', level: 'WARN', metadata: { schema: 'public', name: n, type: 'table' } }))
+    const [f] = finalizeFindings(evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: lints as never }), parseOverrides({ accepted: [{ target: 'advisor:pg_graphql_authenticated_table_exposed', reason: 'GraphQL off', at: '2026-12-04', only: fns }] }))
+    expect(f!.facts.targets).toHaveLength(217)
+    expect(f!.accepted).toEqual({ reason: 'GraphQL off', at: '2026-12-04' })
+  })
+})
+
+describe('what a fix proposes, and where an advisor finding points', () => {
+  it('a materialized view revoke also revokes the views that read it, instead of leaving them broken', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('board_30d', { kind: 'matview', rls_enabled: false, columns: ['tester_id', 'handle'], anon_columns: ['handle'], dependent_views: ['public.board_30d_public'] })],
+      policies: [], buckets: [], storagePolicies: [], advisors: [],
+    })
+    const f = fs.find((x) => x.ruleId === 'view_bypasses_rls')!
+    expect(f.message).toContain('keeps a copy of its query')
+    expect(f.message).not.toContain("runs with its owner's rights")
+    expect(f.migration).toContain('revoke select on public.board_30d from anon, authenticated;')
+    expect(f.migration).toContain('revoke select on public.board_30d_public from anon, authenticated;')
+  })
+
+  it('mechanical advisor lints get a draft migration and Supabase’s link; choices get commented lines only', () => {
+    const adv = (name: string, n: string, schema = 'public') => ({ name, level: 'WARN', title: name, remediation: 'https://supabase.com/docs/guides/database/database-linter?lint=x', metadata: { schema, name: n } })
+    const fs = evaluateSnapshot({
+      relations: [], policies: [], buckets: [], storagePolicies: [],
+      advisors: [adv('function_search_path_mutable', 'f1'), adv('extension_in_public', 'pg_net'), adv('authenticated_security_definer_function_executable', 'g1'), { ...adv('rls_enabled_no_policy', 'x'), level: 'INFO', remediation: 'https://evil.example/x' }] as never,
+    })
+    const by = (lint: string) => fs.find((f) => f.target.name === lint)!
+    expect(by('function_search_path_mutable').migration).toContain("alter function public.f1 set search_path = '';")
+    // pg_net is pinned by Supabase and lives in the net schema: the move is offered, commented out.
+    for (const line of by('extension_in_public').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
+    expect(by('extension_in_public').migration).toContain('-- create extension pg_net with schema extensions;')
+    for (const line of by('authenticated_security_definer_function_executable').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
+    // Most extensions cannot change schema (pgroonga, for one): the draft tries each and leaves a refusal in place.
+    const ext = evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: [adv('extension_in_public', 'pgroonga'), adv('extension_in_public', "x'); drop table t; --")] as never })[0]!.migration!
+    expect(ext).toContain("foreach ext in array array['pgroonga'] loop")
+    expect(ext).toContain('exception when feature_not_supported or object_not_in_prerequisite_state then')
+    expect(ext).not.toContain('drop table')
+    expect(ext).not.toMatch(/^alter extension/m)
+    // The advisor names each function's arguments: the draft uses them, but only plain type text.
+    const sig = evaluateSnapshot({
+      relations: [], policies: [], buckets: [], storagePolicies: [],
+      advisors: [
+        { name: 'function_search_path_mutable', level: 'WARN', metadata: { schema: 'public', name: 'f2', arguments: 'p_id uuid, p_n integer' } },
+        { name: 'function_search_path_mutable', level: 'WARN', metadata: { schema: 'public', name: 'f3', arguments: "x text); drop table t; --" } },
+      ],
+    })[0]!.migration!
+    expect(sig).toContain("alter function public.f2(p_id uuid, p_n integer) set search_path = '';")
+    expect(sig).toContain("alter function public.f3 set search_path = '';")
+    expect(sig).not.toContain('drop table')
+    expect(by('rls_enabled_no_policy').migration).toBeNull()
+    expect(by('rls_enabled_no_policy').facts.remediation).toBeNull()
+    const text = reportForSecFinding(finalizeFindings([by('function_search_path_mutable')], {})[0]!).description
+    expect(text).toContain("Supabase's steps: https://supabase.com/docs/guides/database/database-linter?lint=x")
+    expect(text).toContain("It comes from Supabase's security advisor.")
+  })
+
+  it('the page gets the probe, the advisor level and the link with each finding', async () => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    const v = findingView({ id: 'r', summary: 's', severity: 'low', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts: { level: 'INFO', remediation: 'https://supabase.com/docs/x' } } } })
+    expect(v).toMatchObject({ probe: null, advisorLevel: 'INFO', remediation: 'https://supabase.com/docs/x' })
   })
 })

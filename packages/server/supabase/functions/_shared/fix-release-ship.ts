@@ -26,7 +26,7 @@ import type { getServiceClient } from './db.ts'
 import { finalizeFixMerge, type FixAttemptMergeRow } from './fix-merge.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { findShippingRelease, isRevertTitle, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -90,7 +90,9 @@ export async function findReleaseForClosedFix(
   const merged = await gh.mergedInto(repo, base, new Date(windowStart).toISOString())
   if (!merged) return null
   const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
-  const listed = pool.filter((r) => prReference(r.title, r.body, fix.number, fix.reportId) === 'listed')
+  // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
+  const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
+  const listed = pool.filter((r) => r.number === foldedInto || prReference(r.title, r.body, fix.number, fix.reportId) === 'listed')
   const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number, fix.reportId) !== 'replaced')
   const pick = [...listed, ...releaseLike].slice(0, MAX_RELEASES_READ)
   let fixLines: AddedLines | null | undefined
@@ -102,8 +104,65 @@ export async function findReleaseForClosedFix(
     if (!fixLines) continue
     const m = findShippingRelease({ ...fix, addedLines: fixLines }, [{ ...facts, addedLines: await gh.addedLines(repo, r.number) }], { defaultBranch: base })
     if (m) return m
+    // A PR that names the fix: its diff may be cut off (GitHub lists 300 files at most here) or the
+    // fix was re-applied by hand, so read the fix's own files as they are at the merge commit.
+    if (listed.includes(r) && r.mergeSha) {
+      const ov = await overlapAtMerge(gh, repo, fixLines, r.mergeSha)
+      if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
+    }
   }
   return null
+}
+
+/** Files of a fix read at a merge commit, at most this many. */
+const MAX_FILES_AT_MERGE = 8
+
+/** The share of a fix's added lines in its files as they are at `sha`; null when no file could be read. */
+async function overlapAtMerge(gh: ShipGithub, repo: string, fixLines: AddedLines, sha: string): Promise<{ total: number; ratio: number } | null> {
+  const paths = Object.keys(fixLines).slice(0, MAX_FILES_AT_MERGE)
+  const files: Record<string, string | null> = {}
+  for (const p of paths) files[p] = await gh.fileAt(repo, p, sha)
+  if (paths.every((p) => files[p] === null)) return null
+  const only: AddedLines = Object.fromEntries(paths.map((p) => [p, fixLines[p]!]))
+  return fileOverlap(only, files)
+}
+
+/** Why a person's "it shipped in #N" was not recorded. */
+export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch' | 'merged_before_fix' | 'revert' | 'same_pr' | 'not_named' | 'already_merged' | 'sibling_merged'
+
+/**
+ * A person says in the console that a closed fix shipped in merged PR #n
+ * (F1, 2026-12-04: a fix reworked while folding into a batch shares too few
+ * lines with it for the automatic check). Recorded only when #n is in the
+ * same repo, merged into its default branch after the fix opened, not a
+ * revert, and names the fix: its body lists the report (`Mushi report:
+ * <id>`), it refers to the fix PR, or the fix PR says "Folded into #n".
+ * Evidence 'confirmed'; never a second merged fix for one report.
+ */
+export async function linkShippedIn(
+  db: Db,
+  gh: ShipGithub,
+  attempt: ShipAttemptRow,
+  n: number,
+): Promise<{ linked: true; release: { number: number; url: string } } | { linked: false; reason: ShippedInRefusal }> {
+  const repo = repoOfPrUrl(attempt.pr_url)
+  const fixNumber = prNumberOfAttempt(attempt)
+  if (!repo || !fixNumber) return { linked: false, reason: 'unreadable' }
+  if (attempt.merged_at) return { linked: false, reason: 'already_merged' }
+  if (n === fixNumber) return { linked: false, reason: 'same_pr' }
+  const [pull, base] = await Promise.all([gh.pull(repo, n), gh.defaultBranch(repo)])
+  if (!pull || !base) return { linked: false, reason: 'unreadable' }
+  if (!pull.merged || !pull.mergedAt) return { linked: false, reason: 'not_merged' }
+  if (pull.baseRef !== base) return { linked: false, reason: 'not_default_branch' }
+  if (isRevertTitle(pull.title)) return { linked: false, reason: 'revert' }
+  const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
+  if (Number.isFinite(created) && Date.parse(pull.mergedAt) < created) return { linked: false, reason: 'merged_before_fix' }
+  const named = prReference(pull.title, pull.body, fixNumber, attempt.report_id) !== null || foldedIntoFromComments((await gh.comments(repo, fixNumber)) ?? []) === n
+  if (!named) return { linked: false, reason: 'not_named' }
+  const release = toMerged(pull)
+  const { promoted, reason } = await promoteShippedFix(db, attempt, { release, evidence: 'confirmed', overlap: null }, repo)
+  if (!promoted) return { linked: false, reason: reason === 'sibling_merged' ? 'sibling_merged' : 'already_merged' }
+  return { linked: true, release: { number: release.number, url: release.url } }
 }
 
 /** The batch PR a closed fix PR was folded into. */
@@ -129,7 +188,8 @@ export async function findFoldingPr(
     const repo = repoOfPrUrl(attempt.pr_url)
     const n = prNumberOfAttempt(attempt)
     if (!repo || !attempt.report_id) return null
-    const lists = (p: { number: number; body: string | null }) => p.number !== n && listsMushiReport(p.body, attempt.report_id)
+    const foldedInto = n ? foldedIntoFromComments((await gh.comments(repo, n)) ?? []) : null
+    const lists = (p: { number: number; body: string | null }) => p.number !== n && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
     const open = (await gh.openPulls(repo)) ?? []
     const hit = open.find(lists)
     if (hit) return { number: hit.number, url: hit.url }

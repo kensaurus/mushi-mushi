@@ -22,6 +22,8 @@ import { IconChevronDown, IconChevronUp } from '../icons'
 import { FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { fixRowDomId } from '../../lib/fixDeepLink'
 import { plainTitle } from '../../lib/plainTitle'
+import { canLinkShippedIn, shippedInPr } from '../../lib/shippedIn'
+import { ShippedInLink } from './ShippedInForm'
 
 const AGENT_LABEL: Record<string, string> = {
   cursor_cloud: 'Cursor',
@@ -217,6 +219,27 @@ function FixRowViewInner({
               // One plain line: the summary is often an agent's whole message (U15, 2026-12-01).
               <p className="text-2xs text-fg-muted truncate" title={plainTitle(fix.summary, 300)}>
                 <VitalText text={plainTitle(fix.summary)} />
+              </p>
+            ) : null}
+            {/* Its PR closed unmerged because the change shipped in another PR (a batch, F1):
+                say where once linked, else offer the link whatever the report's status. */}
+            {shippedInPr(fix) ? (
+              <p className="text-2xs truncate">
+                <ShippedInLink fix={fix} testId="fix-row-shipped-in" />
+              </p>
+            ) : canLinkShippedIn(fix) && !isExpanded ? (
+              <p className="text-2xs text-fg-muted" data-testid="fix-row-link-shipped">
+                {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} closed without merging. `}
+                <button
+                  type="button"
+                  className="text-accent underline underline-offset-2 hover:text-accent-hover"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggle()
+                  }}
+                >
+                  Shipped in another PR? Link it
+                </button>
               </p>
             ) : null}
           </div>

@@ -222,7 +222,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/eslint-esm.mjs",
     "lint": "eslint src/",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

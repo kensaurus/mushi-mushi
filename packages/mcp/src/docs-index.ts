@@ -390,7 +390,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/mcp",
     markdown: "admin/mcp.md",
     keywords: ["admin", "mcp", "editor", "agents"],
-    headings: ["Quickstart", "1. Generate an API key", "2. Paste the snippet", "3. Ask the agent", "Install snippets", ".cursor/mcp.json (stdio — recommended)", "Hosted HTTP (no local subprocess)", "Key status"],
+    headings: ["Quickstart", "1. Generate an API key", "2. Paste the snippet", "3. Ask the agent", "Install snippets", ".cursor/mcp.json (stdio — recommended)", "Hosted HTTP (no local subprocess)", "Connected apps"],
     excerpt: "The Editor agents page connects Cursor, Claude Code, Windsurf and other MCP clients to Mushi Mushi and lists the tools your agent can call from the editor.",
   },
   {
@@ -624,7 +624,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/security",
     markdown: "admin/security.md",
     keywords: ["admin", "security", "check"],
-    headings: ["What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way", "From your editor (MCP)"],
+    headings: ["What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way", "Fix later"],
     excerpt: "Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.",
   },
   {

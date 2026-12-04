@@ -30,6 +30,7 @@
  *          the Ops hub (ops.ts: app events, the Ops feed, the team's Slack
  *          bot commands and buttons, added 2026-11-17), the operator's
  *          Providers & AI routes proxy to kensaurus-ops (kensaurus-ops.ts, 2026-11-18),
+ *          Connected apps (mcp-connections.ts, 2026-12-04),
  *          moved 2026-11-11 to make room in `api` for the runner push and the
  *          worker heartbeat, which `api` now serves itself (one invocation
  *          each instead of two). api-ext still registers those two routes for
@@ -71,6 +72,8 @@ import { registerLocalFollowupRoutes } from '../api/routes/local-followups.ts'
 import { registerSdkHealthRoutes } from '../api/routes/sdk-health.ts'
 import { registerPipelineRoutes } from '../api/routes/pipeline.ts'
 import { registerReportSentryRoutes } from '../api/routes/report-sentry.ts'
+import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
+import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
@@ -92,6 +95,7 @@ import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
+import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 
 ensureSentry('api-ext')
 
@@ -151,6 +155,11 @@ registerAccountsRegisterRoutes(app)
 registerOpsRoutes(app)
 // Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)
+// Connected apps: the user's MCP clients and one Remove each (forwarded from api; api size budget).
+registerMcpConnectionRoutes(app)
+// Sentry issue import and Sentry intake settings (ADR 0076), moved from api-loop for its size budget (2026-12-04).
+registerSentryImportRoutes(app)
+registerSentryPolicyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

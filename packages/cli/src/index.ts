@@ -33,6 +33,7 @@ import { registerCompletionCommand } from './commands/completion-cli.js'
 import { registerSelfhostCommands } from './commands/selfhost.js'
 import { registerProfileCommands } from './commands/profile.js'
 import { registerRadarCommands } from './commands/radar.js'
+import { registerSecurityCommands } from './commands/security.js'
 import { registerRecipeCommands } from './commands/recipe.js'
 import { registerStoreCommands } from './commands/store.js'
 import { registerPortfolioCommands } from './commands/portfolio.js'
@@ -134,6 +135,7 @@ registerBillingCommands(program)
 registerSelfhostCommands(program)
 registerProfileCommands(program)
 registerRadarCommands(program)
+registerSecurityCommands(program)
 registerRecipeCommands(program)
 registerStoreCommands(program)
 registerPortfolioCommands(program)

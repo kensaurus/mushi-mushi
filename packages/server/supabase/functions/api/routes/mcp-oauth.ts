@@ -44,6 +44,10 @@
  *     the minted key never exceeds the approver's access.
  *   - Access tokens last one hour; refresh tokens rotate and are single use,
  *     and reusing one ends the connection (_shared/mcp-oauth-tokens.ts).
+ *   - Audit (ADR 0090): each refresh writes `api_key.refreshed` (one row per
+ *     project the key reaches) before the key is rotated, and refuses when it
+ *     cannot. A connection ended by a refresh (reuse, or the approver lost
+ *     access) gets `api_key.revoked`; that row never holds back the revocation.
  *   - client_id may be an https URL serving a client metadata document
  *     (CIMD, _shared/mcp-oauth-cimd.ts), fetched under SSRF limits.
  *   - `resource` (RFC 8707), when sent, must name this MCP server.
@@ -60,7 +64,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { requireAudit } from '../../_shared/audit-required.ts'
+import { type AuditEntry, requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
@@ -75,6 +79,7 @@ import {
   expiresInSeconds,
   issueRefreshToken,
   type OAuthKeyRow,
+  type OAuthRevocation,
   rotateRefreshToken,
 } from '../../_shared/mcp-oauth-tokens.ts'
 import { isCimdClientId, lookupClientUuid, resolveCimdClient } from '../../_shared/mcp-oauth-cimd.ts'
@@ -91,6 +96,7 @@ import {
 } from '../../_shared/mcp-oauth-helpers.ts'
 import { isOwnMcpResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { oauthKeyProjectIds } from '../../_shared/mcp-oauth-key-reach.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -509,7 +515,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
-    const oauthKeyScopes = approvedKeyScopes(row.scope, row.resource, parsed.allowWrite)
+    const oauthKeyScopes = approvedKeyScopes(row.scope, parsed.allowWrite)
     const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)
@@ -706,14 +712,29 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         nowMs: Date.now(),
         stillAuthorized: (key, userId) => connectionStillAuthorized(db, key, userId),
         rateLimit: (userId) => claimOAuthRate(db, [oauthSubjectClaimFor(ip, 'mcp_oauth_token', 40, userId)], '1 minute'),
+        // ADR 0090: the rotation's row first; no row, no rotation.
+        beforeRotate: async (key, rotation) => {
+          const projectIds = await oauthKeyProjectIds(db, key)
+          const refused = await requireAudit(c, db, projectIds.map((projectId) => ({
+            projectId,
+            actorId: rotation.userId,
+            action: 'api_key.refreshed' as const,
+            resourceType: 'project_api_key',
+            resourceId: key.id,
+            metadata: { source: 'mcp_oauth_refresh', client_id: rotation.clientId, key_prefix: rotation.nextKeyPrefix },
+            actorType: 'api_key',
+          })))
+          return refused === null
+        },
       })
       if (!outcome.ok) {
         if (outcome.error === 'temporarily_unavailable') return tooMany(outcome.retryAfterSeconds)
         if (outcome.error === 'server_error') return c.json(oauthError('server_error', outcome.description), 500)
         if (outcome.revoked) {
           try {
-            log.warn('mcp_oauth.connection_revoked_on_refresh', { reason: outcome.description })
+            log.warn('mcp_oauth.connection_revoked_on_refresh', { reason: outcome.revoked.reason, key_id: outcome.revoked.key.id })
           } catch { /* logging must never block the response */ }
+          await recordRefreshRevocation(c, db, outcome.revoked)
         }
         return c.json(oauthError('invalid_grant', outcome.description), 400)
       }
@@ -820,6 +841,39 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       scope: grantedScopeString(keyScopes),
     })
   })
+}
+
+/**
+ * The audit row for a connection a refresh ended. Written after the
+ * revocation on purpose: ending a connection that leaked must never wait on
+ * the audit log. A failed write is already logged and sent to Sentry by
+ * requireAudit, so it is only swallowed here.
+ */
+async function recordRefreshRevocation(
+  c: Parameters<typeof requireAudit>[0],
+  db: ReturnType<typeof getServiceClient>,
+  revoked: OAuthRevocation,
+): Promise<void> {
+  try {
+    const projectIds = await oauthKeyProjectIds(db, revoked.key)
+    const entries: AuditEntry[] = projectIds.map((projectId) => ({
+      projectId,
+      actorId: revoked.userId,
+      action: 'api_key.revoked',
+      resourceType: 'project_api_key',
+      resourceId: revoked.key.id,
+      metadata: {
+        source: revoked.reason === 'refresh_reuse' ? 'mcp_oauth_refresh_reuse' : 'mcp_oauth_access_lost',
+        client_id: revoked.clientId,
+      },
+      actorType: 'system',
+    }))
+    await requireAudit(c, db, entries)
+  } catch (err) {
+    try {
+      log.error('mcp_oauth.revoke_audit_failed', { key_id: revoked.key.id, err: err instanceof Error ? err.message : String(err) })
+    } catch { /* logging must never block the response */ }
+  }
 }
 
 /**

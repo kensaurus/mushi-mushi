@@ -2533,6 +2533,8 @@ const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'get_security_proof',
   // Security check findings name the customer's tables, policies and buckets (ADR 0095).
   'list_security_findings',
+  // AI and agents scan findings name the customer's files, servers and rules (ADR 0101).
+  'list_ai_scan_findings',
   'get_recent_reports',
   'get_report_detail',
   'investigate_app',

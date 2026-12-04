@@ -23,6 +23,10 @@ import { resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
 import { dereferenceMaybeVault } from '../_shared/settings-secrets.ts'
 import { publicFetch } from '../_shared/safe-fetch.ts'
 import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
+import { getDefaultHead, listTree, readBlobsGraphql, resolveRecipeRepo } from '../_shared/recipe-github.ts'
+import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
+import { recordPush } from '../_shared/ai-scan/record.ts'
+import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -51,11 +55,54 @@ const deps: SecurityCheckDeps = {
   },
 }
 
+// The AI and agents scan of the app's GitHub repo (ADR 0101): same function, same internal caller.
+const aiDeps: GithubScanDeps = {
+  now: () => new Date(),
+  resolveRepo: (db, projectId) => resolveRecipeRepo(db as never, projectId),
+  getDefaultHead,
+  listTree,
+  readBlobs: readBlobsGraphql,
+}
+const AI_TRIGGERS = ['manual', 'mcp', 'fix_merged'] as const
+
+async function aiScan(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; runId?: unknown }): Promise<Response> {
+  if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+  const trigger = AI_TRIGGERS.find((t) => t === body.trigger) ?? 'manual'
+  const runId = typeof body.runId === 'string' && UUID_RE.test(body.runId) ? body.runId : null
+  try {
+    const out = await runGithubAiScan(db, body.projectId, trigger, aiDeps, runId)
+    if (out.status === 'not_connected') {
+      if (runId) await db.from('ai_scan_runs').update({ status: 'not_connected', finished_at: new Date().toISOString(), error: out.reason.slice(0, 400) }).eq('id', runId)
+      return json({ ok: true, data: { status: 'not_connected', reason: out.reason } })
+    }
+    return json({ ok: true, data: { status: 'done', runId: out.summary.runId, findings: out.summary.findings.length, filed: out.summary.filed, closed: out.summary.closed.length } })
+  } catch (err) {
+    const message = String((err as Error)?.message ?? err).slice(0, 400)
+    slog.error('ai scan failed', { projectId: body.projectId, err: message })
+    if (runId) await db.from('ai_scan_runs').update({ status: 'error', finished_at: new Date().toISOString(), error: message }).eq('id', runId)
+    return json({ ok: false, error: 'The scan failed.' }, 500)
+  }
+}
+
 async function handler(req: Request): Promise<Response> {
   const authResp = requireServiceRoleAuth(req)
   if (authResp) return authResp
   const db = getServiceClient()
-  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown }) : {}
+  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
+  if (body.kind === 'ai_scan') return aiScan(db, body)
+  if (body.kind === 'ai_scan_push') {
+    // A CLI push the api-loop route already authenticated and validated (ADR 0101).
+    const pid = (body as { projectId?: unknown }).projectId
+    if (typeof pid !== 'string' || !UUID_RE.test(pid)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+    try {
+      const data = await recordPush(db, pid, (body as { push: AiPushBody }).push, { now: () => new Date() })
+      return json({ ok: true, data })
+    } catch (err) {
+      const message = String((err as Error)?.message ?? err).slice(0, 300)
+      slog.error('ai scan push failed', { projectId: pid, err: message })
+      return json({ ok: false, error: /does not exist|schema cache/i.test(message) ? 'NOT_SET_UP' : 'The scan could not be stored.' }, 500)
+    }
+  }
 
   if (typeof body.projectId === 'string') {
     if (!UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)

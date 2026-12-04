@@ -63,9 +63,17 @@ export interface MergedPrFacts {
   /** Every commit SHA on the PR (GET /pulls/{n}/commits); null or absent when not read. */
   commitShas?: string[] | null
   addedLines?: AddedLines | null
+  /** The commit the merge made on the base branch (merge_commit_sha); null or absent when unknown. */
+  mergeSha?: string | null
 }
 
-export type ShipEvidence = 'commit' | 'content' | 'listed_content'
+/**
+ * How a closed fix was found in a merged PR: its head commit; its added lines
+ * in the PR's diff ('content') or, for a PR that names it, in the diff or in
+ * the files at the merge commit ('listed_content'); or a person linked it in
+ * the console to a merged PR that names it ('confirmed').
+ */
+export type ShipEvidence = 'commit' | 'content' | 'listed_content' | 'confirmed'
 
 export interface ShipMatch {
   release: MergedPrFacts
@@ -103,6 +111,43 @@ export function addedLinesByFile(files: ReadonlyArray<{ filename: string; patch?
     if (lines.length > 0) out[f.filename] = [...(out[f.filename] ?? []), ...lines]
   }
   return out
+}
+
+/**
+ * How many of the fix's significant added lines are in the files as they are
+ * after the merge (`files`: path to text, null when the file is gone or could
+ * not be read). For a big batch PR, whose file list GitHub cuts off, and for a
+ * fix a person folded by hand.
+ */
+export function fileOverlap(fix: AddedLines, files: Record<string, string | null>): { total: number; matched: number; ratio: number } {
+  let total = 0
+  let matched = 0
+  for (const [path, lines] of Object.entries(fix)) {
+    const there = new Set((files[path] ?? '').split('\n').map(collapse))
+    for (const l of lines) {
+      total++
+      if (there.has(l)) matched++
+    }
+  }
+  return { total, matched, ratio: total === 0 ? 0 : matched / total }
+}
+
+/** Who may say on a PR that it was folded: people with write access, never a passer-by on a public repo. */
+const FOLD_AUTHORS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+
+/**
+ * The PR a fix PR was folded into, from its comments: the newest "Folded into
+ * #N" (or "Folded into the batch PR #N") by the repo's owner, a member or a
+ * collaborator. Null when there is none.
+ */
+export function foldedIntoFromComments(comments: ReadonlyArray<{ body?: unknown; author_association?: unknown }>): number | null {
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const c = comments[i]
+    if (typeof c?.body !== 'string' || !FOLD_AUTHORS.has(String(c.author_association))) continue
+    const m = /\bfolded into\b[^#\n]{0,40}#(\d+)\b/i.exec(c.body)
+    if (m) return Number(m[1])
+  }
+  return null
 }
 
 /** How many of the fix's significant added lines the release adds too, file by file. */

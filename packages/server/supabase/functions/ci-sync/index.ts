@@ -59,7 +59,7 @@ import {
   type GithubRepoRef,
 } from '../_shared/github.ts'
 import { finalizeFixClosedUnmerged, finalizeFixMerge, reconcileStuckFixingReports } from '../_shared/fix-merge.ts'
-import { BACKFILL_WINDOW_DAYS, findFoldingPr, reconcileReleaseShips, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
+import { BACKFILL_WINDOW_DAYS, findFoldingPr, linkShippedIn, reconcileReleaseShips, SHIP_ATTEMPT_COLUMNS, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
 import { ShipGithub } from '../_shared/release-ship-github.ts'
 import { syncRevertPrs } from '../_shared/revert-prs.ts'
 import { liveRevertGithub } from '../_shared/revert-prs-github.ts'
@@ -268,7 +268,7 @@ app.post('/ci-sync', async (c) => {
   if (unauthorized) return unauthorized
 
   const db = getServiceClient()
-  let body: { fix_attempt_id?: string; release_ships?: { days?: number; limit?: number; apply?: boolean } } = {}
+  let body: { fix_attempt_id?: string; shipped_in?: number; release_ships?: { days?: number; limit?: number; apply?: boolean } } = {}
   try {
     body = await c.req.json()
   } catch {
@@ -305,6 +305,15 @@ app.post('/ci-sync', async (c) => {
     }
     if (!attempt) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
     const result = await syncOne(db, attempt as FixAttemptRow)
+    // A person linked the closed fix to the merged PR it shipped in (console, F1).
+    const shippedIn = Number(body.shipped_in)
+    if (Number.isSafeInteger(shippedIn) && shippedIn > 0) {
+      const { data: fresh } = await db.from('fix_attempts').select(SHIP_ATTEMPT_COLUMNS).eq('id', body.fix_attempt_id).maybeSingle()
+      const row = (fresh ?? attempt) as ShipAttemptRow
+      const token = await shipToken(db)(row)
+      const shipped = token ? await linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn) : { linked: false as const, reason: 'unreadable' as const }
+      return c.json({ ok: result.ok, data: { ...result, shipped } })
+    }
     return c.json({ ok: result.ok, data: result })
   }
 

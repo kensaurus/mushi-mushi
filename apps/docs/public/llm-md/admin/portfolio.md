@@ -217,8 +217,8 @@ and the tables no app claims stay under **Team costs not tied to one app**. The
 more exact.
 
 Without prefixes, a line carries the whole project and reads **share
-overstated**. So does an app whose table share is half the project or more. The
-card lists what to set to fix it. A shared project counts once in the team
+overstated**. The card lists what to set to fix it. A share measured by
+prefixes is shown as measured, however large it is. A shared project counts once in the team
 total, and is never divided by the number of apps.
 
 ### Stripe

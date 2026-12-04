@@ -32,13 +32,13 @@ function fix(over: Partial<FixAttempt>): FixAttempt {
   return { id: 'f1', report_id: 'r1', agent: 'cursor_cloud', status: 'completed', started_at: '2026-11-18T00:00:00Z', ...over } as FixAttempt
 }
 
-function render(f: FixAttempt) {
+function render(f: FixAttempt, onToggle: () => void = vi.fn(), isExpanded = false) {
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
         null,
-        createElement('table', null, createElement('tbody', null, createElement(FixRowView, { fix: f, index: 0, isExpanded: false, isInFlight: false, onToggle: vi.fn(), onRetry: vi.fn() }))),
+        createElement('table', null, createElement('tbody', null, createElement(FixRowView, { fix: f, index: 0, isExpanded, isInFlight: false, onToggle, onRetry: vi.fn() }))),
       ),
     )
   })
@@ -133,5 +133,35 @@ describe('row layout (2026-11-22 design pass)', () => {
     renderRow({ phone: true })
     expect(host.querySelectorAll('td')).toHaveLength(6)
     expect(host.querySelector('[data-testid="fix-row-started-phone"]')).not.toBeNull()
+  })
+})
+
+describe('a fix that shipped in another PR (F1)', () => {
+  const closed = { pr_url: 'https://github.com/o/r/pull/1307', pr_number: 1307, pr_state: 'closed' as const, merged_at: null }
+
+  it('a closed fix of a report marked fixed by hand offers the link, and opens its details', () => {
+    const onToggle = vi.fn()
+    render(fix({ ...closed, report_status: 'fixed', report_fix_state: 'resolved' }), onToggle)
+    const line = host.querySelector('[data-testid="fix-row-link-shipped"]')
+    expect(line?.textContent).toContain('PR #1307 closed without merging.')
+    const btn = line!.querySelector('button')!
+    expect(btn.textContent).toBe('Shipped in another PR? Link it')
+    act(() => btn.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('the row says "Shipped in PR #N" with the link once linked', () => {
+    render(fix({ ...closed, pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339', report_status: 'fixed', report_fix_state: 'resolved' }))
+    const link = host.querySelector('[data-testid="fix-row-shipped-in"]') as HTMLAnchorElement
+    expect(link.textContent).toBe('Shipped in PR #1339 ↗')
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/1339')
+    expect(host.querySelector('[data-testid="fix-row-link-shipped"]')).toBeNull()
+  })
+
+  it('an open or merged fix offers no link', () => {
+    render(fix({ ...closed, pr_state: 'open' }))
+    expect(host.querySelector('[data-testid="fix-row-link-shipped"]')).toBeNull()
+    render(fix({ ...closed, pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z' }))
+    expect(host.querySelector('[data-testid="fix-row-link-shipped"]')).toBeNull()
   })
 })

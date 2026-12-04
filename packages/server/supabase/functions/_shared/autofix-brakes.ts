@@ -26,6 +26,7 @@
 
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
+import { putOffUntil } from './security-check/later.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -314,11 +315,15 @@ export function decideAutomaticFixGate(input: {
   mode: AutofixMode
   report: DiagnosisReportRow
   attempts: readonly PriorFixAttemptRow[]
+  now?: Date
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
     return { allowed: false, brake: 'autonomy', reason: byMode ?? 'Skipped: automatic fixes are off for this app.' }
   }
+  // A person set this security finding for later (Security page, ADR 0095): nothing fixes it on its own before then.
+  const later = putOffUntil(input.report.custom_metadata ?? null, input.now ?? new Date())
+  if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on Security.` }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
   const c = diagnosisConfidence(input.report)
   const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`

@@ -266,8 +266,8 @@ export async function buildBreakEven(
   // apps share is split by each app's table prefixes, counted from the snapshot's table list, never
   // divided by the number of apps bound to it. What no app claims stays a team line. An app with no
   // prefix on a shared project carries everything no other app claims, labelled "share overstated"
-  // with the follow-up, and so does a measured share of half the project or more (a table count is a
-  // rough proxy for what the project costs). The team total counts a shared project once.
+  // with the follow-up. A share measured by prefixes is shown as measured, whatever its size: only a
+  // project nothing splits is overstated (owner, 2026-12-03). The team total counts a shared project once.
   // The ref and when it was read go on the line, so the drill-down can show which project an
   // app is bound to: a binding left on an old project charges the app for the wrong one.
   const inputsOf = new Map(appInputs.rows.map((r) => [String(r.project_id), r]))
@@ -337,13 +337,11 @@ export async function buildBreakEven(
         }
         const fraction = mine / total
         const basis = `measured: ${mine} of ${total} tables by prefix (${prefixes.get(pid)!.join(', ')})`
-        const big = apps.length > 1 && fraction >= 0.5
-        const o = big ? overstated(pid, 'half or more of a shared project by table count', 'run the cost importer to split the shared Supabase project by bytes') : null
         candidates.push(line({
-          ...base(pid), ...(o ? { label: o.label } : {}), monthlyUsd: perRef * fraction, confidence: 'medium',
-          formula: `${planFormula}, × ${mine} of ${total} tables${o ? ` (share overstated: ${o.why})` : ''}`,
-          inputs: o?.inputs ?? inputsFor(pid, { tables: mine, tablesInProject: total }),
-          share: shareOf(fraction, o ? `${basis}; share overstated` : basis),
+          ...base(pid), monthlyUsd: perRef * fraction, confidence: 'medium',
+          formula: `${planFormula}, × ${mine} of ${total} tables`,
+          inputs: inputsFor(pid, { tables: mine, tablesInProject: total }),
+          share: shareOf(fraction, basis),
         }))
       }
       // Tables no app claims stay a team line, unless an app without prefixes already carries them.
