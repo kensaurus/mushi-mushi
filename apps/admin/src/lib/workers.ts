@@ -502,6 +502,23 @@ export async function putQueue(laneId: string, reportIds: string[], add?: QueueA
   return { ok: true, message: add ? queueAddMessage(add, res.data ?? {}) : 'Queue saved.' }
 }
 
+/**
+ * Move every report queued on one lane to the end of another lane's queue: a revoked machine's
+ * lane or a "Captures only" lane never runs its queue (2026-12-04: reports sat on dead lanes and
+ * could only be re-added by id). The source is emptied only after every add went through.
+ */
+export async function moveWholeQueue(from: Pick<WorkerLane, 'id' | 'queue'>, to: Pick<WorkerLane, 'id' | 'name'>): Promise<WriteResult> {
+  const ids = from.queue.map((q) => q.reportId)
+  if (ids.length === 0) return { ok: true, message: 'Nothing to move.' }
+  for (let i = 0; i < ids.length; i += QUEUE_REQUEST_MAX) {
+    const add = await putQueue(to.id, ids.slice(i, i + QUEUE_REQUEST_MAX), 'end')
+    if (!add.ok) return { ok: false, message: i ? `Moved ${i} of ${ids.length} to ${to.name}, then stopped: ${add.message}` : add.message }
+  }
+  const clear = await putQueue(from.id, [])
+  if (!clear.ok) return { ok: false, message: `Queued on ${to.name}, but still listed here too: ${clear.message}` }
+  return { ok: true, message: `Moved ${reportsWord(ids.length)} to ${to.name}. ${ids.length === 1 ? 'It waits' : 'They wait'} at the end of its queue.` }
+}
+
 /** Move one queued report, or take it out. Writes one or two rows, so it works on a queue of any length. */
 export async function moveQueueItem(laneId: string, reportId: string, to: QueueMove): Promise<WriteResult> {
   const res = await apiFetch<{ laneId: string; reportIds: string[] }>(`/v1/admin/work/lanes/${encodeURIComponent(laneId)}/queue/move`, {

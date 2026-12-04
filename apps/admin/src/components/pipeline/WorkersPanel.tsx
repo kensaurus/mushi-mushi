@@ -41,6 +41,7 @@ import {
   patchHostGuards,
   setHostLanesPaused,
   moveQueueItem,
+  myLanesFor,
   patchLane,
   putQueue,
   revokeHost,
@@ -662,7 +663,7 @@ export function WorkersPanel({ projectId, now }: Props) {
               {lanesView.groups.map((g) => (
                 <LaneMachineGroup key={g.host?.id ?? 'unknown'} group={g}>
                   {g.lanes.map((l) => (
-                    <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}:${l.minSeverity ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} />
+                    <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}:${l.minSeverity ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} moveTargets={myLanesFor(data, l.projectId).filter((t) => t.id !== l.id)} />
                   ))}
                 </LaneMachineGroup>
               ))}

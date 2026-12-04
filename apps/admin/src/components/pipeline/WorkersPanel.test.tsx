@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { laneTaking, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, moveWholeQueue, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -24,11 +24,18 @@ const state = vi.hoisted(() => ({
   calls: [] as Array<{ path: string; method: string; body: unknown }>,
   /** The next write's answer, when a test needs one (null: the default). */
   answer: null as unknown,
+  /** A refusal for the next call only. */
+  refuse: null as null | { ok: false; error: { code: string; message: string } },
 }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string, opts: { method?: string; body?: string } = {}) => {
+    if (state.refuse) {
+      const r = state.refuse
+      state.refuse = null
+      return r
+    }
     state.calls.push({ path, method: opts.method ?? 'GET', body: opts.body ? JSON.parse(opts.body) : null })
     return { ok: true, data: state.answer ?? { results: [], reportIds: [] } }
   },
@@ -104,6 +111,7 @@ beforeEach(() => {
   state.paths = []
   state.calls = []
   state.answer = null
+  state.refuse = null
 })
 
 afterEach(() => {
@@ -864,5 +872,48 @@ describe('a queued report that waits behind an open fix PR', () => {
     const res = await putQueue('l1', ['r1', 'r2'], 'end')
     expect(res).toMatchObject({ ok: true })
     expect((res as { message: string }).message).toBe('Added 2 reports to the end of the queue. One already has an open fix PR, so it waits until that PR is merged or closed.')
+  })
+})
+
+// 2026-12-04: reports queued on lanes that never run (a revoked machine's) could only be re-added by id.
+describe('Move all: a queue that never runs here goes to another lane', () => {
+  const withTarget = () => {
+    const data = fixture()
+    data.hosts.push({ ...data.hosts[0]!, id: 'h2', hostname: 'overseas-ci' })
+    data.lanes.push({ ...data.lanes[0]!, id: 'l2', hostId: 'h2', name: 'glot-b', queue: [] })
+    data.lanes[0]!.queue = [
+      { reportId: 'r1', title: 'a', severity: null, status: 'classified', source: 'console', position: 0 },
+      { reportId: 'r2', title: 'b', severity: null, status: 'classified', source: 'console', position: 1 },
+    ]
+    return data
+  }
+
+  it('a captures-only lane offers "Move all 2" to another lane of the app, adds there first, then empties itself', async () => {
+    const data = withTarget()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const btn = q('worker-lane-l1-move-all') as HTMLButtonElement
+    expect(btn.textContent).toContain('Move all 2')
+    expect([...(q('worker-lane-l1-move-to') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['glot-b'])
+    state.calls = []
+    await act(async () => {
+      btn.click()
+    })
+    expect(state.calls).toEqual([
+      { path: '/v1/admin/work/lanes/l2/queue', method: 'PUT', body: { reportIds: ['r1', 'r2'], append: true } },
+      { path: '/v1/admin/work/lanes/l1/queue', method: 'PUT', body: { reportIds: [] } },
+    ])
+  })
+
+  it('moveWholeQueue leaves the source alone when the add is refused', async () => {
+    const data = withTarget()
+    state.calls = []
+    state.refuse = { ok: false, error: { code: 'QUEUE_FULL', message: 'This lane already has 50 reports waiting.' } }
+    const res = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
+    expect(res.ok).toBe(false)
+    expect(res.message).toContain('already has 50 reports waiting')
+    // The refused add was the only call: the source queue was never emptied.
+    expect(state.calls).toEqual([])
   })
 })

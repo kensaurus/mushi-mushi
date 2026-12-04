@@ -28,6 +28,7 @@ import {
   MIN_SEVERITY_OPTIONS,
   MODEL_RE,
   modelPool,
+  moveWholeQueue,
   OUTCOME_LABEL,
   reportIdsIn,
   sinceLabel,
@@ -172,8 +173,10 @@ interface Props {
   onQueue: (lane: WorkerLane, reportIds: string[], add?: QueueAdd) => Promise<WriteResult>
   /** Move one queued report, or take it out (one or two rows, any queue length). */
   onMove: (lane: WorkerLane, reportId: string, to: QueueMove) => Promise<WriteResult>
-  /** After a run was stopped. */
+  /** After a run was stopped, or the queue moved. */
   onChanged?: () => void
+  /** This person's other lanes for the same app that can take reports (for "Move all to"). */
+  moveTargets?: WorkerLane[]
 }
 
 /** A run that holds an agent space this long is a problem (the server's RUN_STUCK_MS). */
@@ -262,7 +265,7 @@ function RunTitle({ reportId, title, className }: { reportId: string | null; tit
   )
 }
 
-export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged }: Props) {
+export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged, moveTargets = [] }: Props) {
   const c = lane.config
   const [reviewModel, setReviewModel] = useState(lane.reviewModel ?? '')
   const reviewModelError = reviewModel && !MODEL_RE.test(reviewModel) ? 'Letters, digits, ".", "_", ":" and "-" only.' : undefined
@@ -271,6 +274,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<WriteResult | null>(null)
   const [pasted, setPasted] = useState('')
+  const [moveTo, setMoveTo] = useState('')
   const pastedIds = reportIdsIn(pasted)
   // The machine being offline wins: its last word ("idle") is stale and the lane takes nothing
   // (lanes read "idle" and "Taking reports" on an offline machine, round-2 review 2026-11-18).
@@ -536,8 +540,48 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
             This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.
           </p>
+        ) : host?.revoked && lane.queue.length > 0 ? (
+          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
+            This machine was revoked, so these reports never run here. Move them to another lane.
+          </p>
         ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
           <p className="text-2xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
+        )}
+        {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
+          moveTargets.length === 0 ? (
+            <p className="text-2xs text-fg-muted" data-testid={`${testId}-move-none`}>
+              No other lane of yours serves this app yet. Add one on a working machine, then move them there.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2" data-testid={`${testId}-move`}>
+              <div className="w-56">
+                <SelectField id={`${testId}-move-to`} label="Move them to" value={moveTo || moveTargets[0]!.id} onChange={(e) => setMoveTo(e.target.value)} data-testid={`${testId}-move-to`}>
+                  {moveTargets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <Btn
+                size="sm"
+                variant="primary"
+                loading={busy === 'move-all'}
+                disabled={busy != null}
+                onClick={async () => {
+                  const to = moveTargets.find((t) => t.id === (moveTo || moveTargets[0]!.id))
+                  if (!to) return
+                  setBusy('move-all')
+                  setNote(await moveWholeQueue(lane, to))
+                  setBusy(null)
+                  onChanged?.()
+                }}
+                data-testid={`${testId}-move-all`}
+              >
+                Move all {lane.queue.length}
+              </Btn>
+            </div>
+          )
         )}
         {lane.queue.length === 0 ? (
           <p className="text-2xs text-fg-muted">
