@@ -12,12 +12,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ReadyToShipCard } from './ReadyToShipCard'
-import { nextStep, type ShipRow, type ShipVerdict } from '../../lib/readyToShip'
+import type { ShipRow, ShipVerdict } from '../../lib/readyToShip'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const row = (over: Partial<ShipRow> & Pick<ShipRow, 'id' | 'state'>): ShipRow => ({ label: over.id, detail: `${over.id} detail.`, href: '/security', ...over })
-const verdict = (rows: ShipRow[]): ShipVerdict => ({ state: 'not_proven', tone: 'info', headline: 'Not proven ready.', rows, next: nextStep(rows) })
+// The verdict's next step comes from lib/readyToShip.ts (tested there); here, the most urgent row of each case.
+const verdict = (rows: ShipRow[], next: ShipRow | null = rows.find((r) => r.state !== 'ok') ?? null): ShipVerdict => ({ state: 'not_proven', tone: 'info', headline: 'Not proven ready.', rows, next })
 
 let host: HTMLDivElement
 let root: Root
@@ -43,7 +44,7 @@ describe('ReadyToShipCard', () => {
       row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', detail: 'No security proof yet.', href: '/releases' }),
       row({ id: 'quality', label: 'Quality gate on AI fixes', state: 'not_checked', detail: 'The quality gate is not on this server yet.', href: '/fixes' }),
     ]
-    await render(verdict(rows))
+    await render(verdict(rows, rows[1]))
     // One next step: the most urgent row that is not OK (to fix beats partly checked and not checked).
     expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toBe('Next: AI and agents: Nothing high; 1 smaller finding to fix. ')
     const badges = [...host.querySelectorAll('[data-testid="ready-to-ship-rows"] > li')].map((li) => li.textContent ?? '')
@@ -67,8 +68,8 @@ describe('ReadyToShipCard', () => {
     expect(codes).toEqual(['npx mushi-mushi security scan --push'])
   })
 
-  it('no next step when every check is OK', () => {
-    expect(nextStep([row({ id: 'supabase', state: 'ok' })])).toBeNull()
-    expect(nextStep([row({ id: 'proof', state: 'not_checked' }), row({ id: 'quality', state: 'blocks' })])!.id).toBe('quality')
+  it('no Next line when every check is OK', async () => {
+    await render(verdict([row({ id: 'supabase', state: 'ok' })], null))
+    expect(host.querySelector('[data-testid="ready-next"]')).toBeNull()
   })
 })

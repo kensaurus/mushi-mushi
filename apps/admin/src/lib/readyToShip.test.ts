@@ -98,6 +98,13 @@ describe('readyToShip', () => {
     expect(row(readyToShip(all({ probes: { data: probes(undefined, OLD) } })), 'probes').state).toBe('not_checked')
   })
 
+  it('the next step is the most urgent row that is not OK, and none when all are OK', () => {
+    expect(readyToShip(all()).next).toBeNull()
+    const v = readyToShip(all({ proof: { data: null, missing: true }, probes: { data: probes([result('needs_you')]) } }))
+    // needs you beats not checked, whatever the page order.
+    expect(v.next).toMatchObject({ id: 'probes', state: 'needs_you' })
+  })
+
   it('anything that blocks wins over needs-you and not-checked', () => {
     const v = readyToShip(all({
       supabase: { data: sec({ findings: [{ reportId: 'r', title: 't', severity: 'critical', state: 'open' } as never] }) },
