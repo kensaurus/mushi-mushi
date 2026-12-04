@@ -35,6 +35,7 @@ import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../..
 import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
+import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
@@ -1334,6 +1335,30 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
   // "Search again" on "Others who hit this": run the known-issue lookup now
   // (developer index, then GitHub / Stack Overflow) and attach any results
   // not already on the report. Spends the project's own Firecrawl credits.
+  // "Check this commit" (ADR 0104): is the commit an agent named as the fix
+  // on the app's default branch? Reads only the commit that agent named, from
+  // the app's connected GitHub repositories. Closing stays the person's call.
+  app.post('/v1/admin/reports/:id/check-commit', jwtAuth, async (c) => {
+    const idParsed = parseUuidParam(c);
+    if (!idParsed.ok) return idParsed.error;
+    const reportId = idParsed.value;
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+    const { data: report, error } = await db.from('reports').select('id, project_id, created_at').eq('id', reportId).maybeSingle();
+    if (error) return dbError(c, error);
+    const access = report ? await userCanAccessProject(db, userId, report.project_id as string) : { allowed: false };
+    if (!report || !access.allowed) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    }
+    try {
+      const check = await checkVerdictCommit(db, report as { id: string; project_id: string; created_at: string | null });
+      return c.json({ ok: true, data: check });
+    } catch (err) {
+      log.warn('check-commit failed', { reportId, err: String(err) });
+      return c.json({ ok: false, error: { code: 'CHECK_FAILED', message: 'The check could not run. Try again in a minute.' } }, 503);
+    }
+  });
+
   app.post('/v1/admin/reports/:id/known-issues', jwtAuth, async (c) => {
     const idParsed = parseUuidParam(c);
     if (!idParsed.ok) return idParsed.error;
