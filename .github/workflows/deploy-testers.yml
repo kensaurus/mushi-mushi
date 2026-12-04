@@ -34,6 +34,8 @@ on:
     branches: [master]
     paths:
       - 'apps/testers/**'
+      # The build writes each page's script policy with this script.
+      - 'scripts/docs-csp-hashes.mjs'
   workflow_dispatch:
 
 concurrency:
@@ -147,12 +149,17 @@ jobs:
             --exclude "*.css" \
             --exclude "version.json"
 
+      # --delete removes pages this build no longer has (the filters limit it
+      # to *.html under the testers prefix). The /mushi-mushi/* header allows
+      # inline script and each page's <meta> policy narrows it, so an old page
+      # without that policy must not stay reachable.
       - name: Sync HTML to S3 (short cache)
         run: |
           aws s3 sync apps/testers/out/ s3://${{ env.S3_BUCKET }}/${{ env.S3_PREFIX }}/ \
             --cache-control "public, max-age=300, must-revalidate" \
             --content-type "text/html" \
             --no-guess-mime-type \
+            --delete \
             --exclude "*" \
             --include "*.html"
 

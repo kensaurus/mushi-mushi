@@ -28,7 +28,9 @@ const nextConfig = {
   // Static-export so `next build` produces a plain `out/` folder we can sync
   // to S3 the same way apps/docs does (see deploy-testers.yml). The dynamic
   // `/apps/[slug]` route pre-builds known slugs via `generateStaticParams`.
-  // Set MUSHI_TESTERS_EXPORT=0 to opt out for a local dynamic-server preview.
+  // Set MUSHI_TESTERS_EXPORT=0 to opt out for a local dynamic-server preview
+  // (run `next build` directly then: the package `build` script hashes each
+  // exported page's inline scripts into its <meta> policy, which needs out/).
   ...(process.env.MUSHI_TESTERS_EXPORT === '0' ? {} : { output: 'export' }),
 }
 
