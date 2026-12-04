@@ -60,8 +60,6 @@ import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
-import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
-import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
@@ -116,9 +114,6 @@ registerStoreOpsRoutes(app)
 registerStoreReviewIntakeRoutes(app)
 registerConnectorRoutes(app)
 registerVulnerabilityRoutes(app)
-registerSecurityCheckRoutes(app)
-// ADR 0101: the AI and agents scan, on the Security page.
-registerAiScanRoutes(app)
 registerRepoHousekeepingRoutes(app)
 // Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
 registerRepoDiagramRoutes(app)

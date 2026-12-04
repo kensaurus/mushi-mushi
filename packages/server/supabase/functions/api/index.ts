@@ -98,7 +98,14 @@ function forwardToApiExt(paths: string[]): void {
 function forwardToApiLoop(paths: string[]): void {
   forwardTo('api-loop', paths);
 }
-function forwardTo(fn: 'api-ext' | 'api-loop', paths: string[]): void {
+/**
+ * The Security page's route groups run in `api-more` (release 2026-12-04 r2): api, api-ext
+ * and api-loop were each within 60 KB of their upload budgets with more of that work coming.
+ */
+function forwardToApiMore(paths: string[]): void {
+  forwardTo('api-more', paths);
+}
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more', paths: string[]): void {
   for (const path of paths) {
     app.all(path, (c) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
@@ -1024,12 +1031,13 @@ forwardToApiLoop([
 forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
-// The security check for Supabase apps (ADR 0095); api size budget.
-forwardToApiLoop(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
-// The AI and agents scan (ADR 0101): agent skills, MCP configs, model calls; api size budget.
-forwardToApiLoop(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
-// Endpoint probes (ADR 0107): set up, prove ownership, agree, run; api-loop upload budget.
-forwardToApiExt(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
+// The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):
+// the security check for Supabase apps (ADR 0095),
+forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
+// the AI and agents scan (ADR 0101): agent skills, MCP configs, model calls,
+forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
+// and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
+forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

@@ -16,7 +16,7 @@ Code: `_shared/ai-scan/probes.ts` (pure: corpus, strategies, graders),
 `_shared/ai-scan/probe-light.ts` (endpoint, template and ownership rules the routes use),
 `_shared/ai-scan/probe-run.ts` (ownership, the hourly cap, sending, recording), the
 `security-check` function (kinds `ai_probe` and `ai_probe_verify`),
-`api/routes/ai-probes.ts` (served by `api-ext`), `publicFetch`'s `jsonPost`,
+`api/routes/ai-probes.ts` (served by `api-more` since 2026-12-04 r2; first `api-ext`), `publicFetch`'s `jsonPost`,
 `fix-merge.ts` (no repo re-scan for a probe finding), console
 `components/security/AiProbesSection.tsx`, `ReadyToShipCard.tsx`, `lib/aiProbesView.ts`,
 `lib/readyToShip.ts`, `pages/SecurityPage.tsx`; MCP `run_ai_probes`, `get_ai_probes`;
