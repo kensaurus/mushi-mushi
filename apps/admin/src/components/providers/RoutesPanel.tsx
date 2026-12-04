@@ -14,7 +14,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { OpsFeedResponse } from '../../lib/opsTypes'
 import { paramChips } from '../../lib/providersView'
-import { chainTitle, modelShort, providerName, scoutSuggestions, type AppChains, type ProviderHealth, type RouteChain } from '../../lib/routeChains'
+import { chainStepStates, chainTitle, modelShort, providerName, scoutSuggestions, type AppChains, type ProviderHealth, type RouteChain } from '../../lib/routeChains'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveOrgId } from '../OrgSwitcher'
 import { Btn, Callout } from '../ui'
@@ -25,11 +25,13 @@ import { healthStatus } from './RoutesOverview'
 const featureWord = (f: string) => (f === '*' ? 'default' : f)
 
 function ChainSteps({ chain, health }: { chain: RouteChain; health: ReadonlyMap<string, ProviderHealth> }) {
+  const states = chainStepStates(chain.steps, health)
   return (
     <ol className="flex list-none flex-wrap items-center gap-x-1 gap-y-0.5 p-0" aria-label="Steps, first tried first">
       {chain.steps.map((s, i) => {
         const h = health.get(s.provider)
-        const off = !s.enabled || h?.killed
+        const state = states.steps[i]!
+        const off = state.off !== null
         // The short settings only (effort, reasoning, thinking); a raw body or key name is in the drawer.
         const chips = paramChips(s.params).filter((c) => !c.startsWith('key ') && !c.startsWith('body '))
         return (
@@ -39,15 +41,20 @@ function ChainSteps({ chain, health }: { chain: RouteChain; health: ReadonlyMap<
                 →
               </span>
             )}
-            <StatusMark status={off ? 'cancelled' : healthStatus(h)} label={off ? 'off' : (h?.word ?? '')} />
+            <StatusMark status={off ? 'cancelled' : healthStatus(h)} label={off ? state.word : (h?.word ?? '')} />
             <span className={`whitespace-nowrap ${off ? 'text-fg-muted line-through' : 'text-fg'}`}>
               <span className="font-semibold">{providerName(s.provider)}</span> <span className="font-mono">{modelShort(s.model)}</span>
             </span>
-            {!s.enabled && <span className="text-3xs text-fg-muted">off</span>}
+            {off && <span className="text-3xs text-fg-muted">{state.word}</span>}
             {chips.length > 0 && <span className="text-3xs whitespace-nowrap text-fg-muted">{chips.join(' · ')}</span>}
           </li>
         )
       })}
+      {states.line && (
+        <li className="text-3xs font-semibold text-warn-foreground" data-testid="chain-live-line">
+          · {states.line}
+        </li>
+      )}
     </ol>
   )
 }
