@@ -52,7 +52,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
-  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 4 },
+  // 2026-12-04: + POST …/decide (accept, fix later or reopen many findings at once).
+  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },

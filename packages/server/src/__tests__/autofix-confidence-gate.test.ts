@@ -94,6 +94,14 @@ describe('decideAutomaticFixGate', () => {
     if (!v.allowed) expect(v.reason).toMatch(/^Needs you:/)
   })
 
+  it('a security finding a person set for later is not fixed on its own before its day (ADR 0095)', () => {
+    const later = { source: 'security_check', confidence: 1, custom_metadata: { security_check: { later: { until: '2027-01-15', reason: 'after adoption' } } } }
+    const v = decideAutomaticFixGate({ mode: 'confident', report: later, attempts: [], now: new Date('2027-01-14T23:00:00Z') })
+    expect(v).toMatchObject({ allowed: false, brake: 'autonomy' })
+    if (!v.allowed) expect(v.reason).toContain('until 2027-01-15')
+    expect(decideAutomaticFixGate({ mode: 'confident', report: later, attempts: [], now: new Date('2027-01-15T00:00:00Z') })).toEqual({ allowed: true })
+  })
+
   it('a failed try on a confident bug does not stop the retry (the other brakes still apply)', () => {
     const failed = [{ status: 'failed', failure_category: 'no_relevant_code' }]
     expect(decideAutomaticFixGate({ mode: 'confident', report: personReport, attempts: failed })).toEqual({ allowed: true })

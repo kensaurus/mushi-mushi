@@ -89,7 +89,14 @@ select c.relname as name,
        coalesce((select array_agg(distinct a.attname::text)
                    from pg_constraint k
                    join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
-                  where k.conrelid = c.oid and k.contype = 'f' and k.confrelid = to_regclass('auth.users')), '{}') as owner_columns
+                  where k.conrelid = c.oid and k.contype = 'f' and k.confrelid = to_regclass('auth.users')), '{}') as owner_columns,
+       coalesce((select array_agg(distinct vn.nspname || '.' || v.relname)
+                   from pg_depend d
+                   join pg_rewrite rw on rw.oid = d.objid
+                   join pg_class v on v.oid = rw.ev_class
+                   join pg_namespace vn on vn.oid = v.relnamespace
+                  where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass
+                    and d.refobjid = c.oid and v.oid <> c.oid), '{}') as dependent_views
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
  where n.nspname = 'public'
@@ -148,6 +155,8 @@ export interface RelationRow {
   /** Columns the authenticated role may read (column grants included). */
   auth_columns?: string[]
   owner_columns: string[]
+  /** Views (schema.name) whose query reads this relation. */
+  dependent_views?: string[]
 }
 
 export interface PolicyRow {
@@ -181,7 +190,7 @@ export interface AdvisorLint {
   level?: string | null
   detail?: string | null
   remediation?: string | null
-  metadata?: { schema?: string | null; name?: string | null; type?: string | null } | null
+  metadata?: { schema?: string | null; name?: string | null; type?: string | null; arguments?: string | null } | null
   cache_key?: string | null
 }
 
@@ -455,6 +464,28 @@ function migrationForPolicy(rel: Pick<RelationRow, 'name' | 'columns' | 'owner_c
   return [drop, ...ownerPolicies(rel.name, owner, cmds)].join('\n')
 }
 
+/** `schema.name` → a quoted, qualified name; anything else → null. */
+function qualified(name: string): string | null {
+  const m = /^([^.]+)\.(.+)$/.exec(name)
+  return m ? `${qi(m[1]!)}.${qi(m[2]!)}` : null
+}
+
+/**
+ * Revoke a materialized view from the client roles. Views that read it as the
+ * caller (security_invoker) stop working for those roles at the same moment,
+ * so the draft names them and revokes them too, instead of leaving them broken.
+ */
+function migrationForMatview(name: string, dependentViews: readonly string[]): string {
+  const lines = [`revoke select on public.${qi(name)} from anon, authenticated;`]
+  const deps = dependentViews.map(qualified).filter((d): d is string => d !== null).slice(0, 20)
+  if (deps.length) {
+    lines.push(`-- These views read it. Anon and signed-in users lose them too, so revoke them as well, and read them from your server or a function that checks the caller:`)
+    for (const d of deps) lines.push(`revoke select on ${d} from anon, authenticated;`)
+  }
+  lines.push('-- A materialized view has no row level security; serve it through a function that checks the caller.')
+  return lines.join('\n')
+}
+
 // ── Detectors ────────────────────────────────────────────────────────────────
 
 /** Tables with row level security off that a client role can reach. */
@@ -561,13 +592,14 @@ export function evaluateViews(relations: readonly RelationRow[]): SecFinding[] {
     if (r.kind === 'table') continue
     if (r.kind === 'view' && r.security_invoker) continue
     if (!r.anon_select && !r.auth_select) continue
-    const fix = r.kind === 'view'
-      ? `alter view public.${qi(r.name)} set (security_invoker = true);`
-      : `revoke select on public.${qi(r.name)} from anon, authenticated;\n-- A materialized view has no row level security; serve it through a function that checks the caller.`
+    const who = r.anon_select ? 'anyone with your public key' : 'any signed-in user'
+    const fix = r.kind === 'view' ? `alter view public.${qi(r.name)} set (security_invoker = true);` : migrationForMatview(r.name, r.dependent_views ?? [])
     const f = baseFinding(
       'view_bypasses_rls', 'view', r.name, ruleOf('view_bypasses_rls').severity,
-      `${r.kind === 'view' ? 'View' : 'Materialized view'} public.${r.name} runs with its owner's rights, so ${r.anon_select ? 'anyone with your public key' : 'any signed-in user'} reads it without the tables' policies.`,
-      { kind: r.kind, securityInvoker: r.security_invoker, anonSelect: r.anon_select, signedInSelect: r.auth_select },
+      r.kind === 'view'
+        ? `View public.${r.name} runs with its owner's rights, so ${who} reads it without the tables' policies.`
+        : `Materialized view public.${r.name} keeps a copy of its query's rows and has no row level security, so ${who} reads that copy without the tables' policies.`,
+      { kind: r.kind, securityInvoker: r.security_invoker, anonSelect: r.anon_select, signedInSelect: r.auth_select, dependentViews: (r.dependent_views ?? []).slice(0, 20) },
       fix,
     )
     if (!r.anon_select) f.probe = null
@@ -615,6 +647,107 @@ function advisorSeverity(level: string | null | undefined): SecSeverity {
 }
 
 /**
+ * Targets an advisor lint may name, and an acceptance may cover (`only`, at
+ * most 500). A lint with more targets than this can never be accepted whole.
+ */
+const MAX_ADVISOR_TARGETS = 500
+
+/** Supabase's own page for a lint, when the advisor gave one on supabase.com. */
+export function advisorRemediationUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || url.length > 300) return null
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && (u.hostname === 'supabase.com' || u.hostname.endsWith('.supabase.com')) ? u.toString() : null
+  } catch {
+    return null
+  }
+}
+
+/** One object an advisor lint names, as the advisor gave it. */
+interface AdvisorTarget {
+  schema: string
+  name: string
+  /** For a function: its argument list (`p_token text`), so a draft names the one signature. */
+  args?: string | null
+}
+
+/** Argument lists come from the customer's catalog: only plain type text goes into a draft. */
+const SAFE_ARGS = /^[A-Za-z0-9_ ,."()]{0,400}$/
+
+function targetSql(t: AdvisorTarget, fn: boolean): string {
+  const base = `${qi(t.schema)}.${qi(t.name)}`
+  return fn && typeof t.args === 'string' && SAFE_ARGS.test(t.args) ? `${base}(${t.args})` : base
+}
+
+/**
+ * A draft migration for the advisor lints whose fix is mechanical. The rest
+ * (which functions signed-in users may call, a table with no policy on
+ * purpose) need a person's choice, so they get none.
+ */
+function migrationForAdvisor(lint: string, targets: readonly AdvisorTarget[]): string | null {
+  const isFn = lint === 'function_search_path_mutable' || lint.endsWith('_security_definer_function_executable')
+  const names = targets.filter((t) => t.schema && t.name).slice(0, 50).map((t) => targetSql(t, isFn))
+  if (lint === 'function_search_path_mutable' && names.length) {
+    return [
+      "-- With an empty search_path, write every table and function inside the body with its schema (public.x).",
+      '-- A function named without its arguments has one signature; add them if it has more.',
+      ...names.map((n) => `alter function ${n} set search_path = '';`),
+    ].join('\n')
+  }
+  if (lint === 'extension_in_public' && targets.length) {
+    const exts = targets.map((t) => t.name).filter((n) => /^[A-Za-z0-9_-]{1,63}$/.test(n)).slice(0, 50)
+    const movable = exts.filter((e) => e !== 'pg_net')
+    const out: string[] = []
+    if (movable.length) {
+      // Many extensions cannot change schema (Postgres refuses SET SCHEMA): try each, and leave
+      // the ones that refuse where they are, so the migration never fails on them.
+      out.push(
+        '-- Moves each extension out of public. One that cannot change schema stays where it is (a notice says so);',
+        '-- accept the finding for that one.',
+        'create schema if not exists extensions;',
+        'do $$',
+        'declare ext text;',
+        'begin',
+        `  foreach ext in array array[${movable.map((e) => `'${e}'`).join(', ')}] loop`,
+        "    if exists (select 1 from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = ext and n.nspname = 'public') then",
+        '      begin',
+        "        execute format('alter extension %I set schema extensions', ext);",
+        '      exception when feature_not_supported or object_not_in_prerequisite_state then',
+        "        raise notice 'left extension % in public: %', ext, sqlerrm;",
+        '      end;',
+        '    end if;',
+        '  end loop;',
+        'end $$;',
+      )
+    }
+    // Supabase pins pg_net to the schema it was made in, and all of its objects live in `net`, so
+    // nothing of it sits in public. Moving it means re-creating it, which clears its request queue
+    // and response log and restarts its request ids: a person's choice, so commented out.
+    if (exts.includes('pg_net')) {
+      out.push('-- pg_net cannot change schema, and its functions and tables all live in the net schema, so\n-- nothing of it is in public. Most apps accept this finding. To move it anyway (this clears its\n-- request queue and response log, and restarts its request ids):\n-- drop extension if exists pg_net;\n-- create extension pg_net with schema extensions;')
+    }
+    return out.length ? out.join('\n') : null
+  }
+  if ((lint === 'pg_graphql_anon_table_exposed' || lint === 'pg_graphql_authenticated_table_exposed') && names.length) {
+    return [
+      '-- These tables show up in the GraphQL schema for that role. If your app does not use',
+      "-- Supabase's GraphQL API (/graphql/v1), turn it off. Row level security still applies either way.",
+      '-- drop extension if exists pg_graphql;',
+      '-- If it does use GraphQL, revoke select from the role on the tables it does not need instead.',
+    ].join('\n')
+  }
+  if ((lint === 'authenticated_security_definer_function_executable' || lint === 'anon_security_definer_function_executable') && names.length) {
+    const role = lint.startsWith('anon') ? 'anon' : 'authenticated'
+    return [
+      `-- Keep EXECUTE only on the functions your app calls as ${role === 'anon' ? 'a signed-out user' : 'a signed-in user'}, or that your policies use.`,
+      '-- For the rest (called from your server with the service key), revoke it:',
+      ...names.map((n) => `-- revoke execute on function ${n} from public, ${role};`),
+    ].join('\n')
+  }
+  return null
+}
+
+/**
  * Advisor lints become findings. A lint that names a table, view or bucket
  * Mushi's own rule already flagged joins that finding (one report). The rest
  * are one finding per lint name, listing what it names.
@@ -622,7 +755,7 @@ function advisorSeverity(level: string | null | undefined): SecSeverity {
 export function mergeAdvisors(findings: SecFinding[], advisors: readonly AdvisorLint[]): SecFinding[] {
   const out = [...findings]
   const byKey = new Map(out.map((f) => [f.key, f]))
-  const grouped = new Map<string, { lint: AdvisorLint; targets: string[]; seen: Set<string> }>()
+  const grouped = new Map<string, { lint: AdvisorLint; targets: string[]; qualified: AdvisorTarget[]; seen: Set<string> }>()
   for (const a of advisors) {
     if (!a?.name) continue
     const rule = ADVISOR_TO_RULE[a.name]
@@ -635,10 +768,14 @@ export function mergeAdvisors(findings: SecFinding[], advisors: readonly Advisor
         continue
       }
     }
-    const g = grouped.get(a.name) ?? { lint: a, targets: [], seen: new Set<string>() }
+    const g = grouped.get(a.name) ?? { lint: a, targets: [], qualified: [], seen: new Set<string>() }
     if (target && !g.seen.has(target)) {
       g.seen.add(target)
-      if (g.targets.length < 50) g.targets.push(target)
+      // Up to what an acceptance can name, so a lint with more than a page of targets can still be accepted.
+      if (g.targets.length < MAX_ADVISOR_TARGETS) {
+        g.targets.push(target)
+        g.qualified.push({ schema: a.metadata?.schema ?? 'public', name: target, args: a.metadata?.arguments ?? null })
+      }
     }
     grouped.set(a.name, g)
   }
@@ -647,8 +784,8 @@ export function mergeAdvisors(findings: SecFinding[], advisors: readonly Advisor
     const f = baseFinding(
       'supabase_advisor', 'advisor', name, advisorSeverity(g.lint.level),
       `${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 160)}${where}.`,
-      { lint: name, level: g.lint.level ?? null, targets: g.targets, targetCount: g.seen.size, remediation: g.lint.remediation ?? null },
-      null,
+      { lint: name, level: g.lint.level ?? null, targets: g.targets, targetCount: g.seen.size, remediation: advisorRemediationUrl(g.lint.remediation) },
+      migrationForAdvisor(name, g.qualified),
     )
     f.title = `Supabase advisor: ${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 120)}`
     f.advisors = [name]
@@ -756,7 +893,7 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
       const added = targets.filter((t) => !acc.only!.includes(t))
       if (added.length > 0 || count > targets.length) {
         accepted = null
-        facts = { ...f.facts, newSinceAccepted: added.slice(0, 20) }
+        facts = { ...f.facts, newSinceAccepted: added.slice(0, 20), acceptanceLapsed: true }
         message = `${f.message} Accepted on ${acc.at ?? 'an earlier day'} for ${acc.only.length}; new since then: ${added.length ? added.slice(0, 5).join(', ') : `${count - targets.length} more`}.`
       }
     }
@@ -778,10 +915,14 @@ export function reportForSecFinding(f: SecFinding): { summary: string; descripti
       ? `Live test (${f.evidence.at}): ${f.evidence.detail}`
       : f.probe
         ? 'Live test: not run yet. This finding comes from your database settings only.'
-        : 'Live test: none for this rule. This finding comes from your settings only.',
+        : f.ruleId === 'supabase_advisor'
+          ? "Live test: none for this kind of finding. It comes from Supabase's security advisor."
+          : 'Live test: none for this rule. This finding comes from your settings only.',
     f.advisors.length ? `Supabase's advisor says the same: ${f.advisors.join(', ')}.` : null,
     '',
     `How to fix: ${rule.fix}`,
+    // The advisor rule's fix points at Supabase's own page for the lint; give it.
+    typeof f.facts.remediation === 'string' ? `Supabase's steps: ${f.facts.remediation}` : null,
     f.migration ? `\nProposed migration (add it as a migration file in your repo, then apply it with your normal migration step):\n\`\`\`sql\n${f.migration}\n\`\`\`` : null,
     '',
     `How Mushi re-tests it: ${rule.retest}`,

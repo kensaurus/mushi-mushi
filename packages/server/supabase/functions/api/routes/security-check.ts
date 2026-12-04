@@ -18,6 +18,11 @@
  *        { liveTests?, publicKey?, overrides?, testLogins? }: a person's
  *        choices, audited. A secret key is refused. Test logins go to Vault;
  *        only vault:// refs are stored. An agent cannot turn a rule off.
+ *   POST /v1/admin/projects/:id/security-check/decide    jwtAuth (console), non-viewers
+ *        { action: accept|later|reopen, reportIds[1..100], reason?, until? }:
+ *        a person's choice on many findings at once. The overrides and each
+ *        finding's report change in the same request; one result per finding
+ *        (done, or skipped and why). Audited. An agent cannot accept a finding.
  */
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
@@ -32,6 +37,8 @@ import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
 import { invokeSecurityCheck, type SecurityCheckTrigger } from '../../_shared/security-check/invoke.ts'
 import { latestSecurityRun, listSecurityFindings, securityLeaseHeldUntil, securityTablesMissing } from '../../_shared/security-check/read.ts'
 import { parseOverrides, SEC_RULE_IDS } from '../../_shared/security-check/check.ts'
+import { decideFindings } from '../../_shared/security-check/decide.ts'
+import { runStatusTransitionSideEffects } from '../../_shared/report-transition.ts'
 import { assertPublicKey } from '../../_shared/security-check/probe.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -52,6 +59,8 @@ export interface SecurityRouteDeps {
   logAudit: typeof logAudit
   storeSecret: typeof storeSettingsSecret
   invoke: (projectId: string, trigger: SecurityCheckTrigger) => void
+  /** The shared "report status changed" side effects (plugin event, Sentry links), as the reports PATCH runs them. */
+  transition: typeof runStatusTransitionSideEffects
   now: () => Date
 }
 
@@ -65,6 +74,7 @@ export const defaultSecurityRouteDeps: SecurityRouteDeps = {
   logAudit,
   storeSecret: storeSettingsSecret,
   invoke: invokeSecurityCheck,
+  transition: runStatusTransitionSideEffects,
   now: () => new Date(),
 }
 
@@ -79,6 +89,7 @@ export function registerSecurityCheckRoutes(app: Hono<{ Variables: Variables }>,
   })
   // A person's choices in a console session: jwtAuth refuses API keys, so an agent cannot turn a rule off.
   app.put('/v1/admin/projects/:id/security-check/settings', deps.jwtAuth, (c) => putSettings(c, deps))
+  app.post('/v1/admin/projects/:id/security-check/decide', deps.jwtAuth, (c) => decide(c, deps))
 }
 
 async function projectAccess(c: Context, deps: SecurityRouteDeps, db: Db): Promise<{ projectId: string; role: string | null } | Response> {
@@ -111,7 +122,7 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
   if (await securityTablesMissing(db)) return c.json({ ok: true, data: { available: false } })
   const [lastRun, findings, heldUntil, settingsRes, psRes] = await Promise.all([
     latestSecurityRun(db, access.projectId),
-    listSecurityFindings(db, access.projectId),
+    listSecurityFindings(db, access.projectId, deps.now()),
     securityLeaseHeldUntil(db, access.projectId, deps.now()),
     db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle(),
     db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle(),
@@ -245,4 +256,48 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
     log.child('security-check').error('security check settings changed without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
   })
   return c.json({ ok: true, data: settingsView(data as Record<string, unknown> | null) })
+}
+
+const decideSchema = z.object({
+  action: z.enum(['accept', 'later', 'reopen']),
+  reportIds: boundedArray(z.string().regex(UUID_RE, 'each report id must be a uuid'), 100, { min: 1, minMessage: 'pick at least one finding' }),
+  reason: z.string().trim().max(300).optional(),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+})
+
+async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const access = await projectAccess(c, deps, db)
+  if (access instanceof Response) return access
+  const viewer = denyViewerWrite(c, access.role, 'change a security finding')
+  if (viewer) return viewer
+  const parsed = decideSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), 400)
+  const body = parsed.data
+  const reason = body.reason?.trim() || null
+  if (body.action !== 'reopen' && !reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why. It is kept in the audit log.', 400)
+  if (body.action === 'later' && !body.until) return jsonError(c, 'VALIDATION_ERROR', 'Pick the day it comes back.', 400)
+  // A scan in progress read the choices at its start and would undo this one when it files.
+  const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
+  if (heldUntil) {
+    c.header('Retry-After', String(Math.max(1, Math.ceil((Date.parse(heldUntil) - deps.now().getTime()) / 1000))))
+    return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Try again when it finishes.', 409)
+  }
+  const userId = c.get('userId') as string
+  const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null }, deps.now())
+  if ('error' in out) return jsonError(c, out.conflict ? 'CONFLICT' : 'VALIDATION_ERROR', out.error, out.conflict ? 409 : 400)
+  for (const t of out.transitions) {
+    deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })
+  }
+  await deps.logAudit(db as never, access.projectId, userId, 'settings.updated', 'security_check_settings', access.projectId, {
+    decision: body.action,
+    reason,
+    until: body.until ?? null,
+    // Each finding and what happened to it, so the audit log says more than a count.
+    outcomes: out.results.slice(0, 100).map((r) => ({ reportId: r.reportId, outcome: r.outcome })),
+  }).catch((e) => {
+    log.child('security-check').error('security finding decision without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
+  })
+  const settings = out.settings ?? (await db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle()).data
+  return c.json({ ok: true, data: { results: out.results, settings: settingsView(settings as Record<string, unknown> | null) } })
 }

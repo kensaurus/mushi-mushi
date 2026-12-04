@@ -128,3 +128,24 @@ answers: is it open, fix it, and is it closed now.
   asks for it and refuses a secret key.
 - Rollback: unschedule `mushi-security-check`, remove the nav entry; the
   reports stay in the normal queue.
+
+## Amendment 2026-12-04: decide many findings at once, fix later, fix all
+
+- **One request per choice.** `POST /v1/admin/projects/:id/security-check/decide`
+  (`jwtAuth`, viewers refused, audited) takes `accept`, `later` or `reopen` for
+  1 to 100 findings with one reason. The app's overrides and each finding's
+  report change in the same request. If saving the overrides fails, no report
+  moves. Each finding gets its own result: done, or skipped and why. Like
+  turning a rule off, only a person in a console session can do this.
+- **Fix later.** A real finding can wait until a day (at most a year ahead,
+  stored in the report's `custom_metadata.security_check.later`). It is not a
+  closed status: the report stays open, the page lists it under "Set for
+  later", and the status line never says "nothing found" while one waits. On
+  its day it is open again with no job needed. Automatic fixes (fix-worker's
+  automatic gate, spend-down) skip it until then. A person can still fix it.
+- **Reopen** undoes an acceptance (the override and the report) or brings a
+  later finding back now.
+- **Fix all** starts one fix per open finding whose draft changes something.
+  A draft that is only commented-out advice needs a person's choice first.
+- Every action ends on a result panel: what started, was accepted, failed or
+  was skipped and why, plus what the last scan did not check.
