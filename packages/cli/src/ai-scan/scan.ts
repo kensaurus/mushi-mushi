@@ -16,7 +16,7 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
@@ -36,6 +36,21 @@ import {
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'out', 'coverage', '.turbo', '.expo', 'Pods', '.gradle', 'DerivedData', '.venv', 'venv', '__pycache__', 'worktrees', '.worktrees', '.svelte-kit', '.output', '.vercel', 'vendor'])
 const MAX_FILES = 30_000
 const MAX_FILE_BYTES = 1024 * 1024
+
+/**
+ * The text of a file up to MAX_FILE_BYTES, or null when it is larger. The size
+ * is read from the same open file that is then read, so a file swapped between
+ * a size check and the read can't slip a large or different file in.
+ */
+function readCapped(path: string): string | null {
+  const fd = openSync(path, 'r')
+  try {
+    if (fstatSync(fd).size > MAX_FILE_BYTES) return null
+    return readFileSync(fd, 'utf8')
+  } finally {
+    closeSync(fd)
+  }
+}
 
 export interface RepoScan extends AiScanResult {
   root: string
@@ -100,8 +115,9 @@ export function scanRepo(rootArg: string): RepoScan {
       const rel = relative(root, full).split(sep).join('/')
       if (!aiPathKind(rel)) continue
       try {
-        if (statSync(full).size > MAX_FILE_BYTES) continue
-        files.push({ path: rel, text: readFileSync(full, 'utf8') })
+        const text = readCapped(full)
+        if (text === null) continue
+        files.push({ path: rel, text })
       } catch {
         unreadable++
       }
@@ -193,8 +209,9 @@ export function scanUserConfigs(home = homedir()): UserScan {
         const kind = aiPathKind(label.slice(2))
         if (kind !== 'agent_rules' && kind !== 'agent_settings') continue
         try {
-          if (statSync(full).size > MAX_FILE_BYTES) continue
-          agentFiles.push({ path: label.slice(2), text: readFileSync(full, 'utf8') })
+          const text = readCapped(full)
+          if (text === null) continue
+          agentFiles.push({ path: label.slice(2), text })
         } catch {
           // skipped
         }
