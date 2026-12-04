@@ -33,7 +33,8 @@ function ident(raw: string): string {
 
 const ID = String.raw`(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)`
 const QUALIFIED = String.raw`(${ID})(?:\s*\.\s*(${ID}))?`
-const CREATE_POLICY = new RegExp(String.raw`create\s+policy\s+(?:if\s+not\s+exists\s+)?(${ID})\s+on\s+${QUALIFIED}`, 'gi')
+// The table may be a format() placeholder (`on public.%I`), so it is any token here.
+const CREATE_POLICY = new RegExp(String.raw`create\s+policy\s+(?:if\s+not\s+exists\s+)?(${ID}|%[IsL])\s+on\s+([^\s(;]+)`, 'gi')
 const RENAME_POLICY = new RegExp(String.raw`alter\s+policy\s+${ID}\s+on\s+${QUALIFIED}\s+rename\s+to\s+(${ID})`, 'gi')
 const CREATE_FUNCTION = new RegExp(String.raw`create\s+(?:or\s+replace\s+)?function\s+${QUALIFIED}\s*\(`, 'gi')
 const SINGLE_QUOTED = /'((?:[^']|'')*)'/g
@@ -75,13 +76,43 @@ export interface Declared {
   functions: Set<string>
   /** Every single-quoted string: a policy made by dynamic SQL (`format('create policy %I …', 'name')`) names itself there. */
   literals: Set<string>
+  /** Policy names made for any table (`create policy name on public.%I`). */
+  anyTable: Set<string>
+  /** Policy name templates (`create policy "owner_select_%I" on %I`) as patterns. */
+  templates: RegExp[]
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function tableOf(token: string): string | null {
+  const last = token.split('.').pop() ?? ''
+  if (last.includes('%')) return null
+  return /^(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)$/.test(last) ? ident(last) : null
 }
 
 export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
-  const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set() }
+  const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set(), anyTable: new Set(), templates: [] }
+  const seenTemplates = new Set<string>()
   for (const f of files) {
     const sql = stripSqlComments(f.text)
-    for (const m of sql.matchAll(CREATE_POLICY)) d.policies.add(`${ident(m[3] ?? m[2]!)}.${ident(m[1]!)}`)
+    for (const m of sql.matchAll(CREATE_POLICY)) {
+      // `create policy %I …`: the name is a format() argument, found by the literal and concatenation rules.
+      if (/^%[IsL]$/.test(m[1]!)) continue
+      const name = ident(m[1]!)
+      if (name.includes('%')) {
+        const pattern = `^${name.split(/%[IsL]/).map(escapeRegex).join('.+')}$`
+        if (!seenTemplates.has(pattern) && seenTemplates.size < 500) {
+          seenTemplates.add(pattern)
+          d.templates.push(new RegExp(pattern))
+        }
+        continue
+      }
+      const table = tableOf(m[2]!)
+      if (table) d.policies.add(`${table}.${name}`)
+      else d.anyTable.add(name)
+    }
     for (const m of sql.matchAll(RENAME_POLICY)) d.policies.add(`${ident(m[2] ?? m[1]!)}.${ident(m[3]!)}`)
     for (const m of sql.matchAll(CREATE_FUNCTION)) d.functions.add(ident(m[2] ?? m[1]!))
     for (const m of sql.matchAll(SINGLE_QUOTED)) if (m[1]!.length <= 120) d.literals.add(m[1]!.replace(/''/g, "'"))
@@ -102,13 +133,28 @@ export interface LiveDefinerName {
   oid: string
 }
 
-/** Live objects no repo file creates. A policy also counts as made when its name is a quoted string in a file. */
+/**
+ * True when the repo makes this policy: by name on its table, by name on any table (`on public.%I`),
+ * as a quoted string (a format() argument), as a template (`"owner_select_%I"`), or as the table's
+ * name joined to a quoted string (`t || '_member_select'`, `'owner_' || t`).
+ */
+function policyDeclared(p: LivePolicyName, d: Declared): boolean {
+  if (d.policies.has(`${p.table}.${p.name}`) || d.anyTable.has(p.name) || d.literals.has(p.name)) return true
+  if (d.templates.some((t) => t.test(p.name))) return true
+  if (p.name.length > p.table.length) {
+    if (p.name.startsWith(p.table) && d.literals.has(p.name.slice(p.table.length))) return true
+    if (p.name.endsWith(p.table) && d.literals.has(p.name.slice(0, p.name.length - p.table.length))) return true
+  }
+  return false
+}
+
+/** Live objects no repo file creates. */
 export function liveOnly(
   live: { policies: readonly LivePolicyName[]; definers: readonly LiveDefinerName[] },
   declared: Declared,
 ): { policies: LivePolicyName[]; definers: LiveDefinerName[] } {
   return {
-    policies: live.policies.filter((p) => !declared.policies.has(`${p.table}.${p.name}`) && !declared.literals.has(p.name)),
+    policies: live.policies.filter((p) => !policyDeclared(p, declared)),
     definers: live.definers.filter((f) => !declared.functions.has(f.name)),
   }
 }

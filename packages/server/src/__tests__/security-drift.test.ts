@@ -104,6 +104,39 @@ describe('what the repo SQL creates', () => {
   })
 })
 
+describe('policies made by dynamic SQL, as real repos write them', () => {
+  // Patterns from a real repo whose 498 live policies first showed 100+ false "live-only" hits.
+  const d = declaredIn([{ text: `
+    do $$ declare t text; begin
+      foreach t in array array['graph_edges','bug_ontology'] loop
+        execute format('drop policy if exists "owner_select_%I" on %I', t, t);
+        execute format('create policy "owner_select_%I" on %I for select using (true)', t, t);
+        execute format('create policy nl_reader_select on public.%I as permissive for select to mushi_nl_reader using (true)', t);
+        execute format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (true)', t || '_member_select', t);
+      end loop;
+    end $$;
+  ` }])
+  const isLiveOnly = (table: string, name: string) => liveOnly({ policies: [{ schema: 'public', table, name }], definers: [] }, d).policies.length === 1
+
+  it('a name template ("owner_select_%I") covers each table it was run for', () => {
+    expect(isLiveOnly('graph_edges', 'owner_select_graph_edges')).toBe(false)
+  })
+
+  it('a fixed name on a placeholder table (on public.%I) covers that name on any table', () => {
+    expect(isLiveOnly('fix_events', 'nl_reader_select')).toBe(false)
+  })
+
+  it("the table's name joined to a quoted string (t || '_member_select') covers that table", () => {
+    expect(isLiveOnly('ci_jobs', 'ci_jobs_member_select')).toBe(false)
+    // The same suffix on another table's name is not a match for this one.
+    expect(isLiveOnly('ci_jobs', 'other_member_select')).toBe(true)
+  })
+
+  it('a name the repo never makes is still live-only', () => {
+    expect(isLiveOnly('project_api_keys', 'api_keys_owner_insert')).toBe(true)
+  })
+})
+
 describe('the draft writes each object down exactly as it is live', () => {
   it('a policy: drop if exists, then create with its roles, command and expressions', () => {
     expect(policySql({ schema: 'public', table: 'api_keys', name: 'api_keys_owner_insert', permissive: true, roles: ['authenticated'], cmd: 'INSERT', qual: null, with_check: '(auth.uid() = owner_id)' })).toBe(
