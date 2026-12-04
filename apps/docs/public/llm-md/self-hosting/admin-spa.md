@@ -38,7 +38,7 @@ VITE_INSTANCE_TYPE=self-hosted \
 pnpm --filter "@mushi-mushi/admin..." build
 ```
 
-The trailing `...` also builds the workspace packages the console imports first; a fresh clone has none of their `dist/` folders yet. Output: `apps/admin/dist/`. `VITE_API_URL` is optional (it defaults to `/functions/v1/api`) and must point at the `api` function, never the database URL.
+The trailing `...` also builds the workspace packages the console imports first; a fresh clone has none of their `dist/` folders yet. Output: `apps/admin/dist/`. `VITE_API_URL` is optional (it defaults to `<VITE_SUPABASE_URL>/functions/v1/api`) and must point at the `api` function, never the database URL.
 
 | Host | Command |
 | --- | --- |

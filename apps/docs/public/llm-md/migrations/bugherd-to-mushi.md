@@ -35,7 +35,7 @@ and position, next to a screenshot they can mark up.
 
 | BugHerd | Mushi Mushi |
 |---------|-------|
-| `` | `` mounting `Mushi.init({ projectId, apiKey })` |
+| `<script src="bugherd.com/sidebarv2.js?apikey=...">` | `<script>` mounting `Mushi.init({ projectId, apiKey })` |
 | Sidebar widget (always visible) | The Mushi Mushi launcher (by default a floating button on desktop, an edge tab on phones), opens on click |
 | Element click → annotation | User opens the widget → picks an element, marks up the screenshot |
 | `window.BugHerdConfig = { reporter: { email } }` | `mushi.setUser({ id, email, name })` |

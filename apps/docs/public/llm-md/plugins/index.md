@@ -45,11 +45,11 @@ Every dispatch is:
 - **POST** to your configured webhook URL with `Content-Type: application/json`.
 - Body: `{ event, deliveryId, occurredAt, projectId, pluginSlug, data }`.
 - **Standard Webhooks headers** ([standardwebhooks.com](https://www.standardwebhooks.com/)):
-  - `webhook-id: `
+  - `webhook-id: <deliveryId>`
   - `webhook-timestamp: <unix-secs>`
   - `webhook-signature: v1,<base64-hmac-sha256>` over `${id}.${ts}.${rawBody}`
 - The HMAC key is your signing secret's raw bytes. Standard Webhooks libraries base64-decode the secret by default, so pass it raw (for example `new Webhook(secret, { format: 'raw' })` in the `standardwebhooks` npm package) or use the plugin SDK, which does this for you.
-- Legacy headers are sent too: `X-Mushi-Event`, `X-Mushi-Signature: t=<unix-ms>,v1=` (HMAC-SHA256 over `${t}.${rawBody}`), `X-Mushi-Project`, `X-Mushi-Plugin`, `X-Mushi-Delivery`, and `X-Mushi-Retry-Attempt` on retries.
+- Legacy headers are sent too: `X-Mushi-Event`, `X-Mushi-Signature: t=<unix-ms>,v1=<hex>` (HMAC-SHA256 over `${t}.${rawBody}`), `X-Mushi-Project`, `X-Mushi-Plugin`, `X-Mushi-Delivery`, and `X-Mushi-Retry-Attempt` on retries.
 - Your endpoint has 8 seconds to answer. Any non-2xx answer, timeout or network error is retried: up to 5 attempts in all, about 30 s, 2 min, 10 min and 1 h apart (±20%). A retry keeps the same `webhook-id` and body, with a fresh timestamp and signature. After the fifth failure the delivery is marked `error`.
 - Each delivery is logged with status, HTTP code, latency and the first 512 characters of your response, on the **Marketplace → Deliveries** tab.
 

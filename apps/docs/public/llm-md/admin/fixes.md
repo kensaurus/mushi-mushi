@@ -138,7 +138,7 @@ You can dispatch a fix from three places:
    button reads "Dispatch anyway": a fix agent usually has nothing to change.
 2. **Bugs list** → the **Dispatch fix →** button on a row, which first shows a
    preflight of what is needed.
-3. **MCP / A2A / CLI**: `dispatch_fix` tool (`agent=cursor_cloud`), `POST /v1/a2a/tasks`, or `mushi fix  --agent cursor_cloud`.
+3. **MCP / A2A / CLI**: `dispatch_fix` tool (`agent=cursor_cloud`), `POST /v1/a2a/tasks`, or `mushi fix <reportId> --agent cursor_cloud`.
 
 All paths produce the same `fix_dispatch_jobs` row and emit the same
 `fix.dispatched` webhook to subscribed plugins.
@@ -146,7 +146,7 @@ All paths produce the same `fix_dispatch_jobs` row and emit the same
 When a project has more than one linked repo, pick the repo the PR opens
 against: the **Repo** select beside "Dispatch fix" (it starts on the primary
 repo), `targetRepoId` on `dispatch_fix` and `POST /v1/admin/fixes/dispatch`, or
-`mushi fix  --repo <repoId|owner/name>`. Without it, the fix goes to
+`mushi fix <reportId> --repo <repoId|owner/name>`. Without it, the fix goes to
 the primary repo; another project's repo id is refused with
 `400 TARGET_REPO_NOT_IN_PROJECT`.
 
@@ -311,8 +311,8 @@ merge stay listed above the table with GitHub's reason and a
 #### Fixes you fold into a batch yourself
 
 You can also fold fix PRs into your own batch PR and close them. Put a
-`Mushi report: ` line in the batch PR's description for each report, or
-comment `Folded into #` on each fix PR you close. When the batch
+`Mushi report: <id>` line in the batch PR's description for each report, or
+comment `Folded into #<batch>` on each fix PR you close. When the batch
 merges, Mushi Mushi finds each fix's lines in the merged code and marks the
 report Fixed. **Refresh from GitHub** on the fix checks it now.
 

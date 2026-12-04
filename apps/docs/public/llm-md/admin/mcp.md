@@ -60,7 +60,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
 }
 ```
 
-  There is no `--project-id` CLI flag on `@mushi-mushi/mcp`. Pass the project via **`MUSHI_PROJECT_ID`** in `env`. Server names use `mushi-` (admin deeplink) or bare `mushi` for legacy single-project configs.
+  There is no `--project-id` CLI flag on `@mushi-mushi/mcp`. Pass the project via **`MUSHI_PROJECT_ID`** in `env`. Server names use `mushi-<slug>` (admin deeplink) or bare `mushi` for legacy single-project configs.
 
 When the app has a connected repo, the console's stdio and `.env.local` snippets leave
 `MUSHI_PROJECT_ID` out: the server picks the app connected to the folder's git remote (or the

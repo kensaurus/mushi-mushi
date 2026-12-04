@@ -94,7 +94,7 @@ It is a shell script with no dependencies.
 | Find manifests | `package.json` files changed in the tip commit (`HEAD~1..HEAD`) |
 | Find lockfiles | For each one, the nearest lockfile at or above it: the workspace root, or each app's own lockfile in a repo without workspaces |
 | Pick the package manager | `packageManager` in `package.json` when its lockfile is there, else the lockfile present (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`) |
-| Pin the version | `corepack enable` for pnpm and yarn. For npm, the major in `packageManager` (via `npx npm@`), which keeps lockfile v3 fields such as `libc` stable; otherwise the runner's npm, with a warning when the lockfile has `libc` fields |
+| Pin the version | `corepack enable` for pnpm and yarn. For npm, the major in `packageManager` (via `npx npm@<major>`), which keeps lockfile v3 fields such as `libc` stable; otherwise the runner's npm, with a warning when the lockfile has `libc` fields |
 | Regenerate | npm: `install --package-lock-only --ignore-scripts`, plus `--legacy-peer-deps` when `.npmrc` sets `legacy-peer-deps=true`. pnpm: `install --lockfile-only --ignore-scripts --no-frozen-lockfile`. yarn: `install --mode update-lockfile` |
 | Commit | Only when a lockfile changed: `chore(deps): refresh lockfile for @mushi-mushi/* bump` as `github-actions[bot]`, pushed with the workflow's `GITHUB_TOKEN` |
 

@@ -24,7 +24,7 @@ that fixes it, worst first:
 | What it says | The button |
 |--------------|-----------|
 | *N tests failing in the last 24 hours. Worst: Login.* | **Open Login** (its run history) |
-| *N tests never ran: they are set to run on your computer only.* | **Run all N in the cloud** (switches them to Firecrawl, so the schedule runs them). Viewers get the `mushi qa run ` command instead |
+| *N tests never ran: they are set to run on your computer only.* | **Run all N in the cloud** (switches them to Firecrawl, so the schedule runs them). Viewers get the `mushi qa run <id>` command instead |
 | *N runs in progress.* / *All N tests passed in the last 24 hours.* | **Refresh** |
 
 Beside it, up to three numbers: **Passing**, **Failing** and **Never ran**
@@ -89,14 +89,14 @@ The main grid shows one card per story with:
 
   | Runner | Why the schedule skips it | Fix on the card |
   |--------|---------------------------|-----------------|
-  | On your computer | The cloud runner never runs it; only `mushi qa run ` on your computer does | **Run in the cloud**, or copy the command |
+  | On your computer | The cloud runner never runs it; only `mushi qa run <id>` on your computer does | **Run in the cloud**, or copy the command |
   | Cloud · Browserbase | Browserbase opens the session, but the test still needs the CLI runner | **Run in the cloud** (Firecrawl), or copy the command |
   | Cloud · Firecrawl | Too many tests ran at once for this app; the next tick runs it | none needed |
 
   **Run in the cloud** reads each test first. A test that holds a Playwright
   script (the kind **Generate test from report** writes) stays on your
   computer: the cloud runner would ignore the script and could pass without
-  running the test. The page says so and points you at its `mushi qa run `
+  running the test. The page says so and points you at its `mushi qa run <id>`
   command; the story drawer shows only the command for it.
 
 - **24h pass rate** over finished runs — bar and percentage; "nothing checked"
@@ -114,7 +114,7 @@ The main grid shows one card per story with:
 Click any card to open the story drawer:
 
 - **Story prompt** and **where it runs** at the top, with **Run in the cloud**
-  and the `mushi qa run ` command when it is not on Firecrawl
+  and the `mushi qa run <id>` command when it is not on Firecrawl
 - **Script** section (collapsible) — the raw Playwright script if one was generated
 - **Run history** — newest runs first. Expand any run to see:
   - Meta (status, provider, latency)

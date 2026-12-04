@@ -83,7 +83,7 @@ A broken page becomes a bug report only after a second check confirms it, and sp
 Under each app's watch, **Audit links, accessibility and translations** turns its [site audit](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0040-site-audit-deterministic-live-site-checks.md) on or off. It starts weekly and reads up to 200 pages. While it is on, **Daily**, **Every 3 days** or **Weekly** sets how often it runs (a schedule outside those three stays shown), and the page menu sets how many pages a run reads: 50, 100, 200, 500, or the limit already saved. One Firecrawl credit a page; the row shows that cost. The first run starts within the hour. Mushi Mushi maps the live site, reads every page under its address up to that limit, and checks:
 
 - links to the site's own pages, to other sites and to images that are 404, 410, 5xx or unreachable (a 401, 403 or 429 is often a bot wall and does not count; Facebook, Instagram, LinkedIn, X and calendar links are skipped);
-- pages with no title, meta description or ``;
+- pages with no title, meta description or `<html lang>`;
 - on `/th`, `/zh`, `/en` … pages: a title or description in another language, another locale's text in the page, and links that drop the visitor's language;
 - images without alt text.
 

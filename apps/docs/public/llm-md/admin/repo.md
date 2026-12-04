@@ -55,7 +55,7 @@ card. Filter by **All**, **PR open**, **CI passing**, **CI failing**, **Merged**
 | Field | Description |
 |-------|-------------|
 | **CI badge** | Passing, failing, running or action required |
-| **Branch name** | For a Cursor cloud agent, `/MUSHI--cursor-cloud`, with the prefix taken from the bug category |
+| **Branch name** | For a Cursor cloud agent, `<prefix>/MUSHI-<report id>-cursor-cloud`, with the prefix taken from the bug category |
 | **PR link** | External link to the GitHub pull request |
 | **Report summary** | Title and severity of the original report |
 | **Files / Lines** | Diff size |

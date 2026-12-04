@@ -68,7 +68,7 @@ at most three times an hour per app. When it cannot (no workflow, no connection,
 GitHub refused), the card shows the `gh workflow run` command to start it yourself.
 
   A cloud run sees your app signed out: screens behind sign-in show as **Could not
-  load**. Each attempt is a commit Cursor pushes to `mushi-ux/`; if your CI runs
+  load**. Each attempt is a commit Cursor pushes to `mushi-ux/<run id>`; if your CI runs
   on every push, add `branches-ignore: ['mushi-ux/**']` to it.
 
 ---
@@ -164,7 +164,7 @@ cancelled; a failed one says why. Once an app has a finished test, Home shows a
 ## Where the changes are
 
 Kept edits are commits on the branch shown above the screen list
-(`mushi-ux/`). Nothing is merged for you: review the branch and open a draft PR
+(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft PR
 with **Open draft PR** in the studio (`mushi ux ui`). Once a run has a pull request,
 this page shows it with its required checks and a **Merge to &lt;base&gt;** button that asks
 you to confirm first. Screenshots are kept for the project's retention window (30 days by default).

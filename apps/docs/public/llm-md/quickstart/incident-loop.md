@@ -53,7 +53,7 @@ Existing report: open **Bugs** in the console and copy its ID, or ask the agent 
 
 In Cursor, ask:
 
-> Use Mushi Mushi MCP: call `get_fix_context` for report `` and summarize the root cause in plain English.
+> Use Mushi Mushi MCP: call `get_fix_context` for report `<uuid>` and summarize the root cause in plain English.
 
 `get_fix_context` returns the classification, repro steps, blast radius and a
 **`fixPrompt`**: a paste-ready fix brief built on the server. For most bugs you
@@ -65,7 +65,7 @@ can paste `fixPrompt` straight into Cursor and skip to the last step.
 
 Run the MCP prompt **`summarize_report_for_fix`** with the same report ID, or ask:
 
-> Run the Mushi Mushi prompt `summarize_report_for_fix` for report ``. Give me a paste-ready Cursor prompt to fix it.
+> Run the Mushi Mushi prompt `summarize_report_for_fix` for report `<uuid>`. Give me a paste-ready Cursor prompt to fix it.
 
 It combines `get_fix_context`, `get_blast_radius` and `get_similar_bugs` into one plan.
 

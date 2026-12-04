@@ -74,7 +74,7 @@ The JS packages are MIT-licensed; the server packages (`@mushi-mushi/server`, `@
 | --- | --- | --- |
 | [`mushi-mushi`](/sdks/web) | npm | Browser SDK: report widget, breadcrumbs, session replay, optional WASM pre-classifier |
 | [`mushi-mushi/core`](/sdks/core) | npm (subpath of `mushi-mushi`) | Shared primitives: `normaliseThrown`, `createBreadcrumbBuffer`, `captureEnvironment` |
-| [`mushi-mushi/react`](/sdks/react) | npm (subpath of `mushi-mushi`) | React provider + hooks + `` |
+| [`mushi-mushi/react`](/sdks/react) | npm (subpath of `mushi-mushi`) | React provider + hooks + `<MushiRewardsBadge />` |
 | [`mushi-mushi/vue`](/sdks/vue) | npm (subpath of `mushi-mushi`) | Vue 3 plugin + composables |
 | [`mushi-mushi/svelte`](/sdks/svelte) | npm (subpath of `mushi-mushi`) | Svelte stores + context |
 | [`mushi-mushi/angular`](/sdks/angular) | npm (subpath of `mushi-mushi`) | Angular service, error handler and `provideMushi()` |

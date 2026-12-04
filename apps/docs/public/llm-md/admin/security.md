@@ -50,11 +50,11 @@ granted columns.
 
 ## Live tests
 
-Live tests run only against the Supabase project you connected (`https://.supabase.co`), never against an address someone typed. Each test only reads.
+Live tests run only against the Supabase project you connected (`https://<ref>.supabase.co`), never against an address someone typed. Each test only reads.
 
 | Test | What Mushi sends | What Mushi keeps |
 | --- | --- | --- |
-| Read with the public key | `GET /rest/v1/?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
+| Read with the public key | `GET /rest/v1/<table>?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
 | One user reads another (opt-in) | Signs in as your two test accounts and asks, as account A, for account B's rows by B's id | The counts. Never the rows, emails or tokens |
 | Anonymous sign-ins | `GET /auth/v1/settings` with only the public key, and only when a signed-in finding depends on it | Whether anonymous sign-ins and sign-up are on. If both are, anyone can get a signed-in session without an email, so a signed-in finding is scored like a public read and says so |
@@ -209,7 +209,7 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
 
 `mushi security scan --list-tools` starts the MCP servers in **your own**
 configs, lists their tools and checks each description for hidden orders
-(hidden characters, `` tags, "do not tell the user", reading
+(hidden characters, `<IMPORTANT>` tags, "do not tell the user", reading
 credential files, changing how another tool behaves). A repo's own MCP config
 is started only with `--trust-repo-servers`: a cloned repo's config is someone
 else's command.

@@ -78,7 +78,7 @@ export default function App() {
 }
 ```
 
-`` mounts the floating bug button automatically (unless you
+`<MushiProvider>` mounts the floating bug button automatically (unless you
 set `trigger: 'manual'`), opens the bottom-sheet report form on tap or
 shake, and attaches the last 100 console logs and last 50 network requests
 to every report.
@@ -134,7 +134,7 @@ If nothing arrives:
 
 - Confirm `apiKey` is a Mushi Mushi project key (it starts with `mushi_`, like every
   Mushi Mushi key) with the `report:write` scope, not the Supabase service-role key.
-- Confirm `` is at the **root** of the component tree, above
+- Confirm `<MushiProvider>` is at the **root** of the component tree, above
   any `NavigationContainer`.
 - iOS release builds must use HTTPS for the Mushi Mushi endpoint (the default).
 

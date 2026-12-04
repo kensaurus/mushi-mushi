@@ -277,7 +277,7 @@ spec-traceability anchor (whitepaper §2.10):
 | REST `POST /v1/admin/fixes/dispatch` | `body.inventoryActionNodeId`                                          |
 | MCP `dispatch_fix` tool              | `arguments.inventoryActionNodeId`                                     |
 | A2A `POST /v1/a2a/tasks`             | `body.input.inventoryActionNodeId`                                    |
-| GitHub Action                        | `inventory-action-node-id: ''` input on `command: dispatch-fix` |
+| GitHub Action                        | `inventory-action-node-id: '<uuid>'` input on `command: dispatch-fix` |
 
 In every case the worker recovers the inventory `Action` (walking the
 `reports_against` graph edge if the caller didn't pin it), threads the

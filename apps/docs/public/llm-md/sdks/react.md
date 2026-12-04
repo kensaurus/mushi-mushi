@@ -25,18 +25,18 @@ import {
 
 | Export                  | Purpose                                               |
 | ----------------------- | ----------------------------------------------------- |
-| `` | App-level boot; `config` takes the same options as `Mushi.init` |
+| `<MushiProvider config>` | App-level boot; `config` takes the same options as `Mushi.init` |
 | `useMushi()`            | Returns `{ report, pulseTrigger, isReady, … }`; `report()` opens the widget |
 | `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`), or `null` before init |
 | `useMushiReport()`      | Returns a function that opens the widget, optionally with a category |
 | `useReputation()`       | Current user's point totals (fetched once when the SDK is ready) |
 | `useTier()`             | Current user's tier object (fetched once when the SDK is ready) |
-| `` | Polymorphic tier + points badge component             |
+| `<MushiRewardsBadge />` | Polymorphic tier + points badge component             |
 | `useMushiReady()`       | `true` once the SDK has initialised                   |
 | `useMushiTrack()`       | Returns `track(event, properties)` for [product analytics](/sdks/analytics) |
-| ``        | Polymorphic element (a `` by default) that opens the reporter on click; optional `category` |
-| `` | Renders nothing; opens the reporter when the element matching `selector` is clicked |
-| ``  | Error boundary with `fallback` and `onError`; attaches the caught error to the next report's metadata |
+| `<MushiTrigger>`        | Polymorphic element (a `<button>` by default) that opens the reporter on click; optional `category` |
+| `<MushiAttach selector>` | Renders nothing; opens the reporter when the element matching `selector` is clicked |
+| `<MushiErrorBoundary>`  | Error boundary with `fallback` and `onError`; attaches the caught error to the next report's metadata |
 
 See [Quickstart → React](/quickstart/react).
 
@@ -70,7 +70,7 @@ export function AuthWatcher() {
 }
 ```
 
-Mount `` inside ``; `sdk` is `null` until the
+Mount `<AuthWatcher />` inside `<MushiProvider>`; `sdk` is `null` until the
 provider has initialised, and the effect re-runs once it is ready.
 
 ---
@@ -165,10 +165,10 @@ interface MushiTierResult {
 
 ---
 
-## ``
+## `<MushiRewardsBadge />`
 
 Drop-in badge that renders the current user's tier name (and optionally
-their point total). It is polymorphic and renders as a `` by default.
+their point total). It is polymorphic and renders as a `<span>` by default.
 
 ```tsx
 import { MushiRewardsBadge } from 'mushi-mushi/react'
