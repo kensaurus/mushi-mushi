@@ -103,7 +103,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   if (via === 'worker') {
     if (!lane) return jsonError(c, 'NO_LANE', 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
     if (!lane.together) {
-      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g mushi-mushi@latest), or use Mushi cloud.`, 409)
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi cloud.`, 409)
     }
   }
 

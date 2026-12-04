@@ -154,12 +154,13 @@ pipeline. The finding carries a proposed migration:
 - For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
 - An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
 
-**Fix all** starts one fix for each open finding whose proposed migration
-changes something. It asks first, with the count. Findings it leaves alone are
-on the result with the reason: a fix is already running, an INFO lint has
-nothing to fix, or the draft is only commented-out advice and needs your
-choice (fix that one on its own, or accept it). Each fix is its own pull
-request for you to review.
+**Fix all** fixes every open finding whose proposed migration changes
+something in ONE pull request for you to review (more than 6 make a second
+one). It asks first, with the count. Findings it leaves alone are on the
+result with the reason: a fix is already running, an INFO lint has nothing to
+fix, or the draft is only commented-out advice and needs your choice (fix that
+one on its own, or accept it). To fix only some, tick them and press **Fix N
+together**. See [Fix selected together](/admin/fix-together).
 
 ## Proving it closed
 
