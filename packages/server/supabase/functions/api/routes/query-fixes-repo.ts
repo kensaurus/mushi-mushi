@@ -124,6 +124,15 @@ const OPEN_FOR_FIXING = ['new', 'pending', 'submitted', 'queued', 'classified', 
 
 /** Stored events merged into one repo activity response. */
 const REPO_ACTIVITY_EVENT_CAP = 2000;
+/** Same cap as repo_activity_events: the route never asks for more attempts. */
+const REPO_ACTIVITY_ATTEMPT_CAP = 200;
+/**
+ * Rows fetched per attempt per round. The missing-function path must not
+ * load the 2000-row cap from every attempt (200 * 2000 rows) before keeping
+ * 2000. A later round is read only after this page is used up.
+ */
+const REPO_ACTIVITY_PAGE = 32;
+const REPO_ACTIVITY_BATCH = 25;
 
 interface RepoActivityStoredRow {
   fix_attempt_id: string;
@@ -132,6 +141,40 @@ interface RepoActivityStoredRow {
   label: string;
   detail: string | null;
   at: string;
+}
+
+/**
+ * Microseconds since the Unix epoch. `Date` keeps milliseconds, so two
+ * events in the same millisecond compare equal and a stable sort can keep
+ * the older one at the 2000-row cutoff.
+ */
+function eventAtMicros(raw: string): bigint {
+  const m = /^(-?\d{4,})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}(?::?(\d{2}))?)?$/i.exec(raw.trim());
+  if (!m) {
+    const ms = Date.parse(raw);
+    return BigInt(Number.isNaN(ms) ? 0 : ms) * 1000n;
+  }
+  const tz = (m[8] ?? 'Z').toUpperCase();
+  let offsetMinutes = 0;
+  if (tz !== 'Z') {
+    const sign = tz.startsWith('-') ? -1 : 1;
+    offsetMinutes = sign * (Number(tz.slice(1, 3)) * 60 + (m[9] ? Number(m[9]) : 0));
+  }
+  const utcMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]) - offsetMinutes, Number(m[6]));
+  const frac = (m[7] ?? '').padEnd(6, '0').slice(0, 6);
+  return BigInt(utcMs) * 1000n + BigInt(frac);
+}
+
+function cappedAttemptIds(attemptIds: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of attemptIds) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length === REPO_ACTIVITY_ATTEMPT_CAP) break;
+  }
+  return out;
 }
 
 /**
@@ -144,6 +187,44 @@ function isMissingRepoActivityFn(error: { code?: string; message?: string } | nu
   return /could not find the function|function .* does not exist/i.test(error.message ?? '');
 }
 
+type RepoActivityDb = ReturnType<typeof getServiceClient>;
+type RepoActivityReadError = { code?: string; message?: string; details?: string | null; hint?: string | null };
+
+interface AttemptPage {
+  id: string;
+  rows: Array<RepoActivityStoredRow & { micros: bigint }>;
+  /** Next unused row. Pages are newest first. */
+  index: number;
+  exhausted: boolean;
+}
+
+/**
+ * One page of this attempt, newest `at` first. `beforeAt` is the oldest `at`
+ * already read; Postgres compares that timestamptz at microsecond precision.
+ */
+async function readAttemptPage(
+  db: RepoActivityDb,
+  projectId: string,
+  attemptId: string,
+  beforeAt: string | null,
+): Promise<{ rows: RepoActivityStoredRow[]; error: RepoActivityReadError | null }> {
+  let query = db
+    .from('fix_events')
+    .select('fix_attempt_id, kind, status, label, detail, at')
+    .eq('project_id', projectId)
+    .eq('fix_attempt_id', attemptId)
+    .order('at', { ascending: false })
+    .limit(REPO_ACTIVITY_PAGE);
+  if (beforeAt) query = query.lt('at', beforeAt);
+  const { data, error } = await query;
+  if (error) return { rows: [], error };
+  return { rows: (data ?? []) as RepoActivityStoredRow[], error: null };
+}
+
+function stampPage(rows: RepoActivityStoredRow[]): AttemptPage['rows'] {
+  return rows.map((row) => ({ ...row, micros: eventAtMicros(row.at) }));
+}
+
 /**
  * Newest stored events for these attempts, by event time (`at`), for this
  * project only.
@@ -152,42 +233,76 @@ function isMissingRepoActivityFn(error: { code?: string; message?: string } | nu
  * is planned from the project index and was cancelled (57014), which this
  * route returned as HTTP 500. `repo_activity_events` starts from the attempt
  * ids, so the read uses (fix_attempt_id, at) and still drops another
- * project's row. Before that function exists, each attempt is read on its
- * own with the same project filter and the same `at` order. A list of
- * attempt ids in one statement is the scan that timed out.
+ * project's row. Migrations are applied on their own, so the function can be
+ * missing while this route is already deployed. Until it exists, each attempt
+ * is paged on its own (the list read is the scan that timed out) and the
+ * pages are merged by the full timestamp. At most one page is held per
+ * attempt, and only an attempt whose page has been consumed is read again.
  */
-async function loadRepoActivityEvents(
-  db: ReturnType<typeof getServiceClient>,
+export async function loadRepoActivityEvents(
+  db: RepoActivityDb,
   projectId: string,
   attemptIds: string[],
-): Promise<{ rows: RepoActivityStoredRow[]; error: { code?: string; message?: string; details?: string | null; hint?: string | null } | null }> {
+): Promise<{ rows: RepoActivityStoredRow[]; error: RepoActivityReadError | null }> {
+  const ids = cappedAttemptIds(attemptIds);
   const rpc = await db.rpc('repo_activity_events', {
     p_project_id: projectId,
-    p_attempt_ids: attemptIds,
+    p_attempt_ids: ids,
     p_limit: REPO_ACTIVITY_EVENT_CAP,
   });
   if (!rpc.error) {
     return { rows: Array.isArray(rpc.data) ? (rpc.data as RepoActivityStoredRow[]) : [], error: null };
   }
   if (!isMissingRepoActivityFn(rpc.error)) return { rows: [], error: rpc.error };
-  const rows: RepoActivityStoredRow[] = [];
-  for (let i = 0; i < attemptIds.length; i += 25) {
-    const parts = await Promise.all(attemptIds.slice(i, i + 25).map((id) =>
-      db
-        .from('fix_events')
-        .select('fix_attempt_id, kind, status, label, detail, at')
-        .eq('project_id', projectId)
-        .eq('fix_attempt_id', id)
-        .order('at', { ascending: false })
-        .limit(REPO_ACTIVITY_EVENT_CAP),
-    ));
+
+  const pages: AttemptPage[] = [];
+  for (let i = 0; i < ids.length; i += REPO_ACTIVITY_BATCH) {
+    const parts = await Promise.all(ids.slice(i, i + REPO_ACTIVITY_BATCH).map(async (id) => {
+      const page = await readAttemptPage(db, projectId, id, null);
+      return { id, page };
+    }));
     for (const part of parts) {
-      if (part.error) return { rows: [], error: part.error };
-      rows.push(...((part.data ?? []) as RepoActivityStoredRow[]));
+      if (part.page.error) return { rows: [], error: part.page.error };
+      pages.push({
+        id: part.id,
+        rows: stampPage(part.page.rows),
+        index: 0,
+        exhausted: part.page.rows.length < REPO_ACTIVITY_PAGE,
+      });
     }
   }
-  rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-  return { rows: rows.slice(0, REPO_ACTIVITY_EVENT_CAP), error: null };
+
+  const out: RepoActivityStoredRow[] = [];
+  while (out.length < REPO_ACTIVITY_EVENT_CAP) {
+    let best = -1;
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i];
+      if (page.index >= page.rows.length) {
+        if (page.exhausted) continue;
+        const cursor = page.rows.length > 0 ? page.rows[page.rows.length - 1].at : null;
+        const next = await readAttemptPage(db, projectId, page.id, cursor);
+        if (next.error) return { rows: [], error: next.error };
+        page.rows = stampPage(next.rows);
+        page.index = 0;
+        page.exhausted = next.rows.length < REPO_ACTIVITY_PAGE;
+      }
+      const row = page.rows[page.index];
+      if (!row) continue;
+      if (best < 0 || row.micros > pages[best].rows[pages[best].index].micros) best = i;
+    }
+    if (best < 0) break;
+    const chosen = pages[best].rows[pages[best].index];
+    out.push({
+      fix_attempt_id: chosen.fix_attempt_id,
+      kind: chosen.kind,
+      status: chosen.status,
+      label: chosen.label,
+      detail: chosen.detail,
+      at: chosen.at,
+    });
+    pages[best].index += 1;
+  }
+  return { rows: out, error: null };
 }
 
 export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -1697,9 +1812,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // GitHub webhook handler and ci-sync write. A stored row wins per kind
     // for its attempt (the per-fix timeline's mergeStoredFixTimeline rule),
     // so nothing appears twice and stages without a stored row still show.
-    // Stored rows come from repo_activity_events (one index lookup per
-    // attempt, newest by `at`, this project only). Cap on attempt count
-    // keeps the response fast.
+    // Stored rows come from repo_activity_events (newest by `at`, this
+    // project only, at most 2000). Cap on attempt count keeps the response fast.
     const { data: fixes } = await db
       .from('fix_attempts')
       .select(

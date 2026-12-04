@@ -35,6 +35,10 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => ({
 
 let db: FakeDb
 let app: Hono
+let loadRepoActivityEvents: (db: unknown, projectId: string, attemptIds: string[]) => Promise<{
+  rows: Array<{ label: string; at: string }>
+  error: { message?: string } | null
+}>
 
 interface Recorded {
   eqs: Array<[string, unknown]>
@@ -100,6 +104,31 @@ function watchEventReads(base: FakeDb, opts: { timeoutOnBulk: boolean }): Record
   return recorded
 }
 
+/** The limit each fix_events read asked for. */
+function recordLimits(base: FakeDb): number[] {
+  const limits: number[] = []
+  const origFrom = base.from.bind(base)
+  base.from = ((table: string) => {
+    const q = origFrom(table)
+    if (table !== 'fix_events') return q
+    const limit = q.limit.bind(q)
+    q.limit = ((n: number) => {
+      limits.push(n)
+      return limit(n)
+    }) as typeof q.limit
+    return q
+  }) as typeof base.from
+  return limits
+}
+
+const MISSING_FN = {
+  rpcError: (fn: string) => (fn === 'repo_activity_events' ? { code: 'PGRST202', message: 'Could not find the function public.repo_activity_events' } : null),
+}
+
+function attemptId(n: number): string {
+  return `5000000a-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
+}
+
 function seed(): Record<string, Row[]> {
   return {
     fix_attempts: [attempt(F1, '2026-10-02T00:00:00Z'), attempt(F2, '2026-10-01T00:00:00Z')],
@@ -129,9 +158,10 @@ function projectEvents(args: Record<string, unknown>): Row[] {
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  const { registerQueryFixesRepoRoutes } = await import('../../supabase/functions/api/routes/query-fixes-repo.ts')
+  const mod = await import('../../supabase/functions/api/routes/query-fixes-repo.ts')
+  loadRepoActivityEvents = mod.loadRepoActivityEvents
   app = new Hono()
-  registerQueryFixesRepoRoutes(app as never)
+  mod.registerQueryFixesRepoRoutes(app as never)
 })
 
 describe('GET /v1/admin/repo/activity when the project event scan times out', () => {
@@ -192,5 +222,85 @@ describe('GET /v1/admin/repo/activity when the project event scan times out', ()
       expect(read.eqs).toContainEqual(['project_id', P])
       expect(read.orders).toEqual(['at'])
     }
+  })
+
+  it('pages 200 attempts and keeps the newer sub-millisecond event at the cutoff', async () => {
+    const ids = Array.from({ length: 200 }, (_, n) => attemptId(n))
+    const events: Row[] = []
+    for (let i = 0; i < 1999; i++) {
+      events.push({
+        project_id: P,
+        fix_attempt_id: ids[i % 200],
+        kind: 'commit',
+        status: 'ok',
+        label: `fill-${i}`,
+        detail: null,
+        at: new Date(Date.UTC(2026, 1, 1, 0, 0, i)).toISOString(),
+      })
+    }
+    // Same millisecond. Attempt 0 is read first, so a millisecond sort that
+    // keeps the original order retains older-us and drops newer-us.
+    events.push({
+      project_id: P,
+      fix_attempt_id: ids[0],
+      kind: 'commit',
+      status: 'ok',
+      label: 'older-us',
+      detail: null,
+      at: '2026-01-01T00:00:00.001100Z',
+    })
+    events.push({
+      project_id: P,
+      fix_attempt_id: ids[199],
+      kind: 'commit',
+      status: 'ok',
+      label: 'newer-us',
+      detail: null,
+      at: '2026-01-01T00:00:00.001200Z',
+    })
+    events.push({
+      project_id: Q,
+      fix_attempt_id: ids[0],
+      kind: 'commit',
+      status: 'ok',
+      label: 'other-project',
+      detail: 'secret',
+      at: '2026-03-01T00:00:00.000Z',
+    })
+    db = makeFakeDb({ fix_events: events }, MISSING_FN)
+    const limits = recordLimits(db)
+    const { rows, error } = await loadRepoActivityEvents(db, P, ids)
+    expect(error).toBeNull()
+    expect(rows).toHaveLength(2000)
+    expect(rows.some((r) => r.label === 'newer-us')).toBe(true)
+    expect(rows.some((r) => r.label === 'older-us')).toBe(false)
+    expect(rows.some((r) => r.label === 'other-project')).toBe(false)
+    expect(limits).toHaveLength(200)
+    expect(new Set(limits)).toEqual(new Set([32]))
+  })
+
+  it('reads the next page when one attempt has more events than the page', async () => {
+    const id = attemptId(0)
+    const events: Row[] = []
+    for (let i = 0; i < 40; i++) {
+      events.push({
+        project_id: P,
+        fix_attempt_id: id,
+        kind: 'commit',
+        status: 'ok',
+        label: `deep-${i}`,
+        detail: null,
+        at: new Date(Date.UTC(2026, 3, 1, 0, 0, i)).toISOString(),
+      })
+    }
+    db = makeFakeDb({ fix_events: events }, MISSING_FN)
+    const limits = recordLimits(db)
+    const { rows, error } = await loadRepoActivityEvents(db, P, [id])
+    expect(error).toBeNull()
+    expect(rows).toHaveLength(40)
+    expect(rows[0].label).toBe('deep-39')
+    expect(rows[39].label).toBe('deep-0')
+    expect(limits.length).toBeGreaterThan(1)
+    expect(new Set(limits)).toEqual(new Set([32]))
   })
 })

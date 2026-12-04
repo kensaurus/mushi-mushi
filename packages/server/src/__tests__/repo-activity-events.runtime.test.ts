@@ -50,7 +50,6 @@ describe('repo_activity_events on Postgres', () => {
         created_at timestamptz not null default now()
       );
       create index idx_fix_events_attempt on public.fix_events (fix_attempt_id, at);
-      create index idx_fix_events_attempt_at on public.fix_events (fix_attempt_id, at desc);
       create index idx_fix_events_project_id on public.fix_events (project_id);
       create index idx_fix_events_project on public.fix_events (project_id, created_at desc);
 
@@ -87,38 +86,91 @@ describe('repo_activity_events on Postgres', () => {
     expect(body).not.toContain('stored-later')
   })
 
-  it('reads the selected attempt, not the rest of the project', async () => {
+  it('does not build an index, and one attempt lookup uses idx_fix_events_attempt', async () => {
+    const indexes = await db.query<{ indexname: string }>(
+      `select indexname from pg_indexes where schemaname = 'public' and tablename = 'fix_events'`,
+    )
+    expect(indexes.rows.map((r) => r.indexname)).not.toContain('idx_fix_events_attempt_at')
+    expect(MIGRATION.toLowerCase()).not.toMatch(/create\s+index/)
+
     const def = (await db.query<{ def: string }>(
       `select pg_get_functiondef('public.repo_activity_events(uuid,uuid[],integer)'::regprocedure) as def`,
-    )).rows[0].def
+    )).rows[0].def.toLowerCase()
     expect(def).toContain('fe.project_id = p_project_id')
-    expect(def).toContain('fe.fix_attempt_id = attempt.id')
-    expect(def).toContain('order by fe.at desc')
-    expect(def.toLowerCase()).not.toContain('created_at')
-    // A SQL function with a search_path setting is a black-box Function Scan.
-    // Explain its body, which is the statement it runs.
-    const quoted = /as\s+(\$[A-Za-z0-9_]*\$)([\s\S]*)\1/i.exec(def)
-    expect(quoted).not.toBeNull()
-    const body = quoted![2]
-      .replaceAll('p_attempt_ids', `array['${A}']::uuid[]`)
-      .replaceAll('p_project_id', `'${P}'::uuid`)
-      .replaceAll('p_limit', '2')
+    expect(def).toContain('fe.fix_attempt_id = c.id')
+    expect(def).toContain('order by fe.at desc, fe.id desc')
+    expect(def.match(/\blimit\s+1\b/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(def).not.toMatch(/limit\s+least\s*\(/)
+    expect(def).not.toContain('created_at')
+
+    // The shape the function runs for one attempt: backward scan of
+    // (fix_attempt_id, at), stopping at the first row of this project.
     const explained = await db.query<{ 'QUERY PLAN': Array<{ Plan: PlanNode }> }>(
-      `explain (analyze, format json) ${body}`,
+      `explain (analyze, format json)
+       select fe.id
+       from public.fix_events fe
+       where fe.fix_attempt_id = '${A}'
+         and fe.project_id = '${P}'
+       order by fe.at desc, fe.id desc
+       limit 1`,
     )
     const plan = explained.rows[0]['QUERY PLAN'][0].Plan
     const scans: PlanNode[] = []
-    const indexes: string[] = []
+    const indexNames: string[] = []
     walk(plan, (node) => {
       if (node['Relation Name'] === 'fix_events') scans.push(node)
-      if (node['Index Name']) indexes.push(node['Index Name'])
+      if (node['Index Name']) indexNames.push(node['Index Name'])
     })
-    expect(indexes.some((name) => name.includes('idx_fix_events_attempt'))).toBe(true)
+    expect(indexNames).toEqual(['idx_fix_events_attempt'])
     const read = scans.reduce((sum, node) => sum + Number(node['Actual Rows'] ?? 0), 0)
-    expect(read).toBeLessThan(20)
+    expect(read).toBeLessThan(5)
     const counted = await db.query<{ n: number }>(`select count(*)::int as n from public.fix_events`)
     expect(counted.rows[0].n).toBeGreaterThan(20000)
   })
+
+  it('returns the newest 2000 rows for 200 attempts within the statement timeout', async () => {
+    await db.exec(`
+      insert into public.fix_events (fix_attempt_id, project_id, kind, label, at)
+      select
+        ('4000000a-0000-4000-8000-' || lpad(a::text, 12, '0'))::uuid,
+        '${P}',
+        'commit',
+        'a' || a || '-e' || e,
+        timestamptz '2026-06-01' - ((e * 200 + a) || ' seconds')::interval
+      from generate_series(0, 199) a
+      cross join generate_series(0, 99) e;
+
+      insert into public.fix_events (fix_attempt_id, project_id, kind, label, detail, at)
+      values (
+        '4000000a-0000-4000-8000-000000000000',
+        '${Q}',
+        'commit',
+        'FOREIGN',
+        'secret',
+        '2027-06-01T00:00:00Z'
+      );
+      analyze public.fix_events;
+    `)
+    await db.exec(`set statement_timeout = '8s'`)
+    try {
+      const { rows } = await db.query<{ label: string }>(`
+        select label from public.repo_activity_events(
+          '${P}',
+          array(
+            select ('4000000a-0000-4000-8000-' || lpad(a::text, 12, '0'))::uuid
+            from generate_series(0, 199) a
+          ),
+          2000
+        )
+      `)
+      expect(rows).toHaveLength(2000)
+      expect(rows[0].label).toBe('a0-e0')
+      expect(rows[1999].label).toBe('a199-e9')
+      expect(rows.some((r) => r.label === 'hist' || r.label === 'FOREIGN' || /-e(?:[1-9][0-9])$/.test(r.label))).toBe(false)
+    } finally {
+      await db.exec(`set statement_timeout = 0`)
+    }
+  }, 30_000)
 
   it('is executable by the service role only', async () => {
     const fn = 'public.repo_activity_events(uuid, uuid[], integer)'
