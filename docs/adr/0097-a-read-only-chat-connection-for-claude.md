@@ -118,7 +118,13 @@ the mobile apps alike, with OAuth and dynamic client registration
    projects I pick** with it ticked; with no current app nothing is picked
    and Approve waits for a choice. **All my projects** is never preselected.
    The server grants write only on `allow_write: true`; an approve body
-   without it is read only on every URL.
+   without it is read only on every URL. Also 2026-12-04: **Connected apps**
+   (`/v1/admin/mcp/connections`, served by api-ext) lists a user's
+   connections, one per client, and Remove revokes every key the connection
+   minted (audit rows first), spends its refresh tokens, and clears an
+   unexchanged code. A dynamic registration is deleted only when no other
+   user holds a connection or a sign-in with it; a metadata-document client
+   is never deleted.
 
 ## Rejected
 
