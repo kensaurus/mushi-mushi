@@ -83,7 +83,7 @@ const SENSITIVE_KEY_RE =
   /^(authorization|cookie|set-cookie|password|secret|token|api[_-]?key|apikey|bearer|private[_-]?key|service[_-]?role|access[_-]?token|refresh[_-]?token|reporter[_-]?token)$/i;
 
 const SECRET_VALUE_RE =
-  /^(Bearer\s+\S+|sk-[a-z0-9_-]{8,}|ghp_[a-zA-Z0-9]{20,}|xox[baprs]-[a-zA-Z0-9-]{10,}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)$/i;
+  /^(Bearer\s+\S+|sk-[a-z0-9_-]{8,}|ghp_[a-zA-Z0-9]{20,}|xox[baprs]-[a-zA-Z0-9-]{10,}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+|crsr_[a-zA-Z0-9]{16,}|grok_[a-f0-9]{16,}_[a-f0-9]{16,}|key_[a-f0-9]{64})$/i;
 
 interface LogEntry {
   ts: string;
