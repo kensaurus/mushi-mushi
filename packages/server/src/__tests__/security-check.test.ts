@@ -937,6 +937,12 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     for (const line of by('extension_in_public').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
     expect(by('extension_in_public').migration).toContain('-- create extension pg_net with schema extensions;')
     for (const line of by('authenticated_security_definer_function_executable').migration!.split('\n')) expect(line.startsWith('--')).toBe(true)
+    // Most extensions cannot change schema (pgroonga, for one): the draft tries each and leaves a refusal in place.
+    const ext = evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: [adv('extension_in_public', 'pgroonga'), adv('extension_in_public', "x'); drop table t; --")] as never })[0]!.migration!
+    expect(ext).toContain("foreach ext in array array['pgroonga'] loop")
+    expect(ext).toContain('exception when feature_not_supported or object_not_in_prerequisite_state then')
+    expect(ext).not.toContain('drop table')
+    expect(ext).not.toMatch(/^alter extension/m)
     // The advisor names each function's arguments: the draft uses them, but only plain type text.
     const sig = evaluateSnapshot({
       relations: [], policies: [], buckets: [], storagePolicies: [],

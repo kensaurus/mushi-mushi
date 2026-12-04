@@ -694,16 +694,39 @@ export function migrationForAdvisor(lint: string, targets: readonly AdvisorTarge
       ...names.map((n) => `alter function ${n} set search_path = '';`),
     ].join('\n')
   }
-  if (lint === 'extension_in_public' && names.length) {
-    return names.map((n) => {
-      const ext = n.split('.').pop()!
-      // Supabase pins pg_net to the schema it was made in, and all of its objects live in `net`, so
-      // nothing of it sits in public. Moving it means re-creating it, which clears its request queue
-      // and response log and restarts its request ids: a person's choice, so commented out.
-      return ext === 'pg_net'
-        ? '-- pg_net cannot change schema, and its functions and tables all live in the net schema, so\n-- nothing of it is in public. Most apps accept this finding. To move it anyway (this clears its\n-- request queue and response log, and restarts its request ids):\n-- drop extension if exists pg_net;\n-- create extension pg_net with schema extensions;'
-        : `alter extension ${ext} set schema extensions;`
-    }).join('\n')
+  if (lint === 'extension_in_public' && targets.length) {
+    const exts = targets.map((t) => t.name).filter((n) => /^[A-Za-z0-9_-]{1,63}$/.test(n)).slice(0, 50)
+    const movable = exts.filter((e) => e !== 'pg_net')
+    const out: string[] = []
+    if (movable.length) {
+      // Many extensions cannot change schema (Postgres refuses SET SCHEMA): try each, and leave
+      // the ones that refuse where they are, so the migration never fails on them.
+      out.push(
+        '-- Moves each extension out of public. One that cannot change schema stays where it is (a notice says so);',
+        '-- accept the finding for that one.',
+        'create schema if not exists extensions;',
+        'do $$',
+        'declare ext text;',
+        'begin',
+        `  foreach ext in array array[${movable.map((e) => `'${e}'`).join(', ')}] loop`,
+        "    if exists (select 1 from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = ext and n.nspname = 'public') then",
+        '      begin',
+        "        execute format('alter extension %I set schema extensions', ext);",
+        '      exception when feature_not_supported or object_not_in_prerequisite_state then',
+        "        raise notice 'left extension % in public: %', ext, sqlerrm;",
+        '      end;',
+        '    end if;',
+        '  end loop;',
+        'end $$;',
+      )
+    }
+    // Supabase pins pg_net to the schema it was made in, and all of its objects live in `net`, so
+    // nothing of it sits in public. Moving it means re-creating it, which clears its request queue
+    // and response log and restarts its request ids: a person's choice, so commented out.
+    if (exts.includes('pg_net')) {
+      out.push('-- pg_net cannot change schema, and its functions and tables all live in the net schema, so\n-- nothing of it is in public. Most apps accept this finding. To move it anyway (this clears its\n-- request queue and response log, and restarts its request ids):\n-- drop extension if exists pg_net;\n-- create extension pg_net with schema extensions;')
+    }
+    return out.length ? out.join('\n') : null
   }
   if ((lint === 'pg_graphql_anon_table_exposed' || lint === 'pg_graphql_authenticated_table_exposed') && names.length) {
     return [
