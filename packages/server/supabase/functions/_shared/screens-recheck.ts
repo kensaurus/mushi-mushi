@@ -75,13 +75,17 @@ export function recheckDeployLabel(d: RecheckDeploy): string {
 /**
  * Pure: the deploy a check is due for now, or null. `newestCheckAt` is the
  * newest check of any kind (a person's press counts too); `lastAutoAt` the
- * newest automatic one.
+ * newest automatic one; `triedAt` when the tick last tried to start one,
+ * whatever came of it (a deploy seen before then was already tried).
  */
-export function recheckDue(input: { deploy: RecheckDeploy | null; newestCheckAt: string | null; lastAutoAt: string | null; checkOpen: boolean; now: Date }): RecheckDeploy | null {
+export function recheckDue(input: { deploy: RecheckDeploy | null; newestCheckAt: string | null; lastAutoAt: string | null; checkOpen: boolean; now: Date; triedAt?: string | null }): RecheckDeploy | null {
   const { deploy, now } = input
   if (!deploy || input.checkOpen) return null
   const seen = Date.parse(deploy.observed_at)
   if (!Number.isFinite(seen) || now.getTime() - seen < RECHECK_SETTLE_MS) return null
+  // A start refused for this deploy (budget spent, no Firecrawl key, no computer) is not tried again every minute.
+  const tried = input.triedAt ? Date.parse(input.triedAt) : Number.NaN
+  if (Number.isFinite(tried) && seen <= tried) return null
   const newest = input.newestCheckAt ? Date.parse(input.newestCheckAt) : Number.NaN
   if (Number.isFinite(newest) && newest >= seen) return null
   const last = input.lastAutoAt ? Date.parse(input.lastAutoAt) : Number.NaN

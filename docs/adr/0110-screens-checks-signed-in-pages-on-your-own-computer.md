@@ -98,6 +98,10 @@ found checks 3 to 13 days old on apps that deploy several times a day.
   - no check is open;
   - no automatic check ran in the last 24 hours;
   - the person who turned it on is still an owner or admin.
+  - the tick has not already tried a start for this deploy. It records the
+    time of each try (`screens_recheck_tried_at`) before starting, so a refused
+    start (budget spent, no Firecrawl key, no computer) is not retried every
+    minute.
 - **Same kind as the newest finished check,** so a fuller check is never
   replaced by a thinner one:
   - a website check repeats as a website check, through the same start

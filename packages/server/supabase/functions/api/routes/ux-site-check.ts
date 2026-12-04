@@ -395,10 +395,10 @@ async function afterDeployState(db: Db, projectId: string): Promise<{ on: boolea
  * they may still start checks. Answers how many it started.
  */
 async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Promise<number> {
-  const { data, error } = await db.from('project_settings').select('project_id, screens_recheck_by').eq('screens_recheck_after_deploy', true).limit(RECHECK_TICK_APPS)
+  const { data, error } = await db.from('project_settings').select('project_id, screens_recheck_by, screens_recheck_tried_at').eq('screens_recheck_after_deploy', true).limit(RECHECK_TICK_APPS)
   if (error) return 0
   let started = 0
-  for (const s of (data ?? []) as Array<{ project_id: string; screens_recheck_by: string | null }>) {
+  for (const s of (data ?? []) as Array<{ project_id: string; screens_recheck_by: string | null; screens_recheck_tried_at?: string | null }>) {
     const projectId = s.project_id
     if (!s.screens_recheck_by) continue
     const [runs, deployRes, lastAutoRes] = await Promise.all([
@@ -413,8 +413,12 @@ async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Prom
       lastAutoAt: (lastAutoRes.data as { started_at?: string } | null)?.started_at ?? null,
       checkOpen: runs.some((r) => r.status === 'queued' || r.status === 'running'),
       now,
+      triedAt: s.screens_recheck_tried_at ?? null,
     })
     if (!due) continue
+    // Marked before the start, whatever comes of it: a refused start is not tried again for this deploy.
+    const { error: markErr } = await db.from('project_settings').update({ screens_recheck_tried_at: now.toISOString() }).eq('project_id', projectId)
+    if (markErr) continue
     const kind = recheckKind(runs.find((r) => r.status === 'done') ?? null)
     if (!kind.kind) continue
     // The person who turned it on must still be an owner or admin of the app.

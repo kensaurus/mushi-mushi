@@ -62,6 +62,12 @@ describe('when a check is due', () => {
     expect(recheckDue({ ...base, deploy: deploy('2026-12-04T08:30:00Z'), lastAutoAt: '2026-12-03T08:00:00Z' })).not.toBeNull()
   })
 
+  it('a start refused for a deploy is not tried again for that deploy, only for a newer one', () => {
+    const d = deploy('2026-12-04T08:30:00Z')
+    expect(recheckDue({ ...base, deploy: d, triedAt: '2026-12-04T08:41:00Z' })).toBeNull()
+    expect(recheckDue({ ...base, deploy: deploy('2026-12-04T08:45:00Z'), triedAt: '2026-12-04T08:41:00Z' })).not.toBeNull()
+  })
+
   it('checks an app never checked before once it has a deploy', () => {
     expect(recheckDue({ ...base, newestCheckAt: null, deploy: deploy('2026-12-04T08:30:00Z') })).not.toBeNull()
   })
