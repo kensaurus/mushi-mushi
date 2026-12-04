@@ -1668,12 +1668,16 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
+      // (project_id, created_at desc) serves this and stops at the limit.
+      // Ordering by `at` read and sorted every event of the project; that
+      // statement hit the 8s timeout and this route answered 500 (57014).
+      // The feed still shows each row's `at`.
       const { data: stored, error: storedErr } = await db
         .from('fix_events')
         .select('fix_attempt_id, kind, status, label, detail, at')
         .eq('project_id', projectId)
         .in('fix_attempt_id', fixIds)
-        .order('at', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(2000);
       if (storedErr) return dbError(c, storedErr);
       for (const e of stored ?? []) {

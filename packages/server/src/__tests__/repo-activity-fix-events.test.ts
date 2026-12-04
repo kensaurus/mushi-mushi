@@ -73,4 +73,41 @@ describe('GET /v1/admin/repo/activity', () => {
     // Stages with no stored row are still synthesized.
     expect(kinds).toEqual(expect.arrayContaining(['dispatched', 'branch', 'commit', 'pr_opened', 'completed']))
   })
+
+  // Ordering fix_events by `at` (and filtering a list of attempt ids) cannot
+  // use (project_id, created_at desc). Postgres read and sorted the project's
+  // whole history; the 8s statement_timeout cancelled it and the route
+  // answered 500 (SQLSTATE 57014).
+  it('still returns stored events when a sort by event time would time out', async () => {
+    const realFrom = db.from.bind(db)
+    db.from = (table: string) => {
+      const q = realFrom(table)
+      if (table !== 'fix_events') return q
+      let orderKey: string | null = null
+      const origOrder = q.order.bind(q)
+      q.order = (key: string, opts?: { ascending?: boolean }) => {
+        orderKey = key
+        return origOrder(key, opts)
+      }
+      const origThen = q.then.bind(q)
+      q.then = ((onFulfilled, onRejected) => {
+        if (orderKey === 'at') {
+          return Promise.resolve({
+            data: null,
+            error: { code: '57014', message: 'canceling statement due to statement timeout' },
+          }).then(onFulfilled, onRejected)
+        }
+        return origThen(onFulfilled, onRejected)
+      }) as typeof q.then
+      return q
+    }
+    try {
+      const res = await app.request(`/v1/admin/repo/activity?project_id=${P}`)
+      expect(res.status).toBe(200)
+      const { data } = (await res.json()) as { data: { events: Array<{ kind: string }> } }
+      expect(data.events.map((e) => e.kind)).toContain('ci_started')
+    } finally {
+      db.from = realFrom as typeof db.from
+    }
+  })
 })
