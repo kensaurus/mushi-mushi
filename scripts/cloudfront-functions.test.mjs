@@ -1004,15 +1004,90 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
 
 describe('cloudfront-mushi-spa-response (old console path /mushi-mushi/admin/*)', () => {
   const handler = loadHandler('cloudfront-mushi-spa-response.js');
-  const csp = () =>
-    handler({ request: { uri: '/mushi-mushi/admin/', headers: {} }, response: { statusCode: 200, headers: {} } })
-      .headers['content-security-policy'].value;
-  const directive = (name) => csp().split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+  const headersFor = (uri) =>
+    handler({ request: { uri, headers: {} }, response: { statusCode: 200, headers: {} } }).headers;
+  const cspFor = (uri) => headersFor(uri)['content-security-policy'].value;
+  const directive = (uri, name) =>
+    cspFor(uri).split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+  // Viewer-response may see the viewer's path or the router's rewrite of it,
+  // so both forms are listed.
+  const ADMIN = [
+    '/mushi-mushi/admin',
+    '/mushi-mushi/admin/',
+    '/mushi-mushi/admin/index.html',
+    '/mushi-mushi/admin/reports/abc',
+    '/mushi-mushi/admin/assets/index-abc.js',
+    '/mushi-mushi/admin/sw.js',
+  ];
 
-  it('allows scripts from this origin only: no inline script, no eval', () => {
-    assert.equal(directive('script-src'), "script-src 'self'");
-    assert.ok(!csp().includes("'unsafe-eval'"));
+  it('allows scripts from this origin only on the old console path: no inline script, no eval', () => {
+    for (const uri of ADMIN) {
+      assert.equal(directive(uri, 'script-src'), "script-src 'self'", uri);
+      assert.ok(!cspFor(uri).includes("'unsafe-eval'"), uri);
+    }
   });
+
+  it('does not treat a sibling path that only starts with "admin" as the console', () => {
+    assert.notEqual(directive('/mushi-mushi/administrator', 'script-src'), "script-src 'self'");
+  });
+});
+
+// /mushi-mushi/* also serves the product landing (the docs export's home page)
+// and the testers site, both Next.js static exports whose page data is inline
+// script. With script-src 'self' alone none of it ran and neither page
+// hydrated. Outside /mushi-mushi/admin they get the docs header, byte for
+// byte, and each page's own <meta> policy (scripts/docs-csp-hashes.mjs)
+// narrows script-src to the hashes of that page's inline scripts.
+describe('cloudfront-mushi-spa-response (landing and testers pages)', () => {
+  const spa = loadHandler('cloudfront-mushi-spa-response.js');
+  const docs = loadHandler('cloudfront-mushi-docs-response.js');
+  const run = (handler, uri) =>
+    handler({ request: { uri, headers: {} }, response: { statusCode: 200, headers: {} } }).headers;
+  const DOCS_HEADERS = run(docs, '/mushi-mushi/docs/index.html');
+  const PAGES = [
+    '/mushi-mushi/',
+    '/mushi-mushi/docs/index.html',
+    '/mushi-mushi/testers/',
+    '/mushi-mushi/testers/index.html',
+    '/mushi-mushi/testers/apps/_shell/index.html',
+    '/mushi-mushi/testers/leaderboard/index.html',
+    '/mushi-mushi/assets/index-abc.js',
+    '/mushi-mushi/administrator',
+  ];
+
+  it('sends the docs header policy, byte for byte', () => {
+    for (const uri of PAGES) {
+      assert.equal(
+        run(spa, uri)['content-security-policy'].value,
+        DOCS_HEADERS['content-security-policy'].value,
+        uri,
+      );
+    }
+  });
+
+  it('sends every docs security header with the same value', () => {
+    for (const uri of PAGES) {
+      const got = run(spa, uri);
+      for (const [name, { value }] of Object.entries(DOCS_HEADERS)) {
+        assert.equal(got[name]?.value, value, `${uri} ${name}`);
+      }
+    }
+  });
+});
+
+// The header above lets inline script through on purpose: each page's <meta>
+// policy is what limits it. Both static exports served under /mushi-mushi/
+// (the docs, whose home page is the landing, and the testers site) must run
+// the hash step in their build. It also checks every page and fails the
+// build (CI's `pnpm build` and each deploy) on any inline script left out.
+describe('static exports under /mushi-mushi/ hash their inline scripts', () => {
+  const root = join(__dirname, '..');
+  for (const app of ['apps/docs', 'apps/testers']) {
+    it(`${app} build writes and checks each page's script policy`, () => {
+      const { scripts } = JSON.parse(readFileSync(join(root, app, 'package.json'), 'utf8'));
+      assert.match(scripts.build, /^next build\b.*&& node \.\.\/\.\.\/scripts\/docs-csp-hashes\.mjs out$/, app);
+    });
+  }
 });
 
 // Both console CSPs allow script files only. An inline <script> or an on*=
