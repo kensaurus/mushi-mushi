@@ -43,6 +43,7 @@
 --   select indexdef from pg_indexes where indexname = 'uq_fix_attempts_pr_url';       -- ... AND combined_into IS NULL
 --   select tgname from pg_trigger where tgrelid = 'public.fix_attempts'::regclass
 --      and tgname like 'trg_fix_attempts_combined%';                                 -- 2 rows
+--   select pg_get_constraintdef(oid) from pg_constraint where conname = 'work_hosts_takes_check'; -- has fix_together
 -- =============================================================================
 
 ALTER TABLE public.fix_attempts
@@ -215,3 +216,10 @@ COMMENT ON COLUMN public.work_claims.combined_into IS
   'Fix selected together (ADR 0111): the lead claim of a combined fix. A child claim holds its report (uq_work_claims_active_report) and is renewed and ended with the lead.';
 CREATE INDEX IF NOT EXISTS idx_work_claims_combined_into
   ON public.work_claims (combined_into) WHERE combined_into IS NOT NULL;
+
+-- A daemon says it takes combined fixes (the CLI that builds one prompt and
+-- one PR body for several reports); an older daemon is never offered one.
+ALTER TABLE public.work_hosts DROP CONSTRAINT IF EXISTS work_hosts_takes_check;
+ALTER TABLE public.work_hosts
+  ADD CONSTRAINT work_hosts_takes_check
+    CHECK (takes <@ ARRAY['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together']::text[]);

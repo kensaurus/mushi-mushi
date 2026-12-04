@@ -894,3 +894,69 @@ describe('reading lanes before the agent column exists (migration 20261201210000
     expect(hb.laneAgentOf({})).toBeNull()
   })
 })
+
+// Fix selected together (ADR 0111): a queued combined fix goes to a daemon that takes it, as one claim
+// whose child claims hold the other reports, one packet with a section each, renewed and ended together.
+describe('a combined fix on a local worker', () => {
+  async function withTakes(takes: string[], seed: Record<string, Array<Record<string, unknown>>>) {
+    const s = setup(seed)
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
+      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }]), host: { ...heartbeatBody([]).host, takes } },
+    })
+    expect(hb.status).toBe(200)
+    const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
+    return { ...s, laneA: lanes.find((l) => l.name === 'glot-a')!.id, laneB: lanes.find((l) => l.name === 'glot-b')!.id }
+  }
+  const queueCombined = (s: { db: FakeDb; laneA: string }) =>
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z', combined_report_ids: [R(2), R(3)] })
+
+  it('waits in the queue for a daemon that takes it; its reports are not claimed one by one', async () => {
+    const s = await withTakes([], { reports: [report(1), report(2), report(3), report(4, { severity: 'low' })] })
+    queueCombined(s)
+    const a = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(a.body.data.claim?.report.id).toBe(R(4))
+    const b = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(b.body.data.claim).toBeNull()
+    expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
+  })
+
+  it('is one claim with a child claim per report, one packet and the list of reports', async () => {
+    const s = await withTakes(['fix_together'], {
+      reports: [report(1, { summary: 'Pay button dead' }), report(2, { summary: 'Total wrong' }), report(3, { status: 'dismissed' })],
+    })
+    queueCombined(s)
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    const claim = res.body.data.claim
+    expect(claim).toMatchObject({ fromQueue: true, report: { id: R(1), combined: [{ id: R(2), summary: 'Total wrong' }] } })
+    // R(3) was dismissed meanwhile: it drops out; the others go on.
+    expect(claim.report.fix_packet).toMatch(/^# Fix these 2 Mushi reports in one pull request/)
+    expect(claim.report.fix_packet).toContain(`## Report 2 of 2: ${R(2)}`)
+    const kids = s.db.table('work_claims').filter((c) => c.combined_into === claim.id)
+    expect(kids.map((k) => [k.report_id, k.status, k.lease_until])).toEqual([[R(2), 'active', claim.leaseUntil]])
+    // The other lane cannot take the child report.
+    const other = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(other.body.data.claim?.report.id ?? null).not.toBe(R(2))
+  })
+
+  it('renews and ends the child claims with the lead', async () => {
+    const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(3)] })
+    queueCombined(s)
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    for (const k of s.db.table('work_claims').filter((c) => c.combined_into === claim.id)) k.lease_until = '2026-10-27T12:05:00Z'
+    const renewed = await s.app.call('POST', '/v1/worker/claims/:id/renew', { params: { id: claim.id } })
+    expect(renewed.status).toBe(200)
+    const kids = () => s.db.table('work_claims').filter((c) => c.combined_into === claim.id)
+    expect(kids().every((k) => k.lease_until === renewed.body.data.leaseUntil)).toBe(true)
+    const done = await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: claim.id }, body: { outcome: 'pr_opened', prUrl: 'https://github.com/o/r/pull/9' } })
+    expect(done.status).toBe(200)
+    expect(kids().map((k) => [k.status, k.outcome, k.pr_url])).toEqual([['done', 'pr_opened', 'https://github.com/o/r/pull/9'], ['done', 'pr_opened', 'https://github.com/o/r/pull/9']])
+  })
+
+  it('goes back to the queue whole after a machine failure, never a child alone', async () => {
+    const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(3)] })
+    queueCombined(s)
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: claim.id }, body: { outcome: 'failed', failureKind: 'infra' } })
+    expect(s.db.table('work_queue').map((q) => [q.report_id, q.combined_report_ids])).toEqual([[R(1), [R(2), R(3)]]])
+  })
+})

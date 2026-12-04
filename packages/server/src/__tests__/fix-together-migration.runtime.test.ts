@@ -80,6 +80,7 @@ describe('migration 20261204700000_fix_together on Postgres', () => {
       create unique index uq_fix_attempts_pr_url on public.fix_attempts (pr_url) where pr_url is not null;
       create table public.work_queue (id uuid primary key default gen_random_uuid(), lane_id uuid, report_id uuid);
       create table public.work_claims (id uuid primary key default gen_random_uuid(), report_id uuid, status text);
+      create table public.work_hosts (id uuid primary key default gen_random_uuid(), takes text[] not null default '{}');
     `)
     await db.exec(MIGRATION)
     await db.exec(MIGRATION)
@@ -166,6 +167,11 @@ describe('migration 20261204700000_fix_together on Postgres', () => {
     await db.exec(`update public.fix_attempts set regressed_at = '2026-12-04T11:00:00Z' where id = '${A(1)}'`)
     c = await attempt(A(2))
     expect(new Date(c.regressed_at as string).toISOString()).toBe('2026-12-04T11:00:00.000Z')
+  })
+
+  it('lets a daemon say it takes combined fixes, and nothing unknown', async () => {
+    await db.exec(`insert into public.work_hosts (takes) values ('{screens_web,fix_together}')`)
+    await expect(db.exec(`insert into public.work_hosts (takes) values ('{fix_everything}')`)).rejects.toThrow(/work_hosts_takes_check/)
   })
 
   it('gives no client role EXECUTE on the trigger functions', async () => {

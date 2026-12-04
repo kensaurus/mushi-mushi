@@ -60,6 +60,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
+import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
@@ -225,9 +226,11 @@ interface ClaimRow {
   fix_attempt_id: string | null
   pr_url: string | null
   detail: string | null
+  /** A combined fix's child claim (ADR 0111): the lead claim it runs under. */
+  combined_into?: string | null
 }
 
-const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail'
+const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail, combined_into'
 const REPORT_DETAIL_COLUMNS =
   'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, screenshot_url, bug_ontology_tags, created_at'
 const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at'
@@ -288,8 +291,12 @@ async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, 
     return false
   }
   if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
+  // A combined fix (ADR 0111) goes back whole, under its lead: never a child alone.
+  if (claim.combined_into) return false
+  const { data: kids } = claim.kind === 'fix' ? await db.from('work_claims').select('report_id').eq('combined_into', claim.id) : { data: [] }
+  const combined = ((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((r): r is string => !!r)
   const lane: QueueLane = { id: claim.lane_id, projectId: claim.project_id, hostId: claim.host_id }
-  const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now })
+  const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now, ...(combined.length ? { combined } : {}) })
   if ('error' in q) {
     wlog.warn('auto requeue failed', { claimId: claim.id, err: q.error })
     return false
@@ -350,6 +357,8 @@ interface CandidateReport {
   lane?: string | null
   description?: string | null
   signal_promoted_at?: string | null
+  /** A queued combined fix (ADR 0111): the other reports fixed with this one, in one PR. */
+  combined?: string[]
 }
 
 const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at'
@@ -366,20 +375,32 @@ const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at,
  * fixed once: never while another member is being fixed, and one member at a
  * time (onePerGroup).
  */
-export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
+export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { together?: boolean } = {}): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
   const skillOnly = lane.mode === 'skill'
   // "Queue only" (Takes): no ranked report at all, decided before the floor
   // below, where an unknown value would read as "every severity".
   const queueOnly = takesQueueOnly(lane.min_severity)
-  const { data: queueRows, error: qErr } = await db
-    .from('work_queue')
-    .select('report_id, position, created_at')
-    .eq('lane_id', lane.id)
-    .order('position', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(QUEUE_HEAD)
+  const readQueue = (columns: string) =>
+    db
+      .from('work_queue')
+      .select(columns)
+      .eq('lane_id', lane.id)
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true })
+      .limit(QUEUE_HEAD)
+  let { data: queueRows, error: qErr } = await readQueue('report_id, position, created_at, combined_report_ids')
+  // Before migration 20261204700000: no combined fixes yet.
+  if (qErr?.code === '42703') ({ data: queueRows, error: qErr } = await readQueue('report_id, position, created_at'))
   if (qErr) throw new Error(`work queue read failed: ${qErr.message}`)
-  const queued = ((queueRows ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
+  // A combined fix (ADR 0111) waits in the queue for a daemon that takes it.
+  const combinedOf = new Map(
+    ((queueRows ?? []) as Array<{ report_id: string; combined_report_ids?: string[] | null }>)
+      .filter((r) => Array.isArray(r.combined_report_ids) && r.combined_report_ids.length > 0)
+      .map((r) => [r.report_id, r.combined_report_ids as string[]]),
+  )
+  const queued = ((queueRows ?? []) as Array<{ report_id: string }>)
+    .map((r) => r.report_id)
+    .filter((id) => opts.together || !combinedOf.has(id))
 
   const lists = await Promise.all(
     (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
@@ -414,7 +435,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
       // would hold a place under QUEUE_MAX. Promoted, it can be queued again.
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
       // A skill lane leaves a bug report someone queued in it where it is.
-      else if (!skillOnly || r.source === 'skill_run') queuedReports.push(r)
+      else if (!skillOnly || r.source === 'skill_run') queuedReports.push(combinedOf.has(id) ? { ...r, combined: combinedOf.get(id) } : r)
     }
     // A queued report another lane already answered after it was queued here
     // (a PR, a verdict such as "already fixed", no change) leaves the queue:
@@ -445,6 +466,9 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
     if (stale.length) await db.from('work_queue').delete().eq('lane_id', lane.id).in('report_id', stale)
   }
 
+  // The other reports of a combined fix queued here are spoken for: not ranked on their own.
+  const inCombined = new Set([...combinedOf.keys(), ...[...combinedOf.values()].flat()])
+  if (inCombined.size) ranked.splice(0, ranked.length, ...ranked.filter((r) => !inCombined.has(r.id)))
   const ids = [...new Set([...queuedReports.map((r) => r.id), ...ranked.map((r) => r.id)])]
   if (ids.length === 0) return []
   const claimed = await activeWorkClaims(db, ids, now)
@@ -506,8 +530,49 @@ async function busyReportGroups(db: Db, ranked: readonly CandidateReport[], queu
   return busy
 }
 
+/**
+ * A combined fix's other reports (ADR 0111): each one still open and free gets
+ * a child claim under the lead claim, so no other lane or cloud fix takes it
+ * (uq_work_claims_active_report). One closed, fixed or taken meanwhile drops
+ * out; the lead's fix goes on. Returns the reports that went in.
+ */
+async function claimCombinedChildren(
+  db: Db,
+  lead: { claimId: string; reportId: string; laneId: string; hostId: string; projectId: string; leaseUntil: string; now: Date },
+  ids: readonly string[],
+): Promise<string[]> {
+  const want = [...new Set(ids)].filter((id) => id !== lead.reportId).slice(0, TOGETHER_MAX_PER_PR - 1)
+  if (want.length === 0) return []
+  const [reps, atts, jobs] = await Promise.all([
+    db.from('reports').select('id, project_id, status, lane, category, user_category, user_intent, category_confirmed_at, stage1_classification, stage2_analysis').in('id', want),
+    db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', want),
+    db.from('fix_dispatch_jobs').select('report_id').in('report_id', want).in('status', ['queued', 'running']),
+  ])
+  if (reps.error || atts.error || jobs.error) {
+    wlog.warn('combined fix: its other reports could not be read; the lead runs alone', { claimId: lead.claimId })
+    return []
+  }
+  const attempts = new Map<string, AttemptLite[]>()
+  for (const a of (atts.data ?? []) as AttemptLite[]) attempts.set(a.report_id, [...(attempts.get(a.report_id) ?? []), a])
+  const facts = { projectId: lead.projectId, attempts, inFlight: new Set(((jobs.data ?? []) as Array<{ report_id: string }>).map((j) => j.report_id)), claimed: new Set<string>(), hasRepo: true }
+  const byId = new Map(((reps.data ?? []) as Array<{ id: string; project_id: string; status: string | null }>).map((r) => [r.id, r]))
+  const went: string[] = []
+  for (const id of want) {
+    if (togetherSkip(byId.get(id), id, facts)) continue
+    const { error } = await db
+      .from('work_claims')
+      .insert({ kind: 'fix', lane_id: lead.laneId, host_id: lead.hostId, project_id: lead.projectId, report_id: id, status: 'active', from_queue: true, lease_until: lead.leaseUntil, claimed_at: lead.now.toISOString(), combined_into: lead.claimId })
+      .select('id')
+      .single()
+    // 23505: another lane or worker holds it now; it drops out of this fix.
+    if (!error) went.push(id)
+    else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: error.message })
+  }
+  return went
+}
+
 /** What the agent needs, so the worker makes no admin reads: the report, its fix packet and what earlier attempts did. */
-async function claimPayload(db: Db, reportId: string) {
+async function claimPayload(db: Db, reportId: string, combined: readonly string[] = []) {
   const { data: report, error } = await db.from('reports').select(REPORT_DETAIL_COLUMNS).eq('id', reportId).maybeSingle()
   if (error || !report) throw new Error(`report read failed: ${error?.message ?? 'not found'}`)
   const row = report as Record<string, unknown>
@@ -529,9 +594,18 @@ async function claimPayload(db: Db, reportId: string) {
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
   const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true })
   let fixPacket: string | null = null
+  // A combined fix (ADR 0111): one packet, one section per report, the lead first.
+  let others: Array<Record<string, unknown>> = []
+  if (combined.length) {
+    const { data: rows } = await db.from('reports').select(REPORT_DETAIL_COLUMNS).in('id', [...combined])
+    const byId = new Map(((rows ?? []) as Array<Record<string, unknown>>).map((r) => [String(r.id), r]))
+    others = combined.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r)
+  }
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
-    fixPacket = composeFixPacket(fixPacketContextFromReport(row, { nativePlaybook }), { task: 'none' })
+    fixPacket = others.length
+      ? composeTogetherPacket([fixPacketContextFromReport(row, { nativePlaybook }), ...others.map((r) => fixPacketContextFromReport(r))], { task: 'none' })
+      : composeFixPacket(fixPacketContextFromReport(row, { nativePlaybook }), { task: 'none' })
   } catch {
     fixPacket = null
   }
@@ -549,6 +623,8 @@ async function claimPayload(db: Db, reportId: string) {
       created_at: row.created_at ?? null,
       component: row.component ?? null,
       fix_packet: fixPacket,
+      // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
+      ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: (r.summary as string | null) ?? null })) } : {}),
       reproduction_steps: Array.isArray(row.reproduction_steps) ? row.reproduction_steps : [],
       stage2_analysis: s2 ? { rootCause: s2.rootCause ?? null } : null,
       fix_attempts: attempts,
@@ -647,7 +723,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   let candidates
   try {
-    candidates = await claimCandidates(db, lane, now)
+    candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE) })
   } catch (e) {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
@@ -676,13 +752,16 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
+  const combined = won.candidate.combined?.length
+    ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now }, won.candidate.combined)
+    : []
 
   let payload
   try {
-    payload = await claimPayload(db, won.candidate.id)
+    payload = await claimPayload(db, won.candidate.id, combined)
   } catch (e) {
     // Give the claim back: the worker cannot work without the report.
-    await db.from('work_claims').update({ status: 'done', outcome: 'skipped', finished_at: now.toISOString(), detail: 'The report could not be read.' }).eq('id', won.claimId)
+    await db.from('work_claims').update({ status: 'done', outcome: 'skipped', finished_at: now.toISOString(), detail: 'The report could not be read.' }).or(`id.eq.${won.claimId},combined_into.eq.${won.claimId}`)
     wlog.warn('claimed report unreadable', { claimId: won.claimId, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'The claimed report could not be read; the claim was given back.', 503)
   }
@@ -808,14 +887,15 @@ async function renew(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const own = await ownClaim(db, c, c.req.param('id') ?? '')
   if (own instanceof Refusal) return own.response
   const leaseUntil = new Date(now.getTime() + WORK_LEASE_MS).toISOString()
+  // A combined fix's child claims (ADR 0111) keep the lead's lease.
   const { data } = await db
     .from('work_claims')
     .update({ lease_until: leaseUntil, updated_at: now.toISOString() })
-    .eq('id', own.id)
+    .or(`id.eq.${own.id},combined_into.eq.${own.id}`)
     .eq('status', 'active')
     .gt('lease_until', now.toISOString())
     .select('id')
-  if (!data || (data as unknown[]).length === 0) {
+  if (!data || !(data as Array<{ id: string }>).some((r) => r.id === own.id)) {
     return err(c, 'LEASE_LOST', 'This claim already ended (its lease ran out or it was finished). Stop work on it; the report may be with another worker.', 409)
   }
   return c.json({ ok: true, data: { leaseUntil } })
@@ -862,6 +942,15 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .eq('status', 'active')
     .select('id')
   if (!ended || (ended as unknown[]).length === 0) return err(c, 'CLAIM_ENDED', 'This claim already ended.', 409)
+  // A combined fix (ADR 0111): its other reports' claims end the same way.
+  if (own.kind === 'fix') {
+    const { error: kidsErr } = await db
+      .from('work_claims')
+      .update({ status: 'done', outcome: d.outcome, failure_kind: d.failureKind, pr_url: d.prUrl, detail: d.detail, finished_at: now.toISOString(), updated_at: now.toISOString() })
+      .eq('combined_into', own.id)
+      .eq('status', 'active')
+    if (kidsErr && kidsErr.code !== '42703') wlog.warn('combined fix: child claims not ended', { claimId: own.id, err: kidsErr.message })
+  }
   if (own.kind === 'conflict') {
     const { data: laneRow } = await db.from('work_lanes').select('name').eq('id', own.lane_id).maybeSingle()
     await endConflictClaim(db, own, d, (laneRow as { name?: string } | null)?.name ?? 'a lane', now)

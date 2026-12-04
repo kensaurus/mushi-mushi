@@ -50,6 +50,7 @@ import { REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../
 import { runInBackground } from '../../_shared/background.ts';
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
+import { attachCombinedAttempts, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
@@ -792,8 +793,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .single();
 
     if (error) return dbError(c, error);
+    // A combined claim (ADR 0111): its other reports each get an attempt under this one.
+    const combined = await attachCombinedAttempts(db, { attemptId: fix!.id, reportId: report.id, projectId: report.project_id, agent: body.agent ?? 'claude_code' });
 
-    return c.json({ ok: true, data: { fixId: fix!.id } });
+    return c.json({ ok: true, data: { fixId: fix!.id, ...(combined.length ? { combinedReportIds: combined } : {}) } });
     }); // withIdempotency
   });
 
@@ -1911,6 +1914,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           .eq('id', fix.report_id)
           .in('project_id', projectIds)
           .in('status', OPEN_FOR_FIXING);
+        // A combined fix (ADR 0111): every report it fixes goes to Fixing with the PR.
+        await moveCombinedReportsToFixing(db, fixId, { url: updates.pr_url as string, branch: (updates.branch as string | undefined) ?? fix.branch }, async () => undefined);
         try {
           dispatchPluginEventDetached(db, fix.project_id, 'fix.applied', {
             report: { id: fix.report_id },

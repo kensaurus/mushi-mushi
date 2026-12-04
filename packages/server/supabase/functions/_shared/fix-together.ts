@@ -17,6 +17,8 @@ import { hasLiveAttempt, type AttemptLite } from './work-lanes.ts'
 import { signalDispatchBlock } from './report-signal.ts'
 import { featureRequestDispatchBlock } from './report-category.ts'
 
+/** What a daemon sends in its heartbeat's `takes` when it can run a combined fix (work_hosts.takes). */
+export const FIX_TOGETHER_TAKE = 'fix_together'
 /** Most findings one request takes; the console sends the first ones and says so. */
 export const TOGETHER_MAX_SELECTED = 20
 /** Most reports in one pull request: past this an agent's attention, and a reviewer's, spreads too thin. */
