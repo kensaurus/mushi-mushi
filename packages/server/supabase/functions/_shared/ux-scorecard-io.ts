@@ -134,6 +134,12 @@ export const UxScorecardSnapshot = z.object({
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
   pages: boundedArray(UxScorecardPage, UX_SCORECARD_MAX_PAGES),
+  /**
+   * Close a check sent in parts from the pages the server already holds (up
+   * to 200): its counts come from them, and a page left unscored reads "Not
+   * reviewed.". `pages` is then empty (re-score 2026-12-04).
+   */
+  fromSaved: z.boolean().optional(),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
@@ -259,6 +265,21 @@ export function partialRunIds<T extends { id: string; status: string; platform?:
   const out = new Set<string>()
   for (const r of done) {
     if (done.some((o) => o.id !== r.id && o.platform === r.platform && Math.abs(o.at - r.at) <= PARTIAL_WINDOW_MS && r.n < o.n * PARTIAL_SHARE)) out.add(r.id)
+  }
+  return out
+}
+
+/**
+ * Pure: the pages a check closed "from saved" counts, from its stored rows: a
+ * scored row as scored, any other as not reviewed.
+ */
+export function savedRowsAsPages(rows: ReadonlyArray<{ facts: unknown; scorecard: unknown; score: number | null }>): UxScorecardPage[] {
+  const out: UxScorecardPage[] = []
+  for (const r of rows) {
+    const facts = UxScorecardFacts.safeParse(r.facts)
+    if (!facts.success) continue
+    const score = r.score != null ? Score.safeParse(r.scorecard) : null
+    out.push(score?.success ? { facts: facts.data, score: score.data, shots: [] } : { facts: facts.data, shots: [], error: 'Not reviewed.' })
   }
   return out
 }

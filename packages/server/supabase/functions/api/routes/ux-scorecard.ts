@@ -82,6 +82,7 @@ import {
   UX_SCORECARD_RUN_ID_RE,
   defaultScorecardRun,
   partialRunIds,
+  savedRowsAsPages,
   isRunningStatus,
   keepThumbs,
   parseCauses,
@@ -104,6 +105,7 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
+import { UX_CAPTURES_MAX_RUN_PAGES } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
@@ -271,6 +273,17 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (priorErr) return dbError(c, priorErr)
     if (prior && (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'CONFLICT', 'That run id belongs to another kind of UX run.', 409)
     const now = new Date()
+    // A check sent in parts closes from the pages the server already holds (re-score 2026-12-04).
+    const fromSaved = parsed.data.fromSaved === true && !!prior && !parsed.data.pages.length
+    if (fromSaved) {
+      const priorId = (prior as { id: string }).id
+      const { data: rows, error: rErr } = await db.from('ux_surfaces').select('facts, scorecard, score').eq('run_id', priorId).limit(UX_CAPTURES_MAX_RUN_PAGES)
+      if (rErr) return dbError(c, rErr)
+      parsed.data.pages = savedRowsAsPages((rows ?? []) as Array<{ facts: unknown; scorecard: unknown; score: number | null }>)
+      // Pages never scored say so, and are not offered to the next review as waiting.
+      const { error: nErr } = await db.from('ux_surfaces').update({ status: 'blocked', note: 'Not reviewed.' }).eq('run_id', priorId).is('score', null).eq('status', 'pending')
+      if (nErr) return dbError(c, nErr)
+    }
     // The group route counted every cause before the stored list was cut; a later sync keeps that count.
     const found = Number((prior as { counts?: { causes_found?: unknown } | null } | null)?.counts?.causes_found)
     const { data: saved, error } = await db
@@ -280,7 +293,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       .single()
     if (error) return dbError(c, error)
     const runRowId = (saved as { id: string }).id
-    if (parsed.data.pages.length) {
+    // Closed from saved pages: the rows are already the server's; only the run row changes.
+    if (parsed.data.pages.length && !fromSaved) {
       // A page the server already scored keeps its score when the CLI resends it
       // unscored. Scored and unscored rows go in two upserts, so every row of a
       // batch names the same columns (a bulk upsert nulls a column a row leaves out).
