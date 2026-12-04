@@ -333,11 +333,27 @@ describe('ReportTriageBar Not a code bug', () => {
     expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'working_as_intended' })
   })
 
-  async function openClosePicker(source: string, onTriage = vi.fn(async () => {})) {
+  // Pentest re-test 2026-12-04 (ADR 0104): a dismissed report's worker run went on. The close
+  // says a fix is running and that closing stops it; the server stops it.
+  it('says a running fix stops when the report closes', async () => {
+    const onTriage = vi.fn(async () => {})
+    await openClosePicker('widget', onTriage, { lane: 'app-lane', started_at: '2026-12-04T01:30:00Z' })
+    expect(container.querySelector('[data-testid="triage-running-fix"]')?.textContent).toBe('A fix is running on the app-lane worker right now. Closing stops it.')
+    await act(async () => buttonByText('Close report and stop the fix')!.click())
+    expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'working_as_intended' })
+  })
+
+  it('with no fix running, the close says nothing about one', async () => {
+    await openClosePicker('widget')
+    expect(container.querySelector('[data-testid="triage-running-fix"]')).toBeNull()
+    expect(buttonByText('Close report')).toBeTruthy()
+  })
+
+  async function openClosePicker(source: string, onTriage = vi.fn(async () => {}), activeRun: ReportDetail['active_run'] = null) {
     await act(async () => {
       root.render(
         createElement(ReportTriageBar, {
-          report: { ...REPORT, source } as ReportDetail,
+          report: { ...REPORT, source, active_run: activeRun } as ReportDetail,
           onTriage,
           saving: false,
           savedAt: null,
@@ -355,14 +371,15 @@ describe('ReportTriageBar Not a code bug', () => {
       ?.querySelector('select') as HTMLSelectElement
   }
 
-  it('does not offer a false alarm on a widget report', async () => {
-    const reason = await openClosePicker('widget')
-    expect(Array.from(reason.options).map((o) => o.value)).not.toContain('false_alarm')
+  // Pentest re-test 2026-12-04: a tester's own SDK report had no fitting reason (ADR 0104).
+  it('offers "Test or false alarm" on a widget report too', async () => {
+    const reason = await openClosePicker('site_audit')
+    expect(Array.from(reason.options).map((o) => o.value)).toContain('false_alarm')
   })
 
-  it('offers a false alarm on a site audit and closes with it', async () => {
+  it('closes a widget report as a test or false alarm', async () => {
     const onTriage = vi.fn(async () => {})
-    const reason = await openClosePicker('site_audit', onTriage)
+    const reason = await openClosePicker('widget', onTriage)
     expect(Array.from(reason.options).map((o) => o.value)).toContain('false_alarm')
     await act(async () => {
       reason.value = 'false_alarm'

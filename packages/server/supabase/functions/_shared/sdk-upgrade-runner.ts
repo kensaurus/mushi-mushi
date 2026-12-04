@@ -26,11 +26,15 @@ import {
 import {
   archivedDirsFrom,
   computeBumpPlan,
+  declaredMushiDeps,
+  describeNoBumpReason,
   isUnderArchivedDir,
+  type DeclaredSdkDep,
   fetchAllLatestVersions,
   type BumpEntry,
 } from './sdk-upgrade-plan.ts'
 import { UPGRADE_BRANCH_PREFIX, completedJobCockpitFields } from './sdk-upgrade-gates.ts'
+import { fetchChangesSection } from './sdk-changelog.ts'
 import { pickSdkUpgradeRepo, type SdkUpgradeRepoRow } from './sdk-upgrade-repo.ts'
 import { SDK_UPGRADE_STALE_MS, shouldClaimSdkUpgradeJob } from './sdk-upgrade-reclaim.ts'
 
@@ -59,6 +63,11 @@ const PKG_PATH_IGNORE_RE =
 interface ScanResult {
   allBumps: BumpEntry[]
   filesToCommit: FileChange[]
+  /** Every Mushi dependency seen, bumped or not: the no-PR reason names them. */
+  declared: DeclaredSdkDep[]
+  scanned: number
+  notRead: number
+  archivedSkipped: number
 }
 
 export type SdkUpgradeRunResult =
@@ -225,12 +234,13 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
     const scanForBumps = async (ref: string): Promise<ScanResult> => {
       const allBumps: BumpEntry[] = []
       const filesToCommit: FileChange[] = []
+      const declared: DeclaredSdkDep[] = []
+      let scanned = 0
       const discovered = await discoverPackageJsonPaths(ref)
-      const pkgPaths = Array.from(
+      const allPaths = Array.from(
         new Set([...FIXED_PKG_PATH_CANDIDATES, ...discovered.paths]),
-      )
-        .filter((p) => !isUnderArchivedDir(p, discovered.archived))
-        .slice(0, MAX_PKG_FILES)
+      ).filter((p) => !isUnderArchivedDir(p, discovered.archived))
+      const pkgPaths = allPaths.slice(0, MAX_PKG_FILES)
       for (const pkgPath of pkgPaths) {
         const fileRes = await ghFetchOptional(
           `https://api.github.com/repos/${owner}/${repo}/contents/${pkgPath}?ref=${encodeURIComponent(ref)}`,
@@ -258,6 +268,8 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
         } catch {
           continue
         }
+        scanned++
+        declared.push(...declaredMushiDeps(pkg, pkgPath))
 
         const { bumps, updatedPkg } = computeBumpPlan(pkg, latestVersions)
         if (bumps.length === 0) continue
@@ -269,16 +281,26 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
         })
         allBumps.push(...bumps.map((b) => ({ ...b, path: pkgPath })))
       }
-      return { allBumps, filesToCommit }
+      return {
+        allBumps,
+        filesToCommit,
+        declared,
+        scanned,
+        notRead: Math.max(0, allPaths.length - pkgPaths.length),
+        archivedSkipped: discovered.archived.size,
+      }
     }
 
-    const { allBumps, filesToCommit } = await scanForBumps(defaultBranch)
+    const scan = await scanForBumps(defaultBranch)
+    const { allBumps, filesToCommit } = scan
 
     if (filesToCommit.length === 0 || allBumps.length === 0) {
-      log.info('sdk-upgrade-runner: all packages already up to date', { projectId: job.project_id })
+      log.info('sdk-upgrade-runner: nothing to bump', { projectId: job.project_id, declared: scan.declared.length })
+      // The true reason (what the repo declares, what was not read), not a
+      // blanket "already at the latest version".
       await finalize('completed_no_pr', {
         plan: [],
-        error: 'All @mushi-mushi/* packages are already at the latest version.',
+        error: describeNoBumpReason({ ...scan, latest: latestVersions }),
       })
       return { ok: true, status: 'completed_no_pr' }
     }
@@ -361,7 +383,8 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
       return { ok: true, status: 'awaiting_lockfile', branch }
     }
 
-    const prBody = buildUpgradePrBody(allBumps, filesToCommit.map((f) => f.path), 'helper_missing')
+    const changes = await fetchChangesSection(allBumps)
+    const prBody = buildUpgradePrBody(allBumps, filesToCommit.map((f) => f.path), 'helper_missing', changes)
 
     log.info('sdk-upgrade-runner: opening upgrade PR', {
       projectId: job.project_id,

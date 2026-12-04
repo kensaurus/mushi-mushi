@@ -81,7 +81,7 @@ from your own buttons.
 ## No bundler: script tag
 
 On a site with no build step (plain HTML, Rails or Django templates,
-WordPress, Webflow), paste one tag into `` instead of installing the
+WordPress, Webflow), paste one tag into `<head>` instead of installing the
 package:
 
 ```html filename="index.html"

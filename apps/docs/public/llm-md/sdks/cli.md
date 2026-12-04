@@ -19,7 +19,7 @@ you in through your browser, adds the SDK and writes your settings.
 npx mushi-mushi
 ```
 
-Every command on this page also runs as `npx mushi-mushi `. If you
+Every command on this page also runs as `npx mushi-mushi <command>`. If you
 use the CLI often, install it once and type `mushi` instead:
 
 ```bash
@@ -48,7 +48,7 @@ See the full walkthrough: [CLI ↔ console loop](/quickstart/cli-console-loop).
 | Step | Console | CLI |
 | --- | --- | --- |
 | Create project | **Set up**, or **Manage apps** → New project | Wizard opens `?setup=cli` |
-| Copy Project ID | Success panel UUID chip | `mushi init --project-id ` |
+| Copy Project ID | Success panel UUID chip | `mushi init --project-id <uuid>` |
 | Mint ingest key | **Set up → Test it → Generate API key** | Paste at prompt or `MUSHI_API_KEY=…` |
 | Wire repo | SDK install configurator | `mushi init` or `mushi connect --wait` |
 
@@ -74,7 +74,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi nudge` | Print a phase-tuned `Mushi.init()` snippet (`alpha` / `beta` / `ga`) |
 | `mushi widget show` | The bug widget's look as the console serves it: colour, corner, theme, trigger text, launcher |
 | `mushi widget set` | Change it without a redeploy, e.g. `--accent '#3b5bdb' --position bottom-left --theme dark --trigger-text 'Report a bug'` (`--accent auto` matches your site; owners and admins). A value your app's code sets wins ([ADR 0068](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0068-host-code-wins-over-console-widget-settings.md)) |
-| `mushi reset  --confirm` | Archive project and wipe test data (irreversible) |
+| `mushi reset <projectId> --confirm` | Archive project and wipe test data (irreversible) |
 | `mushi completion <bash\|zsh\|fish>` | Print a tab-completion script generated from the live command tree |
 
 ### `mushi doctor`
@@ -112,10 +112,10 @@ mushi nudge --phase ga --max 2 --cooldown 24 --dwell 5 --welcome 10
 |------|---------|
 | `--phase <alpha\|beta\|ga>` | Release phase preset (default `beta`) |
 | `--explain` | Print a human-readable summary of what the preset does |
-| `--max ` | Override `maxProactivePerSession` (≥ 1) |
-| `--cooldown ` | Override `dismissCooldownHours` (≥ 0) |
-| `--dwell ` | Override page-dwell threshold (`0` disables) |
-| `--welcome ` | Override first-session welcome delay (`0` disables) |
+| `--max <n>` | Override `maxProactivePerSession` (≥ 1) |
+| `--cooldown <hours>` | Override `dismissCooldownHours` (≥ 0) |
+| `--dwell <minutes>` | Override page-dwell threshold (`0` disables) |
+| `--welcome <seconds>` | Override first-session welcome delay (`0` disables) |
 
 ---
 
@@ -187,7 +187,7 @@ mushi outbox discard <messageId> --yes
 
 ## Agentic fixes
 
-### `mushi fix `
+### `mushi fix <reportId>`
 
 Dispatch an agentic fix for a classified report.
 
@@ -207,8 +207,8 @@ mushi fix $REPORT_ID --agent cursor_cloud --wait && echo "Fix PR opened"
 
 | Flag | Description |
 | ---- | ----------- |
-| `--agent ` | `claude_code` (default), `cursor_cloud`, `codex`, `mcp` |
-| `--model ` | Model override for `cursor_cloud` (e.g. `composer-latest`) |
+| `--agent <name>` | `claude_code` (default), `cursor_cloud`, `codex`, `mcp` |
+| `--model <slug>` | Model override for `cursor_cloud` (e.g. `composer-latest`) |
 | `--no-auto-pr` | Skip automatic PR creation for `cursor_cloud` |
 | `--wait` | Poll until terminal state; exits non-zero on failure |
 | `--repo <repoId\|owner/name>` | Linked repo to open the fix PR against, for a project with several repos. Defaults to the primary repo. A name is looked up among the project's linked repos |
@@ -290,14 +290,14 @@ For each report it:
    fixed with a team note saying so, and no agent runs. A report from a person
    is never closed this way, and a check it cannot read back, or a file that
    moved, is left to the agent.
-3. Creates a worktree from `origin/` on
-   `bugfix/MUSHI--local-cursor` (`-local-claude` with Claude Code)
+3. Creates a worktree from `origin/<default branch>` on
+   `bugfix/MUSHI-<reportId>-local-cursor` (`-local-claude` with Claude Code)
    and runs `cursor-agent -p` or `claude -p` in it (30 minutes at most),
    after installing the worktree's dependencies from
    its lockfile (pnpm, npm or yarn) so the agent can run the tests and your
    commit hooks work. The agent's environment has no credentials, and
    version control inside it cannot reach the remote.
-4. With changes: commits, pushes, opens a draft PR with `Mushi report: `,
+4. With changes: commits, pushes, opens a draft PR with `Mushi report: <id>`,
    registers the fix attempt (like the MCP tool `submit_fix_result`) and
    queues the Opus review, so the PR follows the same review and release
    train as a cloud agent's. Without changes: records the agent's
@@ -317,7 +317,7 @@ mushi work --repo-dir ~/code/my-app --recheck
 ```
 
 A report whose local run ended without a pull request in the last 7 days
-(a timeout, no change, or a verdict) is skipped; pass `--report ` to run
+(a timeout, no change, or a verdict) is skipped; pass `--report <id>` to run
 it anyway. When the agent cannot run at all (its plan is out of usage, or it
 is signed out), `mushi work` closes that run without a cooldown, commits
 nothing and stops, so the rest of the batch is left for later. The agent has 30 minutes, so a report that names several pages is
@@ -340,16 +340,16 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 
 | Flag | Description |
 | --- | --- |
-| `--repo-dir ` | A clone of the app repo; only worktrees are created in it |
-| `--max ` | Reports per run (default 3, at most 10) |
-| `--report ` | Work on this report only |
-| `--agent ` | `cursor` (default) or `claude`. `claude` needs CLI 0.36.0 or later |
-| `--project ` | Project ID (overrides `MUSHI_PROJECT_ID`) |
+| `--repo-dir <path>` | A clone of the app repo; only worktrees are created in it |
+| `--max <n>` | Reports per run (default 3, at most 10) |
+| `--report <id>` | Work on this report only |
+| `--agent <name>` | `cursor` (default) or `claude`. `claude` needs CLI 0.36.0 or later |
+| `--project <id>` | Project ID (overrides `MUSHI_PROJECT_ID`) |
 | `--followups` | Fix the Opus "fix first" findings on pull requests `mushi work` opened, and push to them |
 | `--recheck` | Run every open code-audit report's own check again on the base branch and close those that no longer reproduce; no agent, no tokens. With `--dry-run`, only count them. Needs CLI 0.37.0 or later |
-| `--model ` | Model for the agent: `cursor-agent --list-models`, or for Claude Code an alias (`opus`, `sonnet`, `haiku`) or a full `claude-…` id |
+| `--model <id>` | Model for the agent: `cursor-agent --list-models`, or for Claude Code an alias (`opus`, `sonnet`, `haiku`) or a full `claude-…` id |
 | `--keep` | Keep the worktree afterwards |
-| `--sandbox ` | Where the agent and the repo's code run: `auto` (default: the bubblewrap sandbox, or refuse to start) or `off` (no sandbox, on purpose). See [How local agents are isolated](/security/local-agents) |
+| `--sandbox <mode>` | Where the agent and the repo's code run: `auto` (default: the bubblewrap sandbox, or refuse to start) or `off` (no sandbox, on purpose). See [How local agents are isolated](/security/local-agents) |
 | `--cursor-api-key` | Hand `CURSOR_API_KEY` from this environment to Cursor runs. Without it the key never reaches an agent |
 | `--dry-run` | Show the plan; change nothing |
 | `--json` | Machine-readable JSON output |
@@ -449,10 +449,10 @@ before anything leaves the machine.
 
 | Command | Flags |
 | --- | --- |
-| `mushi work --daemon` | `--worker-config ` (default `~/.config/mushi/worker.json`), `--agent ` (overrides the config's `agent`) |
-| `mushi worker install` | `--lanes-conf `, `--clone-root `, or one lane: `--lane`, `--project`, `--repo-dir`, `--model`; `--stop-at ` (every lane's stop date on first registration), `--cursor-account ` (spend only that Cursor account), `--agent cursor\|claude` (the agent every lane runs, stored as `agent` in `worker.json`; with `claude`, lane models that are not Claude ids fall back to Claude Code's default and Switch account does not apply), `--endpoint`, `--key-stdin`, `--no-service`, `--yes`, `--dry-run` |
-| `mushi worker status` | `--project `, `--json` |
-| `mushi worker sandbox-login` | `--agent cursor\|claude` (Cursor: signs in inside the sandbox; Claude Code: keeps the token from `claude setup-token`), `--token-stdin`, `--worker-config ` |
+| `mushi work --daemon` | `--worker-config <path>` (default `~/.config/mushi/worker.json`), `--agent <name>` (overrides the config's `agent`) |
+| `mushi worker install` | `--lanes-conf <path>`, `--clone-root <dir>`, or one lane: `--lane`, `--project`, `--repo-dir`, `--model`; `--stop-at <time>` (every lane's stop date on first registration), `--cursor-account <email>` (spend only that Cursor account), `--agent cursor\|claude` (the agent every lane runs, stored as `agent` in `worker.json`; with `claude`, lane models that are not Claude ids fall back to Claude Code's default and Switch account does not apply), `--endpoint`, `--key-stdin`, `--no-service`, `--yes`, `--dry-run` |
+| `mushi worker status` | `--project <id>`, `--json` |
+| `mushi worker sandbox-login` | `--agent cursor\|claude` (Cursor: signs in inside the sandbox; Claude Code: keeps the token from `claude setup-token`), `--token-stdin`, `--worker-config <path>` |
 | `mushi worker revoke` | `--yes` |
 
 `mushi worker install` also takes `--sandbox auto|off` and `--cursor-api-key`,
@@ -534,13 +534,13 @@ mushi ux run --dev "pnpm dev --port {port}" --agent cursor-cloud --model grok-4.
 mushi ux open <runId>                                    # dashboard for a past run
 ```
 
-The run ends with a branch, `mushi-ux/`, for you to review and open as a draft PR. Nothing is merged.
+The run ends with a branch, `mushi-ux/<runId>`, for you to review and open as a draft PR. Nothing is merged.
 
 With `--steps` (on by default in `mushi ux ui`), the agent first plans each screen as 2–5 small, separate improvements without editing, then makes one per attempt; each step is measured and kept or rolled back on its own, so one bad step never costs the rest.
 
-A run that stops for any reason (Stop, a closed terminal, a killed process) can be resumed with **Resume** in `mushi ux ui`, or with `mushi ux run --resume `: it carries on from the first unfinished screen with the settings it started with.
+A run that stops for any reason (Stop, a closed terminal, a killed process) can be resumed with **Resume** in `mushi ux ui`, or with `mushi ux run --resume <runId>`: it carries on from the first unfinished screen with the settings it started with.
 
-A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore ` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
+A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore <selector>` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
 
 To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [UX runs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
 
@@ -859,7 +859,7 @@ mushi test                           # synthetic report end-to-end
 For a team with more than one app. These read team-wide data, so they need an
 account-level key (console: **Connect → MCP → account key**), not a key bound
 to one project. If you belong to several teams, the error lists each one with
-the `--org ` to pass.
+the `--org <id>` to pass.
 
 ```bash
 mushi portfolio show                 # each app: health, open reports, holes, SDK version, last release

@@ -209,6 +209,8 @@ describe('every state', () => {
     const s = stateOf(PERSON, [attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9, pr_state: 'closed' })])
     expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' } })
     expect(s.line).toMatch(/^PR #9 was closed without merging/)
+    // The line says "or close the bug": the page offers that close beside the main button (P-SBC2).
+    expect(s.close_offered).toBe(true)
   })
 
   it('Needs you: a skipped fix', () => {

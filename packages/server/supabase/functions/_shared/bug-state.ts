@@ -106,6 +106,13 @@ interface BugState {
    */
   agent_verdict?: string
   /**
+   * Its fix PR closed without merging and the line says "or close the bug":
+   * the bug page offers "Close as fixed" beside the main button, asking how it
+   * was fixed (P-SBC2, live walk 2026-12-04: the only close was the Status
+   * select further down, with no place for the evidence).
+   */
+  close_offered?: boolean
+  /**
    * `live`: when the first production deploy containing the fix ran (ISO).
    * The console says "Live since 22 Nov" in the viewer's own day: the
    * server cannot know it (re-check 2026-12-01 night, R10).
@@ -525,12 +532,15 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   // waiting for a fix. It counted as "Needs you" until 2026-12-01 (48 of
   // glot.it's 230).
   if (latest.pr_state === 'closed') {
-    return make(
-      'diagnosed',
-      `${prName(latest).replace(/^the/, 'The')} was closed without merging. Copy the fix prompt to try again, or close the bug.`,
-      fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
-      fixOffered,
-    )
+    return {
+      ...make(
+        'diagnosed',
+        `${prName(latest).replace(/^the/, 'The')} was closed without merging. Copy the fix prompt to try again, or close the bug.`,
+        fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
+        fixOffered,
+      ),
+      close_offered: true,
+    }
   }
   const conclusion = (latest.check_run_conclusion ?? '').toLowerCase()
   if (latest.pr_url && !isAttemptMerged(latest) && CI_HARD_FAIL.has(conclusion)) {

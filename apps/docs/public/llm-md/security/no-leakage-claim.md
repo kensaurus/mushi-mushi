@@ -49,7 +49,7 @@ This page is the single-source citation for the privacy claims made on the Mushi
 
 **No hard "BYOK only" switch yet (Wave 5 Gap D):** `project_settings.require_byok` exists in the schema, but no edge function reads it today, so it does not block the platform-key fallback. To keep every call on your accounts, add both an Anthropic and an OpenAI key.
 
-**Vault encryption:** BYOK key values are stored as `vault://` references pointing to Supabase Vault (`vault.secrets`). `dereferenceKey()` in `_shared/byok.ts` rejects a raw (non-vault) key reference when the environment is `production`.
+**Vault encryption:** BYOK key values are stored as `vault://<id>` references pointing to Supabase Vault (`vault.secrets`). `dereferenceKey()` in `_shared/byok.ts` rejects a raw (non-vault) key reference when the environment is `production`.
 
 ---
 
@@ -70,7 +70,7 @@ There are two fix paths, and they treat code differently:
 
 ## Vault secret scoping
 
-**Control (Wave 5 Gap F):** The `vault_store_secret(name, value, project_id)` Postgres function now enforces the naming convention `mushi__*` when `project_id` is supplied. A misconfigured caller cannot overwrite a different tenant's secret. The three-arg form is used by all admin routes that manage BYOK keys.
+**Control (Wave 5 Gap F):** The `vault_store_secret(name, value, project_id)` Postgres function now enforces the naming convention `mushi_<project_id>_*` when `project_id` is supplied. A misconfigured caller cannot overwrite a different tenant's secret. The three-arg form is used by all admin routes that manage BYOK keys.
 
 ---
 

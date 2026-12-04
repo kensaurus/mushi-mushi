@@ -79,7 +79,7 @@ BYOK keys you add in Settings.
 | Provider | What's tested |
 |----------|--------------|
 | **Anthropic** | A 1-token `POST /v1/messages` call: confirms the key works and can reach the probe model |
-| **OpenAI** | `GET /v1/models/`: confirms the key and its access to the model, and costs nothing |
+| **OpenAI** | `GET /v1/models/<probe model>`: confirms the key and its access to the model, and costs nothing |
 
 Each card shows a **status badge** (`ok`, `degraded`, `down` or `unknown`), the
 **latency**, and the **last probed** time. Click **Probe now** to run the test on demand.

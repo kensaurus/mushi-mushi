@@ -118,6 +118,15 @@ describe('bulk confirm copy (#87)', () => {
     expect(fixed.title).toBe('Mark 1 report fixed?')
     expect(fixed.confirmLabel).toBe('Mark fixed')
   })
+
+  // ADR 0104: close many "already fixed" reports at once, with one note.
+  it('"Close as fixed" says running fixes stop and closed reports are skipped', () => {
+    const close = bulkConfirmCopy({ action: 'close_fixed' }, 11)
+    expect(close.title).toBe('Close 11 reports as fixed?')
+    expect(close.body).toMatch(/a fix still running on one is stopped/)
+    expect(close.body).toMatch(/already closed are skipped/)
+    expect(close.confirmLabel).toBe('Close as fixed')
+  })
 })
 
 describe('sanitizeListFilters (stale bookmarks)', () => {

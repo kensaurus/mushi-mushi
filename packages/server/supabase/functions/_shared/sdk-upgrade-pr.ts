@@ -90,6 +90,8 @@ export function buildUpgradePrBody(
   plan: BumpEntry[],
   changedFiles: string[],
   lockfile: LockfileOutcome,
+  /** "What changed" from the packages' changelogs (sdk-changelog.ts); '' leaves it out. */
+  changes = '',
 ): string {
   const bumpTable = plan
     .map((b) => `| \`${b.package}\` | \`${b.from}\` | \`${b.to}\` |${b.umbrellaPath ? ` same code ships in \`mushi-mushi\` (\`${b.umbrellaPath}\`)` : ''}`)
@@ -110,7 +112,7 @@ ${bumpTable}
 ### Files changed
 ${fileList}
 
-${lockfileSection(lockfile)}
+${changes ? `${changes}\n\n` : ''}${lockfileSection(lockfile)}
 
 **Capacitor / React Native projects:** After the lockfile is updated, run:
 
@@ -143,6 +145,7 @@ export function openSdkUpgradePr(
     branch: string
     plan: BumpEntry[]
     lockfile: LockfileOutcome
+    changes?: string
   },
   log?: SimpleLogger,
 ): Promise<{ url: string; number: number }> {
@@ -154,7 +157,7 @@ export function openSdkUpgradePr(
       base: opts.base,
       branch: opts.branch,
       title: SDK_UPGRADE_PR_TITLE,
-      body: buildUpgradePrBody(opts.plan, changedManifestPaths(opts.plan), opts.lockfile),
+      body: buildUpgradePrBody(opts.plan, changedManifestPaths(opts.plan), opts.lockfile, opts.changes ?? ''),
       labels: SDK_UPGRADE_PR_LABELS,
     },
     log,

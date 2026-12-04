@@ -74,14 +74,14 @@ rather than `actorUserId`, and the `judge` fields differ. See
 
 ## Signature verification
 
-`createPluginHandler` checks the [Standard Webhooks](https://www.standardwebhooks.com/) headers when they are present: `webhook-signature: v1,` is HMAC-SHA256 over `${webhook-id}.${webhook-timestamp}.${rawBody}`, with the timestamp in seconds. Otherwise it checks the legacy `X-Mushi-Signature: t=<unix-ms>,v1=` header, HMAC-SHA256 over `${t}.${rawBody}`. Both reject a timestamp more than 5 minutes off.
+`createPluginHandler` checks the [Standard Webhooks](https://www.standardwebhooks.com/) headers when they are present: `webhook-signature: v1,<base64>` is HMAC-SHA256 over `${webhook-id}.${webhook-timestamp}.${rawBody}`, with the timestamp in seconds. Otherwise it checks the legacy `X-Mushi-Signature: t=<unix-ms>,v1=<hex>` header, HMAC-SHA256 over `${t}.${rawBody}`. Both reject a timestamp more than 5 minutes off.
 
 To check by hand, use `verifyStandardWebhooksSignature({ rawBody, webhookId, webhookTimestamp, webhookSignature, secret })` or `verifySignature({ rawBody, header, secret })`. Always pass the exact raw body you received, not re-serialized JSON.
 
 ## Publishing to the marketplace
 
 1. Open a PR with a migration in `packages/server/supabase/migrations/` that inserts a `plugin_registry` row. Required columns: `slug`, `name`, `short_description`, `publisher`, and `manifest` (a JSON object with `subscribes`, the default event list, and `config`). Optional: `long_description`, `homepage_url`, `source_url`, `required_scopes`, `category`.
-2. Add a doc page at `apps/docs/content/plugins/.mdx`.
+2. Add a doc page at `apps/docs/content/plugins/<slug>.mdx`.
 3. Once the migration is applied to the database, the listing appears under **Marketplace** for every project.
 
 ## Local testing

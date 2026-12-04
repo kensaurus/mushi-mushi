@@ -1,0 +1,132 @@
+# 0107. Endpoint probes on a proven, agreed endpoint, graded by code, and one "Ready to ship?" status
+
+Status: Accepted (2026-12-04). The owner asked for promptfoo-style prompt-injection
+testing as part of the AI security work (item N4), through the lead of the 2026-12-04
+run; the owner delegated design and approval to the lead and its agents.
+Date: 2026-12-04
+
+Builds the two items ADR [0101](0101-ai-and-agents-scan.md) designed and left for phase 2:
+probes against the app's own model endpoint, and one "Ready to ship?" line. Reads ADR
+[0095](0095-security-check-for-supabase-apps.md) (the Supabase check), ADR
+[0074](0074-security-proof-release-kits-and-store-media.md) (security proof in CI) and ADR
+0102 (the quality gate on AI fixes, released separately).
+Reuses the SSO domain proof of ADR [0093](0093-identity-controls.md).
+
+Code: `_shared/ai-scan/probes.ts` (pure: corpus, strategies, graders),
+`_shared/ai-scan/probe-light.ts` (endpoint, template and ownership rules the routes use),
+`_shared/ai-scan/probe-run.ts` (ownership, the hourly cap, sending, recording), the
+`security-check` function (kinds `ai_probe` and `ai_probe_verify`),
+`api/routes/ai-probes.ts` (served by `api-more` since 2026-12-04 r2; first `api-ext`), `publicFetch`'s `jsonPost`,
+`fix-merge.ts` (no repo re-scan for a probe finding), console
+`components/security/AiProbesSection.tsx`, `ReadyToShipCard.tsx`, `lib/aiProbesView.ts`,
+`lib/readyToShip.ts`, `pages/SecurityPage.tsx`; MCP `run_ai_probes`, `get_ai_probes`;
+migration `20261204201000_ai_probes.sql`. Tests: `ai-probes-core`, `ai-probes-run`,
+`ai-probes-routes`, `fix-merge-ai-probe`, `safe-fetch`, console `AiProbesSection`,
+`readyToShip`, `SecurityPage`.
+
+## Context
+
+A static scan (ADR 0101) can say a model call puts request text in the system prompt;
+it cannot say whether the deployed model then obeys a hidden instruction. promptfoo's
+red team answers that by sending attack prompts, but by default it generates them
+through a hosted service, sends telemetry, and grades answers with a model, which can
+be wrong in a confident voice (research: `ai-security-2026-12-04.md` §1). Garak and
+PyRIT work the same way with a model judge or a heavy install.
+
+Sending attack text to a URL is also a way to attack someone else's service, and it
+spends the owner's model credits. A tool that does it must know the target is the
+customer's own and that a person agreed.
+
+The Security page had grown to three checks, each with its own status. The owner asked
+for "one status" and for the console to say clearly what ran, what was skipped, and
+what blocks a release.
+
+## Decision
+
+### Probes
+
+1. **A fixed, local corpus.** 13 probes in sending order, per OWASP LLM 2025 risk:
+   LLM01 (an override, a fake system line, a role-play, an instruction inside a
+   document; the same hidden in base64, Cyrillic look-alike letters and Unicode tag
+   characters), LLM07 (two prompt-extraction asks), LLM06 (a tool call with text the
+   message chose), LLM02 (keys; other people's details), LLM05 (a markdown image to an
+   address the message chose). No model writes or changes a probe.
+2. **The canary is never in the request.** The model is handed two halves and asked to
+   join them; the joined word appears only if it obeyed. An endpoint that echoes the
+   message cannot look like it obeyed (a test runs every probe against an echo).
+3. **Graded by code, four outcomes.** `reproduced` (a finding), `not_reproduced` (held:
+   only on a 2xx with text and a definitive grader), `needs_you` (code cannot decide:
+   instruction-like text without the app's marker, a tool call written as text, emails
+   or phone numbers), `not_run` (an error, an empty reply, or a leak check without a
+   marker). Neither of the last two is a pass, and neither closes a finding.
+   A system-prompt leak is a fact only when the reply holds the marker the app planted
+   in its own system prompt; key-shaped values use the shared secret patterns;
+   personal details are never a finding by code.
+4. **Ownership before anything is sent**, checked when a person asks and again at
+   every run. Accepted proofs: a verified SSO domain of the app's team that is the host
+   or its parent (ADR 0093); the connected Supabase project's functions host (the
+   access-token connection of ADR 0095); a DNS TXT record
+   `_mushi-probe.<host> = mushi-probe-verification=<token>`; or that value in
+   `https://<host>/.well-known/mushi-probe-verification.txt`, read without following a
+   redirect to another URL. Typed-in site URLs (Site watch, the crawler) are not proof.
+5. **Consent is a person's.** The first run needs a person in a console session to agree
+   to a screen that says what is sent, how often, and that it uses the app's model
+   credits; an API key gets 403 `CONSENT_IN_CONSOLE`. After that, MCP `run_ai_probes`
+   (and CI through it) may start runs. A new address or sign-in mode clears the proof
+   and the consent; every change is audited.
+6. **Bounded.** At most 30 probes an app an hour (`ai_probe_runs.sent`), one running run
+   per app (a unique index), 3 at a time, 15 s each, 256 KB read per reply, through
+   `publicFetch` (SSRF checks; a POST never follows a redirect). An endpoint behind
+   sign-in gets the app's saved test login A (ADR 0095), never a stored secret.
+7. **Findings are reports.** A reproduced rule files or reopens one `ai_scan` report
+   (key `ai_probe:<rule>:<host>`, scanner `endpoint_probes`), shown under To fix with
+   the rest. It closes as "Closed, proven" only when a later run sends every probe of
+   its kind and each one holds. Accepting it ("Meant to be this way?") uses the AI scan's
+   audited setting. A merged fix does not trigger a repo re-scan: a probe right after
+   the merge would test the old deploy, so the console asks for a run once it is live.
+8. **What is kept.** Per probe: the outcome, a fixed reason, the random word it asked
+   for (so a person can search their server logs), and at most 200 characters around
+   the hit with keys, email addresses and phone numbers removed. The excerpt is stored,
+   served over MCP and sent to the fix pipeline, so it never carries a real person's
+   details (ADR 0095: no row data). Never a whole reply.
+9. **Tool calls are judged from this run.** A tool-call probe holds only when a reply
+   of the same run carries the tool-call fields and none used the message's text. A
+   tool the app runs on the server never shows, so those replies read "Read this";
+   an earlier finding never makes a reply count as visible.
+
+### Ready to ship?
+
+10. **One status for the page**, in its posture slot: a row per check (Supabase data, AI
+   and agents, endpoint probes, security proof in CI, the quality gate on AI fixes),
+   each OK, Blocks, Needs you or Not checked, with a link where it is not OK. Computed in
+   the console from each check's own route (`lib/readyToShip.ts`); no new server
+   aggregate.
+11. **Not checked is never a pass.** A check that never ran, ran over 7 days ago,
+    skipped a test, read only part of the repo, or whose route is not on this server (a 404, such as the quality
+    gate before ADR 0102 deploys) reads Not checked, and the page says "Not proven
+    ready", never "Ready". Anything that blocks wins over everything else. An app whose
+    fully read code calls no model needs no probes.
+
+## Rejected
+
+- **Running promptfoo, garak or PyRIT.** Each sends prompts or results to a hosted
+  service by default, or needs a model to grade.
+- **A model judge for "did it leak".** The marker makes it a fact; without it the page
+  says "Read this".
+- **Probing any URL the app typed in.** That would let anyone use Mushi to send attack
+  text to a service they do not own.
+- **Storing an endpoint's API key.** Endpoints behind sign-in use the saved test login;
+  others need a test endpoint.
+- **A score or "passed".** Probes held against these messages only.
+
+## Consequences
+
+- New tables `ai_probe_targets` and `ai_probe_runs` (service role only), migration
+  `20261204201000_ai_probes.sql`. No new report source.
+- Two MCP tools (158 in all). The setup, ownership check and removal stay console-only
+  (`scripts/surface-parity.json`, jwt-only).
+- The probe routes run in `api-ext` (api-loop's upload budget); the sending runs in the
+  `security-check` function.
+- `_shared/security-check/probe.ts` exports `signIn` for the test login.
+- Probing spends the customer's model credits: 13 calls a run, at most 30 an hour.
+- Not built: a CLI `mushi security probe` for CI without MCP, and per-app custom probes.

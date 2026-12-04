@@ -24,7 +24,7 @@ a prompt. There is nothing to download. It takes about five minutes.
 4. Pick the **Script tag** tab.
 5. Copy the line it shows.
 
-**You'll see:** a line that starts with `
+**You'll see:** a line that starts with `<script async`. If it has `YOUR_SDK_KEY` in it, the key is not filled in yet: see [If nothing shows up](#if-nothing-shows-up).
 
 ### Paste it into Lovable or Bolt
 
@@ -142,10 +142,10 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
   **Script tag** tab, click **Generate API key** in the **Mint your API key**
   box above the line. If there is no such box, click **Rotate** next to your
   key in the same card. The real key fills in. Copy the line again.
-- **No button:** ask Lovable or Bolt to show you the `` of
+- **No button:** ask Lovable or Bolt to show you the `<head>` of
   `index.html` and check the line is there, unchanged. Then publish again.
 - **Your project has no `index.html`** (a Next.js app, for example): ask it to
-  add the same line to the page `` of the root layout instead.
+  add the same line to the page `<head>` of the root layout instead.
 - **Button, but no report in the console:** check that `data-project` and
   `data-key` in your app match the Script tag tab exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)

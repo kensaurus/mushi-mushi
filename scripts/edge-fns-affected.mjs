@@ -107,7 +107,31 @@ export function affectedFunctions({ root, changed }) {
   return { all: false, functions: [...affected].sort() }
 }
 
+/**
+ * Functions that forward paths to other functions of this project
+ * (_shared/edge-proxy.ts): `api` forwards route groups to api-ext, api-loop
+ * and api-more.
+ */
+const FORWARDERS = ['api']
+
+/**
+ * The order to deploy `names` in: every other function first, the forwarders
+ * last. A route group that moved to a new overflow function is forwarded by
+ * the new `api`; deployed first, `api` would send those paths to a function
+ * that is not there yet (404) until the next upload finished (2026-12-04 r2,
+ * api-more).
+ * @param {string[]} names
+ * @returns {string[]}
+ */
+export function deployOrder(names) {
+  return [...names.filter((n) => !FORWARDERS.includes(n)), ...FORWARDERS.filter((f) => names.includes(f))]
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === '--order') {
+    process.stdout.write(`${deployOrder(process.argv.slice(3).flatMap((a) => a.split(/\s+/)).filter(Boolean)).join(' ')}\n`)
+    process.exit(0)
+  }
   const i = process.argv.indexOf('--base')
   const base = i > 0 ? process.argv[i + 1] : ''
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')

@@ -71,7 +71,7 @@ A check records the app version, build number, over-the-air update, commit, web 
 - **Check my site** records the address and the time.
 - The capture workflow and the scripts in `docs/templates/ux-native/` write a `build.json` (from `dumpsys package` on Android, the app's `Info.plist` on iOS) that the page and `mushi-ux upload` read.
 - `mushi-ux upload` also takes `--app-version`, `--build`, `--ota` and `--commit`; in CI the commit is filled in for you.
-- A web scorecard (`mushi-ux scorecard`) reads the site's ``, `/version.json` or `/__version`.
+- A web scorecard (`mushi-ux scorecard`) reads the site's `<meta name="version">`, `/version.json` or `/__version`.
 
 ## Doing it by hand
 

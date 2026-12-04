@@ -28,9 +28,10 @@ before any agent sees it.
 approval, every lesson already in use waits for an owner or admin. Until someone approves
 it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
 rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
-your approval before agents can use them"). Open **Rules in use** and click **Approve** on
-each one you still want. Members see the same count and who can approve; they cannot
-approve.
+your approval before agents can use them"). Open **Rules in use**, read them, tick the ones
+you still want (or none) and click **Approve N selected** or **Approve all N shown**: one
+request approves them all and says how many were approved, how many already were, and why
+any was not. Members see the same count and who can approve; they cannot approve.
 </Callout>
 
 **First on the page:** one line on what the rules do and how things stand, with one
@@ -53,9 +54,13 @@ when rules are in use and nothing is ready.
 4. **You promote** — open **Recurring patterns**, read the suggested rule, and click
    **Promote**. The pattern becomes a lesson waiting for approval.
 5. **An owner or admin approves** — on **Rules in use**, a lesson that says
-   **Waiting for approval** has an **Approve** button. Until someone approves it, no
-   agent, MCP tool or lessons file sees it. Each approval is written to the audit log
-   first; if that fails, nothing changes. If the lesson's text changes later (an edit,
+   **Waiting for approval** has an **Approve** button. To approve many at once, tick them
+   in the bar above the list (or tick none) and click **Approve N selected** or
+   **Approve all N shown**. The result stays above the list: approved, already approved,
+   and each one not approved with its reason (a retired lesson, or an app where you are
+   not an owner or admin). Until someone approves a lesson, no agent, MCP tool or lessons
+   file sees it. Each approval is written to the audit log first, one row per lesson; if
+   that fails, nothing changes. If the lesson's text changes later (an edit,
    or Mushi rewriting its summary), it waits for approval again.
 6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and

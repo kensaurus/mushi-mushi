@@ -18,7 +18,7 @@ Two ways to run every service in containers, with no Supabase account:
 | Mushi images | Pulled from GHCR (amd64, arm64) | Built on your machine |
 | Console | Configured at start, any domain | URL baked in at build |
 | Secrets and first account | Generated; sign-up closed, admin created | Generated; first sign-up owns the instance |
-| Backups, updates, HTTPS | `sh mushi.sh backup`, `update`, `https ` | By hand |
+| Backups, updates, HTTPS | `sh mushi.sh backup`, `update`, `https <domain>` | By hand |
 | Checked | From an empty server in CI before every image release | By hand on a clean machine (2026-11-19) |
 
 Already have a Supabase project? The [quickstart](/self-hosting) (`selfhost up`) uses it instead of Docker.
@@ -118,8 +118,8 @@ Examples as of November 2026, from Ollama's library:
 Ollama serves a 4,096-token context unless told otherwise and cuts longer
 prompts without an error. A diagnosis prompt is larger, so give the model
 room: set `OLLAMA_CONTEXT_LENGTH=32768` for the Ollama server, or make a copy
-of the model with a Modelfile (`FROM ` and `PARAMETER num_ctx 32768`,
-then `ollama create  -f Modelfile`) and give `mushi.sh llm` that name.
+of the model with a Modelfile (`FROM <model>` and `PARAMETER num_ctx 32768`,
+then `ollama create <name> -f Modelfile`) and give `mushi.sh llm` that name.
 
 On Linux, Ollama listens on `127.0.0.1` only, which containers cannot reach.
 Set `OLLAMA_HOST=0.0.0.0` (and keep port 11434 closed at your firewall), or
@@ -151,7 +151,7 @@ private. To update Supabase's own services, use the kit's `update.sh`
 
 **When `latest` moves.** New images come out once a week (Thursday evening,
 Japan time) when anything in them changed, tagged
-`-selfhost.` and `latest`, and with every release of the
+`<version>-selfhost.<YYYYMMDD>` and `latest`, and with every release of the
 `mushi-mushi` package. Each one installs from scratch in CI before it is
 pushed. `latest` does not follow every change to the code, because
 `mushi.sh update` applies migrations as it starts. To stay on a version, pass
@@ -303,7 +303,7 @@ one-command install above has all three.
 
 ## Notes for both
 
-- **TLS / domain**: the one-command install has `sh mushi.sh https `.
+- **TLS / domain**: the one-command install has `sh mushi.sh https <domain>`.
   From source, set `MUSHI_PUBLIC_URL` and `MUSHI_SITE_ADDRESS` to
   `https://your-domain`, and Caddy provisions a certificate.
 - **Internal functions** (`classify-report`, `fix-worker`, `judge-batch`, …)

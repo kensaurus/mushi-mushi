@@ -37,7 +37,7 @@ install it like any listed plugin.
 | --- | --- |
 | `report.created` | Create a Jira issue under `jiraProjectKey`, labelled with category and severity (`unknown` here, since triage hasn't run yet) |
 | `report.status_changed` | Run the Jira transition from `statusToTransition` (defaults: pending/classified/grouped → To Do, fixing → In Progress, fixed/dismissed → Done) |
-| `fix.applied` | Comment `Mushi fix applied: `. `fix.applied` carries no summary, so none is added |
+| `fix.applied` | Comment `Mushi fix applied: <PR link>`. `fix.applied` carries no summary, so none is added |
 
 The report → issue mapping is kept in memory, so after a restart status
 changes and fix comments for older reports are skipped.

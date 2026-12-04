@@ -183,7 +183,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/credits",
     markdown: "admin/credits.md",
     keywords: ["admin", "credits", "spend"],
-    headings: ["Cursor: fix bugs", "Cursor: improve your apps with skills", "Firecrawl: find bugs on your live sites", "Site audit", "Search rank", "Where the fixes go"],
+    headings: ["Who fixes your bugs, and who pays", "Cursor: fix bugs", "Cursor: improve your apps with skills", "Firecrawl: find bugs on your live sites", "Site audit", "Search rank", "Where the fixes go"],
     excerpt: "Spend credits lists expiring Cursor and Firecrawl credits and every way Mushi Mushi can spend them fixing bugs, improving apps with skills and checking sites.",
   },
   {
@@ -561,7 +561,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "The counts on this page", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
+    headings: ["Bugs and Signals", "The counts on this page", "Closing bugs", "Closing many at once", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
@@ -624,7 +624,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/security",
     markdown: "admin/security.md",
     keywords: ["admin", "security", "check"],
-    headings: ["What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way", "Fix later"],
+    headings: ["Ready to ship?", "What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way"],
     excerpt: "Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.",
   },
   {

@@ -15,6 +15,7 @@ const fn = (rel: string) => readFileSync(resolve(__dirname, '../../supabase/func
 const api = fn('api/index.ts')
 const ext = fn('api-ext/index.ts')
 const loop = fn('api-loop/index.ts')
+const more = fn('api-more/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
@@ -57,10 +58,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'connectors', register: 'registerConnectorRoutes', count: 4 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
-  // 2026-12-04: + POST …/decide (accept, fix later or reopen many findings at once).
-  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
-  // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
-  { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
   // 2026-12-01: api over its budget once the Sentry intake guard (ADR 0076) landed.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
@@ -69,7 +66,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   // 2026-12-02: the native config checks (ADR 0086) took api and api-ext past their budgets.
   // work.ts (with work-status and work-collapse) moved from api-ext under the /v1/worker/* and /v1/admin/work/* forwards.
-  { file: 'work', register: 'registerWorkRoutes', count: 13 },
+  // 2026-12-04: + POST /v1/admin/work/hosts/:id/lanes (pause or resume all of one machine's lanes).
+  { file: 'work', register: 'registerWorkRoutes', count: 14 },
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
@@ -85,7 +83,55 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'safety', register: 'registerSafetyRoutes', count: 5 },
   // 2026-12-02: the break-even card (ADR 0098).
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
+  // 2026-12-04: the console's "Who fixes your bugs, and who pays" (/credits).
+  { file: 'who-fixes', register: 'registerWhoFixesRoutes', count: 1 },
 ]
+
+/**
+ * 2026-12-04 r2: api, api-ext and api-loop were each within 60 KB of their upload budgets, with
+ * more Security page work coming; the Security page's three groups moved to a fourth function.
+ */
+const MORE: Array<{ file: string; register: string; count: number }> = [
+  // ADR 0095 + 2026-12-04 POST …/decide (accept, fix later or reopen many findings at once).
+  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
+  // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
+  { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
+  // ADR 0107: endpoint probes (read, set up or remove, prove, run).
+  { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
+]
+
+describe('route groups that run in api-more', () => {
+  const patternsOf = (name: string) =>
+    [...[...api.matchAll(new RegExp(`${name}\\(\\[([\\s\\S]*?)\\]\\)`, 'g'))].map((m) => m[1]).join(' ').matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const covers = (patterns: string[], p: string) => patterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
+  const morePatterns = patternsOf('forwardToApiMore')
+  const otherPatterns = [...patternsOf('forwardToApiExt'), ...patternsOf('forwardToApiLoop')]
+  for (const g of MORE) {
+    it(`api forwards every ${g.file} path to api-more, and only api-more registers the group`, () => {
+      const src = fn(`api/routes/${g.file}.ts`)
+      const paths = [...new Set([...src.matchAll(/(?:app|parent)\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]))]
+      expect(paths).toHaveLength(g.count)
+      for (const p of paths) expect(covers(morePatterns, p), p).toBe(true)
+      // A leftover api-ext or api-loop forward would catch the path first and 404 there.
+      for (const p of paths) expect(covers(otherPatterns, p), p).toBe(false)
+      expect(api).not.toContain(`${g.register}(app)`)
+      expect(ext).not.toContain(`${g.register}(app)`)
+      expect(loop).not.toContain(`${g.register}(app)`)
+      expect(more).toContain(`${g.register}(app)`)
+    })
+  }
+
+  it('the forward to api-more signs the caller IP like the other forwards', () => {
+    expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more'/)
+    expect(api).toMatch(/function forwardToApiMore\(paths: string\[\]\): void \{\s*forwardTo\('api-more', paths\);/)
+    expect(api).toContain("clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,")
+  })
+
+  it('api-more is declared like its siblings (no gateway JWT check; each route runs its own auth)', () => {
+    const config = readFileSync(resolve(__dirname, '../../supabase/config.toml'), 'utf8')
+    expect(config).toMatch(/\[functions\.api-more\]\s*\nverify_jwt = false/)
+  })
+})
 
 describe('route groups that run in api-loop', () => {
   const loopForwards = [...api.matchAll(/forwardToApiLoop\(\[([\s\S]*?)\]\)/g)].map((m) => m[1]).join(' ')

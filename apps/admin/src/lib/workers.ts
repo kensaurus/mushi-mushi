@@ -105,8 +105,8 @@ export interface WorkerLane {
   config: LaneConfig
   /** Audit lanes: the model that may veto a reproduced finding; null = no veto pass. */
   reviewModel?: string | null
-  /** The lowest severity the lane claims on its own (a queued report always goes); null = all. */
-  minSeverity?: MinSeverity | null
+  /** The lowest severity the lane claims on its own (a queued report always goes), or queue_only; null = all. */
+  minSeverity?: LaneTakes | null
   /** The coding agent set for this app on this machine (ADR 0080); null = the machine's default. */
   agent?: LaneAgent | null
   /** owner/name of the lane's clone, as the machine reports it. */
@@ -279,7 +279,9 @@ export function workersSummary(data: WorkLanesData, now: number = Date.now()) {
   // Each report once: a report queued on two lanes is one report waiting (the status said 119
   // beside a lane's "Queue (117)", round-2 review 2026-11-18).
   const queued = new Set(data.lanes.flatMap((l) => l.queue.map((q) => q.reportId))).size
-  const offlineWithQueue = data.lanes.filter((l) => l.queue.length > 0 && !hosts.get(l.hostId)?.online).length
+  // A revoked machine's lanes never run again and are folded away (old lanes): its queue is not
+  // "waiting for a machine to come back" (2026-12-04: the sentence pointed at hidden cards).
+  const offlineWithQueue = data.lanes.filter((l) => l.queue.length > 0 && !hosts.get(l.hostId)?.online && !hosts.get(l.hostId)?.revoked).length
   let tone: 'ok' | 'warn' | 'neutral' = 'neutral'
   let sentence: string
   if (data.hosts.length === 0) sentence = 'No local worker is set up yet.'
@@ -294,6 +296,96 @@ export function workersSummary(data: WorkLanesData, now: number = Date.now()) {
     sentence = `${online} worker${online === 1 ? '' : 's'} online; ${taking} lane${taking === 1 ? '' : 's'} taking reports.`
   }
   return { sentence, tone, online, taking, queued }
+}
+
+/**
+ * The usage pool a model bills on a Cursor account, or null when unknown (never a guess). From
+ * Cursor's own usage API (GetCurrentPeriodUsage `autoBucketModels`, read 2026-12-03): Composer,
+ * Vega, Grok and cursor-* models and Cursor's default (Auto) bill "Cursor models"; Claude, GPT
+ * and Gemini bill "Other models". Claude Code spends the Claude plan it is signed in to.
+ */
+export function modelPool(agent: LaneAgent, model: string | null): string | null {
+  if (agent === 'claude') return 'Claude plan'
+  const m = (model ?? '').toLowerCase()
+  if (!m || m === 'auto' || m === 'default' || /^(composer|vega|grok|cursor-)/.test(m)) return 'Cursor pool'
+  if (/^(claude|opus|sonnet|haiku|gpt|o\d|gemini)/.test(m)) return 'Other models pool'
+  return null
+}
+
+/** One machine and its lanes, for the Workers tab's lane list. */
+export interface LaneGroup {
+  host: WorkerHost | undefined
+  /** The machine's name, with a short id when two shown machines share it. */
+  label: string
+  lanes: WorkerLane[]
+}
+
+/**
+ * The machine's name as a person tells it apart: two live workers both named "overseas-ci" read
+ * "overseas-ci (id 2818ae7d)" and "overseas-ci (id 48b0602e)" (2026-12-04).
+ */
+export function hostLabel(host: Pick<WorkerHost, 'id' | 'hostname'> | undefined, shown: ReadonlyArray<Pick<WorkerHost, 'id' | 'hostname'>>): string {
+  if (!host) return 'an unknown machine'
+  const twin = shown.some((h) => h.id !== host.id && h.hostname === host.hostname)
+  return twin ? `${host.hostname} (id ${host.id.slice(0, 8)})` : host.hostname
+}
+
+/**
+ * Lanes grouped by machine: online machines first, then offline, by name. A revoked machine's
+ * lanes are "old" and left out unless `showOld`: three "mushi-mushi" cards (one live, two on
+ * revoked machines) sat side by side, and an old one said its stop date passed with a model the
+ * live lane no longer ran (2026-12-04).
+ */
+export function groupLanesByMachine(data: Pick<WorkLanesData, 'hosts' | 'lanes'>, showOld: boolean): { groups: LaneGroup[]; oldLanes: number; oldMachines: number } {
+  const hosts = new Map(data.hosts.map((h) => [h.id, h]))
+  const isOld = (hostId: string) => !!hosts.get(hostId)?.revoked
+  const oldLanes = data.lanes.filter((l) => isOld(l.hostId))
+  const shownLanes = showOld ? data.lanes : data.lanes.filter((l) => !isOld(l.hostId))
+  const byHost = new Map<string, WorkerLane[]>()
+  for (const l of shownLanes) byHost.set(l.hostId, [...(byHost.get(l.hostId) ?? []), l])
+  const rank = (h: WorkerHost | undefined) => (!h || h.revoked ? 2 : h.online ? 0 : 1)
+  const ids = [...byHost.keys()].sort((a, b) => rank(hosts.get(a)) - rank(hosts.get(b)) || (hosts.get(a)?.hostname ?? '').localeCompare(hosts.get(b)?.hostname ?? '') || a.localeCompare(b))
+  const shownHosts = ids.map((id) => hosts.get(id)).filter((h): h is WorkerHost => !!h)
+  return {
+    groups: ids.map((id) => ({ host: hosts.get(id), label: hostLabel(hosts.get(id), shownHosts), lanes: byHost.get(id)! })),
+    oldLanes: oldLanes.length,
+    oldMachines: new Set(oldLanes.map((l) => l.hostId)).size,
+  }
+}
+
+/** What "Pause all lanes" / "Resume all lanes" did (POST /v1/admin/work/hosts/:id/lanes). */
+export interface HostLanesResult {
+  hostname: string
+  paused: boolean
+  changed: Array<{ id: string; name: string }>
+  unchanged: Array<{ id: string; name: string }>
+  skipped: Array<{ id: string; name: string; reason: string }>
+  draining: Array<{ id: string; name: string }>
+}
+
+/** The result in plain words: one headline, then each lane left as it was and why. */
+export function hostLanesResultLines(r: HostLanesResult): { ok: boolean; headline: string; skipped: string[] } {
+  const verb = r.paused ? 'Paused' : 'Resumed'
+  const names = (xs: ReadonlyArray<{ name: string }>) => xs.map((x) => x.name).join(', ')
+  const parts: string[] = []
+  if (r.changed.length) parts.push(`${verb} ${r.changed.length} lane${r.changed.length === 1 ? '' : 's'} on ${r.hostname}: ${names(r.changed)}. The machine picks it up within a minute.`)
+  else parts.push(`No lane on ${r.hostname} was ${r.paused ? 'paused' : 'resumed'}.`)
+  if (r.unchanged.length) parts.push(`${r.unchanged.length} ${r.unchanged.length === 1 ? 'was' : 'were'} already ${r.paused ? 'paused' : 'taking reports'}.`)
+  if (r.draining.length) parts.push(`Still set to drain, so ${r.draining.length === 1 ? 'it takes' : 'they take'} nothing new: ${names(r.draining)}.`)
+  return { ok: r.skipped.length === 0, headline: parts.join(' '), skipped: r.skipped.map((x) => `${x.name}: ${x.reason}`) }
+}
+
+/** Pause or resume every lane of one machine in one request (audited per lane on the server). */
+export async function setHostLanesPaused(hostId: string, paused: boolean): Promise<{ ok: true; result: HostLanesResult } | { ok: false; message: string }> {
+  const res = await apiFetch<HostLanesResult>(`/v1/admin/work/hosts/${encodeURIComponent(hostId)}/lanes`, {
+    method: 'POST',
+    scope: 'enumeration',
+    body: JSON.stringify({ paused }),
+  })
+  if (!res.ok || !res.data) return { ok: false, message: res.error?.message ?? 'The request failed. Nothing was changed.' }
+  const d = res.data
+  const list = <T,>(xs: T[] | undefined) => (Array.isArray(xs) ? xs : [])
+  return { ok: true, result: { hostname: d.hostname ?? 'the machine', paused, changed: list(d.changed), unchanged: list(d.unchanged), skipped: list(d.skipped), draining: list(d.draining) } }
 }
 
 /** "3 min", "2 h": since a time, for heartbeats and runs. */
@@ -328,15 +420,22 @@ export interface WriteResult {
 const fail = (res: { error?: { message?: string } | null }) => ({ ok: false, message: res.error?.message ?? 'The request failed.' })
 
 /** What the console may change on a lane: the closed settings, plus an audit lane's veto model. */
-export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null; agent?: LaneAgent | null }
+export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: LaneTakes | null; agent?: LaneAgent | null }
 
 /** A fix lane's floor (work_lanes.min_severity), worst first. */
-export type MinSeverity = 'critical' | 'high' | 'medium'
-export const MIN_SEVERITY_OPTIONS: ReadonlyArray<{ value: MinSeverity | ''; label: string }> = [
+type MinSeverity = 'critical' | 'high' | 'medium'
+/**
+ * A fix lane's "Takes" (work_lanes.min_severity): a floor, or `queue_only`: only the reports
+ * someone queued for it, never a new one (2026-12-04: "Critical only" still took a fresh
+ * critical test report). The server's claim route enforces it.
+ */
+export type LaneTakes = MinSeverity | 'queue_only'
+export const MIN_SEVERITY_OPTIONS: ReadonlyArray<{ value: LaneTakes | ''; label: string }> = [
   { value: '', label: 'Every severity' },
   { value: 'medium', label: 'Medium and worse' },
   { value: 'high', label: 'High and worse' },
   { value: 'critical', label: 'Critical only' },
+  { value: 'queue_only', label: 'Queue only (nothing new)' },
 ]
 
 /** Change one lane setting (only the verbs that changed). */

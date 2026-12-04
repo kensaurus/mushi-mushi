@@ -30,8 +30,9 @@
 
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Btn, Callout, PageStatus, Section, SegmentedControl, type PageStatusMetrics } from '../components/ui'
@@ -93,6 +94,7 @@ export function PipelinePage() {
   const setScopeChoice = useSetProjectScopeMode()
   const scope: Scope = projectId ? scopeChoice : 'all'
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const tab: Tab = searchParams.get('tab') === 'workers' ? 'workers' : 'pipeline'
   const setTab = useCallback(
     (next: Tab) => {
@@ -383,60 +385,72 @@ export function PipelinePage() {
 
       {tab === 'pipeline' && data && (
         <>
-          <PageStatus
-            ariaLabel="Fix progress status"
-            // Red only for work that failed (or nothing can open a fix, or reports are lost at
-            // intake); stuck backlog alone is a warning (2026-11-18).
-            tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
-            sentence={
-              top
-                ? // "Start here", not "the biggest": failed work leads, so a 42-report group led a 773-report backlog (round-3 review, 2026-11-19).
-                  <>
-                    Start here: <span className="font-medium">{top.group.label}</span>
-                    {topApps && <span className="text-fg-secondary"> in {topApps}</span>}.
-                  </>
-                : nothingOpens
-                  ? agentCredits.state?.out
-                    ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
-                    : 'Nothing already open is stuck, but nothing opened a fix in the last day.'
-                  : waitingForFix > 0
-                    ? 'Nothing is stuck. Bugs wait for a fix: see the pace below.'
-                    : 'Nothing is stuck. Every fix is moving.'
-            }
-            // Each number once: "Waiting for a fix" is the Triaged stage's count and "Merged, 7 days"
-            // the pace row's, so they are not repeated here. Who opens fixes and intake rejections
-            // were calm cards at the bottom; they need you, so they lead (2026-11-18).
-            metrics={statusMetrics}
-            action={
-              heroRun ? (
-                <Btn
-                  size="sm"
-                  variant={ACTION_META[heroRun.action].variant === 'danger' ? 'ghost' : 'primary'}
-                  loading={busyKey === heroRun.key}
-                  disabled={busyKey != null && busyKey !== heroRun.key}
-                  onClick={() =>
-                    setPending({
-                      action: { action: heroRun.action, fixIds: heroRun.ids, reportIds: heroRun.reportIds, target: heroRun.target },
-                      key: heroRun.key,
-                    })
-                  }
-                  data-testid="pipeline-top-action"
-                >
-                  {ACTION_META[heroRun.action].label}
-                  {heroRun.ids.length > 1 ? ` (${heroRun.ids.length})` : ''}
-                </Btn>
-              ) : top ? (
-                <a href="#pipeline-stuck" className="text-xs font-medium text-brand hover:underline" data-testid="pipeline-top-why">
-                  See why →
-                </a>
-              ) : nothingOpens ? (
-                // Nothing opens fixes: the one thing to do is give the bugs someone who fixes them.
-                <Btn size="sm" variant="primary" onClick={() => setTab('workers')} data-testid="pipeline-top-workers">
-                  Set up who fixes
-                </Btn>
-              ) : undefined
-            }
-            data-testid="pipeline-status"
+          {/* The status line is this page's posture: one sentence, its metrics and one action. */}
+          <PagePosture
+            slots={[
+              {
+                id: 'pipeline-status',
+                priority: POSTURE_PRIORITY.status,
+                children: (
+                  <PageStatus
+                    ariaLabel="Fix progress status"
+                    // Red only for work that failed (or nothing can open a fix, or reports are lost at
+                    // intake); stuck backlog alone is a warning (2026-11-18).
+                    tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
+                    sentence={
+                      top
+                        ? // "Start here", not "the biggest": failed work leads, so a 42-report group led a 773-report backlog (round-3 review, 2026-11-19).
+                          <>
+                            Start here: <span className="font-medium">{top.group.label}</span>
+                            {topApps && <span className="text-fg-secondary"> in {topApps}</span>}.
+                          </>
+                        : nothingOpens
+                          ? agentCredits.state?.out
+                            ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
+                            : 'Nothing already open is stuck, but nothing opened a fix in the last day.'
+                          : waitingForFix > 0
+                            ? 'Nothing is stuck. Bugs wait for a fix: see the pace below.'
+                            : 'Nothing is stuck. Every fix is moving.'
+                    }
+                    // Each number once: "Waiting for a fix" is the Triaged stage's count and "Merged, 7 days"
+                    // the pace row's, so they are not repeated here. Who opens fixes and intake rejections
+                    // were calm cards at the bottom; they need you, so they lead (2026-11-18).
+                    metrics={statusMetrics}
+                    action={
+                      heroRun ? (
+                        <Btn
+                          size="sm"
+                          variant={ACTION_META[heroRun.action].variant === 'danger' ? 'ghost' : 'primary'}
+                          loading={busyKey === heroRun.key}
+                          disabled={busyKey != null && busyKey !== heroRun.key}
+                          onClick={() =>
+                            setPending({
+                              action: { action: heroRun.action, fixIds: heroRun.ids, reportIds: heroRun.reportIds, target: heroRun.target },
+                              key: heroRun.key,
+                            })
+                          }
+                          data-testid="pipeline-top-action"
+                        >
+                          {ACTION_META[heroRun.action].label}
+                          {heroRun.ids.length > 1 ? ` (${heroRun.ids.length})` : ''}
+                        </Btn>
+                      ) : top ? (
+                        <a href="#pipeline-stuck" className="text-xs font-medium text-brand hover:underline" data-testid="pipeline-top-why">
+                          See why →
+                        </a>
+                      ) : nothingOpens ? (
+                        // Nothing opens fixes: the one thing to do is give the bugs someone who fixes them.
+                        // /credits#who-fixes shows, per app, who fixes, who pays and the one step that is missing.
+                        <Btn size="sm" variant="primary" onClick={() => navigate('/credits#who-fixes')} data-testid="pipeline-top-workers">
+                          Set up who fixes
+                        </Btn>
+                      ) : undefined
+                    }
+                    data-testid="pipeline-status"
+                  />
+                ),
+              },
+            ]}
           />
           {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
               the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}

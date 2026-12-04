@@ -49,6 +49,12 @@ export interface PublicFetchOptions {
    * Redirects are refused for a signed POST.
    */
   signedPost?: { body: string; signature: string }
+  /**
+   * Endpoint probes only (ADR 0107): a JSON POST to a host the app proved it
+   * owns, with an optional `Authorization` (the app's own test login). Same
+   * SSRF checks; redirects are refused, so the body never lands elsewhere.
+   */
+  jsonPost?: { body: string; authorization?: string }
 }
 
 export interface PublicFetchResult {
@@ -147,6 +153,11 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
     headers['Content-Type'] = 'application/json'
     headers['X-Mushi-Signature'] = opts.signedPost.signature
   }
+  if (opts.jsonPost) {
+    headers['Content-Type'] = 'application/json'
+    if (opts.jsonPost.authorization) headers.Authorization = opts.jsonPost.authorization
+  }
+  const postBody = opts.signedPost?.body ?? opts.jsonPost?.body
 
   let current = rawUrl
   for (let hop = 0; hop <= maxRedirects; hop++) {
@@ -158,8 +169,8 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
     const timer = setTimeout(() => ac.abort(), timeoutMs)
     try {
       const res = await fetchImpl(check.url.toString(), {
-        method: opts.signedPost ? 'POST' : 'GET',
-        ...(opts.signedPost ? { body: opts.signedPost.body } : {}),
+        method: postBody !== undefined ? 'POST' : 'GET',
+        ...(postBody !== undefined ? { body: postBody } : {}),
         headers,
         redirect: 'manual',
         credentials: 'omit',
@@ -170,6 +181,7 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
         await res.body?.cancel().catch(() => {})
         if (hop >= maxRedirects) throw new Error('outbound-blocked: TOO_MANY_REDIRECTS')
         if (opts.signedPost) throw new Error('outbound-blocked: REDIRECT_ON_SIGNED_POST')
+        if (opts.jsonPost) throw new Error('outbound-blocked: REDIRECT_ON_POST')
         current = new URL(location, check.url).toString()
         continue
       }

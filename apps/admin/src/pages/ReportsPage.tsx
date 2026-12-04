@@ -58,6 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
+import { FixedHowField } from '../components/reports/FixedHowField'
 import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
@@ -105,6 +106,8 @@ export function ReportsPage() {
   const endUser = searchParams.get('end_user') ?? ''
   const session = searchParams.get('session') ?? ''
   const area = searchParams.get('area') ?? ''
+  // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
+  const verdict = searchParams.get('verdict') === 'already_fixed' ? 'already_fixed' : ''
   // `days` (created in the last N days) is set by the severity KPI tiles and
   // the critical banners so the list counts what the tile counted.
   const sort = (searchParams.get('sort') as SortField | null) ?? 'created_at'
@@ -150,6 +153,7 @@ export function ReportsPage() {
     if (session) p.set('session', session)
     if (area) p.set('area', area)
     if (days) p.set('days', days)
+    if (verdict) p.set('verdict', verdict)
     if (q) p.set('q', q)
     p.set('sort', sort)
     p.set('dir', dir)
@@ -158,7 +162,7 @@ export function ReportsPage() {
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
     return p.toString()
-  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, days, q, sort, dir, page])
+  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, days, verdict, q, sort, dir, page])
 
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
@@ -367,12 +371,14 @@ export function ReportsPage() {
 
   // Bulk changes that tell reporters their report was closed or fixed. Undo
   // puts the status back but cannot recall those notices, so ask first.
-  const [pendingBulk, setPendingBulk] = useState<{ action: 'set_status' | 'dismiss'; value?: string } | null>(null)
+  const [pendingBulk, setPendingBulk] = useState<{ action: 'set_status' | 'dismiss' | 'close_fixed'; value?: string } | null>(null)
   // Why the selected reports are closed; the reporter message follows it.
   const [bulkReason, setBulkReason] = useState('')
+  // "Close as fixed": how they were fixed, one team note on each (ADR 0104).
+  const [bulkNote, setBulkNote] = useState('')
 
   const runBulk = useCallback(
-    async (action: 'set_status' | 'set_severity' | 'dismiss', value?: string, reason?: string) => {
+    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string) => {
       if (selected.size === 0) return
       if (allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)) {
         toast.error('Bulk actions stay on one app', OTHER_APP_BULK_REASON)
@@ -380,11 +386,11 @@ export function ReportsPage() {
       }
       setBulkBusy(true)
       const ids = [...selected]
-      const res = await apiFetch<{ updated: number; mutation_id: string | null }>(
+      const res = await apiFetch<{ updated: number; mutation_id: string | null; message?: string | null; skipped?: Array<{ id: string; reason: string }>; failed?: Array<{ id: string; reason: string }> }>(
         `/v1/admin/reports/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ ids, action, value, ...(reason ? { reason } : {}) }),
+          body: JSON.stringify({ ids, action, value, ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
         },
       )
       setBulkBusy(false)
@@ -395,10 +401,15 @@ export function ReportsPage() {
       const verb =
         action === 'dismiss'
           ? 'Dismissed'
-          : action === 'set_status'
-            ? `Status → ${value}`
-            : `Severity → ${value}`
+          : action === 'close_fixed'
+            ? 'Closed as fixed'
+            : action === 'set_status'
+              ? `Status → ${value}`
+              : `Severity → ${value}`
       const updated = res.data?.updated ?? ids.length
+      // The server's result line: how many closed, which were skipped or failed and why, what it stopped.
+      const notDone = [...(res.data?.skipped ?? []), ...(res.data?.failed ?? [])]
+      const resultLine = [res.data?.message, ...notDone.slice(0, 5).map((r) => `${r.id.slice(0, 8)}: ${r.reason}`)].filter(Boolean).join(' ')
       undoable.announce(
         {
           mutationId: res.data?.mutation_id ?? null,
@@ -406,7 +417,7 @@ export function ReportsPage() {
         },
         {
           successTitle: verb,
-          successDescription: `${pluralizeWithCount(updated, 'report')} updated`,
+          successDescription: resultLine || `${pluralizeWithCount(updated, 'report')} updated`,
           onReload: reload,
         },
       )
@@ -447,11 +458,11 @@ export function ReportsPage() {
   // because `criticalQueuedCount` further down is filtered by status.
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
-  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || q)
+  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || verdict || q)
   // Beside the chips: how many rows a filter the chips do not set leaves, and
   // the test reports the list leaves out, with the way to see them (the
   // new-project sample is one of them).
-  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || q))
+  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || verdict || q))
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
@@ -888,6 +899,7 @@ export function ReportsPage() {
       origin={origin}
       source={source}
       days={days}
+      verdict={verdict}
       contextChips={contextChips}
       hasFilters={hasFilters}
       onSetFilter={setFilter}
@@ -1153,6 +1165,10 @@ export function ReportsPage() {
         onSetStatus={(v) => requestBulk('set_status', v)}
         onSetSeverity={(v) => requestBulk('set_severity', v)}
         onDismiss={() => requestBulk('dismiss')}
+        onCloseFixed={() => {
+          setBulkNote('')
+          setPendingBulk({ action: 'close_fixed' })
+        }}
         extra={
           bulkWorkerProjectId ? (
             <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
@@ -1169,12 +1185,15 @@ export function ReportsPage() {
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined)
+            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' ? bulkNote.trim() : undefined)
             setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (
             <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} />
+          )}
+          {pendingBulk.action === 'close_fixed' && (
+            <FixedHowField value={bulkNote} onChange={setBulkNote} count={selected.size} />
           )}
         </ConfirmDialog>
       )}

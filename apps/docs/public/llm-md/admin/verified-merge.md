@@ -23,7 +23,7 @@ A model's review can stop a merge. It can never approve one on its own
 
 Mushi Mushi checks every gate against the PR's latest commit. A new commit starts
 from zero. The fix card in the console shows the list, and so does
-`mushi fixes verify `.
+`mushi fixes verify <fixId>`.
 
 | Gate | Passes when | What to do when it does not |
 | --- | --- | --- |

@@ -39,7 +39,7 @@ Within 1.x, these are meant not to break:
 - The `Mushi.init({ projectId, apiKey })` shape and the instance it returns.
 - Instance methods such as `setUser`, `setMetadata`, `captureEvent`,
   `captureException`, `open` and `report({ category })`.
-- The `` component in React (and the framework equivalents).
+- The `<MushiProvider>` component in React (and the framework equivalents).
 - Wire-format API endpoints (`/v1/reports`, `/v1/admin/*`).
 - The MCP server protocol.
 

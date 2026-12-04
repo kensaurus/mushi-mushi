@@ -79,7 +79,7 @@ SELECT cron.schedule('mushi-anomaly-detector', '0 * * * *',
 ## Integrations
 
 - **Voice**: `POST /v1/intake/voice` takes a project key with the `voice:write` scope; turn on voice intake per app first. Transcription uses the app's OpenAI key. Audio is deleted after transcription unless a retention is set.
-- **Telegram**: create a bot with @BotFather, paste its token in the app's Voice intake settings, call `POST /v1/admin/telegram/setup` (it registers the webhook), mint a bind code with `POST /v1/admin/telegram/bind-code`, then send `/start ` to the bot.
+- **Telegram**: create a bot with @BotFather, paste its token in the app's Voice intake settings, call `POST /v1/admin/telegram/setup` (it registers the webhook), mint a bind code with `POST /v1/admin/telegram/bind-code`, then send `/start <code>` to the bot.
 - **Slack**: install the app from `packages/plugin-slack-app/manifest.json` after deploying `api`; Slack verifies the Events URL on save. The OAuth secrets are on [Environment variables](/self-hosting/environment#slack-oauth-optional-operator-workspace).
 - **Cursor Cloud**: `autofix_agent = 'cursor_cloud'` or `mushi fix --agent cursor_cloud`, with the app's Cursor key. `agent-status-poll` polls completion; `CURSOR_USE_V0_WEBHOOK=1` uses the v0 callback into `cursor-webhook` instead.
 - **GitHub cloud agent**: `autofix_agent = 'github_cloud_agent'` needs a user-to-server token (a fine-grained PAT with Agent tasks, Contents and Pull requests, or a GitHub App user token) and a Copilot plan with the coding agent on. Installation tokens are rejected by GitHub.

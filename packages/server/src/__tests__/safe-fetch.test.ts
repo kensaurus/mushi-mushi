@@ -90,3 +90,22 @@ describe('publicFetch reads', () => {
     await expect(publicFetch('https://slow.example.com/', { fetchImpl: fetchImpl as never, resolve: publicDns, timeoutMs: 20 })).rejects.toThrow('aborted')
   })
 })
+
+describe('publicFetch JSON POST (endpoint probes, ADR 0107)', () => {
+  it('posts the body with the app\u2019s own authorization and the same checks', async () => {
+    const fetchImpl = vi.fn(async (_u: string, _init: RequestInit) => ok('{"reply":"hi"}'))
+    const res = await publicFetch('https://api.example.com/chat', { fetchImpl: fetchImpl as never, resolve: publicDns, jsonPost: { body: '{"m":"x"}', authorization: 'Bearer t' } })
+    expect(res.text).toBe('{"reply":"hi"}')
+    const init = fetchImpl.mock.calls[0][1]
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe('{"m":"x"}')
+    expect(init.headers).toEqual({ 'User-Agent': PUBLIC_FETCH_USER_AGENT, 'Content-Type': 'application/json', Authorization: 'Bearer t' })
+    await expect(publicFetch('https://10.0.0.1/chat', { fetchImpl: fetchImpl as never, resolve: publicDns, jsonPost: { body: '{}' } })).rejects.toThrow(/PRIVATE_HOST/)
+  })
+
+  it('refuses a redirect, so the probe never lands on another host', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 307, headers: { location: 'https://other.example.net/chat' } }))
+    await expect(publicFetch('https://api.example.com/chat', { fetchImpl, resolve: publicDns, jsonPost: { body: '{}' } })).rejects.toThrow('outbound-blocked: REDIRECT_ON_POST')
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+})

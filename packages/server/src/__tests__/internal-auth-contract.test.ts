@@ -51,6 +51,9 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   // UX runs, fresh-eyes, scorecard, timeline, captures, personas, security proof,
   // release kits and fine-tuning, each route with its own gate on the forwarded headers.
   'api-loop': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
+  // The third overflow half (2026-12-04 r2): the Security page's security check, AI and agents
+  // scan and endpoint probes, each route with its own gate on the forwarded headers.
+  'api-more': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
   // Health check — verify_jwt=false by design so external monitors, load
   // balancers, and synthetic checks can reach it without credentials. Exposes
   // no user data (only {status, db, version}); DB probe is a no-table

@@ -33,6 +33,7 @@ import {
   type FeedThreadItem,
   type NeedsLookView,
 } from '../../lib/opsView'
+import { codeName } from '../../lib/displayName'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { OpsAppIcon } from './OpsCoverage'
 import { consoleDate } from '../../lib/format'
@@ -66,6 +67,7 @@ function EventRow({
   slackEnabled,
   severityHeaded = false,
   lastEndedAt = null,
+  latestAt = null,
 }: {
   e: OpsEvent
   app: OpsApp | undefined
@@ -84,6 +86,8 @@ function EventRow({
   severityHeaded?: boolean
   /** An open problem: when the last incident like it ended (lib/opsView lastEndedAt). */
   lastEndedAt?: string | null
+  /** Repeats folded in: when the newest arrived ("×4 · last 4h ago"). */
+  latestAt?: string | null
 }) {
   const sev = SEVERITY_META[e.severity]
   const slack = slackState(e)
@@ -95,7 +99,8 @@ function EventRow({
   const levelFact = e.facts.find((f) => /^level$/i.test(f.label))
   // Two incidents with one title read as one unless the open card says the last one ended.
   const again = lastEndedAt ? `A new incident: the last one ended ${agoText(lastEndedAt, now)}` : null
-  const facts = [again, amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact)).map((f) => `${f.label}: ${f.value}`)].filter(
+  // A code sent as a value ("Feature: receipt_read") reads as words (scorecard C2).
+  const facts = [again, amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact)).map((f) => `${f.label}: ${codeName(f.value)}`)].filter(
     (f): f is string => Boolean(f),
   )
   return (
@@ -114,7 +119,14 @@ function EventRow({
         <p className="text-sm font-bold text-pretty break-words text-fg" title={severityHeaded && levelFact ? `${levelFact.label}: ${levelFact.value}` : undefined}>
           {/* Under a severity heading the heading's mark is the one mark: no second red/amber emoji (round 3). */}
           {!severityHeaded && <span aria-hidden="true">{eventEmoji(e)} </span>}
-          {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{e.title}</a> : e.title}
+          {/* An event code sent as the title reads as words; the code stays on hover (scorecard C2). */}
+          {e.url ? (
+            <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline" title={codeName(e.title) !== e.title ? e.title : undefined}>
+              {codeName(e.title)}
+            </a>
+          ) : (
+            <span title={codeName(e.title) !== e.title ? e.title : undefined}>{codeName(e.title)}</span>
+          )}
           {copies > 1 && (
             <span className="ml-1 text-2xs font-semibold text-fg-secondary tabular-nums" title={`Sent ${copies} times`} data-testid={`ops-copies-${e.id}`}>
               ×{copies}
@@ -155,9 +167,15 @@ function EventRow({
             {slack.label}
           </Badge>
         )}
-        <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
-          {agoText(e.occurred_at, now)}
-        </time>
+        {copies > 1 && latestAt ? (
+          <time dateTime={latestAt} title={`First ${consoleDate(e.occurred_at, { time: true })}, last ${consoleDate(latestAt, { time: true })}`} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums" data-testid={`ops-latest-${e.id}`}>
+            last {agoText(latestAt, now)}
+          </time>
+        ) : (
+          <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+            {agoText(e.occurred_at, now)}
+          </time>
+        )}
         {e.acked_at ? (
           <span className="text-2xs font-semibold text-ok-foreground" title={`Acknowledged ${consoleDate(e.acked_at, { time: true })}`}>
             ✓ Seen
@@ -189,7 +207,7 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
   const ackThis = item.ids.length > 1 ? () => onAckMany(item.ids) : onAck
   return (
     <>
-      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} />
+      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} />
       {replies.length > 0 && (
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (

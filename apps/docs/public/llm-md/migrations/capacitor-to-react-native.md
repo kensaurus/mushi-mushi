@@ -58,7 +58,7 @@ the Capacitor build and the React Native build land in the same inbox.
 
 | Capacitor (`Mushi.*`) | React Native | Notes |
 |-----------------------|--------------|-------|
-| `Mushi.configure({ projectId, apiKey })` | `` | Provider replaces the imperative call |
+| `Mushi.configure({ projectId, apiKey })` | `<MushiProvider projectId apiKey>` | Provider replaces the imperative call |
 | `Mushi.report({ description, category })` | `useMushiReport().submitReport(...)` hook | Returns `{ submitReport }`, which takes `{ description, category }` |
 | `Mushi.showWidget()` | `useMushiWidget().open()` | Same effect |
 | `Mushi.setUser({ user: { id, email } })` | `useMushi().setUser({ id, email })` | RN takes the user object directly |

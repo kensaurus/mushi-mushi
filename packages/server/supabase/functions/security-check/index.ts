@@ -13,6 +13,10 @@
 // https://<ref>.supabase.co. Nothing is written to the customer's project.
 // Outbound hosts: mcp.supabase.com, <ref>.supabase.co, the app's own
 // deploy-target site (publicFetch, SSRF-guarded).
+//
+// Also (ADR 0107) kind "ai_probe_verify" (who owns the endpoint's host: DNS
+// over HTTPS, the /.well-known file) and kind "ai_probe" (the endpoint
+// probes, sent only to a host the app proved and a person agreed to).
 // ============================================================
 
 import { getServiceClient } from '../_shared/db.ts'
@@ -27,6 +31,9 @@ import { getDefaultHead, listTree, readBlobsGraphql, resolveRecipeRepo } from '.
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
+import { runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { lookupTxt } from '../_shared/sso-domains.ts'
+import { signIn } from '../_shared/security-check/probe.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -65,6 +72,48 @@ const aiDeps: GithubScanDeps = {
 }
 const AI_TRIGGERS = ['manual', 'mcp', 'fix_merged'] as const
 
+// Endpoint probes (ADR 0107): every request through publicFetch (SSRF-checked, no redirect on a POST).
+const probeDeps: ProbeRunDeps = {
+  now: () => new Date(),
+  post: async (url, body, authorization) => {
+    try {
+      const r = await publicFetch(url, { jsonPost: { body, ...(authorization ? { authorization } : {}) }, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: 256 * 1024, accept: 'application/json, text/plain;q=0.9, */*;q=0.5' })
+      return { status: r.status, text: r.text }
+    } catch (e) {
+      return { error: String((e as Error)?.message ?? e).slice(0, 160) }
+    }
+  },
+  fetchText: async (url) => {
+    try {
+      const r = await publicFetch(url, { maxBytes: 4096, accept: 'text/plain' })
+      return { status: r.status, text: r.text, finalUrl: r.finalUrl }
+    } catch {
+      return null
+    }
+  },
+  lookupTxt: (name) => lookupTxt(name),
+  resolvePat: (db, projectId) => resolveSupabasePat(db as never, projectId),
+  readSecret: (db, ref) => dereferenceMaybeVault(db as never, ref),
+  signIn: async (ref, publicKey, email, password) => {
+    const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))
+    return typeof s === 'string' ? { error: s } : { token: s.token }
+  },
+}
+
+async function aiProbe(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; kind?: unknown }): Promise<Response> {
+  if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+  try {
+    if (body.kind === 'ai_probe_verify') return json({ ok: true, data: await verifyProbeTarget(db, body.projectId, probeDeps) })
+    const trigger = (['manual', 'mcp', 'fix_merged'] as const).find((t) => t === body.trigger) ?? 'manual'
+    const out = await runProbes(db, body.projectId, trigger as ProbeTrigger, probeDeps)
+    return json({ ok: true, data: out.status === 'done' ? { status: 'done', runId: out.summary.runId, sentence: out.summary.sentence } : out })
+  } catch (err) {
+    const message = String((err as Error)?.message ?? err).slice(0, 300)
+    slog.error('ai probe failed', { projectId: body.projectId, err: message })
+    return json({ ok: false, error: /does not exist|schema cache/i.test(message) ? 'NOT_SET_UP' : 'The probes could not run.' }, 500)
+  }
+}
+
 async function aiScan(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; runId?: unknown }): Promise<Response> {
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
   const trigger = AI_TRIGGERS.find((t) => t === body.trigger) ?? 'manual'
@@ -90,6 +139,7 @@ async function handler(req: Request): Promise<Response> {
   const db = getServiceClient()
   const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
+  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify') return aiProbe(db, body)
   if (body.kind === 'ai_scan_push') {
     // A CLI push the api-loop route already authenticated and validated (ADR 0101).
     const pid = (body as { projectId?: unknown }).projectId
