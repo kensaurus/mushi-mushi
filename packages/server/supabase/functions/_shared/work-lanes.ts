@@ -133,7 +133,7 @@ export function laneConfigFromRow(row: {
  * never sees an unknown key. `min_severity` (the drain floor) is server-only
  * the same way: the claim route applies it.
  */
-export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null; agent?: LaneAgent | null }
+export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: LaneTakes | null; agent?: LaneAgent | null }
 
 /**
  * The coding agent a lane runs (work_lanes.agent, ADR 0080); null = the
@@ -151,6 +151,21 @@ export type LaneAgent = (typeof LANE_AGENTS)[number]
  */
 export const MIN_SEVERITIES = ['critical', 'high', 'medium'] as const
 export type MinSeverity = (typeof MIN_SEVERITIES)[number]
+
+/**
+ * A fix lane's "Takes" setting, stored in work_lanes.min_severity (migration
+ * 20261204430000): a severity floor, or `queue_only`: the lane takes only
+ * reports someone queued for it and never a fresh one, whatever its severity
+ * (2026-12-04: "Critical only" still took a fresh critical test report).
+ */
+const QUEUE_ONLY = 'queue_only' as const
+const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY] as const
+type LaneTakes = (typeof LANE_TAKES)[number]
+
+/** True when the lane takes only its queue: the claim reads no ranked report at all. */
+export function takesQueueOnly(minSeverity: string | null | undefined): boolean {
+  return minSeverity === QUEUE_ONLY
+}
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
@@ -172,10 +187,10 @@ export function parseLaneSettings(raw: unknown): Parsed<LaneSettings> {
     out.review_model = reviewModel as string | null
   }
   if (minSeverity !== undefined) {
-    if (minSeverity !== null && (typeof minSeverity !== 'string' || !(MIN_SEVERITIES as readonly string[]).includes(minSeverity))) {
-      return { ok: false, message: `min_severity must be one of ${MIN_SEVERITIES.join(', ')}, or null for every severity.` }
+    if (minSeverity !== null && (typeof minSeverity !== 'string' || !(LANE_TAKES as readonly string[]).includes(minSeverity))) {
+      return { ok: false, message: `min_severity must be one of ${LANE_TAKES.join(', ')}, or null for every severity.` }
     }
-    out.min_severity = minSeverity as MinSeverity | null
+    out.min_severity = minSeverity as LaneTakes | null
   }
   if (Object.keys(rest).length === 0) {
     return Object.keys(out).length === 0 ? { ok: false, message: `Send at least one of ${[...LANE_VERBS, ...SERVER_ONLY_SETTINGS].join(', ')}.` } : { ok: true, value: out }

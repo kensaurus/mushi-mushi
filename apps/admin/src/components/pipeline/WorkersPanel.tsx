@@ -23,7 +23,7 @@
  * Data: GET /v1/admin/work/lanes?projectId= (lib/workers.ts)
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
 import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section } from '../ui'
@@ -35,7 +35,11 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import {
   durationLabel,
+  groupLanesByMachine,
+  hostLabel,
+  hostLanesResultLines,
   patchHostGuards,
+  setHostLanesPaused,
   moveQueueItem,
   patchLane,
   putQueue,
@@ -46,6 +50,8 @@ import {
   workerAgentLabel,
   STAGE_LABEL,
   type HostGuards,
+  type HostLanesResult,
+  type LaneGroup,
   type LaneSettings,
   type QueueAdd,
   type QueueMove,
@@ -274,7 +280,7 @@ function SandboxRow({ status, stale, testId }: { status: unknown; stale: boolean
   )
 }
 
-function HostCard({ host, now, onChanged }: { host: WorkerHost; now: number; onChanged: () => void }) {
+function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: string; now: number; onChanged: () => void }) {
   const [guards, setGuards] = useState<HostGuards>(host.guards)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -304,7 +310,7 @@ function HostCard({ host, now, onChanged }: { host: WorkerHost; now: number; onC
   return (
     <li data-testid={testId} className="space-y-2 py-3 first:pt-1">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-xs font-semibold text-fg">{host.hostname}</span>
+        <span className="text-xs font-semibold text-fg">{label}</span>
         <Badge tone="neutral">{host.platform}</Badge>
         <StatusPill status={hostRunStatus(host)} label={host.revoked ? 'revoked' : host.online ? 'online' : 'offline'} />
         <span className="text-2xs text-fg-muted" data-testid={`${testId}-heartbeat`}>
@@ -354,6 +360,96 @@ function HostCard({ host, now, onChanged }: { host: WorkerHost; now: number; onC
           loading={busy}
           onConfirm={() => void revoke()}
           onCancel={() => setAsking(false)}
+        />
+      )}
+    </li>
+  )
+}
+
+/**
+ * One machine's lanes under one heading: its name (with a short id when two shown machines share
+ * it), online, offline or revoked, and its one action: "Resume all N paused lanes" while any is
+ * paused, else "Pause all lanes". One request for the machine (19 toggles before, 2026-12-04);
+ * the result stays under the heading: what changed, and each lane left as it was with why.
+ */
+function LaneMachineGroup({ group, children }: { group: LaneGroup; children: ReactNode }) {
+  const { host, label, lanes } = group
+  const [asking, setAsking] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<HostLanesResult | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const toast = useToast()
+  const testId = `workers-group-${host?.id ?? 'unknown'}`
+  const paused = lanes.filter((l) => l.config.paused).length
+  const resume = paused > 0
+  const live = !!host && !host.revoked
+  const run = async (pause: boolean) => {
+    if (!host) return
+    setBusy(true)
+    const res = await setHostLanesPaused(host.id, pause)
+    setBusy(false)
+    setAsking(null)
+    if (!res.ok) {
+      setFailure(res.message)
+      setResult(null)
+      toast.error(res.message)
+      return
+    }
+    setFailure(null)
+    setResult(res.result)
+    const lines = hostLanesResultLines(res.result)
+    ;(lines.ok ? toast.success : toast.error)(lines.headline)
+  }
+  const lines = result ? hostLanesResultLines(result) : null
+  return (
+    <li data-testid={testId} className="py-2 first:pt-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-edge-subtle pb-1.5">
+        <span className="text-xs font-semibold text-fg" data-testid={`${testId}-label`}>{label}</span>
+        {host && <StatusPill status={hostRunStatus(host)} label={host.revoked ? 'revoked' : host.online ? 'online' : 'offline'} />}
+        <span className="text-2xs text-fg-muted">
+          {lanes.length} lane{lanes.length === 1 ? '' : 's'}
+          {paused > 0 ? `, ${paused} paused` : ''}
+        </span>
+        {live && (
+          <span className="ml-auto flex items-center gap-1.5">
+            <Btn size="sm" variant={resume ? 'primary' : 'ghost'} loading={busy} disabled={busy} onClick={() => setAsking(!resume)} data-testid={`${testId}-${resume ? 'resume' : 'pause'}-all`}>
+              {resume ? `Resume all ${paused} paused lane${paused === 1 ? '' : 's'}` : 'Pause all lanes'}
+            </Btn>
+            {resume && paused < lanes.length && (
+              <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid={`${testId}-pause-all`}>
+                Pause all
+              </Btn>
+            )}
+          </span>
+        )}
+      </div>
+      {(lines || failure) && (
+        <div role="status" className="mt-1.5 space-y-0.5 text-2xs" data-testid={`${testId}-result`}>
+          {failure ? <p className="text-danger-foreground">{failure}</p> : <p className={lines!.ok ? 'text-ok-foreground' : 'text-fg'}>{lines!.headline}</p>}
+          {lines && lines.skipped.length > 0 && (
+            <ul className="list-disc pl-4 text-warn-foreground">
+              {lines.skipped.map((x) => (
+                <li key={x}>Left as it was: {x}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <ul className="divide-y divide-edge-subtle" data-testid={`${testId}-lanes`}>
+        {children}
+      </ul>
+      {asking !== null && host && (
+        <ConfirmDialog
+          title={asking ? `Pause every lane on ${label}` : `Resume every paused lane on ${label}`}
+          body={
+            asking
+              ? 'Each lane finishes nothing new: runs in progress go on, and no lane takes another report until you resume it. The machine reads this within a minute.'
+              : 'Each paused lane starts taking reports again within a minute, on its own settings (model, Takes, runs at once). A lane whose stop date passed stays paused; the result says which.'
+          }
+          confirmLabel={asking ? 'Pause all' : 'Resume all'}
+          loading={busy}
+          onConfirm={() => void run(asking)}
+          onCancel={() => setAsking(null)}
         />
       )}
     </li>
@@ -415,6 +511,8 @@ export function WorkersPanel({ projectId, now }: Props) {
   const page = usePageData<WorkLanesData>(path, { scope: projectId ? 'project' : 'enumeration' })
   const { data, reload } = page
   const [showKeyForm, setShowKeyForm] = useState(false)
+  // Lanes of revoked machines stay folded until asked for (2026-12-04).
+  const [showOld, setShowOld] = useState(false)
   const toast = useToast()
 
   const onPatch = useCallback(
@@ -452,8 +550,14 @@ export function WorkersPanel({ projectId, now }: Props) {
 
   const hosts = new Map(data.hosts.map((h) => [h.id, h]))
   const sum = workersSummary(data, now)
-  const common = commonLaneSettings(data.lanes)
+  const lanesView = groupLanesByMachine(data, showOld)
+  const shownLanes = lanesView.groups.flatMap((g) => g.lanes)
+  // Counts and shared settings describe the lanes on screen, never folded ones.
+  const common = commonLaneSettings(shownLanes)
+  const commonLine = common ? commonSettingsLine(common, shownLanes.length) : null
   const showApp = !projectId && new Set(data.lanes.map((l) => l.projectId)).size > 1
+  // Live machines first, revoked ones last; two machines with one name get a short id.
+  const machines = [...data.hosts].sort((a, b) => Number(a.revoked) - Number(b.revoked) || Number(b.online) - Number(a.online) || a.hostname.localeCompare(b.hostname))
   const help = (
     <HelpPopover label="How workers work" title="Workers on your computer" align="start">
       <p>
@@ -538,26 +642,38 @@ export function WorkersPanel({ projectId, now }: Props) {
 
       <Section title={`Machines (${data.hosts.length})`} id="workers-hosts" icon={<IconServer />}>
         <ul className="divide-y divide-edge-subtle">
-          {data.hosts.map((h) => (
-            <HostCard key={`${h.id}:${h.lastHeartbeatAt}`} host={h} now={now} onChanged={reload} />
+          {machines.map((h) => (
+            <HostCard key={`${h.id}:${h.lastHeartbeatAt}`} host={h} label={hostLabel(h, data.hosts)} now={now} onChanged={reload} />
           ))}
         </ul>
       </Section>
       {idleKeys}
 
-      <Section title={`Lanes (${data.lanes.length})`} id="workers-lanes">
+      <Section title={`Lanes (${shownLanes.length})`} id="workers-lanes">
         {data.lanes.length === 0 ? (
           <p className="text-xs text-fg-muted">No lane registered yet: a machine registers its lanes at its first heartbeat.</p>
         ) : (
           <>
-            {/* Settings every lane shares, said once (the same model, "1 at once" and stop date sat on all 20 cards). */}
-            {common && <p className="mb-2 text-2xs text-fg-muted" data-testid="workers-lanes-common">{commonSettingsLine(common, data.lanes.length)}</p>}
-            {/* One card, lanes as divider rows (lane cards with bordered queues sat inside this card, round-3 review 2026-11-19). */}
-            <ul className="divide-y divide-edge-subtle" data-testid="workers-lanes-list">
-              {data.lanes.map((l) => (
-                <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} />
+            {/* Settings every lane shares, said once (the same "1 at once" and stop date sat on all 20 cards). */}
+            {commonLine && <p className="mb-2 text-2xs text-fg-muted" data-testid="workers-lanes-common">{commonLine}</p>}
+            {/* Grouped by machine: the same lane name on two machines was two look-alike cards (2026-12-04).
+                Lanes stay divider rows in one card (round-3 review 2026-11-19). */}
+            <ul className="space-y-2" data-testid="workers-lanes-list">
+              {lanesView.groups.map((g) => (
+                <LaneMachineGroup key={g.host?.id ?? 'unknown'} group={g}>
+                  {g.lanes.map((l) => (
+                    <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}:${l.minSeverity ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} />
+                  ))}
+                </LaneMachineGroup>
               ))}
             </ul>
+            {lanesView.oldLanes > 0 && (
+              <Btn size="sm" variant="ghost" className="mt-2" onClick={() => setShowOld((v) => !v)} data-testid="workers-old-lanes-toggle">
+                {showOld
+                  ? `Hide ${lanesView.oldLanes} old lane${lanesView.oldLanes === 1 ? '' : 's'}`
+                  : `Show ${lanesView.oldLanes} old lane${lanesView.oldLanes === 1 ? '' : 's'} (${lanesView.oldMachines} revoked machine${lanesView.oldMachines === 1 ? '' : 's'})`}
+              </Btn>
+            )}
           </>
         )}
       </Section>

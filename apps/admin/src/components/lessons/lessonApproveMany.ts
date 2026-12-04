@@ -10,7 +10,7 @@ import { apiFetch } from '../../lib/supabase'
 import { apiErrorText } from '../../lib/apiErrorText'
 
 /** The server's cap on one request (APPROVE_MANY_MAX). */
-export const APPROVE_MANY_MAX = 200
+const APPROVE_MANY_MAX = 200
 
 export interface ApproveManyResult {
   approved: string[]

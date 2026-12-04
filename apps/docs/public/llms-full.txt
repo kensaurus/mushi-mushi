@@ -19246,6 +19246,13 @@ Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
 agent's refreshed sign-in.
 
+These homes are removed for you. An agent run's home goes when the run ends.
+A worktree's home goes when no step has used it for two hours. When a
+worker's run folders pass 10 GB, the homes idle longest go first. When a
+worker starts, it also removes the folders that stopped workers left behind,
+for example after a crash. The worker's card in the console shows how much
+disk its run folders use.
+
 ### Allowed hosts
 
 By default: the agents' APIs and sign-in (Anthropic, Cursor), package
@@ -25190,6 +25197,19 @@ and marks its report Fixed.
 merge stay listed above the table with GitHub's reason and a
 **Merge them when ready** button.
 
+#### Fixes you fold into a batch yourself
+
+You can also fold fix PRs into your own batch PR and close them. Put a
+`Mushi report: ` line in the batch PR's description for each report, or
+comment `Folded into #` on each fix PR you close. When the batch
+merges, Mushi Mushi finds each fix's lines in the merged code and marks the
+report Fixed. **Refresh from GitHub** on the fix checks it now.
+
+If you changed a fix while folding it, Mushi Mushi may not recognise it.
+Open the fix, enter the batch PR's number under **Shipped in PR #** and
+press **Link**. Mushi Mushi records it only when that PR is merged and names
+the fix.
+
 ### Prerequisites
 
 | Requirement | Why |
@@ -26469,9 +26489,10 @@ before any agent sees it.
 approval, every lesson already in use waits for an owner or admin. Until someone approves
 it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
 rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
-your approval before agents can use them"). Open **Rules in use** and click **Approve** on
-each one you still want. Members see the same count and who can approve; they cannot
-approve.
+your approval before agents can use them"). Open **Rules in use**, read them, tick the ones
+you still want (or none) and click **Approve N selected** or **Approve all N shown**: one
+request approves them all and says how many were approved, how many already were, and why
+any was not. Members see the same count and who can approve; they cannot approve.
 
 **First on the page:** one line on what the rules do and how things stand, with one
 button. When lessons wait for approval, the banner says how many and opens the rules list.
@@ -26493,9 +26514,13 @@ when rules are in use and nothing is ready.
 4. **You promote** — open **Recurring patterns**, read the suggested rule, and click
    **Promote**. The pattern becomes a lesson waiting for approval.
 5. **An owner or admin approves** — on **Rules in use**, a lesson that says
-   **Waiting for approval** has an **Approve** button. Until someone approves it, no
-   agent, MCP tool or lessons file sees it. Each approval is written to the audit log
-   first; if that fails, nothing changes. If the lesson's text changes later (an edit,
+   **Waiting for approval** has an **Approve** button. To approve many at once, tick them
+   in the bar above the list (or tick none) and click **Approve N selected** or
+   **Approve all N shown**. The result stays above the list: approved, already approved,
+   and each one not approved with its reason (a retired lesson, or an app where you are
+   not an owner or admin). Until someone approves a lesson, no agent, MCP tool or lessons
+   file sees it. Each approval is written to the audit log first, one row per lesson; if
+   that fails, nothing changes. If the lesson's text changes later (an edit,
    or Mushi rewriting its summary), it waits for approval again.
 6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and
@@ -27470,7 +27495,7 @@ The **Workers** tab shows your local workers: machines that run `mushi work --da
 | Part | What it shows |
 | --- | --- |
 | **Machines** | Each registered machine: online or offline, its last heartbeat, what it is doing now (working, idle, waiting for memory, for the GitHub quota, for the Cursor sign-in, or for a free agent space), its load, the Cursor account check and the `gh` sign-in as they last answered, which lane holds each agent space and in which stage, and its guards: how many agents may run at once, the free-memory floor and the GitHub API floor. The machine's owner changes the guards or revokes it. |
-| **Lanes** | One app on one machine: its model, mode, how many it runs at once, paused or not, its stop date, and drain (finish what runs, take nothing new). A fix lane also has **Takes**: every severity, medium and worse, high and worse, or critical only. An audit lane also has a second model that may only veto a finding. |
+| **Lanes** | One app on one machine, listed under its machine. Each card leads with the model the lane actually runs and the usage it spends (for example `grok-4.7-xhigh · Cursor pool`, `claude-opus-5-5-medium · Other models pool`, or `Claude plan` for Claude Code); the lane's name comes second, so a name like `-opus` never stands in for the model. Then its mode, how many it runs at once, paused or not, its stop date, and drain (finish what runs, take nothing new). A fix lane also has **Takes**: every severity, medium and worse, high and worse, critical only, or **Queue only (nothing new)**. An audit lane also has a second model that may only veto a finding. |
 | **Queue** | Reports the lane takes first, in order. Move a report up or down, remove it, or paste report ids (one or many) into **Add reports by id**. A report already being fixed somewhere else waits in the queue until it is free. |
 | **Recent runs** | The last 7 days: runs, PRs opened, no change, timeouts, errors, and failures of the machine (infra) kept apart from failures of the code. |
 
@@ -27478,11 +27503,15 @@ A lane's **mode** says what it does:
 
 | Mode | What the lane does |
 | --- | --- |
-| Fix reports and follow-ups | Its queue first, then the worst open reports down to its **Takes** floor; a draft PR for each. It fixes a group of duplicate reports once: it takes no report while another report in its group is being fixed, and one report per group at a time |
+| Fix reports and follow-ups | Its queue first, then the worst open reports down to its **Takes** floor (none at all with **Queue only**); a draft PR for each. It fixes a group of duplicate reports once: it takes no report while another report in its group is being fixed, and one report per group at a time |
 | Review follow-ups only | Fixes what Opus asked for on PRs a local agent opened |
 | Resolve merge conflicts | Merges the base branch into this repository's PRs that wait in the merge queue for a conflict agent. The agent may change only the conflicted files; anything else is refused. It counts toward the 2 conflict agents a PR may have, cloud and local together |
 | Audit the code, screen by screen | A model proposes bugs; the machine files only those its own check reproduces, at most 12 an hour per app, into a fix lane for the same app on that machine |
 | Run skill runs | Only the rounds of skill runs started on Spend credits with **Run on** set to this lane |
+
+**One machine at a time.** Lanes are grouped under their machine: its name, online, offline or revoked, and how many lanes are paused. Two machines with the same name show a short id after it, such as `overseas-ci (id 2818ae7d)`. Each machine has one action: **Resume all N paused lanes** while any lane is paused, otherwise **Pause all lanes** (and **Pause all** beside Resume). It asks first, changes every lane on that machine in one step, records each lane in the audit log, and shows the result under the machine's name: which lanes changed, which were already so, which are still set to drain, and each lane left as it was with why. A lane whose stop date passed is not resumed: clear or move the date in its settings first. You change only lanes of apps where you are more than a viewer. A revoked machine has no action. Lanes of revoked machines are hidden; **Show N old lanes** lists them.
+
+**Takes: Queue only (nothing new).** The lane takes only reports someone put in its queue, never a new report on its own, whatever its severity. Mushi Mushi enforces it when the machine asks for work, so every CLI version obeys it. Use it for a lane that should finish a chosen list (critical only still takes a fresh critical report).
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 
@@ -27740,8 +27769,8 @@ and the tables no app claims stay under **Team costs not tied to one app**. The
 more exact.
 
 Without prefixes, a line carries the whole project and reads **share
-overstated**. So does an app whose table share is half the project or more. The
-card lists what to set to fix it. A shared project counts once in the team
+overstated**. The card lists what to set to fix it. A share measured by
+prefixes is shown as measured, however large it is. A shared project counts once in the team
 total, and is never divided by the number of apps.
 
 ### Stripe

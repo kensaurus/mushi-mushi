@@ -85,7 +85,7 @@ function intParam(raw: string | undefined, fallback: number, min: number, max: n
 }
 
 /** Lessons one "Approve selected" request may carry: more than a list page (100) shows. */
-export const APPROVE_MANY_MAX = 200
+const APPROVE_MANY_MAX = 200
 const LESSON_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOT_FOUND_REASON = 'Lesson not found.'
 
