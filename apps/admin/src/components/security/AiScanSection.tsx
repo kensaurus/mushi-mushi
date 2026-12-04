@@ -304,7 +304,17 @@ function AiFindingRow({ f, busy, onFix, onRetest, onAccept, canRetest }: { f: Ai
 }
 
 function TokenUse({ projectId }: { projectId: string }) {
-  const { data } = usePageData<TokenReportView>(`/v1/admin/projects/${projectId}/ai-scan/tokens`)
+  const { data, error, reload } = usePageData<TokenReportView>(`/v1/admin/projects/${projectId}/ai-scan/tokens`)
+  if (error && !data) {
+    return (
+      <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-tokens-error">
+        Token use could not be loaded.{' '}
+        <Btn size="sm" variant="ghost" onClick={() => reload()}>
+          Try again
+        </Btn>
+      </p>
+    )
+  }
   if (!data || !Array.isArray(data.stages)) return <p className="mt-2 text-sm text-fg-secondary">Loading the last 30 days of model calls.</p>
   return (
     <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
