@@ -47,7 +47,8 @@ import {
  * and `onScanStarted`, so a Re-scan here refreshes the page until it lands;
  * used alone, the section fetches its own.
  */
-export function AiScanSection({ projectId, data: given, reload: givenReload, onScanStarted }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void; onScanStarted?: () => void }) {
+/** `primary`: this section holds the page's one primary button (its Fix all, or its one Fix it). */
+export function AiScanSection({ projectId, data: given, reload: givenReload, onScanStarted, primary = true }: { projectId: string | null; data?: AiScanResponse | null; reload?: () => void; onScanStarted?: () => void; primary?: boolean }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
   const own = usePageData<AiScanResponse>(given === undefined ? path : null)
   const standalone = given === undefined
@@ -197,7 +198,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           title="To fix"
           action={
             fixable.length > 1 ? (
-              <Btn size="sm" onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
+              <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
                 Fix all {fixable.length}
               </Btn>
             ) : undefined
@@ -219,7 +220,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
             {active.map((f) => (
-              <AiFindingRow key={f.reportId} f={f} quiet={fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
+              <AiFindingRow key={f.reportId} f={f} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
             ))}
           </ul>
         </Section>
