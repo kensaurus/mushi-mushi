@@ -147,7 +147,7 @@ export interface HeartbeatAnswer {
   cursorLogin: { requestId: string } | null
   /**
    * The console's order, caps and stops for this machine's Cursor accounts
-   * (ADR 0108); null = none set (config order, default caps). Applies only
+   * (ADR 0109); null = none set (config order, default caps). Applies only
    * to the accounts worker.json lists; an unknown id is ignored.
    */
   accountRouting: RoutingPolicy | null
@@ -409,7 +409,7 @@ export interface WorkerConfig {
   /** Hand CURSOR_API_KEY (from the worker's environment) to Cursor runs. Off unless set: the key is never given to an agent otherwise. */
   cursorApiKey?: boolean
   /**
-   * More than one Cursor account (ADR 0108): each new Cursor run goes to an
+   * More than one Cursor account (ADR 0109): each new Cursor run goes to an
    * account with included usage left, in the order the console sets. Each
    * entry names the environment variable holding that account's user API key
    * (`keyEnv`), never the key. Local only; the heartbeat sends ids, masked

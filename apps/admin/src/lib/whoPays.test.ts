@@ -4,7 +4,7 @@ import { effectiveOrder, isAutoOrder, meterTone, moveAccount, payingSentence, re
 const NOW = Date.parse('2026-12-04T09:00:00Z')
 const acct = (o: Partial<WorkerAccount>): WorkerAccount => ({ id: 'main', email: null, state: 'ready', first: 10, other: 10, total: null, resetAt: null, onDemand: null, plan: null, readAgeSec: 60, readError: null, running: 0, ...o })
 
-describe('who pays (ADR 0108)', () => {
+describe('who pays (ADR 0109)', () => {
   it('reads only well-formed accounts from the status', () => {
     expect(workerAccounts({ accounts: [{ id: 'main', state: 'ready', first: 5 }, { id: 'x', state: 'rich' }, 'junk'] }).map((a) => a.id)).toEqual(['main'])
     expect(workerAccounts({})).toEqual([])

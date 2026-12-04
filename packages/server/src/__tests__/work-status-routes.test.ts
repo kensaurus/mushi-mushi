@@ -345,7 +345,7 @@ describe('Switch the Cursor account from the console', () => {
   })
 })
 
-describe('Who pays on a worker with several Cursor accounts (ADR 0108)', () => {
+describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
   const ACCOUNTS = [
     { id: 'main', email: 'm***@e***.com', state: 'ready', first: 97.4, other: 40, total: null, resetAt: '2026-11-01T07:38:00Z', onDemand: { enabled: false, spentCents: 0 }, plan: 'Ultra', readAgeSec: 120, readError: null, running: 2 },
     { id: 'spare', email: 'spare@example.com', state: 'spent', first: 12, other: 3, total: null, resetAt: '2026-11-20T00:00:00Z', onDemand: null, plan: null, readAgeSec: 60, readError: null, running: 0, key: 'k-secret' },

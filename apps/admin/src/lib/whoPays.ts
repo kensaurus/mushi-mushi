@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/whoPays.ts
- * PURPOSE: "Who pays" on a worker with several Cursor accounts (ADR 0108):
+ * PURPOSE: "Who pays" on a worker with several Cursor accounts (ADR 0109):
  *          what each account's meter says, the order the machine spends them
  *          in, and one sentence that says which account pays now and which is
  *          next. Pure, so the words are tested without rendering.

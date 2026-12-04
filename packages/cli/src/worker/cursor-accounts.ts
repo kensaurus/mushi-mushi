@@ -1,7 +1,7 @@
 /**
  * FILE: packages/cli/src/worker/cursor-accounts.ts
  * PURPOSE: A worker with more than one Cursor account sends each new run to an
- *          account that still has included usage (ADR 0108, amending ADR 0048's
+ *          account that still has included usage (ADR 0109, amending ADR 0048's
  *          one account per machine).
  *
  *          Each account is a Cursor user API key in this machine's own
@@ -24,7 +24,7 @@
  *               rise in on-demand spend stops the account until its reset;
  *            R5 an account with no fresh reading is unknown: it runs only when
  *               the owner allows accounts without a meter, or when it is the
- *               machine's only account (the behaviour before ADR 0108);
+ *               machine's only account (the behaviour before ADR 0109);
  *            R6 order: the earliest reset first (credit that resets first is
  *               lost first), then the most headroom; an owner who sets their
  *               own order in the console puts it before both;
@@ -73,7 +73,7 @@ export interface UsageReading {
   plan: string | null
 }
 
-/** What the console set for one account (ADR 0108). */
+/** What the console set for one account (ADR 0109). */
 interface AccountPolicy {
   id: string
   /** 1 first; equal numbers fall back to the earliest reset. */

@@ -792,7 +792,7 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
   }, 120_000)
 })
 
-describe('one Cursor account per run (ADR 0108)', () => {
+describe('one Cursor account per run (ADR 0109)', () => {
   const base = { PATH: '/usr/bin', HOME: '/home/u', CURSOR_API_KEY: 'k-default', CURSOR_API_KEY_MAIN: 'k-main', CURSOR_API_KEY_SPARE: 'k-spare' }
 
   it("an agent's own commands see only the chosen account's key, as CURSOR_API_KEY", () => {

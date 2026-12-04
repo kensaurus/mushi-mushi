@@ -1,7 +1,7 @@
 -- ============================================================================
--- 20261204610000_worker_account_routing
+-- 20261204620000_worker_account_routing
 --
--- Who pays on a local worker (ADR 0108, amending ADR 0048's one Cursor
+-- Who pays on a local worker (ADR 0109, amending ADR 0048's one Cursor
 -- account per machine). A worker may list several Cursor accounts, each by
 -- the environment variable that holds its key; it sends each new Cursor run
 -- to the account with included usage left, in the order its owner sets.
@@ -47,8 +47,8 @@ ALTER TABLE public.work_claims
   ADD COLUMN IF NOT EXISTS account_spent boolean NOT NULL DEFAULT false;
 
 COMMENT ON COLUMN public.work_hosts.account_routing IS
-  'Who pays on this worker (ADR 0108): the order, caps and stops of its Cursor accounts, set by the machine''s owner in the console and sent in the heartbeat answer. Never a key.';
+  'Who pays on this worker (ADR 0109): the order, caps and stops of its Cursor accounts, set by the machine''s owner in the console and sent in the heartbeat answer. Never a key.';
 COMMENT ON COLUMN public.work_claims.cursor_account_id IS
-  'The worker''s Cursor account this run billed (its short id from worker.json), ADR 0108.';
+  'The worker''s Cursor account this run billed (its short id from worker.json), ADR 0109.';
 COMMENT ON COLUMN public.work_claims.account_spent IS
-  'The run''s Cursor account refused it as spent (ADR 0108): not counted against the lane or the report; the report went back to the front.';
+  'The run''s Cursor account refused it as spent (ADR 0109): not counted against the lane or the report; the report went back to the front.';

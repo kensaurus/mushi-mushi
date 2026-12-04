@@ -285,7 +285,7 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   // instead of after their idle wait. Lane ids only: never a command.
   // The re-check and the Cursor account come from the host row read above.
   const recheckAccount = recheckAsked(host.recheck_requested_at ?? null, hb.status, now)
-  // ADR 0108: only a machine that reports Cursor accounts reads their routing settings (one small read).
+  // ADR 0109: only a machine that reports Cursor accounts reads their routing settings (one small read).
   const reportsAccounts = Array.isArray(hb.status.accounts) && (hb.status.accounts as unknown[]).length > 0
   const [wake, account, accountRouting] = await Promise.all([
     lanesToWake(db, lanes, hb.host.takes, now),
@@ -317,7 +317,7 @@ async function syncCursorLogin(db: Db, host: BeatHostRow, report: CursorLoginRep
 
 /**
  * The console's order, caps and stops for this machine's Cursor accounts
- * (ADR 0108, `work_hosts.account_routing`). Null when none is set, when the
+ * (ADR 0109, `work_hosts.account_routing`). Null when none is set, when the
  * column is not there yet, or when the stored value is off-shape: the worker
  * then keeps its defaults (config order, caps at 98%).
  */

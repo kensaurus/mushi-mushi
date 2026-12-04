@@ -393,7 +393,7 @@ async function readAccountSwitch(c: Ctx, deps: WorkStatusDeps): Promise<Response
 }
 
 /**
- * ADR 0108: who pays on this machine. Its owner sets, from the console, the
+ * ADR 0109: who pays on this machine. Its owner sets, from the console, the
  * order its Cursor accounts are spent in, where each one stops (a used
  * percent per pool), "Stop this account", "Stop all", and whether an account
  * whose usage cannot be read may run at all. The machine picks it up at its
@@ -417,7 +417,7 @@ async function setAccountRouting(c: Ctx, deps: WorkStatusDeps): Promise<Response
   const reason = typeof body?.reason === 'string' ? body.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300) : ''
   const { data: row, error: readErr } = await db.from('work_hosts').select('account_routing').eq('id', host.id).maybeSingle()
   if (readErr) {
-    if (missingColumn(readErr)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204610000_worker_account_routing is not applied).', 409)
+    if (missingColumn(readErr)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204620000_worker_account_routing is not applied).', 409)
     return err(c, 'DB_ERROR', 'Could not read the worker.', 500)
   }
   const before = accountRoutingFrom((row as { account_routing?: unknown } | null)?.account_routing ?? null)
@@ -436,7 +436,7 @@ async function setAccountRouting(c: Ctx, deps: WorkStatusDeps): Promise<Response
   if (refused) return refused
   const { error } = await db.from('work_hosts').update({ account_routing: next, updated_at: now.toISOString() }).eq('id', host.id)
   if (error) {
-    if (missingColumn(error)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204610000_worker_account_routing is not applied).', 409)
+    if (missingColumn(error)) return err(c, 'MIGRATION_PENDING', 'This server cannot store who pays yet (migration 20261204620000_worker_account_routing is not applied).', 409)
     return err(c, 'DB_ERROR', 'The change could not be stored.', 500)
   }
   const online = hostOnline(host.last_heartbeat_at, now)

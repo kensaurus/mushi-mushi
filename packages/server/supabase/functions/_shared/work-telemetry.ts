@@ -53,7 +53,7 @@ export interface RunTelemetry {
   stageSec: number
   model: string | null
   log: string[]
-  /** The Cursor account the run bills (ADR 0108); absent on a machine with one account. */
+  /** The Cursor account the run bills (ADR 0109); absent on a machine with one account. */
   account?: string
 }
 
@@ -251,7 +251,7 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   return out
 }
 
-// ── Cursor accounts on a worker (ADR 0108) ──────────────────────────────────
+// ── Cursor accounts on a worker (ADR 0109) ──────────────────────────────────
 
 /** What a worker says about each of its Cursor accounts (worker/cursor-accounts.ts accountTelemetry). */
 export const ACCOUNT_STATES = ['ready', 'spent', 'stopped', 'signed_out', 'cooling', 'on_demand', 'unknown', 'no_key'] as const

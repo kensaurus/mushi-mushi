@@ -636,7 +636,7 @@ export interface Sandbox {
   agentSpawn(agent: LocalAgent, cmd: string, args: readonly string[]): { file: string; args: string[]; env: NodeJS.ProcessEnv }
   /**
    * The same sandbox, with Cursor runs on this account's user API key (ADR
-   * 0108): its agent runs, sign-in check and model list see CURSOR_API_KEY =
+   * 0109): its agent runs, sign-in check and model list see CURSOR_API_KEY =
    * `key`, and nothing else of the worker's Cursor keys.
    */
   forCursorKey?(key: string): Sandbox
@@ -1213,7 +1213,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     }
   }
   const toolTarget = (agent: LocalAgent): BoxTarget => ({ wt: homes[agent], repoDir: null, git: null, gitFile: null })
-  // A run on a named account (ADR 0108) gets that account's key; otherwise the worker's CURSOR_API_KEY when it opted in.
+  // A run on a named account (ADR 0109) gets that account's key; otherwise the worker's CURSOR_API_KEY when it opted in.
   const agentEnvFor = (agent: LocalAgent, cursorKey: string | null = null) => ({
     ...repoEnvBox(base),
     ...agentExtraEnv(agent, { claudeToken: readClaudeToken(root), cursorApiKey: cursorKey ?? (o.cursorApiKey ? (base['CURSOR_API_KEY'] ?? null) : null) }),

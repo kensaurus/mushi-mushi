@@ -285,7 +285,7 @@ describe('installEndpoint', () => {
   })
 })
 
-describe('Cursor accounts in the worker config and the heartbeat (ADR 0108)', () => {
+describe('Cursor accounts in the worker config and the heartbeat (ADR 0109)', () => {
   const lanes = [{ name: 'glot', projectId: P1, repoDir: '/home/u/glot' }]
 
   it('worker.json lists accounts by the variable that holds each key', () => {

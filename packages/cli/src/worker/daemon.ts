@@ -185,14 +185,14 @@ export interface DaemonDeps {
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
   sandboxStatus?: SandboxStatus
   /**
-   * The machine's Cursor accounts (worker.json `cursorAccounts`, ADR 0108):
+   * The machine's Cursor accounts (worker.json `cursorAccounts`, ADR 0109):
    * each new Cursor run goes to the account the router picks, on that
    * account's key. Without it every Cursor run uses the machine's one sign-in.
    */
   accounts?: AccountRouter
 }
 
-/** The Cursor account a run bills (ADR 0108), and the pool and model it was chosen for. */
+/** The Cursor account a run bills (ADR 0109), and the pool and model it was chosen for. */
 interface RunAccount {
   id: string
   pool: Pool
@@ -347,7 +347,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     return use
   }
   /**
-   * ADR 0108: the sandbox a run on this Cursor account gets (its key, nothing
+   * ADR 0109: the sandbox a run on this Cursor account gets (its key, nothing
    * else). Throws inside the run, so the claim fails as the machine's.
    */
   const boxFor = (acct: RunAccount | null): Sandbox => {
@@ -601,7 +601,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           prUrl: out.prUrl ?? null,
           // `gone`: the server closes the report with this as its team note.
           detail: (out.result === 'gone' && out.note ? out.note : out.outcome).slice(0, 1000),
-          // ADR 0108: the account that paid, and whether it was spent (then the report goes back, uncounted).
+          // ADR 0109: the account that paid, and whether it was spent (then the report goes back, uncounted).
           ...(acct ? { account: { id: acct.id, spent } } : {}),
         }),
       })
@@ -765,7 +765,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     const takesFollowups = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
     const appFollowupsAt = followupsEmptyUntil.get(lane.local.projectId) ?? 0
     if (takesFollowups && now >= lane.nextFollowupAt && now >= appFollowupsAt && !lane.followup && agents() < g.max_agents) {
-      // ADR 0108: a follow-up runs on a Cursor account too; with none free it waits like a claim.
+      // ADR 0109: a follow-up runs on a Cursor account too; with none free it waits like a claim.
       const fuAgent = laneAgent(lane)
       const fuAccount = chooseAccount(fuAgent, model(c.model, fuAgent))
       const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
@@ -782,7 +782,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       return
     }
     while (!stopped && lane.running.size < c.concurrency && agents() < g.max_agents && now >= lane.nextClaimAt) {
-      // ADR 0108: with Cursor accounts, claim nothing that no account could run (no claim, no failure).
+      // ADR 0109: with Cursor accounts, claim nothing that no account could run (no claim, no failure).
       const preAgent = pick(lane.wantAgent).agent
       const pre = chooseAccount(preAgent, model(c.model, preAgent))
       if (pre && 'wait' in pre) {
@@ -907,7 +907,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       say(null, `the console set the Cursor account to ${maskEmail(answer.cursorAccount)}`)
     }
     if (answer.cursorLogin && account) deps.cursorLogin?.start(answer.cursorLogin.requestId, account)
-    // ADR 0108: the console's order, caps and stops; then read the meters that are due (the first read is awaited).
+    // ADR 0109: the console's order, caps and stops; then read the meters that are due (the first read is awaited).
     if (deps.accounts) {
       deps.accounts.setPolicy(answer.accountRouting)
       const reads = deps.accounts.poll()
@@ -1165,7 +1165,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     log: (l) => process.stdout.write(`worker: ${l}\n`),
   })
   const sandbox = opened.ok ? opened.sandbox : undefined
-  // ADR 0108: more than one Cursor account, each on its own key; each new Cursor run goes to one with room.
+  // ADR 0109: more than one Cursor account, each on its own key; each new Cursor run goes to one with room.
   const accounts = cfg.cursorAccounts?.length
     ? createAccountRouter({
         accounts: cfg.cursorAccounts,
@@ -1177,12 +1177,12 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     : undefined
   if (accounts) {
     const missing = cfg.cursorAccounts!.filter((a) => !accounts.keyFor(a.id))
-    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0108).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}\n`)
+    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0109).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}\n`)
   }
   const sandboxStatus: SandboxStatus = opened.ok ? { state: opened.sandbox.state, detail: opened.sandbox.summary } : { state: 'none', detail: `${opened.why}. ${opened.fix}` }
   process.stdout.write(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
   // An agent's own commands (sign-in check, model list, Cursor login) run where its runs do: the sandbox keeps a sign-in of its own.
-  // With Cursor accounts (ADR 0108), Cursor's own commands run on the key of the account next in line.
+  // With Cursor accounts (ADR 0109), Cursor's own commands run on the key of the account next in line.
   const toolRun = (a: LocalAgent): RunFn => {
     if (a === 'cursor' && accounts && sandbox?.forCursorKey) {
       const ch = accounts.choose(null)
@@ -1321,7 +1321,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     ...(cursorAccount ? { cursorAccount } : {}),
     agent,
     agentWatch,
-    // With Cursor accounts each one is a key: no sign-in switch (ADR 0108); the console sets their order instead.
+    // With Cursor accounts each one is a key: no sign-in switch (ADR 0109); the console sets their order instead.
     ...(accounts ? { accounts } : {}),
     ...(accounts
       ? {}

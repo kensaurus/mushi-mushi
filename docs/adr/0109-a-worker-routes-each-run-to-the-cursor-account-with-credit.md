@@ -16,7 +16,7 @@ Code: `packages/cli/src/worker/cursor-accounts.ts`, `worker/daemon.ts`, `worker/
 (`parseAccountRoutingInput`, `accountRoutingFrom`, backoff), `_shared/work-telemetry.ts`
 (`cleanAccounts`), `api/routes/work-heartbeat.ts`, `api/routes/work-status.ts`
 (`PUT /v1/admin/work/hosts/:id/accounts`), `api/routes/work.ts`; migration
-`20261204610000_worker_account_routing.sql`; console
+`20261204620000_worker_account_routing.sql`; console
 `apps/admin/src/components/pipeline/WhoPaysSection.tsx`, `lib/whoPays.ts`.
 Tests: `cursor-accounts.test.ts`, `daemon.test.ts`, `protocol.test.ts`, `sandbox.test.ts`
 (CLI); `work-lanes.test.ts`, `work-status-routes.test.ts`, `audit-required-sites.test.ts`

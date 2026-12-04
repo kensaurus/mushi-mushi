@@ -600,7 +600,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (activeErr) return err(c, 'DB_ERROR', 'Could not read the lane\'s claims.', 500)
   const block = laneClaimBlock(cfg, ((active ?? []) as unknown[]).length, now)
   if (block) return c.json({ ok: true, data: { claim: null, reason: block } })
-  // ADR 0108: account_spent runs neither count nor break the streak (a database without the column reads as before).
+  // ADR 0109: account_spent runs neither count nor break the streak (a database without the column reads as before).
   const { data: recentRuns } = await selectWithFallback<unknown[]>(
     (cols) => db.from('work_claims').select(cols).eq('lane_id', lane.id).not('finished_at', 'is', null).order('claimed_at', { ascending: false }).limit(8),
     'failure_kind, detail, finished_at, account_spent',
@@ -1069,7 +1069,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
   const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>()
   if (hosts.size) {
-    // ADR 0108: the routing settings of machines with several Cursor accounts (read without them before the migration).
+    // ADR 0109: the routing settings of machines with several Cursor accounts (read without them before the migration).
     const { data, error } = await selectWithFallback<unknown[]>((cols) => db.from('work_hosts').select(cols).in('id', [...hosts.keys()]), 'id, cursor_account, cursor_login, account_routing', 'id, cursor_account, cursor_login')
     if (!error) for (const r of (data ?? []) as Array<{ id: string; cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>) accounts.set(r.id, r)
   }
@@ -1153,7 +1153,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
         // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
         canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
-        // Who pays (ADR 0108): the order, caps and stops its owner set; the meters are in status.accounts.
+        // Who pays (ADR 0109): the order, caps and stops its owner set; the meters are in status.accounts.
         accountRouting: accountRoutingFrom(accounts.get(h.id)?.account_routing ?? null),
       })),
       lanes: lanes

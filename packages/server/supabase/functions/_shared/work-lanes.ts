@@ -575,7 +575,7 @@ export const REPORT_INFRA_WINDOW_MS = 24 * 3_600_000
 export function infraLoopingReports(rows: ReadonlyArray<{ report_id: string | null; failure_kind: string | null; finished_at: string | null; account_spent?: boolean | null }>, now: Date): Set<string> {
   const n = new Map<string, number>()
   for (const r of rows) {
-    // ADR 0108: a run a spent Cursor account refused says nothing about the report.
+    // ADR 0109: a run a spent Cursor account refused says nothing about the report.
     if (!r.report_id || r.failure_kind !== 'infra' || !r.finished_at || r.account_spent) continue
     const at = Date.parse(r.finished_at)
     if (Number.isFinite(at) && now.getTime() - at < REPORT_INFRA_WINDOW_MS) n.set(r.report_id, (n.get(r.report_id) ?? 0) + 1)
@@ -601,7 +601,7 @@ export function laneInfraBackoff(
   recent: ReadonlyArray<{ failure_kind: string | null; detail: string | null; finished_at: string | null; account_spent?: boolean | null }>,
   now: Date,
 ): string | null {
-  // ADR 0108: a refusal by one of the worker's Cursor accounts set that account aside; the worker
+  // ADR 0109: a refusal by one of the worker's Cursor accounts set that account aside; the worker
   // already sends the next run to another, so it neither counts nor breaks the streak.
   const counted = recent.filter((r) => !r.account_spent)
   let streak = 0
@@ -663,7 +663,7 @@ export interface ClaimDone {
   /** A conflict run's pushed merge commit. */
   headAfter: string | null
   /**
-   * ADR 0108: the worker's Cursor account the run billed, and whether that
+   * ADR 0109: the worker's Cursor account the run billed, and whether that
    * account refused it as spent (then the report goes back to the front and
    * the run counts against neither the lane nor the report).
    */
@@ -702,7 +702,7 @@ export function mayAutoRequeue(done: Pick<ClaimDone, 'failureKind'>, earlierAuto
   return !earlierAuto.some((c) => now.getTime() - Date.parse(c.claimed_at) < AUTO_REQUEUE_WINDOW_MS)
 }
 
-// ── Cursor accounts on a worker (ADR 0108) ──────────────────────────────────
+// ── Cursor accounts on a worker (ADR 0109) ──────────────────────────────────
 
 /** A column this database does not have yet (the migration is not applied): read without it. */
 export function missingColumn(e: { code?: string; message?: string } | null | undefined): boolean {

@@ -93,7 +93,7 @@ describe('the meter (Cursor GetCurrentPeriodUsage)', () => {
   })
 })
 
-describe('routing a new Cursor run (ADR 0108)', () => {
+describe('routing a new Cursor run (ADR 0109)', () => {
   it('R1: skips a stopped account and one with no key on the machine', () => {
     const policy = defaultPolicy(BOTH)
     policy.accounts[0]!.enabled = false

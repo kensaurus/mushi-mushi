@@ -68,7 +68,7 @@ export interface RunTrack {
   stage: RunStage
   stageAt: number
   log: string[]
-  /** The Cursor account this run bills (ADR 0108); absent on a machine with one account. */
+  /** The Cursor account this run bills (ADR 0109); absent on a machine with one account. */
   account?: string
 }
 

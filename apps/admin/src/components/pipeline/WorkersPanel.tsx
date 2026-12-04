@@ -8,7 +8,7 @@
  *              doing, its readings, and the guards it applies (free memory,
  *              GitHub API calls left, agents at once), editable by its owner,
  *              and Revoke;
- *            - who pays on a machine with several Cursor accounts (ADR 0108,
+ *            - who pays on a machine with several Cursor accounts (ADR 0109,
  *              WhoPaysSection): each account's meters and reset, the order
  *              they are spent in, their caps, Stop per account and Stop all;
  *            - each lane: model, mode, runs at once, pause, drain, stop date,
@@ -331,7 +331,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
         {host.version ? ` · mushi ${host.version}` : ''}
       </p>
       <HostChecks host={host} now={now} />
-      {/* ADR 0108: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
+      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
       {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       {host.mine && !host.revoked ? (
         <div className="flex flex-wrap items-end gap-2">

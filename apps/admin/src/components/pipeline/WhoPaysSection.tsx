@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/pipeline/WhoPaysSection.tsx
- * PURPOSE: "Who pays" on a worker with several Cursor accounts (ADR 0108), in
+ * PURPOSE: "Who pays" on a worker with several Cursor accounts (ADR 0109), in
  *          its machine's card on Pipeline → Workers: one row per account with
  *          its meters, its reset and its state; one sentence that says who
  *          pays now and who is next; and, for the machine's owner, the order,

@@ -731,7 +731,7 @@ describe('the sandbox, on the daemon (ADR 0087)', () => {
   })
 })
 
-describe('Cursor accounts on one machine (ADR 0108)', () => {
+describe('Cursor accounts on one machine (ADR 0109)', () => {
   const T = Date.parse('2026-10-27T12:00:00Z')
   const ACCOUNTS = [
     { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', email: 'main@example.com', meter: true },

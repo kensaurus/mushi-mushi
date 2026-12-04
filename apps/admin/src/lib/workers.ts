@@ -69,7 +69,7 @@ export interface WorkerHost {
   canSwitchAccount?: boolean
   /** True when its Mushi CLI runs the coding agent each app asks for (ADR 0080); older ones run their default everywhere. */
   canLaneAgent?: boolean
-  /** Who pays (ADR 0108): the order, caps and stops its owner set for its Cursor accounts; null until set. Meters: status.accounts. */
+  /** Who pays (ADR 0109): the order, caps and stops its owner set for its Cursor accounts; null until set. Meters: status.accounts. */
   accountRouting?: AccountRouting | null
 }
 
@@ -510,7 +510,7 @@ export async function patchHostGuards(hostId: string, guards: Partial<HostGuards
   return res.ok ? { ok: true, message: 'Saved. The worker picks it up within a minute.' } : fail(res)
 }
 
-/** Save who pays on a machine (ADR 0108): its owner only, from a console session; audited server-side. */
+/** Save who pays on a machine (ADR 0109): its owner only, from a console session; audited server-side. */
 export async function putAccountRouting(hostId: string, routing: AccountRouting, reason?: string): Promise<WriteResult> {
   const res = await apiFetch<{ message: string }>(`/v1/admin/work/hosts/${encodeURIComponent(hostId)}/accounts`, {
     method: 'PUT',

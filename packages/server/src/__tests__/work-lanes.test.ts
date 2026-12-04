@@ -417,7 +417,7 @@ describe('the coding agent per app (ADR 0080)', () => {
   })
 })
 
-describe('Cursor accounts on a worker (ADR 0108)', () => {
+describe('Cursor accounts on a worker (ADR 0109)', () => {
   const NOW = new Date('2026-12-04T09:00:00Z')
   const at = (minAgo: number) => new Date(NOW.getTime() - minAgo * 60_000).toISOString()
   const spentRun = (minAgo: number) => ({ failure_kind: 'infra', detail: 'Increase limits', finished_at: at(minAgo), account_spent: true })
