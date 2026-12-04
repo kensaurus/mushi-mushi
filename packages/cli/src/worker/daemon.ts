@@ -432,7 +432,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `takes`: the claim kinds beyond the lanes' modes this daemon runs (a closed list on the server).
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : [])], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), 'fix_together'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
