@@ -151,6 +151,21 @@ describe('recordAiScan', () => {
   })
 })
 
+describe('the light rule list api-loop uses', () => {
+  it('equals the scanner core rule ids, in order', async () => {
+    const { AI_RULE_IDS } = await import('../../supabase/functions/_shared/ai-scan/core.ts')
+    const { AI_RULE_ID_LIST } = await import('../../supabase/functions/_shared/ai-scan/settings.ts')
+    expect([...AI_RULE_ID_LIST]).toEqual(AI_RULE_IDS)
+  })
+
+  it('the console route imports neither the scanner core nor the recorder (api-loop upload budget)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/ai-scan.ts'), 'utf8')
+    expect(src).not.toMatch(/from '\.\.\/\.\.\/_shared\/ai-scan\/(core|record|github)\.ts'/)
+  })
+})
+
 describe('canonicalFinding', () => {
   it('takes severity and key from the rule table, never from the caller', () => {
     const f = rec.canonicalFinding({ ruleId: 'llm_unbounded', file: '.\\src\\a.ts', line: 3, subject: 'no-limit', message: 'x\u0000y' })!
@@ -226,6 +241,8 @@ describe('ai scan routes', () => {
       claimRateLimit: (async () => ({ allowed: true })) as never,
       logAudit: (async (...args: unknown[]) => { audits.push(args); return null }) as never,
       invoke: (id: string, trigger: string, runId: string | null) => invoked.push(`${id}:${trigger}:${runId ? 'run' : 'none'}`),
+      // In production the security-check function records the push; here, the same code in-process.
+      recordPush: (d, pid, push) => rec.recordPush(d as never, pid, push, { now: () => NOW }),
       now: () => NOW,
     })
     return { a, invoked, audits }

@@ -25,6 +25,8 @@ import { publicFetch } from '../_shared/safe-fetch.ts'
 import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
 import { getDefaultHead, listTree, readBlobsGraphql, resolveRecipeRepo } from '../_shared/recipe-github.ts'
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
+import { recordPush } from '../_shared/ai-scan/record.ts'
+import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -86,8 +88,21 @@ async function handler(req: Request): Promise<Response> {
   const authResp = requireServiceRoleAuth(req)
   if (authResp) return authResp
   const db = getServiceClient()
-  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown }) : {}
+  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
+  if (body.kind === 'ai_scan_push') {
+    // A CLI push the api-loop route already authenticated and validated (ADR 0101).
+    const pid = (body as { projectId?: unknown }).projectId
+    if (typeof pid !== 'string' || !UUID_RE.test(pid)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+    try {
+      const data = await recordPush(db, pid, (body as { push: AiPushBody }).push, { now: () => new Date() })
+      return json({ ok: true, data })
+    } catch (err) {
+      const message = String((err as Error)?.message ?? err).slice(0, 300)
+      slog.error('ai scan push failed', { projectId: pid, err: message })
+      return json({ ok: false, error: /does not exist|schema cache/i.test(message) ? 'NOT_SET_UP' : 'The scan could not be stored.' }, 500)
+    }
+  }
 
   if (typeof body.projectId === 'string') {
     if (!UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)

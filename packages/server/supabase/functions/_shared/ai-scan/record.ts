@@ -21,6 +21,7 @@
  */
 
 import type { getServiceClient } from '../db.ts'
+import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from './settings.ts'
 import { log } from '../logger.ts'
 import {
   AI_RULE_IDS,
@@ -39,23 +40,18 @@ type Db = ReturnType<typeof getServiceClient>
 
 const slog = log.child('ai-scan')
 
-export const AI_SCAN_SOURCE = 'ai_scan'
-export const AI_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened', 'fixing', 'in_progress'] as const
+export { AI_MAX_PINS, AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides, parsePins } from './settings.ts'
+
 const MERGED_STATUS = 'fixed'
 const PROVEN_STATUSES = ['verified', 'resolved']
 export const AI_MAX_NEW_REPORTS = 25
 /** Findings kept in a run's summary; the rest are counted. */
 export const AI_MAX_SUMMARY_FINDINGS = 400
-export const AI_MAX_PINS = 500
 const TOOL_RULES: readonly AiRuleId[] = ['mcp_tool_poisoning', 'mcp_tool_changed']
 
 export type AiScanOrigin = 'cli' | 'github'
 export type AiScanTrigger = 'push' | 'manual' | 'mcp' | 'fix_merged'
 
-export interface AiScanOverrides {
-  rules?: Partial<Record<AiRuleId, { enabled?: boolean; reason?: string | null }>>
-  accepted?: Array<{ key: string; reason: string | null; at?: string | null }>
-}
 
 export interface AiRunInput {
   origin: AiScanOrigin
@@ -112,35 +108,6 @@ export interface AiRunSummary {
   sentence: string
 }
 
-export function parseAiOverrides(v: unknown): AiScanOverrides {
-  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-  const out: AiScanOverrides = {}
-  const rules = o.rules && typeof o.rules === 'object' && !Array.isArray(o.rules) ? (o.rules as Record<string, unknown>) : null
-  if (rules) {
-    out.rules = {}
-    for (const id of AI_RULE_IDS) {
-      const r = rules[id] as { enabled?: unknown; reason?: unknown } | undefined
-      if (r && typeof r === 'object') out.rules[id] = { enabled: r.enabled !== false, reason: typeof r.reason === 'string' ? r.reason.slice(0, 300) : null }
-    }
-  }
-  if (Array.isArray(o.accepted)) {
-    out.accepted = (o.accepted as unknown[])
-      .filter((a): a is { key: string; reason?: unknown; at?: unknown } => !!a && typeof a === 'object' && typeof (a as { key?: unknown }).key === 'string')
-      .slice(0, 500)
-      .map((a) => ({ key: a.key.slice(0, 300), reason: typeof a.reason === 'string' ? a.reason.slice(0, 300) : null, at: typeof a.at === 'string' ? a.at.slice(0, 10) : null }))
-  }
-  return out
-}
-
-/** Approved pins: server:tool → hash. */
-export function parsePins(v: unknown): Record<string, string> {
-  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-  const pins = o.pins && typeof o.pins === 'object' && !Array.isArray(o.pins) ? (o.pins as Record<string, unknown>) : {}
-  const out: Record<string, string> = {}
-  for (const [k, h] of Object.entries(pins).slice(0, AI_MAX_PINS)) if (typeof h === 'string' && /^[a-f0-9]{16,128}$/.test(h)) out[k.slice(0, 200)] = h
-  return out
-}
-
 /**
  * A finding as pushed by a caller, rebuilt from the rule table: severity,
  * scanner and key are ours; the caller's message is clipped. Null when the
@@ -173,7 +140,7 @@ function reportFields(f: AiFinding, input: AiRunInput): { summary: string; descr
     description: `${f.message}\n\nWhy it matters: ${rule.why}\n\nFix: ${rule.fix}\n\nFound by the AI and agents scan (${where}${at}). It closes when a full re-scan no longer finds it.`,
     severity: f.severity,
     component: f.file,
-    environment: { aiScan: { ruleId: f.ruleId, scanner: f.scanner, file: f.file, line: f.line, subject: f.subject, owasp: [...rule.owasp] } },
+    environment: { aiScan: { ruleId: f.ruleId, scanner: f.scanner, file: f.file, line: f.line, subject: f.subject, owasp: [...rule.owasp], title: rule.title, why: rule.why, fix: rule.fix } },
   }
 }
 
@@ -370,3 +337,29 @@ export const SCANNER_LABEL: Record<AiScanner, string> = {
   mcp_config: 'MCP servers',
   llm_calls: 'Model calls in your code',
 }
+
+/** Record a CLI push (security-check function, `kind: 'ai_scan_push'`): every finding rebuilt from the rule table. */
+export async function recordPush(db: Db, projectId: string, body: AiPushBody, deps: RecordDeps): Promise<AiPushResult> {
+  const findings = body.findings.map(canonicalFinding).filter((f): f is AiFinding => f !== null)
+  const summary = await recordAiScan(db, projectId, {
+    origin: 'cli',
+    trigger: 'push',
+    commitSha: body.commitSha,
+    scanned: body.scanned,
+    complete: body.complete,
+    modelCallFiles: body.modelCallFiles,
+    findings,
+    toolHashes: body.toolHashes,
+    notChecked: body.notChecked,
+  }, deps)
+  return {
+    runId: summary.runId,
+    sentence: summary.sentence,
+    filed: summary.filed,
+    reopened: summary.reopened,
+    closed: summary.closed.length,
+    toolsToApprove: summary.toolsToApprove.length,
+    findings: summary.findings.map((f) => ({ ruleId: f.ruleId, severity: f.severity, file: f.file, line: f.line, state: f.state, reportId: f.reportId })),
+  }
+}
+

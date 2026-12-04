@@ -34,9 +34,9 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { invokeAiScan, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
-import { AI_RULE_IDS, AI_RULES, AI_SCANNERS } from '../../_shared/ai-scan/core.ts'
-import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_SCAN_SOURCE, canonicalFinding, parseAiOverrides, parsePins, recordAiScan, type AiFindingState } from '../../_shared/ai-scan/record.ts'
+import { invokeAiScan, pushAiScanToFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+// Light imports only: the scanner and the recorder run in the security-check function (api-loop upload budget).
+import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
 import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -59,6 +59,8 @@ export interface AiScanRouteDeps {
   claimRateLimit: typeof claimTenantRateLimit
   logAudit: typeof logAudit
   invoke: (projectId: string, trigger: AiScanInvokeTrigger, runId: string | null) => void
+  /** Record a CLI push (the security-check function in production). */
+  recordPush: (db: Db, projectId: string, push: AiPushBody) => Promise<AiPushResult>
   now: () => Date
 }
 
@@ -71,6 +73,7 @@ export const defaultAiScanRouteDeps: AiScanRouteDeps = {
   claimRateLimit: claimTenantRateLimit,
   logAudit,
   invoke: invokeAiScan,
+  recordPush: (_db, projectId, push) => pushAiScanToFunction(projectId, push) as Promise<AiPushResult>,
   now: () => new Date(),
 }
 
@@ -94,7 +97,7 @@ function tablesMissing(error: { code?: string; message?: string } | null): boole
 }
 
 /** Report status → the state the page shows. */
-export function reportState(status: string, resolutionKind: string | null): AiFindingState | 'fixing' | 'closed_proven' | 'closed' {
+export function reportState(status: string, resolutionKind: string | null): 'open' | 'fixing' | 'reopened' | 'merged_still_open' | 'dismissed' | 'closed_proven' | 'closed' {
   if (status === 'fixing' || status === 'in_progress') return 'fixing'
   if (status === 'reopened') return 'reopened'
   if ((AI_OPEN_STATUSES as readonly string[]).includes(status)) return 'open'
@@ -109,7 +112,7 @@ export function aiSettingsView(row: Record<string, unknown> | null): Record<stri
   const ov = parseAiOverrides(r.overrides)
   const pins = parsePins(r.mcp_pins)
   return {
-    rulesOff: AI_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false).map((id) => ({ ruleId: id, reason: ov.rules?.[id]?.reason ?? null })),
+    rulesOff: AI_RULE_ID_LIST.filter((id) => ov.rules?.[id]?.enabled === false).map((id) => ({ ruleId: id, reason: ov.rules?.[id]?.reason ?? null })),
     accepted: ov.accepted ?? [],
     pinnedTools: Object.keys(pins).length,
     updatedAt: typeof r.updated_at === 'string' ? r.updated_at : null,
@@ -142,16 +145,17 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
       return true
     })
     .map((r) => {
-      const meta = ((r.environment ?? {}) as { aiScan?: { ruleId?: string; scanner?: string; file?: string; line?: number; owasp?: string[] } }).aiScan ?? {}
+      const meta = ((r.environment ?? {}) as { aiScan?: { ruleId?: string; scanner?: string; file?: string; line?: number; owasp?: string[]; title?: string; why?: string; fix?: string } }).aiScan ?? {}
       const resolution = ((r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string; at?: string } }).resolution ?? null
-      const ruleId = AI_RULE_IDS.includes(meta.ruleId as never) ? (meta.ruleId as keyof typeof AI_RULES) : null
+      const ruleId = (AI_RULE_ID_LIST as readonly string[]).includes(meta.ruleId ?? '') ? meta.ruleId! : null
       return {
         reportId: r.id,
         key: r.pattern_key,
         ruleId,
-        title: ruleId ? AI_RULES[ruleId].title : r.summary,
-        why: ruleId ? AI_RULES[ruleId].why : null,
-        fix: ruleId ? AI_RULES[ruleId].fix : null,
+        // The rule's words were stored with the report (record.ts), so this route needs no rule table.
+        title: meta.title ?? r.summary,
+        why: meta.why ?? null,
+        fix: meta.fix ?? null,
         severity: r.severity,
         scanner: meta.scanner ?? null,
         file: meta.file ?? null,
@@ -172,7 +176,6 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
       lastProblem: lastProblem && (!last || Date.parse(String(lastProblem.started_at)) > Date.parse(String(last.started_at))) ? { status: lastProblem.status, error: lastProblem.error, at: lastProblem.started_at } : null,
       findings,
       settings: aiSettingsView(settings.data as Record<string, unknown> | null),
-      rules: AI_RULE_IDS.map((id) => ({ ruleId: id, scanner: AI_RULES[id].scanner, severity: AI_RULES[id].severity, title: AI_RULES[id].title, guess: AI_RULES[id].guess, owasp: [...AI_RULES[id].owasp] })),
     },
   })
 }
@@ -265,7 +268,7 @@ async function putSettings(c: Context, deps: AiScanRouteDeps): Promise<Response>
   if (body.overrides) {
     const ov = parseAiOverrides(body.overrides)
     patch.overrides = ov
-    audit.rulesOff = AI_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false)
+    audit.rulesOff = AI_RULE_ID_LIST.filter((id) => ov.rules?.[id]?.enabled === false)
     audit.accepted = (ov.accepted ?? []).map((x) => x.key).slice(0, 50)
   }
   if (body.approveTools === 'latest') {
@@ -319,35 +322,21 @@ async function ingest(c: Context, deps: AiScanRouteDeps): Promise<Response> {
     c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
     return jsonError(c, 'RATE_LIMITED', `At most ${AI_PUSHES_PER_HOUR} scans a project an hour.`, 429)
   }
-  const findings = body.findings.map(canonicalFinding).filter((f): f is NonNullable<typeof f> => f !== null)
   try {
-    const summary = await recordAiScan(db, a.projectId, {
-      origin: 'cli',
-      trigger: 'push',
+    const data = await deps.recordPush(db, a.projectId, {
       commitSha: body.commitSha ?? null,
       scanned: body.scanned,
       complete: body.complete,
       modelCallFiles: body.modelCallFiles,
-      findings,
+      findings: body.findings,
       toolHashes: body.toolHashes ?? null,
       notChecked: body.notChecked ?? [],
-    }, deps)
-    return c.json({
-      ok: true,
-      data: {
-        runId: summary.runId,
-        sentence: summary.sentence,
-        filed: summary.filed,
-        reopened: summary.reopened,
-        closed: summary.closed.length,
-        toolsToApprove: summary.toolsToApprove.length,
-        findings: summary.findings.map((f) => ({ ruleId: f.ruleId, severity: f.severity, file: f.file, line: f.line, state: f.state, reportId: f.reportId })),
-        scanners: AI_SCANNERS,
-      },
     })
+    return c.json({ ok: true, data })
   } catch (err) {
-    if (tablesMissing({ message: (err as Error)?.message })) return jsonError(c, 'NOT_SET_UP', 'The AI and agents scan is not set up on this server yet.', 503)
-    log.child('ai-scan').error('ai scan push failed', { projectId: a.projectId, err: String((err as Error)?.message ?? err).slice(0, 300) })
+    const message = String((err as Error)?.message ?? err)
+    if (message === 'NOT_SET_UP' || tablesMissing({ message })) return jsonError(c, 'NOT_SET_UP', 'The AI and agents scan is not set up on this server yet.', 503)
+    log.child('ai-scan').error('ai scan push failed', { projectId: a.projectId, err: message.slice(0, 300) })
     return jsonError(c, 'AI_SCAN_FAILED', 'The scan could not be stored. Try again in a minute.', 500)
   }
 }
