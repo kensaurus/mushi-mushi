@@ -185,3 +185,23 @@ of them is a high finding. For the team: push a run with `--list-tools
 - **Meant to be this way?** accepts one finding for this app, with a reason,
   in the audit log. A rule turned off stops new reports and never closes one.
 
+### Token use
+
+**Token use** (open it under the AI and agents section, or `mushi security
+tokens`) shows where this app's model calls went in the last 30 days, per stage:
+calls, share of spend, input tokens (median and p95), how much input was read
+from the prompt cache, the models used and the failure rate. It comes from
+Mushi's own record of each call; no model reads it. It suggests, with the number
+that triggered it:
+
+- prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
+  and less than 10% is read from the cache;
+- trimming context, when a stage's p95 input is over 20,000 tokens and three
+  times its median;
+- trying a smaller model on the stage's golden set, when a top model writes
+  short answers (median 300 tokens or less). Mushi never switches a model for
+  you;
+- fixing the cause first, when 10% or more of a stage's calls fail.
+
+A stage needs at least 20 calls in the window before it gets a suggestion.
+

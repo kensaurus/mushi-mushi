@@ -163,4 +163,29 @@ Add one step to your existing CI job (no new job needed):
       console.log(result.data.lastRun?.summary?.sentence ?? 'No scan yet. Run `mushi security scan --push`.')
       for (const f of result.data.findings) console.log(`  ${f.severity.toUpperCase().padEnd(6)} ${f.state.padEnd(18)} ${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`)
     })
+
+  security
+    .command('tokens')
+    .description("Where this app's model tokens went per stage, and what would cut them (caching, trimming context, a smaller model to try)")
+    .option('--project-id <id>', 'Project ID (defaults to the configured project)')
+    .option('--days <n>', 'Window in days (1-90)', '30')
+    .option('--json', 'Machine-readable JSON output')
+    .action(async (opts: { projectId?: string; days: string; json?: boolean }) => {
+      const config = requireConfig({ needsProject: !opts.projectId })
+      const projectId = requireUuid(opts.projectId ?? config.projectId!, 'project id')
+      const days = Math.min(90, Math.max(1, Number.parseInt(opts.days, 10) || 30))
+      const result = await apiCall<{ days: number; sampled: boolean; calls: number; costUsd: number; stages: Array<{ stage: string; calls: number; costUsd: number; share: number; inputMedian: number; inputP95: number; cacheReadRate: number | null; models: string[] }>; suggestions: Array<{ text: string }> }>(`/v1/admin/projects/${projectId}/ai-scan/tokens?days=${days}`, config)
+      if (!result.ok) die(result)
+      if (outputIsJson(opts.json)) {
+        console.log(JSON.stringify(result.data, null, 2))
+        return
+      }
+      const d = result.data
+      console.log(`${d.calls} model calls in ${d.days} days, $${d.costUsd.toFixed(2)}${d.sampled ? ' (newest 10,000 calls)' : ''}.`)
+      for (const s of d.stages.slice(0, 10)) {
+        console.log(`  ${s.stage.padEnd(28)} ${String(s.calls).padStart(6)} calls  $${s.costUsd.toFixed(2).padStart(8)}  input ${s.inputMedian}/${s.inputP95} (median/p95)  cache ${s.cacheReadRate === null ? 'n/a' : `${Math.round(s.cacheReadRate * 100)}%`}  ${s.models.join(', ')}`)
+      }
+      if (d.suggestions.length === 0) console.log('No suggestions from these calls.')
+      for (const s of d.suggestions) console.log(`  - ${s.text}`)
+    })
 }

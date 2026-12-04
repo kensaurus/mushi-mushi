@@ -90,16 +90,22 @@ default, with telemetry on. skills-janitor is shell scripts on one machine.
     untrusted-wrapped). Routes live in `api-loop` (api size budget); the GitHub scan
     runs in the existing `security-check` function (`kind: 'ai_scan'`), no new function.
 
+11. **Token use, from Mushi's own metering** (claude-code-router and squeeze's good
+    parts, without a proxy in the request path). `_shared/ai-scan/token-report.ts`
+    reads `llm_invocations` for the app (30 days, newest 10,000 calls) and reports per
+    stage: calls, share of spend, input median and p95, cache read rate, models,
+    failures. Suggestions fire only past named thresholds (`TOKEN_RULES`): prompt
+    caching, trimming oversized context, trying a smaller model on the stage's golden
+    set (ADR 0089; never switched automatically), fixing failing calls first.
+    `GET /v1/admin/projects/:id/ai-scan/tokens`, `mushi security tokens`, and a
+    "Token use" panel opened on request.
+
 ## Not built now (designed here, phase 2)
 
 - **Probes against the app's own model endpoint** (promptfoo's good part): opt-in per
   app, only against the app's verified site origin (the hosts ADR 0095 already trusts),
   a fixed corpus per OWASP id in the shape of the S8 injection corpus, canary strings
   checked by code (no model judge), at most 30 probes an hour, never a write.
-- **A token and cost report** from `llm_invocations` (claude-code-router and squeeze's
-  good parts): cache hit rate and p95 input tokens per stage, and per-stage routing
-  suggestions to the cheapest listed model that passed the stage's golden set (ADR
-  0089). A suggestion, never an automatic switch.
 - **One "Ready to ship?" line** that reads the security check, this scan, the proof
   lanes and open highs together.
 

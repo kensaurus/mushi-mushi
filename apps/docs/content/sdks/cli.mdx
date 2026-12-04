@@ -770,6 +770,7 @@ mushi security scan --list-tools           # start your own MCP servers, check t
 mushi security scan --list-tools --approve-tools   # pin the listed tools in ~/.mushi/mcp-pins.json
 mushi security scan --fail-on medium       # CI gate level: high (default), medium or none
 mushi security show                        # the findings Mushi has for this project
+mushi security tokens --days 30            # where this app's model tokens went, and what would cut them
 ```
 
 A repo's own MCP servers start only with `--trust-repo-servers`. Only a run at

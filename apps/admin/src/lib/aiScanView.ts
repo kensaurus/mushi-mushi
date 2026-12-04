@@ -141,3 +141,19 @@ export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']
   accepted.push({ key, reason, at })
   return { rules, accepted }
 }
+
+export interface TokenReportView {
+  days: number
+  sampled: boolean
+  calls: number
+  costUsd: number
+  stages: Array<{ stage: string; calls: number; costUsd: number; share: number; inputMedian: number; inputP95: number; outputMedian: number; cacheReadRate: number | null; failRate: number; models: string[] }>
+  suggestions: Array<{ kind: string; stage: string; text: string }>
+}
+
+/** One line per stage: calls, spend share, input median/p95, cache read rate. */
+export function stageLine(s: TokenReportView['stages'][number]): string {
+  const cache = s.cacheReadRate === null ? 'no cache data' : `${Math.round(s.cacheReadRate * 100)}% from cache`
+  return `${s.calls} calls, ${Math.round(s.share * 100)}% of spend, input ${s.inputMedian} median / ${s.inputP95} p95 tokens, ${cache}`
+}
+

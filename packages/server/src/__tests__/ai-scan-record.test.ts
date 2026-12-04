@@ -294,6 +294,16 @@ describe('ai scan routes', () => {
     expect(db.table('ai_scan_settings')[0].mcp_pins).toMatchObject({ pins: { 's:a': 'a'.repeat(64) } })
   })
 
+  it('the token report reads only this project\'s calls in the window', async () => {
+    const call = (project_id: string, created_at: string) => ({ project_id, created_at, stage: 'judge', function_name: 'judge-batch', used_model: 'claude-opus-5-5', status: 'success', input_tokens: 800, output_tokens: 90, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost_usd: 0.01 })
+    const db = seed({ llm_invocations: [...Array.from({ length: 25 }, () => call(P, '2026-12-01T00:00:00Z')), call(P, '2026-10-01T00:00:00Z'), call('other', '2026-12-01T00:00:00Z')] })
+    const { a } = app(db)
+    const res = await a.request(`/v1/admin/projects/${P}/ai-scan/tokens?days=30`)
+    const body = (await res.json()) as { data: { calls: number; days: number; sampled: boolean; suggestions: Array<{ kind: string }> } }
+    expect(body.data).toMatchObject({ calls: 25, days: 30, sampled: false })
+    expect(body.data.suggestions.map((s) => s.kind)).toEqual(['smaller_model'])
+  })
+
   it('reports the state of a merged, a proven-closed and a dismissed finding', () => {
     expect(routes.reportState('fixed', null)).toBe('merged_still_open')
     expect(routes.reportState('verified', 'ai_rescan')).toBe('closed_proven')

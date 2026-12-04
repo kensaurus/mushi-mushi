@@ -11,6 +11,7 @@
  * Data: GET  /v1/admin/projects/:id/ai-scan
  *       POST /v1/admin/projects/:id/ai-scan/scan        { reportId? } (202, 6/h)
  *       PUT  /v1/admin/projects/:id/ai-scan/settings    (console session only, audited)
+ *       GET  /v1/admin/projects/:id/ai-scan/tokens      (when "Token use" is opened)
  *       POST /v1/admin/fixes/dispatch                   { reportId, projectId }
  */
 
@@ -28,11 +29,13 @@ import {
   aiStatusLine,
   CLI_COMMAND,
   coverageLine,
+  stageLine,
   whereLine,
   withAcceptedKey,
   worthALook,
   type AiFindingView,
   type AiScanResponse,
+  type TokenReportView,
 } from '../../lib/aiScanView'
 
 export function AiScanSection({ projectId }: { projectId: string | null }) {
@@ -41,6 +44,7 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
+  const [showTokens, setShowTokens] = useState(false)
 
   if (!projectId || !data) return null
 
@@ -180,6 +184,15 @@ export function AiScanSection({ projectId }: { projectId: string | null }) {
         </Section>
       )}
 
+      {data.available && (
+        <Section title="Token use">
+          <Btn size="sm" variant="ghost" onClick={() => setShowTokens((v) => !v)}>
+            {showTokens ? 'Hide' : 'Show'} where this app's model tokens went
+          </Btn>
+          {showTokens && <TokenUse projectId={projectId} />}
+        </Section>
+      )}
+
       {closed.length > 0 && (
         <Section title="AI and agents: closed">
           <Btn size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
@@ -243,3 +256,32 @@ function AiFindingRow({ f, busy, onFix, onRetest, onAccept, canRetest }: { f: Ai
     </li>
   )
 }
+
+function TokenUse({ projectId }: { projectId: string }) {
+  const { data } = usePageData<TokenReportView>(`/v1/admin/projects/${projectId}/ai-scan/tokens`)
+  if (!data || !Array.isArray(data.stages)) return <p className="mt-2 text-sm text-fg-secondary">Loading the last 30 days of model calls.</p>
+  return (
+    <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
+      <p className="text-fg-secondary">
+        {data.calls} model calls in {data.days} days, ${data.costUsd.toFixed(2)}{data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
+      </p>
+      {data.suggestions.length > 0 ? (
+        <ul className="mt-2 list-disc pl-5 text-fg-secondary">
+          {data.suggestions.map((s) => (
+            <li key={`${s.kind}:${s.stage}`}>{s.text}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-fg-secondary">No suggestions from these calls.</p>
+      )}
+      <ul className="mt-2 flex flex-col gap-1">
+        {data.stages.slice(0, 8).map((s) => (
+          <li key={s.stage}>
+            <span className="font-medium text-fg">{s.stage}</span> <span className="text-fg-secondary">{stageLine(s)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+

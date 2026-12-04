@@ -14,6 +14,11 @@
  *        { overrides?, approveTools? }: rules turned off, findings accepted
  *        as meant to be this way, and "approve the MCP tools of the latest
  *        CLI run" (their hashes become the pins). An agent cannot do these.
+ *   GET  /v1/admin/projects/:id/ai-scan/tokens     adminOrApiKey(mcp:read)
+ *        ?days=1..90 (30): where the app's model tokens went per stage (calls,
+ *        spend, input median/p95, cache read rate, models, failures) and plain
+ *        suggestions (prompt caching, oversized context, a smaller model to try
+ *        on the golden set, failing calls). From llm_invocations; no model.
  *   POST /v1/ingest/ai-scan                        adminOrApiKey(mcp:write), 30/h a project
  *        The CLI's push (`mushi security scan --push`): counts, per-scanner
  *        completeness, findings (rule, file, line, label) and MCP tool hashes.
@@ -32,6 +37,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { invokeAiScan, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 import { AI_RULE_IDS, AI_RULES, AI_SCANNERS } from '../../_shared/ai-scan/core.ts'
 import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_SCAN_SOURCE, canonicalFinding, parseAiOverrides, parsePins, recordAiScan, type AiFindingState } from '../../_shared/ai-scan/record.ts'
+import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -72,6 +78,7 @@ export function registerAiScanRoutes(app: Hono<{ Variables: Variables }>, deps: 
   app.get('/v1/admin/projects/:id/ai-scan', deps.adminOrApiKeyRead, (c) => getScan(c, deps))
   app.post('/v1/admin/projects/:id/ai-scan/scan', deps.adminOrApiKeyWrite, (c) => startScan(c, deps))
   app.put('/v1/admin/projects/:id/ai-scan/settings', deps.jwtAuth, (c) => putSettings(c, deps))
+  app.get('/v1/admin/projects/:id/ai-scan/tokens', deps.adminOrApiKeyRead, (c) => getTokens(c, deps))
   app.post('/v1/ingest/ai-scan', deps.adminOrApiKeyWrite, (c) => ingest(c, deps))
 }
 
@@ -206,6 +213,32 @@ async function startScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   const runId = (run as { id: string }).id
   deps.invoke(a.projectId, trigger, runId)
   return c.json({ ok: true, data: { queued: true, projectId: a.projectId, runId, reportId, startedAt: deps.now().toISOString() } }, 202)
+}
+
+/** Newest rows read for the token report; the report says when it is a sample. */
+export const TOKEN_REPORT_MAX_ROWS = 10_000
+
+async function getTokens(c: Context, deps: AiScanRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const a = await access(c, deps, db, c.req.param('id') ?? '')
+  if (a instanceof Response) return a
+  const days = Math.min(90, Math.max(1, Number.parseInt(c.req.query('days') ?? '30', 10) || 30))
+  const since = new Date(deps.now().getTime() - days * 86_400_000).toISOString()
+  const rows: LlmRow[] = []
+  for (let from = 0; from < TOKEN_REPORT_MAX_ROWS; from += 1000) {
+    const { data, error } = await db
+      .from('llm_invocations')
+      .select('stage, function_name, used_model, status, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cost_usd')
+      .eq('project_id', a.projectId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .range(from, from + 999)
+    if (error) return jsonError(c, 'DB_ERROR', 'Could not read the model calls.', 500)
+    const page = (data ?? []) as LlmRow[]
+    rows.push(...page)
+    if (page.length < 1000) break
+  }
+  return c.json({ ok: true, data: { days, sampled: rows.length >= TOKEN_REPORT_MAX_ROWS, ...tokenReport(rows) } })
 }
 
 const settingsSchema = z.object({

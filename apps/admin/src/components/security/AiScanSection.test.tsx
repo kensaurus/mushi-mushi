@@ -16,6 +16,7 @@ import { aiStatusLine, coverageLine, withAcceptedKey } from '../../lib/aiScanVie
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
+  tokens: null as unknown,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
 }))
 
@@ -27,7 +28,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../../lib/usePageData', () => ({
-  usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/tokens') ? state.tokens : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
 }))
 
 import { AiScanSection } from './AiScanSection'
@@ -137,6 +138,24 @@ describe('AiScanSection', () => {
     await render(response())
     await click('Approve these tools')
     expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-scan/settings', body: JSON.stringify({ approveTools: 'latest' }) })
+  })
+
+  it('Token use opens on request and shows the suggestions and the stages', async () => {
+    state.tokens = {
+      days: 30,
+      sampled: false,
+      calls: 40,
+      costUsd: 1.5,
+      stages: [{ stage: 'judge', calls: 40, costUsd: 1.5, share: 1, inputMedian: 5000, inputP95: 9000, outputMedian: 90, cacheReadRate: 0.02, failRate: 0, models: ['claude-opus-5-5'] }],
+      suggestions: [{ kind: 'cache_low', stage: 'judge', text: 'judge: prompts are long (median 5000 tokens) and only 2% is read from the cache.' }],
+    }
+    await render(response())
+    expect(host.querySelector('[data-testid="ai-scan-tokens"]')).toBeNull()
+    await click("Show where this app's model tokens went")
+    const panel = host.querySelector('[data-testid="ai-scan-tokens"]')!
+    expect(panel.textContent).toContain('40 model calls in 30 days, $1.50')
+    expect(panel.textContent).toContain('only 2% is read from the cache')
+    expect(panel.textContent).toContain('40 calls, 100% of spend, input 5000 median / 9000 p95 tokens, 2% from cache')
   })
 
   it('without GitHub there is no Scan button, and the status points at the CLI', async () => {
