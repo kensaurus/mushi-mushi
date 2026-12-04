@@ -1,9 +1,10 @@
 // Tests for the self-host environment-variable reference generator.
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { defaultOf, driftProblems, mdxCell, parseTemplate, renderPage, templateNames } from './gen-env-reference.mjs'
 
@@ -14,11 +15,38 @@ const TEMPLATES = {
   compose: 'deploy/.env.example',
   console: 'apps/admin/.env.example',
 }
+const ENV_PAGE = join(ROOT, 'apps/docs/content/self-hosting/environment.mdx')
 
-/** URLs left in prose. remark-gfm turns these into links; text inside `code` stays text. */
-function urlsOutsideCode(markdown) {
-  const prose = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, '')
-  return [...prose.matchAll(/https?:\/\/[^\s<>)\]|]+/g)].map((m) => m[0].replace(/[.,;:]+$/, ''))
+/**
+ * Anchor targets from the docs compiler (nextra's compileMdx, the pipeline
+ * apps/docs/next.config.mjs runs on this .mdx page). remark-gfm has already
+ * turned bare URLs into links by the time rehype sees the tree. Syntax
+ * highlighting runs after this plugin and does not change those anchors.
+ */
+async function docsLinkTargets(markdown) {
+  const requireFromDocs = createRequire(join(ROOT, 'apps/docs/package.json'))
+  const compileJs = join(dirname(requireFromDocs.resolve('nextra/package.json')), 'dist/server/compile.js')
+  const { compileMdx } = await import(pathToFileURL(compileJs).href)
+  const hrefs = []
+  await compileMdx(markdown, {
+    defaultShowCopyCode: true,
+    search: { codeblocks: false },
+    staticImage: true,
+    codeHighlight: false,
+    filePath: ENV_PAGE,
+    mdxOptions: {
+      jsx: true,
+      outputFormat: 'program',
+      rehypePlugins: [() => (tree) => collectAnchors(tree, hrefs)],
+    },
+  })
+  return hrefs
+}
+
+function collectAnchors(node, hrefs) {
+  if (!node || typeof node !== 'object') return
+  if (node.type === 'element' && node.tagName === 'a' && typeof node.properties?.href === 'string') hrefs.push(node.properties.href)
+  if (Array.isArray(node.children)) for (const child of node.children) collectAnchors(child, hrefs)
 }
 
 function renderedEnvPage() {
@@ -92,12 +120,18 @@ describe('driftProblems', () => {
 })
 
 describe('environment page links', () => {
-  it('does not publish the private model server or the example domain as links', () => {
+  it('does not publish the private model server or the example domain as links', async () => {
     const page = renderedEnvPage()
-    const urls = urlsOutsideCode(page)
-    assert.equal(urls.includes('http://ollama:11434/v1'), false)
-    assert.equal(urls.some((u) => u.includes('mushi.example.com')), false)
+    const hrefs = await docsLinkTargets(page)
+    assert.equal(hrefs.some((href) => href.includes('ollama:11434')), false)
+    assert.equal(hrefs.some((href) => href.includes('mushi.example.com')), false)
     assert.match(page, /`http:\/\/ollama:11434\/v1`/)
     assert.match(page, /`https:\/\/mushi\.example\.com`/)
+  })
+
+  it('the docs compiler links those urls when a table cell leaves them in prose', async () => {
+    const hrefs = await docsLinkTargets('| What |\n| --- |\n| http://ollama:11434/v1 |\n| https://mushi.example.com/ |\n')
+    assert.ok(hrefs.some((href) => href.startsWith('http://ollama:11434/v1')))
+    assert.ok(hrefs.some((href) => href.includes('mushi.example.com')))
   })
 })
