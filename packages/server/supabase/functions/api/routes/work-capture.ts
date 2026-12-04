@@ -106,9 +106,12 @@ export async function claimCapture(
     const endClaim = (outcome: string, detail: string) =>
       db.from('work_claims').update({ status: 'done', outcome, finished_at: now.toISOString(), updated_at: now.toISOString(), detail }).eq('id', claimId)
     // A web check's grant is read before the move and spent by it (one compare-and-set, as a first-time user test's).
-    const grant = p.platform === 'web' ? await db.from('ux_runs').select('account_granted_by, account_grant_until, detail').eq('id', row.id).maybeSingle() : null
+    const read = p.platform === 'web' ? await db.from('ux_runs').select('account_granted_by, account_grant_until, detail').eq('id', row.id).maybeSingle() : null
+    // Copied now: the move below clears the grant on the row.
+    const grantRow = (read?.data ?? null) as { account_granted_by?: string | null; account_grant_until?: string | null; detail?: string | null } | null
+    const g = grantRow ? { account_granted_by: grantRow.account_granted_by ?? null, account_grant_until: grantRow.account_grant_until ?? null } : null
     // An automatic check keeps the words that say which deploy it followed (screens-recheck.ts).
-    const queuedDetail = ((grant?.data ?? null) as { detail?: string | null } | null)?.detail ?? ''
+    const queuedDetail = grantRow?.detail ?? ''
     const keepDetail = queuedDetail.startsWith(RECHECK_DETAIL_PREFIX)
     const { data: moved } = await db
       .from('ux_runs')
@@ -127,7 +130,6 @@ export async function claimCapture(
       continue
     }
     if (p.platform === 'web') {
-      const g = (grant?.data ?? null) as { account_granted_by: string | null; account_grant_until: string | null } | null
       const made =
         deps.account && host.owner_user_id && g?.account_granted_by
           ? await deps.account(db, { project_id: lane.project_id, local_run_id: row.local_run_id, account_granted_by: g.account_granted_by, account_grant_until: g.account_grant_until }, { owner_user_id: host.owner_user_id }, now).catch((e) => {
