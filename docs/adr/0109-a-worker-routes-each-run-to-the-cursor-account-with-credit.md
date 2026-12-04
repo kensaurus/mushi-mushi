@@ -21,8 +21,9 @@ Code: `packages/cli/src/worker/cursor-accounts.ts`, `worker/daemon.ts`, `worker/
 spend-down: `_shared/cursor-usage.ts`, `_shared/cursor-usage-db.ts`, `_shared/cursor-keys.ts`
 (`cursorKeyForNewWork`), `_shared/agent-adapters.ts` (`markCursorKeyExhausted`),
 `_shared/spend-down.ts` (`spendDownWindow`), `spend-down-worker/index.ts`,
-`api/routes/settings-research.ts` (`PUT /v1/admin/byok/keys/:keyId/usage-meter`, the key
-list), console `components/settings/CursorUsageLine.tsx`.
+`api/routes/byok-usage-meter.ts` (`PUT /v1/admin/byok/keys/:keyId/usage-meter`, in api-more),
+`api/routes/settings-research.ts` (the key list), console
+`components/settings/CursorUsageLine.tsx`.
 Tests: `cursor-accounts.test.ts`, `daemon.test.ts`, `protocol.test.ts`, `sandbox.test.ts`
 (CLI); `work-lanes.test.ts`, `work-status-routes.test.ts`, `audit-required-sites.test.ts`,
 `cursor-usage.test.ts` (incl. parity with the CLI router), `agent-adapters.test.ts`,
