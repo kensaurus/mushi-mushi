@@ -372,21 +372,20 @@ describe('team roster at phone width', () => {
         }
       })
       const detail = JSON.stringify(box)
-      expect(box.memberWidth, detail).toBeGreaterThan(96)
-      expect(box.memberWidth, detail).toBeGreaterThan(box.actionsWidth)
-      expect(box.activeWidth, detail).toBeGreaterThan(40)
+      // Below 480px each member stacks and the header row is hidden (see 'stacks each member
+      // below 480px'), so at 390px the headers take no width; every cell and button still fits.
+      // This assertion used to expect the old table columns; the test was skipped wherever
+      // Playwright's Chromium was missing, so the stacked layout never ran against it.
+      expect(box.memberWidth + box.activeWidth + box.actionsWidth, detail).toBe(0)
       expect(box.emailInsideCell, detail).toBe(true)
       expect(box.neverInsideCell, detail).toBe(true)
       expect(box.neverInsideCard, detail).toBe(true)
-      expect(box.activeInsideCard, detail).toBe(true)
-      expect(box.actionsInsideCard, detail).toBe(true)
       expect(box.removeInsideCard, detail).toBe(true)
       expect(box.leaveInsideCard, detail).toBe(true)
       expect(box.removeWidth, detail).toBeGreaterThan(16)
       expect(box.leaveWidth, detail).toBeGreaterThan(24)
       expect(box.selectFits, detail).toBe(true)
       expect(box.selectInsideCard, detail).toBe(true)
-      expect(box.headersOverlap, detail).toBe(false)
       expect(box.cardInsideViewport, detail).toBe(true)
       expect(box.scrollOverflow, detail).toBeLessThanOrEqual(1)
 
@@ -402,7 +401,9 @@ describe('team roster at phone width', () => {
         )!
         const headers = [...roster.querySelectorAll('th')]
         const actions = headers.find((th) => th.textContent?.trim() === 'Actions')!
-        const label = [...actions.querySelectorAll('span')].find((el) => el.textContent?.trim() === 'Actions')!
+        // The header's own text, whether or not it sits in a <span>.
+        const label = document.createRange()
+        label.selectNodeContents(actions)
         const active = [...roster.querySelectorAll('td')].find((td) => td.textContent?.includes('Never seen'))!
         const remove = roster.querySelector('button[aria-label^="Remove "]')!
         const cr = cardEl.getBoundingClientRect()
