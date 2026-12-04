@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readScreens, uploadCaptures, uploadParts } from './upload.js'
+import { changedPairKeys, readScreens, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -171,5 +171,66 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261204-130000-abcd'))!
     expect(closed.body).toMatchObject({ status: 'done', fromSaved: true, pages: [] })
     expect(r).toMatchObject({ runId: '20261204-130000-abcd', pages: 130, uploaded: 130, scored: 130, reservedUsd: 6.5, errors: [] })
+  })
+})
+
+// ADR 0112: a fix's branch capture judges a changed base/head pair twice, before the run closes.
+describe("a branch capture's second look", () => {
+  it('pairs base and head by path and picks only pairs whose pictures differ', () => {
+    expect(
+      changedPairKeys([
+        { key: '/__base__', hash: 'a' },
+        { key: '/__head__', hash: 'a' },
+        { key: '/__base__/settings', hash: 'b' },
+        { key: '/__head__/settings', hash: 'c' },
+        { key: '/__base__/me', hash: null },
+        { key: '/__head__/me', hash: 'd' },
+        { key: '/__head__/only-head', hash: 'e' },
+        { key: '/plain', hash: 'f' },
+      ]),
+    ).toEqual(['/__base__/settings', '/__head__/settings', '/__base__/me', '/__head__/me'])
+  })
+
+  it('asks for confirm:true on both sides of a changed pair after scoring, and before it closes the run', async () => {
+    const { PNG } = await import('pngjs')
+    const pic = (seed: number) => {
+      const p = new PNG({ width: 18, height: 16 })
+      for (let i = 0; i < p.width * p.height; i++) {
+        p.data[i * 4] = p.data[i * 4 + 1] = p.data[i * 4 + 2] = (i * seed) % 256
+        p.data[i * 4 + 3] = 255
+      }
+      return PNG.sync.write(p)
+    }
+    const dir = captures({
+      'base-01': { 'settled.png': pic(7), 'facts.json': JSON.stringify({ key: '/__base__/settings', path: '/settings' }) },
+      'head-01': { 'settled.png': pic(13), 'facts.json': JSON.stringify({ key: '/__head__/settings', path: '/settings' }) },
+      'base-02': { 'settled.png': pic(5), 'facts.json': JSON.stringify({ key: '/__base__', path: '/' }) },
+      'head-02': { 'settled.png': pic(5), 'facts.json': JSON.stringify({ key: '/__head__', path: '/' }) },
+    })
+    const order: string[] = []
+    const confirmed: string[] = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url === 'https://api.test/v1/ux/captures') {
+        const keys = ['/__base__/settings', '/__head__/settings', '/__base__', '/__head__']
+        return ok({ runId: '20261204-100000-abcd', reservedUsd: null, uploads: keys.map((k) => ({ page: k, name: `${k.slice(1)}/settled.png`, signedUrl: `https://storage.test/${k}` })) })
+      }
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) {
+        const body = JSON.parse(String(init.body)) as { facts: { key: string }; confirm?: boolean }
+        if (body.confirm) confirmed.push(body.facts.key)
+        order.push(body.confirm ? 'confirm' : 'score')
+        return ok({ score: { overall: 6 } })
+      }
+      if (url.endsWith('/group')) {
+        order.push('group')
+        return ok({ causes: [] })
+      }
+      order.push(init.method ?? 'GET')
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    await uploadCaptures(cfg, { dir, platform: 'web', source: 'playwright', score: true, confirmChanged: true, fetchImpl })
+    expect(confirmed.sort()).toEqual(['/__base__/settings', '/__head__/settings'])
+    expect(order.lastIndexOf('confirm')).toBeLessThan(order.indexOf('group'))
   })
 })

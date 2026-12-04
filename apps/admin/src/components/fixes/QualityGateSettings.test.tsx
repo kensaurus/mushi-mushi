@@ -109,3 +109,57 @@ describe('QualityGateSettings', () => {
     expect(line).toContain('grok-4.7-xhigh: 12 fixes, 1 held')
   })
 })
+
+// ADR 0112: how a worker serves the app for a fix's screens, and the owner's standing sign-in grant.
+describe('QualityGateSettings fix screens', () => {
+  const screens = (over: Record<string, unknown> = {}) => ({ serveCommand: null, signInGrant: null, grantMaxDays: 30, ...over })
+  const tick = async () => {
+    for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
+  }
+
+  it('says a screen change waits without a serve command, and saves one', async () => {
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string; body?: string }) => {
+      if (opts?.method === 'PUT') return { ok: true, data: {} }
+      return loaded({ screens: screens() })
+    })
+    await render()
+    await tick()
+    expect(host.querySelector('[data-testid="screens-scoring"]')!.textContent).toContain('no serve command yet, so a fix that changes screens waits for you')
+    await act(async () => typeInto(host.querySelector('[data-testid="screens-serve-command"]') as HTMLInputElement, 'npm run dev -- --port {port}'))
+    await act(async () => (host.querySelector('[data-testid="screens-serve-save"]') as HTMLButtonElement).click())
+    await tick()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/screens-scoring', { method: 'PUT', body: JSON.stringify({ serveCommand: 'npm run dev -- --port {port}' }) })
+  })
+
+  it('turns the standing grant on with a reason and days, and an active grant offers Revoke', async () => {
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string; body?: string }) => {
+      if (opts?.method === 'PUT') return { ok: true, data: {} }
+      return loaded({ screens: screens({ serveCommand: 'pnpm dev' }) })
+    })
+    await render()
+    await tick()
+    expect(host.textContent).toContain('Automatic captures run signed out: pages behind a sign-in are Not checked.')
+    await act(async () => (host.querySelector('[data-testid="screens-signin-open"]') as HTMLButtonElement).click())
+    const save = host.querySelector('[data-testid="screens-signin-grant-save"]') as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    await act(async () => typeInto(host.querySelector('[data-testid="screens-signin-form"] input') as HTMLInputElement, 'owner 2026-12-04: hold AI fixes that make design worse'))
+    await act(async () => (host.querySelector('[data-testid="screens-signin-grant-save"]') as HTMLButtonElement).click())
+    await tick()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/screens-scoring', {
+      method: 'PUT',
+      body: JSON.stringify({ signInGrant: { days: 30, reason: 'owner 2026-12-04: hold AI fixes that make design worse' } }),
+    })
+
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string }) =>
+      opts?.method === 'PUT' ? { ok: true, data: {} } : loaded({ screens: screens({ serveCommand: 'pnpm dev', signInGrant: { until: '2027-01-03T00:00:00Z', by: 'u1', reason: 'hold design regressions', at: null } }) }),
+    )
+    act(() => root.unmount())
+    root = createRoot(host)
+    await render()
+    await tick()
+    expect(host.querySelector('[data-testid="screens-signin-grant"]')!.textContent).toContain('hold design regressions')
+    await act(async () => (host.querySelector('[data-testid="screens-signin-revoke"]') as HTMLButtonElement).click())
+    await tick()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/screens-scoring', { method: 'PUT', body: JSON.stringify({ signInGrant: null }) })
+  })
+})

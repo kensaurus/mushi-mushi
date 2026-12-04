@@ -160,3 +160,50 @@ describe('quality gate helpers', () => {
     expect(parseModelList('claude-opus-*, grok-4.7-*\ngrok-4.7-*')).toEqual(['claude-opus-*', 'grok-4.7-*'])
   })
 })
+
+// ADR 0112: a fix's own base/head screen capture, on demand and in the verdict.
+describe('FixQualityPanel screens of the fix', () => {
+  const HELD_PAIR = {
+    ...HELD,
+    verdict: 'hold',
+    checks: [
+      {
+        id: 'screens',
+        status: 'fail',
+        label: 'Screens: 7 → 5 on /settings (held)',
+        detail: '/settings fell 2 on two judgments of each side (noise ±0.5; the hold line is 2).',
+        evidence: { compared: 3, changed: 1, notChecked: [{ path: '/me', why: 'sign_in' }, { path: '/data', why: 'broken' }, { path: '/team', why: 'sign_in' }], scoreDrop: 2, noise: 0.5 },
+      },
+    ],
+  }
+
+  it('offers Score this fix\u2019s screens on a screen change, and says the capture was queued', async () => {
+    mocks.apiFetch.mockImplementation(async (path: string, opts?: { method?: string; body?: string }) => {
+      if (path.endsWith('/quality/score-screens')) {
+        expect(opts).toMatchObject({ method: 'POST' })
+        expect(JSON.parse(opts!.body!)).toEqual({ again: false })
+        return { ok: true, data: { runId: 'r1', queued: true, headSha: 'abcdef1234567' } }
+      }
+      return { ok: true, data: view() }
+    })
+    await render()
+    const btn = q('fix-quality-score-screens') as HTMLButtonElement
+    expect(btn.textContent).toBe('Score this fix\u2019s screens'.replace('\u2019', "'"))
+    await act(async () => btn.click())
+    expect(q('fix-quality-notice')!.textContent).toContain('a worker of this app serves this fix')
+  })
+
+  it('a held pair shows its line, the coverage and the noise, and offers Score again', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: HELD_PAIR }) })
+    await render()
+    expect(q('fix-quality-check-screens')!.textContent).toContain('Screens: 7 → 5 on /settings (held)')
+    expect(q('fix-quality-screens-coverage')!.textContent).toBe('3 of 6 pages compared · 2 need a sign-in · 1 did not load without secrets · noise ±0.5, held at a drop of 2')
+    expect(q('fix-quality-score-screens')!.textContent).toBe('Score screens again')
+  })
+
+  it('a change off the screens offers no Score', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: { ...HELD, uiTouched: false } }) })
+    await render()
+    expect(q('fix-quality-score-screens')).toBeNull()
+  })
+})

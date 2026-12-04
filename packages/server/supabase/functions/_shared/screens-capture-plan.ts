@@ -26,7 +26,7 @@ const VISITS_WINDOW_MS = 7 * 86_400_000
 const VISITS_READ = 2000
 
 /** The app's own page visits in the last 7 days, per route. Best effort: none on an error. */
-async function pageVisits(db: Db, projectId: string, now: Date): Promise<Array<{ route: string; visits: number }>> {
+export async function pageVisits(db: Db, projectId: string, now: Date): Promise<Array<{ route: string; visits: number }>> {
   const { data, error } = await db
     .from('session_page_views')
     .select('route')

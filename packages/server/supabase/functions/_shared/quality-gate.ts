@@ -30,6 +30,8 @@
  * No Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
+
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
 /**
@@ -69,7 +71,8 @@ export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
   // "Decide for me" run again after the 2026-12-04 cheap-model day (ADR 0102).
   mode: 'block',
   uiModels: ['claude-opus-*', 'claude-fable-*', 'grok-4.7-*', 'gpt-6*'],
-  scoreDrop: 1,
+  // ADR 0112: above the judge's noise (same build judged twice: mean 0.5, p90 1.7).
+  scoreDrop: DEFAULT_SCREEN_DROP,
   requireScreens: false,
   bannedPatterns: [],
 }
@@ -563,50 +566,28 @@ export function designRulesCheck(files: readonly ChangedFile[], ui: boolean, pol
 // Screen scores (Screens / UX scorecards, 0-10, higher is better)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface ScreenScore {
-  path: string
-  /** The latest score on the default branch before this change; null when none. */
-  before: number | null
-  /** The score on this change's head (or after the release); null when not scored. */
-  after: number | null
-}
-
-export function screensCheck(scores: readonly ScreenScore[], ui: boolean, policy: QualityPolicy): QualityCheck {
+/**
+ * The screens check (ADR 0112). `pair` is the fix's own A/B capture: its
+ * merge-base and its head, served and captured on one worker and scored by
+ * one judge (screen-pair.ts). Null: no branch capture of this head exists.
+ */
+export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, policy: QualityPolicy): QualityCheck {
   if (!ui) return { id: 'screens', status: 'not_needed', label: 'Screens: no screen change', detail: 'No screen or copy file changed.' }
-  const scored = scores.filter((s) => s.after !== null)
-  const drops = scored
-    .filter((s) => s.before !== null && (s.before as number) - (s.after as number) >= policy.scoreDrop)
-    .sort((a, b) => ((b.before as number) - (b.after as number)) - ((a.before as number) - (a.after as number)))
-  const evidence = { scores: scores.slice(0, 20), scoreDrop: policy.scoreDrop }
-  if (drops.length > 0) {
-    const d = drops[0]!
-    return {
-      id: 'screens',
-      status: 'fail',
-      label: `Screens: ${drops.length} got worse`,
-      detail: `${d.path} scored ${d.before} before and ${d.after} with this change${drops.length > 1 ? `; ${drops.length - 1} more screens dropped` : ''}.`,
-      evidence,
-    }
-  }
-  if (scored.length === 0) {
+  if (pair === null) {
     return {
       id: 'screens',
       status: policy.requireScreens ? 'needs_person' : 'not_checked',
       label: 'Screens: not scored',
       detail: policy.requireScreens
-        ? 'This app needs a screen score before a screen change ships, and this change has none. Run Screens on its branch, or look yourself.'
-        : 'No screen score for this change yet, so Mushi could not compare before and after.',
-      evidence,
+        ? "This app needs a screen score before a screen change ships, and this change has none. Score this fix's screens, or look yourself."
+        : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
     }
   }
-  const compared = scored.filter((s) => s.before !== null).length
-  return {
-    id: 'screens',
-    status: 'pass',
-    label: `Screens: ${scored.length} scored, none worse`,
-    detail: compared < scored.length ? `${scored.length - compared} of them had no earlier score to compare with.` : 'Every scored screen kept or raised its score.',
-    evidence,
-  }
+  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop })
+  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, scoreDrop: policy.scoreDrop, noise: JUDGE_NOISE }
+  // Not compared is never a pass: a page Mushi could not compare asks a person (lead, 2026-12-04).
+  const status = r.verdict === 'hold' ? 'fail' : r.verdict === 'ship' ? 'pass' : 'needs_person'
+  return { id: 'screens', status, label: r.line, detail: r.detail, evidence }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -642,7 +623,8 @@ export interface QualityInput {
   /** False when GitHub had more files than Mushi read. */
   filesComplete: boolean
   model: string | null
-  scores: readonly ScreenScore[]
+  /** The fix's own base/head screen capture (ADR 0112); null when none exists for this head. */
+  screenPair: readonly PairPage[] | null
   journeys: readonly JourneyRun[]
   policy: QualityPolicy
   /** The PR title; undefined or null when Mushi did not read it (not checked). */
@@ -674,7 +656,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   const { policy } = input
   // An incomplete file list may hide a screen file: treat it as a screen change.
   const ui = uiFiles(input.files).length > 0 || !input.filesComplete
-  const screens = screensCheck(input.scores, ui, policy)
+  const screens = screensCheck(input.screenPair, ui, policy)
   const journey = journeyCheck(input.journeys, ui)
   const checks: QualityCheck[] = [
     modelCheck(input.model, ui, policy, input.modelRecord ?? null),

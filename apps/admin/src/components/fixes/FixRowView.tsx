@@ -221,6 +221,17 @@ function FixRowViewInner({
                 <VitalText text={plainTitle(fix.summary)} />
               </p>
             ) : null}
+            {/* ADR 0112: did this fix make its screens worse? One line, from its own base/head capture. */}
+            {fix.screens_line ? (
+              <p
+                className={`text-2xs truncate ${fix.screens_status === 'fail' ? 'text-danger font-medium' : fix.screens_status === 'needs_person' ? 'text-warn' : 'text-fg-muted'}`}
+                title={fix.screens_line}
+                data-testid="fix-row-screens"
+                data-status={fix.screens_status ?? undefined}
+              >
+                {fix.screens_line}
+              </p>
+            ) : null}
             {/* Its PR closed unmerged because the change shipped in another PR (a batch, F1):
                 say where once linked, else offer the link whatever the report's status. */}
             {shippedInPr(fix) ? (

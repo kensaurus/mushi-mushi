@@ -124,6 +124,8 @@
     "GET /v1/admin/ci/policy": {"allow": "jwt-only", "note": "The organization's CI agreement for the console form. CLI and MCP read it inside GET /v1/admin/ci/placement (policy)."},
     "POST /v1/admin/merge-queue": {"allow": "jwt-only"},
     "POST /v1/admin/merge-queue/:id/restore": {"allow": "jwt-only"},
+    "POST /v1/admin/fixes/:id/quality/score-screens": {"allow": "jwt-only", "note": "ADR 0112: a person asks the app's worker to capture a fix's base and head now, with their own test-account grant; the gate queues it on its own otherwise."},
+    "PUT /v1/admin/projects/:id/screens-scoring": {"allow": "jwt-only", "note": "ADR 0112: how the worker serves the app, and the owner's audited standing sign-in grant; a settings decision made in the console."},
     "GET /v1/admin/pipeline": { "allow": "jwt-only", "note": "Console /pipeline: stages, stuck groups and release trains. The editor reads one fix with get_fix_timeline and get_fix_verification." },
     "POST /v1/admin/pipeline/actions": { "allow": "jwt-only", "note": "Console /pipeline one-click fixes (CI repair, update branch, conflict agent, mark ready, remove or close with a reason, run the merge queue now, expire stale waiting reports and undo it); each changes a PR, queue row or report status a person confirmed." },
     "POST /v1/admin/projects/:id/github/connect": {"allow": "jwt-only", "note": "Connect GitHub: a signed install/authorize link for a browser round-trip through GitHub; never an API-key flow."},

@@ -731,6 +731,21 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         if (r.verdict && !verdicts.has(r.fix_attempt_id)) verdicts.set(r.fix_attempt_id, { verdict: r.verdict, headSha: r.head_sha ?? null });
       }
     }
+    // ADR 0112: the newest quality verdict per fix and its screens line ("Screens: 7 → 5 on /settings
+    // (held)"), so the row says it without opening the fix. A read failure leaves them null.
+    const screens = new Map<string, { line: string; status: string; verdict: string; headSha: string }>();
+    if (fixes.length > 0) {
+      const { data: checks } = await db
+        .from('fix_quality_checks')
+        .select('fix_attempt_id, head_sha, verdict, checks, evaluated_at')
+        .in('fix_attempt_id', fixes.map((f) => f.id as string))
+        .order('evaluated_at', { ascending: false });
+      for (const q of (checks ?? []) as Array<{ fix_attempt_id: string; head_sha: string; verdict: string; checks: unknown }>) {
+        if (screens.has(q.fix_attempt_id)) continue;
+        const sc = (Array.isArray(q.checks) ? q.checks : []).find((x: { id?: string }) => x?.id === 'screens') as { label?: string; status?: string } | undefined;
+        if (sc?.label && sc.status && sc.status !== 'not_needed') screens.set(q.fix_attempt_id, { line: sc.label.slice(0, 160), status: sc.status, verdict: q.verdict, headSha: q.head_sha });
+      }
+    }
     const enriched = fixes.map((f) => {
       const t = loaded.truths.get(f.report_id as string);
       const report = loaded.reports.get(f.report_id as string);
@@ -749,6 +764,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         credential_block: t && t.latestAttemptId === f.id ? t.credential : null,
         review_verdict: verdicts.get(f.id as string)?.verdict ?? null,
         review_head_sha: verdicts.get(f.id as string)?.headSha ?? null,
+        screens_line: screens.get(f.id as string)?.line ?? null,
+        screens_status: screens.get(f.id as string)?.status ?? null,
+        quality_verdict: screens.get(f.id as string)?.verdict ?? null,
       };
     });
 

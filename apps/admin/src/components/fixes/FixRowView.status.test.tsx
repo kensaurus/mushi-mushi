@@ -85,6 +85,17 @@ describe('fix states as marks', () => {
     expect(text).toContain('Fixed the flake in checkout.spec.ts by waiting for the cart')
     expect(text).not.toMatch(/\*\*|`|waits\./)
   })
+  // ADR 0112: the row says whether the fix made its screens worse, from its own base/head capture.
+  it('shows the screens line, red when held, and nothing without one', () => {
+    render(fix({ screens_line: 'Screens: 7 → 5 on /settings (held)', screens_status: 'fail' }))
+    const line = host.querySelector('[data-testid="fix-row-screens"]')!
+    expect(line.textContent).toBe('Screens: 7 → 5 on /settings (held)')
+    expect(line.className).toContain('text-danger')
+    render(fix({ screens_line: 'Screens: not checked on 2 of 5 pages', screens_status: 'needs_person' }))
+    expect(host.querySelector('[data-testid="fix-row-screens"]')!.className).toContain('text-warn')
+    render(fix({}))
+    expect(host.querySelector('[data-testid="fix-row-screens"]')).toBeNull()
+  })
 })
 
 describe('row layout (2026-11-22 design pass)', () => {

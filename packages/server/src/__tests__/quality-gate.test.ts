@@ -27,12 +27,19 @@ import {
   type ChangedFile,
   type QualityInput,
 } from '../../supabase/functions/_shared/quality-gate.ts'
+import type { PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 
 const P = QUALITY_POLICY_DEFAULTS
 const patch = (...added: string[]) => `@@ -1,1 +1,${added.length} @@\n${added.map((l) => `+${l}`).join('\n')}`
 
 function input(over: Partial<QualityInput> = {}): QualityInput {
-  return { files: [], filesComplete: true, model: 'grok-4.7-xhigh', scores: [], journeys: [], policy: P, ...over }
+  return { files: [], filesComplete: true, model: 'grok-4.7-xhigh', screenPair: null, journeys: [], policy: P, ...over }
+}
+
+/** A fix's own base/head capture (ADR 0112): two judgments per side, a changed picture. Null before = no base; null after = not scored. */
+function pairOf(rows: Array<{ path: string; before: number | null; after: number | null }>): PairPage[] {
+  const side = (v: number | null, hash: string) => ({ judgments: v === null ? [] : [v, v], shotHash: hash, broken: false, signInNeeded: false })
+  return rows.map((r) => ({ path: r.path, base: r.before === null ? null : side(r.before, 'base'), head: side(r.after, 'head') }))
 }
 
 describe('what counts as a screen or copy change', () => {
@@ -76,7 +83,7 @@ describe('model policy', () => {
 
   it('an app can trust another model (once something checked the screen)', () => {
     const policy = qualityPolicyFromRow({ quality_ui_models: ['composer-*'] })
-    const r = evaluateQuality(input({ model: 'composer-2.5', policy, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 7 }] }))
+    const r = evaluateQuality(input({ model: 'composer-2.5', policy, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], screenPair: pairOf([{ path: '/', before: 7, after: 7 }]) }))
     expect(r.verdict).toBe('ship')
   })
 })
@@ -142,27 +149,31 @@ describe('design rules', () => {
 describe('screen scores', () => {
   const ui: ChangedFile[] = [{ filename: 'src/Home.tsx', patch: patch('<h1>Hi</h1>') }]
 
-  it('holds when a screen score drops by the app\'s limit or more', () => {
-    const r = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 8, after: 6 }, { path: '/pricing', before: 7, after: 7 }] }))
+  it('holds when a screen of the fix\'s own base/head pair drops by the app\'s limit (2 by default) on two judgments', () => {
+    // Changed 2026-12-04 (ADR 0112): compared with the fix's own base, not any earlier run of the app.
+    const r = evaluateQuality(input({ files: ui, screenPair: pairOf([{ path: '/', before: 8, after: 6 }, { path: '/pricing', before: 7, after: 7 }]) }))
     expect(r.verdict).toBe('hold')
-    expect(r.reasons[0]).toBe('/ scored 8 before and 6 with this change.')
+    expect(r.reasons[0]).toBe('/ fell 2 on two judgments of each side (noise ±0.5; the hold line is 2).')
+    expect(r.checks.find((c) => c.id === 'screens')!.label).toBe('Screens: 8 → 6 on / (held)')
   })
 
   it('passes when no scored screen got worse', () => {
-    const r = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 6, after: 8 }] }))
+    const r = evaluateQuality(input({ files: ui, screenPair: pairOf([{ path: '/', before: 6, after: 8 }]) }))
     expect(r.verdict).toBe('ship')
     expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('pass')
   })
 
-  it('no after-score is "not checked" and is listed; with no user test either, a person looks (was: ship)', () => {
-    // Changed 2026-12-04 (ADR 0102 follow-up): a screen change nothing checked is not a pass.
-    const unchecked = evaluateQuality(input({ files: ui, scores: [{ path: '/', before: 8, after: null }] }))
+  it('a page of the pair not scored is never a pass; with no pair at all, the old rule stands', () => {
+    // Changed 2026-12-04 (ADR 0112): a pair with a page Mushi could not compare asks a person, whatever else passed.
+    const unchecked = evaluateQuality(input({ files: ui, screenPair: pairOf([{ path: '/', before: 8, after: null }]), journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(unchecked.verdict).toBe('needs_you')
-    expect(unchecked.reasons.join(' ')).toContain('nothing checked them')
-    expect(unchecked.notChecked.join(' ')).toContain('No screen score')
+    expect(unchecked.reasons.join(' ')).toContain('A page Mushi could not compare is never a pass.')
+    // No pair: not checked and listed; a passing user test lets it ship, as before.
     const tested = evaluateQuality(input({ files: ui, journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(tested.verdict).toBe('ship')
-    expect(tested.notChecked.join(' ')).toContain('No screen score')
+    expect(tested.notChecked.join(' ')).toContain('were not captured against its base yet')
+    const nothing = evaluateQuality(input({ files: ui }))
+    expect(nothing.verdict).toBe('needs_you')
     const strict = evaluateQuality(input({ files: ui, policy: { ...P, requireScreens: true } }))
     expect(strict.verdict).toBe('needs_you')
   })
@@ -179,7 +190,7 @@ describe('first-time user tests', () => {
 describe('the verdict', () => {
   it('a hold outranks a needs-you, and every failed check is a reason', () => {
     const r = evaluateQuality(
-      input({ model: 'composer-2.5', files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }], scores: [{ path: '/', before: 9, after: 5 }] }),
+      input({ model: 'composer-2.5', files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }], screenPair: pairOf([{ path: '/', before: 9, after: 5 }]) }),
     )
     expect(r.verdict).toBe('hold')
     expect(r.reasons).toHaveLength(2)
@@ -302,7 +313,7 @@ describe('a model losing trust on its record', () => {
   })
 
   it('a good record never grants trust to a model off the list', () => {
-    const r = evaluateQuality(input({ model: 'composer-2.5', modelRecord: { fixes: 50, holds: 0, reverts: 0 }, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 8 }] }))
+    const r = evaluateQuality(input({ model: 'composer-2.5', modelRecord: { fixes: 50, holds: 0, reverts: 0 }, files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], screenPair: pairOf([{ path: '/', before: 7, after: 8 }]) }))
     expect(r.verdict).toBe('needs_you')
   })
 })
@@ -316,7 +327,7 @@ describe('the AI review only adds a stop', () => {
   })
 
   it('a merge verdict lifts nothing another check found', () => {
-    const r = evaluateQuality(input({ aiReview: 'merge', model: 'composer-2.5', files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], scores: [{ path: '/', before: 7, after: 7 }] }))
+    const r = evaluateQuality(input({ aiReview: 'merge', model: 'composer-2.5', files: [{ filename: 'src/Card.tsx', patch: patch('<p>Hi</p>') }], screenPair: pairOf([{ path: '/', before: 7, after: 7 }]) }))
     expect(r.verdict).toBe('needs_you')
     const held = evaluateQuality(input({ aiReview: 'merge', files: [{ filename: 'src/Card.tsx', patch: patch('const c = "#fff"') }] }))
     expect(held.verdict).toBe('hold')

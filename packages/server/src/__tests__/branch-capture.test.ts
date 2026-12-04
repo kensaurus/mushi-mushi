@@ -1,0 +1,160 @@
+/**
+ * FILE: packages/server/src/__tests__/branch-capture.test.ts
+ * PURPOSE: A fix's branch capture (ADR 0112): which pages a diff touches, the
+ *          queued plan (one per fix and head; none without a serve command),
+ *          and the claim (only a daemon that takes screens_branch; a test
+ *          account only under a grant; a capture no worker took ends).
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/llm-reservations.ts', () => ({
+  reserveRunBudget: async () => ({ ok: true }),
+  releaseRunBudget: async () => null,
+  scorecardReserveUsd: (n: number) => n * 0.02,
+}))
+vi.mock('../../supabase/functions/_shared/screens-capture-plan.ts', () => ({
+  pageVisits: async () => [{ route: '/pricing', visits: 40 }, { route: '/settings', visits: 30 }, { route: '/team', visits: 10 }],
+}))
+
+import { pagesForDiff, readBranchCaptureProgress, routeOfFile, newBranchCaptureProgress, branchCaptureClaimTarget } from '../../supabase/functions/_shared/branch-capture.ts'
+import { queueBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
+import { claimCapture } from '../../supabase/functions/api/routes/work-capture.ts'
+
+const P = '1000000b-0000-4000-8000-000000000001'
+const HEAD = 'c'.repeat(40)
+const NOW = new Date('2026-12-04T12:00:00Z')
+const attempt = { id: 'fix-1', branch: 'mushi/fix-1', pr_url: 'https://github.com/acme/app/pull/7' }
+
+describe('pages a diff touches', () => {
+  it('reads Next.js app and pages routes, skips dynamic and private ones', () => {
+    expect(routeOfFile('apps/web/app/settings/page.tsx')).toBe('/settings')
+    expect(routeOfFile('app/(marketing)/pricing/page.tsx')).toBe('/pricing')
+    expect(routeOfFile('app/page.tsx')).toBe('/')
+    expect(routeOfFile('src/pages/team/index.tsx')).toBe('/team')
+    expect(routeOfFile('app/posts/[id]/page.tsx')).toBeNull()
+    expect(routeOfFile('pages/_app.tsx')).toBeNull()
+    expect(routeOfFile('pages/api/hello.ts')).toBeNull()
+    expect(routeOfFile('src/components/Button.tsx')).toBeNull()
+  })
+
+  it('starts with /, then the routes and named pages the diff touches, then the most visited, at most the cap', () => {
+    expect(pagesForDiff(['src/components/SettingsPage.tsx', 'app/billing/page.tsx'], ['/pricing', '/settings', '/team'])).toEqual(['/', '/billing', '/settings', '/pricing', '/team'])
+    expect(pagesForDiff([], ['/a', '/b', '/c'], 3)).toEqual(['/', '/a', '/b'])
+  })
+})
+
+describe('the queued plan', () => {
+  it('reads a well-formed plan and refuses a malformed one (never claimed)', () => {
+    const p = newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/', '/settings'], serveCommand: 'npm run dev -- --port {port}', signIn: null })
+    expect(readBranchCaptureProgress(p)).toMatchObject({ head_sha: HEAD, pages: [{ path: '/' }, { path: '/settings' }] })
+    expect(readBranchCaptureProgress({ ...p, head_sha: 'nope' })).toBeNull()
+    expect(readBranchCaptureProgress({ ...p, repo: 'acme/app; rm -rf' })).toBeNull()
+    expect(readBranchCaptureProgress({ ...p, serve_command: '' })).toBeNull()
+    expect(readBranchCaptureProgress({ ...p, kind: 'worker_capture' })).toBeNull()
+    expect(branchCaptureClaimTarget({ local_run_id: 'r1' }, p, null)).toMatchObject({ runId: 'r1', platform: 'branch', repo: 'acme/app', headSha: HEAD, serveCommand: 'npm run dev -- --port {port}', account: null })
+  })
+
+  it('a standing grant counts only while it lasts; a PR address names the repo', () => {
+    expect(standingSignInGrant({ screens_signin_grant_until: '2026-12-10T00:00:00Z', screens_signin_grant_by: 'u1' }, NOW)).toEqual({ by: 'u1', until: '2026-12-10T00:00:00Z' })
+    expect(standingSignInGrant({ screens_signin_grant_until: '2026-12-01T00:00:00Z', screens_signin_grant_by: 'u1' }, NOW)).toBeNull()
+    expect(repoOfPrUrl('https://github.com/acme/app/pull/7')).toBe('acme/app')
+    expect(repoOfPrUrl('https://gitlab.com/acme/app/pull/7')).toBeNull()
+  })
+})
+
+describe('queueBranchCapture', () => {
+  let db: FakeDb
+  beforeEach(() => {
+    db = makeFakeDb({ project_settings: [{ project_id: P, screens_serve_command: 'npm run dev -- --port {port}', screens_signin_grant_until: null, screens_signin_grant_by: null, ux_scorecard_viewport: null }], ux_runs: [] }, { autoId: true })
+  })
+  const queue = (over: Record<string, unknown> = {}) =>
+    queueBranchCapture(db as never, { projectId: P, attempt, headSha: HEAD, baseRef: null, files: ['app/settings/page.tsx'], requestedBy: null, now: NOW, ...over })
+
+  it('queues one capture per fix and head, signed out without a grant', async () => {
+    const r = await queue()
+    expect(r).toMatchObject({ ok: true, created: true })
+    const row = db.table('ux_runs')[0]!
+    expect(row).toMatchObject({ kind: 'scorecard', status: 'queued', commit_sha: HEAD, branch: 'mushi/fix-1', account_granted_by: null })
+    expect(row.current_progress).toMatchObject({ kind: 'branch_capture', fix_attempt_id: 'fix-1', head_sha: HEAD, repo: 'acme/app', sign_in: null })
+    expect((row.current_progress as { pages: Array<{ path: string }> }).pages.map((p) => p.path)).toEqual(['/', '/settings', '/pricing', '/team'])
+    expect(await queue()).toMatchObject({ ok: true, created: false })
+    expect(db.table('ux_runs')).toHaveLength(1)
+  })
+
+  it('no serve command: no run, and the reason names the setting', async () => {
+    db.table('project_settings')[0]!.screens_serve_command = null
+    const r = await queue()
+    expect(r).toMatchObject({ ok: false, code: 'NO_SERVE_COMMAND' })
+    expect((r as { message: string }).message).toContain('Settings, Quality gate')
+    expect(db.table('ux_runs')).toHaveLength(0)
+  })
+
+  it('signs in under the standing grant or a pressed Score; a fix with no PR has nothing to score', async () => {
+    db.table('project_settings')[0]!.screens_signin_grant_until = '2026-12-20T00:00:00Z'
+    db.table('project_settings')[0]!.screens_signin_grant_by = 'owner-1'
+    await queue()
+    expect(db.table('ux_runs')[0]!.current_progress).toMatchObject({ sign_in: 'standing' })
+    await queue({ again: true, pressedBy: 'person-1' })
+    expect(db.table('ux_runs')[1]).toMatchObject({ account_granted_by: 'person-1', current_progress: { sign_in: 'pressed' } })
+    expect(await queue({ attempt: { ...attempt, pr_url: null } })).toMatchObject({ ok: false, code: 'NO_REPO' })
+  })
+})
+
+describe('claiming a branch capture', () => {
+  let db: FakeDb
+  const queued = (over: Record<string, unknown> = {}) => ({
+    id: 'run-1',
+    project_id: P,
+    local_run_id: '20261204-120000-aaaa',
+    kind: 'scorecard',
+    status: 'queued',
+    started_at: '2026-12-04T11:30:00Z',
+    error: null,
+    claim_id: null,
+    account_granted_by: null,
+    account_grant_until: null,
+    current_progress: newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: 'standing' }),
+    ...over,
+  })
+  const lane = { id: 'lane-1', project_id: P }
+  const host = (takes: string[] | null) => ({ id: 'host-1', hostname: 'box', owner_user_id: 'owner-1', takes })
+  const account = vi.fn(async () => ({ account: { email: 't@x.dev', password: 'pw', name: 'Test' }, refs: ['ref-1'], note: null }))
+  beforeEach(() => {
+    account.mockClear()
+    db = makeFakeDb({
+      ux_runs: [queued()],
+      work_claims: [],
+      project_settings: [{ project_id: P, screens_signin_grant_by: 'owner-1', screens_signin_grant_until: '2026-12-20T00:00:00Z' }],
+    }, { autoId: true })
+  })
+  const claim = (takes: string[] | null) => claimCapture(db as never, lane, host(takes), NOW, '2026-12-04T12:30:00Z', { apkUrl: async () => null, account })
+
+  it('is offered only to a daemon that takes screens_branch', async () => {
+    expect(await claim(['screens_web'])).toBeNull()
+    expect(await claim(null)).toBeNull()
+    expect(db.table('ux_runs')[0]).toMatchObject({ status: 'queued' })
+  })
+
+  it('a daemon that serves branches gets the target, signed in under the standing grant on the owner\'s computer', async () => {
+    const r = await claim(['screens_branch'])
+    expect(r?.target).toMatchObject({ platform: 'branch', repo: 'acme/app', headSha: HEAD, baseRef: 'main', serveCommand: 'npm run dev', account: { email: 't@x.dev' } })
+    expect(account).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ account_granted_by: 'owner-1' }), { owner_user_id: 'owner-1' }, NOW)
+    expect(db.table('ux_runs')[0]).toMatchObject({ status: 'running' })
+  })
+
+  it('a revoked grant signs out, and a capture no worker took in 3 hours ends', async () => {
+    db.table('project_settings')[0]!.screens_signin_grant_until = '2026-12-01T00:00:00Z'
+    const r = await claim(['screens_branch'])
+    expect(r?.target).toMatchObject({ account: null })
+    expect(account).not.toHaveBeenCalled()
+    db = makeFakeDb({ ux_runs: [queued({ started_at: '2026-12-04T08:00:00Z' })], work_claims: [], project_settings: [] }, { autoId: true })
+    expect(await claim(['screens_branch'])).toBeNull()
+    expect(db.table('ux_runs')[0]).toMatchObject({ status: 'failed' })
+  })
+})

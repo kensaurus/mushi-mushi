@@ -25,6 +25,8 @@ import {
   type QualityMode,
   type QualityPolicy,
   type ReleaseFreeze,
+  saveScreensScoring,
+  type ScreensScoringView,
 } from '../../lib/qualityGate'
 
 interface Props {
@@ -43,7 +45,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [workflow, setWorkflow] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [models, setModels] = useState('')
-  const [drop, setDrop] = useState(1)
+  const [drop, setDrop] = useState(2)
   const [wf, setWf] = useState('')
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
@@ -55,6 +57,12 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [reason, setReason] = useState('')
   /** The freeze being lifted, waiting for a reason. */
   const [lifting, setLifting] = useState<string | null>(null)
+  // ADR 0112: how a worker serves the app for a fix's screens, and the owner's standing sign-in grant.
+  const [screens, setScreens] = useState<ScreensScoringView | null>(null)
+  const [serve, setServe] = useState('')
+  const [grantOpen, setGrantOpen] = useState(false)
+  const [grantDays, setGrantDays] = useState(30)
+  const [grantReason, setGrantReason] = useState('')
 
   useEffect(() => {
     let live = true
@@ -66,12 +74,33 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
       setFreezes(res.data.freezes ?? [])
       setRecords(res.data.models ?? [])
       setRecordDays(res.data.recordDays ?? 30)
+      setScreens(res.data.screens ?? null)
+      setServe(res.data.screens?.serveCommand ?? '')
       onWorkflow?.(res.data.rollbackWorkflow)
     })
     return () => {
       live = false
     }
   }, [projectId, onWorkflow])
+
+  const saveScreens = async (patch: { serveCommand?: string | null; signInGrant?: { days: number; reason: string } | null }, message: string) => {
+    setSaving(true)
+    setNotice(null)
+    const res = await saveScreensScoring(projectId, patch)
+    setSaving(false)
+    if (!res.ok) {
+      setNotice({ ok: false, message: res.error?.message ?? 'Not saved.' })
+      return
+    }
+    setNotice({ ok: true, message })
+    setGrantOpen(false)
+    setGrantReason('')
+    const fresh = await loadQualityPolicy(projectId)
+    if (fresh.ok && fresh.data?.screens) {
+      setScreens(fresh.data.screens)
+      setServe(fresh.data.screens.serveCommand ?? '')
+    }
+  }
 
   if (!policy) return null
   if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
@@ -260,6 +289,62 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </span>
           ))}
         </p>
+      )}
+      {screens && (
+        <div className="space-y-1" data-testid="screens-scoring">
+          <p className="text-fg-muted">
+            <span className="text-fg-secondary">Fix screens: </span>
+            {screens.serveCommand
+              ? 'a worker serves each fix\'s base and head with the command below and compares the same pages.'
+              : 'no serve command yet, so a fix that changes screens waits for you.'}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              className={`${INPUT} max-w-md`}
+              value={serve}
+              onChange={(e) => setServe(e.target.value)}
+              placeholder="npm run dev -- --port {port}"
+              aria-label="Command that serves the app locally ({port} is filled in)"
+              data-testid="screens-serve-command"
+            />
+            <Btn size="sm" variant="ghost" loading={saving} disabled={saving || serve.trim() === (screens.serveCommand ?? '')} onClick={() => void saveScreens({ serveCommand: serve.trim() || null }, serve.trim() ? 'Saved: fix screens are served with this command.' : 'Removed: fix screens are not scored until a command is set.')} data-testid="screens-serve-save">
+              Save
+            </Btn>
+          </div>
+          {screens.signInGrant ? (
+            <p className="text-fg-muted" data-testid="screens-signin-grant">
+              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString()}
+              {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
+              <Btn size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
+                Revoke
+              </Btn>
+            </p>
+          ) : grantOpen ? (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="screens-signin-form">
+              <select className={`${INPUT} w-auto`} value={grantDays} onChange={(e) => setGrantDays(Number(e.target.value))} aria-label="How long">
+                {[7, 14, 30].filter((d) => d <= screens.grantMaxDays).map((d) => (
+                  <option key={d} value={d}>
+                    {d} days
+                  </option>
+                ))}
+              </select>
+              <input className={REASON} value={grantReason} onChange={(e) => setGrantReason(e.target.value)} placeholder="Why (kept in the audit log)" aria-label="Why automatic captures may sign in" />
+              <Btn size="sm" loading={saving} disabled={saving || grantReason.trim().length < 3} onClick={() => void saveScreens({ signInGrant: { days: grantDays, reason: grantReason.trim() } }, `On: automatic captures sign in with test accounts for ${grantDays} days.`)} data-testid="screens-signin-grant-save">
+                Turn on
+              </Btn>
+              <Btn size="sm" variant="ghost" onClick={() => setGrantOpen(false)}>
+                Cancel
+              </Btn>
+            </div>
+          ) : (
+            <p className="text-fg-muted">
+              Automatic captures run signed out: pages behind a sign-in are Not checked.{' '}
+              <Btn size="sm" variant="ghost" onClick={() => setGrantOpen(true)} data-testid="screens-signin-open">
+                Let them sign in
+              </Btn>
+            </p>
+          )}
+        </div>
       )}
       {notice && (
         <p role="status" data-testid="quality-gate-notice" className={notice.ok ? 'text-fg-secondary' : 'text-warn'}>

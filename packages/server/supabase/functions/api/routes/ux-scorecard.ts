@@ -133,7 +133,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, findings, counts').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -152,11 +152,18 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: string): Promise<{ id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null } | Response> {
+type ScorecardRunRow = { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
+
+/** A fix's branch capture (ADR 0112): its scores feed the quality gate only; it files no report and is no Screens check. */
+function isBranchCapture(run: ScorecardRunRow): boolean {
+  return ((run.current_progress ?? null) as { kind?: unknown } | null)?.kind === 'branch_capture'
+}
+
+async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: string): Promise<ScorecardRunRow | Response> {
   const { data, error } = await runRow(db, projectId, localRunId)
   if (error) return dbError(c, error)
   if (!data || (data as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'Sync the scorecard run (PUT) first.', 404)
-  return data as { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null }
+  return data as ScorecardRunRow
 }
 
 /**
@@ -346,7 +353,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
-    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown } | null
     const parsedFacts = UxScorecardFacts.safeParse(body?.facts)
     if (!parsedFacts.success) return jsonError(c, 'VALIDATION_ERROR', parsedFacts.error.issues.slice(0, 3).map((i) => `facts.${i.path.join('.')}: ${i.message}`).join('; '))
     const facts = parsedFacts.data as UxPageFacts
@@ -354,6 +361,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (run instanceof Response) return run
     const shotNames = (Array.isArray(body?.shots) ? body!.shots : []).filter((n): n is string => typeof n === 'string').slice(0, 2)
     const pageKey = scorecardPageKey(facts.key)
+    // ADR 0112: a second look at a branch-capture page that fell past the hold line. Never the cache
+    // (that would repeat the first verdict), and it fills score_confirm, keeping the first score.
+    const confirm = body?.confirm === true && isBranchCapture(run)
+    if (body?.confirm === true && !confirm) return jsonError(c, 'VALIDATION_ERROR', 'confirm is only for a fix branch capture.')
     const pageRow = (fields: Record<string, unknown>) => ({
       run_id: run.id,
       project_id: a.projectId,
@@ -369,7 +380,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     })
     // ADR 0072 (P8): this app scored the same capture in the last 30 days: reuse it, no model call.
     const captureHash = await scoreCacheKey(facts, body?.shot_hash)
-    if (captureHash && body?.rescore !== true) {
+    if (captureHash && body?.rescore !== true && !confirm) {
       const { data: hit, error: hitErr } = await db
         .from('ux_surfaces')
         .select('scorecard')
@@ -449,6 +460,19 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // The model is kept with the page, so two checks are compared only when one model scored both.
     parsed.value.model = usedModel.slice(0, 120)
     const priced = await priceLlmCall({ model: usedModel, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })
+    if (confirm) {
+      const { data: kept, error: cErr } = await db
+        .from('ux_surfaces')
+        .update({ score_confirm: parsed.value.overall, updated_at: new Date().toISOString() })
+        .eq('run_id', run.id)
+        .eq('surface_key', scorecardSurfaceKey(pageKey))
+        .not('score', 'is', null)
+        .select('id')
+      if (cErr) return dbError(c, cErr)
+      if (!kept || (kept as unknown[]).length === 0) return jsonError(c, 'NOT_FOUND', 'Score the page once before its second look.', 404)
+      await refreshRunCost(db, run.id)
+      return c.json({ ok: true, data: { score: parsed.value, model: usedModel, cached: false, cost_usd: priced.costUsd, confirm: true } })
+    }
     const { error } = await db
       .from('ux_surfaces')
       .upsert(pageRow({ score: parsed.value.overall, scorecard: parsed.value, capture_hash: captureHash, judge_cached: false, cost_usd: priced.costUsd }), { onConflict: 'run_id,surface_key' })
@@ -464,6 +488,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (a instanceof Response) return a
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
+    if (isBranchCapture(run)) return c.json({ ok: true, data: { causes: [], skipped: 'A fix branch capture is compared by the quality gate and files no report.' } })
     const [read, open, marks] = await Promise.all([scoredPages(db, run.id), openPatternKeys(db, a.projectId), loadCauseMarks(db, a.projectId)])
     if ('error' in read) return dbError(c, read.error)
     if ('error' in open) return dbError(c, open.error)
@@ -520,6 +545,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const body = (await c.req.json().catch(() => null)) as { causes?: unknown; dry_run?: unknown; cap?: unknown; chosen?: unknown } | null
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
+    if (isBranchCapture(run)) return c.json({ ok: true, data: { filed: [], skipped: 'A fix branch capture is compared by the quality gate and files no report.' } })
     // The causes the CLI grouped (a local transport), else the ones the group route stored.
     // Any number is read; the top UX_SCORECARD_LIMITS.causes are planned (parseCauses), never a 400 for a long list.
     if (body?.causes !== undefined && !Array.isArray(body.causes)) return jsonError(c, 'VALIDATION_ERROR', 'causes: send a list of scorecard causes.')
@@ -663,6 +689,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, current_progress, ${UX_RUN_PROVENANCE_COLUMNS}`)
       .eq('project_id', projectId)
       .eq('kind', 'scorecard')
+      // A fix's branch capture (ADR 0112) is no Screens check: never the headline, a partial or a trend point.
+      .or('current_progress->>kind.is.null,current_progress->>kind.neq.branch_capture')
       .order('started_at', { ascending: false })
       .limit(TREND_RUNS)
     if (error) return dbError(c, error)
