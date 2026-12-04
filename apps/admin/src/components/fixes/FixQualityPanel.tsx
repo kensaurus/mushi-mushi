@@ -139,6 +139,23 @@ export function FixQualityPanel({ fixId }: Props) {
   const stopped = q && q.verdict !== 'ship' && !q.approvedAt
   const showApprove = !view.merged && !!stopped
   const showRevert = view.merged && view.canRevert && !result?.revertPrUrl
+  // A screen change nobody compared yet: scoring it is the main action, approving it blind is not (ADR 0112).
+  const scoreFirst = !view.merged && !!q && q.uiTouched && q.verdict === 'needs_you' && !screensPaired
+    && q.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'needs_person'))
+  const scoreButton = !view.merged && (!q || q.uiTouched) && (
+    <Btn
+      size="sm"
+      variant={scoreFirst ? undefined : 'ghost'}
+      onClick={() => void score(!!screensPaired)}
+      loading={busy === 'score'}
+      disabled={busy !== null}
+      title="Serve this fix's base and head on the app's worker and compare the same pages"
+      data-testid="fix-quality-score-screens"
+      data-main={scoreFirst ? 'true' : undefined}
+    >
+      {screensPaired ? 'Score screens again' : "Score this fix's screens"}
+    </Btn>
+  )
 
   return (
     <section aria-label="Quality gate" data-testid="fix-quality" className="space-y-1.5 border-t border-rule-subtle pt-2">
@@ -150,8 +167,9 @@ export function FixQualityPanel({ fixId }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {scoreFirst && scoreButton}
           {showApprove && (
-            <Btn size="sm" onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
+            <Btn size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
               Approve this commit
             </Btn>
           )}
@@ -160,19 +178,7 @@ export function FixQualityPanel({ fixId }: Props) {
               Revert this fix
             </Btn>
           )}
-          {!view.merged && (!q || q.uiTouched) && (
-            <Btn
-              size="sm"
-              variant="ghost"
-              onClick={() => void score(!!screensPaired)}
-              loading={busy === 'score'}
-              disabled={busy !== null}
-              title="Serve this fix's base and head on the app's worker and compare the same pages"
-              data-testid="fix-quality-score-screens"
-            >
-              {screensPaired ? 'Score screens again' : "Score this fix's screens"}
-            </Btn>
-          )}
+          {!scoreFirst && scoreButton}
           {!view.merged && (
             <Btn size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
               Check again

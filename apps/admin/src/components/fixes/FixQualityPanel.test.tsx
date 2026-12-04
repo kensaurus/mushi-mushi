@@ -220,6 +220,22 @@ describe('FixQualityPanel screens of the fix', () => {
     expect(q('fix-quality-score-screens')!.textContent).toBe('Score screens again')
   })
 
+  it('a screen change nobody compared makes Score the main action, ahead of Approve', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view() })
+    await render()
+    const score = q('fix-quality-score-screens')!
+    expect(score.getAttribute('data-main')).toBe('true')
+    // Score comes first; Approve is still there, but not the filled button.
+    expect(score.compareDocumentPosition(q('fix-quality-approve')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a held pair keeps Approve as the main action, Score again beside it', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: HELD_PAIR }) })
+    await render()
+    expect(q('fix-quality-score-screens')!.getAttribute('data-main')).toBeNull()
+    expect(q('fix-quality-approve')!.compareDocumentPosition(q('fix-quality-score-screens')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('a change off the screens offers no Score', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: { ...HELD, uiTouched: false } }) })
     await render()
