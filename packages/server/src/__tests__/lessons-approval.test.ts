@@ -28,6 +28,10 @@ const state = vi.hoisted(() => ({
   memberIn: new Set<string>(),
   /** Apps the caller cannot open at all. */
   unreachable: new Set<string>(),
+  /** Apps where the caller is a viewer (reject-many refuses there). */
+  viewerIn: new Set<string>(),
+  /** What the list reads across (null: the one app); All apps passes several. */
+  scope: null as string[] | null,
 }))
 
 const P = '1000000a-0000-4000-8000-000000000000'
@@ -67,9 +71,9 @@ vi.mock('../../supabase/functions/api/shared.ts', () => {
   return {
     parseUuidParam: (c: C, name: string) => ({ ok: true, value: c.req.param(name) }),
     assertTargetProjectAccess: async (c: C, _db: unknown, _u: string, pid: string) =>
-      state.unreachable.has(pid) ? { ok: false, response: c.json({ ok: false }, 404) } : { ok: true, role: 'admin' },
+      state.unreachable.has(pid) ? { ok: false, response: c.json({ ok: false }, 404) } : { ok: true, role: state.viewerIn.has(pid) ? 'viewer' : 'admin' },
     callerProjectIds: async () => ['1000000a-0000-4000-8000-000000000000'],
-    intersectOrgAndProjectScope: async () => ['1000000a-0000-4000-8000-000000000000'],
+    intersectOrgAndProjectScope: async () => state.scope ?? ['1000000a-0000-4000-8000-000000000000'],
     resolveOwnedProject: async () => ({ project: { id: '1000000a-0000-4000-8000-000000000000', name: 'Demo' } }),
     dbError: (c: C, e: { message: string }) => c.json({ ok: false, error: { code: 'DB_ERROR', message: e.message } }, 500),
     jsonNotFound: (c: C, m: string) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: m } }, 404),
@@ -114,6 +118,8 @@ beforeEach(() => {
   state.auditDown = false
   state.memberIn = new Set()
   state.unreachable = new Set()
+  state.viewerIn = new Set()
+  state.scope = null
   fake = makeFakeDb(
     {
       lessons: [
@@ -313,6 +319,48 @@ describe('rejecting, retiring and restoring a lesson', () => {
     state.auditDown = true
     const r = await call('PATCH', `/v1/admin/lessons/${L_WAIT}`, {}, { retired: true })
     expect(r.status).toBe(503)
+    expect(byId(L_WAIT).retired_at).toBeNull()
+  })
+})
+
+// 2026-12-04: 58 waiting lessons across 7 apps were decided one app and one row at a time.
+describe('lessons across apps', () => {
+  const P2 = '1000000a-0000-4000-8000-0000000000b2'
+  const L_OTHER = '3000000a-0000-4000-8000-0000000000b2'
+
+  it("the list names each lesson's app when it spans several apps", async () => {
+    state.scope = [P, P2]
+    ;(fake.tables.lessons as Row[]).push(lesson(L_OTHER, { project_id: P2 }))
+    ;(fake.tables as Record<string, Row[]>).projects = [{ id: P, name: 'glot.it' }, { id: P2, name: 'tsumagoi' }]
+    const r = await call('GET', '/v1/admin/lessons?limit=100')
+    expect(r.status).toBe(200)
+    const body = r.json as unknown as { data: Array<{ id: string; project_id: string }>; meta: { projects: Array<{ id: string; name: string }> } }
+    expect(body.data.find((l) => l.id === L_OTHER)?.project_id).toBe(P2)
+    expect(body.meta.projects).toEqual(expect.arrayContaining([{ id: P, name: 'glot.it' }, { id: P2, name: 'tsumagoi' }]))
+  })
+
+  it('reject-many rejects waiting lessons in several apps, audits each with the reason, and skips the rest with why', async () => {
+    ;(fake.tables.lessons as Row[]).push(lesson(L_OTHER, { project_id: P2 }))
+    const r = await call('POST', '/v1/admin/lessons/reject-many', {}, { ids: [L_WAIT, L_OTHER, L_OK, L_RETIRED], reason: 'Too generic.' })
+    expect(r.status).toBe(200)
+    const data = r.json.data as { rejected: string[]; alreadyRetired: string[]; failed: Array<{ id: string; reason: string }> }
+    expect(data.rejected.sort()).toEqual([L_WAIT, L_OTHER].sort())
+    expect(data.alreadyRetired).toEqual([L_RETIRED])
+    expect(data.failed).toEqual([{ id: L_OK, reason: 'This lesson is approved and in use. Retire it on its row instead.' }])
+    expect(byId(L_WAIT).retired_at).toEqual(expect.any(String))
+    expect(byId(L_OK).retired_at).toBeNull()
+    expect(audit()).toHaveLength(2)
+    expect(audit().every((a) => a.action === 'lesson.rejected' && (a.metadata as { reason: string }).reason === 'Too generic.')).toBe(true)
+  })
+
+  it('a viewer cannot reject, an unknown app reads as not found, and with the audit store down nothing changes', async () => {
+    ;(fake.tables.lessons as Row[]).push(lesson(L_OTHER, { project_id: P2 }))
+    state.viewerIn = new Set([P2])
+    const r = await call('POST', '/v1/admin/lessons/reject-many', {}, { ids: [L_OTHER] })
+    expect((r.json.data as { failed: Array<{ reason: string }> }).failed[0].reason).toBe('Viewers can read lessons but cannot reject them.')
+    expect(byId(L_OTHER).retired_at).toBeNull()
+    state.auditDown = true
+    expect((await call('POST', '/v1/admin/lessons/reject-many', {}, { ids: [L_WAIT] })).status).toBe(503)
     expect(byId(L_WAIT).retired_at).toBeNull()
   })
 })

@@ -32,6 +32,14 @@ you still want (or none) and click **Approve N selected** or **Approve all N sho
 request approves them all and says how many were approved, how many already were, and why
 any was not. Members see the same count and who can approve; they cannot approve.
 
+**Reject N selected** (or **Reject all N shown**) beside it takes the waiting lessons no
+agent should read out of use in one request, after a confirm with an optional reason
+that goes to the audit log for each lesson. The message that follows has **Undo**.
+
+To decide lessons for every app at once, switch **This app** to **All apps** above the
+list: each lesson names its app, and the app filter beside it narrows the list to one
+app. Approve and Reject work across apps; each app keeps its own owner/admin check.
+
 **First on the page:** one line on what the rules do and how things stand, with one
 button. When lessons wait for approval, the banner says how many and opens the rules list.
 Otherwise: **Promote N** when a recurring bug is ready to become a rule, **Review rules**

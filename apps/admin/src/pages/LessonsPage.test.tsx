@@ -15,7 +15,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from '../components/lessons/LessonsStatsTypes'
 
-const mocks = vi.hoisted(() => ({ stats: null as LessonsStats | null, clusters: [] as unknown[], lessons: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({
+  stats: null as LessonsStats | null,
+  clusters: [] as unknown[],
+  lessons: [] as unknown[],
+  allApps: null as unknown,
+  role: undefined as string | undefined,
+}))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../lib/usePageData', () => ({
@@ -24,12 +30,13 @@ vi.mock('../lib/usePageData', () => ({
     if (path === '/v1/admin/lessons/stats') return { ...base, data: mocks.stats }
     if (path?.startsWith('/v1/admin/clusters')) return { ...base, data: mocks.clusters }
     if (path === '/v1/admin/lessons?limit=100') return { ...base, data: mocks.lessons }
+    if (path === '/v1/admin/lessons?limit=500') return { ...base, data: mocks.allApps }
     return { ...base, data: [] }
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
-vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true }) }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true, projectRole: mocks.role }) }))
 vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isQuickstart: false, isBeginner: false, isAdvanced: false }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: vi.fn() }))
@@ -217,5 +224,47 @@ describe('LessonsPage reject a waiting lesson', () => {
       method: 'PATCH',
       body: JSON.stringify({ retired: false, reason: 'Undo' }),
     })
+  })
+})
+
+// 2026-12-04: 58 waiting lessons across 7 apps were reviewed one app at a time.
+describe('LessonsPage All apps', () => {
+  const row = (id: string, project_id: string, rule: string) => ({
+    id, project_id, rule_text: rule, anti_pattern: null, severity: 'warn', frequency: 3,
+    last_reinforced_at: '2026-12-01T00:00:00Z', retired_at: null, approved_at: null, cluster_id: null, summary_paragraph: null,
+  })
+  afterEach(() => {
+    mocks.allApps = null
+    mocks.role = undefined
+    window.localStorage.clear()
+  })
+
+  it('lists every app’s lessons with the app named, filters to one app, and rejects the shown ones at once', async () => {
+    mocks.role = 'owner'
+    mocks.allApps = {
+      data: [row('a1', 'p1', 'Rule in glot'), row('b1', 'p2', 'Rule in tsumagoi'), row('b2', 'p2', 'Another tsumagoi rule')],
+      meta: { total: 3, projects: [{ id: 'p1', name: 'glot.it' }, { id: 'p2', name: 'tsumagoi' }] },
+    }
+    const fetchMock = vi.mocked(apiFetch)
+    fetchMock.mockClear()
+    await render('/lessons?tab=lessons&apps=all')
+    const apps = () => [...host.querySelectorAll('[data-testid="lesson-app"]')].map((e) => e.textContent)
+    expect(apps().sort()).toEqual(['glot.it', 'tsumagoi', 'tsumagoi'])
+
+    const filter = host.querySelector('select[data-testid="lessons-app-filter"]') as HTMLSelectElement
+    await act(async () => {
+      filter.value = 'p2'
+      filter.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(apps()).toEqual(['tsumagoi', 'tsumagoi'])
+
+    fetchMock.mockResolvedValueOnce({ ok: true, data: { rejected: ['b1', 'b2'], alreadyRetired: [], failed: [] } } as never)
+    const reject = host.querySelector('[data-testid="lessons-reject-many"]') as HTMLButtonElement
+    expect(reject.textContent).toBe('Reject all 2 shown')
+    await act(async () => reject.click())
+    expect(document.body.textContent).toContain('Reject 2 lessons?')
+    await act(async () => (document.body.querySelector('button[data-primary]') as HTMLButtonElement).click())
+    expect(fetchMock).toHaveBeenCalledWith('/v1/admin/lessons/reject-many', { method: 'POST', body: JSON.stringify({ ids: ['b1', 'b2'] }) })
+    expect(document.body.textContent).toContain('Rejected 2 lessons.')
   })
 })

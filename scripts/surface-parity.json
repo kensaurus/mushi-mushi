@@ -625,6 +625,7 @@
     "POST /v1/admin/judge/run": {"mcp": ["trigger_judge"]},
     "POST /v1/admin/lessons/:id/approve": {"allow": "jwt-only"},
     "POST /v1/admin/lessons/approve-many": {"allow": "jwt-only", "note": "Approve selected / Approve all shown on Rules in use: the same owner/admin check and audit row per lesson as the single approve, in one request."},
+    "POST /v1/admin/lessons/reject-many": {"allow": "jwt-only", "note": "Reject selected / Reject all shown on Rules in use: a person decides which AI-written lessons agents never read; one lesson.rejected audit row per lesson with the reason."},
     "POST /v1/admin/lessons/query": {"mcp": ["query_lessons"]},
     "POST /v1/admin/mcp/mint-org-key": {"allow": "jwt-only"},
     "POST /v1/admin/metric-series": {"allow": "jwt-only"},

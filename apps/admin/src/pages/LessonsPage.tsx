@@ -32,9 +32,11 @@ import {
   EmptyState,
   ErrorAlert,
   RelativeTime,
+  FilterSelect,
   SegmentedControl,
   Textarea,
 } from '../components/ui'
+import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LessonsStatusBanner } from '../components/lessons/LessonsStatusBanner'
 import { LessonsSnapshotStrip, lessonsNothingYet } from '../components/lessons/LessonsSnapshotStrip'
@@ -47,7 +49,13 @@ import {
 } from '../components/lessons/LessonsStatsTypes'
 import { LessonRuleRows, lessonRemoveVerb, lessonWaitsForApproval } from '../components/lessons/LessonRuleRows'
 import { LessonApproveBar } from '../components/lessons/LessonApproveBar'
-import { approveLessons, approveManyResultLines, type ApproveManyResult } from '../components/lessons/lessonApproveMany'
+import {
+  approveLessons,
+  approveManyResultLines,
+  rejectLessons,
+  rejectManyResultLines,
+  type ApproveManyResult,
+} from '../components/lessons/lessonApproveMany'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../lib/chipTone'
@@ -58,6 +66,8 @@ import { groupClusters, groupedClustersLabel } from '../lib/lessonsView'
 
 interface Lesson {
   id: string
+  /** Set by the list; All apps shows each lesson's app (2026-12-04). */
+  project_id?: string
   rule_text: string
   anti_pattern: string | null
   summary_paragraph: string | null
@@ -138,9 +148,21 @@ function explicitLessonsTab(value: string | null): LessonsTabId | null {
 
 // ─── Lessons tab ─────────────────────────────────────────────
 
+/** This app or All apps, as on Fix progress: one list of every app's lessons (2026-12-04: 58 waiting
+ *  lessons across 7 apps were reviewed one app at a time). */
+const LESSON_SCOPE_OPTIONS = [
+  { id: 'project', label: 'This app' },
+  { id: 'all', label: 'All apps' },
+] as const
+
 function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChanged: () => void; canEditProject: boolean; canApproveLessons: boolean }) {
-  const { data, loading, error, reload } = usePageData<{ data: Lesson[]; meta: { total: number } }>(
-    '/v1/admin/lessons?limit=100',
+  const allApps = useProjectScope().mode === 'all'
+  const setScope = useSetProjectScopeMode()
+  const [appFilter, setAppFilter] = useState('')
+  const listPath = allApps ? '/v1/admin/lessons?limit=500' : '/v1/admin/lessons?limit=100'
+  const { data, loading, error, reload } = usePageData<{ data: Lesson[]; meta: { total: number; projects?: Array<{ id: string; name: string }> } }>(
+    listPath,
+    { scope: allApps ? 'enumeration' : 'project' },
   )
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null)
   const [retiring, setRetiring] = useState<string | null>(null)
@@ -149,19 +171,29 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [approvingMany, setApprovingMany] = useState(false)
   const [manyResult, setManyResult] = useState<ApproveManyResult | null>(null)
+  const [rejectResult, setRejectResult] = useState<ReturnType<typeof rejectManyResultLines> | null>(null)
   const toast = useToast()
   const [showRetired, setShowRetired] = useState<'active' | 'retired'>('active')
   // Reject or Retire asks first, with an optional reason for the audit log, and offers Undo (2026-12-04).
   const [confirmRemove, setConfirmRemove] = useState<Lesson | null>(null)
   const [removeReason, setRemoveReason] = useState('')
 
-  const { data: retiredData, reload: reloadRetired } = usePageData<{ data: Lesson[] }>(
-    showRetired === 'retired' ? '/v1/admin/lessons?limit=100&retired=true' : null,
+  const { data: retiredData, reload: reloadRetired } = usePageData<{ data: Lesson[]; meta?: { projects?: Array<{ id: string; name: string }> } }>(
+    showRetired === 'retired' ? `${listPath}&retired=true` : null,
+    { scope: allApps ? 'enumeration' : 'project' },
   )
 
-  const lessons = showRetired === 'active'
+  const listed = showRetired === 'active'
     ? listRows(data)
     : listRows(retiredData)
+  // All apps: each lesson's app by name, and a filter to one app.
+  const appNames = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const p of [...(data?.meta?.projects ?? []), ...(retiredData?.meta?.projects ?? [])]) m.set(p.id, p.name)
+    return m
+  }, [data, retiredData])
+  const appIds = allApps ? [...new Set(listed.map((l) => l.project_id).filter((id): id is string => !!id))] : []
+  const lessons = allApps && appFilter ? listed.filter((l) => l.project_id === appFilter) : listed
 
   const handleRetire = useCallback(async function handleRetire(
     id: string,
@@ -216,6 +248,47 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     }
   }, [reload, onChanged, toast])
 
+  const handleRejectMany = useCallback(async (ids: string[], reason: string | null) => {
+    setApprovingMany(true)
+    try {
+      const res = await rejectLessons(ids, reason)
+      if (!res.ok) {
+        toast.error('Could not reject lessons', res.message)
+        return
+      }
+      const lines = rejectManyResultLines(res.data)
+      setManyResult(null)
+      setRejectResult(lines)
+      setSelected(new Set())
+      const rejected = res.data.rejected
+      ;(lines.tone === 'ok' ? toast.success : toast.error)(
+        lines.headline,
+        undefined,
+        rejected.length
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                void Promise.all(
+                  rejected.map((id) => apiFetch(`/v1/admin/lessons/${id}`, { method: 'PATCH', body: JSON.stringify({ retired: false, reason: 'Undo' }) })),
+                ).then(() => {
+                  reload()
+                  reloadRetired()
+                  onChanged()
+                })
+              },
+            }
+          : undefined,
+      )
+      reload()
+      reloadRetired()
+      onChanged()
+    } catch {
+      toast.error('Could not reject lessons', 'Check your connection and try again.')
+    } finally {
+      setApprovingMany(false)
+    }
+  }, [reload, reloadRetired, onChanged, toast])
+
   const handleApproveMany = useCallback(async (ids: string[]) => {
     setApprovingMany(true)
     try {
@@ -224,6 +297,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         toast.error('Could not approve lessons', res.message)
         return
       }
+      setRejectResult(null)
       setManyResult(res.data)
       setSelected(new Set())
       const lines = approveManyResultLines(res.data)
@@ -255,14 +329,40 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         <p className="min-w-0 flex-1 basis-64 text-xs text-fg-muted" title="Your editor can read these rules with the lessons.query MCP tool.">
           Approve what agents may read. Reject or retire the rest.
         </p>
-        <SegmentedControl
-          value={showRetired}
-          onChange={(v) => setShowRetired(v as 'active' | 'retired')}
-          options={[
-            { id: 'active', label: 'Active' },
-            { id: 'retired', label: 'Retired' },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            value={allApps ? 'all' : 'project'}
+            onChange={(v) => {
+              setAppFilter('')
+              setSelected(new Set())
+              setScope(v as 'project' | 'all')
+            }}
+            options={LESSON_SCOPE_OPTIONS}
+            ariaLabel="Which apps"
+            size="sm"
+          />
+          {allApps && appIds.length > 1 ? (
+            <FilterSelect
+              label="apps"
+              options={appIds}
+              optionLabel={(id) => appNames.get(id) ?? 'Untitled app'}
+              value={appFilter}
+              onChange={(e) => {
+                setAppFilter(e.target.value)
+                setSelected(new Set())
+              }}
+              data-testid="lessons-app-filter"
+            />
+          ) : null}
+          <SegmentedControl
+            value={showRetired}
+            onChange={(v) => setShowRetired(v as 'active' | 'retired')}
+            options={[
+              { id: 'active', label: 'Active' },
+              { id: 'retired', label: 'Retired' },
+            ]}
+          />
+        </div>
       </div>
 
       {loading && <TableSkeleton rows={8} />}
@@ -277,7 +377,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         />
       )}
 
-      {(waitingIds.length > 0 || manyResult) && (
+      {(waitingIds.length > 0 || manyResult || rejectResult) && (
         <LessonApproveBar
           waitingIds={waitingIds}
           selected={selected}
@@ -285,6 +385,8 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           busy={approvingMany}
           onApprove={(ids) => void handleApproveMany(ids)}
           result={manyResult}
+          onReject={(ids, reason) => void handleRejectMany(ids, reason)}
+          rejectResult={rejectResult}
         />
       )}
 
@@ -308,6 +410,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           canApprove={canApproveLessons}
           selected={waitingIds.length > 0 ? selected : undefined}
           onToggleSelect={(l) => toggleSelect(l.id)}
+          appOf={allApps ? (l) => (l.project_id ? appNames.get(l.project_id) ?? null : null) : undefined}
         />
       )}
 

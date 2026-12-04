@@ -732,7 +732,8 @@ registerMcpOauthRoutes(app);
 forwardToApiMore([
   '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
   '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
-  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats', '/v1/sync/lessons',
+  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/reject-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats',
+  '/v1/sync/lessons',
 ]);
 registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
