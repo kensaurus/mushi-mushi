@@ -118,7 +118,7 @@ describe('QualityGateSettings fix screens', () => {
   }
 
   it('says a screen change waits without a serve command, and saves one', async () => {
-    mocks.apiFetch.mockImplementation(async (path: string, opts?: { method?: string; body?: string }) => {
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string; body?: string }) => {
       if (opts?.method === 'PUT') return { ok: true, data: {} }
       return loaded({ screens: screens() })
     })
@@ -132,7 +132,7 @@ describe('QualityGateSettings fix screens', () => {
   })
 
   it('turns the standing grant on with a reason and days, and an active grant offers Revoke', async () => {
-    mocks.apiFetch.mockImplementation(async (path: string, opts?: { method?: string; body?: string }) => {
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string; body?: string }) => {
       if (opts?.method === 'PUT') return { ok: true, data: {} }
       return loaded({ screens: screens({ serveCommand: 'pnpm dev' }) })
     })
@@ -150,7 +150,7 @@ describe('QualityGateSettings fix screens', () => {
       body: JSON.stringify({ signInGrant: { days: 30, reason: 'owner 2026-12-04: hold AI fixes that make design worse' } }),
     })
 
-    mocks.apiFetch.mockImplementation(async (path: string, opts?: { method?: string }) =>
+    mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string }) =>
       opts?.method === 'PUT' ? { ok: true, data: {} } : loaded({ screens: screens({ serveCommand: 'pnpm dev', signInGrant: { until: '2027-01-03T00:00:00Z', by: 'u1', reason: 'hold design regressions', at: null } }) }),
     )
     act(() => root.unmount())
