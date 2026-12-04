@@ -316,17 +316,29 @@ local worker makes (ADR 0102). Mushi Mushi records the model the lane ran when
 it took the report, so a lane that changes model later does not rewrite
 history.
 
-Before **Decide for me** queues a PR, the quality gate checks its latest commit
-and gives one verdict:
+Before Mushi Mushi merges an agent's PR on its own (**Decide for me**, a
+verified merge, the merge queue or a release train), the quality gate checks
+its latest commit and gives one verdict:
 
 | Verdict | When | What happens |
 | ------- | ---- | ------------ |
 | **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
-| **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), or a first-time user test stalled. | Not queued and not closed. Push a better commit, or approve it. |
-| **Needs you** | The fix changes screens or copy, and your app does not let its model ship those on its own (or the model is unknown). | Not queued until you press **Approve this commit**. |
+| **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), a first-time user test stalled, the AI review said do not merge, or the PR title says nothing ("fix: fix the reported bug"). | Not merged and not closed. Push a better commit (or rename the PR), or approve it. |
+| **Needs you** | It changes the database, CI, dependencies, sign-in, payments or agent instructions; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
 
 Checks Mushi Mushi could not run (no screen score yet, no user test) are
-listed as **Not checked** with every verdict; they never count as a pass.
+listed as **Not checked** with every verdict; they never count as a pass. A
+screen change that neither a screen score nor a user test checked is
+**Needs you**.
+
+A model loses your app's trust when two of its fixes were reverted, or when
+three or more of its fixes (30% or more) were held or reverted, in the last 30
+days. Until its record improves, a person looks at every fix it makes. The
+panel lists each model's record.
+
+The gate has three modes: **Block** (the default), **Warn** (shows each
+verdict but stops nothing) and **Off**. Changing the mode asks why; the reason
+goes to the audit log.
 
 Next to **Decide for me**, **Quality gate → Change** sets which models may ship
 screen changes without you (by default `claude-opus-*`, `claude-fable-*`,
@@ -346,6 +358,14 @@ To undo something that shipped:
 
 Both show every step they ran, what failed and why. Mushi Mushi never merges a
 revert on its own.
+
+A rolled-back release **freezes** its repository: no release train opens and
+no agent's fix merges there until the revert pull request merges. The panel
+shows **Frozen** with the reason; an owner or admin can **Lift** it with a
+reason (audited).
+
+With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
+closes nothing on its own, and only fixes a person queues can merge.
 
 ### Prerequisites
 

@@ -93,19 +93,50 @@ of a design review.
      limit (default 1 point) or more fails.
    - *First-time user test*: a fresh-eyes run on the change that stalled
      fails.
+   - *Risk by path* (every change, screen or not): high = the database
+     (migrations, SQL), CI, dependency manifests and lockfiles, instructions
+     for coding agents (`CLAUDE.md`, `AGENTS.md`, `.cursor/`, `.claude/`),
+     sign-in / permissions / payments (whole path words, so "lesson" is not
+     "sso"), and deploy or app configuration. High needs a person whichever
+     model wrote it. Low = copy, styles, docs, tests; medium = other code.
+   - *Title*: a PR title that says nothing ("fix: fix the reported bug";
+     fewer than two words that are not filler, after the conventional prefix,
+     a `(MUSHI-…)` tag and a cut "…") fails. An unread title is not checked.
+   - *AI review*: the latest finished review of this head can only add a
+     stop: hold fails, fix-first needs a person, merge lifts nothing.
+   - *The model's record*: over 30 days, the fixes the gate checked for a
+     model on this app, how many it held, and how many were reverted or
+     caught regressing. Two reverts, or three holds-or-reverts making up 30%
+     or more of its fixes, take its trust away: every change it makes needs a
+     person until old fixes leave the window. A record never grants trust to
+     a model off the list. Before 2026-12-04 no fix named its model, so every
+     record starts empty.
 
    Any failure → **hold**; else any "needs a person" → **needs you**; else
-   **ship**. Missing evidence is "not checked" and is listed with every
-   verdict, so a ship never hides a gap. An incomplete file list counts as a
-   screen change. With the gate off for an app, everything ships and the
-   checks are still shown.
+   **ship**. The strictest check wins, and nothing can turn a hold or a
+   person into a ship. Missing evidence is "not checked" and is listed with
+   every verdict, so a ship never hides a gap; a screen change with neither a
+   screen score nor a user test is **needs you**, not a ship. An incomplete
+   file list counts as a high-risk screen change.
 
-3. **The gate sits on every automatic merge.** "Decide for me" (ADR 0055)
-   queues an approved PR only when its head's verdict is ship, or a person
-   approved that exact head; a head never checked waits. A held PR is
-   neither queued nor closed (one `Held by the quality gate` event per head).
-   A verified merge (ADR 0035) is skipped with the gate's reason. A person
-   queuing a PR by hand is their decision and is not gated.
+   **Modes**, per app: `block` (default), `warn` (the verdict is stored and
+   shown but stops nothing), `off` (everything ships; the checks are still
+   shown). The research recommends starting a new gate in warn; Mushi starts
+   in block because the gate is what lets "Decide for me" run again after
+   the 2026-12-04 cheap-model day. Every mode change needs a reason and is
+   audited (`quality.mode_changed`: who, from, to, why).
+
+3. **The gate sits on every merge of an agent's PR**, at the shared merge
+   gate (`gated-merge.ts`, ADR 0030/0088) so no path can skip it: "Decide
+   for me" (ADR 0055) queues only a ship or a head a person approved (a head
+   never checked waits; a held PR is neither queued nor closed, one `Held by
+   the quality gate` event per head); a verified merge (ADR 0035) is skipped
+   with the gate's reason; the merge queue and every release-train member
+   are checked on the tick, so a PR queued before the gate existed is
+   checked too (no verdict = not merged). A person merging in the console
+   is the "you" a needs-you verdict waits for; a hold still needs an owner
+   or admin's override with a reason, as for the AI review. An API key or
+   MCP client never satisfies needs-you.
 
 4. **One-click rollback, with a result screen.**
    - *Revert this fix* (any member, merged fixes): the same revert PR the
@@ -123,30 +154,40 @@ of a design review.
    - A new GitHub job scope `release_rollback` (contents + pull requests
      write; Actions write optional) keeps the token to the one repo.
 
-5. **Per-app policy in the console**, next to "Decide for me": gate on/off,
-   models trusted for screens, the score drop that holds, whether a screen
-   change needs a score, and the deploy workflow. Owners and admins change
-   it; it is audited.
+5. **A rollback freezes the repo.** The `release_rollbacks` row of a rolled
+   back release is a freeze while `lifted_at` is empty: no release train
+   opens and no agent's fix merges on that repo (service merges refuse;
+   a console owner or admin can override one merge with a reason). It lifts
+   itself when the revert PR merges, or an owner or admin lifts it with a
+   reason (`release.freeze_lifted`). The console shows it as "Frozen" with
+   "Lift". Without it, the next train re-ships the change just rolled back.
+
+6. **Per-app policy in the console**, next to "Decide for me": the mode
+   (Block / Warn / Off, with a reason), models trusted for screens, the
+   score drop that holds, whether a screen change needs a score, the deploy
+   workflow, open freezes, and each model's record. Owners and admins change
+   it; it is audited. With "Decide for me" off the panel says "Paused".
 
 ## Consequences
 
-- A cheap model can keep fixing logic, dependencies and tests on its own; its
-  screen and copy changes wait for a person unless the app trusts it. A top
-  model's screen change still holds when it breaks a design rule or a score.
+- A cheap model can keep fixing ordinary logic and tests on its own; its
+  screen and copy changes wait for a person unless the app trusts it, and
+  any model's database, CI, dependency, sign-in or payment change waits for
+  a person. Dependency security bumps now need one click (Approve this
+  commit) instead of merging on their own. A top model's screen change
+  still holds when it breaks a design rule or a score.
 - "Decide for me" queues a little later: the first tick that would queue a
   PR evaluates it (one more GitHub read per PR, cached 30 minutes per head).
 - Screen scores and user tests are only as good as the runs that exist. Most
-  fixes today have none; the verdict says "not checked" for them rather than
-  pretending. Apps that want proof turn on "A screen change needs a screen
-  score".
+  fixes today have none, so most screen changes are "needs you" until Screens
+  or a user test runs on their branch. Apps that want a score specifically
+  turn on "A screen change needs a screen score".
 - The design rules are a floor, not a design review. They catch the
   mechanical failures cheaply; the console still shows the PR for a person.
 - The release redeploy depends on the app's own workflow accepting a branch
   ref. Mushi does not deploy anything itself.
-- Follow-ups, not built here: a rollback should freeze the app's next train
-  until the revert merges (Vercel's instant rollback freezes auto-assignment
-  the same way); a model's hold and revert record should be able to demote it
-  from the trusted list; a gate mode "warn" before "block" for new rules.
+- Follow-up, not built here: watch each train after deploy (error rate, key
+  metrics) and propose the rollback on a drop; today a person presses it.
 - Rejected: a second LLM "design judge" on every PR (cost, and a model's
   taste is exactly what the owner did not trust); blocking cheap models
   outright (they are fine for non-screen work); backfilling every old fix's
