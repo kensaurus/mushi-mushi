@@ -128,7 +128,7 @@ export function SegmentedControl<T extends string>({
             {opt.label}
             {opt.count !== undefined && (
               // Full token: brand-foreground/80 on brand-subtle is 3.8:1 in light mode.
-              <span className={`ml-1 font-mono ${active ? 'text-accent-foreground' : 'text-fg-faint'}`}>
+              <span className={`ml-1 tabular-nums ${active ? 'text-accent-foreground' : 'text-fg-faint'}`}>
                 {opt.count}
               </span>
             )}

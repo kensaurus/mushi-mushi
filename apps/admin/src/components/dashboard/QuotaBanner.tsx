@@ -78,7 +78,7 @@ export function QuotaBanner() {
                 >
                   <div className={`h-full ${bar}`} style={{ width: `${Math.max(2, pct)}%` }} />
                 </div>
-                <InlineProof className="mt-1 font-mono tabular-nums">
+                <InlineProof className="mt-1 tabular-nums">
                   {p.usage.reports.toLocaleString()} / {limit.toLocaleString()} reports this month
                 </InlineProof>
               </div>

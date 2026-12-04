@@ -670,7 +670,7 @@ function SummaryStripe({
       <span className={`inline-flex items-center gap-1 ${toneBadgeClass} ${letterClass} rounded-sm px-1.5 py-0.5 font-semibold uppercase tracking-wider`}>
         Stage
       </span>
-      <span className="text-xl font-mono font-semibold text-fg leading-none tabular-nums">
+      <span className="text-xl font-semibold text-fg leading-none tabular-nums">
         {stage.count}
       </span>
       <span className="text-fg-muted">{stage.countLabel}</span>

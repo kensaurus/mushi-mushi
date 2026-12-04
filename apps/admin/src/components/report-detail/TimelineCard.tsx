@@ -59,7 +59,7 @@ function TimelineRow({
       <div className="flex items-start gap-1.5 min-w-0">
         <time
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className="shrink-0 w-[4.5rem] text-3xs font-mono tabular-nums text-fg-faint leading-snug"
+          className="shrink-0 w-[4.5rem] text-3xs tabular-nums text-fg-faint leading-snug"
           title={formatTimelineTime(entry.ts)}
         >
           {formatTimelineTime(entry.ts)}
@@ -73,7 +73,7 @@ function TimelineRow({
           {describeEntry(entry)}
         </span>
         {index > 0 ? (
-          <span className="shrink-0 text-3xs font-mono tabular-nums text-fg-faint/80">
+          <span className="shrink-0 text-3xs tabular-nums text-fg-faint/80">
             {formatTimelineOffset(entry.ts, baseTs)}
           </span>
         ) : null}

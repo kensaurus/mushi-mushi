@@ -130,7 +130,7 @@ export function CodeFramePanel({
             title={f.raw}
           >
             {/* Frame index */}
-            <span className="shrink-0 font-mono text-3xs text-fg-faint tabular-nums mt-0.5 w-4 text-right">
+            <span className="shrink-0 text-3xs text-fg-faint tabular-nums mt-0.5 w-4 text-right">
               {i + 1}
             </span>
 
@@ -155,7 +155,7 @@ export function CodeFramePanel({
             </span>
 
             {/* Column */}
-            <span className="shrink-0 font-mono text-3xs text-fg-faint tabular-nums mt-0.5">
+            <span className="shrink-0 text-3xs text-fg-faint tabular-nums mt-0.5">
               col {f.column}
             </span>
           </li>

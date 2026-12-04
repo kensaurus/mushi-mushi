@@ -147,10 +147,14 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
     </>
   )
   if (!projectId) return list
+  // On an app's panel: one closed line like "Keys (N)", not three rows of Remove buttons in the
+  // middle of the setup checks (owner, 2026-12-04). Open it to see and remove them.
   return (
-    <div className="mx-3 mb-2 space-y-1.5" data-testid="mcp-connected-apps-for-app">
-      <p className="text-2xs font-semibold text-fg-secondary">Connected apps that reach this app</p>
-      {list}
-    </div>
+    <details className="mx-3 mb-2 border-t border-edge-subtle pt-2" data-testid="mcp-connected-apps-for-app">
+      <summary className="cursor-pointer select-none text-2xs font-medium text-fg-secondary hover:text-fg">
+        Connected apps ({rows.length})
+      </summary>
+      <div className="mt-2">{list}</div>
+    </details>
   )
 }

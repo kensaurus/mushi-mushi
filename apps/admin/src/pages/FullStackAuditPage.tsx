@@ -177,7 +177,7 @@ function Mark({ tone, n, word, testId }: { tone: SignalTone; n: number; word: st
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap" data-testid={testId}>
       <StatusGlyph tone={tone} />
-      <span className={`font-mono font-extrabold tabular-nums ${TONE_INK[tone]}`}>{n}</span>
+      <span className={`font-extrabold tabular-nums ${TONE_INK[tone]}`}>{n}</span>
       <span className="text-fg-secondary">{word}</span>
     </span>
   )

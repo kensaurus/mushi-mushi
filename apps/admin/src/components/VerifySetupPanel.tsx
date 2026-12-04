@@ -6,8 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Card, Btn, Badge, ErrorAlert } from './ui'
-import { ContainedBlock, SignalChip } from './report-detail/ReportSurface'
-import { CodeInline } from './CodePanel'
+import { SignalChip } from './report-detail/ReportSurface'
 import { StatusGlyph } from './signal/StatusGlyph'
 import { apiFetch } from '../lib/supabase'
 import { useSetupStatus, SETUP_STEPS } from '../lib/useSetupStatus'
@@ -139,16 +138,20 @@ export function VerifySetupPanel({
     )
   }
 
+  // 2026-12-04 (owner: "nested boxes", "a lot of chrome"): one line per track, the step list only
+  // while something is missing, one main button (check fixes), and the terminal / editor commands
+  // under one closed "Check from your terminal" line instead of two black code boxes in a box.
+  const missingSteps = requiredSteps.filter((s) => !s.complete)
   return (
     <PanelShell
       embedded={embedded}
-      className={`space-y-4 ${embedded ? '' : compact ? 'p-3' : 'p-5'}`.trim()}
+      className={`space-y-3 ${embedded ? '' : compact ? 'p-3' : 'p-5'}`.trim()}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-fg">Verify setup</h3>
           <p className="text-xs text-fg-muted mt-0.5">
-            Two tracks for <span className="font-medium text-fg">{projectName}</span> — reports arriving (banner and reports) and fixes starting (auto-fix).
+            Do reports from <span className="font-medium text-fg">{projectName}</span> arrive, and can Mushi start fixes?
           </p>
         </div>
         {!onCopilotPage && (
@@ -158,45 +161,37 @@ export function VerifySetupPanel({
         )}
       </div>
 
-      {/* Ingest track */}
+      {/* Reports track */}
       <section className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <SignalChip tone={ingestComplete ? 'ok' : 'warn'}>
-            Ingest {ingestRatio}
+        <p className="flex flex-wrap items-center gap-2 text-xs">
+          <SignalChip
+            tone={ingestComplete ? 'ok' : 'warn'}
+            title={adminHost ? `Checked against ${adminHost}` : undefined}
+          >
+            {ingestComplete ? 'Reports arrive' : 'Reports not set up'}
           </SignalChip>
-          {adminHost && (
-            <span className="text-2xs text-fg-muted font-mono">admin @ {adminHost}</span>
-          )}
-        </div>
-        <ul className="space-y-1.5">
-          {requiredSteps.map((step) => (
-            <li key={step.id} className="flex items-start gap-2 text-xs">
-              <span className={step.complete ? 'text-ok' : 'text-fg-muted'} aria-hidden>
-                {step.complete ? <IconCheck className="h-3.5 w-3.5" /> : '○'}
-              </span>
-              <span className={step.complete ? 'text-fg' : 'text-fg-muted'}>{step.label}</span>
-              {!step.complete && step.id === SETUP_STEPS.sdkInstalled && step.diagnostic?.last_sdk_endpoint_host && (
-                <Badge className="text-2xs ml-1">seen @ {step.diagnostic.last_sdk_endpoint_host}</Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-        <ContainedBlock tone="muted" className="flex flex-wrap items-center gap-2 justify-between">
-          <div className="space-y-1 min-w-0">
-            <p className="text-2xs text-fg-muted flex items-center gap-1">
-              <IconTerminal className="h-3 w-3" aria-hidden /> CLI
-            </p>
-            <CodeInline>{cliIngest}</CodeInline>
-            <p className="text-2xs text-fg-muted">MCP: <code className="font-mono">{mcpIngest}</code></p>
-          </div>
-          <Btn size="sm" variant="ghost" onClick={() => void copyCmd(cliIngest, 'ingest')}>
-            <IconCopy className="h-3.5 w-3.5" aria-hidden />
-            {copied === 'ingest' ? 'Copied' : 'Copy'}
-          </Btn>
-        </ContainedBlock>
+          <span className="text-fg-muted tabular-nums" data-testid="verify-ingest-ratio">
+            {project ? `${project.required_complete} of ${project.required_total} steps done` : ingestRatio}
+          </span>
+        </p>
+        {missingSteps.length > 0 && (
+          <ul className="space-y-1.5">
+            {requiredSteps.map((step) => (
+              <li key={step.id} className="flex items-start gap-2 text-xs">
+                <span className={step.complete ? 'text-ok' : 'text-fg-muted'} aria-hidden>
+                  {step.complete ? <IconCheck className="h-3.5 w-3.5" /> : '○'}
+                </span>
+                <span className={step.complete ? 'text-fg' : 'text-fg-muted'}>{step.label}</span>
+                {!step.complete && step.id === SETUP_STEPS.sdkInstalled && step.diagnostic?.last_sdk_endpoint_host && (
+                  <Badge className="text-2xs ml-1">seen at {step.diagnostic.last_sdk_endpoint_host}</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      {/* Dispatch track */}
+      {/* Fixes track: the panel's one main action */}
       <section className="space-y-2 border-t border-edge-subtle pt-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Before the preflight runs, dispatch is unknown: say "not checked", never a bare "—". */}
@@ -229,20 +224,32 @@ export function VerifySetupPanel({
             ))}
           </ul>
         )}
-        <ContainedBlock tone="muted" className="flex flex-wrap items-center gap-2 justify-between">
-          <div className="space-y-1 min-w-0">
-            <p className="text-2xs text-fg-muted flex items-center gap-1">
-              <IconTerminal className="h-3 w-3" aria-hidden /> CLI
-            </p>
-            <CodeInline>{cliDispatch}</CodeInline>
-            <p className="text-2xs text-fg-muted">MCP: <code className="font-mono">{mcpDispatch}</code></p>
-          </div>
-          <Btn size="sm" variant="ghost" onClick={() => void copyCmd(cliDispatch, 'dispatch')}>
-            <IconCopy className="h-3.5 w-3.5" aria-hidden />
-            {copied === 'dispatch' ? 'Copied' : 'Copy'}
-          </Btn>
-        </ContainedBlock>
       </section>
+
+      <details className="border-t border-edge-subtle pt-2" data-testid="verify-setup-commands">
+        <summary className="cursor-pointer select-none text-2xs font-medium text-fg-secondary hover:text-fg">
+          <IconTerminal className="mr-1 inline h-3 w-3 align-text-bottom" aria-hidden />
+          Check from your terminal or editor
+        </summary>
+        <ul className="mt-2 space-y-2 text-2xs text-fg-muted">
+          {[
+            { id: 'ingest', what: 'Reports', cli: cliIngest, mcp: mcpIngest },
+            { id: 'dispatch', what: 'Fixes', cli: cliDispatch, mcp: mcpDispatch },
+          ].map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="w-12 shrink-0 text-fg-secondary">{row.what}</span>
+              <code className="text-fg">{row.cli}</code>
+              <Btn size="sm" variant="ghost" onClick={() => void copyCmd(row.cli, row.id)} aria-label={`Copy ${row.cli}`}>
+                <IconCopy className="h-3.5 w-3.5" aria-hidden />
+                {copied === row.id ? 'Copied' : 'Copy'}
+              </Btn>
+              <span>
+                or ask your editor: <code>{row.mcp}</code>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
     </PanelShell>
   )
 }

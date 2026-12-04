@@ -25,7 +25,7 @@ function OpBadge({ op }: { op: HistoryRow['op'] }) {
 
 function When({ at, now }: { at: string; now: number }) {
   return (
-    <span className="w-8 shrink-0 font-mono text-fg-secondary tabular-nums" title={at}>
+    <span className="w-8 shrink-0 text-fg-secondary tabular-nums" title={at}>
       {ageLabel(at, now) ?? '—'}
     </span>
   )

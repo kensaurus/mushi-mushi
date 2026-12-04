@@ -12,6 +12,10 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 **Rule of thumb:** never hand-roll `bg-*-muted text-*`, opacity chips (`bg-ok/15 text-ok`) or a grey `bg-surface-overlay` chip. Use a tone from `CHIP_TONE` (`ok · warn · danger · info · accent · brand · medium · neutral`) through a primitive below. Each tone is a tinted fill + its `*-foreground` ink + `inset-ring inset-ring-<tone>-edge`. The ring is inset, so chips never grow. For soft selected/pressed chips use `SELECTED_TONE` / `SELECTED_TONE_IDLE`. Prefer `editorial-*` utilities over raw `var(--mushi-*)` in operator TSX.
 
+### Monospace only for code (2026-12-04)
+
+Code, ids and commands go in `<code>`, `<kbd>`, `<pre>` or `<samp>`, which are monospace by default. Counts, times, money, versions in prose, names and labels use the normal face; give numbers `tabular-nums`, never `font-mono`. Guard: `src/design-system/mono-only-for-code.test.ts` counts `font-mono` on any other element per file; `mono-baseline.json` must equal each file's count, so a sweep lowers it and a new mono value fails. `MAX_MONO_OUTSIDE_CODE` (658) only goes down.
+
 ### Flat, ruled layout (2026-12-02, ADR 0099)
 
 | You need | Use | Not |

@@ -258,7 +258,7 @@ export function StoryCard({
               {coverage.runs_24h === 0 ? 'No runs in 24h' : allSkipped ? `${coverage.runs_24h} skipped · 24h` : `${coverage.runs_24h} run${coverage.runs_24h === 1 ? '' : 's'} · 24h`}
             </span>
             {passRate !== null ? (
-              <span className={`font-mono font-bold tabular-nums ${passRate >= 80 ? 'text-ok-foreground' : passRate >= 50 ? 'text-warn-foreground' : 'text-danger-foreground'}`}>
+              <span className={`font-bold tabular-nums ${passRate >= 80 ? 'text-ok-foreground' : passRate >= 50 ? 'text-warn-foreground' : 'text-danger-foreground'}`}>
                 {passRate}%
               </span>
             ) : (

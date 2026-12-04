@@ -68,7 +68,7 @@ export function ContrastTiles({ pairs }: { pairs: ContrastPairResult[] }) {
             </span>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-sm font-semibold tabular-nums text-fg" data-testid="contrast-ratio">
+            <span className="text-sm font-semibold tabular-nums text-fg" data-testid="contrast-ratio">
               {formatRatio(p.ratio)}
             </span>
             <Verdict pair={p} />
