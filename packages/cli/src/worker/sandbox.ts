@@ -638,15 +638,9 @@ export interface Sandbox {
   refused(): string[]
   /** How many connections the proxy refused since it started. */
   refusedCount(): number
-  /** The run folders' disk use, as last measured (bubblewrap only; the heartbeat sends it). */
-  disk?(): SandboxDisk | null
+  /** The run folders' disk use as last measured, and the cap they are pruned to (bubblewrap only; the heartbeat sends it). */
+  disk?(): { bytes: number; capBytes: number } | null
   close(): Promise<void>
-}
-
-/** What this worker's run folders hold on disk, and the cap it prunes them to. */
-export interface SandboxDisk {
-  bytes: number
-  capBytes: number
 }
 
 export interface SandboxOptions {

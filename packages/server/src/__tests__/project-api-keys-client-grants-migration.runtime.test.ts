@@ -119,6 +119,8 @@ describe('later migrations keep project_api_keys closed to clients', () => {
   const grantsHash = /grant\s+select\s*\([^)]*\bkey_hash\b[^)]*\)[^;]*\bon\s+(table\s+)?(public\.)?project_api_keys\b/i
   const grantsAllSelect =
     /grant\s+select\s+on\s+(table\s+)?(public\.)?project_api_keys\b[^;]*\bto\s+[^;]*\b(anon|authenticated|public)\b/i
+  const blanketGrant =
+    /\bgrant\s+[^;]*\bon\s+all\s+tables\s+in\s+schema\s+public\b[^;]*\bto\s+[^;]*\b(anon|authenticated|public)\b/i
   const writePolicy = /create\s+policy\s+[^;]*\bon\s+(public\.)?project_api_keys\b[^;]*\bfor\s+(all|insert|update|delete)\b/i
 
   it.each(later.length ? later : ['(none yet)'])('%s', (f) => {
@@ -128,6 +130,7 @@ describe('later migrations keep project_api_keys closed to clients', () => {
     expect(sql, 'grants a client role key_hash').not.toMatch(grantsHash)
     expect(sql, 'grants a client role every column (incl. key_hash)').not.toMatch(grantsAllSelect)
     expect(sql, 'adds a client write policy on project_api_keys').not.toMatch(writePolicy)
+    expect(sql, 'grants a client role every public table (incl. project_api_keys)').not.toMatch(blanketGrant)
   })
 
   it('the patterns catch what they are meant to', () => {
@@ -137,5 +140,7 @@ describe('later migrations keep project_api_keys closed to clients', () => {
     expect('grant select on public.project_api_keys to authenticated').toMatch(grantsAllSelect)
     expect('create policy p on public.project_api_keys for insert with check (true)').toMatch(writePolicy)
     expect('grant select (id, key_prefix) on table public.project_api_keys to authenticated').not.toMatch(grantsAllSelect)
+    expect('grant select on all tables in schema public to authenticated').toMatch(blanketGrant)
+    expect('revoke truncate on all tables in schema public from anon, authenticated').not.toMatch(blanketGrant)
   })
 })
