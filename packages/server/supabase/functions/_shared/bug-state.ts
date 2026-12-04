@@ -208,6 +208,12 @@ export interface BugStateReport extends FixOfferInput {
   processing_error?: string | null
   /** A diagnosis exists (stage 1 or stage 2 ran, or a person classified it). */
   diagnosed: boolean
+  /**
+   * custom_metadata.folded_into.pr_number: its fix PR closed because it was
+   * folded into this batch PR, and the report stays in Fixing until the batch
+   * ships (fix-merge.ts F8).
+   */
+  folded_into_pr?: number | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -225,6 +231,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'confidence',
   'processing_error',
   'metadata_source:custom_metadata->>source',
+  'folded_into_pr:custom_metadata->folded_into->>pr_number',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -276,6 +283,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
+    folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -526,6 +534,20 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   const category = (latest.failure_category ?? '').toLowerCase()
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
     return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category, agent_reason: agentReasonHead(latest.error) }
+  }
+  // Folded into a batch PR (F8): the report stays in Fixing until the batch
+  // ships, so the chip says Fixing too, never Diagnosed beside a Status of
+  // Fixing (console walk 2026-12-04, report page gap B).
+  if (latest.pr_state === 'closed' && report.folded_into_pr != null && (report.status ?? '').toLowerCase() === 'fixing') {
+    return {
+      ...make(
+        'drafting',
+        `${prName(latest).replace(/^the/, 'The')} closed, folded into PR #${report.folded_into_pr}. The bug stays in Fixing until #${report.folded_into_pr} ships.`,
+        NONE,
+        fixOffered,
+      ),
+      label: 'Fixing',
+    }
   }
   // A closed PR is a decision someone already made (closed by hand, or by
   // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,
