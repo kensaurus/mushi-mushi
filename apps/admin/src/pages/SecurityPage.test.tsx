@@ -344,7 +344,7 @@ describe('Fix all', () => {
 
   it('starts only the findings with a real migration, after a confirm, and says what it skipped and why', async () => {
     state.data = response({ findings: findings() })
-    state.respond = (path, body) => (JSON.parse(body ?? '{}').reportId === 'f2' ? { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A fix is already running for this report.' } } : { ok: true, data: {} })
+    state.respond = (_path, body) => (JSON.parse(body ?? '{}').reportId === 'f2' ? { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A fix is already running for this report.' } } : { ok: true, data: {} })
     render()
     await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
     // Nothing starts before the confirm.
