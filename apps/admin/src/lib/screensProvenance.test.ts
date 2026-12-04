@@ -50,7 +50,7 @@ describe('which build a check shows', () => {
 describe('checkAgain', () => {
   const now = Date.parse('2026-12-04T06:00:00Z')
   it('leads with the age and the fixes since, and says the scores are from before them', () => {
-    expect(checkAgain('2026-11-21T13:03:57Z', { count: 48 }, now)).toEqual({
+    expect(checkAgain('2026-11-21T13:03:57Z', { fixes: 48, fixedFindings: 36 }, now)).toEqual({
       days: 12,
       fixes: 48,
       line: 'Your last check is 12 days old, and 48 fixes shipped since.',
@@ -58,12 +58,19 @@ describe('checkAgain', () => {
     })
   })
   it('calls a check three days old out of date, even with no fix since', () => {
-    expect(checkAgain('2026-11-30T19:20:48Z', { count: 0 }, now)?.line).toBe('Your last check is 3 days old. Your app may have changed since.')
-    expect(checkAgain('2026-12-01T14:02:31Z', { count: 0 }, now)).toBeNull()
+    expect(checkAgain('2026-11-30T19:20:48Z', { fixes: 0 }, now)?.line).toBe('Your last check is 3 days old. Your app may have changed since.')
+    expect(checkAgain('2026-12-01T14:02:31Z', { fixes: 0 }, now)).toBeNull()
     expect(checkAgain('2026-12-01T14:02:31Z', null, now)).toBeNull()
   })
-  it('calls a recent check out of date once a fix shipped after it', () => {
-    expect(checkAgain('2026-12-04T01:00:00Z', { count: 1 }, now)?.line).toBe('Your last check is from today, and 1 fix shipped since.')
-    expect(checkAgain(null, { count: 3 }, now)).toBeNull()
+  it('calls a recent check out of date once one of its own problems was fixed, not for any fix', () => {
+    // An active app merges fixes every day: they alone never make a recent check out of date.
+    expect(checkAgain('2026-12-04T01:00:00Z', { fixes: 4, fixedFindings: 0 }, now)).toBeNull()
+    expect(checkAgain('2026-12-04T01:00:00Z', { fixes: 4, fixedFindings: 1 }, now)).toEqual({
+      days: 0,
+      fixes: 4,
+      line: 'Your last check is from today, and 1 of its problems was fixed since.',
+      scoresNote: 'These scores are from 4 Dec, before that fix.',
+    })
+    expect(checkAgain(null, { fixes: 3, fixedFindings: 3 }, now)).toBeNull()
   })
 })

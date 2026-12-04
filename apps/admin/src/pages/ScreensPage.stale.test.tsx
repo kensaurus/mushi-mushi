@@ -125,9 +125,30 @@ describe('Screens with an out-of-date check', () => {
     expect(new URLSearchParams(path.split('?')[1]).get('site')).toBe('https://mushi.kensaur.us')
   })
 
-  it('stays quiet for a recent check with no fix since', () => {
-    state.data = scorecard({ run: run(new Date(Date.now() - DAY).toISOString()), fixesSince: { count: 0, latestAt: null } })
+  it('stays quiet for a recent check, however many other fixes merged since', () => {
+    // An active app merges several fixes a day: they alone never make a check out of date.
+    state.data = scorecard({ run: run(new Date(Date.now() - DAY).toISOString()), fixesSince: { count: 5, latestAt: null } })
     mount()
     expect(byTest('screens-stale')).toBeNull()
+  })
+
+  it('leads again once one of a recent check’s own problems was fixed', () => {
+    const started = new Date(Date.now() - DAY).toISOString()
+    const fixedCause = {
+      patternKey: 'ux:copy:x',
+      dimension: 'copy',
+      severity: 'high',
+      kind: 'shared',
+      title: 'Labels read as codes',
+      problem: 'p',
+      fix: 'f',
+      pages: ['/credits'],
+      confidence: 0.9,
+      evidenceSeen: true,
+      mark: { verdict: 'bug', reason: null, note: null, at: started, reportId: 'r1', fixed: { pr: 1400, url: null, at: new Date().toISOString() } },
+    }
+    state.data = scorecard({ run: run(started), fixesSince: { count: 5, latestAt: null }, causes: [fixedCause] })
+    mount()
+    expect(byTest('screens-stale')!.textContent).toContain('Your last check is 1 day old, and 1 of its problems was fixed since.')
   })
 })

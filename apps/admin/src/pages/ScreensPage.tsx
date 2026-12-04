@@ -26,9 +26,10 @@
  *
  *          Owner 2026-12-04 ("why are all the screens still so low score?"):
  *          the only check was 12 days old with 48 fixes merged since, its age
- *          a muted line under the scores. Now an out-of-date check (3 days,
- *          or any fix since) leads the page with "Check again" as its one
- *          main button, and its numbers say they are from before; a check
+ *          a muted line under the scores. Now an out-of-date check (3 days
+ *          old, or one of its own problems fixed since) leads the page with
+ *          "Check again" as its one main button, and its numbers say they are
+ *          from before; a check
  *          taken where the app no longer runs says where it runs now, with a
  *          one-click "Check <there>"; a finding whose bug's fix shipped is
  *          "Fixed in PR #N" and not counted.
@@ -59,6 +60,7 @@ import { checkAgain, runProvenance } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
+  causeFixedSince,
   causeIsSerious,
   compareSummary,
   downloadAllLabel,
@@ -306,7 +308,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
   // The newest check only: an older one picked on purpose is already labelled with its date.
-  const again = runId ? null : checkAgain(run.started_at, data!.fixesSince)
+  // Out of date: 3 days old, or one of this check's own problems was fixed since (not any merged fix).
+  const fixedFindings = data!.causes.filter((c) => causeFixedSince(c, run.started_at)).length
+  const again = runId ? null : checkAgain(run.started_at, { fixes: data!.fixesSince?.count ?? 0, fixedFindings })
   // Where the app runs now, when this check looked where it used to (ADR 0091 moved the console).
   const moved = runId ? null : (data!.moved ?? null)
   const checkThere = (to: string) => set({ view: 'add', site: to })

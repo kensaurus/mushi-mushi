@@ -96,25 +96,34 @@ export interface CheckAgain {
 }
 
 /**
- * Pure: the check is out of date (three days or more), or fixes shipped
- * after it started (owner 2026-12-04: "why are all the screens still so low
- * score?": 48 fixes had merged since the only check). Null while it is
- * current. Leads the page with "Check again"; its scores read as from before.
+ * Pure: the check is out of date: three days old or more, or one of its own
+ * problems was fixed after it ran (owner 2026-12-04: "why are all the screens
+ * still so low score?": the only check was 12 days old, with 48 fixes merged
+ * since). Any merged fix alone does not make it out of date: an active app
+ * merges several a day, and the line would never go away. `fixes` (all the
+ * app's fixes since) only words it. Null while the check is current. Leads the
+ * page with "Check again"; its scores read as from before.
  */
-export function checkAgain(startedAt: string | null | undefined, fixesSince: { count: number } | null | undefined, now: number = Date.now()): CheckAgain | null {
+export function checkAgain(
+  startedAt: string | null | undefined,
+  since: { fixes?: number | null; fixedFindings?: number | null } | null | undefined,
+  now: number = Date.now(),
+): CheckAgain | null {
   if (!startedAt) return null
   const t = Date.parse(startedAt)
   if (!Number.isFinite(t)) return null
   const days = Math.max(0, Math.floor((now - t) / 86_400_000))
-  const fixes = Math.max(0, fixesSince?.count ?? 0)
-  if (days < STALE_CHECK_DAYS && fixes === 0) return null
+  const fixes = Math.max(0, since?.fixes ?? 0)
+  const fixed = Math.max(0, since?.fixedFindings ?? 0)
+  const old = days >= STALE_CHECK_DAYS
+  if (!old && fixed === 0) return null
   const age = days === 0 ? 'from today' : days === 1 ? '1 day old' : `${days} days old`
-  const shipped = fixes === 1 ? '1 fix shipped since' : `${fixes} fixes shipped since`
   const when = day(startedAt)
-  return {
-    days,
-    fixes,
-    line: fixes ? `Your last check is ${age}, and ${shipped}.` : `Your last check is ${age}. Your app may have changed since.`,
-    scoresNote: fixes ? `These scores are from ${when}, before ${fixes === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.`,
-  }
+  const line = !old
+    ? `Your last check is ${age}, and ${fixed === 1 ? '1 of its problems was' : `${fixed} of its problems were`} fixed since.`
+    : fixes
+      ? `Your last check is ${age}, and ${fixes === 1 ? '1 fix' : `${fixes} fixes`} shipped since.`
+      : `Your last check is ${age}. Your app may have changed since.`
+  const n = old ? fixes : fixed
+  return { days, fixes, line, scoresNote: n ? `These scores are from ${when}, before ${n === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.` }
 }
