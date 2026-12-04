@@ -60,11 +60,35 @@ function reasonValues(): string[] {
 }
 
 describe('DismissReportDialog', () => {
-  it('explains the reporter is told and sends nothing before confirm', async () => {
+  // Since 2026-12-04 the dialog reads the report to name a running fix; it still changes nothing before confirm.
+  const patches = () => apiFetch.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PATCH')
+
+  it('explains the reporter is told and changes nothing before confirm', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
     await render()
     expect(document.body.textContent).toContain('The reporter gets the message below, and it cannot be taken back.')
     expect(document.body.textContent).toContain('The reporter sees “Closed.”')
-    expect(apiFetch).not.toHaveBeenCalled()
+    expect(patches()).toEqual([])
+  })
+
+  it('names a fix running on the report, and its button says dismissing stops it', async () => {
+    apiFetch.mockImplementation(async (_path: string, init?: { method?: string }) =>
+      init?.method === 'PATCH' ? { ok: true, data: null } : { ok: true, data: { active_run: { lane: 'app-lane', started_at: '2026-12-04T00:00:00Z' } } },
+    )
+    await render()
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1')
+    expect(document.body.querySelector('[data-testid="dismiss-running-fix"]')?.textContent).toBe(
+      'A fix is running on the app-lane worker right now. Closing stops it.',
+    )
+    expect(button('Dismiss and stop the fix')).toBeDefined()
+    expect(button('Dismiss')).toBeUndefined()
+  })
+
+  it('with nothing running, the button stays "Dismiss" and no line shows', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: { active_run: null } })
+    await render()
+    expect(document.body.querySelector('[data-testid="dismiss-running-fix"]')).toBeNull()
+    expect(button('Dismiss')).toBeDefined()
   })
 
   // 2026-10-09: the row × closed with no reason; only the report page could give one.
@@ -84,11 +108,12 @@ describe('DismissReportDialog', () => {
     )
   })
 
-  it('Keep / Cancel closes without a request', async () => {
+  it('Keep / Cancel closes without a change', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
     const { onClose } = await render()
     await act(async () => button('Cancel')?.click())
     expect(onClose).toHaveBeenCalled()
-    expect(apiFetch).not.toHaveBeenCalled()
+    expect(patches()).toEqual([])
   })
 
   it('Dismiss sends one PATCH and reloads the list', async () => {
