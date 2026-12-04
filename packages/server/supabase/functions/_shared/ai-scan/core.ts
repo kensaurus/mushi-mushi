@@ -32,6 +32,7 @@
 export type AiScanSeverity = 'high' | 'medium' | 'low' | 'info'
 export type AiScanner = 'agent_rules' | 'mcp_config' | 'llm_calls'
 
+/** @public Used by the server copy and its tests. */
 export const AI_SCANNERS: readonly AiScanner[] = ['agent_rules', 'mcp_config', 'llm_calls']
 
 /** Rule text: what it means, why it matters, how to fix it. Static scans never say critical: that needs proof. */
@@ -266,7 +267,9 @@ export const AI_RULES = {
   },
 } as const satisfies Record<string, AiRule>
 
+/** @public Used by the server copy and its tests. */
 export type AiRuleId = keyof typeof AI_RULES
+/** @public Used by the server copy and its tests. */
 export const AI_RULE_IDS = Object.keys(AI_RULES) as AiRuleId[]
 
 export interface AiFinding {
@@ -294,6 +297,7 @@ export type AiPathKind = 'agent_rules' | 'agent_settings' | 'mcp_config' | 'sour
 
 // ── paths ────────────────────────────────────────────────────────────────────
 
+/** @public Used by the server copy and its tests. */
 export function normalizeAiPath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\.\//, '')
 }
@@ -515,6 +519,7 @@ function credentialKind(match: string): string {
 }
 
 /** name + description from SKILL.md frontmatter (YAML subset: `key: value` lines). */
+/** @public Used by the server copy and its tests. */
 export function skillFrontmatter(text: string): { name: string | null; description: string | null } {
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text)
   if (!m) return { name: null, description: null }
@@ -568,6 +573,7 @@ function skillFindings(files: AiScanFile[]): AiFinding[] {
 }
 
 /** Always-loaded instruction files over this many lines get an info note. */
+/** @public Used by the server copy and its tests. */
 export const ALWAYS_LOADED_MAX_LINES = 400
 
 function oversized(path: string, text: string): AiFinding[] {
@@ -579,6 +585,7 @@ function oversized(path: string, text: string): AiFinding[] {
 }
 
 /** Parse JSON with comments and trailing commas (VS Code style). Null when it does not parse. */
+/** @public Used by the server copy and its tests. */
 export function parseJsonc(text: string): unknown {
   let out = ''
   let inStr = false
@@ -651,15 +658,6 @@ function agentSettingsFindings(path: string, text: string): AiFinding[] {
 
 // ── mcp_config ───────────────────────────────────────────────────────────────
 
-export interface McpServerEntry {
-  name: string
-  command: string | null
-  args: string[]
-  url: string | null
-  envKeys: string[]
-  /** Config file the server came from. */
-  file: string
-}
 
 /** Servers in one MCP config file: mcpServers (Claude, Cursor, Gemini, Windsurf), servers (VS Code), projects.*.mcpServers (~/.claude.json). */
 export function mcpServersOf(text: string): Record<string, unknown> {
@@ -700,6 +698,7 @@ const KEY_SHAPES: Array<{ re: RegExp; label: string }> = [
 ]
 
 /** The kind of key a literal value is, or null when it is a reference, a placeholder or not key-shaped. */
+/** @public Used by the server copy and its tests. */
 export function literalSecretKind(name: string, value: unknown): string | null {
   if (typeof value !== 'string') return null
   if (ENV_REF.test(value)) return null
@@ -955,6 +954,7 @@ function stripCommentsJs(lines: string[], py: boolean): string[] {
 }
 
 /** True when the source file calls a model (an LLM SDK import or a model host URL). */
+/** @public Used by the server copy and its tests. */
 export function callsModel(text: string): boolean {
   return LLM_IMPORT.test(text) || LLM_HOST.test(text)
 }
@@ -1069,9 +1069,7 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
   return { findings, scanned, modelCallFiles }
 }
 
-/** Findings at or above this are filed as reports; lower ones are listed on the page only. */
-export const AI_FILE_MIN_SEVERITY: AiScanSeverity = 'medium'
-
+/** @public Used by the server copy: findings at medium or above are filed as reports; lower ones are listed only. */
 export function aiSeverityFiles(s: AiScanSeverity): boolean {
   return s === 'high' || s === 'medium'
 }

@@ -131,6 +131,7 @@ export function scanRepo(rootArg: string): RepoScan {
 // ── your own configs (--user) ────────────────────────────────────────────────
 
 /** MCP config files outside the repo, as ~-relative labels and absolute paths. */
+/** @internal Exported for unit tests. */
 export function userMcpConfigPaths(home = homedir(), platform = process.platform, appData = process.env.APPDATA ?? ''): Array<{ label: string; path: string }> {
   const out = [
     { label: '~/.claude.json', path: join(home, '.claude.json') },
@@ -233,6 +234,7 @@ function toolsOf(server: string, result: unknown): McpToolInfo[] {
 }
 
 /** Start one stdio server, list its tools, stop it. */
+/** @internal Exported for unit tests. */
 export function listStdioTools(server: string, command: string, args: string[], env: Record<string, string>, timeoutMs = 15_000): Promise<{ tools: McpToolInfo[]; error: string | null }> {
   return new Promise((done) => {
     let settled = false
@@ -302,6 +304,7 @@ function parseHttpRpc(text: string, id: number): { result?: unknown; error?: { m
 }
 
 /** List an HTTP server's tools (streamable HTTP). Literal headers only: a ${VAR} reference is left out. */
+/** @internal Exported for unit tests. */
 export async function listHttpTools(server: string, url: string, headers: Record<string, string>, fetchImpl: typeof fetch = fetch, timeoutMs = 15_000): Promise<{ tools: McpToolInfo[]; error: string | null }> {
   const base: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
   for (const [k, v] of Object.entries(headers)) if (!/\$\{|\$env:|%\w+%/.test(v)) base[k] = v
@@ -354,6 +357,7 @@ export async function listConfiguredTools(configs: Array<{ path: string; text: s
   return out
 }
 
+/** @internal Exported for unit tests. */
 export function toolHash(t: McpToolInfo): string {
   return createHash('sha256').update(pinText(t)).digest('hex')
 }
@@ -374,7 +378,7 @@ export function toolFindings(servers: ListedServer[], pins: Readonly<Record<stri
 
 // ── local pins (~/.mushi/mcp-pins.json) ──────────────────────────────────────
 
-export function localPinsPath(home = homedir()): string {
+function localPinsPath(home = homedir()): string {
   return join(home, '.mushi', 'mcp-pins.json')
 }
 

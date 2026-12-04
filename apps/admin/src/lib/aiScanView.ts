@@ -12,7 +12,7 @@ import type { BadgeTone } from '../components/ui'
 
 export type AiSeverity = 'high' | 'medium' | 'low' | 'info'
 export type AiState = 'open' | 'fixing' | 'reopened' | 'merged_still_open' | 'closed_proven' | 'dismissed' | 'closed'
-export type AiScanner = 'agent_rules' | 'mcp_config' | 'llm_calls'
+type AiScanner = 'agent_rules' | 'mcp_config' | 'llm_calls'
 
 export interface AiFindingView {
   reportId: string
@@ -86,7 +86,7 @@ export const AI_STATE_LABEL: Record<AiState, { label: string; tone: BadgeTone }>
   closed: { label: 'Closed', tone: 'neutral' },
 }
 
-export const SCANNER_LABEL: Record<AiScanner, string> = {
+const SCANNER_LABEL: Record<AiScanner, string> = {
   agent_rules: 'Agent skills and rules',
   mcp_config: 'MCP servers',
   llm_calls: 'Model calls in your code',
