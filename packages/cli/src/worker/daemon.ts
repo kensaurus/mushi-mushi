@@ -511,7 +511,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           signal: ac.signal,
           onStage: (stage) => setStage(track, stage, deps.now()),
           sandbox: box(),
-          identity: { hostId: deps.host.hostId, laneId: claim.laneId },
+          identity: { hostId: deps.host.hostId, laneId: claim.laneId, model: runModel ?? null },
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -617,19 +617,20 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     lane.tracks.set(runId, track)
     say(lane, `follow-up ${f.prUrl ?? f.fixId}`)
     const runAgent = laneAgent(lane)
+    const followUpModel = model(lane.config?.model, runAgent)
     const run = Promise.resolve()
       .then(() =>
         deps.followUpOne(api, f, {
           repoDir: lane.local.repoDir,
           agent: runAgent,
-          model: model(lane.config?.model, runAgent),
+          model: followUpModel,
           log: (l) => {
             pushLog(track, l)
             say(lane, l.trim())
           },
           onStage: (stage) => setStage(track, stage, deps.now()),
           sandbox: box(),
-          identity: { hostId: deps.host.hostId, laneId: lane.serverId },
+          identity: { hostId: deps.host.hostId, laneId: lane.serverId, model: followUpModel ?? null },
         }),
       )
       .then((r) => {

@@ -41,6 +41,7 @@ export type GithubJob =
   | 'revert_pr'
   | 'ci_cost_fix'
   | 'sdk_upgrade'
+  | 'release_rollback'
 
 interface JobPermissions {
   permissions: Record<string, GithubPermissionLevel>
@@ -124,6 +125,14 @@ export const GITHUB_JOB_PERMISSIONS: Readonly<Record<GithubJob, JobPermissions>>
    * commits the bumped manifests on a branch, opens the PR.
    */
   sdk_upgrade: { permissions: { contents: 'write', pull_requests: 'write' } },
+
+  /**
+   * "Roll back this release" (ADR 0102): reads the release merge, commits the
+   * revert on a branch, opens the revert PR. Actions write runs the app's
+   * deploy workflow at the commit before the release; without it the
+   * rollback stops at the revert PR and says so.
+   */
+  release_rollback: { permissions: { contents: 'write', pull_requests: 'write' }, optional: { actions: 'write' } },
 })
 
 /**

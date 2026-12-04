@@ -282,7 +282,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const id = c.req.param('id') ?? '';
     if (!UUID_RE.test(id)) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Not a queue id.' } }, 400);
     const db = getServiceClient();
-    const { data: row, error } = await db.from('fix_merge_queue').select('id, project_id, state').eq('id', id).maybeSingle();
+    const { data: row, error } = await db.from('fix_merge_queue').select('id, project_id, state, repo, pr_number, fix_attempt_id').eq('id', id).maybeSingle();
     if (error) return dbError(c, error);
     if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not in the queue.' } }, 404);
     const access = await userCanAccessProject(db, userId, row.project_id);
@@ -290,11 +290,20 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const denied = denyViewerWrite(c, access.role, 'change the merge queue');
     if (denied) return denied;
     if (row.state === 'merged') return c.json({ ok: false, error: { code: 'ALREADY_MERGED', message: 'This pull request is already merged.' } }, 409);
+    const fromState = row.state;
     const { error: upErr } = await db
       .from('fix_merge_queue')
       .update({ state: 'removed', detail: 'Taken out of the queue.', updated_at: new Date().toISOString(), claimed_until: null })
       .eq('id', id);
     if (upErr) return dbError(c, upErr);
+    // Taking a PR out of the queue changes what Mushi merges on its own: audited like queueing it (2026-12-04).
+    await logAudit(db, row.project_id, userId, 'settings.updated', 'fix_merge_queue', id, {
+      removed: true,
+      repo: row.repo ?? null,
+      pr_number: row.pr_number ?? null,
+      fix_attempt_id: row.fix_attempt_id ?? null,
+      from_state: fromState,
+    }).catch(() => {});
     return c.json({ ok: true, data: { id, state: 'removed' } });
   });
 }

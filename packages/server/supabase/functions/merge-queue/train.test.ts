@@ -4,7 +4,8 @@
  *          a due train is built (a conflicting member waits), a green train
  *          merges through the gate and finalizes every member, a red train
  *          is bisected, a member that fails alone is held, and nothing leaves
- *          before the window.
+ *          before the window. A rollback freeze opens no train, and a member
+ *          the quality gate stops does not ride (ADR 0102).
  *
  * Run with:
  *   cd packages/server/supabase/functions && deno test --no-lock --node-modules-dir merge-queue/train.test.ts
@@ -387,3 +388,35 @@ test('a red train whose failures are main\'s own, behind an aggregator skipped o
   assertEquals(await runTrainTick(db, { repo: 'o/r', projectId: 'p1', token: 't', rows, settings }, d), 'base_red')
   assertEquals(tables.fix_merge_queue.map((r) => r.state), ['queued', 'queued'])
 })
+
+test('a rolled-back release freezes the repo: no train opens, and each PR says why (ADR 0102)', async () => {
+  const rows = [qrow('a', 1), qrow('b', 2)]
+  const { db, tables } = setup(rows)
+  const why = 'A release of o/r was rolled back, so Mushi merges no fix there until its revert pull request merges.'
+  const d = deps({ frozen: () => Promise.resolve(why) })
+  const out = await runTrainTick(db, { repo: 'o/r', projectId: 'p1', token: 't', rows, settings }, d)
+  assertEquals(out, 'frozen')
+  assertEquals(d.calls, [])
+  assertEquals(tables.release_trains.length, 0)
+  assertEquals(tables.fix_merge_queue.map((r) => [r.state, r.detail]), [['queued', why], ['queued', why]])
+})
+
+test('a member the quality gate stops does not ride; the others do (ADR 0102)', async () => {
+  const rows = [qrow('a', 1), qrow('b', 2)]
+  const { db, tables } = setup(rows)
+  const seen: Array<string | null> = []
+  const d = deps({
+    quality: (_db, m) => {
+      seen.push(m.title)
+      return Promise.resolve(m.prNumber === 2 ? { allowed: false, reason: 'a person looks first: It changes the database' } : { allowed: true, reason: null })
+    },
+  })
+  const out = await runTrainTick(db, { repo: 'o/r', projectId: 'p1', token: 't', rows, settings }, d)
+  assertEquals(out, 'started')
+  assertEquals(seen, ['fix: thing 1', 'fix: thing 2'])
+  assertEquals((tables.release_trains[0].members as Row[]).map((m) => m.prNumber), [1])
+  const b = tables.fix_merge_queue.find((r) => r.id === 'b')!
+  assertEquals(b.state, 'blocked')
+  assertEquals(String(b.detail).includes('a person looks first: It changes the database'), true)
+})
+

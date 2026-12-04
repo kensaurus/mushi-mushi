@@ -25,6 +25,11 @@
  *          prompt, at most MAX_PR_ATTEMPTS_PER_REPORT pull requests per
  *          report; after that the report waits for a person.
  *
+ *          The quality gate (ADR 0102, gateQueue) sits on "queue": a screen
+ *          score drop, a broken design rule or a stalled first-time user test
+ *          holds the PR, and a screen change from a model the app does not
+ *          trust waits for a person. A held PR is neither queued nor closed.
+ *
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
@@ -75,6 +80,8 @@ export type Decision =
   | { do: 'close_superseded'; reason: string }
   | { do: 'close_redo'; reason: string }
   | { do: 'close_park'; reason: string }
+  /** The AI review says merge, but the quality gate (ADR 0102) holds it or wants a person: neither queued nor closed. */
+  | { do: 'hold_quality'; reason: string }
 
 function age(at: string | null, now: Date): number {
   const t = at ? Date.parse(at) : NaN
@@ -119,6 +126,28 @@ export function decideFix(input: DecideInput): Decision {
     review.fixesReport === false ? 'The AI review says this pull request does not fix the report.' : 'The AI review says do not merge this pull request as it is.',
     input.prAttempts,
   )
+}
+
+/** The quality gate's row for a PR head (fix_quality_checks, ADR 0102), as gateQueue reads it. */
+export interface QualityGateRow {
+  verdict: 'ship' | 'hold' | 'needs_you'
+  reasons: string[]
+  approvedAt: string | null
+}
+
+/**
+ * The quality gate on a "queue" decision (ADR 0102). Only a ship, or a head a
+ * person approved, is queued. No verdict for the head yet means wait: an
+ * unchecked change is never queued. Every other decision passes unchanged.
+ */
+export function gateQueue(decision: Decision, quality: QualityGateRow | null, gateOn: boolean): Decision {
+  if (decision.do !== 'queue' || !gateOn) return decision
+  if (!quality) return { do: 'wait', reason: 'The AI review says merge; the quality gate has not checked this commit yet.' }
+  if (quality.verdict === 'ship' || quality.approvedAt) return decision
+  const why = quality.reasons[0] ?? 'no reason recorded'
+  return quality.verdict === 'hold'
+    ? { do: 'hold_quality', reason: `The AI review says merge, but the quality gate holds it: ${why}` }
+    : { do: 'hold_quality', reason: `The AI review says merge, but a person looks first: ${why}` }
 }
 
 const VERDICT_RANK: Record<string, number> = { merge: 3, fix_first: 2, none: 1, hold: 0 }
