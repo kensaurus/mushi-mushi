@@ -2,6 +2,14 @@
  * FILE: examples/e2e-dogfood/tests/teams.spec.ts
  * PURPOSE: Teams v1 smoke. Invites kensaurus@gmail.com from the test tenant,
  *          accepts in a second browser context, and verifies the roster.
+ *
+ * WHERE IT RUNS: on demand, against the local Supabase stack or a disposable
+ * project, never in CI. By a 2026-09 decision there is no CI Supabase project,
+ * and the CI e2e job stays opt-in (vars.ENABLE_E2E_CI). Run it with
+ * VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
+ * TEST_USER_EMAIL / TEST_USER_PASSWORD and KENSAURUS_TEST_PASSWORD set; without
+ * them it reports what is missing instead of running. It writes rows (a test
+ * team, an invite, a membership), so never point it at production.
  */
 
 import { expect, test, type Browser, type Page, type APIRequestContext } from '@playwright/test'
