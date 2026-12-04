@@ -98,6 +98,17 @@ const probeDeps: ProbeRunDeps = {
   },
   lookupTxt: (name) => lookupTxt(name),
   resolvePat: (db, projectId) => resolveSupabasePat(db as never, projectId),
+  tokenReadsProject: async (ref, token) => {
+    // The same read-only query that checks a Supabase token when it is saved (byok-validation.ts).
+    const r = await fetch(`https://api.supabase.com/v1/projects/${encodeURIComponent(ref)}/database/query/read-only`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'select 1' }),
+      signal: AbortSignal.timeout(8_000),
+    })
+    await r.body?.cancel()
+    return r.ok
+  },
   readSecret: (db, ref) => dereferenceMaybeVault(db as never, ref),
   signIn: async (ref, publicKey, email, password) => {
     const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))

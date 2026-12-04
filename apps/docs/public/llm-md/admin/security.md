@@ -383,7 +383,8 @@ back can't look like it obeyed.
      a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
-   connected Supabase project's functions host counts at once. Otherwise add
+   connected Supabase project's functions host counts at once, when the
+   access token under **AI keys** can read that project. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
    Mushi checks again before every run, and a file that redirects elsewhere
    does not count.

@@ -49,6 +49,7 @@ function deps(answer: Answer, over: Partial<import('../../supabase/functions/_sh
       fetchText: async () => null,
       lookupTxt: async () => ({ ok: true as const, records: [`mushi-probe-verification=${TOKEN}`] }),
       resolvePat: async () => null,
+      tokenReadsProject: async () => false,
       readSecret: async () => null,
       signIn: async () => ({ error: 'not used' }),
       canary: () => CANARY,
@@ -73,7 +74,20 @@ describe('ownership', () => {
 
     const sb = db({ project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] })
     const sbTarget = target({ host: 'abcdefghijklmnopqrst.supabase.co' })
-    expect(await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat' }).d)).toEqual({ ok: true, proof: 'supabase_project' })
+    const reads = vi.fn(async () => true)
+    expect(await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: reads }).d)).toEqual({ ok: true, proof: 'supabase_project' })
+    expect(reads).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'pat')
+  })
+
+  it('a typed-in Supabase ref is no proof unless the saved token can read that project', async () => {
+    const none = { lookupTxt: async () => ({ ok: true as const, records: [], missing: true as const }) }
+    const sb = db({ project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }] })
+    const sbTarget = target({ host: 'abcdefghijklmnopqrst.supabase.co' })
+    const other = await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: async () => false }).d)
+    expect(other.ok).toBe(false)
+    if (!other.ok) expect(other.error).toContain('cannot read that project')
+    const down = await run.checkOwnership(sb, sbTarget, deps(refuseAll, { ...none, resolvePat: async () => 'pat', tokenReadsProject: async () => { throw new Error('timeout') } }).d)
+    expect(down.ok).toBe(false)
   })
 
   it('refuses a pending SSO domain, a parent-looking name, a redirected file and a wrong token, naming each miss', async () => {

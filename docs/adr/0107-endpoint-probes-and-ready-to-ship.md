@@ -65,7 +65,8 @@ what blocks a release.
 4. **Ownership before anything is sent**, checked when a person asks and again at
    every run. Accepted proofs: a verified SSO domain of the app's team that is the host
    or its parent (ADR 0093); the connected Supabase project's functions host (the
-   access-token connection of ADR 0095); a DNS TXT record
+   access-token connection of ADR 0095), only while that token can run a read-only
+   `select 1` on that ref, since the ref itself is typed in Settings; a DNS TXT record
    `_mushi-probe.<host> = mushi-probe-verification=<token>`; or that value in
    `https://<host>/.well-known/mushi-probe-verification.txt`, read without following a
    redirect to another URL. Typed-in site URLs (Site watch, the crawler) are not proof.

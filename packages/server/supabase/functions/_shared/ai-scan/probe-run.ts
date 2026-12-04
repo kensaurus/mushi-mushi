@@ -92,7 +92,13 @@ export interface ProbeRunDeps {
   fetchText: (url: string) => Promise<{ status: number; text: string; finalUrl: string } | null>
   lookupTxt: (name: string) => Promise<TxtLookup>
   resolvePat: (db: Db, projectId: string) => Promise<string | null>
-  readSecret: (db: Db, ref: string) => Promise<string | null>
+  /**
+   * Whether the token can read the project with this ref (a read-only
+   * `select 1`). The ref is typed in Settings, so the token is what ties the
+   * functions host to this app.
+   */
+  tokenReadsProject: (ref: string, token: string) => Promise<boolean>
+  readSecret:(db: Db, ref: string) => Promise<string | null>
   /** The app's own Supabase sign-in with its public key: an access token, or why not. */
   signIn: (ref: string, publicKey: string, email: string, password: string) => Promise<{ token: string } | { error: string }>
   /** Tests pass fixed canaries. */
@@ -126,8 +132,9 @@ export async function checkOwnership(db: Db, target: Pick<ProbeTargetRow, 'proje
   const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   if (ref && supabaseFunctionHosts(ref).includes(host)) {
     const pat = await deps.resolvePat(db, target.project_id).catch(() => null)
-    if (pat) return { ok: true, proof: 'supabase_project' }
-    misses.push('this is your Supabase project\u2019s host, but its access token is not connected')
+    if (!pat) misses.push('this is your Supabase project\u2019s host, but its access token is not connected')
+    else if (await deps.tokenReadsProject(ref, pat).catch(() => false)) return { ok: true, proof: 'supabase_project' }
+    else misses.push('this is your Supabase project\u2019s host, but the access token under AI keys cannot read that project')
   }
 
   const want = `${PROBE_TXT_VALUE}${target.token}`
