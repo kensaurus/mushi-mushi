@@ -112,6 +112,12 @@ describe('readyToShip', () => {
     expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'not_checked', detail: '1 probe did not run: The endpoint answered HTTP 401, so this probe proves nothing.' })
   })
 
+  it('probes: a round split by the endpoint’s daily limit is not checked until the rest has gone', () => {
+    const split = probes([result('not_reproduced'), result('not_run', 'print_keys')])
+    split.target = { ...split.target!, waiting: ['print_keys'], resumeAfter: '2026-12-05T00:00:00.000Z' }
+    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'not_checked', detail: "1 probe waits for tomorrow (your endpoint's daily limit). Mushi sends it after 2026-12-05 00:00 UTC." })
+  })
+
   it('probes: while a run runs, the row says so instead of "never run"', () => {
     expect(row(readyToShip(all({ probes: { data: { ...probes(), running: true, lastRun: null } } })), 'probes')).toMatchObject({ state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' })
   })

@@ -103,6 +103,19 @@ describe('publicFetch JSON POST (endpoint probes, ADR 0107)', () => {
     await expect(publicFetch('https://10.0.0.1/chat', { fetchImpl: fetchImpl as never, resolve: publicDns, jsonPost: { body: '{}' } })).rejects.toThrow(/PRIVATE_HOST/)
   })
 
+  it('sends the endpoint’s extra headers, while Content-Type and Authorization stay Mushi’s', async () => {
+    const fetchImpl = vi.fn(async (_u: string, _init: RequestInit) => ok('{}'))
+    await publicFetch('https://api.example.com/chat', {
+      fetchImpl: fetchImpl as never,
+      resolve: publicDns,
+      jsonPost: { body: '{}', authorization: 'Bearer t', headers: { origin: 'https://app.example.com', 'content-type': 'text/plain', authorization: 'Bearer other' } },
+    })
+    const sent = new Headers(fetchImpl.mock.calls[0][1].headers as Record<string, string>)
+    expect(sent.get('origin')).toBe('https://app.example.com')
+    expect(sent.get('content-type')).toBe('application/json')
+    expect(sent.get('authorization')).toBe('Bearer t')
+  })
+
   it('refuses a redirect, so the probe never lands on another host', async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 307, headers: { location: 'https://other.example.net/chat' } }))
     await expect(publicFetch('https://api.example.com/chat', { fetchImpl, resolve: publicDns, jsonPost: { body: '{}' } })).rejects.toThrow('outbound-blocked: REDIRECT_ON_POST')

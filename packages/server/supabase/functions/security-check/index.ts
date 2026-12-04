@@ -33,7 +33,8 @@ import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipe
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
-import { runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { dueProbeResumes, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { invokeProbes } from '../_shared/ai-scan/invoke.ts'
 import { lookupTxt } from '../_shared/sso-domains.ts'
 import { signIn } from '../_shared/security-check/probe.ts'
 
@@ -79,9 +80,9 @@ const AI_TRIGGERS = ['manual', 'mcp', 'fix_merged'] as const
 // Endpoint probes (ADR 0107): every request through publicFetch (SSRF-checked, no redirect on a POST).
 const probeDeps: ProbeRunDeps = {
   now: () => new Date(),
-  post: async (url, body, authorization) => {
+  post: async (url, body, authorization, headers) => {
     try {
-      const r = await publicFetch(url, { jsonPost: { body, ...(authorization ? { authorization } : {}) }, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: 256 * 1024, accept: 'application/json, text/plain;q=0.9, */*;q=0.5' })
+      const r = await publicFetch(url, { jsonPost: { body, headers, ...(authorization ? { authorization } : {}) }, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: 256 * 1024, accept: 'application/json, text/plain;q=0.9, */*;q=0.5' })
       return { status: r.status, text: r.text }
     } catch (e) {
       return { error: String((e as Error)?.message ?? e).slice(0, 160) }
@@ -108,7 +109,7 @@ async function aiProbe(db: ReturnType<typeof getServiceClient>, body: { projectI
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
   try {
     if (body.kind === 'ai_probe_verify') return json({ ok: true, data: await verifyProbeTarget(db, body.projectId, probeDeps) })
-    const trigger = (['manual', 'mcp', 'fix_merged'] as const).find((t) => t === body.trigger) ?? 'manual'
+    const trigger = (['manual', 'mcp', 'fix_merged', 'resume'] as const).find((t) => t === body.trigger) ?? 'manual'
     const out = await runProbes(db, body.projectId, trigger as ProbeTrigger, probeDeps)
     return json({ ok: true, data: out.status === 'done' ? { status: 'done', runId: out.summary.runId, sentence: out.summary.sentence } : out })
   } catch (err) {
@@ -187,7 +188,11 @@ async function handler(req: Request): Promise<Response> {
       results.push({ projectId, status: 'error' })
     }
   }
-  return json({ ok: true, data: { total: ids.length, checked: results.length, results } })
+  // Endpoint probes waiting for the endpoint's next day (ADR 0107): each goes as its own call,
+  // so a round never eats the sweep's time.
+  const resumed = await dueProbeResumes(db, new Date()).catch(() => [] as string[])
+  for (const projectId of resumed) invokeProbes(projectId, 'resume')
+  return json({ ok: true, data: { total: ids.length, checked: results.length, results, probesResumed: resumed.length } })
 }
 
 if (typeof Deno !== 'undefined') {

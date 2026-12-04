@@ -9,6 +9,8 @@
 import { runInBackground } from '../background.ts'
 
 export type AiScanInvokeTrigger = 'manual' | 'mcp' | 'fix_merged'
+/** Probes also resume a round the endpoint's daily limit split (the daily cron). */
+export type ProbeInvokeTrigger = AiScanInvokeTrigger | 'resume'
 
 declare const Deno: { env: { get(k: string): string | undefined } } | undefined
 
@@ -52,7 +54,7 @@ export async function verifyProbesInFunction(projectId: string): Promise<unknown
   return body.data
 }
 
-export function invokeProbes(projectId: string, trigger: AiScanInvokeTrigger): void {
+export function invokeProbes(projectId: string, trigger: ProbeInvokeTrigger): void {
   if (typeof Deno === 'undefined') return
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const internalSecret = Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')

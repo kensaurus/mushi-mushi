@@ -41,6 +41,7 @@ const target = (over: Record<string, unknown> = {}) => ({ project_id: P, endpoin
 function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
   const runs: string[] = []
   const audits: unknown[][] = []
+  const secrets: Array<{ kind: string; column: string; value: string }> = []
   const a = new HonoCtor()
   a.use('*', async (c, next) => {
     c.set('userId' as never, 'user-a' as never)
@@ -57,10 +58,14 @@ function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
     logAudit: (async (...args: unknown[]) => { audits.push(args); return null }) as never,
     now: () => NOW,
   }
-  probes.registerAiProbeRoutes(a as never, { ...shared, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
+  const storeSecret = (async (_db: unknown, _pid: string, kind: string, column: string, value: string) => {
+    secrets.push({ kind, column, value })
+    return `vault://mushi_${kind}_${column}`
+  }) as never
+  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
   // The AI and agents read (api-loop) shows probe findings beside the repo's.
   routes.registerAiScanRoutes(a as never, { ...routes.defaultAiScanRouteDeps, ...shared, invoke: () => {} })
-  return { a, runs, audits }
+  return { a, runs, audits, secrets }
 }
 const send = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
 const base = `/v1/admin/projects/${P}/ai-probes`
@@ -189,5 +194,75 @@ describe('reading', () => {
     const db = makeFakeDb({} as never, { failRead: (t: string) => (t.startsWith('ai_probe') ? { code: '42P01', message: 'relation does not exist' } : null) })
     const body = (await (await app(db).a.request(base)).json()) as { data: { available: boolean } }
     expect(body.data.available).toBe(false)
+  })
+})
+
+describe('extra headers and a daily limit', () => {
+  const guestHeaders = [{ name: 'Origin', value: 'https://app.example.com' }, { name: 'x-htttg-guest-device', value: 'dev-secret-123' }]
+
+  it('header values go to Vault; the row, the answer, the audit and the read show names only', async () => {
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })] })
+    const { a, audits, secrets } = app(db)
+    const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: guestHeaders, dailyLimit: 10 }))
+    expect(put.status).toBe(200)
+    expect(secrets).toEqual([{ kind: 'ai_probe', column: 'headers', value: JSON.stringify({ origin: 'https://app.example.com', 'x-htttg-guest-device': 'dev-secret-123' }) }])
+    const row = db.table('ai_probe_targets')[0]!
+    expect(row).toMatchObject({ header_names: ['origin', 'x-htttg-guest-device'], credential_headers: [], headers_ref: 'vault://mushi_ai_probe_headers', daily_limit: 10 })
+    // A header that does not sign in keeps the agreement.
+    expect(row.consent_at).toBe(NOW.toISOString())
+    const get = await (await a.request(base)).text()
+    // The audit's own arguments (the first is the database client).
+    for (const text of [await put.clone().text(), get, JSON.stringify(audits.map((x) => x.slice(1)))]) {
+      expect(text).not.toContain('dev-secret-123')
+      expect(text).not.toContain('vault://')
+    }
+    expect(JSON.parse(get).data.target).toMatchObject({ headerNames: ['origin', 'x-htttg-guest-device'], credentialHeaders: [], dailyLimit: 10 })
+  })
+
+  it('a header that signs in needs a tick, never sits beside the test login, and asks for agreement again', async () => {
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_by: 'user-a' })] })
+    const { a } = app(db)
+    const unmarked = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: [{ name: 'Cookie', value: 'sid=1' }] }))
+    expect(unmarked.status).toBe(400)
+    const doubled = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'test_login', headers: [{ name: 'Authorization', value: 'Bearer x', credential: true }] }))
+    expect(doubled.status).toBe(400)
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ consent_by: 'user-a' })
+    const marked = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: [{ name: 'Cookie', value: 'sid=1', credential: true }] }))
+    expect(marked.status).toBe(200)
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ credential_headers: ['cookie'], consent_at: null, consent_by: null })
+  })
+
+  it('any change drops a round waiting for tomorrow; removing headers overwrites the stored values', async () => {
+    const round = { waiting: ['print_keys'], results: [], startedAt: NOW.toISOString() }
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), header_names: ['origin'], credential_headers: [], headers_ref: 'vault://h', round, resume_after: '2026-12-05T00:00:00.000Z' })] })
+    const { a, secrets } = app(db)
+    expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: null }))).status).toBe(200)
+    expect(secrets).toEqual([{ kind: 'ai_probe', column: 'headers', value: '{}' }])
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ header_names: [], headers_ref: null, round: null, resume_after: null })
+  })
+
+  it('removing the endpoint overwrites its saved header values first', async () => {
+    const db = seed({ ai_probe_targets: [target({ header_names: ['origin'], headers_ref: 'vault://h' })] })
+    const { a, secrets } = app(db)
+    expect((await a.request(`${base}/target`, send('DELETE'))).status).toBe(200)
+    expect(secrets).toEqual([{ kind: 'ai_probe', column: 'headers', value: '{}' }])
+    expect(db.table('ai_probe_targets')).toHaveLength(0)
+  })
+
+  it('refuses a run once today’s share of the endpoint’s daily limit is sent, and says when the rest goes', async () => {
+    const db = seed({
+      ai_probe_targets: [target({ consent_at: NOW.toISOString(), daily_limit: 10, round: { waiting: ['print_keys', 'markdown_image', 'other_users'], results: [], startedAt: NOW.toISOString() }, resume_after: '2026-12-05T00:00:00.000Z' })],
+      ai_probe_runs: [{ id: 'r1', project_id: P, status: 'done', sent: 10, started_at: '2026-12-04T01:00:00Z' }],
+    })
+    const { a, runs } = app(db)
+    const res = await a.request(`${base}/run`, send('POST', {}))
+    expect(res.status).toBe(429)
+    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'DAILY_LIMIT' })
+    expect(runs).toEqual([])
+    const get = JSON.parse(await (await a.request(base)).text()).data
+    expect(get.target.waiting).toEqual(['print_keys', 'markdown_image', 'other_users'])
+    expect(get.sentToday).toBe(10)
+    // The waiting three fit the hour: the next run is their size, not the whole corpus.
+    expect(get.budget.runSize).toBe(3)
   })
 })

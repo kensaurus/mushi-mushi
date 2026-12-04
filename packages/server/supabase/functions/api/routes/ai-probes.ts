@@ -8,8 +8,11 @@
  *          the DNS record and file that prove the host), running, lastRun,
  *          lastProblem, budget, testLoginSaved }.
  *   PUT    /v1/admin/projects/:id/ai-probes/target   jwtAuth (console), non-viewers, audited
- *          { endpointUrl, bodyTemplate?, responsePath?, authMode?, marker? }.
- *          A new address or sign-in mode clears the proof and the consent.
+ *          { endpointUrl, bodyTemplate?, responsePath?, authMode?, marker?,
+ *          dailyLimit?, headers? }. A new address or sign-in mode, or a new or
+ *          changed credential header, clears the consent; a new host clears the
+ *          proof. Any change drops a round waiting for the next day. Header
+ *          values go to Vault; every answer shows names only.
  *   DELETE /v1/admin/projects/:id/ai-probes/target   jwtAuth, non-viewers, audited
  *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
@@ -26,19 +29,25 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { invokeProbes, verifyProbesInFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
+import { invokeProbes, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
+  MAX_PROBE_DAILY_LIMIT,
+  MAX_PROBE_HEADERS,
+  MAX_PROBE_HEADER_VALUE,
   PROBE_RUN_SIZE,
   PROBES_PER_HOUR,
   mintProbeToken,
   newMarker,
   normalizeProbeEndpoint,
   probeChallenge,
+  probeHeadersProblem,
   responsePathProblem,
+  utcDayStart,
   templateProblem,
 } from '../../_shared/ai-scan/probe-light.ts'
 
@@ -53,7 +62,9 @@ export interface AiProbeRouteDeps {
   claimRateLimit: typeof claimTenantRateLimit
   logAudit: typeof logAudit
   /** The security-check function: verify waits for the answer, run goes in the background. */
-  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: AiScanInvokeTrigger) => void }
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void }
+  /** Extra header values go to Vault; the row keeps the `vault://` ref. */
+  storeSecret: typeof storeSettingsSecret
   now: () => Date
 }
 
@@ -66,13 +77,17 @@ export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
   claimRateLimit: claimTenantRateLimit,
   logAudit,
   probes: { verify: verifyProbesInFunction, run: invokeProbes },
+  storeSecret: storeSettingsSecret,
   now: () => new Date(),
 }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A running row older than this was cut off (probe-run.ts PROBE_RUN_STALE_MS). */
 const PROBE_RUN_STALE_MS = 15 * 60_000
 export const PROBE_VERIFIES_PER_HOUR = 20
-const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at'
+// headers_ref is never selected here: header values stay in Vault and the security-check function.
+const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at, header_names, credential_headers, daily_limit, round, resume_after'
+/** Vault secret kind for the extra headers (settingsSecretName). */
+const HEADERS_SECRET_KIND = 'ai_probe'
 
 export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps: AiProbeRouteDeps = defaultAiProbeRouteDeps): void {
   app.get('/v1/admin/projects/:id/ai-probes', deps.adminOrApiKeyRead, (c) => getProbes(c, deps))
@@ -104,24 +119,36 @@ async function audit(deps: AiProbeRouteDeps, db: Db, c: Context, projectId: stri
   })
 }
 
-/** Probes sent in the last hour and when the next full run fits (the function re-checks). */
-async function budget(db: Db, projectId: string, now: Date): Promise<{ perHour: number; runSize: number; sentLastHour: number; nextAt: string | null }> {
+/** Probes sent today, for an endpoint with a daily limit. */
+async function sentToday(db: Db, projectId: string, now: Date): Promise<number> {
+  const { data } = await db.from('ai_probe_runs').select('sent').eq('project_id', projectId).gte('started_at', utcDayStart(now).toISOString())
+  return ((data ?? []) as Array<{ sent: number }>).reduce((n, r) => n + (r.sent ?? 0), 0)
+}
+
+/** The probes the next run sends: a waiting round's, else the whole corpus. */
+function plannedSize(target: Record<string, unknown> | null): number {
+  const waiting = (target?.round as { waiting?: unknown } | null | undefined)?.waiting
+  return Array.isArray(waiting) && waiting.length ? Math.min(waiting.length, PROBE_RUN_SIZE) : PROBE_RUN_SIZE
+}
+
+/** Probes sent in the last hour and when the next run fits (the function re-checks). */
+async function budget(db: Db, projectId: string, now: Date, runSize: number = PROBE_RUN_SIZE): Promise<{ perHour: number; runSize: number; sentLastHour: number; nextAt: string | null }> {
   const { data } = await db.from('ai_probe_runs').select('sent, started_at').eq('project_id', projectId).gte('started_at', new Date(now.getTime() - 3600_000).toISOString()).order('started_at', { ascending: true })
   const rows = (data ?? []) as Array<{ sent: number; started_at: string }>
   const sentLastHour = rows.reduce((n, r) => n + (r.sent ?? 0), 0)
   let nextAt: string | null = null
-  if (sentLastHour + PROBE_RUN_SIZE > PROBES_PER_HOUR) {
+  if (sentLastHour + runSize > PROBES_PER_HOUR) {
     let left = sentLastHour
     for (const r of rows) {
       left -= r.sent ?? 0
-      if (left + PROBE_RUN_SIZE <= PROBES_PER_HOUR) {
+      if (left + runSize <= PROBES_PER_HOUR) {
         nextAt = new Date(Date.parse(r.started_at) + 3600_000).toISOString()
         break
       }
     }
     nextAt ??= new Date(now.getTime() + 3600_000).toISOString()
   }
-  return { perHour: PROBES_PER_HOUR, runSize: PROBE_RUN_SIZE, sentLastHour, nextAt }
+  return { perHour: PROBES_PER_HOUR, runSize, sentLastHour, nextAt }
 }
 
 async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
@@ -160,12 +187,19 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
             lastCheckError: row.last_check_error,
             consentAt: row.consent_at,
             challenge: probeChallenge(String(row.host), String(row.token)),
+            // Names only: values never leave Vault through this API.
+            headerNames: (row.header_names as string[] | null) ?? [],
+            credentialHeaders: (row.credential_headers as string[] | null) ?? [],
+            dailyLimit: row.daily_limit ?? null,
+            waiting: ((row.round as { waiting?: unknown } | null)?.waiting as string[] | undefined) ?? [],
+            resumeAfter: row.resume_after ?? null,
           }
         : null,
       running,
       lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: last.summary } : null,
       lastProblem: problem && (!last || Date.parse(String(problem.started_at)) > Date.parse(String(last.started_at))) ? { status: problem.status, error: problem.error, at: problem.started_at } : null,
-      budget: await budget(db, a.projectId, now),
+      budget: await budget(db, a.projectId, now, plannedSize(row)),
+      sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,
       testLoginSaved: Boolean(s.public_key && s.test_a_email_ref && s.test_a_password_ref),
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
     },
@@ -178,6 +212,14 @@ const targetSchema = z.object({
   responsePath: z.string().max(200).nullable().optional(),
   authMode: z.enum(['none', 'test_login']).optional(),
   marker: z.enum(['new', 'none']).optional(),
+  /** The endpoint's own messages-a-day limit for the login Mushi sends as; null: none. */
+  dailyLimit: z.number().int().min(1).max(MAX_PROBE_DAILY_LIMIT).nullable().optional(),
+  /** Replaces every extra header; null removes them; omitted keeps them. */
+  headers: z
+    .array(z.object({ name: z.string().max(64), value: z.string().max(MAX_PROBE_HEADER_VALUE), credential: z.boolean().optional() }))
+    .max(MAX_PROBE_HEADERS)
+    .nullable()
+    .optional(),
 })
 
 async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
@@ -200,9 +242,33 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   if (pp) return jsonError(c, 'VALIDATION_ERROR', pp, 400)
   const authMode = body.authMode ?? (prev?.auth_mode as 'none' | 'test_login' | undefined) ?? 'none'
   const marker = body.marker === 'new' ? newMarker() : body.marker === 'none' ? null : ((prev?.marker as string | null | undefined) ?? null)
+  const dailyLimit = body.dailyLimit === undefined ? ((prev?.daily_limit as number | null | undefined) ?? null) : body.dailyLimit
+  const prevCredentials = ((prev?.credential_headers as string[] | null | undefined) ?? []).slice().sort()
+  let headerPatch: Record<string, unknown> = {}
+  let credentialsChanged = false
+  if (body.headers === null) {
+    // Overwrite the stored values before the ref goes.
+    if (((prev?.header_names as string[] | null | undefined) ?? []).length) await deps.storeSecret(db as never, a.projectId, HEADERS_SECRET_KIND, 'headers', '{}')
+    headerPatch = { header_names: [], credential_headers: [], headers_ref: null }
+  } else if (body.headers !== undefined) {
+    const hp = probeHeadersProblem(body.headers, authMode)
+    if (!hp.ok) return jsonError(c, 'VALIDATION_ERROR', hp.error, 400)
+    const names = hp.headers.map((h) => h.name)
+    const credentials = hp.headers.filter((h) => h.credential).map((h) => h.name)
+    // A credential header signs in as an account: adding or changing one asks for agreement again.
+    credentialsChanged = credentials.length > 0 || prevCredentials.length > 0
+    let ref: string | null = null
+    try {
+      ref = names.length ? await deps.storeSecret(db as never, a.projectId, HEADERS_SECRET_KIND, 'headers', JSON.stringify(Object.fromEntries(hp.headers.map((h) => [h.name, h.value])))) : null
+      if (!names.length && ((prev?.header_names as string[] | null | undefined) ?? []).length) await deps.storeSecret(db as never, a.projectId, HEADERS_SECRET_KIND, 'headers', '{}')
+    } catch {
+      return jsonError(c, 'DB_ERROR', 'Could not save the headers. Nothing was changed.', 500)
+    }
+    headerPatch = { header_names: names, credential_headers: credentials, headers_ref: ref }
+  }
   const nowIso = deps.now().toISOString()
-  // What a person agreed to is this address and this way of signing in; a change asks again.
-  const changed = !prev || prev.endpoint_url !== ep.url || prev.auth_mode !== authMode
+  // What a person agreed to is this address, this way of signing in and any credential header; a change asks again.
+  const changed = !prev || prev.endpoint_url !== ep.url || prev.auth_mode !== authMode || credentialsChanged
   const hostChanged = !prev || prev.host !== ep.host
   const row: Record<string, unknown> = {
     project_id: a.projectId,
@@ -214,13 +280,26 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
     marker,
     token: (prev?.token as string | undefined) ?? mintProbeToken(),
     updated_at: nowIso,
+    daily_limit: dailyLimit,
+    ...headerPatch,
+    // Waiting probes belong to the setup that sent the first half; any change starts a fresh round.
+    round: null,
+    resume_after: null,
     ...(prev ? {} : { created_by: c.get('userId') ?? null }),
     ...(hostChanged ? { proof: null, verified_at: null, last_check_error: null } : {}),
     ...(changed ? { consent_at: null, consent_by: null } : {}),
   }
   const { error } = await db.from('ai_probe_targets').upsert(row, { onConflict: 'project_id' })
   if (error) return jsonError(c, tablesMissing(error) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not save the endpoint.', tablesMissing(error) ? 503 : 500)
-  await audit(deps, db, c, a.projectId, 'settings.updated', { host: ep.host, authMode, marker: marker ? 'set' : 'none', consentCleared: changed && Boolean(prev?.consent_at) })
+  await audit(deps, db, c, a.projectId, 'settings.updated', {
+    host: ep.host,
+    authMode,
+    marker: marker ? 'set' : 'none',
+    dailyLimit,
+    // Names only, never values.
+    ...(body.headers !== undefined ? { headerNames: (headerPatch.header_names as string[]) ?? [], credentialHeaders: (headerPatch.credential_headers as string[]) ?? [] } : {}),
+    consentCleared: changed && Boolean(prev?.consent_at),
+  })
   return getProbes(c, deps)
 }
 
@@ -228,6 +307,11 @@ async function deleteTarget(c: Context, deps: AiProbeRouteDeps): Promise<Respons
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'remove endpoint probes')
   if (a instanceof Response) return a
+  const { data: had } = await db.from('ai_probe_targets').select('header_names').eq('project_id', a.projectId).maybeSingle()
+  // Overwrite saved header values before the row (and its ref) goes.
+  if (((had as { header_names?: string[] | null } | null)?.header_names ?? []).length) {
+    await deps.storeSecret(db as never, a.projectId, HEADERS_SECRET_KIND, 'headers', '{}').catch(() => null)
+  }
   const { error } = await db.from('ai_probe_targets').delete().eq('project_id', a.projectId)
   if (error) return jsonError(c, 'DB_ERROR', 'Could not remove the endpoint.', 500)
   await audit(deps, db, c, a.projectId, 'settings.updated', { removed: true })
@@ -277,12 +361,17 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
     c.header('Retry-After', '60')
     return jsonError(c, 'RUN_IN_PROGRESS', 'The probes are running. The result appears here when they finish.', 409)
   }
-  const b = await budget(db, a.projectId, deps.now())
+  const dailyLimit = (target.daily_limit as number | null | undefined) ?? null
+  if (dailyLimit && (await sentToday(db, a.projectId, deps.now())) >= dailyLimit) {
+    const next = new Date(utcDayStart(deps.now()).getTime() + 86_400_000).toISOString().slice(0, 10)
+    return jsonError(c, 'DAILY_LIMIT', `This endpoint allows ${dailyLimit} messages a day and Mushi sent them today. The rest goes by itself after ${next} 00:00 UTC, with the daily check at 05:40 UTC.`, 429)
+  }
+  const b = await budget(db, a.projectId, deps.now(), plannedSize(target))
   if (b.nextAt) {
     c.header('Retry-After', String(Math.max(60, Math.ceil((Date.parse(b.nextAt) - nowMs) / 1000))))
     return jsonError(c, 'RATE_LIMITED', `This app sent ${b.sentLastHour} probes in the last hour (at most ${PROBES_PER_HOUR}). The next run fits at ${b.nextAt.slice(11, 16)} UTC.`, 429)
   }
   const trigger = c.get('authMethod') === 'apiKey' ? 'mcp' : 'manual'
   deps.probes.run(a.projectId, trigger)
-  return c.json({ ok: true, data: { queued: true, projectId: a.projectId, probes: PROBE_RUN_SIZE } }, 202)
+  return c.json({ ok: true, data: { queued: true, projectId: a.projectId, probes: plannedSize(target) } }, 202)
 }

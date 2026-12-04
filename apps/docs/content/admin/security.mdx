@@ -353,6 +353,21 @@ back can't look like it obeyed.
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
    later and keeps your proof and agreement.
+
+   Two more settings there:
+
+   - **Extra headers**, for an endpoint that answers only with, for example,
+     an allowed `Origin` or a device id. Mushi keeps the values in a vault and
+     shows only the names again. A header that signs in as an account
+     (`Authorization`, `Cookie`, an API key header) is sent only when you tick
+     that it signs in, and adding or changing one asks for your agreement
+     again. Mushi removes every header value from the excerpts it keeps.
+   - **Messages a day**, for an endpoint that allows a user a number of
+     messages a day. A run sends what today allows; the rest waits for
+     tomorrow and goes by itself after 00:00 UTC, with the daily check at
+     05:40 UTC. An answer of HTTP 429 (too many messages) also makes the rest
+     wait instead of counting as a result. Any change to the endpoint starts
+     a fresh round.
 2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once. Otherwise add
@@ -378,6 +393,9 @@ Each probe ends one of four ways:
   messages only.
 - **Did not run**: an error, an empty reply, or a check that needs your marker.
   The page names the reason.
+- **Waits for tomorrow**: the endpoint's daily limit (or an HTTP 429) held it
+  back. It goes by itself the next day; until then **Ready to ship?** reads
+  **Not checked** for the probes, and no finding closes on half a round.
 
 
 A probe that asked the model for a word shows that word, so you can search
