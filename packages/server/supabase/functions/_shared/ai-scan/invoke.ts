@@ -100,3 +100,19 @@ export async function fileListedInFunction(projectId: string, key: string): Prom
   if (!res.ok || !body?.ok || !body.data) throw new Error(body?.error ?? `security-check answered ${res.status}`)
   return body.data
 }
+
+/** ADR 0113: "Show the latest code" runs in the security-check function (the app's proved project, its key, the mailbox). Waits. */
+export async function qaCodeInFunction(projectId: string): Promise<unknown> {
+  if (typeof Deno === 'undefined') throw new Error('no Deno runtime')
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const internalSecret = Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !internalSecret) throw new Error('internal caller not configured')
+  const res = await fetch(`${supabaseUrl}/functions/v1/security-check`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${internalSecret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'ai_probe_qa_code', projectId }),
+  })
+  const body = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: string } | null
+  if (!res.ok || !body?.ok) throw new Error(body?.error ?? `security-check answered ${res.status}`)
+  return body.data
+}

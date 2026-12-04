@@ -27,10 +27,11 @@ describe('QA mailbox', () => {
   it('lists only the QA address, re-checks the recipient, and takes only mail after the request', async () => {
     const addr = 'qa-abcdefghij0123456789@qa.example.test'
     const calls: string[] = []
-    const mails: Record<string, { to: string[]; text: string }> = {
-      old: { to: [addr], text: 'code 111111' },
-      other: { to: ['someone@qa.example.test'], text: 'code 999999' },
-      new: { to: [addr], text: 'code 482913' },
+    const pass = { spf: 'pass', dkim: 'pass', dmarc: 'pass' }
+    const mails: Record<string, { to: string[]; text: string; authentication: unknown }> = {
+      old: { to: [addr], text: 'code 111111', authentication: pass },
+      other: { to: ['someone@qa.example.test'], text: 'code 999999', authentication: pass },
+      new: { to: [addr], text: 'code 482913', authentication: pass },
     }
     const fetcher = async (url: string) => {
       calls.push(url)
@@ -49,6 +50,10 @@ describe('QA mailbox', () => {
     expect(calls[0]).toBe(`https://api.resend.com/emails/receiving?to=${encodeURIComponent(addr)}`)
     expect(calls).not.toContain('https://api.resend.com/emails/receiving/other')
     expect(await newestSignInMail(fetcher, 'k', addr, '2026-12-04T06:00:00Z')).toEqual({ none: true })
+    // A sender that fails both SPF and DKIM is not read.
+    mails.new!.authentication = { spf: 'fail', dkim: 'gray', dmarc: 'fail' }
+    const forged = await newestSignInMail(fetcher, 'k', addr, '2026-12-04T05:00:00Z')
+    expect('error' in forged && forged.error).toContain('failed its sender checks')
     const down = await newestSignInMail(async () => new Response('', { status: 401 }), 'k', addr, null)
     expect(down).toEqual({ error: "Mushi's mailbox answered HTTP 401" })
   })

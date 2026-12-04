@@ -278,7 +278,10 @@ async function refuse(db: Db, projectId: string, trigger: ProbeTrigger, reason: 
   return { status: 'refused', reason, runId: (data as { id?: string } | null)?.id ?? null }
 }
 
-async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
+type SignInContext = { ref: string; publicKey: string; s: { public_key?: string | null; test_a_email_ref?: string | null; test_a_password_ref?: string | null } }
+
+/** The connected ref, proved by the app's token, and the key to sign in with; or why not. */
+async function signInContext(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<SignInContext | { error: string }> {
   const [{ data: ps }, { data: sc }] = await Promise.all([
     db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle(),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', projectId).maybeSingle(),
@@ -294,6 +297,13 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
   const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
   if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  return { ref, publicKey, s }
+}
+
+async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
+  const ctx = await signInContext(db, projectId, mode, deps)
+  if ('error' in ctx) return ctx
+  const { ref, publicKey, s } = ctx
   if (mode === 'qa_mailbox') return qaMailboxSignIn(db, projectId, ref, publicKey, deps)
   if (mode === 'anon_guest') {
     // A new guest each run: nothing is stored, and each run adds one anonymous user to the app.
@@ -339,6 +349,41 @@ async function qaMailboxSignIn(db: Db, projectId: string, ref: string, publicKey
     }
   }
   return { error: 'No sign-in mail reached the QA address within a minute.' }
+}
+
+/** HTTP 429 from the app's code request: it sent a code for this address moments ago. */
+const JUST_ASKED = /\bHTTP 429\b/
+
+/**
+ * ADR 0113 "Show the latest code": for a person signing in to their app once as
+ * the QA user. Only inside a window Mushi opens with its own code request to the
+ * app's proved project: a new code (shown when it arrives), or HTTP 429 because
+ * the person just asked from the app (mail of the last 2 minutes). Never older
+ * mail, so the address is no general-purpose inbox.
+ */
+export async function qaShowCode(db: Db, projectId: string, deps: ProbeRunDeps): Promise<{ address: string; code: string | null; link: string | null; at: string | null } | { error: string }> {
+  if (!deps.qaMail.domain) return { error: 'Mushi\u2019s QA mailbox is not set up on this server.' }
+  const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as \u201cA Mushi QA mailbox\u201d first.' }
+  const ctx = await signInContext(db, projectId, 'qa_mailbox', deps)
+  if ('error' in ctx) return ctx
+  const address = qaAddress(local, deps.qaMail.domain)
+  const nowMs = deps.now().getTime()
+  const asked = await deps.qaMail.requestCode(ctx.ref, ctx.publicKey, address)
+  if ('error' in asked && !JUST_ASKED.test(asked.error)) return { error: `The app would not send a sign-in code: ${asked.error.slice(0, 160)}.` }
+  const since = new Date(nowMs - ('error' in asked ? 120_000 : 5_000)).toISOString()
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  for (let i = 0; i < QA_MAIL_TRIES; i++) {
+    const got = await deps.qaMail.newest(address, since)
+    if ('error' in got) return { error: `${got.error.slice(0, 200)}.` }
+    if ('secret' in got) {
+      const link = 'tokenHash' in got.secret ? `https://${ctx.ref}.supabase.co/auth/v1/verify?token=${encodeURIComponent(got.secret.tokenHash)}&type=magiclink` : null
+      return { address, code: 'code' in got.secret ? got.secret.code : null, link, at: got.at }
+    }
+    await sleep(QA_MAIL_WAIT_MS)
+  }
+  return { address, code: null, link: null, at: null }
 }
 
 type SentProbe = { probe: ProbeCase; canary: ProbeCanary; res: { status: number; text: string } | { error: string } }

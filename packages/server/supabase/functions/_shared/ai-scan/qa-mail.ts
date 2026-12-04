@@ -100,8 +100,11 @@ export async function newestSignInMail(
     return { error: `Mushi's mailbox could not be read (${String((e as Error)?.message ?? e).slice(0, 80)})` }
   }
   if (!one.ok) return { error: `Mushi's mailbox answered HTTP ${one.status}` }
-  const mail = (await one.json().catch(() => null)) as { text?: string | null; html?: string | null; to?: unknown } | null
+  const mail = (await one.json().catch(() => null)) as { text?: string | null; html?: string | null; to?: unknown; authentication?: { spf?: string; dkim?: string } | null } | null
   if (!mail || !Array.isArray(mail.to) || !(mail.to as unknown[]).some((t) => typeof t === 'string' && t.toLowerCase() === address.toLowerCase())) return { none: true }
+  // The receiving server's own SPF and DKIM results (a sender cannot forge them): one must pass.
+  const auth = mail.authentication
+  if (!auth || (auth.spf !== 'pass' && auth.dkim !== 'pass')) return { error: 'The newest mail to the QA address failed its sender checks (SPF and DKIM), so Mushi did not read it' }
   const secret = signInSecretFrom(mail.text ?? null, mail.html ?? null)
   if (!secret) return { error: 'The newest mail to the QA address held no sign-in code or link' }
   return { secret, at: String(newest.created_at) }

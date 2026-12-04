@@ -248,7 +248,8 @@ describe('a run', () => {
     let reads = 0
     const newest = vi.fn(async () => (++reads < 3 ? { none: true as const } : { secret: { code: '482913' }, at: '2026-12-04T05:00:08Z' }))
     const verify = vi.fn(async () => ({ token: 'jwt-qa' }))
-    const t = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest, verify } })
+    const own = { resolvePat: async () => 'pat', tokenReadsProject: async () => true }
+    const t = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode, newest, verify } })
     const fdb = seed()
     await run.runProbes(fdb, P, 'manual', t.d)
     expect(requestCode).toHaveBeenCalledWith('abcdefghijklmnopqrst', 'sb_publishable_x', address)
@@ -261,23 +262,53 @@ describe('a run', () => {
     expect(JSON.stringify(fdb.tables)).not.toContain('jwt-qa')
 
     // No mail within a minute: refused, nothing sent, the reason names the step.
-    const silent = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ none: true as const }), verify } })
+    const silent = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ none: true as const }), verify } })
     const r1 = await run.runProbes(seed(), P, 'manual', silent.d)
     expect(r1.status).toBe('refused')
     if (r1.status === 'refused') expect(r1.reason).toContain('within a minute')
     expect(silent.post).not.toHaveBeenCalled()
 
     // The app refuses the code.
-    const refused = deps(refuseAll, { qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ secret: { code: '000000' }, at: 'x' }), verify: async () => ({ error: 'HTTP 403 (Token has expired or is invalid)' }) } })
+    const refused = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode, newest: async () => ({ secret: { code: '000000' }, at: 'x' }), verify: async () => ({ error: 'HTTP 403 (Token has expired or is invalid)' }) } })
     const r2 = await run.runProbes(seed(), P, 'manual', refused.d)
     if (r2.status === 'refused') expect(r2.reason).toContain('refused the sign-in code')
     expect(refused.post).not.toHaveBeenCalled()
 
     // Not set up on this server.
-    const off = deps(refuseAll)
+    const off = deps(refuseAll, own)
     const r3 = await run.runProbes(seed(), P, 'manual', off.d)
     expect(r3.status).toBe('refused')
     if (r3.status === 'refused') expect(r3.reason).toContain('not set up on this server')
+  })
+
+  it('Show the latest code: only inside a window Mushi opens with its own request to the proved project', async () => {
+    const local = 'qa-abcdefghij0123456789'
+    const address = `${local}@qa.example.test`
+    const seed = () => db({ project_settings: [{ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' }], security_check_settings: [{ project_id: P, public_key: 'sb_publishable_x' }], ai_qa_mailboxes: [{ project_id: P, local_part: local }] })
+    const own = { resolvePat: async () => 'pat', tokenReadsProject: async () => true }
+    const newest = vi.fn(async () => ({ secret: { code: '482913' }, at: '2026-12-04T05:00:06Z' }))
+    const fresh = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode: async () => ({ ok: true as const }), newest, verify: async () => ({ error: 'never verified here' }) } })
+    expect(await run.qaShowCode(seed(), P, fresh.d)).toEqual({ address, code: '482913', link: null, at: '2026-12-04T05:00:06Z' })
+    expect(newest).toHaveBeenCalledWith(address, new Date(NOW.getTime() - 5_000).toISOString())
+
+    // The person just asked from their app (HTTP 429): mail of the last 2 minutes, never older.
+    const recent = vi.fn(async () => ({ secret: { code: '771100' }, at: '2026-12-04T04:59:30Z' }))
+    const busy = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode: async () => ({ error: 'HTTP 429 (For security purposes, you can only request this after 41 seconds.)' }), newest: recent, verify: async () => ({ error: 'x' }) } })
+    expect(await run.qaShowCode(seed(), P, busy.d)).toMatchObject({ code: '771100' })
+    expect(recent).toHaveBeenCalledWith(address, new Date(NOW.getTime() - 120_000).toISOString())
+
+    // Any other refusal opens no window.
+    const shut = vi.fn(async () => ({ secret: { code: '1' }, at: 'x' }))
+    const off = deps(refuseAll, { ...own, qaMail: { domain: 'qa.example.test', requestCode: async () => ({ error: 'HTTP 422 (Signups not allowed for otp)' }), newest: shut, verify: async () => ({ error: 'x' }) } })
+    expect(await run.qaShowCode(seed(), P, off.d)).toMatchObject({ error: expect.stringContaining('would not send a sign-in code') })
+    expect(shut).not.toHaveBeenCalled()
+
+    // A ref the app's token cannot read: no request, no mail read.
+    const ask = vi.fn(async () => ({ ok: true as const }))
+    const foreign = deps(refuseAll, { resolvePat: async () => 'pat', tokenReadsProject: async () => false, qaMail: { domain: 'qa.example.test', requestCode: ask, newest: shut, verify: async () => ({ error: 'x' }) } })
+    expect(await run.qaShowCode(seed(), P, foreign.d)).toMatchObject({ error: expect.stringContaining('cannot read the connected Supabase project') })
+    expect(ask).not.toHaveBeenCalled()
+    expect(shut).not.toHaveBeenCalled()
   })
 
   it('tool calls count as visible only from this run\u2019s replies, never from an earlier finding', async () => {

@@ -297,11 +297,11 @@ function QaMailbox({ projectId, address }: { projectId: string | null; address: 
         QA address: <CodeValue inline value={address} />. Each run, Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
       </p>
       <p className="mt-1">
-        First time: sign in to your app with this address, the way a user does, and finish any setup it asks for. Ask your app for a code, then{' '}
+        First time: in your app, enter this address and ask for a sign-in code. Then{' '}
         <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>
-          Show the latest code
+          {busy ? 'Waiting for the code…' : 'Show the latest code'}
         </button>
-        .
+        : Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
       </p>
       {got && (
         <p className="mt-1" data-testid="ai-probes-qa-code">
@@ -318,7 +318,7 @@ function QaMailbox({ projectId, address }: { projectId: string | null; address: 
               .
             </>
           ) : (
-            'No sign-in mail in the last hour. Ask your app for a code, wait a few seconds, and try again.'
+            'No sign-in code arrived within a minute. Ask your app for a code again, then press Show the latest code.'
           )}
         </p>
       )}

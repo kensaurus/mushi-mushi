@@ -38,8 +38,7 @@ function seed(extra: Record<string, unknown[]> = {}): FakeDb {
 }
 const target = (over: Record<string, unknown> = {}) => ({ project_id: P, endpoint_url: 'https://api.example.com/chat', host: 'api.example.com', body_template: '{"message":"{{prompt}}"}', response_path: null, auth_mode: 'none', marker: null, token: TOKEN, proof: 'dns', verified_at: NOW.toISOString(), consent_at: null, ...over })
 
-type QaNewest = Awaited<ReturnType<probes.AiProbeRouteDeps['qaMail']['newest']>>
-function app(db: FakeDb, opts: { role?: string; authMethod?: string; qaDomain?: string | null; qaNewest?: (address: string, sinceIso: string) => Promise<QaNewest> } = {}) {
+function app(db: FakeDb, opts: { role?: string; authMethod?: string; qaDomain?: string | null; qaCode?: (projectId: string) => Promise<unknown> } = {}) {
   const runs: string[] = []
   const audits: unknown[][] = []
   const secrets: Array<{ kind: string; column: string; value: string }> = []
@@ -63,8 +62,9 @@ function app(db: FakeDb, opts: { role?: string; authMethod?: string; qaDomain?: 
     secrets.push({ kind, column, value })
     return `vault://mushi_${kind}_${column}`
   }) as never
-  const qaMail = { domain: () => (opts.qaDomain === undefined ? 'qa.example.test' : opts.qaDomain), newest: opts.qaNewest ?? (async (): Promise<QaNewest> => ({ none: true })) }
-  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, qaMail, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
+  const qaMail = { domain: () => (opts.qaDomain === undefined ? 'qa.example.test' : opts.qaDomain) }
+  const qaCode = opts.qaCode ?? (async () => ({ address: null, code: null, link: null, at: null }))
+  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, qaMail, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) }, qaCode } })
   // The AI and agents read (api-loop) shows probe findings beside the repo's.
   routes.registerAiScanRoutes(a as never, { ...routes.defaultAiScanRouteDeps, ...shared, invoke: () => {} })
   return { a, runs, audits, secrets }
@@ -304,19 +304,25 @@ describe('extra headers and a daily limit', () => {
       expect(get.qaMailbox).toEqual({ available: false, address: null })
     })
 
-    it('shows the newest code of the last hour to a non-viewer, audits who looked but never the code', async () => {
+    it('asks the security-check function for a code for owners and admins only, audits who asked but never the code', async () => {
       const local = 'qa-abcdefghij0123456789'
-      const seen: string[] = []
+      const asked: string[] = []
       const db = seed({ ai_qa_mailboxes: [{ project_id: P, local_part: local }] })
-      const { a, audits } = app(db, { qaNewest: async (address, since) => { seen.push(address, since); return { secret: { code: '482913' }, at: '2026-12-04T05:50:00.000Z' } } })
+      const qaCode = async (pid: string) => { asked.push(pid); return { address: `${local}@qa.example.test`, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' } }
+      const { a, audits } = app(db, { qaCode })
       const res = await a.request(`${base}/qa-mailbox/code`, send('POST'))
       expect(res.status).toBe(200)
       expect(((await res.json()) as { data: unknown }).data).toEqual({ address: `${local}@qa.example.test`, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' })
-      expect(seen).toEqual([`${local}@qa.example.test`, new Date(NOW.getTime() - 3600_000).toISOString()])
+      expect(asked).toEqual([P])
       expect(JSON.stringify(audits)).toContain('qaMailboxCodeShown')
       expect(JSON.stringify(audits)).not.toContain('482913')
-      expect((await app(db, { role: 'viewer' }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(403)
-      expect((await app(seed({ ai_qa_mailboxes: [] })).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(404)
+      for (const role of ['viewer', 'member', 'developer']) {
+        expect((await app(db, { role, qaCode }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(403)
+      }
+      expect(asked).toEqual([P])
+      expect((await app(seed({ ai_qa_mailboxes: [] }), { qaCode }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(404)
+      const refused = await app(db, { qaCode: async () => ({ error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi does not sign in to it.' }) }).a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(refused.status).toBe(502)
     })
   })
 })

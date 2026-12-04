@@ -38,6 +38,8 @@ drops it after a short maximum age.
 | A forged mail with a link | Mushi never opens links. It reads only a code or a `token_hash` and sends it to the connected project's own `/auth/v1/verify` | Not applicable |
 | Another tenant uses the address | Mushi mints the address; a person cannot type one. Mail is read only for the address stored on that app | Not applicable |
 | Mushi reads more mail than it should | It lists only its own QA domain, filtered to one address, and only mail newer than the code it just asked for | Not applicable |
+| The address used as a free inbox (sign up to another service with it, read the code back) | Mushi shows or uses a code only inside a window it opens with its own code request to the app's project, which the app's Supabase token must be able to read: a new code, or HTTP 429 because the app sent one for this address in the last minute (then mail of the last 2 minutes). Mail must pass SPF or DKIM as measured by the receiving server. Owners and admins only, 20 an hour, audited. Residual: an owner of a proved project could time another service's mail into that window; each reveal is audited and tied to their organization | Not applicable |
+| A typed-in project ref | Every sign-in (test login, guest, QA mailbox) and every code request first checks that the app's Supabase token under AI keys can read the ref, so Mushi never makes users or asks for codes on another organization's project | The same check would apply |
 | The token stops working | A fresh code each run, so nothing goes stale | Rotation races between two runs, and Supabase's reuse detection signs the QA user out everywhere |
 | What a person has to do | Turn it on and, once, sign in to the app with the address to finish any first-run setup (the console shows the latest code for that) | Copy a refresh token out of browser storage: hard to explain, easy to get wrong, easy to paste a real account's token |
 
@@ -62,10 +64,15 @@ token's whole life.
 3. **Nothing that signs in is stored.** Codes, hashes and the session stay in memory for that
    run. Mushi keeps no copy of the mail.
 4. **First-run setup by a person.** Some apps need a consent or a workspace before their AI
-   answers. The console's "Show the latest code" button (owner or admin only, audited as
-   `settings.updated` with no code in the audit) shows the newest code sent to the address,
-   so a person can sign in to their app once as the QA user and finish setup there.
-5. **Server setting.** `MUSHI_QA_MAIL_DOMAIN` names the receiving domain (Resend's managed
+   answers. The person enters the address in their app and asks for a code; the console's
+   "Show the latest code" (owners and admins, 20 an hour, audited as `settings.updated`
+   with no code) runs in the security-check function: it asks the app's proved project for
+   a code for the address and shows the one that arrives, or, when the app answers HTTP 429
+   because it just sent one, the code mailed in the last 2 minutes. Never older mail.
+5. **Only real mail from a proved project.** A code is read only from mail that passes SPF
+   or DKIM (the receiving server's results), and every request and sign-in first checks
+   that the app's Supabase token can read the connected ref.
+6. **Server setting.** `MUSHI_QA_MAIL_DOMAIN` names the receiving domain (Resend's managed
    `<id>.resend.app` subdomain or a domain with Resend's receiving MX record). Without it the
    option says "Mushi's QA mailbox is not set up on this server" and cannot be saved. It uses
    the existing `RESEND_API_KEY`.

@@ -16,10 +16,12 @@
  *   DELETE /v1/admin/projects/:id/ai-probes/target   jwtAuth, non-viewers, audited
  *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
- *   POST   /v1/admin/projects/:id/ai-probes/qa-mailbox/code   jwtAuth, non-viewers, 20/h, audited
- *          The newest sign-in code (or link) mailed to this app's QA address in
- *          the last hour (ADR 0113), so a person can sign in to their app once
- *          as the QA user. The code is shown, never stored or audited.
+ *   POST   /v1/admin/projects/:id/ai-probes/qa-mailbox/code   jwtAuth, owners and admins, 20/h, audited
+ *          ADR 0113: Mushi asks the app's proved project for a sign-in code for
+ *          the QA address and shows the code that arrives (or, when the app just
+ *          sent one, the one from the last 2 minutes), so a person can sign in
+ *          once as the QA user. Runs in the security-check function. The code is
+ *          shown, never stored or audited.
  *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
  *          { consent? }: the first run needs consent: true from a person in
  *          the console (an API key cannot agree). Refuses without proof, past
@@ -35,9 +37,9 @@ import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
-import { invokeProbes, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { invokeProbes, qaCodeInFunction, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
-import { mintQaLocal, newestSignInMail, qaAddress, qaMailDomain, type SignInSecret } from '../../_shared/ai-scan/qa-mail.ts'
+import { mintQaLocal, qaAddress, qaMailDomain } from '../../_shared/ai-scan/qa-mail.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import {
@@ -69,11 +71,11 @@ export interface AiProbeRouteDeps {
   claimRateLimit: typeof claimTenantRateLimit
   logAudit: typeof logAudit
   /** The security-check function: verify waits for the answer, run goes in the background. */
-  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void }
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void; qaCode: (projectId: string) => Promise<unknown> }
   /** Extra header values go to Vault; the row keeps the `vault://` ref. */
   storeSecret: typeof storeSettingsSecret
-  /** Mushi's QA mailbox (ADR 0113): the receiving domain (null: not set up here) and its newest sign-in mail. */
-  qaMail: { domain: () => string | null; newest: (address: string, sinceIso: string) => Promise<{ secret: SignInSecret; at: string } | { none: true } | { error: string }> }
+  /** Mushi's QA mailbox (ADR 0113): the receiving domain, or null when it is not set up here. */
+  qaMail: { domain: () => string | null }
   now: () => Date
 }
 
@@ -85,11 +87,10 @@ export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
   callerCanAccessProject,
   claimRateLimit: claimTenantRateLimit,
   logAudit,
-  probes: { verify: verifyProbesInFunction, run: invokeProbes },
+  probes: { verify: verifyProbesInFunction, run: invokeProbes, qaCode: qaCodeInFunction },
   storeSecret: storeSettingsSecret,
   qaMail: {
     domain: () => (Deno.env.get('RESEND_API_KEY')?.trim() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null),
-    newest: (address, sinceIso) => newestSignInMail((u, init) => fetch(u, init), Deno.env.get('RESEND_API_KEY')?.trim() ?? '', address, sinceIso),
   },
   now: () => new Date(),
 }
@@ -121,26 +122,29 @@ async function qaAddressOf(db: Db, projectId: string, domain: string | null): Pr
   return local ? qaAddress(local, domain) : null
 }
 
-/** ADR 0113: the newest sign-in code mailed to the QA address in the last hour, for a person to sign in once. */
+/** ADR 0113: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
 async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
-  const a = await access(c, deps, db, 'see the QA mailbox sign-in code')
-  if (a instanceof Response) return a
-  const domain = deps.qaMail.domain()
-  if (!domain) return jsonError(c, 'NOT_SET_UP', 'Mushi\u2019s QA mailbox is not set up on this server.', 503)
-  const address = await qaAddressOf(db, a.projectId, domain)
-  if (!address) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as \u201cA Mushi QA mailbox\u201d first.', 404)
-  const rate = await deps.claimRateLimit(db as never, `project:${a.projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
-  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} code reads an hour.`, 429)
-  const got = await deps.qaMail.newest(address, new Date(deps.now().getTime() - 3600_000).toISOString())
-  if ('error' in got) return jsonError(c, 'UPSTREAM_ERROR', `${got.error}.`, 502)
-  // Who looked, never the code.
-  await audit(deps, db, c, a.projectId, 'settings.updated', { qaMailboxCodeShown: !('none' in got) })
-  if ('none' in got) return c.json({ ok: true, data: { address, code: null, link: null, at: null } })
-  const { data: ps } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', a.projectId).maybeSingle()
-  const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
-  const link = 'tokenHash' in got.secret && ref ? `https://${ref}.supabase.co/auth/v1/verify?token=${encodeURIComponent(got.secret.tokenHash)}&type=magiclink` : null
-  return c.json({ ok: true, data: { address, code: 'code' in got.secret ? got.secret.code : null, link, at: got.at } })
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const acc = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const role = (acc.role as string | null | undefined) ?? null
+  if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can see a sign-in code for the QA address.', 403)
+  if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi’s QA mailbox is not set up on this server.', 503)
+  if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” first.', 404)
+  const rate = await deps.claimRateLimit(db as never, `project:${projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
+  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429)
+  let out: { address?: string; code?: string | null; link?: string | null; at?: string | null; error?: string }
+  try {
+    out = (await deps.probes.qaCode(projectId)) as typeof out
+  } catch (e) {
+    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${String((e as Error)?.message ?? e).slice(0, 160)}`, 502)
+  }
+  if (out.error) return jsonError(c, 'UPSTREAM_ERROR', out.error, 502)
+  // Who asked, never the code.
+  await audit(deps, db, c, projectId, 'settings.updated', { qaMailboxCodeShown: Boolean(out.code || out.link) })
+  return c.json({ ok: true, data: { address: out.address ?? null, code: out.code ?? null, link: out.link ?? null, at: out.at ?? null } })
 }
 
 async function access(c: Context, deps: AiProbeRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {

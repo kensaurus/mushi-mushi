@@ -365,9 +365,11 @@ code for that address (the same request your sign-in screen makes), reads the
 code from its mailbox within a minute, and signs in. Nothing that signs in is
 kept: not the code, not the session.
 
-The first time, sign in to your app with that address the way a user does,
-and finish any setup your app asks for (a consent, a workspace). Ask your app
-for a code, then press **Show the latest code** on the Security page.
+The first time, sign in to your app as that address and finish any setup your
+app asks for (a consent, a workspace): in your app, enter the address and ask
+for a code, then press **Show the latest code** on the Security page. Mushi
+checks with your app and shows the code it sent. Only owners and admins see
+codes, and only codes your app sent in the last few minutes.
 
 If no mail arrives, the app refuses the code, or the mail holds no code, the
 run says which step failed and sends nothing. A self-hosted Mushi needs

@@ -33,7 +33,7 @@ import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipe
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { fileListedFinding, recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
-import { dueProbeResumes, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { dueProbeResumes, qaShowCode, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
 import { invokeProbes } from '../_shared/ai-scan/invoke.ts'
 import { lookupTxt } from '../_shared/sso-domains.ts'
 import { signIn } from '../_shared/security-check/probe.ts'
@@ -41,6 +41,7 @@ import { newestSignInMail, qaMailDomain } from '../_shared/ai-scan/qa-mail.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
+  env: { get(name: string): string | undefined }
 }
 
 const slog = log.child('security-check')
@@ -173,6 +174,7 @@ async function aiProbe(db: ReturnType<typeof getServiceClient>, body: { projectI
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
   try {
     if (body.kind === 'ai_probe_verify') return json({ ok: true, data: await verifyProbeTarget(db, body.projectId, probeDeps) })
+    if (body.kind === 'ai_probe_qa_code') return json({ ok: true, data: await qaShowCode(db, body.projectId, probeDeps) })
     const trigger = (['manual', 'mcp', 'fix_merged', 'resume'] as const).find((t) => t === body.trigger) ?? 'manual'
     const out = await runProbes(db, body.projectId, trigger as ProbeTrigger, probeDeps)
     return json({ ok: true, data: out.status === 'done' ? { status: 'done', runId: out.summary.runId, sentence: out.summary.sentence } : out })
@@ -208,7 +210,7 @@ async function handler(req: Request): Promise<Response> {
   const db = getServiceClient()
   const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
-  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify') return aiProbe(db, body)
+  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify' || body.kind === 'ai_probe_qa_code') return aiProbe(db, body)
   if (body.kind === 'ai_scan_file') {
     // A person filed a "Worth a look" item to fix it (ADR 0101); the api-more route checked access.
     const pid = (body as { projectId?: unknown }).projectId

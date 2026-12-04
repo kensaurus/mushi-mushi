@@ -18,7 +18,13 @@ REVOKE ALL ON TABLE public.ai_qa_mailboxes FROM anon, authenticated;
 COMMENT ON TABLE public.ai_qa_mailboxes IS
   'ADR 0113: the QA mailbox address of an app (local part only; the domain is the server setting MUSHI_QA_MAIL_DOMAIN). Service role only.';
 
--- Send as "A Mushi QA mailbox".
+-- Send as "A Mushi QA mailbox". The two checks below are re-stated in full so
+-- they hold even where an earlier copy of 20261204201000 (4,000-character
+-- bodies; no 'anon_guest') was applied: an app that sends its own system prompt
+-- needs up to 16,000 characters.
+ALTER TABLE public.ai_probe_targets DROP CONSTRAINT IF EXISTS ai_probe_targets_body_template_check;
+ALTER TABLE public.ai_probe_targets ADD CONSTRAINT ai_probe_targets_body_template_check
+  CHECK (char_length(body_template) <= 16000 AND position('{{prompt}}' IN body_template) > 0);
 ALTER TABLE public.ai_probe_targets DROP CONSTRAINT IF EXISTS ai_probe_targets_auth_mode_check;
 ALTER TABLE public.ai_probe_targets ADD CONSTRAINT ai_probe_targets_auth_mode_check
   CHECK (auth_mode IN ('none', 'test_login', 'anon_guest', 'qa_mailbox'));
