@@ -29,6 +29,7 @@ import { log } from '../logger.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { SEC_OPEN_STATUSES } from './read.ts'
+import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import {
   applyAuthSettings,
@@ -624,11 +625,18 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     if (moved && (moved as unknown[]).length) closed.push({ reportId: r.id, key: r.pattern_key, proof })
   }
 
-  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed')
+  // A finding a person set for later is real but not counted as open; the sentence names it apart.
+  const laterIds = new Set(existing.filter((r) => putOffUntil(r.custom_metadata, new Date(nowIso))).map((r) => r.id))
+  const isLater = (f: SummaryFinding) => f.state === 'open' && f.reportId !== null && laterIds.has(f.reportId)
+  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && !isLater(f))
+  const laterCount = summaryFindings.filter(isLater).length
+  const laterPart = laterCount ? ` ${laterCount} set for later.` : ''
   const noLiveTest = !live.on ? 'Live tests are turned off for this app.' : !target ? live.problem : null
   const sentence = open.length
-    ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.${noLiveTest ? ` None was tested live: ${noLiveTest}` : ''}`
-    : emptyResultSentence(notChecked)
+    ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.${laterPart}${noLiveTest ? ` None was tested live: ${noLiveTest}` : ''}`
+    : laterCount
+      ? `Nothing open now.${laterPart}`
+      : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
   return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings, liveTests: live }

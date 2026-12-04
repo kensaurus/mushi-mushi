@@ -202,11 +202,21 @@ export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'rul
   return 'The live test could not decide.'
 }
 
+/** True when a draft runs nothing: only `--` lines and block comments. */
+export function adviceOnly(migration: string): boolean {
+  return !/^\s*(?!--)\S/m.test(migration.replace(/\/\*[\s\S]*?\*\//g, ''))
+}
+
+/** Why a finding whose draft only lists options has no Fix it. */
+export const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
+
 /** The main action for a finding, if any. */
-export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advisorLevel'>): 'fix' | 'retest' | null {
+export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advisorLevel'> & { migration?: string | null }): 'fix' | 'retest' | null {
   // An INFO lint (a table with row level security on and no policy, so only your server reaches it)
   // is not a problem to fix; it can be accepted as meant to be this way.
   if (f.state === 'open' && f.ruleId === 'supabase_advisor' && String(f.advisorLevel ?? '').toUpperCase() === 'INFO') return null
+  // A draft that only lists options (all commented out) needs a person's choice: an agent would guess.
+  if (f.state === 'open' && f.migration && adviceOnly(f.migration)) return null
   if (f.state === 'open') return 'fix'
   if (f.state === 'merged_not_live' || f.state === 'merged_retest_pending') return 'retest'
   return null
@@ -217,10 +227,6 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
   return f.state === 'open' && f.target !== null
 }
 
-/** True when a draft runs something: not only `--` lines and block comments. */
-function hasSql(migration: string): boolean {
-  return /^\s*(?!--)\S/m.test(migration.replace(/\/\*[\s\S]*?\*\//g, ''))
-}
 
 /**
  * What "Fix all" starts and what it leaves, with why. Only open findings with
@@ -231,8 +237,9 @@ export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindi
   const skip: Array<{ f: SecFindingView; why: string }> = []
   for (const f of activeFindings(findings)) {
     if (f.state !== 'open') skip.push({ f, why: f.state === 'fixing' ? 'A fix is already running.' : 'Its fix merged: re-test it instead.' })
+    else if (f.migration && adviceOnly(f.migration)) skip.push({ f, why: ADVICE_ONLY })
     else if (findingAction(f) !== 'fix') skip.push({ f, why: 'Nothing to fix: accept it if it is meant to be this way.' })
-    else if (!f.migration || !hasSql(f.migration)) skip.push({ f, why: 'Needs your choice first: the proposed migration is only advice. Fix it on its own, or accept it.' })
+    else if (!f.migration) skip.push({ f, why: 'No draft migration: start it with Fix it on its own, so you review that pull request.' })
     else fix.push(f)
   }
   return { fix, skip }

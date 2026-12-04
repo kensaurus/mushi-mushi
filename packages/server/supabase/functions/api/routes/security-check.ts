@@ -289,7 +289,7 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   for (const t of out.transitions) {
     deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })
   }
-  await deps.logAudit(db as never, access.projectId, userId, 'settings.updated', 'security_check_settings', access.projectId, {
+  await deps.logAudit(db as never, access.projectId, userId, 'security_check.decided', 'security_check_settings', access.projectId, {
     decision: body.action,
     reason,
     until: body.until ?? null,

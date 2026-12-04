@@ -624,8 +624,10 @@ const k = "${leaked}"
     const later = { security_check: { later: { until: '2027-01-15', reason: 'after adoption' } } }
     const open = seed({ reports: [prevReport({ status: 'classified', custom_metadata: later })] })
     const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
-    await run.runSecurityCheck(open as never, P, d, 'manual')
+    const s = await run.runSecurityCheck(open as never, P, d, 'manual')
     expect(open.table('reports')[0]!.custom_metadata).toEqual(later)
+    // The run's sentence does not count it as open.
+    expect(s.sentence).toMatch(/^Nothing open now\. 1 set for later\./)
 
     const regressed = seed({ reports: [prevReport({ status: 'verified', custom_metadata: later })] })
     await run.runSecurityCheck(regressed as never, P, deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } }).d, 'manual')
@@ -857,6 +859,7 @@ describe('security check routes', () => {
         expect(report(db, n).custom_metadata).toMatchObject({ keep: 1, security_check: { accepted: { reason: 'Checked by hand', at: '2026-12-02', by: 'user-a' } } })
       }
       expect(JSON.stringify(audits)).toContain('"decision":"accept"')
+      expect(JSON.stringify(audits)).toContain('"security_check.decided"')
       expect(JSON.stringify(audits)).toContain(`{"reportId":"${R(1)}","outcome":"accepted"}`)
       // The same side effects as a status change on the report page (plugin event, Sentry links).
       expect(transitions.map((t) => `${t.reportId}:${t.previousStatus}->${t.newStatus}`)).toEqual([`${R(1)}:classified->dismissed`, `${R(2)}:classified->dismissed`])

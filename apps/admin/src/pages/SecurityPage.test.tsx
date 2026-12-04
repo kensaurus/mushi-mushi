@@ -354,10 +354,20 @@ describe('Fix all', () => {
     const result = host.querySelector('[data-testid="security-result"]')!
     expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 fix started, 1 failed, 2 skipped.')
     expect(result.textContent).toContain('A fix is already running for this report.')
-    expect(result.textContent).toContain('the proposed migration is only advice')
+    expect(result.textContent).toContain('the proposed migration only lists options')
     expect(result.textContent).toContain('Nothing to fix: accept it')
     // What the scan left out is on the result too.
     expect(result.textContent).toContain('The last scan did not check: Live test: one user reads another')
+  })
+
+  it('a finding whose draft only lists options has no Fix it, and says what to do instead', () => {
+    state.data = response({ findings: [findings()[2]!] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(button(row, 'Fix it')).toBeUndefined()
+    expect(row.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('Copy the lines you want into your own migration')
+    // It can still be accepted or set for later.
+    expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
 
   it('a commented-out draft is advice, not a fix, block comments included', () => {
