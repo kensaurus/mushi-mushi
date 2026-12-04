@@ -1974,7 +1974,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, reporter_token_hash, status, severity, category, closed_reason')
       .in('id', ids)
       .in('project_id', projectIds);
-    const beforeMap = new Map((before ?? []).map((r) => [r.id, r]));
+    // Copies: the prior state for undo must not follow the rows after the update.
+    const beforeMap = new Map((before ?? []).map((r) => [r.id, { ...r }]));
     // What each row did, for the result: ids the caller cannot see, and (for
     // "Close as fixed") reports already closed, are listed with the reason.
     const failed: Array<{ id: string; reason: string }> = ids
@@ -2206,6 +2207,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (action === 'dismiss' || action === 'set_status') {
         if (prev.status !== null) patch.status = prev.status;
         if (prev.closed_reason !== undefined) patch.closed_reason = prev.closed_reason;
+        // A bulk close as fixed stamped fixed_at (ADR 0104): back to an open status clears it, as PATCH does.
+        if (prev.status !== null && OPEN_AGAIN.has(prev.status)) patch.fixed_at = null;
       } else if (action === 'set_severity') {
         patch.severity = prev.severity;
       } else if (action === 'set_category') {

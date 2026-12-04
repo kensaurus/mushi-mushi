@@ -63,14 +63,16 @@ when a coding agent answered), from the **×** on its row, or many at once from 
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
 | **Fixed** | The reporter is told it is fixed. |
 
-**Closing stops the fix running on it.** If a worker is running a fix on the bug, the close
-dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
+**Closing stops the fix running on it.** Closing from the console or the API (one bug or many)
+stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
 (the machine stops the agent within a minute), takes the bug out of every worker queue and
 cancels a cloud fix that had not started. The result tells you what it stopped. A cloud agent
 already running is not stopped from here: the result says so, and you stop it on **Fix progress**.
 
-**How was it fixed?** Every "close as fixed" dialog has an optional field for a commit, a PR
+**How was it fixed?** The **It is fixed: close** dialogs (on a bug's page, on **Fix progress**
+and **What's stuck**) and the bulk **Close as fixed** have an optional field for a commit, a PR
 link or a short note. It is kept as a team note on the report. The reporter does not see it.
+Setting the **Status** select to Fixed closes without one.
 
 **Check this commit.** When a coding agent says a bug is already fixed and names a commit, the
 bug page offers **Check this commit**. Mushi Mushi reads that commit from the app's connected
@@ -86,8 +88,9 @@ commit), it says which.
 3. In the bulk bar, press **Close as fixed**, add one note for all of them if you like, and confirm.
 
 One request closes them. The result says how many closed, which were skipped because they
-were already closed, and which failed and why. **Undo** puts the status back for 10 minutes; it
-cannot take back the messages reporters were sent. The bulk bar also has **Set status**,
+were already closed, and which failed and why. **Undo** puts the status back for 10 minutes. It
+cannot take back the messages reporters were sent, and it does not restart a fix it stopped or put
+the bug back in a worker queue. The bulk bar also has **Set status**,
 **Set severity**, **Dismiss** (with a reason) and **Send to my worker**.
 
 The API: `POST /v1/admin/reports/bulk` with `{ "ids": [...], "action": "close_fixed", "note": "..." }`,

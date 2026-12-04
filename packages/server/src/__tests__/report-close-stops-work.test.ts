@@ -178,10 +178,53 @@ describe('bulk "Close as fixed" with one note (POST /bulk close_fixed)', () => {
     expect(db.table('report_bulk_mutations')[0]).toMatchObject({ action: 'set_status' })
   })
 
+  it('undo puts the status back and clears fixed_at', async () => {
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R2], action: 'close_fixed' })
+    const mutationId = res.json.data?.mutation_id as string
+    expect(typeof mutationId).toBe('string')
+    db.table('report_bulk_mutations')[0]!.expires_at = new Date(Date.now() + 600_000).toISOString()
+    const undo = await call('POST', `/v1/admin/reports/bulk/${mutationId}/undo`)
+    expect(undo.status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R2)).toMatchObject({ status: 'classified', fixed_at: null })
+  })
+
   it('a bulk dismiss stops the run too', async () => {
     const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'dismiss', reason: 'false_alarm' })
     expect(res.status).toBe(200)
     expect(claim().outcome).toBe('stopped')
+  })
+})
+
+describe('reads that must not fail open', () => {
+  it('verdict=already_fixed with no match lists nothing, never the whole list', async () => {
+    const res = await call('GET', '/v1/admin/reports?verdict=already_fixed')
+    expect(res.status).toBe(200)
+    expect(res.json.data?.reports).toEqual([])
+  })
+
+  it('verdict=already_fixed lists the report whose latest attempt says so', async () => {
+    db.table('fix_attempts').push({ id: 'a1', report_id: R1, project_id: P, status: 'failed', failure_category: 'already_fixed', created_at: '2026-12-04T01:00:00Z' })
+    const res = await call('GET', '/v1/admin/reports?verdict=already_fixed')
+    expect(((res.json.data?.reports ?? []) as Array<{ id: string }>).map((r) => r.id)).toEqual([R1])
+  })
+
+  it('an unknown verdict value is a 400', async () => {
+    expect((await call('GET', '/v1/admin/reports?verdict=nope')).status).toBe(400)
+  })
+
+  it("check-commit on a report in an app the caller cannot reach is a 404 and reads nothing", async () => {
+    db.table('reports').push({ ...report('2000000e-0000-4000-8000-0000000000aa', 'classified'), project_id: 'other-project' })
+    const tables: string[] = []
+    const from = db.from.bind(db)
+    db.from = ((name: string) => {
+      tables.push(name)
+      return from(name)
+    }) as typeof db.from
+    const res = await call('POST', '/v1/admin/reports/2000000e-0000-4000-8000-0000000000aa/check-commit')
+    expect(res.status).toBe(404)
+    // The verdict and the repositories are never read for a report the caller cannot reach.
+    expect(tables).not.toContain('fix_attempts')
+    expect(tables).not.toContain('project_repos')
   })
 })
 
