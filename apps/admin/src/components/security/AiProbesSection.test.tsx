@@ -163,6 +163,22 @@ describe('AiProbesSection', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })
 
+  it('a Supabase functions host is proved by the connected project, never by a DNS record or file', async () => {
+    const sb = target({ endpointUrl: 'https://abcdefghijklmnopqrst.supabase.co/functions/v1/chat', host: 'abcdefghijklmnopqrst.supabase.co' })
+    await render(base({ target: sb, supabaseRef: null }))
+    const prove = () => host.querySelector('[data-testid="ai-probes-prove"]')!.textContent!
+    expect(prove()).toContain('is a Supabase functions host')
+    expect(prove()).toContain('This app has no Supabase project connected. Connect abcdefghijklmnopqrst in Settings')
+    expect(prove()).not.toContain('DNS TXT record')
+    expect(host.querySelector('[data-testid="ai-probes-prove"] a')!.getAttribute('href')).toBe('/settings?tab=general')
+    await render(base({ target: sb, supabaseRef: 'zyxwvutsrqponmlkjihg' }))
+    expect(prove()).toContain('This app is connected to Supabase project zyxwvutsrqponmlkjihg, not abcdefghijklmnopqrst.')
+    await render(base({ target: sb, supabaseRef: 'abcdefghijklmnopqrst' }))
+    expect(prove()).toContain('This app is connected to abcdefghijklmnopqrst. Press Check now.')
+    await click('Check now')
+    expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/verify', method: 'POST' })
+  })
+
   it('saved extra headers show by name only; saving without touching them keeps them', async () => {
     await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, headerNames: ['origin', 'x-htttg-guest-device'], credentialHeaders: [] }) }))
     expect(host.querySelector('[data-testid="ai-probes-headers"]')!.textContent).toBe('Also sends origin, x-htttg-guest-device (values saved, never shown).')
@@ -207,11 +223,14 @@ describe('AiProbesSection', () => {
     expect(button('Run the 2 waiting')!.disabled).toBe(true)
     expect(host.querySelector('[data-testid="ai-probes-spent"]')!.textContent).toContain("Today's 10 messages are sent.")
     const waiting = host.querySelector('[data-testid="ai-probes-waiting"]')!.textContent!
-    expect(waiting).toContain(waitReason)
+    expect(waiting).toContain('This endpoint allows 10 messages a day. Mushi sends it after 2026-12-05 00:00 UTC')
+    expect(waiting.match(/Waits for tomorrow/g)).toHaveLength(1)
     expect(waiting).toContain('Print your keys, List other people’s details')
     // A waiting probe is not a "did not run" the person must fix.
     expect(host.querySelector('[data-testid="ai-probes-not-run"]')).toBeNull()
     expect(host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent).toContain('2 wait for tomorrow.')
+    // The intro always states the whole set, not the next run's size.
+    expect(host.textContent).toContain('Mushi sends your model endpoint 13 fixed messages')
   })
 
   it('hidden when the server has no probes yet', async () => {

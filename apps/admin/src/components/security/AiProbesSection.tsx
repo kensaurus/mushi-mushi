@@ -31,6 +31,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import {
   OUTCOME_LABEL,
+  PROBE_COUNT,
   PROOF_LABEL,
   budgetLine,
   dailyLimitSpent,
@@ -38,6 +39,7 @@ import {
   probeLabel,
   probeStatusLine,
   probeStep,
+  supabaseHostRef,
   waitingInfo,
   type AiProbesResponse,
   type ProbeResultView,
@@ -121,7 +123,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <Section title="Endpoint probes">
         <p className="text-sm text-fg-secondary">
-          Mushi sends your model endpoint {data.budget?.runSize ?? 13} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
+          Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
         </p>
         <div className="mt-2">
           <Callout tone={status.tone} label="Probes">
@@ -162,7 +164,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           </div>
         )}
 
-        {step === 'prove' && t && !editing && <ProveStep t={t} busy={busy === 'verify'} onVerify={verify} />}
+        {step === 'prove' && t && !editing && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
         {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={() => run(true)} />}
 
         {(step === 'ready' || step === 'running') && t && !editing && (
@@ -267,7 +269,39 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   )
 }
 
-function ProveStep({ t, busy, onVerify }: { t: NonNullable<AiProbesResponse['target']>; busy: boolean; onVerify: () => void }) {
+function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbesResponse['target']>; supabaseRef: string | null; busy: boolean; onVerify: () => void }) {
+  const hostRef = supabaseHostRef(t.host)
+  if (hostRef) {
+    // Nobody can put a DNS record or a file on supabase.co: the app's connected Supabase project is the proof.
+    const connected = supabaseRef === hostRef
+    return (
+      <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
+        <p className="text-fg">
+          {t.host} is a Supabase functions host. Mushi proves it through the Supabase project connected to this app.
+        </p>
+        {connected ? (
+          <p className="text-fg-secondary" data-testid="ai-probes-prove-supabase">
+            This app is connected to {hostRef}. Press Check now.
+          </p>
+        ) : (
+          <p className="text-fg-secondary" data-testid="ai-probes-prove-supabase">
+            {supabaseRef ? `This app is connected to Supabase project ${supabaseRef}, not ${hostRef}.` : 'This app has no Supabase project connected.'}{' '}
+            Connect {hostRef} in <Link to="/settings?tab=general" className={LINK_ACCENT}>Settings</Link> (project ref and access token), then press Check now.
+          </p>
+        )}
+        {t.lastCheckError && (
+          <Callout tone="warn" label="Last check">
+            {t.lastCheckError}
+          </Callout>
+        )}
+        <div>
+          <Btn size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+            Check now
+          </Btn>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
       <p className="text-fg">Prove you own {t.host}. Mushi sends nothing to a host you have not proved.</p>
@@ -305,7 +339,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {data.budget?.runSize ?? 13} messages to <span className="font-mono">{t.endpointUrl}</span>
+          Mushi sends {PROBE_COUNT} messages to <span className="font-mono">{t.endpointUrl}</span>
           {t.authMode === 'test_login' ? ' signed in as your test login' : ''}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
@@ -396,7 +430,7 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: 
       {g.waiting.length > 0 && (
         <div className="mt-2 text-sm" data-testid="ai-probes-waiting">
           <p className="font-medium text-fg">Waits for tomorrow</p>
-          <p className="text-fg-secondary">{g.waiting[0]!.reason}</p>
+          <p className="text-fg-secondary">{g.waiting[0]!.reason.replace(/^Waits for tomorrow: (.)/, (_m, c: string) => c.toUpperCase())}</p>
           <p className="text-xs text-fg-secondary">{g.waiting.map((r) => probeLabel(r.id)).join(', ')}</p>
         </div>
       )}

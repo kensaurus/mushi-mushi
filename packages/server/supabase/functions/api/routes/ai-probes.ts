@@ -155,10 +155,11 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, null)
   if (a instanceof Response) return a
-  const [t, runs, sc] = await Promise.all([
+  const [t, runs, sc, ps] = await Promise.all([
     db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', a.projectId).maybeSingle(),
     db.from('ai_probe_runs').select('id, trigger, status, sent, started_at, finished_at, summary, error').eq('project_id', a.projectId).order('started_at', { ascending: false }).limit(10),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', a.projectId).maybeSingle(),
+    db.from('project_settings').select('supabase_project_ref').eq('project_id', a.projectId).maybeSingle(),
   ])
   if (tablesMissing(t.error) || tablesMissing(runs.error)) return c.json({ ok: true, data: { available: false } })
   if (t.error || runs.error) return jsonError(c, 'DB_ERROR', 'Could not read the endpoint probes.', 500)
@@ -201,6 +202,8 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
       budget: await budget(db, a.projectId, now, plannedSize(row)),
       sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,
       testLoginSaved: Boolean(s.public_key && s.test_a_email_ref && s.test_a_password_ref),
+      // The Supabase project connected to this app: its functions host is proved by the connection.
+      supabaseRef: ((ps.data ?? null) as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null,
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
     },
   })

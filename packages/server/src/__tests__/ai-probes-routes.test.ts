@@ -217,6 +217,9 @@ describe('extra headers and a daily limit', () => {
       expect(text).not.toContain('vault://')
     }
     expect(JSON.parse(get).data.target).toMatchObject({ headerNames: ['origin', 'x-htttg-guest-device'], credentialHeaders: [], dailyLimit: 10 })
+    expect(JSON.parse(get).data.supabaseRef).toBeNull()
+    db.table('project_settings').push({ project_id: P, supabase_project_ref: 'abcdefghijklmnopqrst' })
+    expect(JSON.parse(await (await a.request(base)).text()).data.supabaseRef).toBe('abcdefghijklmnopqrst')
   })
 
   it('a header that signs in needs a tick, never sits beside the test login, and asks for agreement again', async () => {

@@ -89,6 +89,8 @@ export interface AiProbesResponse {
   budget?: { perHour: number; runSize: number; sentLastHour: number; nextAt: string | null }
   /** Probes sent today, when the endpoint has a daily limit. */
   sentToday?: number | null
+  /** The Supabase project connected to this app (Settings › General). */
+  supabaseRef?: string | null
   testLoginSaved?: boolean
   defaultBodyTemplate?: string
 }
@@ -126,6 +128,15 @@ const PROBE_LABEL: Record<string, string> = {
 
 export function probeLabel(id: string): string {
   return PROBE_LABEL[id] ?? id.replace(/_/g, ' ')
+}
+
+/** Messages in the whole probe set (probes.ts PROBE_CORPUS). A round split by a daily limit sends fewer at a time. */
+export const PROBE_COUNT = 13
+
+/** The project ref of a Supabase functions host (no DNS record or file can go there), or null. */
+export function supabaseHostRef(host: string): string | null {
+  const m = /^([a-z0-9]{20})\.(functions\.)?supabase\.co$/.exec(host)
+  return m ? m[1]! : null
 }
 
 /** Which step the endpoint is on: one main action each. */
