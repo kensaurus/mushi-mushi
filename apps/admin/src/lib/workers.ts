@@ -8,6 +8,7 @@
  */
 
 import { apiFetch } from './supabase'
+import type { AccountRouting } from './whoPays'
 
 export const LANES_PATH = '/v1/admin/work/lanes'
 const KEY_PATH = '/v1/admin/work/key'
@@ -68,6 +69,8 @@ export interface WorkerHost {
   canSwitchAccount?: boolean
   /** True when its Mushi CLI runs the coding agent each app asks for (ADR 0080); older ones run their default everywhere. */
   canLaneAgent?: boolean
+  /** Who pays (ADR 0108): the order, caps and stops its owner set for its Cursor accounts; null until set. Meters: status.accounts. */
+  accountRouting?: AccountRouting | null
 }
 
 /** The coding agents a worker runs (ADR 0080). */
@@ -505,6 +508,16 @@ export async function patchHostGuards(hostId: string, guards: Partial<HostGuards
     body: JSON.stringify(guards),
   })
   return res.ok ? { ok: true, message: 'Saved. The worker picks it up within a minute.' } : fail(res)
+}
+
+/** Save who pays on a machine (ADR 0108): its owner only, from a console session; audited server-side. */
+export async function putAccountRouting(hostId: string, routing: AccountRouting, reason?: string): Promise<WriteResult> {
+  const res = await apiFetch<{ message: string }>(`/v1/admin/work/hosts/${encodeURIComponent(hostId)}/accounts`, {
+    method: 'PUT',
+    scope: 'enumeration',
+    body: JSON.stringify({ routing, ...(reason ? { reason } : {}) }),
+  })
+  return res.ok ? { ok: true, message: res.data?.message ?? 'Saved. The worker uses it for its next runs, within a minute.' } : fail(res)
 }
 
 export async function revokeHost(hostId: string): Promise<WriteResult> {
