@@ -109,9 +109,9 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
 
   const list = (
     <>
-      <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-subtle" data-testid="mcp-connected-apps">
+      <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid="mcp-connected-apps">
         {rows.map((row) => (
-          <li key={row.client_id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+          <li key={row.client_id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-fg">
                 {row.name}
