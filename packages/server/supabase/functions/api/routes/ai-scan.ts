@@ -97,11 +97,24 @@ function tablesMissing(error: { code?: string; message?: string } | null): boole
 }
 
 /** Report status → the state the page shows. */
-export function reportState(status: string, resolutionKind: string | null): 'open' | 'fixing' | 'reopened' | 'merged_still_open' | 'dismissed' | 'closed_proven' | 'closed' {
+/**
+ * `merged`: when the fix merged (reports.fixed_at) and when a re-scan last saw it still there
+ * (custom_metadata.ai_scan.checkedAt with live = still_open). Only a re-scan after the merge
+ * can say "still found"; before that the fix waits for its re-scan.
+ */
+export function reportState(
+  status: string,
+  resolutionKind: string | null,
+  merged: { fixedAt?: string | null; stillOpenAt?: string | null } = {},
+): 'open' | 'fixing' | 'reopened' | 'merged_rescan_pending' | 'merged_still_open' | 'dismissed' | 'closed_proven' | 'closed' {
   if (status === 'fixing' || status === 'in_progress') return 'fixing'
   if (status === 'reopened') return 'reopened'
   if ((AI_OPEN_STATUSES as readonly string[]).includes(status)) return 'open'
-  if (status === 'fixed') return 'merged_still_open'
+  if (status === 'fixed') {
+    const seen = merged.stillOpenAt ? Date.parse(merged.stillOpenAt) : NaN
+    const fixed = merged.fixedAt ? Date.parse(merged.fixedAt) : NaN
+    return Number.isFinite(seen) && (!Number.isFinite(fixed) || seen >= fixed) ? 'merged_still_open' : 'merged_rescan_pending'
+  }
   if (status === 'dismissed') return 'dismissed'
   if ((status === 'verified' || status === 'resolved') && resolutionKind === 'ai_rescan') return 'closed_proven'
   return 'closed'
@@ -125,7 +138,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   if (a instanceof Response) return a
   const [runs, reports, settings, repo] = await Promise.all([
     db.from('ai_scan_runs').select('id, origin, trigger, status, commit_sha, started_at, finished_at, summary, error').eq('project_id', a.projectId).order('started_at', { ascending: false }).limit(10),
-    db.from('reports').select('id, status, severity, summary, pattern_key, environment, custom_metadata, created_at, updated_at').eq('project_id', a.projectId).eq('source', AI_SCAN_SOURCE).is('parent_report_id', null).order('created_at', { ascending: false }).limit(300),
+    db.from('reports').select('id, status, severity, summary, pattern_key, environment, custom_metadata, fixed_at, created_at, updated_at').eq('project_id', a.projectId).eq('source', AI_SCAN_SOURCE).is('parent_report_id', null).order('created_at', { ascending: false }).limit(300),
     db.from('ai_scan_settings').select('overrides, mcp_pins, updated_at').eq('project_id', a.projectId).maybeSingle(),
     db.from('project_repos').select('repo_url').eq('project_id', a.projectId).eq('is_primary', true).maybeSingle(),
   ])
@@ -146,7 +159,9 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
     })
     .map((r) => {
       const meta = ((r.environment ?? {}) as { aiScan?: { ruleId?: string; scanner?: string; file?: string; line?: number; owasp?: string[]; title?: string; why?: string; fix?: string } }).aiScan ?? {}
-      const resolution = ((r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string; at?: string } }).resolution ?? null
+      const cm = (r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string; at?: string }; ai_scan?: { live?: string; checkedAt?: string } }
+      const resolution = cm.resolution ?? null
+      const stillOpenAt = cm.ai_scan?.live === 'still_open' ? cm.ai_scan.checkedAt ?? null : null
       const ruleId = (AI_RULE_ID_LIST as readonly string[]).includes(meta.ruleId ?? '') ? meta.ruleId! : null
       return {
         reportId: r.id,
@@ -161,7 +176,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         file: meta.file ?? null,
         line: meta.line ?? null,
         owasp: meta.owasp ?? [],
-        state: reportState(String(r.status), resolution?.kind ?? null),
+        state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }),
         proof: resolution?.kind === 'ai_rescan' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,
       }

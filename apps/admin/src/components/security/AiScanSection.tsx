@@ -183,7 +183,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
             {active.map((f) => (
-              <AiFindingRow key={f.reportId} f={f} quiet={fixable.length > 1} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
+              <AiFindingRow key={f.reportId} f={f} quiet={fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
             ))}
           </ul>
         </Section>
@@ -265,7 +265,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload }: {
   )
 }
 
-function AiFindingRow({ f, quiet, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; quiet: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
+function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
   const [reason, setReason] = useState('')
   const sev = f.severity ? AI_SEVERITY_LABEL[f.severity] ?? null : null
   const where = whereLine(f)
@@ -279,14 +279,20 @@ function AiFindingRow({ f, quiet, busy, onFix, onRetest, onAccept, canRetest }: 
       {where && <p className="mt-1 font-mono text-xs text-fg-secondary">{where}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
+      {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
       {f.state === 'merged_still_open' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but the last full scan still finds it. Re-scan after it reaches your default branch.</p>}
+      {(f.state === 'merged_rescan_pending' || f.state === 'merged_still_open') && f.scanner === 'llm_calls' && partialModelCalls && (
+        <p className="mt-1 text-sm text-fg-secondary" data-testid="ai-scan-needs-cli">
+          Scan now reads up to 300 source files of a repo this size, so it cannot prove this one closed. Run <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code> in your CI to close it.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap gap-2">
         {(f.state === 'open' || f.state === 'reopened') && (
           <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>
         )}
-        {f.state === 'merged_still_open' && canRetest && (
+        {(f.state === 'merged_still_open' || f.state === 'merged_rescan_pending') && canRetest && (
           <Btn size="sm" variant="ghost" onClick={onRetest} disabled={busy} aria-busy={busy || undefined}>
             Re-scan
           </Btn>

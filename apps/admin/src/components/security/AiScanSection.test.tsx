@@ -146,6 +146,16 @@ describe('AiScanSection', () => {
     expect(result).toContain('Secret written into an MCP config (.cursor/mcp.json): No fix lane for this app.')
   })
 
+  it('a merged fix waits for its re-scan; a model-call finding on a partial scan says to run the CLI', async () => {
+    await render(response({ findings: [finding({ state: 'merged_rescan_pending' }), finding({ reportId: 'r5', key: 'k5', title: 'Model key shipped to the browser', scanner: 'llm_calls', file: 'src/ai.ts', state: 'merged_still_open' })] }))
+    const rows = [...host.querySelectorAll('[data-testid="ai-scan-finding"]')].map((r) => r.textContent ?? '')
+    expect(rows[0]).toContain('Merged, re-scan pending')
+    expect(rows[0]).toContain('Mushi re-scans your repo now')
+    expect(rows[0]).not.toContain('npx mushi-mushi security scan --push in your CI')
+    expect(rows[1]).toContain('Merged, still found')
+    expect(host.querySelector('[data-testid="ai-scan-needs-cli"]')?.textContent).toContain('npx mushi-mushi security scan --push')
+  })
+
   it('approving tools sends approveTools: latest', async () => {
     await render(response())
     await click('Approve these tools')

@@ -322,7 +322,10 @@ describe('ai scan routes', () => {
   })
 
   it('reports the state of a merged, a proven-closed and a dismissed finding', () => {
-    expect(routes.reportState('fixed', null)).toBe('merged_still_open')
+    // Merged: pending until a re-scan after the merge still finds it.
+    expect(routes.reportState('fixed', null)).toBe('merged_rescan_pending')
+    expect(routes.reportState('fixed', null, { fixedAt: '2026-12-04T05:00:00Z', stillOpenAt: '2026-12-03T05:00:00Z' })).toBe('merged_rescan_pending')
+    expect(routes.reportState('fixed', null, { fixedAt: '2026-12-04T05:00:00Z', stillOpenAt: '2026-12-04T06:00:00Z' })).toBe('merged_still_open')
     expect(routes.reportState('verified', 'ai_rescan')).toBe('closed_proven')
     expect(routes.reportState('verified', null)).toBe('closed')
     expect(routes.reportState('dismissed', null)).toBe('dismissed')

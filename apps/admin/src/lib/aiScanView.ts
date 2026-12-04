@@ -11,7 +11,7 @@
 import type { BadgeTone } from '../components/ui'
 
 export type AiSeverity = 'high' | 'medium' | 'low' | 'info'
-export type AiState = 'open' | 'fixing' | 'reopened' | 'merged_still_open' | 'closed_proven' | 'dismissed' | 'closed'
+export type AiState = 'open' | 'fixing' | 'reopened' | 'merged_rescan_pending' | 'merged_still_open' | 'closed_proven' | 'dismissed' | 'closed'
 type AiScanner = 'agent_rules' | 'mcp_config' | 'llm_calls'
 
 export interface AiFindingView {
@@ -80,6 +80,7 @@ export const AI_STATE_LABEL: Record<AiState, { label: string; tone: BadgeTone }>
   open: { label: 'Open', tone: 'danger' },
   fixing: { label: 'Fix in progress', tone: 'info' },
   reopened: { label: 'Back again', tone: 'danger' },
+  merged_rescan_pending: { label: 'Merged, re-scan pending', tone: 'info' },
   merged_still_open: { label: 'Merged, still found', tone: 'warn' },
   closed_proven: { label: 'Closed, proven', tone: 'ok' },
   dismissed: { label: 'Dismissed', tone: 'neutral' },
@@ -94,7 +95,7 @@ const SCANNER_LABEL: Record<AiScanner, string> = {
 
 export const CLI_COMMAND = 'npx mushi-mushi security scan --push'
 
-const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_still_open']
+const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_rescan_pending', 'merged_still_open']
 
 export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingView[] {
   return findings.filter((f) => ACTIVE.includes(f.state))
