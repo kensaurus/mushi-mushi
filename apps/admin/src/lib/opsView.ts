@@ -194,14 +194,20 @@ export interface FeedThreadItem {
   latestAt?: string
 }
 
+/** The facts as one comparable string, in the order they were sent. */
+const factsKey = (e: Pick<OpsEvent, 'facts'>): string => JSON.stringify(e.facts ?? [])
+
 /**
- * Follow-ups that repeat their opening event (same kind, severity, title and body) fold into it:
- * one release failure showed as a row plus three identical replies, each with its own Acknowledge
- * (scorecard 2026-12-03 C7). Returns the thread without them and their ids, oldest first.
+ * Follow-ups that repeat their opening event (same kind, severity, title, body and facts) fold
+ * into it: one release failure showed as a row plus three identical replies, each with its own
+ * Acknowledge (scorecard 2026-12-03 C7). A follow-up whose facts differ (another build number)
+ * is a new failure and keeps its own row. Returns the thread without the repeats and their ids.
  */
 function foldRepeatedReplies(t: ThreadView): { thread: ThreadView; repeatIds: string[]; latestAt: string | null } {
   const e = t.event
-  const same = (r: OpsEvent) => r.kind === e.kind && r.severity === e.severity && r.title === e.title && (r.body ?? '') === (e.body ?? '')
+  const key = factsKey(e)
+  const same = (r: OpsEvent) =>
+    r.kind === e.kind && r.severity === e.severity && r.title === e.title && (r.body ?? '') === (e.body ?? '') && factsKey(r) === key
   const repeats = t.replies.filter(same)
   if (repeats.length === 0) return { thread: t, repeatIds: [], latestAt: null }
   return { thread: { event: e, replies: t.replies.filter((r) => !same(r)) }, repeatIds: repeats.map((r) => r.id), latestAt: repeats[repeats.length - 1]!.occurred_at }
