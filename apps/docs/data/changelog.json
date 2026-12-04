@@ -1536,13 +1536,14 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.44.1",
       "0.44.0"
     ],
     "highlights": [],
     "packages": [
       {
         "name": "@mushi-mushi/cli",
-        "version": "0.44.0"
+        "version": "0.44.1"
       }
     ]
   },

@@ -616,11 +616,11 @@ Latest tag: `v1.0.7`
 
 ## v0.44.x
 
-Latest tag: `v0.44.0`
+Latest tag: `v0.44.1`
 
 ### Packages bumped
 
-- `@mushi-mushi/cli` → 0.44.0
+- `@mushi-mushi/cli` → 0.44.1
 
 ## v0.43.x
 
