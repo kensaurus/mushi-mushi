@@ -35,7 +35,7 @@ import { readProjectOrganizationId } from '../_shared/project-org.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { qualityDecision } from '../_shared/quality-gate-db.ts'
-import { activeFreezes, freezeMessage } from '../_shared/quality-rollback.ts'
+import { activeFreezes, freezeMessage } from '../_shared/quality-gate-read.ts'
 import {
   fetchPullRequestDetails,
   fetchPullRequestFiles,
@@ -291,7 +291,23 @@ const liveDeps: MergeQueueDeps = {
   updateBranch: githubUpdateBranch,
   behindBy: githubBehindBy,
   ready: markPullRequestReady,
-  merge: gatedMergePullRequest,
+  // ADR 0102: check the head with the quality gate first and store its verdict; the shared
+  // merge gate then reads it (and refuses a head the gate never checked).
+  merge: async (db, input) => {
+    if (input.fixAttemptId && input.expectedHeadSha) {
+      try {
+        const { data } = await db.from('fix_attempts').select('id, project_id, branch, llm_model').eq('id', input.fixAttemptId).maybeSingle()
+        const attempt = data as { id: string; project_id: string; branch: string | null; llm_model: string | null } | null
+        if (attempt) {
+          const pr = await fetchPullRequestDetails(input.token, input.ref, input.number).catch(() => null)
+          await qualityDecision(db, { attempt, headSha: input.expectedHeadSha, files: () => fetchPullRequestFiles(input.token, input.ref, input.number), now: new Date(), title: pr?.title ?? null })
+        }
+      } catch (err) {
+        log.warn('quality gate check before merge failed', { err: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    return gatedMergePullRequest(db, input)
+  },
   finalize: finalizeFixMerge,
   requeueReview: requeueReviewForNewHead,
   markKeyUsedUp: markCursorKeyExhausted,

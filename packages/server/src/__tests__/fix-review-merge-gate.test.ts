@@ -54,7 +54,9 @@ let db: FakeDb
 const REPOS = [{ project_id: '1000000f-0000-4000-8000-0000000000aa', repo_url: 'https://github.com/acme/app', is_primary: true }]
 function makeDb(tables: Record<string, Row[]>, opts?: Parameters<typeof makeFakeDb>[1]): FakeDb {
   // autoId: an approval row gets its id like Postgres' default (ADR 0088).
-  return makeFakeDb({ project_repos: REPOS, ...tables }, { autoId: true, ...opts })
+  // A stored "ship" for the head stands in for the quality gate check every path where Mushi
+  // merges on its own runs first (ADR 0102); a test that is about the gate passes its own rows.
+  return makeFakeDb({ project_repos: REPOS, fix_quality_checks: [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'ship', reasons: [], approved_at: null }], ...tables }, { autoId: true, ...opts })
 }
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -1007,13 +1009,11 @@ describe('the quality gate at the shared merge gate (ADR 0102)', () => {
       merge: { mergeMethod: 'squash' },
     } as never)
   }
-  const SETTINGS = [{ project_id: P, quality_gate_mode: 'block', quality_ui_models: ['grok-4.7-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [] }]
-  const hexFile = { filename: 'src/Card.tsx', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1,2 @@\n+const c = "#ff0000"' }
-  const migration = { filename: 'supabase/migrations/20261204_grants.sql', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+grant all on t to anon;' }
+  const SETTINGS = [{ project_id: P, quality_gate_mode: 'block' }]
+  const verdict = (v: string, reasons: string[] = []) => [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: v, reasons, approved_at: null }]
 
-  it('Mushi never merges a held head on its own; a console member is refused; an owner overrides with a reason (audited)', async () => {
-    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS })
-    mocks.files.mockResolvedValue({ files: [hexFile], complete: true })
+  it('a stored hold: Mushi never merges it, a console member is refused, an owner overrides with a reason (audited)', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: verdict('hold', ['A colour written as a hex code instead of a design token. (src/Card.tsx)']) })
     expect(await serviceMerge()).toMatchObject({ ok: false, code: 'QUALITY_HOLD' })
     const member = await call('POST', MERGE, {})
     expect(member.status).toBe(409)
@@ -1027,24 +1027,26 @@ describe('the quality gate at the shared merge gate (ADR 0102)', () => {
     expect(meta).toMatchObject({ gate_overrides: ['QUALITY_HOLD'], override_reason: 'Token added in the same release' })
   })
 
-  it('a high-risk change needs a person: Mushi waits, a person in the console is that person', async () => {
-    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS })
-    mocks.files.mockResolvedValue({ files: [migration], complete: true })
+  it('needs-you: Mushi waits, a person in the console is that person', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: verdict('needs_you', ['It changes the database (supabase/migrations/1.sql), so a person looks first, whichever model wrote it.']) })
     const out = await serviceMerge()
     expect(out).toMatchObject({ ok: false, code: 'QUALITY_NEEDS_YOU' })
     expect((out as { message: string }).message).toContain('the database')
     expect(mocks.merge).not.toHaveBeenCalled()
-    const person = await call('POST', MERGE, {})
-    expect(person.status).toBe(200)
+    expect((await call('POST', MERGE, {})).status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
   })
 
-  it('warn mode stores the verdict and stops nothing', async () => {
-    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ ...SETTINGS[0], quality_gate_mode: 'warn' }] })
-    mocks.files.mockResolvedValue({ files: [hexFile], complete: true })
-    const out = await serviceMerge()
-    expect(out).toMatchObject({ ok: true })
-    expect(db.table('fix_quality_checks')).toEqual([expect.objectContaining({ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'hold' })])
+  it('a head the gate never checked: Mushi does not merge it on its own; a person\'s merge is their own review', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: [] })
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'QUALITY_NOT_CHECKED' })
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect((await call('POST', MERGE, {})).status).toBe(200)
+  })
+
+  it('warn mode shows the verdict but stops nothing', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ project_id: P, quality_gate_mode: 'warn' }], fix_quality_checks: verdict('hold') })
+    expect(await serviceMerge()).toMatchObject({ ok: true })
   })
 
   it('a rolled-back release freezes the repo: Mushi merges no fix there until the revert merges', async () => {

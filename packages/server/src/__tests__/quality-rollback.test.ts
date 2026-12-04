@@ -9,7 +9,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { activeFreezes, freezeMessage, liftFreeze, revertFix, rollbackBranchName, rollbackRelease, type RevertFixAttempt, type RollbackGithub } from '../../supabase/functions/_shared/quality-rollback.ts'
+import { revertFix, rollbackBranchName, rollbackRelease, type RevertFixAttempt, type RollbackGithub } from '../../supabase/functions/_shared/quality-rollback.ts'
+import { activeFreezes, freezeMessage, liftFreeze } from '../../supabase/functions/_shared/quality-gate-read.ts'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
 const NOW = new Date('2026-12-04T03:00:00Z')

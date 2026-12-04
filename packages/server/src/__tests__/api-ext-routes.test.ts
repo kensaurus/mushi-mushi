@@ -29,6 +29,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
+  // 2026-12-04: the quality gate and rollback (ADR 0102); api-loop was at its upload budget.
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -79,8 +81,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'safety', register: 'registerSafetyRoutes', count: 5 },
   // 2026-12-02: the break-even card (ADR 0098).
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
-  // 2026-12-04: the quality gate and rollback (ADR 0102).
-  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 8 },
 ]
 
 describe('route groups that run in api-loop', () => {

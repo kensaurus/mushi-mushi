@@ -78,7 +78,6 @@ import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
-import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 
 ensureSentry('api-loop')
 
@@ -147,8 +146,6 @@ registerIdentityRoutes(app)
 registerSafetyRoutes(app)
 // Each app's paying-customer target from its cost lines (ADR 0098, 2026-12-02).
 registerBreakEvenRoutes(app)
-// The quality gate and rollback for AI-made fixes and releases (ADR 0102, 2026-12-04).
-registerQualityGateRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -72,6 +72,7 @@ import { registerSdkHealthRoutes } from '../api/routes/sdk-health.ts'
 import { registerPipelineRoutes } from '../api/routes/pipeline.ts'
 import { registerReportSentryRoutes } from '../api/routes/report-sentry.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
+import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
@@ -151,6 +152,9 @@ registerAccountsRegisterRoutes(app)
 registerOpsRoutes(app)
 // Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)
+// The quality gate and rollback for AI-made fixes and releases (ADR 0102, 2026-12-04): api-loop was
+// at its upload budget, so they live here.
+registerQualityGateRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

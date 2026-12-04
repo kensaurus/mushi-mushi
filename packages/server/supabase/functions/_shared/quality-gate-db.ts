@@ -233,8 +233,9 @@ export async function evaluateFixQuality(
   },
 ): Promise<{ policy: QualityPolicy; quality: StoredQuality } | null> {
   const { attempt, headSha, now } = input
-  // The head goes into a filter: a commit sha only.
-  if (!/^[0-9a-f]{7,64}$/i.test(headSha)) throw new Error('not a commit sha')
+  // The head goes into a PostgREST or() filter: letters and digits only, so no
+  // comma, dot or parenthesis can change the filter (a GitHub head is 40 hex).
+  if (!/^[0-9A-Za-z]{1,64}$/.test(headSha)) throw new Error('not a commit sha')
   const policy = await loadQualityPolicy(db, attempt.project_id)
   if (!policy) return null
   const existing = await readQuality(db, attempt.id, headSha)

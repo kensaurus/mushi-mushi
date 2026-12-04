@@ -14,7 +14,6 @@
  *                                                model's record (and whether it lost trust)
  *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it (a mode change needs a reason)
  *   POST /v1/admin/projects/:id/release-freezes/:freezeId/lift  owner/admin: lift a freeze with a reason
- *   GET  /v1/admin/quality/fixes                 ?projectId= recent fix PRs with model and verdict
  *
  * Console session (jwtAuth) only: these act on GitHub for the app.
  */
@@ -24,13 +23,14 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
+import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
 import { approveQuality, evaluateFixQuality, fixMadeBy, loadQualityPolicy, modelRecordFor, readQuality } from '../../_shared/quality-gate-db.ts'
 import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLICY_DEFAULTS, type QualityPolicy } from '../../_shared/quality-gate.ts'
-import { activeFreezes, freezeMessage, liftFreeze, revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
+import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
+import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
 
 type Ctx = Context<{ Variables: Variables }>
@@ -290,37 +290,5 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     if (!ok) return jsonError(c, 'NOT_FOUND', 'That freeze is not open any more.', 404)
     await logAudit(db, projectId, userId, 'release.freeze_lifted', 'release_rollback', freezeId, { reason }).catch(() => {})
     return c.json({ ok: true, data: { lifted: true } })
-  })
-
-  app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {
-    const db = getServiceClient()
-    const userId = c.get('userId') as string
-    const wanted = c.req.query('projectId') ?? null
-    let projectIds: string[]
-    if (wanted) {
-      if (!UUID_RE.test(wanted)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
-      const access = await userCanAccessProject(db, userId, wanted)
-      if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
-      projectIds = [wanted]
-    } else {
-      projectIds = await enumerateAccessibleProjectIds(c, db, userId)
-    }
-    if (projectIds.length === 0) return c.json({ ok: true, data: { rows: [] } })
-    const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
-    const { data: checks, error } = await db
-      .from('fix_quality_checks')
-      .select('fix_attempt_id, project_id, head_sha, verdict, reasons, ui_touched, model, agent, approved_at, evaluated_at')
-      .in('project_id', projectIds)
-      .gte('evaluated_at', since)
-      .order('evaluated_at', { ascending: false })
-      .limit(300)
-    if (error) return dbError(c, error)
-    // The newest verdict per fix.
-    const seen = new Set<string>()
-    const rows = ((checks ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string }>).filter((r) => (seen.has(r.fix_attempt_id) ? false : (seen.add(r.fix_attempt_id), true)))
-    const ids = rows.map((r) => r.fix_attempt_id)
-    const { data: atts } = ids.length ? await db.from('fix_attempts').select('id, pr_url, pr_number, summary, pr_state, merged_at').in('id', ids) : { data: [] }
-    const byId = new Map(((atts ?? []) as Array<Record<string, unknown> & { id: string }>).map((a) => [a.id, a]))
-    return c.json({ ok: true, data: { rows: rows.map((r) => ({ ...r, fix: byId.get(r.fix_attempt_id) ?? null })) } })
   })
 }
