@@ -95,6 +95,12 @@ describe('the capture workflow', () => {
     expect(build).toContain('capacitor.config.*')
     expect(build).toContain('npx cap add android')
     expect(build.indexOf('npx cap sync android')).toBeLessThan(build.indexOf('./gradlew assembleDebug'))
+    // A Capacitor app installs, builds and syncs even when android/ is committed (lets-talk, 2026-12-04).
+    const capacitor = build.split('\n').map((l) => l.trim())
+    const gate = capacitor.indexOf('if ls capacitor.config.* >/dev/null 2>&1; then')
+    expect(gate).toBeGreaterThanOrEqual(0)
+    expect(capacitor.slice(gate + 1, gate + 3)).toEqual(['npm ci', 'npm run build'])
+    expect(build).not.toContain('! -f android/gradlew ] && ls capacitor')
     // A gradlew without its executable bit (committed from Windows) still runs (lets-talk, 2026-12-04).
     expect(build).toContain('sh ./gradlew assembleDebug')
     expect(build).not.toMatch(/&& \.\/gradlew/)
