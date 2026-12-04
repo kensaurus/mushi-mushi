@@ -24,8 +24,8 @@ import {
   type QualityPolicy,
   type QualityResult,
   type QualityVerdict,
-  type ScreenScore,
 } from './quality-gate.ts'
+import { screenPairFor } from './screen-pair-db.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
 export const QUALITY_RECHECK_MS = 30 * 60_000
@@ -100,40 +100,6 @@ async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' 
     .limit(10)
   if (error) return []
   return (data ?? []) as Array<{ id: string; goal: string | null; reached: boolean | null; stalled_at: string | null; status: string; started_at: string }>
-}
-
-/**
- * Screen scores of this head (scorecard runs on its commit or branch) and,
- * for each scored path, the latest earlier score from any other scorecard run
- * of the app (the baseline).
- */
-export async function screenScoresFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<ScreenScore[]> {
-  // A branch name goes into a PostgREST filter: only plain git branch characters.
-  const safeBranch = branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch) ? branch : null
-  const runs = await runsFor(db, projectId, 'scorecard', headSha, safeBranch)
-  if (runs.length === 0) return []
-  const runIds = runs.map((r) => r.id)
-  const { data: after } = await db.from('ux_surfaces').select('path, score, updated_at').in('run_id', runIds).not('score', 'is', null)
-  const latestAfter = new Map<string, number>()
-  for (const s of ((after ?? []) as Array<{ path: string; score: number; updated_at: string }>).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
-    if (!latestAfter.has(s.path)) latestAfter.set(s.path, Number(s.score))
-  }
-  if (latestAfter.size === 0) return []
-  const paths = [...latestAfter.keys()].slice(0, 30)
-  const { data: before } = await db
-    .from('ux_surfaces')
-    .select('path, score, updated_at, run_id')
-    .eq('project_id', projectId)
-    .in('path', paths)
-    .not('score', 'is', null)
-    .not('run_id', 'in', `(${runIds.join(',')})`)
-    .order('updated_at', { ascending: false })
-    .limit(300)
-  const latestBefore = new Map<string, number>()
-  for (const s of (before ?? []) as Array<{ path: string; score: number }>) {
-    if (!latestBefore.has(s.path)) latestBefore.set(s.path, Number(s.score))
-  }
-  return paths.map((path) => ({ path, before: latestBefore.get(path) ?? null, after: latestAfter.get(path) ?? null }))
 }
 
 export async function journeysFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<JourneyRun[]> {
@@ -243,8 +209,8 @@ export async function evaluateFixQuality(
 
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
-  const [scores, journeys, modelRecord, aiReview] = await Promise.all([
-    screenScoresFor(db, attempt.project_id, headSha, attempt.branch),
+  const [screenPair, journeys, modelRecord, aiReview] = await Promise.all([
+    screenPairFor(db, attempt.project_id, attempt.id, headSha),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
     madeBy.model ? modelRecordFor(db, attempt.project_id, madeBy.model, now) : Promise.resolve(null),
     aiReviewFor(db, attempt.id, headSha),
@@ -254,7 +220,7 @@ export async function evaluateFixQuality(
     files: listed?.files ?? [],
     filesComplete: listed ? listed.complete : false,
     model: madeBy.model,
-    scores,
+    screenPair,
     journeys,
     policy,
     title: input.title,
