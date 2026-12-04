@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBuildLabel, runProvenance, staleCheckNote, versionedLabel } from './screensProvenance'
+import { afterDeployOf, checkAgain, runBuildLabel, runProvenance, stoppedEarly, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -45,11 +45,66 @@ describe('which build a check shows', () => {
 })
 
 // Scorecard 2026-12-02: a check from 21 Nov was shown on 2 Dec as the current state, with no age.
-describe('staleCheckNote', () => {
-  const now = Date.parse('2026-12-02T12:00:00Z')
-  it('says how old a check over a week old is', () => {
-    expect(staleCheckNote('2026-11-21T22:03:00Z', now)).toBe('This check is 10 days old, so it may not show your app as it is now.')
-    expect(staleCheckNote('2026-11-30T12:00:00Z', now)).toBeNull()
-    expect(staleCheckNote(null, now)).toBeNull()
+// Owner 2026-12-04: still the headline at 12 days old, in a muted line, with 48 fixes merged since.
+// The rule changed from "a week old" to "three days old, or any fix shipped since" (checkAgain).
+describe('checkAgain', () => {
+  const now = Date.parse('2026-12-04T06:00:00Z')
+  it('leads with the age and the fixes since, and says the scores are from before them', () => {
+    expect(checkAgain('2026-11-21T13:03:57Z', { fixes: 48, fixedFindings: 36 }, now)).toEqual({
+      days: 12,
+      fixes: 48,
+      line: 'Your last check is 12 days old, and 48 fixes shipped since.',
+      scoresNote: 'These scores are from 21 Nov, before those fixes.',
+    })
+  })
+  it('calls a check three days old out of date, even with no fix since', () => {
+    expect(checkAgain('2026-11-30T19:20:48Z', { fixes: 0 }, now)?.line).toBe('Your last check is 3 days old. Your app may have changed since.')
+    expect(checkAgain('2026-12-01T14:02:31Z', { fixes: 0 }, now)).toBeNull()
+    expect(checkAgain('2026-12-01T14:02:31Z', null, now)).toBeNull()
+  })
+  it('calls a recent check out of date once one of its own problems was fixed, not for any fix', () => {
+    // An active app merges fixes every day: they alone never make a recent check out of date.
+    expect(checkAgain('2026-12-04T01:00:00Z', { fixes: 4, fixedFindings: 0 }, now)).toBeNull()
+    expect(checkAgain('2026-12-04T01:00:00Z', { fixes: 4, fixedFindings: 1 }, now)).toEqual({
+      days: 0,
+      fixes: 4,
+      line: 'Your last check is from today, and 1 of its problems was fixed since.',
+      scoresNote: 'These scores are from 4 Dec, before that fix.',
+    })
+    expect(checkAgain(null, { fixes: 3, fixedFindings: 3 }, now)).toBeNull()
+  })
+})
+
+describe('stoppedEarly (live re-score 2026-12-04)', () => {
+  const budget = 'Grouping did not finish: This check used all the AI budget held for it when it started. Check again to review what it left out.'
+
+  it('says a check ran out of its AI budget, what it left out, and keeps the server words for the hover', () => {
+    expect(stoppedEarly({ status: 'done', error: budget }, 5)).toEqual({
+      line: 'This check stopped early: the AI budget held for it ran out. 5 pages were not reviewed, and its problems were not grouped, so Fix these first is missing.',
+      detail: budget,
+    })
+  })
+
+  it("reads the older server's persona wording as the same budget stop", () => {
+    const old = "Grouping did not finish: This run has used the AI budget it reserved (its persona's cost cap). Start a new run, or raise the cap."
+    expect(stoppedEarly({ status: 'done', error: old }, 1)?.line).toBe('This check stopped early: the AI budget held for it ran out. 1 page was not reviewed, and its problems were not grouped, so Fix these first is missing.')
+  })
+
+  it('says nothing for a check that finished whole, or one still running', () => {
+    expect(stoppedEarly({ status: 'done', error: null }, 0)).toBeNull()
+    expect(stoppedEarly({ status: 'running', error: budget }, 3)).toBeNull()
+  })
+
+  it('names another error plainly, without inventing what was left out', () => {
+    expect(stoppedEarly({ status: 'done', error: 'Scoring stopped: the server took too long.' }, 0)?.line).toBe('This check stopped early: it hit an error.')
+  })
+})
+
+describe('afterDeployOf', () => {
+  it('names the deploy an automatic check followed, and nothing for a check someone started', () => {
+    expect(afterDeployOf('After deploy 1.4.2 · Check my site · viewport 412x915')).toBe('after deploy 1.4.2')
+    expect(afterDeployOf('After deploy commit abcdef1 · Signed-in pages')).toBe('after deploy commit abcdef1')
+    expect(afterDeployOf('Check my site · viewport 412x915')).toBeNull()
+    expect(afterDeployOf(null)).toBeNull()
   })
 })

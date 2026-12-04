@@ -92,7 +92,7 @@ export function fillValue(value: string, identity: Identity | null): string | nu
   })
 }
 
-/** @internal Exported for tests only. Pure: the text with every identity value replaced by its placeholder. */
+/** Pure: the text with every identity value replaced by its placeholder. */
 export function redact<T>(value: T, identity: Identity | null): T {
   if (!identity) return value
   // Each value as it can appear: as typed, quoted in an accessibility snapshot or JSON (\" and \\), and URL-encoded.

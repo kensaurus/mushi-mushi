@@ -23,10 +23,12 @@ description: Every screen of your app on one map, with Claude's review beside ea
 | Part | What it tells you |
 | --- | --- |
 | The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("glot 1.117.0") shows that label. "Version not recorded" when the capture did not say |
+| An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. Its numbers say which day they are from |
+| A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
-| Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens |
+| Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens. A problem you made a bug, whose fix shipped after the check, moves to **Fixed since this check** with its pull request ("Fixed in PR #1346 on 3 Dec. Check again to confirm") and is not counted. A fix that shipped before the check that still sees the problem stays open: it did not clear it |
 | The map | Every screen, grouped by section (Home, Practice, Chat…), with its score. A screen that is the same as another is greyed out |
 | A screen, opened | The picture beside Claude's review: what is wrong, whether it is serious, and the fix |
 | Past checks | Every earlier check with its build and the number of screens it saved, to open and compare |
@@ -46,6 +48,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
@@ -58,9 +61,36 @@ set up (the site watch, the audit, the monitor), else where most of its bug repo
 else where the SDK reported from. An owner or admin presses **Use … as this app's address**
 to save it and start the check in one go; anyone else sees who can.
 
+When the saved address is where your app used to run (Mushi has not heard from the app there
+for two weeks and hears from it at another address now), the card says so, fills in the new
+address, and the button saves it before checking.
+
 Mushi checks only your own app. The address must be on a host the app uses: an address it
 set up, an origin its SDK reported from, or a host at least two of its bug reports came from.
 Any other site is refused.
+
+An address that shows your site's not-found page (a 404 status, or a page titled like
+"404" or "Page not found") is shown with its picture but never scored, and the check line
+counts it ("25 of 85 pages · 3 not found"). Pages people opened in your phone app are not
+taken as website pages.
+
+**Check my site** never signs in. An address with a user name or password in it is refused:
+use **Check signed-in pages** for pages behind a sign-in.
+
+### Check again after each deploy
+
+On the **Check my site** card, an owner or admin can turn on **Check again after each deploy**.
+About 10 minutes after each production deploy Mushi sees, it repeats your last check:
+a website check as a website check, signed-in pages on your computer as signed-in pages.
+It runs at most once a day, never while a check is open, and costs what a check you start
+costs. A folder upload or a phone capture is not repeated; the card says why. The check
+line says which deploy a check followed ("after deploy 1.4.2").
+
+### A check that stopped early
+
+When a check runs out of the AI budget held for it, or hits an error before it finishes,
+Overview says so in one line: why it stopped, how many pages were not reviewed, and
+whether the problems were grouped. **Check again** reviews what it left out.
 
 ## Which build a check shows
 

@@ -19,18 +19,23 @@ const flog = log.child('work-fresh-eyes')
 /** A queued run nobody took in this long stops (fresh-eyes-queue.ts FRESH_EYES_QUEUED_TTL_MS). */
 const QUEUED_TTL_MS = 24 * 3_600_000
 
-/** A queued capture is ready once its build's artifact is recorded (screens-capture-queue.ts captureBuildReady). */
-const captureReady = (p: unknown) => {
-  const x = p as { kind?: unknown; artifactId?: unknown } | null
-  return !!x && x.kind === 'worker_capture' && typeof x.artifactId === 'number'
+/**
+ * A queued capture this daemon can take now (screens-capture-queue.ts
+ * captureBuildReady): a phone app's once its build's artifact is recorded
+ * (`screens_capture`), a website's signed-in pages at once (`screens_web`, ADR 0110).
+ */
+const captureReady = (p: unknown, takes: readonly string[]) => {
+  const x = p as { kind?: unknown; artifactId?: unknown; platform?: unknown } | null
+  if (!x || x.kind !== 'worker_capture') return false
+  return x.platform === 'web' ? takes.includes('screens_web') : takes.includes('screens_capture') && typeof x.artifactId === 'number'
 }
 
 /**
  * Lane ids among `lanes` whose app has work waiting that this daemon runs:
- * a first-time user test (`fresh_eyes`) or a ready capture (`screens_capture`).
+ * a first-time user test (`fresh_eyes`) or a ready capture (`screens_capture`, `screens_web`).
  */
 export async function lanesToWake(db: Db, lanes: ReadonlyArray<{ id: string; projectId: string }>, takes: readonly string[], now: Date): Promise<string[]> {
-  const kinds = [...(takes.includes('fresh_eyes') ? ['fresh_eyes'] : []), ...(takes.includes('screens_capture') ? ['scorecard'] : [])]
+  const kinds = [...(takes.includes('fresh_eyes') ? ['fresh_eyes'] : []), ...(takes.includes('screens_capture') || takes.includes('screens_web') ? ['scorecard'] : [])]
   if (kinds.length === 0 || lanes.length === 0) return []
   const projectIds = [...new Set(lanes.map((l) => l.projectId))]
   const { data, error } = await db
@@ -47,7 +52,7 @@ export async function lanesToWake(db: Db, lanes: ReadonlyArray<{ id: string; pro
   }
   const waiting = new Set(
     ((data ?? []) as Array<{ project_id: string; kind: string; current_progress?: unknown }>)
-      .filter((r) => r.kind === 'fresh_eyes' || captureReady(r.current_progress))
+      .filter((r) => r.kind === 'fresh_eyes' || captureReady(r.current_progress, takes))
       .map((r) => r.project_id),
   )
   return lanes.filter((l) => waiting.has(l.projectId)).map((l) => l.id)

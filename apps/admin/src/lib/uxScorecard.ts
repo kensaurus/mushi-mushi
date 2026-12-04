@@ -104,6 +104,8 @@ interface UxCauseMark {
   at: string
   /** The bug it was made into ("Make it a bug"). */
   reportId: string | null
+  /** That bug's fix shipped: the PR that carried it and when (at null: marked fixed, no merge on record). */
+  fixed?: { pr: number | null; url: string | null; at: string | null } | null
 }
 
 /** Marked findings, every check: confirmed (or made a bug) and not a problem. */
@@ -125,6 +127,25 @@ export function accuracyLabel(a: UxScorecardAccuracy | null | undefined): { valu
 /** The cause was marked "not a problem": shown greyed, never counted. */
 export function causeDismissed(c: Pick<UxScorecardCause, 'mark'>): boolean {
   return c.mark?.verdict === 'not_a_problem'
+}
+
+/**
+ * The bug made from this cause shipped its fix after the check started
+ * (owner 2026-12-04: 36 of 47 "Fix these first" items had shipped and still
+ * read as open): listed apart as "Fixed since this check", never counted
+ * until a new check confirms it. A fix that merged before the check, and is
+ * still seen on it, stays open: it did not work.
+ */
+export function causeFixedSince(c: Pick<UxScorecardCause, 'mark'>, checkedAt: string | null | undefined): boolean {
+  const f = c.mark?.verdict === 'bug' ? c.mark.fixed : null
+  if (!f) return false
+  if (!f.at || !checkedAt) return true
+  return Date.parse(f.at) > Date.parse(checkedAt)
+}
+
+/** Counted in the check's numbers: not marked "not a problem" and not fixed since the check. */
+export function causeCounted(c: Pick<UxScorecardCause, 'mark'>, checkedAt: string | null | undefined): boolean {
+  return !causeDismissed(c) && !causeFixedSince(c, checkedAt)
 }
 
 /** Where a run's screens came from (ADR 0073): a browser, or a phone app's own screenshots. */
@@ -191,6 +212,8 @@ interface UxSiteCheckLine {
   known: number | null
   /** Pages that did not finish loading (shown, never scored). */
   notLoaded: number
+  /** Addresses that showed the site's not-found page (shown, never scored); absent on an older server. */
+  notFound?: number
   version: UxSiteCheckVersion | null
   /** "1.4.0 (812)", with "(from reports)" when read from bug reports. */
   versionLabel: string | null
@@ -269,7 +292,7 @@ export interface UxScorecardData {
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -285,6 +308,18 @@ export interface UxScorecardData {
   checking?: UxCheckingNow | null
   /** The app's marked findings, every check (R6); absent on an older server. */
   accuracy?: UxScorecardAccuracy | null
+  /** Fixes of this app merged after the check started (owner 2026-12-04); absent on an older server. */
+  fixesSince?: { count: number; latestAt: string | null } | null
+  /** The check's address is where the app used to run: where its SDK reports from now. */
+  moved?: UxAddressMoved | null
+}
+
+/** An address the app moved away from (its SDK went quiet there; `to` is live). */
+interface UxAddressMoved {
+  from: string
+  to: string
+  lastSeenFrom: string
+  lastSeenTo: string
 }
 
 interface UxScorecardSummary {
@@ -450,7 +485,10 @@ export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): bool
  */
 export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>): string | null {
   const s = run.siteCheck
-  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
+  // Addresses that showed the site's not-found page are said, so the count reads true (live re-score 2026-12-04).
+  const notFound = s && (s.notFound ?? 0) > 0 ? ` · ${s.notFound} not found` : ''
+  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}${notFound}`
+  if (notFound) return notFound.slice(3)
   const a = run.appCapture
   // A capture queued before the plan counted the app's screens says nothing, never "5 of 5".
   if (!a || !(a.planned > 0) || a.known == null) return null

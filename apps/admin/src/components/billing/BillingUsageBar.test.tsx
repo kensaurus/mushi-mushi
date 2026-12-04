@@ -77,8 +77,9 @@ describe('BillingUsageBar', () => {
   })
 
   it('scopes the 30-day line to the app and links an empty app to SDK health', async () => {
+    // The fixture is a no-charge account: its reports are "counted", never "billed" (changed 2026-12-04).
     const text = await renderBar({ quotaInStrip: true })
-    expect(text).toContain('Billed reports from kensaur.us · last 30 days')
+    expect(text).toContain('Counted reports from kensaur.us · last 30 days')
     const link = [...container.querySelectorAll('a')].find((a) => a.textContent === 'Check SDK health')
     expect(link?.getAttribute('href')).toBe('/connect?project=p1#connect-sdk-health')
   })
@@ -95,5 +96,16 @@ describe('BillingUsageBar', () => {
     const text = await renderBar({ quotaInStrip: false })
     expect(container.querySelector('[role="progressbar"]')).not.toBeNull()
     expect(text).toMatch(/Fixes merged/)
+  })
+
+  // Screens check 2026-12-04: "Admin account — no charges … nothing is billed" above "60 billed reports".
+  it('says counted, not billed, on a no-charge account, and billed on a paying one', async () => {
+    const days = DAYS.map((d, i) => ({ ...d, reports: i === 29 ? 5 : 0 }))
+    const free = await renderBar({ quotaInStrip: true, usageSeries: { days } })
+    expect(free).toContain('5 counted reports')
+    expect(free).not.toMatch(/billed/i)
+    const paid = await renderBar({ quotaInStrip: true, usageSeries: { days }, complimentary: false })
+    expect(paid).toContain('Billed reports from kensaur.us')
+    expect(paid).toContain('5 billed reports')
   })
 })

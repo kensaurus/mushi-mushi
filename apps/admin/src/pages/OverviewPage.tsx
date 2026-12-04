@@ -297,8 +297,8 @@ function NoSessionsList({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWo
       <ul className="divide-y divide-edge">
         {cards.map((card) => {
           const tone = healthToneFor(card)
-          const badge = healthBadgeLabel(card, tone)
           const worst = recipeWorst.get(card.project_id) ?? null
+          const badge = healthBadgeLabel(card, tone, worst)
           const pick = () => setActiveProjectIdSnapshot(card.project_id)
           return (
             <li key={card.project_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs">
@@ -336,7 +336,7 @@ function NoSessionsList({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWo
 function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWorst: ElementState | null }) {
   const dauValues = (card.dau_spark ?? []).map((p) => p.dau)
   const healthTone = healthToneFor(card)
-  const badge = healthBadgeLabel(card, healthTone)
+  const badge = healthBadgeLabel(card, healthTone, recipeWorst)
   const hasSessions = card.sessions_7d > 0
 
   const handleSwitchProject = () => {

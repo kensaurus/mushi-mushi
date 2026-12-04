@@ -130,3 +130,39 @@ describe('the words and the address', () => {
     expect(new URL(findingAddress('https://x.test/screens?screen=/a', { check: RUN, finding: 'ux:copy:x' })).searchParams.get('screen')).toBeNull()
   })
 })
+
+// Owner 2026-12-04: 36 of 47 "Fix these first" bugs had a merged fix and still read "Made a bug" in red.
+describe('a bug whose fix shipped', () => {
+  const bug = { verdict: 'bug' as const, reason: null, note: null, at: '2026-12-02T01:00:00Z', reportId: 'r1' }
+  const checkedAt = '2026-11-21T13:03:57Z'
+
+  it('names the PR and asks for a new check when it shipped after the check', () => {
+    expect(markLine({ ...bug, fixed: { pr: 1346, url: 'https://github.com/a/b/pull/1346', at: '2026-12-03T05:00:00Z' } }, checkedAt)).toBe('Fixed in PR #1346 on 3 Dec. Check again to confirm')
+    expect(markLine({ ...bug, fixed: { pr: null, url: null, at: null } }, checkedAt)).toBe('Marked fixed. Check again to confirm')
+  })
+
+  it('says the fix did not clear it when it shipped before the check that still sees it', () => {
+    expect(markLine({ ...bug, fixed: { pr: 1200, url: null, at: '2026-11-20T05:00:00Z' } }, checkedAt)).toBe('Fixed in PR #1200 on 20 Nov, but still seen on this check')
+  })
+
+  it('links the PR beside the bug', () => {
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ScreensFindingActions, {
+            projectId: P,
+            runId: RUN,
+            cause: cause({ mark: { ...bug, fixed: { pr: 1346, url: 'https://github.com/a/b/pull/1346', at: '2026-12-03T05:00:00Z' } } }),
+            onChanged: vi.fn(),
+            checkedAt,
+          }),
+        ),
+      ),
+    )
+    expect(byTest('finding-fixed').textContent).toBe('Fixed in PR #1346 on 3 Dec. Check again to confirm')
+    const pr = [...host.querySelectorAll('a')].find((a) => a.textContent === 'PR #1346')
+    expect(pr?.getAttribute('href')).toBe('https://github.com/a/b/pull/1346')
+  })
+})

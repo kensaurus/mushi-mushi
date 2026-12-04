@@ -50,6 +50,7 @@ import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
 import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
 import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
 import { registerUxCaptureSetupRoutes } from '../api/routes/ux-capture-setup.ts'
+import { registerUxCaptureSignedInRoutes } from '../api/routes/ux-capture-signed-in.ts'
 import { registerUxCaptureBuildRoutes } from '../api/routes/ux-capture-build.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
@@ -99,6 +100,8 @@ registerUxCaptureRoutes(app)
 registerUxSiteCheckRoutes(app)
 // Screens' "Set up automatic captures": a capture workflow PR and Capture now (ux-capture-setup.ts).
 registerUxCaptureSetupRoutes(app)
+// Screens' "Check signed-in pages": a computer of the person's signs in and takes them (ux-capture-signed-in.ts, ADR 0110).
+registerUxCaptureSignedInRoutes(app)
 // The capture workflow's "build ready": a computer of the person's takes the screens (ADR 0079).
 registerUxCaptureBuildRoutes(app)
 registerPersonaRoutes(app)

@@ -193,7 +193,8 @@ export function captureFolder(key: string): string {
   return key.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-').slice(0, 110) || 'root'
 }
 
-function writeCapture(dir: string, c: PageCapture): string {
+/** Write one capture as `<dir>/pages/<page>/{facts.json, early.png, settled.png}`; returns its folder. */
+export function writeCapture(dir: string, c: PageCapture): string {
   const folder = join(dir, 'pages', captureFolder(c.facts.key))
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'facts.json'), JSON.stringify(c.facts, null, 2))
@@ -396,7 +397,7 @@ async function pagesToScore(session: BrowserSession, opts: ScorecardOptions): Pr
 }
 
 /** The version a web app publishes about itself; nothing when it publishes none. */
-async function readWebBuild(page: Page, url: string): Promise<UploadBuild> {
+export async function readWebBuild(page: Page, url: string): Promise<UploadBuild> {
   const meta = await page
     .evaluate(() => {
       for (const name of ['version', 'app-version', 'release']) {

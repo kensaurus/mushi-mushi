@@ -9,6 +9,9 @@
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/group      — CLI: group the run's issues into root causes (one model call)
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/file       — CLI: file the top root causes as `ux_scorecard` reports
  *   GET  /v1/admin/projects/:pid/ux-scorecard[?run=<id>]        — console: pages worst first with their trend, the causes, the runs
+ *        Also: each bug made from a finding carries `mark.fixed` ({ pr, url, at }) once its fix merged;
+ *        `fixesSince` ({ count, latestAt }) counts fixes merged after the check started; `moved`
+ *        ({ from, to, lastSeenFrom, lastSeenTo }) when the check's address is where the app used to run.
  *   PATCH /v1/admin/projects/:pid/ux-scorecard  { viewport }     — console: the viewport this app is scored at ("1440x900")
  *   PUT    /v1/admin/projects/:pid/ux-scorecard-marks             — console: Confirm or Not a problem on a cause, kept across checks (R5)
  *   DELETE /v1/admin/projects/:pid/ux-scorecard-marks { patternKey } — console: take a verdict back
@@ -100,13 +103,14 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
-import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
-import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
+import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
+import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
 import { readWorkerCaptureProgress } from '../../_shared/screens-capture-queue.ts'
-import { CauseMarkBody, chosenFiling, loadCauseMarks, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
+import { CauseMarkBody, chosenFiling, loadCauseMarks, loadShippedFixes, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
+import { loadSdkSeen, movedSiteOrigin } from '../../_shared/site-address.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -174,7 +178,7 @@ function rescored(pages: readonly ScoredPage[], platform: string | null | undefi
  */
 async function chargeOrRefuse(c: Ctx, db: Db, runRowId: string, usd: number): Promise<Response | null> {
   const charged = await chargeRunBudget(db, runRowId, usd)
-  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', RUN_BUDGET_SPENT_MESSAGE, 402)
+  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
   if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
   return null
 }
@@ -234,6 +238,12 @@ async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
  * (ux-site-check.ts): its server loop scores as the member who started the
  * check, with no browser session.
  */
+/** Where a check looked: a website check's address, else the address the capture recorded. */
+function checkAddress(r: Record<string, unknown>): string | null {
+  const p = readSiteCheckProgress(r.current_progress)
+  return [p?.address, r.env_url, r.start_url].find((v): v is string => typeof v === 'string' && /^https?:\/\//i.test(v)) ?? null
+}
+
 export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, opts: { auth?: MiddlewareHandler } = {}): void {
   const adminOrApiKeyWrite = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:write' })
   // A worker's capture (ADR 0079) syncs, uploads and scores its own run; writeAccess checks its claim.
@@ -614,6 +624,19 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── Console: the scorecard ────────────────────────────────────────────────
+  /** Fixes of this app that merged after `since`: how many, and the newest. Best effort: null when unreadable. */
+  async function fixesMergedSince(db: ReturnType<typeof getServiceClient>, projectId: string, since: string): Promise<{ count: number; latestAt: string | null } | null> {
+    const { data, count, error } = await db
+      .from('fix_attempts')
+      .select('merged_at', { count: 'exact' })
+      .eq('project_id', projectId)
+      .gt('merged_at', since)
+      .order('merged_at', { ascending: false })
+      .limit(1)
+    if (error) return null
+    return { count: count ?? 0, latestAt: ((data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null }
+  }
+
   app.get('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKeyRead(), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
@@ -647,6 +670,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             checked: p.pages.length,
             known: p.known,
             notLoaded: p.failed.filter((f) => f.code === 'not_loaded').length,
+            // Addresses that showed the site's not-found page: shown, never scored (live re-score 2026-12-04).
+            notFound: p.failed.filter((f) => f.code === 'not_found').length,
             version: p.version,
             versionLabel: siteCheckVersionLabel(p.version),
           }
@@ -698,12 +723,19 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // Read whatever the run stored (a blob over the limit reads as its top causes). One severity per cause,
     // counted only on the screens that carry it, every screen listed; serious first, then by rank.
     const marks = await loadCauseMarks(db, projectId)
+    // A bug made from a finding whose fix shipped says so ("Fixed in PR #N"), instead of staying red (owner 2026-12-04).
+    const bugIds = [...marks.values()].filter((m) => m.verdict === 'bug' && m.reportId).map((m) => m.reportId!)
+    const [shipped, fixesSince, sdkSeen] = await Promise.all([
+      loadShippedFixes(db, projectId, bugIds),
+      fixesMergedSince(db, projectId, run.started_at),
+      loadSdkSeen(db, projectId),
+    ])
     // Each cause carries your verdict (R5); one you marked "not a problem" is shown greyed and never counted.
     const causes = consolidateCauses(
       parseCauses(run.findings).filter((c) => !isMushiOwnUiCause(c)),
       scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues, facts: p.facts })),
       sameAs,
-    ).map((cause) => ({ ...cause, mark: markView(markForCause(cause, marks)) }))
+    ).map((cause) => ({ ...cause, mark: markView(markForCause(cause, marks), shipped) }))
     const dismissed = new Set(causes.filter((cause) => cause.mark?.verdict === 'not_a_problem').map((cause) => cause.patternKey))
     const countedCauses = causes.filter((cause) => !dismissed.has(cause.patternKey))
     const byIssue = issueCauseIndex(causes)
@@ -744,7 +776,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A page that never finished loading is shown as such, never scored.
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
-      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE) }))
+      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE), notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE) }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)
@@ -813,6 +845,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         checking,
         // The share of marked findings that were real, every check (R6).
         accuracy: markAccuracy(marks.values()),
+        // Fixes that merged after this check started: its scores predate them (owner 2026-12-04).
+        fixesSince,
+        // The check's address is where the app used to run (ADR 0091 moved the console): null, or where it runs now.
+        moved: movedSiteOrigin(checkAddress(run), sdkSeen, new Date()),
         ...(shots ? { shots } : {}),
       },
     })

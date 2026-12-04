@@ -944,11 +944,15 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
   '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
+  // "Check again after each deploy" (ADR 0110 amendment).
+  '/v1/admin/projects/:pid/ux-site-check/after-deploy',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
   '/v1/admin/projects/:pid/ux-captures/automation/run',
   '/v1/admin/projects/:pid/ux-captures/automation/setup',
+  // Screens: "Check signed-in pages" (ux-capture-signed-in.ts, ADR 0110).
+  '/v1/admin/projects/:pid/ux-captures/signed-in',
 ]);
 // "Use the same GitHub access as <app>" (github-share.ts) and Connections for every app
 // (connections.ts): served by api-loop (api size budget, 2026-12-01).

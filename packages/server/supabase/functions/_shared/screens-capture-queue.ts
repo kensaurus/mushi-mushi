@@ -18,9 +18,15 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
-import type { Runner } from './fresh-eyes-queue.ts'
+import type { ClaimAccount, Runner } from './fresh-eyes-queue.ts'
 
 export const CAPTURE_TAKE = 'screens_capture'
+/**
+ * A daemon whose mushi-ux can take signed-in pages of a website in its own
+ * browser (ADR 0110). Only such a daemon is offered a web capture: an older
+ * one would read the claim as a phone app's.
+ */
+export const CAPTURE_WEB_TAKE = 'screens_web'
 export const CAPTURE_CLAIM_KIND = 'capture'
 export const WORKER_CAPTURE_KIND = 'worker_capture'
 /** The artifact the workflow uploads the debug APK as. */
@@ -50,11 +56,17 @@ export interface CapturePage {
 /** current_progress of a worker capture: its plan and where its build is. */
 export interface WorkerCaptureProgress {
   kind: typeof WORKER_CAPTURE_KIND
+  /** android: a phone app's build on an emulator (ADR 0079); web: the website's signed-in pages in the worker's own browser (ADR 0110). */
+  platform: 'android' | 'web'
   pages: CapturePage[]
-  /** The app id the workflow built (its APP_ID); null until the build is ready. */
+  /** The app id the workflow built (its APP_ID); null until the build is ready. Always null on the web. */
   appId: string | null
-  /** owner/name the workflow runs in. */
-  repo: string
+  /** owner/name the workflow runs in; null on the web (nothing is built). */
+  repo: string | null
+  /** web: the address the pages are under, signed in with a test account when the app has them on. */
+  url: string | null
+  /** web: the browser size the pages are taken at. */
+  viewport: { width: number; height: number } | null
   /** The computer the capture was queued for (it may be another one of the person's that takes it). */
   hostname: string | null
   githubRunId: number | null
@@ -65,7 +77,36 @@ export interface WorkerCaptureProgress {
 }
 
 export function newWorkerCaptureProgress(input: { pages: CapturePage[]; repo: string; hostname: string | null; known?: number | null }): WorkerCaptureProgress {
-  return { kind: WORKER_CAPTURE_KIND, pages: input.pages, appId: null, repo: input.repo, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
+  return { kind: WORKER_CAPTURE_KIND, platform: 'android', pages: input.pages, appId: null, repo: input.repo, url: null, viewport: null, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
+}
+
+/** A website's signed-in pages, taken by a computer of the person's (ADR 0110): nothing to build, ready when queued. */
+export function newWebCaptureProgress(input: { pages: CapturePage[]; url: string; viewport: { width: number; height: number }; hostname: string | null; known?: number | null }): WorkerCaptureProgress {
+  return { kind: WORKER_CAPTURE_KIND, platform: 'web', pages: input.pages, appId: null, repo: null, url: input.url, viewport: input.viewport, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
+}
+
+/** Pure: the address a web capture may open: https, or http on this computer only; no sign-in details in it. */
+export function webCaptureUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 500) return null
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return null
+  }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return null
+  if (u.username || u.password) return null
+  u.hash = ''
+  u.search = ''
+  return u.toString()
+}
+
+const viewportOf = (raw: unknown): { width: number; height: number } | null => {
+  if (!raw || typeof raw !== 'object') return null
+  const v = raw as Record<string, unknown>
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 320 && n <= 3840
+  return ok(v.width) && ok(v.height) ? { width: v.width, height: v.height } : null
 }
 
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -74,16 +115,25 @@ const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSaf
 export function readWorkerCaptureProgress(raw: unknown): WorkerCaptureProgress | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const p = raw as Record<string, unknown>
-  if (p.kind !== WORKER_CAPTURE_KIND || typeof p.repo !== 'string' || !REPO_RE.test(p.repo) || !Array.isArray(p.pages)) return null
+  if (p.kind !== WORKER_CAPTURE_KIND || !Array.isArray(p.pages)) return null
+  // A capture queued before ADR 0110 names no platform: it is a phone app's.
+  const platform = p.platform === 'web' ? 'web' : p.platform === undefined || p.platform === 'android' ? 'android' : null
+  if (!platform) return null
+  const url = platform === 'web' ? webCaptureUrl(p.url) : null
+  const viewport = platform === 'web' ? viewportOf(p.viewport) : null
+  if (platform === 'web' ? !url || !viewport : typeof p.repo !== 'string' || !REPO_RE.test(p.repo)) return null
   const pages = (p.pages as Array<Record<string, unknown>>)
     .filter((x) => x && typeof x.key === 'string' && (x.path === null || typeof x.path === 'string') && typeof x.label === 'string')
     .map((x) => ({ key: x.key as string, path: x.path as string | null, label: x.label as string }))
     .slice(0, CAPTURE_MAX_PAGES)
   return {
     kind: WORKER_CAPTURE_KIND,
+    platform,
     pages,
-    appId: typeof p.appId === 'string' && APP_ID_RE.test(p.appId) ? p.appId : null,
-    repo: p.repo,
+    appId: platform === 'android' && typeof p.appId === 'string' && APP_ID_RE.test(p.appId) ? p.appId : null,
+    repo: platform === 'android' ? (p.repo as string) : null,
+    url,
+    viewport,
     hostname: typeof p.hostname === 'string' ? p.hostname.slice(0, 80) : null,
     githubRunId: isInt(p.githubRunId) ? p.githubRunId : null,
     artifactId: isInt(p.artifactId) ? p.artifactId : null,
@@ -92,9 +142,15 @@ export function readWorkerCaptureProgress(raw: unknown): WorkerCaptureProgress |
   }
 }
 
-/** True when the build is recorded and a computer may claim the capture. */
+/** True when the build is recorded and a computer may claim the capture. A web capture builds nothing: ready when queued. */
 export function captureBuildReady(p: WorkerCaptureProgress | null): boolean {
+  if (p?.platform === 'web') return true
   return !!p && p.artifactId !== null && p.appId !== null
+}
+
+/** The `work_hosts.takes` a computer needs to be offered this capture. */
+export function captureTakeFor(p: WorkerCaptureProgress): string {
+  return p.platform === 'web' ? CAPTURE_WEB_TAKE : CAPTURE_TAKE
 }
 
 // ── The plan ────────────────────────────────────────────────────────────────
@@ -186,9 +242,11 @@ export function queuedCaptureExpiry(p: WorkerCaptureProgress | null, startedAt: 
       : null
   }
   const ready = Date.parse(p!.buildReadyAt ?? startedAt)
-  return now.getTime() - ready > CAPTURE_READY_TTL_MS
-    ? `Your computer${p!.hostname ? ` ${p!.hostname}` : ''} did not take the capture within 3 hours. Turn it on, or start the worker on it (mushi work --daemon), then press Capture now again.`
-    : null
+  if (now.getTime() - ready <= CAPTURE_READY_TTL_MS) return null
+  const on = p!.hostname ? ` ${p!.hostname}` : ''
+  return p!.platform === 'web'
+    ? `Your computer${on} did not take the check within 3 hours. Turn it on, or start the worker on it (mushi work --daemon), then press Check signed-in pages again.`
+    : `Your computer${on} did not take the capture within 3 hours. Turn it on, or start the worker on it (mushi work --daemon), then press Capture now again.`
 }
 
 // ── The claim ───────────────────────────────────────────────────────────────
@@ -205,6 +263,32 @@ export interface CaptureClaimTarget {
 
 export function captureClaimTarget(row: { local_run_id: string }, p: WorkerCaptureProgress, apkUrl: string): CaptureClaimTarget {
   return { runId: row.local_run_id, platform: 'android', appId: p.appId!, apkUrl, pages: p.pages }
+}
+
+/**
+ * What a daemon that takes 'screens_web' gets (ADR 0110). `account` is made
+ * at the claim and sent once, in this answer only: never stored on the run,
+ * never sent to the website check (Firecrawl), which stays signed out.
+ * Every page has a path ("/" for the launch page): a browser opens addresses.
+ */
+export interface WebCaptureClaimTarget {
+  runId: string
+  platform: 'web'
+  url: string
+  viewport: { width: number; height: number }
+  pages: Array<{ key: string; path: string; label: string }>
+  account: ClaimAccount | null
+}
+
+export function webCaptureClaimTarget(row: { local_run_id: string }, p: WorkerCaptureProgress, account: ClaimAccount | null): WebCaptureClaimTarget {
+  return {
+    runId: row.local_run_id,
+    platform: 'web',
+    url: p.url!,
+    viewport: p.viewport!,
+    pages: p.pages.map((x) => ({ key: x.key, path: x.path ?? '/', label: x.label })),
+    account,
+  }
 }
 
 /**
@@ -269,6 +353,29 @@ export function captureRunnerLine(r: Runner, version: string | null): string {
       return cliCanCapture(version)
         ? `Your worker${on} needs Android Studio's emulator. Install it, then restart the worker.`
         : `Update the Mushi CLI on${on || ' your computer'} (npm i -g @mushi-mushi/cli@latest), then restart the worker.`
+  }
+}
+
+/**
+ * Pure: the one plain line about the computer that checks signed-in pages
+ * (ADR 0110). `outdated` here means its daemon sends no 'screens_web': an
+ * older Mushi CLI, or no browser for mushi-ux on that computer.
+ */
+export function webCaptureRunnerLine(r: Runner): string {
+  const on = r.hostname ? ` ${r.hostname}` : ''
+  switch (r.state) {
+    case 'ready':
+      return `Your computer${on} opens the pages in its own browser.`
+    case 'busy':
+      return `Your computer${on} opens the pages in its own browser. It is busy now, so the check waits its turn.`
+    case 'none':
+      return 'No worker for this app. Set one up on Pipeline, Workers: the check runs on a computer of yours.'
+    case 'offline':
+      return `Your computer${on} is not online. Turn it on, or start the worker on it (mushi work --daemon).`
+    case 'paused':
+      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
+    case 'outdated':
+      return `Update the Mushi CLI on${on || ' your computer'} (npm i -g @mushi-mushi/cli@latest), then restart the worker.`
   }
 }
 

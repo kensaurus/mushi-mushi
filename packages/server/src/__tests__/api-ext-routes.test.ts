@@ -83,6 +83,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
   // 2026-12-04: the console's "Who fixes your bugs, and who pays" (/credits).
   { file: 'who-fixes', register: 'registerWhoFixesRoutes', count: 1 },
+  // 2026-12-04: Screens "Check signed-in pages" (ADR 0110).
+  { file: 'ux-capture-signed-in', register: 'registerUxCaptureSignedInRoutes', count: 1 },
 ]
 
 /**
