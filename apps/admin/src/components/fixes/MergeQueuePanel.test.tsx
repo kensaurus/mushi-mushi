@@ -10,6 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as MergeQueueLib from '../../lib/mergeQueue'
+import type * as QualityGateLib from '../../lib/qualityGate'
 
 const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   rolledBack: [] as string[],
 }))
 vi.mock('../../lib/qualityGate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/qualityGate')>()
+  const actual = await importOriginal<typeof QualityGateLib>()
   return {
     ...actual,
     rollbackRelease: async (id: string) => {
