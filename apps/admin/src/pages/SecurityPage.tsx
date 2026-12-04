@@ -565,6 +565,11 @@ function FindingRow({ f, busy, picked, onPick, onFix, onChooseFix, onRetest, onD
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>
+      {f.newSinceAccepted && f.newSinceAccepted.length > 0 && (
+        <p className="mt-1 text-sm text-fg" data-testid="security-new-since-accepted">
+          Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted.join(', ')}. Accept it again if {f.newSinceAccepted.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
+        </p>
+      )}
       {f.remediation && (
         <p className="mt-1 text-sm">
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>

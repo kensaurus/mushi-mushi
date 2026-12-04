@@ -81,6 +81,8 @@ export interface SecFindingView {
   later: SecLater | null
   /** Set when a person accepted it as meant to be this way: why, and on which day. */
   accepted: { reason: string | null; at: string | null } | null
+  /** An acceptance for named objects that no longer covers what the scan finds: the objects new since then. */
+  newSinceAccepted: string[] | null
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -108,6 +110,7 @@ export function findingView(r: SecReportRow, now: Date = new Date()): SecFinding
     proof: res?.kind === 'security_recheck' && typeof res.proof === 'string' ? res.proof : null,
     later: findingState(r, now) === 'later' ? laterOf(r.custom_metadata) : null,
     accepted: acceptedOf(r),
+    newSinceAccepted: facts.acceptanceLapsed === true && Array.isArray(facts.newSinceAccepted) ? (facts.newSinceAccepted as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 20) : null,
     fixPrUrl: r.fix_pr_url,
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,

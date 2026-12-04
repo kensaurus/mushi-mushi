@@ -45,6 +45,8 @@ export interface SecFindingView {
   later?: { until: string; reason: string | null; at: string | null } | null
   /** Set when a person accepted it as meant to be this way. */
   accepted?: { reason: string | null; at: string | null } | null
+  /** Accepted before for the objects it named then; these are new since (servers from 2026-12-04 on). */
+  newSinceAccepted?: string[] | null
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null

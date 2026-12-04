@@ -1193,4 +1193,12 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     const v = findingView({ id: 'r', summary: 's', severity: 'low', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts: { level: 'INFO', remediation: 'https://supabase.com/docs/x' } } } })
     expect(v).toMatchObject({ probe: null, advisorLevel: 'INFO', remediation: 'https://supabase.com/docs/x' })
   })
+
+  it('a finding back open because its acceptance no longer covers it says which objects are new', async () => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    const row = (facts: Record<string, unknown>) => findingView({ id: 'r', summary: 's', severity: 'low', status: 'reopened', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts } } })
+    expect(row({ acceptanceLapsed: true, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] }).newSinceAccepted).toEqual(['ai_scan_runs', 'ai_scan_settings'])
+    // Accepted again (or never accepted): nothing to say.
+    expect(row({ newSinceAccepted: ['ai_scan_runs'] }).newSinceAccepted).toBeNull()
+  })
 })
