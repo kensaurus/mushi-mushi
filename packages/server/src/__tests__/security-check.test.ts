@@ -775,6 +775,122 @@ describe('security check routes', () => {
     expect(put2.status).toBe(200)
     expect(stored().find((x) => x.target === entry.target)!.only).toEqual(['a', 'b', 'c'])
   })
+
+  describe('decide: accept, later and reopen in one request', () => {
+    const LINT = 'authenticated_security_definer_function_executable'
+    const R = (n: number) => `5000000c-0000-4000-8000-00000000000${n}`
+    const secReport = (n: number, target: { kind: string; name: string }, over: Record<string, unknown> = {}) => ({
+      id: R(n), project_id: P, source: 'security_check', status: 'classified', closed_reason: null, parent_report_id: null,
+      summary: `finding ${n}`, pattern_key: `security_check:x:${target.kind}:${target.name}`, created_at: '2026-12-01T00:00:00Z', updated_at: null,
+      environment: { securityCheck: { ruleId: target.kind === 'advisor' ? 'supabase_advisor' : 'rls_off_exposed', target } }, custom_metadata: { keep: 1 },
+      ...over,
+    })
+    const runWith = (targets: string[]) => ({ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target: { kind: 'advisor', name: LINT }, targets }] } })
+    const post = (a: InstanceType<typeof HonoCtor>, body: unknown) => a.request(`/v1/admin/projects/${P}/security-check/decide`, { method: 'POST', body: JSON.stringify(body) })
+    const report = (db: FakeDb, n: number) => db.table('reports').find((r) => r.id === R(n))!
+    const accepted = (db: FakeDb) => (db.table('security_check_settings')[0]!.overrides as { accepted: Array<{ target: string; only?: string[] | null }> }).accepted
+
+    it('accepts several findings with one reason: the choice and every report change together, audited', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'bucket:logos', reason: 'brand', at: '2026-11-30' }] } }],
+        security_check_runs: [runWith(['accept_invitation', 'get_my_rank'])],
+        reports: [secReport(1, { kind: 'table', name: 'catalog' }), secReport(2, { kind: 'advisor', name: LINT })],
+      })
+      const { a, audits } = app(db)
+      const res = await post(a, { action: 'accept', reportIds: [R(1), R(2)], reason: 'Checked by hand' })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { data: { results: Array<{ reportId: string; outcome: string; detail: string }>; settings: { accepted: unknown[] } } }
+      expect(body.data.results.map((r) => r.outcome)).toEqual(['accepted', 'accepted'])
+      expect(body.data.results[1]!.detail).toContain('the 2 objects it names now')
+      expect(accepted(db)).toEqual([
+        { target: 'bucket:logos', reason: 'brand', at: '2026-11-30', only: null },
+        { target: 'table:catalog', reason: 'Checked by hand', at: '2026-12-02' },
+        { target: `advisor:${LINT}`, reason: 'Checked by hand', at: '2026-12-02', only: ['accept_invitation', 'get_my_rank'] },
+      ])
+      for (const n of [1, 2]) {
+        expect(report(db, n)).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+        expect(report(db, n).custom_metadata).toMatchObject({ keep: 1, security_check: { accepted: { reason: 'Checked by hand', at: '2026-12-02', by: 'user-a' } } })
+      }
+      expect(JSON.stringify(audits)).toContain('"decision":"accept"')
+      // The page shows them as accepted, not open.
+      const get = (await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { findings: Array<{ state: string; accepted: unknown }> } }
+      expect(get.data.findings.map((f) => f.state)).toEqual(['accepted', 'accepted'])
+      expect(get.data.findings[0]!.accepted).toEqual({ reason: 'Checked by hand', at: '2026-12-02' })
+    })
+
+    it('says why it skipped each finding it could not accept, and refuses without a reason or for a viewer', async () => {
+      const db = seed({
+        security_check_runs: [runWith([])],
+        reports: [
+          secReport(1, { kind: 'table', name: 'a' }, { status: 'fixing' }),
+          secReport(2, { kind: 'advisor', name: LINT }),
+          secReport(3, { kind: 'table', name: 'c' }, { status: 'dismissed', closed_reason: 'working_as_intended' }),
+          { ...secReport(4, { kind: 'table', name: 'd' }), source: 'sdk' },
+        ],
+      })
+      const { a } = app(db)
+      expect((await post(a, { action: 'accept', reportIds: [R(1)] })).status).toBe(400)
+      expect((await post(a, { action: 'accept', reportIds: [], reason: 'x' })).status).toBe(400)
+      expect((await post(app(db, 'viewer').a, { action: 'accept', reportIds: [R(1)], reason: 'x' })).status).toBe(403)
+      const res = await post(a, { action: 'accept', reportIds: [R(1), R(2), R(3), R(4)], reason: 'x' })
+      const results = ((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results
+      expect(results.map((r) => r.outcome)).toEqual(['skipped', 'skipped', 'skipped', 'skipped'])
+      expect(results.map((r) => r.detail)).toEqual([
+        'A fix is running for it. Cancel the fix on Fixes first, or let it finish.',
+        'The latest scan does not list what this finding names. Scan again, then accept it.',
+        'It is already accepted for this app.',
+        'Not a security finding in this app.',
+      ])
+      expect(report(db, 1).status).toBe('fixing')
+      expect(db.table('security_check_settings')).toEqual([])
+    })
+
+    it('a failed save changes no report', async () => {
+      const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
+        autoId: true,
+        failWrite: (table, op) => (table === 'security_check_settings' && op === 'upsert' ? 'boom' : null),
+      })
+      const res = await post(app(db).a, { action: 'accept', reportIds: [R(1)], reason: 'x' })
+      expect(res.status).toBe(400)
+      expect(report(db, 1).status).toBe('classified')
+    })
+
+    it('fix later keeps the report open but off the open list until its day, then it is open again', async () => {
+      const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+      const { a } = app(db)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2026-12-02' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2028-01-01' })).status).toBe(400)
+      expect((await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption' })).status).toBe(400)
+      const res = await post(a, { action: 'later', reportIds: [R(1)], reason: 'After adoption', until: '2027-01-15' })
+      expect(((await res.json()) as { data: { results: Array<{ outcome: string }> } }).data.results[0]!.outcome).toBe('later')
+      expect(report(db, 1).status).toBe('classified')
+      const get = async () => ((await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { findings: Array<{ state: string; later: unknown }> } }).data.findings[0]!
+      expect(await get()).toMatchObject({ state: 'later', later: { until: '2027-01-15', reason: 'After adoption', at: '2026-12-02' } })
+      // On its day it is open again, with no one touching it.
+      const { findingState } = await import('../../supabase/functions/_shared/security-check/read.ts')
+      expect(findingState(report(db, 1) as never, new Date('2027-01-15T00:00:00Z'))).toBe('open')
+      expect(findingState(report(db, 1) as never, new Date('2027-01-14T23:59:00Z'))).toBe('later')
+    })
+
+    it('reopen undoes an acceptance (choice and report) and brings a later finding back now', async () => {
+      const db = seed({
+        security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:catalog', reason: 'x', at: '2026-12-01' }, { target: 'bucket:logos', reason: 'brand' }] } }],
+        reports: [
+          secReport(1, { kind: 'table', name: 'catalog' }, { status: 'dismissed', closed_reason: 'working_as_intended', custom_metadata: { security_check: { accepted: { reason: 'x' } } } }),
+          secReport(2, { kind: 'table', name: 'later' }, { custom_metadata: { security_check: { later: { until: '2027-01-01', reason: 'y' } } } }),
+          secReport(3, { kind: 'table', name: 'open' }),
+        ],
+      })
+      const { a } = app(db)
+      const res = await post(a, { action: 'reopen', reportIds: [R(1), R(2), R(3)] })
+      const results = ((await res.json()) as { data: { results: Array<{ outcome: string }> } }).data.results
+      expect(results.map((r) => r.outcome)).toEqual(['reopened', 'reopened', 'skipped'])
+      expect(accepted(db).map((x) => x.target)).toEqual(['bucket:logos'])
+      expect(report(db, 1)).toMatchObject({ status: 'reopened', closed_reason: null })
+      expect((report(db, 1).custom_metadata as { security_check: Record<string, unknown> }).security_check.accepted).toBeUndefined()
+      expect((report(db, 2).custom_metadata as { security_check: Record<string, unknown> }).security_check.later).toBeUndefined()
+    })
+  })
 })
 
 describe('an accepted advisor lint covers the targets it named', () => {

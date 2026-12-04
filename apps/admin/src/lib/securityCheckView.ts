@@ -11,7 +11,7 @@
 import type { BadgeTone } from '../components/ui'
 
 export type SecSeverity = 'critical' | 'high' | 'medium' | 'low'
-export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'closed_proven' | 'accepted' | 'dismissed' | 'closed'
+export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'later' | 'closed_proven' | 'accepted' | 'dismissed' | 'closed'
 
 interface SecEvidence {
   kind?: string
@@ -41,6 +41,10 @@ export interface SecFindingView {
   advisors: string[]
   migration: string | null
   proof: string | null
+  /** Set while a person chose to fix it later (servers from 2026-12-04 on). */
+  later?: { until: string; reason: string | null; at: string | null } | null
+  /** Set when a person accepted it as meant to be this way. */
+  accepted?: { reason: string | null; at: string | null } | null
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -86,6 +90,7 @@ export const STATE_LABEL: Record<SecFindingState, { label: string; tone: BadgeTo
   fixing: { label: 'Fix in progress', tone: 'info' },
   merged_retest_pending: { label: 'Merged, re-test pending', tone: 'info' },
   merged_not_live: { label: 'Merged, not live yet', tone: 'warn' },
+  later: { label: 'Fix later', tone: 'info' },
   closed_proven: { label: 'Closed, proven', tone: 'ok' },
   accepted: { label: 'Accepted for this app', tone: 'neutral' },
   dismissed: { label: 'Dismissed', tone: 'neutral' },
@@ -109,6 +114,17 @@ export function activeFindings(findings: readonly SecFindingView[]): SecFindingV
   return findings.filter((f) => ACTIVE.includes(f.state))
 }
 
+/** Findings a person set for later, soonest back first. */
+export function laterFindings(findings: readonly SecFindingView[]): SecFindingView[] {
+  return findings.filter((f) => f.state === 'later').sort((a, b) => (a.later?.until ?? '').localeCompare(b.later?.until ?? ''))
+}
+
+function laterPart(later: readonly SecFindingView[]): string | null {
+  if (!later.length) return null
+  const first = later[0]!.later?.until
+  return `${later.length} set for later${first ? ` (the first comes back on ${first})` : ''}`
+}
+
 /** The page's one status line. */
 export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 'warn' | 'info' | 'neutral'; text: string } {
   if (!d) return { tone: 'neutral', text: 'Loading the security check.' }
@@ -117,15 +133,20 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   if (d.running) return { tone: 'info', text: 'A check is running. The result appears here when it finishes.' }
   if (!d.lastRun) return { tone: 'info', text: 'No check has run yet. Scan now to see what is open.' }
   const active = activeFindings(d.findings ?? [])
+  const later = laterPart(laterFindings(d.findings ?? []))
   const proven = active.filter((f) => f.severity === 'critical').length
   const notLive = active.filter((f) => f.state === 'merged_not_live').length
   if (active.length === 0) {
     const notChecked = d.lastRun.summary?.notChecked ?? []
-    return { tone: 'neutral', text: notChecked.length ? `Nothing found in the checks that ran. ${notChecked.length} check${notChecked.length === 1 ? ' was' : 's were'} not run.` : 'Nothing found in the checks that ran.' }
+    const notRun = notChecked.length ? ` ${notChecked.length} check${notChecked.length === 1 ? ' was' : 's were'} not run.` : ''
+    // A finding put off is still real: never "nothing found" while one waits.
+    if (later) return { tone: 'warn', text: `Nothing open now, but ${later}.${notRun}` }
+    return { tone: 'neutral', text: `Nothing found in the checks that ran.${notRun}` }
   }
   const parts = [`${active.length} open finding${active.length === 1 ? '' : 's'}`]
   if (proven) parts.push(`${proven} proven by a live test`)
   if (notLive) parts.push(`${notLive} merged but not live yet`)
+  if (later) parts.push(later)
   const noLive = noLiveTestReason(d.lastRun.summary)
   return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${noLive ? ` None was tested live: ${noLive}` : ''}` }
 }
@@ -191,15 +212,56 @@ export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advi
   return null
 }
 
-/** The app's overrides with one more accepted target, dated `today` (YYYY-MM-DD); the rest kept as they are. */
-export function withAccepted(settings: NonNullable<SecurityCheckResponse['settings']>, target: string, reason: string, today: string): Record<string, unknown> {
-  const rules: Record<string, { enabled?: boolean; severity?: string; reason?: string }> = {}
-  for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
-  for (const r of settings.severityOverrides) rules[r.ruleId] = { ...rules[r.ruleId], severity: r.severity }
-  // Other entries go back as they are, with the advisor targets they were accepted for.
-  const accepted: Array<{ target: string; reason?: string; at?: string; only?: string[] }> = settings.accepted
-    .filter((a) => a.target !== target)
-    .map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}), ...(a.only ? { only: a.only } : {}) }))
-  accepted.push({ target, reason, at: today })
-  return { rules, accepted }
+/** Whether a person can accept this finding or set it for later: open, with a target, no fix running. */
+export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean {
+  return f.state === 'open' && f.target !== null
+}
+
+/**
+ * What "Fix all" starts and what it leaves, with why. Only open findings with
+ * a proposed migration are sent: the rest need a person's choice first.
+ */
+export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindingView[]; skip: Array<{ f: SecFindingView; why: string }> } {
+  const fix: SecFindingView[] = []
+  const skip: Array<{ f: SecFindingView; why: string }> = []
+  for (const f of activeFindings(findings)) {
+    if (f.state !== 'open') skip.push({ f, why: f.state === 'fixing' ? 'A fix is already running.' : 'Its fix merged: re-test it instead.' })
+    else if (findingAction(f) !== 'fix') skip.push({ f, why: 'Nothing to fix: accept it if it is meant to be this way.' })
+    else if (!f.migration || !/^\s*(?!--)\S/m.test(f.migration)) skip.push({ f, why: 'Needs your choice first: the proposed migration is only advice. Fix it on its own, or accept it.' })
+    else fix.push(f)
+  }
+  return { fix, skip }
+}
+
+/** One finding's line on the result panel. */
+export interface SecResultRow {
+  reportId: string
+  title: string
+  outcome: 'started' | 'failed' | 'skipped' | 'accepted' | 'later' | 'reopened'
+  detail: string
+}
+
+export const RESULT_LABEL: Record<SecResultRow['outcome'], { label: string; tone: BadgeTone }> = {
+  started: { label: 'Fix started', tone: 'info' },
+  accepted: { label: 'Accepted', tone: 'neutral' },
+  later: { label: 'Fix later', tone: 'info' },
+  reopened: { label: 'Reopened', tone: 'warn' },
+  failed: { label: 'Failed', tone: 'danger' },
+  skipped: { label: 'Skipped', tone: 'neutral' },
+}
+
+/** The result panel's one line: how many of each. */
+export function resultSentence(rows: readonly SecResultRow[]): string {
+  const n = (o: SecResultRow['outcome']) => rows.filter((r) => r.outcome === o).length
+  const parts: string[] = []
+  for (const [o, word] of [['started', 'fix started'], ['accepted', 'accepted'], ['later', 'set for later'], ['reopened', 'reopened'], ['failed', 'failed'], ['skipped', 'skipped']] as const) {
+    const k = n(o)
+    if (k) parts.push(`${k} ${word === 'fix started' && k > 1 ? 'fixes started' : word}`)
+  }
+  return parts.length ? `${parts.join(', ')}.` : 'Nothing was done.'
+}
+
+/** Days from today (UTC) as YYYY-MM-DD, for "fix later". */
+export function dayAfter(days: number, now: Date = new Date()): string {
+  return new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10)
 }

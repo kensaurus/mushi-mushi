@@ -7,12 +7,19 @@
  * never row data), the proposed migration, and its state. A finding closes as
  * "Closed, proven" only when a re-test no longer reproduces it.
  *
+ * A person can act on many findings at once: tick them, give one reason, and
+ * accept them as meant to be this way or set them for later; or "Fix all".
+ * Every action ends on a result panel that stays on the page: what started,
+ * what was accepted, what failed and why, what was skipped and why, and what
+ * the last scan did not check.
+ *
  * Never says "secure": nothing found means nothing was found in the checks
  * that ran, and the page lists the checks that did not run.
  *
  * Data: GET  /v1/admin/projects/:id/security-check
  *       POST /v1/admin/projects/:id/security-check/scan       (202, 6/h)
  *       POST /v1/admin/projects/:id/security-check/verify     { reportId }
+ *       POST /v1/admin/projects/:id/security-check/decide     { action, reportIds, reason?, until? } (console only, audited)
  *       PUT  /v1/admin/projects/:id/security-check/settings   (console session only, audited)
  *       POST /v1/admin/fixes/dispatch                         { reportId, projectId }
  */
@@ -21,7 +28,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
-import { Badge, Btn, Callout, EmptyState, Input, Loading, Section, Toggle } from '../components/ui'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Badge, Btn, Callout, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -31,17 +39,40 @@ import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import {
   activeFindings,
+  canDecide,
   CHECK_LABEL,
+  dayAfter,
   evidenceLine,
   findingAction,
+  fixAllPlan,
+  laterFindings,
   liveTestsLine,
+  RESULT_LABEL,
+  resultSentence,
   SEVERITY_LABEL,
   STATE_LABEL,
   statusLine,
   type SecFindingView,
+  type SecResultRow,
   type SecurityCheckResponse,
-  withAccepted,
 } from '../lib/securityCheckView'
+
+type Decision = 'accept' | 'later' | 'reopen'
+
+interface ActionResult {
+  title: string
+  rows: SecResultRow[]
+  /** What happens next, in one sentence. */
+  next: string | null
+}
+
+/** "Fix later" choices, in days from today. */
+const LATER_DAYS = [
+  { days: 30, label: 'in 30 days' },
+  { days: 90, label: 'in 90 days' },
+  { days: 180, label: 'in 6 months' },
+  { days: 365, label: 'in a year' },
+] as const
 
 export function SecurityPage() {
   const projectId = useActiveProjectId()
@@ -50,6 +81,9 @@ export function SecurityPage() {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [result, setResult] = useState<ActionResult | null>(null)
+  const [confirmFixAll, setConfirmFixAll] = useState(false)
 
   const scan = async () => {
     if (!path) return
@@ -71,43 +105,76 @@ export function SecurityPage() {
     reload()
   }
 
+  const dispatchOne = async (f: SecFindingView): Promise<SecResultRow> => {
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId: f.reportId, projectId }) })
+    return res.ok
+      ? { reportId: f.reportId, title: f.title, outcome: 'started', detail: 'A pull request with the migration opens on Fixes.' }
+      : { reportId: f.reportId, title: f.title, outcome: 'failed', detail: res.error?.message ?? 'The fix could not start.' }
+  }
+
+  const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi re-tests it and closes it only if the re-test proves it.'
+
   const fix = async (f: SecFindingView) => {
     if (!projectId) return
     setBusy(f.reportId)
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId: f.reportId, projectId }) })
+    const row = await dispatchOne(f)
     setBusy(null)
-    if (res.ok) toast.success('Fix started', 'A pull request with the migration opens on Fixes.')
-    else toast.error(res.error?.message ?? 'The fix could not start.')
+    setResult({ title: 'Fix it', rows: [row], next: row.outcome === 'started' ? fixNext : null })
     reload()
   }
 
-  // A person accepts one target as meant to be this way: audited in the
-  // settings, and the open report is dismissed as "works as intended". It is
-  // never shown as "Closed, proven" (ADR 0095 §9).
-  const accept = async (f: SecFindingView, reason: string) => {
-    if (!path || !projectId || !data?.settings || !f.target) return
-    setBusy(f.reportId)
-    const overrides = withAccepted(data.settings, `${f.target.kind}:${f.target.name}`, reason, new Date().toISOString().slice(0, 10))
-    const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
-    if (!saved.ok) {
-      setBusy(null)
-      toast.error(saved.error?.message ?? 'Could not accept it.')
-      reload()
+  const fixAll = async () => {
+    if (!projectId || !data) return
+    const plan = fixAllPlan(data.findings ?? [])
+    setConfirmFixAll(false)
+    setBusy('fix-all')
+    const rows: SecResultRow[] = []
+    // One at a time: each start is checked on its own (a fix already running, a report that moved).
+    for (const f of plan.fix) rows.push(await dispatchOne(f))
+    for (const s of plan.skip) rows.push({ reportId: s.f.reportId, title: s.f.title, outcome: 'skipped', detail: s.why })
+    setBusy(null)
+    setResult({ title: 'Fix all', rows, next: rows.some((r) => r.outcome === 'started') ? fixNext : null })
+    reload()
+  }
+
+  // One request: the app's choice and each finding's report change together (POST …/decide).
+  const decide = async (action: Decision, ids: string[], reason: string | null, until: string | null) => {
+    if (!path || ids.length === 0) return
+    setBusy(ids.length === 1 ? ids[0]! : 'bulk')
+    const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids, ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
+    setBusy(null)
+    if (!res.ok) {
+      toast.error(res.error?.message ?? 'Nothing changed.')
       return
     }
-    const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) })
-    setBusy(null)
-    if (res.ok) toast.success('Accepted for this app', 'Mushi lists it on this page and files no report for it.')
-    else toast.error(res.error?.message ?? 'Accepted, but the report could not be dismissed. Dismiss it on the report.')
+    const rows = (res.data?.results ?? []) as SecResultRow[]
+    const title = action === 'accept' ? 'Meant to be this way' : action === 'later' ? 'Fix later' : 'Reopen'
+    const next = action === 'accept'
+      ? 'Accepted findings are listed under Closed and never filed again. Reopen one there to undo it.'
+      : action === 'later'
+        ? `They stay on this page under Set for later, and come back open on ${until}.`
+        : 'Reopened findings count as open again. The next scan re-tests them.'
+    setResult({ title, rows, next: rows.some((r) => r.outcome !== 'skipped') ? next : null })
+    setSelected(new Set())
     reload()
   }
 
   const status = statusLine(data ?? null)
   const findings = data?.findings ?? []
   const active = activeFindings(findings)
-  const closed = findings.filter((f) => !active.includes(f))
+  const later = laterFindings(findings)
+  const closed = findings.filter((f) => !active.includes(f) && !later.includes(f))
   const notChecked = data?.lastRun?.summary?.notChecked ?? []
   const accepted = (data?.lastRun?.summary?.findings ?? []).filter((f) => f.accepted)
+  const plan = fixAllPlan(findings)
+  const selectable = active.filter(canDecide)
+  const picked = selectable.filter((f) => selected.has(f.reportId))
+  const toggle = (id: string, on: boolean) => setSelected((cur) => {
+    const next = new Set(cur)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  })
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-security">
@@ -117,7 +184,7 @@ export function SecurityPage() {
         purpose="Find what your Supabase data leaves open, fix it, and prove it's closed."
         helpTitle="About Security"
         helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. A fix is a migration in a pull request; the finding closes only when a re-test proves it closed."
-        helpHowToUse="Scan now. Fix the open findings from the top. After the fix merges and the migration is applied, Mushi re-tests it."
+        helpHowToUse="Scan now. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
       >
         {data?.available && data.supabaseConnected ? (
           <Btn size="sm" onClick={scan} disabled={busy === 'scan' || data.running} aria-busy={busy === 'scan' || undefined}>
@@ -136,6 +203,8 @@ export function SecurityPage() {
         </Callout>
       )}
 
+      {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
+
       {data?.available && !data.supabaseConnected && (
         <EmptyState
           title="Connect Supabase first"
@@ -145,10 +214,46 @@ export function SecurityPage() {
       )}
 
       {active.length > 0 && (
-        <Section title="Open findings">
+        <Section
+          title="Open findings"
+          action={plan.fix.length > 1 ? (
+            <Btn size="sm" variant="ghost" onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
+              Fix all ({plan.fix.length})
+            </Btn>
+          ) : null}
+        >
+          {picked.length > 0 && (
+            <BulkBar count={picked.length} busy={busy === 'bulk'} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} />
+          )}
           <ul className="divide-y divide-rule-subtle" data-testid="security-findings">
             {active.map((f) => (
-              <FindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => retest(f)} onAccept={(reason) => accept(f, reason)} />
+              <FindingRow
+                key={f.reportId}
+                f={f}
+                busy={busy === f.reportId}
+                picked={selected.has(f.reportId)}
+                onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
+                onFix={() => fix(f)}
+                onRetest={() => retest(f)}
+                onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
+              />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {later.length > 0 && (
+        <Section title="Set for later">
+          <ul className="flex flex-col gap-2" data-testid="security-later">
+            {later.map((f) => (
+              <li key={f.reportId} className="text-sm">
+                <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>{' '}
+                <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                {f.later?.reason ? <span className="text-fg-secondary"> — {f.later.reason}</span> : null}{' '}
+                <Btn size="sm" variant="ghost" disabled={busy === f.reportId} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                  Bring back now
+                </Btn>
+              </li>
             ))}
           </ul>
         </Section>
@@ -182,12 +287,21 @@ export function SecurityPage() {
             {showClosed ? 'Hide' : 'Show'} {closed.length} closed
           </Btn>
           {showClosed && (
-            <ul className="mt-2 flex flex-col gap-2">
+            <ul className="mt-2 flex flex-col gap-2" data-testid="security-closed">
               {closed.map((f) => (
                 <li key={f.reportId} className="text-sm">
                   <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>{' '}
                   <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
                   {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                  {f.state === 'accepted' && f.accepted?.reason ? <span className="text-fg-secondary"> — {f.accepted.reason}</span> : null}
+                  {f.state === 'accepted' && (
+                    <>
+                      {' '}
+                      <Btn size="sm" variant="ghost" disabled={busy === f.reportId} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                        Reopen
+                      </Btn>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -195,18 +309,100 @@ export function SecurityPage() {
         </Section>
       )}
 
+      {confirmFixAll && (
+        <ConfirmDialog
+          title={`Start ${plan.fix.length} fixes?`}
+          body={`Mushi starts one fix for each open finding that has a proposed migration. Each opens its own pull request for you to review before it merges.${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
+          confirmLabel={`Start ${plan.fix.length} fixes`}
+          onConfirm={fixAll}
+          onCancel={() => setConfirmFixAll(false)}
+        />
+      )}
+
       {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} summary={data.lastRun?.summary ?? null} onSaved={reload} />}
     </div>
   )
 }
 
-function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void }) {
+/** The outcome of the last action: stays on the page until closed. */
+function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; notChecked: ReadonlyArray<{ check: string; reason: string }>; onClose: () => void }) {
+  return (
+    <Section title={`Result: ${result.title}`} action={<Btn size="sm" variant="ghost" onClick={onClose}>Close</Btn>}>
+      <div data-testid="security-result" className="flex flex-col gap-2 text-sm">
+        <p className="font-medium text-fg" data-testid="security-result-sentence">{resultSentence(result.rows)}</p>
+        <ul className="flex flex-col gap-1.5">
+          {result.rows.map((r) => (
+            <li key={r.reportId} data-testid="security-result-row">
+              <Badge tone={RESULT_LABEL[r.outcome].tone}>{RESULT_LABEL[r.outcome].label}</Badge>{' '}
+              <Link to={`/reports/${r.reportId}`} className={LINK_ACCENT}>{r.title}</Link>
+              <span className="text-fg-secondary"> — {r.detail}</span>
+              {r.outcome === 'started' && <> <Link to="/fixes" className={LINK_ACCENT}>Open Fixes</Link></>}
+            </li>
+          ))}
+        </ul>
+        {result.next && <p className="text-fg-secondary">{result.next}</p>}
+        {notChecked.length > 0 && (
+          <p className="text-fg-secondary">
+            The last scan did not check: {notChecked.map((n) => `${CHECK_LABEL[n.check] ?? n.check} (${n.reason.replace(/\.$/, '')})`).join('; ')}.
+          </p>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function LaterPicker({ value, onChange }: { value: number; onChange: (days: number) => void }) {
+  return (
+    <SelectField label="Comes back" value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
+      {LATER_DAYS.map((o) => (
+        <option key={o.days} value={o.days}>{o.label}</option>
+      ))}
+    </SelectField>
+  )
+}
+
+/** Shown while findings are ticked: one reason, then accept them all or put them all off. */
+function BulkBar({ count, busy, onClear, onDecide }: { count: number; busy: boolean; onClear: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
+  const [reason, setReason] = useState('')
+  const [days, setDays] = useState<number>(90)
+  const why = reason.trim()
+  return (
+    <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-rule-subtle p-2 text-sm" data-testid="security-bulk">
+      <span className="self-center font-medium text-fg">{count} selected</span>
+      <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Server-only tables: no one else can reach them" />
+      <Btn size="sm" disabled={busy || !why} aria-busy={busy || undefined} onClick={() => onDecide('accept', why, null)}>
+        Accept {count} as meant to be
+      </Btn>
+      <LaterPicker value={days} onChange={setDays} />
+      <Btn size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('later', why, dayAfter(days))}>
+        Fix {count} later
+      </Btn>
+      <Btn size="sm" variant="ghost" disabled={busy} onClick={onClear}>
+        Clear
+      </Btn>
+    </div>
+  )
+}
+
+function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f: SecFindingView; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
   const action = findingAction(f)
   const [reason, setReason] = useState('')
+  const [days, setDays] = useState<number>(90)
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
+  const why = reason.trim()
   return (
     <li className="py-3 first:pt-0 last:pb-0" data-testid="security-finding">
       <div className="flex flex-wrap items-center gap-2">
+        {onPick && (
+          <input
+            type="checkbox"
+            aria-label={`Select: ${f.title}`}
+            checked={picked}
+            onChange={(e) => onPick(e.target.checked)}
+            data-testid="security-pick"
+            className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          />
+        )}
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
         <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
@@ -231,13 +427,17 @@ function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView;
           </Btn>
         </div>
       )}
-      {f.state === 'open' && f.target && (
+      {canDecide(f) && (
         <details className="mt-2 text-sm" data-testid="security-accept">
           <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="A public product catalog" />
-            <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
+            <Btn size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('accept', why, null)}>
               Accept for this app
+            </Btn>
+            <LaterPicker value={days} onChange={setDays} />
+            <Btn size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('later', why, dayAfter(days))}>
+              Fix later
             </Btn>
           </div>
         </details>

@@ -17,7 +17,9 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 - Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
-- Fix the open findings from the top with **Fix it**. A coding agent opens a pull request with the migration.
+- Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
+- Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
+- Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
 - After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 
 ## What it checks
@@ -90,6 +92,13 @@ pipeline. The finding carries a proposed migration:
 - For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
 - An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
 
+**Fix all** starts one fix for each open finding whose proposed migration
+changes something. It asks first, with the count. Findings it leaves alone are
+on the result with the reason: a fix is already running, an INFO lint has
+nothing to fix, or the draft is only commented-out advice and needs your
+choice (fix that one on its own, or accept it). Each fix is its own pull
+request for you to review.
+
 ## Proving it closed
 
 | State | What it means | What to do |
@@ -99,7 +108,8 @@ pipeline. The finding carries a proposed migration:
 | Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
-| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new |
+| Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
+| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new. **Reopen** it under Closed to undo |
 
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
@@ -108,9 +118,26 @@ the security check's own re-test does.
 
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
-app**. Mushi records the table, view or bucket as accepted for this app, with
-your reason, in the audit log, and dismisses the report as "works as
-intended". Later runs list it on the page and file no report for it.
+app**. For many at once, tick them, write one reason, and press **Accept N as
+meant to be**. Mushi records each table, view, bucket or advisor lint as
+accepted for this app, with your reason, in the audit log, and closes its
+report as "works as intended" in the same step. Later runs list it on the page
+and file no report for it. The result panel says which were accepted and
+which were skipped and why (a fix is running, it is already accepted, or the
+latest scan does not list what an advisor lint names: scan again first).
+
+To undo, open **Closed**, find it, and press **Reopen**. It counts as open
+again, and the next scan re-tests it.
+
+### Fix later
+
+Some findings are real but can wait, for example until your users move to a
+new app version. Tick them (or open **Meant to be this way?** on one), say
+why, pick when it comes back (30 days to a year), and press **Fix later**.
+They stay on the page under **Set for later**, are not counted as open, and
+come back open on that day. The status line never says "nothing found" while
+one waits. **Bring back now** ends the wait early. Past a year, accept it
+instead.
 
 An acceptance saved through the settings API instead of the button is applied
 on the next run: the open report is dismissed the same way. An accepted
@@ -118,8 +145,8 @@ advisor lint covers the functions or tables it named when you accepted it. If
 it names a new one later, the report opens again and says which.
 
 Accepting is a person's choice, so it never shows as **Closed, proven**. Only
-a person in a console session can accept a finding or turn a rule off; API
-keys and editor agents cannot.
+a person in a console session can accept a finding, put it off, reopen it, or
+turn a rule off; API keys and editor agents cannot.
 
 ## From your editor (MCP)
 

@@ -11,18 +11,20 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
-import { statusLine, withAccepted } from '../lib/securityCheckView'
+import { dayAfter, fixAllPlan, statusLine } from '../lib/securityCheckView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
+  /** What a mutation answers; ok with empty data when unset. */
+  respond: null as null | ((path: string, body: string | undefined) => { ok: boolean; data?: unknown; error?: { code: string; message: string } }),
 }))
 
 vi.mock('../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetchMutate: async (path: string, init?: { body?: string }) => {
     state.mutations.push({ path, body: init?.body })
-    return { ok: true, data: {} }
+    return state.respond ? state.respond(path, init?.body) : { ok: true, data: {} }
   },
 }))
 vi.mock('../lib/usePageData', () => ({
@@ -77,6 +79,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.mutations = []
+  state.respond = null
 })
 
 afterEach(() => {
@@ -224,50 +227,152 @@ describe('live tests and where a finding came from', () => {
   })
 })
 
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+const button = (el: Element, text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)
+
+/** The decide route as the server answers it: one result per id. */
+function decideAnswers(outcome: string, detail = 'done') {
+  state.respond = (path, body) => {
+    if (!path.endsWith('/security-check/decide')) return { ok: true, data: {} }
+    const ids = (JSON.parse(body ?? '{}') as { reportIds: string[] }).reportIds
+    return { ok: true, data: { results: ids.map((id) => ({ reportId: id, title: `finding ${id}`, outcome, detail })) } }
+  }
+}
+
 describe('accepting a finding', () => {
-  it('needs a reason, keeps the other overrides, records the target, then dismisses the report as works-as-intended', async () => {
-    state.data = response({
-      findings: [finding({ target: { kind: 'table', name: 'catalog' } })],
-      settings: { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [{ ruleId: 'supabase_advisor', reason: 'noisy' }], severityOverrides: [], accepted: [{ target: 'bucket:logos', reason: 'brand assets', at: '2026-11-30' }], updatedAt: null },
-    })
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-02T03:00:00Z'))
+  it('needs a reason, then accepts and closes its report in one request, and shows the result', async () => {
+    state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
+    decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
     render()
     const box = host.querySelector('[data-testid="security-accept"]')!
-    const accept = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Accept for this app')!
+    const accept = button(box, 'Accept for this app')!
     expect(accept.disabled).toBe(true)
-    const input = box.querySelector('input')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'A public product catalog')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await type(box.querySelector('input')!, 'A public product catalog')
     expect(accept.disabled).toBe(false)
     await act(async () => accept.click())
+    // One request: never a settings PUT followed by a report PATCH that can fail on its own.
     expect(state.mutations).toEqual([
-      {
-        path: '/v1/admin/projects/p1/security-check/settings',
-        body: JSON.stringify({ overrides: { rules: { supabase_advisor: { enabled: false, reason: 'noisy' } }, accepted: [{ target: 'bucket:logos', reason: 'brand assets', at: '2026-11-30' }, { target: 'table:catalog', reason: 'A public product catalog', at: '2026-12-02' }] } }),
-      },
-      { path: '/v1/admin/reports/r1', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) },
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'accept', reportIds: ['r1'], reason: 'A public product catalog' }) },
     ])
-    vi.useRealTimers()
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(result.textContent).toContain('1 accepted.')
+    expect(result.textContent).toContain('Its report is closed as works as intended.')
   })
 
-  it('keeps the advisor targets an earlier acceptance named when another finding is accepted', () => {
-    const settings = { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [], severityOverrides: [], updatedAt: null, accepted: [{ target: 'advisor:lint_x', reason: 'checked', at: '2026-12-01', only: ['fn_a', 'fn_b'] }] }
-    expect(withAccepted(settings, 'table:catalog', 'public catalog', '2026-12-02')).toEqual({
-      rules: {},
-      accepted: [
-        { target: 'advisor:lint_x', reason: 'checked', at: '2026-12-01', only: ['fn_a', 'fn_b'] },
-        { target: 'table:catalog', reason: 'public catalog', at: '2026-12-02' },
+  it('accepts every ticked finding with one reason', async () => {
+    state.data = response({
+      findings: [
+        finding({ reportId: 'a1', title: 'Advisor: RLS Enabled No Policy', ruleId: 'supabase_advisor', advisorLevel: 'INFO', target: { kind: 'advisor', name: 'rls_enabled_no_policy' } }),
+        finding({ reportId: 'a2', title: 'Advisor: Extension in public', ruleId: 'supabase_advisor', advisorLevel: 'WARN', target: { kind: 'advisor', name: 'extension_in_public' } }),
+        finding({ reportId: 'r3', state: 'fixing' }),
       ],
     })
+    decideAnswers('accepted')
+    render()
+    const picks = [...host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')]
+    // A finding with a fix running cannot be ticked.
+    expect(picks).toHaveLength(2)
+    expect(host.querySelector('[data-testid="security-bulk"]')).toBeNull()
+    for (const p of picks) await act(async () => p.click())
+    const bar = host.querySelector('[data-testid="security-bulk"]')!
+    expect(bar.textContent).toContain('2 selected')
+    await type(bar.querySelector('input')!, 'Server-only, checked by hand')
+    await act(async () => button(bar, 'Accept 2 as meant to be')!.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'accept', reportIds: ['a1', 'a2'], reason: 'Server-only, checked by hand' }) },
+    ])
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('2 accepted.')
+  })
+
+  it('sets ticked findings for later, to a day ahead', async () => {
+    state.data = response({ findings: [finding({ reportId: 'a1' }), finding({ reportId: 'a2' })] })
+    decideAnswers('later')
+    render()
+    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    const bar = host.querySelector('[data-testid="security-bulk"]')!
+    await type(bar.querySelector('input')!, 'After users move to the new version')
+    await act(async () => button(bar, 'Fix 2 later')!.click())
+    const body = JSON.parse(state.mutations[0]!.body!) as { action: string; until: string }
+    expect(body.action).toBe('later')
+    expect(body.until).toBe(dayAfter(90))
+  })
+
+  it('an accepted finding can be reopened from Closed', async () => {
+    state.data = response({ findings: [finding({ state: 'accepted', accepted: { reason: 'Public catalog', at: '2026-12-02' } })] })
+    decideAnswers('reopened')
+    render()
+    await act(async () => button(host, 'Show 1 closed')!.click())
+    const closed = host.querySelector('[data-testid="security-closed"]')!
+    expect(closed.textContent).toContain('Public catalog')
+    await act(async () => button(closed, 'Reopen')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'reopen', reportIds: ['r1'] }) }])
+  })
+
+  it('a finding set for later is listed with its day and can come back now, and is not counted open', async () => {
+    state.data = response({ findings: [finding({ state: 'later', later: { until: '2027-03-01', reason: 'After adoption', at: '2026-12-04' } })] })
+    render()
+    expect(host.querySelector('[data-testid="security-findings"]')).toBeNull()
+    const later = host.querySelector('[data-testid="security-later"]')!
+    expect(later.textContent).toContain('Back on 2027-03-01')
+    expect(later.textContent).toContain('After adoption')
+    await act(async () => button(later, 'Bring back now')!.click())
+    expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ action: 'reopen', reportIds: ['r1'] })
   })
 
   it('is offered only on open findings', () => {
     state.data = response({ findings: [finding({ state: 'merged_not_live' })] })
     render()
     expect(host.querySelector('[data-testid="security-accept"]')).toBeNull()
+    expect(host.querySelector('[data-testid="security-pick"]')).toBeNull()
+  })
+})
+
+describe('Fix all', () => {
+  const sql = 'alter table public.notes enable row level security;'
+  const findings = () => [
+    finding({ reportId: 'f1', migration: sql }),
+    finding({ reportId: 'f2', title: 'Table open: posts', migration: sql }),
+    finding({ reportId: 'f3', title: 'Advisor: definers', ruleId: 'supabase_advisor', advisorLevel: 'WARN', migration: '-- revoke execute on function public.x() from authenticated;', target: { kind: 'advisor', name: 'authenticated_security_definer_function_executable' } }),
+    finding({ reportId: 'f4', title: 'Advisor: no policy', ruleId: 'supabase_advisor', advisorLevel: 'INFO', migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' } }),
+  ]
+
+  it('starts only the findings with a real migration, after a confirm, and says what it skipped and why', async () => {
+    state.data = response({ findings: findings() })
+    state.respond = (path, body) => (JSON.parse(body ?? '{}').reportId === 'f2' ? { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A fix is already running for this report.' } } : { ok: true, data: {} })
+    render()
+    await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
+    // Nothing starts before the confirm.
+    expect(state.mutations).toEqual([])
+    await act(async () => button(document.body, 'Start 2 fixes')!.click())
+    expect(state.mutations.map((m) => JSON.parse(m.body!).reportId)).toEqual(['f1', 'f2'])
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 fix started, 1 failed, 2 skipped.')
+    expect(result.textContent).toContain('A fix is already running for this report.')
+    expect(result.textContent).toContain('the proposed migration is only advice')
+    expect(result.textContent).toContain('Nothing to fix: accept it')
+    // What the scan left out is on the result too.
+    expect(result.textContent).toContain('The last scan did not check: Live test: one user reads another')
+  })
+
+  it('a commented-out draft is advice, not a fix', () => {
+    const plan = fixAllPlan(findings())
+    expect(plan.fix.map((f) => f.reportId)).toEqual(['f1', 'f2'])
+    expect(plan.skip.map((s) => s.f.reportId)).toEqual(['f3', 'f4'])
+  })
+})
+
+describe('statusLine with findings set for later', () => {
+  it('never says "nothing found" while one waits', () => {
+    const d = response({ findings: [finding({ state: 'later', later: { until: '2027-03-01', reason: null, at: null } })] })
+    expect(statusLine(d)).toEqual({ tone: 'warn', text: 'Nothing open now, but 1 set for later (the first comes back on 2027-03-01). 1 check was not run.' })
+    const both = response({ findings: [finding({}), finding({ reportId: 'r2', state: 'later', later: { until: '2027-01-10', reason: null, at: null } })] })
+    expect(statusLine(both).text).toBe('1 open finding, 1 proven by a live test, 1 set for later (the first comes back on 2027-01-10).')
   })
 })
 

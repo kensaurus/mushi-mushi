@@ -10987,7 +10987,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `get_security_proof` | Security proof of a release | Return the Security proof of one release (releaseId), one commit (commitSha) or, with neither, the newest commit the scans saw: per lane (dependencies = OSV-Scanner, secrets = Gitleaks, ai_review = claude-code-security-review, dast = ZAP baseline + Nuclei, weekly) its state passed \| findings \| error \| skipped \| off \| unknown \| stale, the counts by severity, the run it used and its findings (title, severity, location, report id, deduped_by). The scanners run in the app's own CI (mushi-security.yml) and post their results; Mushi never runs them. state is proven (dependencies and secrets green for the commit, nothing failing elsewhere), attention, incomplete (a required lane has no result for the commit; a lane that never ran is not a pass) or not_pinned (the release names no commit). Optional projectId. Returns \{ state, headline, commitSha, lanes, findings, release }. Read-only. |
 | `get_store_status` | Store review status | Return the latest store review of an app: listing text in the repo vs what is live on the App Store and Google Play (listing_drift, a language out of sync, store length limits), listing claims checked against the code (listing_claim_contradicts_code: for example "never leaves your phone" while the code uploads, or "open source" for a private repo), privacy labels vs data-collecting SDKs, iOS screenshots that look Android-shaped or older than recent releases, and a pre-submission checklist with a risk per item. Each result is ok \| finding \| unknown (not checked, never healthy). This is a check against the code, not legal advice. status never_run means it has not run yet; it runs from the console. Returns \{ projectId, checkedAt, status, results, checklist, findings }. Read-only. |
 | `get_radar` | Hole checks (radar) | Return the hole checks that catch a problem before a user hits it: store names that differ between the App Store and Google Play, a store listing missing a language, a domain or HTTPS certificate about to expire, missing security headers, a broken privacy link, storage rows deleted with SQL (files left behind and billed), and an Android target SDK or iOS build that the stores will refuse. scope "project" (default; projectId optional) returns every check with state ok \| finding \| unknown \| error, a plain-English reason, and each finding with its fix; unknown means not checked and never means healthy. scope "organization" (organizationId optional, account-level key) returns the open findings of every app. Read-only. To run the checks again, use the console Recipe page. |
-| `list_security_findings` | List security findings | Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open \| fixing \| merged_retest_pending \| merged_not_live = merged but the live project still shows it, apply the migration \| closed_proven = a re-test proved it gone \| accepted = a person accepted it as meant to be this way \| dismissed \| closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
+| `list_security_findings` | List security findings | Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open \| fixing \| merged_retest_pending \| merged_not_live = merged but the live project still shows it, apply the migration \| closed_proven = a re-test proved it gone \| later = a person chose to fix it later; it comes back open on its day \| accepted = a person accepted it as meant to be this way \| dismissed \| closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only. |
 | `get_release_calendar` | Release calendar | Return the release calendar of one organization: per app, what is live, the fixes merged since (waiting to ship) and the store state, plus a suggested batch of apps to release now versus next that respects the estimated CI minutes of each build. Mushi only proposes the batch; your CI builds and submits. Optional organizationId (UUID); omitted, the only organization of the key owner is used, and a 400 ORG_REQUIRED lists the choices when there are several. Needs an account-level key; a project-bound key gets 403. Returns \{ rows, batchSuggestion, note }. Read-only. |
 | `get_code_health` | Code health | Return the code health your CI pushed for one project: files over the size budget (god files) from the latest code_health run, each with severity, file, line, message and suggested fix, the bundle-size and largest-file trends, and a summary \{ error_count, warn_count, max_loc, latest_bundle_kb }. latestRunAt null means CI has never pushed (add MUSHI_INGEST_KEY to CI). Optional projectId and days (trend window, 1–365, default 30); a project-bound key reads its own project, an account-level key must pass projectId (400 PROJECT_REQUIRED otherwise). Returns \{ trends, godFiles, latestRunAt, latestRunStatus, summary }. Read-only. Use explain_finding with a god-file id for its fix; split the file before adding to it. |
 | `get_timeline` | The app release by release | Return how one app got better, release by release (Plan 025, ADR 0072), without screenshots: rail ('releases' when the app has release rows, else 'runs': each UX or scorecard run is a stop), points oldest first [\{ id, kind (release \| unreleased \| run), at, label, title, status, version, runs (run ids), cost_usd (what the runs' AI calls cost; null = not recorded), judged (verdicts that were a model call), cached (verdicts reused because the page had not changed), score (the newest scorecard mean, 1-10), improved_screens, reports_closed, reports [\{ id, title }], baselines (screens pinned to it) }], surfaces [\{ key, label, path, latest_score, first_score, frames (pinned shots) }], month (the last 30 days: releases, reports_closed, top_reports, screens_improved, runs, cost_usd, judged, cached, movers [\{ key, label, from, to }]) and settings \{ keep_releases }. Optional projectId (defaults to the configured project). Read-only, no model call. Use get_surface_history with a surface key for that screen's screenshots, scores and kept changes; get_ux_run with a run id for one run. |
@@ -30220,7 +30220,9 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 - Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
-- Fix the open findings from the top with **Fix it**. A coding agent opens a pull request with the migration.
+- Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
+- Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
+- Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
 - After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 
 ## What it checks
@@ -30293,6 +30295,13 @@ pipeline. The finding carries a proposed migration:
 - For a Supabase advisor lint, the finding links Supabase's page for it. Lints with a mechanical fix carry a draft: a fixed `search_path` for each function, named with its arguments, or moving an extension out of `public`. Lints that need your choice (which functions signed-in users may call, GraphQL, `pg_net`) carry commented-out lines to choose from.
 - An advisor lint at INFO level (a table with row level security on and no policy, which only your server can reach) is not a problem to fix. It has no **Fix it**; accept it if it is meant to be that way.
 
+**Fix all** starts one fix for each open finding whose proposed migration
+changes something. It asks first, with the count. Findings it leaves alone are
+on the result with the reason: a fix is already running, an INFO lint has
+nothing to fix, or the draft is only commented-out advice and needs your
+choice (fix that one on its own, or accept it). Each fix is its own pull
+request for you to review.
+
 ## Proving it closed
 
 | State | What it means | What to do |
@@ -30302,7 +30311,8 @@ pipeline. The finding carries a proposed migration:
 | Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
-| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new |
+| Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
+| Accepted for this app | A person accepted it as meant to be this way | Nothing. It opens again if an accepted advisor lint names something new. **Reopen** it under Closed to undo |
 
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
@@ -30311,9 +30321,26 @@ the security check's own re-test does.
 
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
-app**. Mushi records the table, view or bucket as accepted for this app, with
-your reason, in the audit log, and dismisses the report as "works as
-intended". Later runs list it on the page and file no report for it.
+app**. For many at once, tick them, write one reason, and press **Accept N as
+meant to be**. Mushi records each table, view, bucket or advisor lint as
+accepted for this app, with your reason, in the audit log, and closes its
+report as "works as intended" in the same step. Later runs list it on the page
+and file no report for it. The result panel says which were accepted and
+which were skipped and why (a fix is running, it is already accepted, or the
+latest scan does not list what an advisor lint names: scan again first).
+
+To undo, open **Closed**, find it, and press **Reopen**. It counts as open
+again, and the next scan re-tests it.
+
+### Fix later
+
+Some findings are real but can wait, for example until your users move to a
+new app version. Tick them (or open **Meant to be this way?** on one), say
+why, pick when it comes back (30 days to a year), and press **Fix later**.
+They stay on the page under **Set for later**, are not counted as open, and
+come back open on that day. The status line never says "nothing found" while
+one waits. **Bring back now** ends the wait early. Past a year, accept it
+instead.
 
 An acceptance saved through the settings API instead of the button is applied
 on the next run: the open report is dismissed the same way. An accepted
@@ -30321,8 +30348,8 @@ advisor lint covers the functions or tables it named when you accepted it. If
 it names a new one later, the report opens again and says which.
 
 Accepting is a person's choice, so it never shows as **Closed, proven**. Only
-a person in a console session can accept a finding or turn a rule off; API
-keys and editor agents cannot.
+a person in a console session can accept a finding, put it off, reopen it, or
+turn a rule off; API keys and editor agents cannot.
 
 ## From your editor (MCP)
 

@@ -28,6 +28,7 @@ import type { getServiceClient } from '../db.ts'
 import { log } from '../logger.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
+import { SEC_OPEN_STATUSES } from './read.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import {
   applyAuthSettings,
@@ -63,7 +64,7 @@ const slog = log.child('security-check')
 export const SECURITY_CHECK_SOURCE = 'security_check'
 const MCP_URL = 'https://mcp.supabase.com/mcp'
 const REF_RE = /^[a-z0-9]{20}$/
-export const SEC_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened', 'fixing', 'in_progress'] as const
+export { SEC_OPEN_STATUSES }
 /** Merged by a fix, waiting for the re-test to prove it. */
 const MERGED_STATUS = 'fixed'
 const PROVEN_STATUSES = ['verified', 'resolved']
