@@ -29,6 +29,10 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
+  // Moved from api-loop for its size budget (2026-12-04).
+  { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
+  // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
+  { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -49,7 +53,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'store-ops', register: 'registerStoreOpsRoutes', count: 2 },
   { file: 'store-review-intake', register: 'registerStoreReviewIntakeRoutes', count: 3 },
   { file: 'connectors', register: 'registerConnectorRoutes', count: 4 },
-  { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
   // 2026-12-04: + POST …/decide (accept, fix later or reopen many findings at once).
@@ -57,8 +60,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
-  // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
-  { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
   // 2026-12-01: api over its budget once the Sentry intake guard (ADR 0076) landed.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
   { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },

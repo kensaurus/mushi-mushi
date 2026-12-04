@@ -169,7 +169,10 @@ export class ShipGithub {
     return this.once(`comments:${repo}#${n}`, async () => {
       const r = await this.call(`/repos/${repo}/issues/${n}/comments?per_page=100`)
       if (r.status !== 200 || !Array.isArray(r.body)) return null
-      return r.body.map((c: any) => ({ body: typeof c?.body === 'string' ? c.body : '', author_association: typeof c?.author_association === 'string' ? c.author_association : '' }))
+      return (r.body as Array<{ body?: unknown; author_association?: unknown } | null>).map((c) => ({
+        body: typeof c?.body === 'string' ? c.body : '',
+        author_association: typeof c?.author_association === 'string' ? c.author_association : '',
+      }))
     })
   }
 

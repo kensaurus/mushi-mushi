@@ -563,7 +563,7 @@ function skillFindings(files: AiScanFile[]): AiFinding[] {
     const m = /^(.*(?:^|\/)skills\/[^/]+)\/(.+)$/.exec(f.path)
     if (!m) continue
     if (!/(^|\/)\.(claude|agents|codex|cursor|gemini|opencode)\/skills\//.test(f.path) && !/^skills\//.test(f.path)) continue
-    // A nested layout (skills/synced/<id>/<skill>/SKILL.md) counts: any SKILL.md below the folder.
+    // A nested layout (skills/synced/<id>/<skill>/SKILL.md) counts too, with SKILL.md anywhere below the folder.
     dirs.set(m[1], (dirs.get(m[1]) ?? false) || /(^|\/)SKILL\.md$/i.test(m[2]))
   }
   for (const [dir, has] of dirs) {

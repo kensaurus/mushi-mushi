@@ -389,7 +389,7 @@
         }
       },
       "packages/launcher": {
-        "entry": [
+        "ignoreFiles": [
           "scripts/eslint-esm.mjs!"
         ]
       }
