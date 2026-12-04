@@ -28,7 +28,7 @@ interface LinkWalkDeps {
   /** The folder this screen's files go in (created by the caller's writeFile). */
   folderFor: (page: LinkPage, index: number) => string
   /** `adb shell am start -W -a android.intent.action.VIEW -d <url> <app>`: its output. */
-  openLink: (url: string) => Promise<{ code: number; stdout: string; stderr: string }>
+  openLink: (url: string) => Promise<{ code: number | null; stdout: string; stderr: string }>
   /** Wait for the screen to settle (the launch screen gets longer). */
   settle: (launch: boolean) => Promise<void>
   /** Take the picture into <folder>/settled.png. */

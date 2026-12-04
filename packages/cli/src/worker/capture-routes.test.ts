@@ -177,7 +177,7 @@ describe('walking an app by its links', () => {
       appId: 'app.yenyen',
       scheme: 'yenyen',
       pages,
-      folderFor: (p: LinkPage, i: number) => `pages/${i}`,
+      folderFor: (_p: LinkPage, i: number) => `pages/${i}`,
       openLink: async (url: string) => {
         opened.push(url)
         if (url === 'yenyen://broken') return { code: 0, stdout: 'Error: Activity not started, unable to resolve Intent', stderr: '' }
