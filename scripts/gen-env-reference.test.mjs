@@ -1,8 +1,31 @@
 // Tests for the self-host environment-variable reference generator.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
-import { defaultOf, driftProblems, mdxCell, parseTemplate, templateNames } from './gen-env-reference.mjs'
+import { defaultOf, driftProblems, mdxCell, parseTemplate, renderPage, templateNames } from './gen-env-reference.mjs'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+// Same three templates scripts/gen-env-reference.mjs renders into the page.
+const TEMPLATES = {
+  functions: 'packages/server/.env.example',
+  compose: 'deploy/.env.example',
+  console: 'apps/admin/.env.example',
+}
+
+/** URLs left in prose. remark-gfm turns these into links; text inside `code` stays text. */
+function urlsOutsideCode(markdown) {
+  const prose = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, '')
+  return [...prose.matchAll(/https?:\/\/[^\s<>)\]|]+/g)].map((m) => m[0].replace(/[.,;:]+$/, ''))
+}
+
+function renderedEnvPage() {
+  const parsed = {}
+  for (const [id, file] of Object.entries(TEMPLATES)) parsed[id] = parseTemplate(readFileSync(join(ROOT, file), 'utf8'))
+  return renderPage(parsed)
+}
 
 const TEMPLATE = `# =====
 # Intro that is not a note
@@ -65,5 +88,16 @@ describe('driftProblems', () => {
       'the console reads VITE_NEW but apps/admin/.env.example does not list it',
       'deploy/docker-compose.yml reads ${EXTRA} but deploy/.env.example does not list it',
     ])
+  })
+})
+
+describe('environment page links', () => {
+  it('does not publish the private model server or the example domain as links', () => {
+    const page = renderedEnvPage()
+    const urls = urlsOutsideCode(page)
+    assert.equal(urls.includes('http://ollama:11434/v1'), false)
+    assert.equal(urls.some((u) => u.includes('mushi.example.com')), false)
+    assert.match(page, /`http:\/\/ollama:11434\/v1`/)
+    assert.match(page, /`https:\/\/mushi\.example\.com`/)
   })
 })
