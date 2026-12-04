@@ -100,6 +100,39 @@ When a check runs out of the AI budget held for it, or hits an error before it f
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
 
+### How a phone capture opens each screen
+
+A phone capture takes the launch screen, then opens each screen it plans:
+
+- **A web view app (Capacitor):** inside its web view. Capture a debug build, which lets
+  the computer open each page.
+- **An app with no web view (React Native, Flutter, Kotlin, Swift):** by the app's own
+  link, `<scheme>://<path>`, as `adb shell am start -a android.intent.action.VIEW` does.
+  The computer reads the scheme from the installed app (an Expo app's `scheme`). The
+  screens are the ones people opened in the 7 days before, as the Mushi SDK reported
+  them, then, in an Expo Router app, the routes of its `app/` folder, up to 25. A route
+  with a variable part (`/transaction/[id]`) has no link of its own and is left out.
+- **A Maestro flow** at `.maestro/mushi-screens.yaml` in your repo runs instead, when the
+  computer has [Maestro](https://maestro.mobile.dev) installed. Use one to pick the
+  screens yourself, or to sign in with a test account first. Start from
+  `docs/templates/ux-native/maestro-flow.yaml`, with one
+  `takeScreenshot: ${OUT}/pages/<screen>/settled` per screen.
+
+A screen whose link showed one already taken, usually a sign-in or onboarding screen, is
+kept with its picture as **Not checked**, with the screen it showed. It has no score, and
+the check line counts it ("12 of 53 screens · 3 not checked").
+
+### Only the launch screen
+
+When a capture took only the launch screen, Overview says why in one line:
+
+- **Your app has no web view or link scheme Mushi can use.** Run the newest `mushi` on
+  the capture computer (older workers take only the launch screen of an app with no web
+  view), give the app a link scheme, or add a Maestro flow.
+- **Mushi knew no other screen.** With no screen visits from the Mushi SDK and no Expo
+  Router routes, the next capture adds the screens people open once they arrive. A
+  Maestro flow picks the screens without waiting.
+
 ## Which build a check shows
 
 A check records the app version, build number, over-the-air update, commit, web address, when the screens were taken, the OS and the device model when the capture knows them:

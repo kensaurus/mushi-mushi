@@ -268,8 +268,11 @@ short-lived address the server hands over, and then:
 3. runs `pm clear`, installs and opens the app;
 4. opens each planned route inside the app's WebView over devtools (the
    launch screen first). With no WebView it runs the lane clone's
-   `.maestro/mushi-screens.yaml` when Maestro is installed, else it takes the
-   launch screen only;
+   `.maestro/mushi-screens.yaml` when Maestro is installed, else it opens each
+   route by the app's own link (`am start -a VIEW -d <scheme>://<path>`, the
+   scheme read from the installed app; an Expo Router app's `app/` routes are
+   added from the lane clone; ADR 0113), else it takes the launch screen only.
+   A screen whose link showed one already taken is kept as "Not checked";
 5. lets each page settle, takes two screencaps and keeps the second;
 6. sends them with `mushi-ux upload --score`. The worker key reaches only that
    capture's run.

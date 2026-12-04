@@ -32,6 +32,12 @@ export const UX_CAPTURES_MAX_PAGES = 60
  * pass and the Screens page read up to 200 pages of a run.
  */
 export const UX_CAPTURES_MAX_RUN_PAGES = 200
+/**
+ * The note a phone screen closes with when its capture did not check it (ADR 0113: its link
+ * showed another screen, such as a sign-in or onboarding gate). mushi-ux upload writes it; the
+ * Screens page shows the screen with its picture and this reason, never a score.
+ */
+export const UX_NOT_CHECKED_NOTE = 'Not checked: '
 /** Bytes one screenshot may be; the client checks before it asks, the bucket enforces its own limit too. */
 export const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024
 /** ux_surfaces.facts is capped at 64 KB stored (ux_surfaces_facts_check); refuse well before it. */

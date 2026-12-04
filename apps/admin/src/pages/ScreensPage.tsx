@@ -57,7 +57,7 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, LAUNCH_ONLY_DOCS, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
@@ -68,6 +68,7 @@ import {
   isNotLoaded,
   manyScreenCauses,
   PAGES_KNOWN_HINT,
+  notCheckedReason,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
@@ -159,7 +160,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const label = row?.label ?? unscored?.label ?? key
       // A page that did not finish loading is shown, never scored or counted (batch 4).
       // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true }
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -313,7 +314,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     return `/screens${s ? `?${s}` : ''}`
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
-  const pagesLine = pagesKnownLine(run)
+  const pagesLine = pagesKnownLine(run, screens.filter((s) => s.notChecked).length)
   // The newest check only: an older one picked on purpose is already labelled with its date.
   // Out of date: 3 days old, or one of this check's own problems was fixed since (not any merged fix).
   const fixedFindings = data!.causes.filter((c) => causeFixedSince(c, run.started_at)).length
@@ -322,6 +323,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const moved = runId ? null : (data!.moved ?? null)
   // A check that finished but left pages or the grouping out says so (live re-score 2026-12-04).
   const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
+  // A phone capture with only its launch screen says why, and what to do (live re-score 2026-12-04).
+  const launch = launchOnly(run)
   const checkThere = (to: string) => set({ view: 'add', site: to })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
@@ -382,6 +385,17 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                     Check again
                   </Btn>
                 )}
+              </p>
+            </div>
+          ) : null}
+          {launch ? (
+            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-launch-only">
+              <p className="text-sm font-medium text-fg">{launch.line}</p>
+              <p className="text-xs text-fg-secondary">
+                {launch.next}{' '}
+                <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+                  Show the steps
+                </a>
               </p>
             </div>
           ) : null}

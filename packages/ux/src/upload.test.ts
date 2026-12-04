@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changedPairKeys, readScreens, uploadCaptures, uploadParts } from './upload.js'
+import { changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -83,6 +83,48 @@ describe('uploadCaptures', () => {
     // A native run closes without a start_url, so it keeps the line the upload wrote.
     expect(closed.body).toMatchObject({ status: 'done', scored_by: 'server' })
     expect(closed.body).not.toHaveProperty('start_url')
+  })
+
+  it('keeps a screen the capture did not check with its picture, never scores it, and closes it with why (ADR 0113)', async () => {
+    const why = 'The app showed Launch screen instead. It may need sign-in or onboarding first.'
+    const dir = captures({
+      '01-launch': { 'settled.png': png(), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
+      '02-settings-data': { 'settled.png': png(), 'facts.json': '{"key":"/settings/data","path":"/settings/data","label":"Settings data"}', [NOT_CHECKED_FILE]: `${why}\n` },
+    })
+    expect(readScreens(dir).map((s) => s.notChecked ?? null)).toEqual([null, why])
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : null
+      calls.push({ url, method: init.method ?? 'GET', body })
+      const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
+      if (url === 'https://api.test/v1/ux/captures') {
+        const pages = (body as { pages: Array<{ facts: { key: string }; shots: string[] }> }).pages
+        return ok({ runId: '20261204-150000-abcd', reservedUsd: 0.1, uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key}/settled.png`, signedUrl: `https://storage.test${p.facts.key}/settled.png` })) }, 201)
+      }
+      if (url.startsWith('https://storage.test')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) return ok({ score: { overall: 8 } })
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'android', source: 'adb', score: true, fetchImpl })
+    // Both pictures go up; only the checked screen is scored, and it is not compared with the gate it showed.
+    expect(calls.filter((c) => c.url.startsWith('https://storage.test'))).toHaveLength(2)
+    const scored = calls.filter((c) => c.url.endsWith('/score'))
+    expect(scored.map((c) => (c.body as { facts: { key: string } }).facts.key)).toEqual(['/'])
+    expect((scored[0]!.body as { other_pages: string[] }).other_pages).toEqual([])
+    expect(r).toMatchObject({ pages: 2, scored: 1, errors: [] })
+    const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261204-150000-abcd'))!
+    const pages = (closed.body as { pages: Array<{ facts: { key: string }; error?: string }> }).pages
+    expect(pages.find((p) => p.facts.key === '/settings/data')!.error).toBe(`${NOT_CHECKED_NOTE}${why}`)
+    expect(pages.find((p) => p.facts.key === '/')!.error).toBeUndefined()
+  })
+
+  it('reads a not-checked reason as one plain line, and none from an empty file', () => {
+    expect(notCheckedReason('  The app showed\r\nHome   instead.\u0007 ')).toBe('The app showed Home instead.')
+    expect(notCheckedReason('x'.repeat(400))).toHaveLength(300)
+    expect(notCheckedReason(' \n ')).toBeNull()
+    // The Screens page reads this prefix (the server's UX_NOT_CHECKED_NOTE).
+    expect(NOT_CHECKED_NOTE).toBe('Not checked: ')
   })
 
   it("sends the build a worker's build.json names with the captures (live run 20261201-121935-ycxp had none)", async () => {
