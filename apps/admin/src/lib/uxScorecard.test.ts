@@ -19,6 +19,7 @@ import {
   causeDismissed,
   plainDevice,
   smallerThanLast,
+  newerPartialCheck,
   pagesKnownLine,
   problemsLabel,
   reportForCause,
@@ -341,5 +342,18 @@ describe('a finding fixed since the check', () => {
     expect(causeCounted(bug(null), at)).toBe(true)
     expect(causeCounted({ mark: { verdict: 'not_a_problem', reason: 'wrong', note: null, at, reportId: null } }, at)).toBe(false)
     expect(causeCounted({ mark: null }, at)).toBe(true)
+  })
+})
+
+describe('newerPartialCheck (re-score 2026-12-04)', () => {
+  it('names a newer partial check beside the fuller one shown, and nothing else', () => {
+    const shown = { started_at: '2026-11-30T10:00:00Z' }
+    const runs = [
+      { local_run_id: 'auto', started_at: '2026-12-01T14:02:00Z', partial: true, saved: 5 },
+      { local_run_id: 'full', started_at: '2026-11-30T10:00:00Z', partial: false, saved: 37 },
+      { local_run_id: 'older', started_at: '2026-11-20T10:00:00Z', partial: true, saved: 2 },
+    ] as never
+    expect(newerPartialCheck(shown, runs)?.local_run_id).toBe('auto')
+    expect(newerPartialCheck({ started_at: '2026-12-02T00:00:00Z' }, runs)).toBeNull()
   })
 })
