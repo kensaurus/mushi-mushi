@@ -15,6 +15,7 @@ const ROW_BADGE: Record<ShipRowState, { label: string; tone: 'ok' | 'danger' | '
   to_fix: { label: 'To fix', tone: 'warn' },
   blocks: { label: 'Blocks', tone: 'danger' },
   needs_you: { label: 'Needs you', tone: 'warn' },
+  partial: { label: 'Partly checked', tone: 'neutral' },
   not_checked: { label: 'Not checked', tone: 'neutral' },
 }
 

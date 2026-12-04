@@ -62,11 +62,17 @@ describe('readyToShip', () => {
     expect(v.headline).not.toMatch(/\bsecure\b/i)
   })
 
-  it('a scan that read only part of the repo is not checked, never OK, and says to run the CLI', () => {
+  it('a scan that read only part of the repo is partly checked, never OK, says what it found and to run the CLI', () => {
     const partial = ai({ lastRun: { ...ai().lastRun!, summary: { ...ai().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false } } } })
-    const r = row(readyToShip(all({ ai: { data: partial } })), 'ai_scan')
-    expect(r).toMatchObject({ state: 'not_checked', detail: 'The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.' })
-    expect(r.note).toBe(r.detail)
+    const v = readyToShip(all({ ai: { data: partial } }))
+    const r = row(v, 'ai_scan')
+    expect(r).toMatchObject({ state: 'partial', detail: 'Nothing found in the part it read. The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.' })
+    expect(r.note).toBe('The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.')
+    // Never "Ready": the verdict names the check that ran in part.
+    expect(v).toMatchObject({ state: 'not_proven', headline: 'Not proven ready: 1 check ran in part. Nothing that ran blocks shipping.' })
+    // What it did find stays in the row.
+    const withFinding = ai({ lastRun: partial.lastRun, findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
+    expect(row(readyToShip(all({ ai: { data: withFinding } })), 'ai_scan')).toMatchObject({ state: 'partial', detail: expect.stringMatching(/^1 smaller finding to fix\. The last scan read part/) })
   })
 
   it('smaller open findings never read OK and never block; the headline names them', () => {
@@ -86,9 +92,9 @@ describe('readyToShip', () => {
     expect(readyToShip(all({ proof: { data: null, missing: true } })).state).toBe('not_proven')
   })
 
-  it('a scan older than 7 days, or a Supabase check that skipped a test, is not checked', () => {
+  it('a scan older than 7 days is not checked; a Supabase check that skipped a test is partly checked', () => {
     expect(row(readyToShip(all({ supabase: { data: sec({ lastRun: { ...sec().lastRun!, finished_at: OLD } }) } })), 'supabase').state).toBe('not_checked')
-    expect(row(readyToShip(all({ supabase: { data: sec({ lastRun: { ...sec().lastRun!, summary: { status: 'done', notChecked: [{ check: 'cross_user_read', reason: 'x' }] } } }) } })), 'supabase').state).toBe('not_checked')
+    expect(row(readyToShip(all({ supabase: { data: sec({ lastRun: { ...sec().lastRun!, summary: { status: 'done', notChecked: [{ check: 'cross_user_read', reason: 'x' }] } } }) } })), 'supabase').state).toBe('partial')
     expect(row(readyToShip(all({ probes: { data: probes(undefined, OLD) } })), 'probes').state).toBe('not_checked')
   })
 
@@ -103,19 +109,19 @@ describe('readyToShip', () => {
     expect(row(v, 'probes').state).toBe('needs_you')
   })
 
-  it('probes: an open probe finding blocks; a reply to read needs you; a probe that did not run is not checked', () => {
+  it('probes: an open probe finding blocks; a reply to read needs you; a probe that did not run leaves it partly checked', () => {
     const openProbe = ai({ findings: [{ reportId: 'p', key: 'ai_probe:probe_injection:api.example.com', ruleId: null, title: 'Your model follows instructions hidden in a message', why: null, fix: null, severity: 'high', scanner: 'endpoint_probes', file: 'api.example.com/chat', line: 0, owasp: ['LLM01'], state: 'open', proof: null, updatedAt: null }] })
     const v = readyToShip(all({ ai: { data: openProbe } }))
     expect(row(v, 'probes').state).toBe('blocks')
     expect(row(v, 'ai_scan').state).toBe('ok')
     expect(row(readyToShip(all({ probes: { data: probes([result('needs_you')]) } })), 'probes')).toMatchObject({ state: 'needs_you', detail: '1 reply for you to read.' })
-    expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'not_checked', detail: '1 probe did not run: The endpoint answered HTTP 401, so this probe proves nothing.' })
+    expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'partial', detail: '1 probe did not run: The endpoint answered HTTP 401, so this probe proves nothing.' })
   })
 
-  it('probes: a round split by the endpoint’s daily limit is not checked until the rest has gone', () => {
+  it('probes: a round split by the endpoint’s daily limit is partly checked until the rest has gone', () => {
     const split = probes([result('not_reproduced'), result('not_run', 'print_keys')])
     split.target = { ...split.target!, waiting: ['print_keys'], resumeAfter: '2026-12-05T00:00:00.000Z' }
-    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'not_checked', detail: "1 probe waits for tomorrow (your endpoint's daily limit). Mushi sends it after 2026-12-05 00:00 UTC." })
+    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'partial', detail: "1 probe waits for tomorrow (your endpoint's daily limit). Mushi sends it after 2026-12-05 00:00 UTC." })
   })
 
   it('probes: while a run runs, the row says so instead of "never run"', () => {
