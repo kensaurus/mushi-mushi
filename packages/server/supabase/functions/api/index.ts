@@ -751,9 +751,11 @@ forwardToApiMore([
   '/v1/admin/fixes/:id/quality',
   '/v1/admin/fixes/:id/quality/recheck',
   '/v1/admin/fixes/:id/quality/approve',
+  '/v1/admin/fixes/:id/quality/score-screens',
   '/v1/admin/fixes/:id/revert',
   '/v1/admin/releases/trains/:id/rollback',
   '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/projects/:id/screens-scoring',
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop

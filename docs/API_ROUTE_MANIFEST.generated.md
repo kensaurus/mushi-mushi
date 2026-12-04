@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **977** routes.
+> Generated: 2026-12-04 · **979** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 264 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 505 |
+| `jwtAuth` | 507 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -186,6 +186,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/fixes/:id/quality` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/quality/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/quality/recheck` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| POST | `/v1/admin/fixes/:id/quality/score-screens` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/refresh-ci` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes/:id/revert` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/review` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -501,6 +502,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/reporter-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | POST | `/v1/admin/projects/:id/reports` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-file.ts` |
 | POST | `/v1/admin/projects/:id/runner-key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
+| PUT | `/v1/admin/projects/:id/screens-scoring` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/projects/:id/sdk-config` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/projects/:id/sdk-config` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/projects/:id/sdk-diagnostics` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-ci-secrets.ts` |
