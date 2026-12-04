@@ -12,10 +12,11 @@
  *      one that comes back reopens; a merged fix that still shows stays
  *      "merged, not fixed yet".
  *   4. Closed, proven: an open report whose finding is gone, but only when
- *      the scanner that found it read everything this run (complete). A
- *      partial run (a sub-folder, the file limit, GitHub's capped source read)
- *      never closes anything it may not have read. A tool-pin finding closes
- *      only on a run that listed the tools.
+ *      the scanner that found it read everything this run (complete), or, for
+ *      a model-call finding (one file's own code), when this run read that
+ *      file again (readFiles). A partial run (a sub-folder, the file limit,
+ *      GitHub's capped source read) never closes anything it did not read. A
+ *      tool-pin finding closes only on a run that listed the tools.
  *   5. One ai_scan_runs row per run: counts, findings (path, line, rule,
  *      label), what did not run and why. Never file text.
  */
@@ -66,6 +67,8 @@ export interface AiRunInput {
   toolHashes: Record<string, string> | null
   /** What did not run, and why (plain sentences). */
   notChecked: string[]
+  /** Source files this run read in full, when the model-call read was partial (the GitHub reader). */
+  readFiles?: readonly string[]
 }
 
 export type AiFindingState = 'filed' | 'open' | 'reopened' | 'merged_still_open' | 'dismissed' | 'accepted' | 'capped' | 'listed' | 'rule_off'
@@ -275,9 +278,13 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
     const ruleId = meta?.ruleId as AiRuleId | undefined
     if (!ruleId || !(AI_RULE_IDS as string[]).includes(ruleId)) continue
     const scanner = AI_RULES[ruleId].scanner
-    if (!input.complete[scanner]) continue
+    // A model-call finding is about one file's code: re-reading that file is proof enough.
+    const file = (meta as { file?: string } | undefined)?.file
+    const reread = scanner === 'llm_calls' && !input.complete[scanner] && Boolean(file) && (input.readFiles ?? []).includes(file!)
+    if (!input.complete[scanner] && !reread) continue
     if (TOOL_RULES.includes(ruleId) && !input.toolHashes) continue
-    const proof = `A full re-scan (${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}) no longer finds it.`
+    const where = `${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}`
+    const proof = reread ? `A re-scan (${where}) read ${file} again and no longer finds it.` : `A full re-scan (${where}) no longer finds it.`
     const { data: moved } = await db
       .from('reports')
       .update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'ai_rescan', proof, origin: input.origin, commitSha: input.commitSha, at: nowIso } } })

@@ -17,6 +17,7 @@ import type { getServiceClient } from '../db.ts'
 import type { RecipeRepo, RecipeRepoResolution } from '../recipe-github.ts'
 import { aiPathKind, scanAiFiles, type AiScanner } from './core.ts'
 import { recordAiScan, type AiRunInput, type AiRunSummary, type AiScanTrigger, type RecordDeps } from './record.ts'
+import { AI_OPEN_STATUSES, AI_SCAN_SOURCE } from './settings.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -49,8 +50,12 @@ export interface GithubScanDeps extends RecordDeps {
   readBlobs: (repo: RecipeRepo, sha: string, paths: readonly string[]) => Promise<Map<string, string | null>>
 }
 
-/** Which tree paths to read: every agent file (capped), then source files, likeliest first. */
-export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>): { agent: string[]; source: string[]; agentTotal: number; sourceTotal: number } {
+/**
+ * Which tree paths to read: every agent file (capped), then source files: the
+ * files of open model-call findings first (so a fix or a false alarm is read
+ * again), then the likeliest model callers.
+ */
+export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>, first: readonly string[] = []): { agent: string[]; source: string[]; agentTotal: number; sourceTotal: number } {
   const agent: string[] = []
   const source: Array<{ path: string; rank: number }> = []
   let agentTotal = 0
@@ -60,7 +65,7 @@ export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>
     if (!kind) continue
     if (kind === 'source') {
       sourceTotal++
-      if (e.size <= MAX_SOURCE_BYTES) source.push({ path: e.path, rank: modelPathRank(e.path) })
+      if (e.size <= MAX_SOURCE_BYTES) source.push({ path: e.path, rank: first.includes(e.path) ? 100 : modelPathRank(e.path) })
       continue
     }
     agentTotal++
@@ -79,7 +84,19 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
   if (!repo.ok) return { status: 'not_connected', reason: repo.reason }
   const head = await deps.getDefaultHead(repo.repo)
   const tree = await deps.listTree(repo.repo, head.sha)
-  const pick = pickPaths(tree.entries)
+  // Files of open model-call findings are read first, so a re-scan can close them.
+  const { data: openRows } = await db
+    .from('reports')
+    .select('environment')
+    .eq('project_id', projectId)
+    .eq('source', AI_SCAN_SOURCE)
+    .in('status', [...AI_OPEN_STATUSES, 'fixed'])
+    .limit(200)
+  const openFiles = ((openRows ?? []) as Array<{ environment: { aiScan?: { scanner?: string; file?: string } } | null }>)
+    .map((r) => r.environment?.aiScan)
+    .filter((a) => a?.scanner === 'llm_calls' && typeof a.file === 'string')
+    .map((a) => a!.file!)
+  const pick = pickPaths(tree.entries, openFiles)
   const paths = [...pick.agent, ...pick.source]
   const texts = paths.length ? await deps.readBlobs(repo.repo, head.sha, paths) : new Map<string, string | null>()
   const files: Array<{ path: string; text: string }> = []
@@ -110,6 +127,7 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
     findings: result.findings,
     toolHashes: null,
     notChecked,
+    readFiles: files.map((f) => f.path).filter((p) => pick.source.includes(p)),
   }
   const summary = await recordAiScan(db, projectId, input, deps, runId)
   return { status: 'done', summary }

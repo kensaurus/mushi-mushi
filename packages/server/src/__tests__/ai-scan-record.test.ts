@@ -222,6 +222,27 @@ describe('GitHub reader', () => {
     expect(db.table('reports')[0].status).toBe('classified')
   })
 
+  it('a capped read still reads the file of an open model-call finding first, and closes it when that file no longer has it', async () => {
+    const db = seed()
+    const file = 'zz/public/firebase-messaging-sw.js'
+    await rec.recordAiScan(db as never, P, input([rec.canonicalFinding({ ruleId: 'llm_key_in_source', file, line: 5, subject: 'Google', message: 'm' })!]), deps)
+    // The file sorts last and its path says nothing about models: only its open finding puts it in the capped read.
+    const entries = [...Array.from({ length: gh.MAX_SOURCE_FILES + 20 }, (_, i) => ({ path: `src/api/f${i}.ts`, size: 10 })), { path: file, size: 10 }]
+    const out = await gh.runGithubAiScan(db as never, P, 'manual', {
+      now: () => NOW,
+      resolveRepo: async () => ({ ok: true, repo: {} as never }),
+      getDefaultHead: async () => ({ branch: 'main', sha: 'f'.repeat(40) }),
+      listTree: async () => ({ entries, truncated: false }),
+      readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, 'export const x = 1'])),
+    })
+    expect(out.status).toBe('done')
+    if (out.status !== 'done') return
+    expect(out.summary.complete.llm_calls).toBe(false)
+    const report = db.table('reports')[0]
+    expect(report.status).toBe('verified')
+    expect((report.custom_metadata as { resolution: { proof: string } }).resolution.proof).toBe(`A re-scan (the connected GitHub repo at fffffff) read ${file} again and no longer finds it.`)
+  })
+
   it('says why when no repo is connected', async () => {
     const out = await gh.runGithubAiScan(seed() as never, P, 'manual', {
       now: () => NOW,

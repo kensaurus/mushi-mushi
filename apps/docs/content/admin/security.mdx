@@ -264,8 +264,10 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
 - **From the console:** with a GitHub repo connected, the page's one **Scan
   now** also scans the repo (with only GitHub connected, it runs this scan
   alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
-  300 source files, likeliest model callers first. In a bigger repo the
-  model-call part is partial; run the CLI in CI for all of it.
+  300 source files: first the files of open model-call findings, then edge
+  function entry points and files named for AI, chat or agents, then other
+  server code, and tests last. In a bigger repo the model-call part is
+  partial; run the CLI in CI for all of it.
 
 ### MCP tool pins
 
@@ -290,7 +292,9 @@ of them is a high finding. For the team: push a run with `--list-tools
   findings are listed under **Worth a look** and never filed.
 - A finding closes as **Closed, proven** only when a complete re-scan no longer
   finds it: the CLI at the repo root, or a GitHub scan that read every file. A
-  scan of a sub-folder or a partial read closes nothing. After a fix merges,
+  model-call finding is about one file's code, so it also closes when a scan
+  reads that file again and no longer finds it. Anything else a sub-folder
+  scan or a partial read did not read stays open. After a fix merges,
   Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,

@@ -124,6 +124,25 @@ default, with telemetry on. skills-janitor is shell scripts on one machine.
   reaches private repos and opens PRs; flagging it would flag nearly every setup. The
   rule needs two servers or more.
 
+## Amendment 2026-12-04: re-reading a file closes its model-call finding
+
+Live scans of our own apps showed two gaps in the capped GitHub read. A model-call
+finding could never close through the console (every GitHub read of a real app is
+partial), not even after **Fix it** merged and the re-scan read the fixed file. And the
+300 files were taken alphabetically among "likely" paths, so an app's chat function
+could sit past the cap ("0 source files call a model").
+
+- A model-call finding (scanner `llm_calls`) is about one file's own code. A partial run
+  that read that file again (`AiRunInput.readFiles`) and no longer finds it closes it,
+  with the proof "A re-scan read <file> again and no longer finds it." Agent, MCP and
+  tool-pin findings keep the complete-run rule.
+- The GitHub read takes the files of open model-call findings first, then edge function
+  entry points (`supabase|netlify/functions/<name>/index.*`), paths named for AI, chat,
+  agents or prompts, then other server code; tests last (`github.ts` `pickPaths`).
+- A key-shaped literal marked fake (in its value or its name) is a fixture, and a Google
+  key inside a Firebase web config ships to browsers by design: neither is a model key
+  (`core.ts`, both twins).
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service
