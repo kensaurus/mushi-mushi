@@ -109,6 +109,24 @@ describe('creditCountdowns', () => {
   })
 })
 
+// Scorecard 2026-12-03 C4: the Firecrawl card showed a green bar and "credits left until the
+// reset" while the pace line lower down said the balance runs out first.
+describe('a Firecrawl balance that runs out before its reset', () => {
+  const firecrawl = { remaining: 20_614, limit: 100_000, periodEnd: '2026-11-23T00:00:00Z' }
+  it('says when it runs out, in amber, at the pace the page shows', () => {
+    const [card] = creditCountdowns({ cursorKeys: [], firecrawl, firecrawlPace: { perDay: 1_350, unused: 0 }, now: NOW })
+    expect(card).toMatchObject({ provider: 'firecrawl', tone: 'warn' })
+    expect(card.runsOut).toMatch(/^7 Nov/)
+    expect(card.leftLine).toBe(`At about 1,350 a day, they run out about ${card.runsOut}, before the reset.`)
+  })
+  it('stays green when the balance lasts, or the pace is unknown', () => {
+    for (const firecrawlPace of [{ perDay: 100, unused: 17_000 }, null, { perDay: 0, unused: 0 }]) {
+      const [card] = creditCountdowns({ cursorKeys: [], firecrawl, firecrawlPace, now: NOW })
+      expect(card).toMatchObject({ tone: 'ok', leftLine: '', runsOut: null })
+    }
+  })
+})
+
 describe('one value source on /credits (2026-11-19)', () => {
   it('shortens a key hint to its prefix and last characters', () => {
     expect(shortKeyHint('crsr_8821bf7...2487')).toBe('crsr_…2487')

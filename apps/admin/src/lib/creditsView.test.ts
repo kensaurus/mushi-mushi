@@ -18,6 +18,7 @@ import {
   spendDownSwitchLocked,
   spendDownUnused,
   watchSummary,
+  worstFirstStatus,
 } from './creditsView'
 import type { WorkLanesData } from './workers'
 
@@ -175,5 +176,22 @@ describe('Firecrawl table', () => {
     expect(auditScheduleSummary({ enabled: true, cadence_days: 7, page_limit: 200 })).toBe('Weekly · 200 pages')
     expect(auditScheduleSummary({ enabled: true, cadence_days: 3, page_limit: 50 })).toBe('Every 3 days · 50 pages')
     expect(auditScheduleSummary({ enabled: false, cadence_days: 7, page_limit: 200 })).toBeNull()
+  })
+})
+
+// Scorecard 2026-12-03 C4: the status line said every key was being spent, in green, above a
+// forecast that Firecrawl runs out before its reset. The worst condition leads it.
+describe('the status line leads with the worst condition', () => {
+  const fc = { provider: 'firecrawl' as const, name: 'Firecrawl', date: '3 Jan', runsOut: '18 Dec' }
+  it('puts a Firecrawl shortfall first, in amber at least', () => {
+    expect(worstFirstStatus({ sentence: 'Every key with an expiry date is being spent.', tone: 'ok' }, [fc])).toEqual({
+      sentence: 'Firecrawl runs out about 18 Dec, before its reset on 3 Jan. Every key with an expiry date is being spent.',
+      tone: 'warn',
+    })
+    expect(worstFirstStatus({ sentence: 'Out of credits.', tone: 'danger' }, [fc]).tone).toBe('danger')
+  })
+  it('leaves the line alone when the balance lasts', () => {
+    const line = { sentence: 'Every key with an expiry date is being spent.', tone: 'ok' as const }
+    expect(worstFirstStatus(line, [{ ...fc, runsOut: null }])).toBe(line)
   })
 })

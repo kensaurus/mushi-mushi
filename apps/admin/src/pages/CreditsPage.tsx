@@ -11,6 +11,7 @@
  *          page answers "is anything spending them, and on what?".
  */
 
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -31,6 +32,7 @@ import { useNow } from '../lib/useNow'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { LANES_PATH, type WorkLanesData } from '../lib/workers'
 import { creditsBlocker } from '../lib/creditsView'
+import type { FirecrawlPace } from '../lib/creditPlan'
 import { AlertCards } from '../components/signal/AlertCards'
 import { HighlightProvider } from '../components/signal/linkedHighlight'
 import type { SpendDownResponse } from '../components/settings/spendDown'
@@ -71,6 +73,8 @@ export function CreditsPage() {
   const blocker = creditsBlocker(lanes.data)
   const agentCredits = useAgentCredits()
   const balance = firecrawlBalance(credits.data)
+  // Firecrawl's pace, from the watches the Firecrawl section reads: a shortfall leads the status line.
+  const [firecrawlPace, setFirecrawlPace] = useState<Pick<FirecrawlPace, 'perDay' | 'unused'> | null>(null)
   const cursorKeys = spendDown.data?.keys ?? []
   usePublishPageContext({
     route: '/credits',
@@ -125,6 +129,7 @@ export function CreditsPage() {
             children: (
               <CreditCountdowns
                 outOfCredits={agentCredits.state}
+                firecrawlPace={firecrawlPace}
                 keys={spendDown.data ? cursorKeys : null}
                 balance={balance}
                 canManageOrg={followups.data?.canManage === true}
@@ -170,6 +175,7 @@ export function CreditsPage() {
             projects={projects.data ? (projects.data.projects ?? []) : null}
             now={now}
             balanceShownAbove={Boolean(spendDown.data && !spendDown.error && balance?.periodEnd && balance.remaining != null)}
+            onPace={setFirecrawlPace}
           />
         ) : (
           <p className="text-xs text-fg-muted">Reading your Firecrawl balance…</p>
