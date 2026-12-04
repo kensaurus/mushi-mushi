@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiFindingView, AiScanResponse } from '../../lib/aiScanView'
-import { aiStatusLine, coverageLine, scanPlan, withAcceptedKey } from '../../lib/aiScanView'
+import { aiStatusLine, coverageLine, runChanges, scanPlan, withAcceptedKey } from '../../lib/aiScanView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -167,6 +167,16 @@ describe('AiScanSection', () => {
     expect(started).toHaveBeenCalledTimes(1)
   })
 
+  it('the scan result names what it closed, with the proof, and what it filed new', async () => {
+    const base = response()
+    await render(response({ lastRun: { ...base.lastRun!, summary: { ...base.lastRun!.summary!, filed: 1, reopened: 0, closed: [{ reportId: 'r2', key: 'k3' }] } } }))
+    const changes = host.querySelector('[data-testid="ai-scan-run-changes"]')!.textContent!
+    expect(changes).toContain('This scan closed 1 and filed 1 new.')
+    expect(changes).toContain('Closed, proven')
+    expect(changes).toContain('Old one')
+    expect(changes).toContain('A full re-scan no longer finds it.')
+  })
+
   it('approving tools sends approveTools: latest', async () => {
     await render(response())
     await click('Approve these tools')
@@ -214,6 +224,11 @@ describe('aiScanView', () => {
   it('accepting keeps every other choice', () => {
     const body = withAcceptedKey({ rulesOff: [{ ruleId: 'llm_unbounded', reason: 'noise' }], accepted: [{ key: 'k9', reason: 'ours', at: '2026-12-01' }], pinnedTools: 0, updatedAt: null }, 'k1', 'first-party', '2026-12-04')
     expect(body).toEqual({ rules: { llm_unbounded: { enabled: false, reason: 'noise' } }, accepted: [{ key: 'k9', reason: 'ours', at: '2026-12-01' }, { key: 'k1', reason: 'first-party', at: '2026-12-04' }] })
+  })
+
+  it('a scan that changed nothing says so', () => {
+    expect(runChanges({ ...response().lastRun!.summary!, filed: 0, reopened: 0, closed: [] }, []).line).toBe('This scan closed nothing and filed nothing new.')
+    expect(runChanges({ ...response().lastRun!.summary!, filed: 0, reopened: 2, closed: [{ reportId: 'x', key: 'y' }] }, []).line).toBe('This scan closed 1 and found 2 back again.')
   })
 
   it('names where the run came from and which scanner was partial', () => {

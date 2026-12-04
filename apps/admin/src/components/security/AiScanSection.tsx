@@ -31,6 +31,7 @@ import {
   aiStatusLine,
   CLI_COMMAND,
   coverageLine,
+  runChanges,
   stageLine,
   whereLine,
   withAcceptedKey,
@@ -128,6 +129,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const active = activeAiFindings(findings)
   const closed = findings.filter((f) => !active.includes(f))
   const run = data.lastRun?.summary ?? null
+  const changes = run ? runChanges(run, findings) : null
   const worth = worthALook(run)
   const toApprove = run?.toolsToApprove ?? []
   const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
@@ -220,6 +222,23 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {run && (
         <Section title="What the last AI and agents scan read">
+          {changes && (
+            <div className="mb-2 text-sm" data-testid="ai-scan-run-changes">
+              <p className="font-medium text-fg">{changes.line}</p>
+              {changes.closed.length > 0 && (
+                <ul className="mt-1 flex flex-col gap-1">
+                  {changes.closed.map((f) => (
+                    <li key={f.reportId}>
+                      <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
+                      <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                      {whereLine(f) ? <span className="font-mono text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
+                      {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <p className="text-sm text-fg-secondary" data-testid="ai-scan-coverage">{coverageLine(run)}</p>
           {run.notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="ai-scan-not-checked">

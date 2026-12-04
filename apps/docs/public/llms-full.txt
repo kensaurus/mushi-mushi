@@ -30412,6 +30412,10 @@ of them is a high finding. For the team: push a run with `--list-tools
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,
   and the row says so. An agent saying "already fixed" never closes it.
+- While a scan runs, the page refreshes by itself. When it finishes, **What
+  the last AI and agents scan read** says what the scan closed (with the proof),
+  what it filed new and what came back, then what it read and what it skipped,
+  and why.
 - **Meant to be this way?** accepts one finding for this app, with a reason,
   in the audit log. A rule turned off stops new reports and never closes one.
 

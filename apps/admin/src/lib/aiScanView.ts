@@ -54,6 +54,10 @@ export interface AiRunSummary {
   modelCallFiles: number
   findings: AiRunFinding[]
   more: number
+  /** What this run changed (absent on runs recorded before these fields). */
+  filed?: number
+  reopened?: number
+  closed?: Array<{ reportId: string; key: string }>
   toolsToApprove: string[]
   notChecked: string[]
   sentence: string
@@ -127,6 +131,24 @@ export function coverageLine(run: AiRunSummary): string {
   const where = run.origin === 'github' ? 'your GitHub repo' : 'the CLI'
   const parts = (['agent_rules', 'mcp_config', 'llm_calls'] as const).map((s) => `${SCANNER_LABEL[s]}: ${run.scanned[s]} file${run.scanned[s] === 1 ? '' : 's'}${run.complete[s] ? '' : ' (partial)'}`)
   return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source files call a model.`
+}
+
+/**
+ * What the latest run changed: the findings it proved closed, and one line
+ * with how many it closed, filed new and found back again.
+ */
+export function runChanges(run: AiRunSummary, findings: readonly AiFindingView[]): { closed: AiFindingView[]; line: string } {
+  const ids = new Set((run.closed ?? []).map((c) => c.reportId))
+  const closed = findings.filter((f) => ids.has(f.reportId))
+  const n = ids.size
+  const parts: string[] = []
+  if (n) parts.push(`closed ${n}`)
+  if (run.filed) parts.push(`filed ${run.filed} new`)
+  if (run.reopened) parts.push(`found ${run.reopened} back again`)
+  const line = parts.length
+    ? `This scan ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`
+    : 'This scan closed nothing and filed nothing new.'
+  return { closed, line }
 }
 
 export function whereLine(f: { file: string | null; line: number | null }): string | null {
