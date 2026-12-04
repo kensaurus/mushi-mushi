@@ -31,7 +31,7 @@ import { readRepoMigrations } from '../_shared/security-check/drift-repo.ts'
 import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
 import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipeRepo } from '../_shared/recipe-github.ts'
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
-import { recordPush } from '../_shared/ai-scan/record.ts'
+import { fileListedFinding, recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
 import { dueProbeResumes, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
 import { invokeProbes } from '../_shared/ai-scan/invoke.ts'
@@ -145,6 +145,14 @@ async function handler(req: Request): Promise<Response> {
   const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
   if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify') return aiProbe(db, body)
+  if (body.kind === 'ai_scan_file') {
+    // A person filed a "Worth a look" item to fix it (ADR 0101); the api-more route checked access.
+    const pid = (body as { projectId?: unknown }).projectId
+    const key = (body as { key?: unknown }).key
+    if (typeof pid !== 'string' || !UUID_RE.test(pid) || typeof key !== 'string' || key.length > 300) return json({ ok: false, error: 'projectId and key are required' }, 400)
+    const out = await fileListedFinding(db, pid, key, new Date())
+    return 'error' in out ? json({ ok: false, error: out.error }, 409) : json({ ok: true, data: out })
+  }
   if (body.kind === 'ai_scan_push') {
     // A CLI push the api-loop route already authenticated and validated (ADR 0101).
     const pid = (body as { projectId?: unknown }).projectId

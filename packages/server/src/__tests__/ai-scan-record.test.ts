@@ -278,12 +278,41 @@ describe('ai scan routes', () => {
       invoke: (id: string, trigger: string, runId: string | null) => invoked.push(`${id}:${trigger}:${runId ? 'run' : 'none'}`),
       // In production the security-check function records the push; here, the same code in-process.
       recordPush: (d, pid, push) => rec.recordPush(d as never, pid, push, { now: () => NOW }),
+      // In production the security-check function files it; here, the same code in-process.
+      fileListed: async (d, pid, key) => {
+        const out = await rec.fileListedFinding(d as never, pid, key, NOW)
+        if ('error' in out) throw new Error(out.error)
+        return out
+      },
       now: () => NOW,
     })
     return { a, invoked, audits }
   }
   const push = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) })
   const pushBody = (findings: unknown[], complete = ALL) => ({ scanned: { agent_rules: 1, mcp_config: 1, llm_calls: 3 }, complete, modelCallFiles: 1, findings })
+
+  it('Fix it on a Worth a look item files it once, from the last run only; viewers cannot', async () => {
+    const db = seed()
+    const found = scanAiFiles([UNPINNED, INJECTION, OVERSIZED]).findings
+    const s = await rec.recordAiScan(db as never, P, input(found), deps)
+    const guess = s.findings.find((f) => f.ruleId === 'injection_text')!
+    expect(guess.state).toBe('listed')
+    const { a, audits } = app(db)
+    const first = await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))
+    expect(first.status).toBe(200)
+    const id = ((await first.json()) as { data: { reportId: string } }).data.reportId
+    const filed = db.table('reports').find((r) => r.id === id)!
+    expect(filed).toMatchObject({ source: 'ai_scan', status: 'classified', pattern_key: guess.key, reporter_token_hash: 'cron:ai-scan' })
+    expect((filed.environment as { aiScan: { ruleId: string; file: string } }).aiScan).toMatchObject({ ruleId: 'injection_text', file: guess.file })
+    expect(JSON.stringify(audits)).toContain('report.created')
+    // Twice is one report.
+    const again = await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))
+    expect(((await again.json()) as { data: { reportId: string } }).data.reportId).toBe(id)
+    expect(db.table('reports').filter((r) => r.pattern_key === guess.key)).toHaveLength(1)
+    // A key the last run did not list is refused; so is a viewer.
+    expect((await a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: 'ai_scan:injection_text:nowhere.md:x' }))).status).toBe(409)
+    expect((await app(db, { role: 'viewer' }).a.request(`/v1/admin/projects/${P}/ai-scan/file`, push({ key: guess.key }))).status).toBe(403)
+  })
 
   it('a push rebuilds each finding from the rule table and files it', async () => {
     const db = seed()

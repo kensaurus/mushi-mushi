@@ -84,3 +84,19 @@ export async function pushAiScanToFunction(projectId: string, push: unknown): Pr
   return body.data
 }
 
+
+/** File a "Worth a look" item as a finding in the security-check function (ADR 0101); waits for the report id. */
+export async function fileListedInFunction(projectId: string, key: string): Promise<{ reportId: string }> {
+  if (typeof Deno === 'undefined') throw new Error('no Deno runtime')
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const internalSecret = Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !internalSecret) throw new Error('internal caller not configured')
+  const res = await fetch(`${supabaseUrl}/functions/v1/security-check`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${internalSecret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'ai_scan_file', projectId, key }),
+  })
+  const body = (await res.json().catch(() => null)) as { ok?: boolean; data?: { reportId: string }; error?: string } | null
+  if (!res.ok || !body?.ok || !body.data) throw new Error(body?.error ?? `security-check answered ${res.status}`)
+  return body.data
+}

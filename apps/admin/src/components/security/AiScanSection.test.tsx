@@ -26,6 +26,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   apiFetchMutate: async (path: string, init?: { body?: string }) => {
     state.mutations.push({ path, body: init?.body })
     if (state.failPaths.some((id) => init?.body?.includes(`"${id}"`))) return { ok: false, error: { message: 'No fix lane for this app.' } }
+    if (path.endsWith('/ai-scan/file')) return { ok: true, data: { reportId: 'r-new' } }
     return { ok: true, data: {} }
   },
 }))
@@ -115,6 +116,36 @@ const click = async (label: string) => {
   if (!btn) throw new Error(`no button ${label}`)
   await act(async () => btn.click())
 }
+
+describe('AiScanSection, Worth a look', () => {
+  it('Fix it files the item, then starts its fix', async () => {
+    await render(response())
+    const row = host.querySelector('[data-testid="ai-scan-worth-row"]')!
+    const btn = [...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Fix it')!
+    await act(async () => btn.click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/file', '/v1/admin/fixes/dispatch'])
+    expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ key: 'k2' })
+    expect(JSON.parse(state.mutations[1]!.body!)).toEqual({ reportId: 'r-new', projectId: 'p1' })
+  })
+
+  it('Meant to be this way? keeps the key with its reason and files nothing', async () => {
+    await render(response())
+    const box = host.querySelector('[data-testid="ai-scan-worth-accept"] input') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Read-only and scoped to one project')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const accept = [...host.querySelectorAll('[data-testid="ai-scan-worth-accept"] button')].find((b) => b.textContent?.trim() === 'Accept for this app')!
+    await act(async () => (accept as HTMLButtonElement).click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/settings'])
+    expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toContainEqual({ key: 'k2', reason: 'Read-only and scoped to one project', at: expect.any(String) })
+  })
+
+  it('an item already filed shows under To fix, not twice', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r5', key: 'k2', title: 'Prompt-injection wording in agent instructions', state: 'fixing' })] }))
+    expect(host.querySelector('[data-testid="ai-scan-worth"]')).toBeNull()
+  })
+})
 
 describe('AiScanSection', () => {
   it('shows the status line, a fact to fix with its file and line, guesses apart, and the CLI command', async () => {

@@ -289,7 +289,9 @@ of them is a high finding. For the team: push a run with `--list-tools
   finding. **Fix all** starts one fix per open finding and lists any that could
   not start, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
-  findings are listed under **Worth a look** and never filed.
+  findings are listed under **Worth a look** and never filed on their own.
+  Each has **Fix it**, which files it under **To fix** and starts the fix, and
+  **Meant to be this way?**, which keeps it as accepted with your reason.
 - A finding closes as **Closed, proven** only when a complete re-scan no longer
   finds it: the CLI at the repo root, or a GitHub scan that read every file. A
   model-call finding is about one file's code, so it also closes when a scan

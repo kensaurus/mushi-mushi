@@ -106,8 +106,9 @@ export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingV
 }
 
 /** Unfiled findings of the latest run: guesses and low ones, not accepted or turned off. */
-export function worthALook(run: AiRunSummary | null | undefined): AiRunFinding[] {
-  return (run?.findings ?? []).filter((f) => f.state === 'listed')
+export function worthALook(run: AiRunSummary | null | undefined, filedKeys: ReadonlySet<string> = new Set()): AiRunFinding[] {
+  // A listed item a person filed to fix shows under To fix, not twice.
+  return (run?.findings ?? []).filter((f) => f.state === 'listed' && !filedKeys.has(f.key))
 }
 
 /** The one status line. Never says "secure". */

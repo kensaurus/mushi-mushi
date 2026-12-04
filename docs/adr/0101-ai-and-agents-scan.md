@@ -139,6 +139,11 @@ could sit past the cap ("0 source files call a model").
 - The GitHub read takes the files of open model-call findings first, then edge function
   entry points (`supabase|netlify/functions/<name>/index.*`), paths named for AI, chat,
   agents or prompts, then other server code; tests last (`github.ts` `pickPaths`).
+- A "Worth a look" item (a guess, or low) now has Fix it and "Meant to be this way?":
+  `POST …/ai-scan/file { key }` (jwt only, audited `report.created`) files the key the last
+  run listed as one `ai_scan` report in the security-check function (`fileListedFinding`),
+  and the console starts its fix. Accepting one keeps the key with a reason. Before, a person
+  could neither fix nor dismiss one from the console.
 - A key-shaped literal marked fake (in its value or its name) is a fixture, and a Google
   key inside a Firebase web config ships to browsers by design: neither is a model key
   (`core.ts`, both twins).

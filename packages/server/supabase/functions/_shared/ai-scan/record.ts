@@ -370,3 +370,47 @@ export async function recordPush(db: Db, projectId: string, body: AiPushBody, de
   }
 }
 
+
+/**
+ * "Fix it" on a "Worth a look" item: a person chose to fix a guess or a small
+ * finding, so it becomes one `ai_scan` report like a filed fact. From there
+ * Fix it, "Meant to be this way?" and the close rules work as for any finding.
+ * Only a key the last finished run listed; an open report for the key is reused.
+ */
+export async function fileListedFinding(db: Db, projectId: string, key: string, now: Date): Promise<{ reportId: string } | { error: string }> {
+  const { data: runs } = await db.from('ai_scan_runs').select('origin, commit_sha, summary').eq('project_id', projectId).eq('status', 'done').order('started_at', { ascending: false }).limit(1)
+  const run = ((runs ?? []) as Array<{ origin: AiScanOrigin; commit_sha: string | null; summary: { findings?: AiSummaryFinding[] } | null }>)[0]
+  const listed = run?.summary?.findings?.find((f) => f.key === key && f.state === 'listed')
+  if (!run || !listed || !(AI_RULE_IDS as string[]).includes(listed.ruleId)) return { error: 'The last scan did not list this. Scan again, then try.' }
+  const openReport = async (): Promise<string | null> => {
+    const { data } = await db.from('reports').select('id').eq('project_id', projectId).eq('source', AI_SCAN_SOURCE).eq('pattern_key', key).in('status', [...AI_OPEN_STATUSES]).limit(1)
+    return ((data ?? []) as Array<{ id: string }>)[0]?.id ?? null
+  }
+  const existing = await openReport()
+  if (existing) return { reportId: existing }
+  const prefix = `ai_scan:${listed.ruleId}:${listed.file}:`
+  const f: AiFinding = { ruleId: listed.ruleId, scanner: listed.scanner, severity: listed.severity, file: listed.file, line: listed.line, subject: key.startsWith(prefix) ? key.slice(prefix.length) : '', message: listed.message, key }
+  const r = reportFields(f, { origin: run.origin, commitSha: run.commit_sha } as AiRunInput)
+  const { data: report, error } = await db.from('reports').insert({
+    project_id: projectId,
+    source: AI_SCAN_SOURCE,
+    category: 'bug',
+    description: r.description,
+    summary: r.summary,
+    component: r.component,
+    severity: r.severity,
+    status: 'classified',
+    confidence: 1,
+    bug_ontology_tags: ['security', 'ai_scan', f.ruleId],
+    pattern_key: key,
+    reporter_token_hash: 'cron:ai-scan',
+    environment: r.environment,
+    custom_metadata: { ai_scan: { from: 'worth_a_look', filedAt: now.toISOString() } },
+  }).select('id').maybeSingle()
+  if (error?.code === '23505') {
+    const raced = await openReport()
+    if (raced) return { reportId: raced }
+  }
+  if (error || !report) return { error: 'Could not file it. Try again.' }
+  return { reportId: (report as { id: string }).id }
+}

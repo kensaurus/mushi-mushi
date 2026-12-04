@@ -37,6 +37,7 @@ import {
   withAcceptedKey,
   worthALook,
   type AiFindingView,
+  type AiRunFinding,
   type AiScanResponse,
   type TokenReportView,
 } from '../../lib/aiScanView'
@@ -97,6 +98,36 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     reload()
   }
 
+  // "Worth a look" items are not filed. Fix it files this one (it then shows under To fix) and starts the fix.
+  const fixListed = async (f: AiRunFinding) => {
+    if (!path) return
+    setBusy(f.key)
+    const filed = await apiFetchMutate<{ reportId: string }>(`${path}/file`, { method: 'POST', body: JSON.stringify({ key: f.key }) })
+    if (!filed.ok || !filed.data?.reportId) {
+      setBusy(null)
+      toast.error(filed.error?.message ?? 'Could not file it.')
+      reload()
+      return
+    }
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId: filed.data.reportId, projectId }) })
+    setBusy(null)
+    if (res.ok) toast.success('Fix started', 'Filed under To fix. A pull request opens on Fixes.')
+    else toast.error('Filed under To fix, but the fix could not start', res.error?.message ?? 'Press Fix it on it under To fix.')
+    reload()
+  }
+
+  // Accepting a listed item files nothing: the key is kept with its reason, audited.
+  const acceptListed = async (f: AiRunFinding, reason: string) => {
+    if (!path || !data.settings) return
+    setBusy(f.key)
+    const overrides = withAcceptedKey(data.settings, f.key, reason, new Date().toISOString().slice(0, 10))
+    const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
+    setBusy(null)
+    if (saved.ok) toast.success('Accepted for this app', 'Mushi lists it as accepted and never files it.')
+    else toast.error(saved.error?.message ?? 'Could not accept it.')
+    reload()
+  }
+
   // Fix all: one fix per open finding, then one result that says what started and what did not, and why.
   const fixAll = async (list: AiFindingView[]) => {
     setBusy('fix-all')
@@ -130,7 +161,8 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const closed = findings.filter((f) => !active.includes(f))
   const run = data.lastRun?.summary ?? null
   const changes = run ? runChanges(run, findings) : null
-  const worth = worthALook(run)
+  // Listed items a person already filed (any report not closed) show under To fix instead.
+  const worth = worthALook(run, new Set((data.findings ?? []).filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? '')))
   const toApprove = run?.toolsToApprove ?? []
   const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
 
@@ -210,11 +242,9 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
       {worth.length > 0 && (
         <Section title="Worth a look">
           <p className="text-sm text-fg-secondary">Guesses and small things. They are not filed as bugs.</p>
-          <ul className="mt-2 flex flex-col gap-1 text-sm" data-testid="ai-scan-worth">
+          <ul className="mt-2 flex flex-col gap-2 text-sm" data-testid="ai-scan-worth">
             {worth.slice(0, 30).map((f) => (
-              <li key={f.key}>
-                <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
-              </li>
+              <WorthRow key={f.key} f={f} busy={busy === f.key} onFix={() => fixListed(f)} onAccept={(reason) => acceptListed(f, reason)} />
             ))}
           </ul>
         </Section>
@@ -330,6 +360,30 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
           </div>
         </details>
       )}
+    </li>
+  )
+}
+
+/** A "Worth a look" item: not filed; Fix it files it first, or accept it with a reason. */
+function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean; onFix: () => void; onAccept: (reason: string) => void }) {
+  const [reason, setReason] = useState('')
+  return (
+    <li data-testid="ai-scan-worth-row">
+      <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Btn size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+          Fix it
+        </Btn>
+        <details className="text-sm" data-testid="ai-scan-worth-accept">
+          <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Read-only and scoped to one project" />
+            <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
+              Accept for this app
+            </Btn>
+          </div>
+        </details>
+      </div>
     </li>
   )
 }
