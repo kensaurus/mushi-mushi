@@ -29397,11 +29397,11 @@ when a coding agent answered), from the **×** on its row, or many at once from 
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
 | **Fixed** | The reporter is told it is fixed. |
 
-**Closing stops the fix running on it.** Closing from the console or the API (one bug or many)
-stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
+**Closing stops the fix running on it.** Closing from the console, the API (one bug or many) or
+the **Resolve** and **Dismiss** buttons on a Slack card stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
 (the machine stops the agent within a minute), takes the bug out of every worker queue and
-cancels a cloud fix that had not started. The result tells you what it stopped. A cloud agent
-already running is not stopped from here: the result says so, and you stop it on **Fix progress**.
+cancels a cloud fix, started or not. The result tells you what it stopped. GitHub's cloud agent
+has no stop, so its run may still finish: the result says so. Close any PR it opens.
 
 **How was it fixed?** The **It is fixed: close** dialogs (on a bug's page, on **Fix progress**
 and **What's stuck**) and the bulk **Close as fixed** have an optional field for a commit, a PR

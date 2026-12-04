@@ -20,13 +20,15 @@ A walk of the live console on 2026-12-04, as an end user, found six gaps:
 
 ## Decision
 
-1. **Closing stops the work on a report, on the server, in the same request.** A status change from open to dismissed, fixed, resolved or verified through the console and API close routes (`PATCH /v1/admin/reports/:id` and the bulk route; What's stuck and Fix progress close through PATCH) does four things:
+1. **Closing stops the work on a report, on the server, in the same request.** A status change from open to dismissed, fixed, resolved or verified through the console and API close routes (`PATCH /v1/admin/reports/:id` and the bulk route; What's stuck and Fix progress close through PATCH) and the Slack card's Resolve and Dismiss does four things:
    - it ends the report's active claim as `stopped`, as "Stop the run" does;
    - it removes the report from every worker queue;
    - it cancels a cloud fix that has not started;
-   - it names a cloud agent that is already running and where to stop it, rather than stopping it.
+   - it stops a cloud fix that is already running, as "Cancel" on the dispatch does: the job is cancelled and the vendor run is stopped. GitHub's agent has no stop, so its run may still finish; the result says so and asks to close any PR it opens.
 
-   Closes outside those routes (the Slack card buttons, release and reply automation) do not stop runs yet.
+   Closes by release and reply automation do not stop runs: they close a report whose fix has already shipped.
+
+   Amended 2026-12-04 (release 2): the running cloud agent is stopped, and the Slack card's buttons stop runs too.
 
    The answer says what it stopped, and every close path in the console shows that sentence. The report page names a running fix in the close dialog, and the close button reads "Close report and stop the fix".
 
@@ -47,7 +49,7 @@ A walk of the live console on 2026-12-04, as an end user, found six gaps:
 
 ## Consequences
 
-- A person who closes a report no longer has to find its run on another page. A cloud agent already running is the one case that still needs a second click, and the result says where.
+- A person who closes a report no longer has to find its run on another page. GitHub's cloud agent is the one case Mushi cannot stop, and the result says so.
 - Members and MCP keys that may close a report now also stop its run. The audit row records who.
 - `false_alarm` counts now include people's test reports. Nothing reads them as a measure of how accurate Mushi's checks are.
 - An already-fixed backlog closes in one request with its evidence. The check reads GitHub only when a person asks, and only for the agent's own commit.
