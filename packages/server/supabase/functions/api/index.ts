@@ -1061,6 +1061,8 @@ forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:
 forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
 forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
+// Fix selected together (ADR 0111): several findings, one pull request.
+forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

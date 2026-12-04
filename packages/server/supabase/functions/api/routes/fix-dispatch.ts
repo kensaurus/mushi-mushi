@@ -243,13 +243,25 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // 2026-10-04 would have re-run 4 fixed bugs).
   const { data: mergedAttempts, error: mergedErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, pr_state, merged_at, created_at')
+    .select('id, report_id, pr_number, pr_state, merged_at, created_at, combined_into')
     .eq('report_id', body.reportId)
     .limit(50);
   if (mergedErr) return dbError(c, mergedErr);
   const resolvedBlock = fixDispatchResolvedBlock(ownReport, mergedAttempts ?? []);
   if (resolvedBlock) {
     return c.json({ ok: false, error: resolvedBlock }, 409);
+  }
+  // Its open PR fixes other reports too (ADR 0111): a fix of this one alone would fight it.
+  const livePrs = ((mergedAttempts ?? []) as Array<{ id: string; pr_number: number | null; pr_state: string | null; merged_at: string | null; combined_into?: string | null }>)
+    .filter((a) => !a.merged_at && (a.pr_state === 'open' || a.pr_state === 'draft'));
+  if (livePrs.length) {
+    const child = livePrs.find((a) => a.combined_into);
+    const { data: kids } = child ? { data: null } : await db.from('fix_attempts').select('combined_into').in('combined_into', livePrs.map((a) => a.id)).limit(1);
+    const lead = kids?.length ? livePrs.find((a) => a.id === (kids[0] as { combined_into: string }).combined_into) : undefined;
+    const pr = child?.pr_number ?? lead?.pr_number;
+    if (child || lead) {
+      return c.json({ ok: false, error: { code: 'IN_COMBINED_FIX', message: `This bug is being fixed together with other reports${pr ? ` in PR #${pr}` : ''}. Close that pull request first to fix it on its own.` } }, 409);
+    }
   }
 
   const { data: settings, error: settingsErr } = await db
@@ -288,14 +300,27 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     .eq('report_id', body.reportId)
     .in('status', ['queued', 'running'])
     .limit(1);
-  if (existing?.length) {
+  // Or it is one of the other reports of a combined fix (ADR 0111).
+  const { data: together } = existing?.length
+    ? { data: null }
+    : await db
+        .from('fix_dispatch_jobs')
+        .select('id, status')
+        .eq('project_id', body.projectId)
+        .in('status', ['queued', 'running'])
+        .contains('dispatch_metadata', { together: { report_ids: [body.reportId] } })
+        .limit(1);
+  const inFlight = existing?.length ? existing : together;
+  if (inFlight?.length) {
     return c.json(
       {
         ok: false,
         error: {
           code: 'ALREADY_DISPATCHED',
-          message: 'A fix dispatch is already in progress for this report',
-          dispatchId: existing[0].id,
+          message: existing?.length
+            ? 'A fix dispatch is already in progress for this report'
+            : 'This report is part of a fix running for several reports together. It gets the same pull request.',
+          dispatchId: inFlight[0].id,
         },
       },
       409,

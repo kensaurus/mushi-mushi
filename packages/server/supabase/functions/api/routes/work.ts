@@ -1235,6 +1235,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
         // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
         canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
+        // Its CLI fixes several reports in one pull request (ADR 0111).
+        canFixTogether: Array.isArray(h.takes) && h.takes.includes(FIX_TOGETHER_TAKE),
       })),
       lanes: lanes
         .map((l) => {
