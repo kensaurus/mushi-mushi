@@ -95,6 +95,10 @@ export interface FixAttempt {
   review_verdict?: 'merge' | 'fix_first' | 'hold' | null;
   /** The commit that verdict is about; a different head means the verdict is stale. */
   review_head_sha?: string | null;
+  /** ADR 0112: the newest quality verdict's screens line ("Screens: 7 → 5 on /settings (held)") and its check status. */
+  screens_line?: string | null;
+  screens_status?: 'pass' | 'fail' | 'needs_person' | 'not_checked' | null;
+  quality_verdict?: 'ship' | 'hold' | 'needs_you' | null;
 }
 
 export interface DispatchJob {

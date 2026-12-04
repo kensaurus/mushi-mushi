@@ -18,6 +18,8 @@ import {
   loadFixQuality,
   madeByLine,
   recheckFixQuality,
+  scoreFixScreens,
+  screensCoverageLine,
   revertFix,
   VERDICT_META,
   type FixQualityView,
@@ -32,7 +34,7 @@ interface Props {
 export function FixQualityPanel({ fixId }: Props) {
   const [view, setView] = useState<FixQualityView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert'>(null)
+  const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert' | 'score'>(null)
   const [confirmRevert, setConfirmRevert] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   const [result, setResult] = useState<RollbackResult | null>(null)
@@ -65,6 +67,24 @@ export function FixQualityPanel({ fixId }: Props) {
       setNotice({ ok: true, message: 'Checked the latest commit just now.' })
     } else {
       setNotice({ ok: false, message: res.error?.message ?? 'The check could not run.' })
+    }
+  }
+
+  // ADR 0112: capture this fix's base and head on the app's worker now (again, when this commit was captured).
+  const score = async (again: boolean) => {
+    setBusy('score')
+    setNotice(null)
+    const res = await scoreFixScreens(fixId, again)
+    setBusy(null)
+    if (res.ok && res.data) {
+      setNotice({
+        ok: true,
+        message: res.data.queued
+          ? "Queued: a worker of this app serves this fix's base and head and captures the same pages. The result shows here."
+          : 'A capture of this commit is already waiting for a worker.',
+      })
+    } else {
+      setNotice({ ok: false, message: res.error?.message ?? "The capture could not be queued." })
     }
   }
 
@@ -110,6 +130,8 @@ export function FixQualityPanel({ fixId }: Props) {
 
   const q = view.quality
   const meta = q ? VERDICT_META[q.verdict] : null
+  // This commit already has a base/head capture (its screens check carries pair evidence): offer Score again.
+  const screensPaired = q?.checks.some((c) => c.id === 'screens' && screensCoverageLine(c.evidence) !== null) ?? false
   const stopped = q && q.verdict !== 'ship' && !q.approvedAt
   const showApprove = !view.merged && !!stopped
   const showRevert = view.merged && view.canRevert && !result?.revertPrUrl
@@ -132,6 +154,19 @@ export function FixQualityPanel({ fixId }: Props) {
           {showRevert && !confirmRevert && (
             <Btn size="sm" variant="danger" onClick={() => setConfirmRevert(true)} disabled={busy !== null} data-testid="fix-quality-revert">
               Revert this fix
+            </Btn>
+          )}
+          {!view.merged && (!q || q.uiTouched) && (
+            <Btn
+              size="sm"
+              variant="ghost"
+              onClick={() => void score(!!screensPaired)}
+              loading={busy === 'score'}
+              disabled={busy !== null}
+              title="Serve this fix's base and head on the app's worker and compare the same pages"
+              data-testid="fix-quality-score-screens"
+            >
+              {screensPaired ? 'Score screens again' : "Score this fix's screens"}
             </Btn>
           )}
           {!view.merged && (
@@ -176,6 +211,11 @@ export function FixQualityPanel({ fixId }: Props) {
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
                   {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}
+                  {c.id === 'screens' && screensCoverageLine(c.evidence) ? (
+                    <p className="mt-0.5 text-fg-faint" data-testid="fix-quality-screens-coverage">
+                      {screensCoverageLine(c.evidence)}
+                    </p>
+                  ) : null}
                 </li>
               )
             })}

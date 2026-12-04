@@ -187,4 +187,21 @@ describe('GET /v1/admin/fixes', () => {
     expect(byId.get('f2')).toMatchObject({ review_verdict: 'hold', review_head_sha: null })
     expect(byId.get('f3')).toMatchObject({ review_verdict: null, review_head_sha: null })
   })
+  // ADR 0112: the row's screens line comes from the newest quality verdict, never an older head's.
+  it('carries the newest quality verdict and its screens line; a change off the screens has none', async () => {
+    const screens = (label: string, status: string) => [{ id: 'model', status: 'pass', label: 'Model', detail: '' }, { id: 'screens', status, label, detail: '' }]
+    db = makeFakeDb({
+      fix_attempts: [attempt(1), attempt(2), attempt(3)],
+      fix_quality_checks: [
+        { fix_attempt_id: 'f1', head_sha: 'old', verdict: 'ship', checks: screens('Screens: 4 pages, none worse', 'pass'), evaluated_at: '2026-12-04T01:00:00Z' },
+        { fix_attempt_id: 'f1', head_sha: 'new', verdict: 'hold', checks: screens('Screens: 7 → 5 on /settings (held)', 'fail'), evaluated_at: '2026-12-04T02:00:00Z' },
+        { fix_attempt_id: 'f2', head_sha: 'h', verdict: 'ship', checks: screens('Screens: no screen change', 'not_needed'), evaluated_at: '2026-12-04T02:00:00Z' },
+      ],
+    })
+    const res = await get('/v1/admin/fixes')
+    const byId = new Map(res.json.data.fixes.map((f: Row) => [f.id, f]))
+    expect(byId.get('f1')).toMatchObject({ screens_line: 'Screens: 7 → 5 on /settings (held)', screens_status: 'fail', quality_verdict: 'hold' })
+    expect(byId.get('f2')).toMatchObject({ screens_line: null, screens_status: null })
+    expect(byId.get('f3')).toMatchObject({ screens_line: null, quality_verdict: null })
+  })
 })
