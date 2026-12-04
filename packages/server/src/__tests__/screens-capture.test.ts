@@ -15,6 +15,7 @@ import {
   capturePagePlan,
   captureScreensKnown,
   captureRunnerLine,
+  captureBuildFailure,
   captureBuildReady,
   captureTakeFor,
   cliCanCapture,
@@ -269,6 +270,28 @@ describe("a website's signed-in pages (ADR 0110)", () => {
       expect(webCaptureRunnerLine({ state, hostname: 'k', lastSeenAt: null })).not.toMatch(/Android|emulator/)
     }
     expect(webCaptureRunnerLine({ state: 'outdated', hostname: 'k', lastSeenAt: null })).toContain('Update the Mushi CLI on k')
+  })
+})
+
+describe('a build that failed on GitHub ends its capture at once (re-capture 2026-12-04)', () => {
+  const building = newWorkerCaptureProgress({ pages: capturePagePlan([]), repo: 'acme/shop', hostname: 'k' })
+  const capture = { status: 'queued', started_at: '2026-12-04T10:56:03Z' }
+  const failed = { event: 'repository_dispatch', status: 'completed', conclusion: 'failure', createdAt: '2026-12-04T10:56:06Z' }
+
+  it('names the failed step, instead of waiting 90 minutes', () => {
+    const why = captureBuildFailure(building, capture, failed, 'Build the debug app')
+    expect(why).toBe('The build of your app failed on GitHub at "Build the debug app", so nothing was captured. Open the run on GitHub to see why, fix it in your app, then press Capture now again.')
+    expect(captureBuildFailure(building, capture, { ...failed, conclusion: 'cancelled' }, null)).toContain('cancelled on GitHub')
+  })
+
+  it('leaves alone a run still going, a success, an older run, another trigger, a ready build or a capture already taken', () => {
+    expect(captureBuildFailure(building, capture, { ...failed, status: 'in_progress', conclusion: null }, null)).toBeNull()
+    expect(captureBuildFailure(building, capture, { ...failed, conclusion: 'success' }, null)).toBeNull()
+    expect(captureBuildFailure(building, capture, { ...failed, createdAt: '2026-12-04T10:30:00Z' }, null)).toBeNull()
+    expect(captureBuildFailure(building, capture, { ...failed, event: 'push' }, null)).toBeNull()
+    expect(captureBuildFailure({ ...building, appId: 'com.x.y', artifactId: 7 }, capture, failed, null)).toBeNull()
+    expect(captureBuildFailure(building, { ...capture, status: 'running' }, failed, null)).toBeNull()
+    expect(captureBuildFailure(null, capture, failed, null)).toBeNull()
   })
 })
 

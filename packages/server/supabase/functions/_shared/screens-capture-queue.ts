@@ -249,6 +249,33 @@ export function queuedCaptureExpiry(p: WorkerCaptureProgress | null, startedAt: 
     : `Your computer${on} did not take the capture within 3 hours. Turn it on, or start the worker on it (mushi work --daemon), then press Capture now again.`
 }
 
+/** A dispatch run created this long before the capture was queued is still its build (clocks differ). */
+const BUILD_RUN_SLACK_MS = 2 * 60_000
+
+/**
+ * Pure: why a phone capture still building ends now because its build run on
+ * GitHub failed, or null. The run must be a `repository_dispatch` started
+ * around or after the capture was queued, completed without success. Live
+ * re-capture 2026-12-04: two builds failed at 11:13 and 11:19, and their
+ * captures waited until the 90-minute expiry at 12:27 with a reason that did
+ * not say the build failed.
+ */
+export function captureBuildFailure(
+  p: WorkerCaptureProgress | null,
+  capture: { status: string; started_at: string },
+  run: { event?: string | null; status?: string | null; conclusion?: string | null; createdAt?: string | null } | null,
+  failedStep: string | null,
+): string | null {
+  if (!p || p.platform !== 'android' || capture.status !== 'queued' || captureBuildReady(p) || !run) return null
+  if (run.event !== 'repository_dispatch' || run.status !== 'completed' || !run.conclusion || run.conclusion === 'success') return null
+  const created = Date.parse(run.createdAt ?? '')
+  const queued = Date.parse(capture.started_at)
+  if (!Number.isFinite(created) || !Number.isFinite(queued) || created < queued - BUILD_RUN_SLACK_MS) return null
+  const step = failedStep ? ` at "${failedStep.replace(/\s+/g, ' ').trim().slice(0, 80)}"` : ''
+  if (run.conclusion === 'cancelled') return `The build of your app was cancelled on GitHub${step}, so nothing was captured. Press Capture now again.`
+  return `The build of your app failed on GitHub${step}, so nothing was captured. Open the run on GitHub to see why, fix it in your app, then press Capture now again.`
+}
+
 // ── The claim ───────────────────────────────────────────────────────────────
 
 export interface CaptureClaimTarget {
