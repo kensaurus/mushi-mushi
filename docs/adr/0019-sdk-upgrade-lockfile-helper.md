@@ -2,6 +2,10 @@
 
 Status: Accepted (owner, 2026-10-03)            Date: 2026-10-03
 
+Amended by [0108](0108-the-console-opens-the-lockfile-workflow-pr.md) (2026-12-04): the console
+now opens a reviewed PR that adds the workflow, so "Have Mushi write the workflow" below is
+no longer rejected in that form.
+
 Related: [0016](0016-mushi-as-the-app-recipe-control-plane.md) (least-privilege
 GitHub App permissions; changes reach a host only as reviewed PRs).
 

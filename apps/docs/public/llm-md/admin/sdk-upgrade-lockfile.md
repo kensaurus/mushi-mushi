@@ -35,9 +35,14 @@ here.
 
 ## Add the workflow
 
-Save this as `.github/workflows/mushi-sdk-lockfile.yml` on your default branch.
-The console shows the same file under **Upgrade PRs fail `npm ci`? Add the
-lockfile helper**, with a copy button.
+The quickest way is from the console: under **Upgrade PRs fail `npm ci`? Add the
+lockfile helper**, click **Add it for me (opens a PR)**, or **Add lockfile
+workflow** on an app row whose upgrade PR is open. Mushi Mushi opens one PR that
+adds the file below. Review it, change `runs-on` if you use your own runner, and
+merge it. Nothing runs until you merge.
+
+To add it by hand, save this as `.github/workflows/mushi-sdk-lockfile.yml` on
+your default branch. The console shows the same file with a copy button.
 
 ```yaml
 # Mushi SDK lockfile helper. Save as .github/workflows/mushi-sdk-lockfile.yml

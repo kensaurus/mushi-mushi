@@ -274,3 +274,82 @@ export async function fetchAllLatestVersions(): Promise<Record<string, string>> 
   }
   return map
 }
+
+/** One `mushi-mushi` / `@mushi-mushi/*` dependency a package.json declares. */
+export interface DeclaredSdkDep {
+  package: string
+  spec: string
+  path: string
+}
+
+/** Every Mushi dependency a package.json lists, bumpable or not (for the no-PR reason). */
+export function declaredMushiDeps(pkg: Record<string, unknown>, path: string): DeclaredSdkDep[] {
+  const out: DeclaredSdkDep[] = []
+  for (const key of ['dependencies', 'devDependencies'] as const) {
+    const section = pkg[key]
+    if (!section || typeof section !== 'object') continue
+    for (const name of UPGRADEABLE_PACKAGES) {
+      const spec = (section as Record<string, unknown>)[name]
+      if (typeof spec !== 'string' || isUmbrellaLauncherOnly(name, spec)) continue
+      out.push({ package: name, spec, path })
+    }
+  }
+  return out
+}
+
+export interface NoBumpScan {
+  declared: DeclaredSdkDep[]
+  latest: Record<string, string>
+  /** package.json files read. */
+  scanned: number
+  /** package.json files found but not read (the per-run file cap). */
+  notRead: number
+  /** Folders skipped because they carry an ARCHIVED.md. */
+  archivedSkipped: number
+}
+
+/**
+ * The true reason an upgrade run opened no PR, in one line a person can act
+ * on. It used to be "already at the latest version" for every case, and the
+ * console guessed "often a workspace:* monorepo" on top of it, even when the
+ * repo was current and only the live app was behind.
+ */
+export function describeNoBumpReason(scan: NoBumpScan): string {
+  const atLatest: string[] = []
+  const heldBack: string[] = []
+  const notRegistry: string[] = []
+  const unknownLatest: string[] = []
+  for (const d of scan.declared) {
+    const core = d.spec.replace(/^[\^~>=<\s*]+/, '').trim()
+    const where = `${d.package} ${d.spec} (${d.path})`
+    if (!isRegistrySpecifier(d.spec)) {
+      notRegistry.push(where)
+      continue
+    }
+    const latest = scan.latest[d.package]
+    if (!latest) unknownLatest.push(where)
+    else if (isNewerSemver(latest, core)) heldBack.push(`${where}, latest ${latest}`)
+    else atLatest.push(where)
+  }
+  const parts: string[] = []
+  if (atLatest.length) parts.push(`The repo already declares the latest: ${atLatest.join('; ')}.`)
+  if (heldBack.length) {
+    parts.push(`Held back by the one-major-at-a-time guard: ${heldBack.join('; ')}.`)
+  }
+  if (notRegistry.length) {
+    parts.push(`Not a version number, so never rewritten: ${notRegistry.join('; ')}.`)
+  }
+  if (unknownLatest.length) {
+    parts.push(`npm did not answer with a latest version for: ${unknownLatest.join('; ')}. Try again later.`)
+  }
+  if (!scan.declared.length) {
+    parts.push(`No mushi-mushi package was found in the ${scan.scanned} package.json file${scan.scanned === 1 ? '' : 's'} read.`)
+  }
+  const unchecked: string[] = []
+  if (scan.notRead > 0) unchecked.push(`${scan.notRead} more package.json file${scan.notRead === 1 ? '' : 's'} not read (limit per run)`)
+  if (scan.archivedSkipped > 0) {
+    unchecked.push(`${scan.archivedSkipped} archived folder${scan.archivedSkipped === 1 ? '' : 's'} skipped`)
+  }
+  if (unchecked.length) parts.push(`Not checked: ${unchecked.join('; ')}.`)
+  return parts.join(' ')
+}

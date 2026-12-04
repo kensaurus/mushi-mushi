@@ -34,7 +34,9 @@ import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.t
 import { dbError, callerCanAccessProject } from '../shared.ts'
 import { runSdkUpgradeJob } from '../../_shared/sdk-upgrade-runner.ts'
 import { log } from '../../_shared/logger.ts'
-import { findOpenPrByHeadPrefix } from '../../_shared/github-pr.ts'
+import { findOpenPrByHeadPrefix, ghFetchOptional } from '../../_shared/github-pr.ts'
+import { pickSdkUpgradeRepo, type SdkUpgradeRepoRow } from '../../_shared/sdk-upgrade-repo.ts'
+import { lockfileHelperState, openLockfileHelperPr } from '../../_shared/sdk-lockfile-helper-pr.ts'
 import { sameRepo } from '../../_shared/github-pr-checks.ts'
 import {
   evaluateSdkUpgradePostGate,
@@ -51,6 +53,36 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { installationIdForRepo, resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
 import { syncSdkReleaseJob, type SdkReleaseJob } from '../../_shared/sdk-release-sync.ts'
+import { sdkUpgradeGithubToken, sdkUpgradeNotConnectedMessage } from '../../_shared/sdk-upgrade-token.ts'
+
+interface UpgradeTarget {
+  repoUrl: string
+  owner: string
+  repo: string
+  installationId: number | null
+  defaultBranch: string | null
+}
+
+/** The repo upgrade PRs go to (the runner's choice), for the lockfile workflow routes. */
+async function upgradeTargetRepo(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<UpgradeTarget | null> {
+  const [{ data: repoRows }, { data: settings }] = await Promise.all([
+    db.from('project_repos').select('repo_url, role, is_primary, default_branch, github_app_installation_id').eq('project_id', projectId),
+    db.from('project_settings').select('github_repo_url').eq('project_id', projectId).maybeSingle(),
+  ])
+  const choice = pickSdkUpgradeRepo((repoRows ?? []) as SdkUpgradeRepoRow[], settings?.github_repo_url ?? null)
+  const ref = parseGithubRepoUrl(choice?.repoUrl ?? null)
+  if (!choice || !ref) return null
+  return { repoUrl: choice.repoUrl, owner: ref.owner, repo: ref.repo, installationId: choice.installationId, defaultBranch: choice.defaultBranch }
+}
+
+/** GitHub's default branch (the repo row's column defaults to 'main' and can be stale). */
+async function githubDefaultBranch(token: string, t: UpgradeTarget): Promise<string> {
+  const info = await ghFetchOptional(`https://api.github.com/repos/${t.owner}/${t.repo}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+  })
+  const branch = (info as { default_branch?: unknown } | null)?.default_branch
+  return typeof branch === 'string' && branch ? branch : (t.defaultBranch ?? 'main')
+}
 
 function scheduleSdkUpgradeRun(jobId: string): void {
   const run = runSdkUpgradeJob(jobId).catch((err) => {
@@ -264,6 +296,60 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       .maybeSingle()
 
     return c.json({ ok: true, data: lastPr && isUpgradePrStillRelevant(lastPr) ? lastPr : null })
+  })
+
+  // -------------------------------------------------------------------------
+  // Lockfile workflow (ADR 0108). Registered before /:id so the path is not
+  // read as a job id. GET: is it in the repo, is a PR adding it open?
+  // POST: open that PR (or answer with the file or PR already there).
+  // -------------------------------------------------------------------------
+  app.get('/v1/admin/projects/:pid/sdk-upgrade/lockfile-helper', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+
+    const target = await upgradeTargetRepo(db, projectId)
+    if (!target) return c.json({ ok: false, error: { code: 'NO_REPO', message: sdkUpgradeNotConnectedMessage(null) } }, 400)
+    const token = await sdkUpgradeGithubToken(db, projectId, target.repoUrl)
+    if (!token) {
+      return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: sdkUpgradeNotConnectedMessage(target.repoUrl) } }, 422)
+    }
+    const branch = await githubDefaultBranch(token, target)
+    const state = await lockfileHelperState(token, target.owner, target.repo, branch)
+    return c.json({ ok: true, data: { ...state, repo: `${target.owner}/${target.repo}` } })
+  })
+
+  app.post('/v1/admin/projects/:pid/sdk-upgrade/lockfile-helper', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    if (access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot open PRs.' } }, 403)
+
+    const target = await upgradeTargetRepo(db, projectId)
+    if (!target) return c.json({ ok: false, error: { code: 'NO_REPO', message: sdkUpgradeNotConnectedMessage(null) } }, 400)
+    const fullName = `${target.owner}/${target.repo}`
+    // Adding a workflow file needs Workflows: write; a narrower installation
+    // gets a 409 that names the missing permission, never a broader token.
+    const token = await resolveProjectGithubToken(db, projectId, target.installationId, {
+      scope: githubJobScope('sdk_lockfile_helper', fullName),
+    }).catch((err) => (err instanceof GithubAppScopeError ? err : Promise.reject(err)))
+    if (token instanceof GithubAppScopeError) return c.json({ ok: false, error: { code: token.code, message: token.message } }, 409)
+    if (!token) {
+      return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: sdkUpgradeNotConnectedMessage(target.repoUrl) } }, 422)
+    }
+    try {
+      const branch = await githubDefaultBranch(token, target)
+      const result = await openLockfileHelperPr({ token, owner: target.owner, repo: target.repo, defaultBranch: branch })
+      return c.json({ ok: true, data: { ...result, repo: fullName } })
+    } catch (err) {
+      const message = (err as Error).message.slice(0, 300)
+      log.warn('lockfile helper PR failed', { scope: 'sdk-upgrade', projectId, err: message })
+      return c.json({ ok: false, error: { code: 'PR_FAILED', message: `GitHub refused the PR: ${message}` } }, 502)
+    }
   })
 
   // -------------------------------------------------------------------------
@@ -572,8 +658,13 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const prUrl = job.pr_url as string | null
     if (!prUrl) return c.json({ ok: false, error: { code: 'NO_PR', message: 'Nothing to sync (no PR)' } }, 400)
 
-    const token = await resolveProjectGithubToken(db, projectId)
-    if (!token) return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: 'GitHub not connected' } }, 422)
+    // The same installation the PR was opened with (the PR's repo), not only a
+    // stored token: App-only projects answered "GitHub not connected" here
+    // right after this console opened their PR.
+    const token = await sdkUpgradeGithubToken(db, projectId, prUrl)
+    if (!token) {
+      return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: sdkUpgradeNotConnectedMessage(prUrl) } }, 422)
+    }
 
     // A failed GitHub read answers 502 and stores nothing, so the console
     // keeps the last known CI state instead of "not checked yet".

@@ -1,8 +1,10 @@
 /**
  * FILE: apps/admin/src/lib/bulkSdkUpgradeTooltips.ts
  * PURPOSE: Rich hover tooltips for the bulk SDK upgrade panel — explains the
- *          two independent signals (catalog freshness vs upgrade-PR job) so
- *          monorepo / workspace:* rows do not look contradictory.
+ *          two independent signals (catalog freshness vs upgrade-PR job).
+ *          When the repo needs no bump but the live app reports an older
+ *          version, the true reason is that the app has not shipped yet (P9);
+ *          the server's no-PR reason names what the repo declares.
  */
 
 import { resolveSdkDisplay } from './sdkVersionCompare'
@@ -59,6 +61,17 @@ export function catalogPrSignalsConflict(
     deprecated: project.sdk_status === 'deprecated',
   })
   return resolution.kind === 'upgrade-available'
+}
+
+/**
+ * One line for a row whose repo needs no bump while the live app still reports
+ * an older SDK: the release has not reached users. It replaced a guess
+ * ("often a workspace:* monorepo") that was wrong for a repo already current.
+ */
+export function liveBehindRepoLine(project: BulkUpgradeProject): string {
+  const live = project.sdk_version ? `v${project.sdk_version}` : 'an older version'
+  const latest = project.sdk_latest_version ? ` v${project.sdk_latest_version}` : ''
+  return `Repo needs no bump, but your live app still sends ${live}. Ship a release of the app so users get${latest || ' it'}.`
 }
 
 export function buildFreshnessTooltip(
@@ -129,11 +142,7 @@ export function buildFreshnessTooltip(
   }
 
   if (catalogPrSignalsConflict(project, upgradeStatus)) {
-    callout = {
-      tone: 'info',
-      text:
-        'Catalog shows a newer npm release, but the upgrade job found nothing to bump (common for monorepos using workspace:*). Publish a new SDK version from the repo, or bump registry pins in host apps.',
-    }
+    callout = { tone: 'info', text: liveBehindRepoLine(project) }
   }
 
   return { sections, callout }
@@ -145,9 +154,40 @@ export function buildPrJobTooltip(input: {
   error?: string
   plan?: BumpEntry[]
   releaseStatus?: string
+  prOutcome?: 'merged' | 'closed' | 'open'
   project?: BulkUpgradeProject
 }): MetricTooltipData {
-  const { status, prUrl, error, plan, releaseStatus, project } = input
+  const { status, prUrl, error, plan, releaseStatus, prOutcome, project } = input
+
+  if (status === 'completed' && prUrl && prOutcome === 'closed') {
+    return {
+      sections: [
+        {
+          kind: 'shows',
+          label: 'PR closed',
+          body: 'The upgrade PR was closed without merging. Open PR starts a new one.',
+        },
+      ],
+    }
+  }
+
+  if (status === 'completed' && prUrl && prOutcome === 'merged') {
+    return {
+      sections: [
+        {
+          kind: 'shows',
+          label: 'Merged',
+          body: 'The upgrade PR is merged. The version chip moves once the new build reaches users.',
+        },
+        {
+          kind: 'counted',
+          label: 'Bumped',
+          body: plan && plan.length > 0 ? plan.map((b) => `${b.package}: ${b.from} → ${b.to}`).join('\n') : 'See the PR on GitHub.',
+        },
+      ],
+      callout: { tone: 'ok', text: 'Nothing left to do on this PR. Refresh all follows the deploy.' },
+    }
+  }
 
   if (status === 'completed' && prUrl) {
     const bumpSummary =
@@ -187,26 +227,12 @@ export function buildPrJobTooltip(input: {
         {
           kind: 'shows',
           label: 'No PR created',
-          body:
-            'The upgrade worker scanned package.json on GitHub and found no registry semver pins to bump (already at latest, or only workspace:* / file: specifiers).',
-        },
-        {
-          kind: 'counted',
-          label: 'What this is not',
-          body:
-            'This does not mean the npm catalogue is current. It only means this button had nothing to change in package.json.',
+          body: error ?? 'The upgrade worker read package.json on GitHub and found nothing to bump.',
         },
       ],
-      callout: conflict
-        ? {
-            tone: 'info',
-            text:
-              'Monorepo? workspace:* deps are skipped. The amber catalog chip may still show a newer npm release — ship that via Changesets / publish in the SDK repo.',
-          }
-        : {
-            tone: 'ok',
-            text: error ?? 'Registry pins in package.json already match the latest npm versions.',
-          },
+      callout: conflict && project
+        ? { tone: 'info', text: liveBehindRepoLine(project) }
+        : { tone: 'ok', text: 'Nothing in package.json needs a change.' },
     }
   }
 
@@ -308,7 +334,7 @@ export function buildPanelLegendTooltip(): MetricTooltipData {
         kind: 'shows',
         label: 'PR chip',
         body:
-          'Whether we opened a package.json bump PR. “No PR needed” means nothing to bump (often workspace:* monorepos) — not that npm is current.',
+          'Whether we opened a package.json bump PR. “No PR needed” means the repo has nothing to bump; hover it for what the repo declares. If the live app is still behind, ship a release of the app.',
       },
       {
         kind: 'takeaway',
@@ -352,7 +378,9 @@ export function freshnessChipLabel(project: BulkUpgradeProject): {
   return { prefix: 'Catalog', text: 'Unknown' }
 }
 
-export function prJobChipLabel(status: SdkUpgradeStatus): string {
+export function prJobChipLabel(status: SdkUpgradeStatus, prOutcome?: 'merged' | 'closed' | 'open'): string {
+  if (status === 'completed' && prOutcome === 'merged') return 'Merged'
+  if (status === 'completed' && prOutcome === 'closed') return 'PR closed'
   if (status === 'completed') return 'PR ready'
   if (status === 'completed_no_pr') return 'No PR needed'
   if (status === 'running') return 'Opening PR…'

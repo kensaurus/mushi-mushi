@@ -17,9 +17,12 @@
 import type { getServiceClient } from './db.ts'
 import { log as rootLog } from './logger.ts'
 import { logDbFailure } from './error-codes.ts'
-import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
+import { parseGithubRepoUrl } from './github.ts'
+import { pickSdkUpgradeRepo, type SdkUpgradeRepoRow } from './sdk-upgrade-repo.ts'
+import { sdkUpgradeGithubToken, sdkUpgradeNotConnectedMessage } from './sdk-upgrade-token.ts'
 import { findOpenPrByHeadPrefix, ghFetchOptional } from './github-pr.ts'
 import { openSdkUpgradePr, type LockfileOutcome } from './sdk-upgrade-pr.ts'
+import { fetchChangesSection } from './sdk-changelog.ts'
 import type { BumpEntry } from './sdk-upgrade-plan.ts'
 
 const log = rootLog.child('sdk-upgrade-lockfile')
@@ -159,15 +162,27 @@ export async function syncAwaitingLockfileJobs(
         await fail('Upgrade job is missing its branch or bump commit.')
         continue
       }
-      const token = await resolveProjectGithubToken(db, job.project_id)
-      const { data: settings } = await db
-        .from('project_settings')
-        .select('github_repo_url')
-        .eq('project_id', job.project_id)
-        .maybeSingle()
-      const repoRef = parseGithubRepoUrl((settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
+      // The repo the runner pushed the bump to (pickSdkUpgradeRepo), not only
+      // the legacy settings column, and a token from that repo's installation.
+      const [{ data: repoRows }, { data: settings }] = await Promise.all([
+        db
+          .from('project_repos')
+          .select('repo_url, role, is_primary, default_branch, github_app_installation_id')
+          .eq('project_id', job.project_id),
+        db
+          .from('project_settings')
+          .select('github_repo_url')
+          .eq('project_id', job.project_id)
+          .maybeSingle(),
+      ])
+      const choice = pickSdkUpgradeRepo(
+        (repoRows ?? []) as SdkUpgradeRepoRow[],
+        (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null,
+      )
+      const repoRef = parseGithubRepoUrl(choice?.repoUrl ?? null)
+      const token = repoRef ? await sdkUpgradeGithubToken(db, job.project_id, choice?.repoUrl) : null
       if (!token || !repoRef) {
-        await waitOrFail('GitHub is no longer connected for this project.')
+        await waitOrFail(sdkUpgradeNotConnectedMessage(choice?.repoUrl))
         continue
       }
       const { owner, repo } = repoRef
@@ -195,7 +210,8 @@ export async function syncAwaitingLockfileJobs(
 
       let pr: { url: string; number: number }
       try {
-        pr = await openSdkUpgradePr({ token, owner, repo, base, branch: job.branch, plan, lockfile: decision.lockfile }, {
+        const changes = await fetchChangesSection(plan)
+        pr = await openSdkUpgradePr({ token, owner, repo, base, branch: job.branch, plan, lockfile: decision.lockfile, changes }, {
           info: (msg, ctx) => log.info(msg, ctx as Record<string, unknown>),
           warn: (msg, ctx) => log.warn(msg, ctx as Record<string, unknown>),
         })

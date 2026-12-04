@@ -21,6 +21,8 @@ const hook = vi.hoisted(() => ({
   mergePr: vi.fn(),
   createUpgradePr: vi.fn(),
   state: {} as Record<string, Record<string, unknown>>,
+  lockfile: { kind: 'present' } as Record<string, unknown>,
+  openLockfile: vi.fn(),
 }))
 
 vi.mock('../../lib/useSdkUpgrade', () => ({
@@ -33,6 +35,9 @@ vi.mock('../../lib/useSdkUpgrade', () => ({
   }),
 }))
 vi.mock('../ProjectFavicon', () => ({ ProjectFavicon: () => null }))
+vi.mock('../../lib/useLockfileHelper', () => ({
+  useLockfileHelper: () => ({ ui: hook.lockfile, open: hook.openLockfile }),
+}))
 
 import { ProjectNextStepsPanel } from './ProjectNextStepsPanel'
 
@@ -135,6 +140,63 @@ describe('upgradeJobSuperseded (2026-11-16: October jobs blocked the 0.24.7 upgr
     expect(upgradeJobSuperseded([{ package: '@mushi-mushi/react-native', to: '0.24.7' }], project)).toBe(false)
     expect(upgradeJobSuperseded(undefined, project)).toBe(false)
     expect(upgradeJobSuperseded([{ package: '@mushi-mushi/react-native', to: '0.24.4' }], { ...project, sdk_latest_version: null })).toBe(false)
+  })
+
+  it('P10: a bump of the mushi-mushi package covers a scoped web row (no Open PR again)', async () => {
+    const { upgradeJobSuperseded } = await import('./BulkSdkUpgradePanel')
+    const web = { sdk_package: '@mushi-mushi/web', sdk_latest_version: '1.40.0' }
+    expect(upgradeJobSuperseded([{ package: 'mushi-mushi', to: '1.40.1' }], web)).toBe(false)
+  })
+})
+
+describe('P12: merged and closed upgrade PRs (2026-12-04 console walk)', () => {
+  function render(state: Record<string, unknown>) {
+    hook.state = { 'p-m': state }
+    const row = project({ id: 'p-m', name: 'Site', slug: 's', sdk_package: '@mushi-mushi/web' })
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects: [row] })))
+    })
+    const labels = Array.from(container.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? '')
+    const text = container.textContent ?? ''
+    act(() => root.unmount())
+    container.remove()
+    return { labels, text }
+  }
+  const pr = { status: 'completed', jobId: 'j', prUrl: 'https://github.com/acme/site/pull/202', plan: [{ package: '@mushi-mushi/web', from: '1.35.0', to: '1.37.0' }] }
+
+  it('a merged PR reads Merged, with no Refresh PR', () => {
+    const { labels, text } = render({ ...pr, prState: 'merged', releaseStatus: 'deploying' })
+    expect(text).toContain('Merged')
+    expect(text).not.toContain('PR ready')
+    expect(labels).not.toContain('Refresh existing upgrade PR for Site')
+  })
+
+  it('a PR closed unmerged reads PR closed and offers Open PR again', () => {
+    const { labels, text } = render({ ...pr, prState: 'closed', releaseStatus: 'pr_opened' })
+    expect(text).toContain('PR closed')
+    expect(labels).toContain('Open SDK bump PR for Site')
+    expect(labels).not.toContain('Refresh existing upgrade PR for Site')
+  })
+
+  it('ADR 0108: an open PR on a repo without the lockfile workflow offers to add it', () => {
+    hook.lockfile = { kind: 'missing' }
+    const { labels } = render({ ...pr, prState: 'open', releaseStatus: 'pr_opened' })
+    expect(labels).toContain('Add the lockfile workflow to Site')
+    hook.lockfile = { kind: 'present' }
+    expect(render({ ...pr, prState: 'open', releaseStatus: 'pr_opened' }).labels).not.toContain('Add the lockfile workflow to Site')
+    // A merged PR has nothing left to fix: no lockfile action on it.
+    hook.lockfile = { kind: 'missing' }
+    expect(render({ ...pr, prState: 'merged', releaseStatus: 'deploying' }).labels).not.toContain('Add the lockfile workflow to Site')
+    hook.lockfile = { kind: 'present' }
+  })
+
+  it('an open PR keeps PR ready and Refresh PR', () => {
+    const { labels, text } = render({ ...pr, prState: 'open', releaseStatus: 'pr_opened' })
+    expect(text).toContain('PR ready')
+    expect(labels).toContain('Refresh existing upgrade PR for Site')
   })
 })
 
