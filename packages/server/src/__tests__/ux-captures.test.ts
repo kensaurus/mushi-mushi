@@ -10,7 +10,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
-import { defaultScorecardRun, scorecardRunRow, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardSnapshot } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
+import { defaultScorecardRun, partialRunIds, scorecardRunRow, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardSnapshot } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { provenanceColumns } from '../../supabase/functions/_shared/ux-provenance.ts'
 import { scorecardPageKey } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
@@ -141,6 +141,22 @@ describe('the check Screens opens', () => {
     expect(defaultScorecardRun([{ id: 'live', status: 'running' }, { id: 'stopped', status: 'stopped' }], saved)?.id).toBe('stopped')
     expect(defaultScorecardRun([{ id: 'live', status: 'running' }], saved)?.id).toBe('live')
   })
+  it('is never a partial check: far fewer screens than a check of the same kind that week (re-score 2026-12-04)', () => {
+    const glot = [
+      { id: 'auto', status: 'done', platform: 'android', started_at: '2026-12-01T14:02:00Z' },
+      { id: 'full', status: 'done', platform: 'android', started_at: '2026-11-30T10:00:00Z' },
+      { id: 'web', status: 'done', platform: 'web', started_at: '2026-11-29T10:00:00Z' },
+    ]
+    const saved = new Map([['auto', 5], ['full', 37], ['web', 2]])
+    expect([...partialRunIds(glot, saved)]).toEqual(['auto'])
+    expect(defaultScorecardRun(glot, saved)?.id).toBe('full')
+    // Comparable size, or another kind of check, or another week: the newest still leads.
+    expect(defaultScorecardRun(glot, new Map([['auto', 20], ['full', 37], ['web', 2]]))?.id).toBe('auto')
+    const later = glot.map((r) => (r.id === 'auto' ? { ...r, started_at: '2026-12-09T14:02:00Z' } : r))
+    expect(defaultScorecardRun(later, saved)?.id).toBe('auto')
+    expect(partialRunIds(glot, saved).has('web')).toBe(false)
+  })
+
   it('is the newest run when none saved any, so its error can be shown', () => {
     expect(defaultScorecardRun(runs, new Map())?.id).toBe('new')
     expect(defaultScorecardRun([], new Map())).toBeNull()

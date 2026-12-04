@@ -75,6 +75,7 @@ import {
   screenProblems,
   screensDate,
   smallerThanLast,
+  newerPartialCheck,
   type UxScorecardCause,
   type UxScorecardData,
   type UxScorecardRun,
@@ -292,6 +293,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const accuracy = accuracyLabel(data!.accuracy)
   // R9: the newest check is the headline (it shows the newest build), and says when it covers less than the last one.
   const smaller = smallerThanLast(run, data!.runs)
+  // A newer check with far fewer screens is partial: it never headlines, and the line below says it is there.
+  const newerPartial = runId ? null : newerPartialCheck(run, data!.runs)
   // A verdict reloads the check you are reading, never the newest one (R12): pin it in the address first.
   const verdicts = {
     projectId,
@@ -420,7 +423,17 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 </>
               ) : ''}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
+              {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
             </p>
+            {newerPartial ? (
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
+                A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
+                {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
+                <Btn size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
+                  Open it
+                </Btn>
+              </p>
+            ) : null}
             {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
                 100 px tall. Each tile's sub-line is the hover text and is read after the number;
                 Serious and On many screens open the list below, filtered. */}
@@ -578,7 +591,9 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
               </span>
               {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
               <span className="text-sm text-fg-secondary">
+                {r.partial ? 'partial (' : ''}
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
+                {r.partial ? ')' : ''}
               </span>
               {typical != null ? <ScoreBadge score={typical} /> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
               {shown ? (

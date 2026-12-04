@@ -81,6 +81,7 @@ import {
   UX_SCORECARD_OPEN_STATUSES,
   UX_SCORECARD_RUN_ID_RE,
   defaultScorecardRun,
+  partialRunIds,
   isRunningStatus,
   keepThumbs,
   parseCauses,
@@ -660,6 +661,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
     const chosenId = c.req.query('run')
     const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : defaultScorecardRun(list, saved)) ?? null
+    // Checks with far fewer screens than one of the same kind that week: listed as partial, never the headline.
+    const partial = partialRunIds(list, saved)
     // A website check's own line: the full address, "checked N of M known pages", the version and where it was read.
     const strip = (r: (typeof list)[number]) => {
       const { id: _id, findings: _f, current_progress: progress, ...rest } = r
@@ -679,7 +682,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.
       const w = p ? null : readWorkerCaptureProgress(progress)
       const appCapture = w ? { planned: w.pages.length, known: w.known } : null
-      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck, appCapture }
+      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck, appCapture, partial: partial.has(r.id) }
     }
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))

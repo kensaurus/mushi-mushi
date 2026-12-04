@@ -230,11 +230,37 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
  * With no finished run that saved any, the newest finished run, so its error
  * can be shown; with only running runs, the newest one.
  */
-export function defaultScorecardRun<T extends { id: string; status: string }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
-  const finished = runs.filter((r) => !isRunningStatus(r.status))
+export function defaultScorecardRun<T extends { id: string; status: string; platform?: unknown; started_at?: unknown }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
+  // A partial check (far fewer screens than a check of the same kind that week) never headlines (re-score 2026-12-04).
+  const partial = partialRunIds(runs, saved)
+  const finished = runs.filter((r) => !isRunningStatus(r.status) && !partial.has(r.id))
   const has = (r: T) => (saved.get(r.id) ?? 0) > 0
   const withScreens = finished.find((r) => r.status === 'done' && has(r)) ?? finished.find((r) => r.status !== 'failed' && has(r)) ?? finished.find(has)
   return withScreens ?? finished[0] ?? runs[0] ?? null
+}
+
+/** Two checks this close together are of one moment of the app; a much smaller one is partial. */
+export const PARTIAL_WINDOW_MS = 7 * 86_400_000
+/** A check with fewer than this share of the screens of a fuller one of the same kind is partial. */
+export const PARTIAL_SHARE = 0.5
+
+/**
+ * Pure: the finished checks that are partial: one with screens whose count is
+ * under half that of a finished check of the same platform within 7 days of
+ * it (live re-score 2026-12-04: an automatic 5-screen phone capture became the
+ * headline over a 37-screen one, and Overview said "typical 7" from 5 screens).
+ * It stays listed as "partial (N screens)" and can be opened; it never
+ * headlines. A run with no platform or start time is never compared.
+ */
+export function partialRunIds<T extends { id: string; status: string; platform?: unknown; started_at?: unknown }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): Set<string> {
+  const done = runs
+    .filter((r) => r.status === 'done' && (saved.get(r.id) ?? 0) > 0 && typeof r.platform === 'string' && typeof r.started_at === 'string' && Number.isFinite(Date.parse(r.started_at)))
+    .map((r) => ({ id: r.id, platform: r.platform as string, at: Date.parse(r.started_at as string), n: saved.get(r.id) ?? 0 }))
+  const out = new Set<string>()
+  for (const r of done) {
+    if (done.some((o) => o.id !== r.id && o.platform === r.platform && Math.abs(o.at - r.at) <= PARTIAL_WINDOW_MS && r.n < o.n * PARTIAL_SHARE)) out.add(r.id)
+  }
+  return out
 }
 
 /** Pure: a run that has not finished yet. */
