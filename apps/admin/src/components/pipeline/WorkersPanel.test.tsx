@@ -679,6 +679,9 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/no sandbox and can read this machine's files.*remove "sandbox": "off"/) })
     expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'No sandbox, so no lane takes work. bubblewrap (bwrap) is not installed' })
     // An older CLI sends nothing: never shown as safe.
+    // The run folders' size, when the worker sends it (CLI 2026-12-04).
+    expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '', diskGb: 3.4, diskCapGb: 10 } }).text).toMatch(/Run folders use 3\.4 GB of 10 GB on its disk\.$/)
+    expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } }).text).not.toMatch(/Run folders/)
     expect(sandboxLine({})).toMatchObject({ status: 'idle', label: 'not reported' })
     expect(sandboxLine(null).status).toBe('idle')
   })

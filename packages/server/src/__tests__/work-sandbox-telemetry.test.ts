@@ -24,6 +24,15 @@ describe('status.sandbox', () => {
     expect(kept?.detail).not.toMatch(/alice@example\.com|\/home\/alice|\u0007/)
   })
 
+  it("keeps the run folders' size and cap, bounded, only with a size", () => {
+    expect(cleanSandbox({ state: 'bwrap', detail: '', diskGb: 3.44, diskCapGb: 10 })).toEqual({ state: 'bwrap', detail: '', diskGb: 3.4, diskCapGb: 10 })
+    expect(cleanSandbox({ state: 'bwrap', detail: '', diskGb: -1, diskCapGb: 10 })).toEqual({ state: 'bwrap', detail: '' })
+    expect(cleanSandbox({ state: 'bwrap', detail: '', diskGb: '3', diskCapGb: 10 })).toEqual({ state: 'bwrap', detail: '' })
+    expect(cleanSandbox({ state: 'bwrap', detail: '', diskGb: Number.POSITIVE_INFINITY })).toEqual({ state: 'bwrap', detail: '' })
+    expect(cleanSandbox({ state: 'bwrap', detail: '', diskGb: 2 })).toEqual({ state: 'bwrap', detail: '', diskGb: 2 })
+    expect(cleanHostTelemetry({ sandbox: { state: 'bwrap', detail: '', diskGb: 1.5, diskCapGb: 10 } }).sandbox).toEqual({ state: 'bwrap', detail: '', diskGb: 1.5, diskCapGb: 10 })
+  })
+
   it('reaches the stored host status, and an older worker sends none', () => {
     expect(cleanHostTelemetry({ sandbox: { state: 'off', detail: 'set in worker.json' } }).sandbox).toEqual({ state: 'off', detail: 'set in worker.json' })
     expect('sandbox' in cleanHostTelemetry({ slots: [] })).toBe(false)
