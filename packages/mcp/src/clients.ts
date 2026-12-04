@@ -63,7 +63,7 @@ import { MUSHI_ICON_PNG_URL } from './branding.js'
  * one. Never `@latest`: that is the supply-chain and cold-start risk. Synced
  * to package.json by `scripts/sync-mcp-pin.mjs` — never hand-edit the version.
  */
-export const MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.33'
+export const MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.34'
 
 /** A caret minor range (`^0.33`) or an exact version (`0.33.1`); never a tag. */
 const PIN_SPEC_RE = /^@mushi-mushi\/mcp@(?:\^\d+\.\d+|\d+\.\d+\.\d+)$/

@@ -1,5 +1,14 @@
 # @mushi-mushi/plugin-msteams
 
+## 0.1.11
+
+### Patch Changes
+
+- fa57067: The hosted console now has its own address, `https://mushi.kensaur.us`. Links, sign-in pages and default console URLs point there. The CLI reads a saved `https://kensaur.us/mushi-mushi/admin` console URL as the new address, and the old address forwards to the same page.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- Updated dependencies [366fe80]
+  - @mushi-mushi/plugin-sdk@0.9.4
+
 ## 0.1.10
 
 ### Patch Changes
