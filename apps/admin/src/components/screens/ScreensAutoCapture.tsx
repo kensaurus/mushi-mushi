@@ -164,6 +164,18 @@ export function workerRunLine(a: Pick<Automation, 'worker' | 'workerRun'>): stri
   return null
 }
 
+/**
+ * Pure: what Capture now says when the server took the press. A capture already on its way is
+ * said as such, never as a new start (lets-talk 2026-12-04: "Capture started" while nothing ran).
+ * @internal Exported for tests.
+ */
+export function captureStartedNote(d: { runId?: string; capturedOn?: string | null; reason?: string; already?: boolean }): string {
+  const on = d.capturedOn ?? 'your computer'
+  if (d.already) return `A capture is already on its way on ${on}. Its screens show here when it lands.`
+  if (d.runId) return `Capture started. GitHub builds your app, then ${on} takes the screens. This usually takes 15 to 30 minutes.`
+  return `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes.${d.reason ? ` ${d.reason}` : ''}`
+}
+
 /** Pure: the card for a connected repo: the one problem, its button, and the three ticks. @internal Exported for tests. */
 export function screensCard(a: Automation): CardView {
   const keyDone = (a.keyState === 'set' || a.keyState === 'set_by_hand') && a.variableState === 'set'
@@ -290,13 +302,10 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
   const capture = async (platform: 'android' | 'ios') => {
     setBusy(platform)
     setError(null)
-    const r = await apiFetchMutate<{ actionsUrl: string; runId?: string; capturedOn?: string | null; reason?: string }>(`/v1/admin/projects/${projectId}/ux-captures/automation/run`, { method: 'POST', body: JSON.stringify({ platform }) })
+    const r = await apiFetchMutate<{ actionsUrl: string; runId?: string; capturedOn?: string | null; reason?: string; already?: boolean }>(`/v1/admin/projects/${projectId}/ux-captures/automation/run`, { method: 'POST', body: JSON.stringify({ platform }) })
     setBusy(null)
     if (!r.ok || !r.data) return setError(r.error?.message ?? 'The capture did not start.')
-    const text = r.data.runId
-      ? `Capture started. GitHub builds your app, then ${r.data.capturedOn ?? 'your computer'} takes the screens. This usually takes 15 to 30 minutes.`
-      : `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes.${r.data.reason ? ` ${r.data.reason}` : ''}`
-    setNote({ text, href: r.data.actionsUrl })
+    setNote({ text: captureStartedNote(r.data), href: r.data.actionsUrl })
     q.reload()
   }
 

@@ -523,6 +523,32 @@ describe('Capture now on your computer', () => {
     expect(data).toMatchObject({ workflowVersion: 2, worker: { state: 'ready', hostname: 'k', line: 'Captures run on your computer k.' }, workerRun: { runId, step: 'building', pages: 3 } })
   })
 
+  // Live re-capture 2026-12-04 (lets-talk): the build failed, and "Capture again" answered the dead capture; nothing ran.
+  it('a press after the open capture\'s build failed on GitHub ends it with the step, and starts a new one', async () => {
+    let failed = false
+    const runs = (u: string) =>
+      failed && u.includes('/actions/workflows/mushi-screens.yml/runs')
+        ? new Response(JSON.stringify({ workflow_runs: [{ id: 77, event: 'repository_dispatch', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/acme/shop/actions/runs/77', created_at: new Date(Date.now() + 1000).toISOString() }] }), { status: 200 })
+        : u.includes('/actions/runs/77/jobs')
+          ? new Response(JSON.stringify({ jobs: [{ steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Build the debug app (edit to match your build)', conclusion: 'failure' }] }] }), { status: 200 })
+          : null
+    state.gh = (u) => v2(u) ?? runs(u)
+    const call = setup({ worker: { takes: ['screens_capture'] } })
+    const first = (await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })).body.data!.runId as string
+    // Still building: a second press answers the open capture.
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })).body.data).toMatchObject({ runId: first, already: true })
+    failed = true
+    const again = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(again.status).toBe(202)
+    expect(again.body.data).not.toHaveProperty('already')
+    expect(again.body.data!.runId).not.toBe(first)
+    expect(dispatched).toHaveLength(2)
+    const old = rows('ux_runs').find((r) => r.local_run_id === first)!
+    expect(old).toMatchObject({ status: 'failed' })
+    expect(String(old.error)).toContain('The build of your app failed on GitHub at "Build the debug app (edit to match your build)"')
+    expect(rows('ux_runs').find((r) => r.local_run_id === again.body.data!.runId)).toMatchObject({ status: 'queued' })
+  })
+
   it('gives the budget back and says why when GitHub refuses the dispatch', async () => {
     state.gh = (u) => v2(u) ?? (u.endsWith('/dispatches') ? new Response('{}', { status: 422 }) : null)
     const call = setup({ worker: { takes: ['screens_capture'] } })

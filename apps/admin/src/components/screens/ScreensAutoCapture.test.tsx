@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appIdChoices, automationLine, capturesOnComputer, livePr, loadState, screensCard, workerRunLine } from './ScreensAutoCapture'
+import { appIdChoices, automationLine, captureStartedNote, capturesOnComputer, livePr, loadState, screensCard, workerRunLine } from './ScreensAutoCapture'
 
 const base = { repo: 'acme/shop', connected: true, workflowPath: '.github/workflows/mushi-screens.yml', actionsUrl: null }
 const pr = (state: 'open' | 'merged' | 'closed' | null) => ({ url: 'https://github.com/acme/shop/pull/483', number: 483, state, appId: 'com.example.shop' })
@@ -138,5 +138,14 @@ describe('Automatic captures', () => {
       // Without a computer that can capture, the old workflow stays as it was.
       expect(screensCard({ ...ready, workflowVersion: 1, worker: null }).primary).toEqual({ action: 'capture', label: 'Capture now' })
     })
+  })
+})
+
+// Live re-capture 2026-12-04 (lets-talk): "Capture again" answered a capture already open, and the card said "Capture started".
+describe('what Capture now says', () => {
+  it('a capture already on its way is said as such, never as a new start', () => {
+    expect(captureStartedNote({ runId: '20261204-133410-24vw', capturedOn: 'k', already: true })).toBe('A capture is already on its way on k. Its screens show here when it lands.')
+    expect(captureStartedNote({ runId: '20261204-150000-abcd', capturedOn: 'k' })).toBe('Capture started. GitHub builds your app, then k takes the screens. This usually takes 15 to 30 minutes.')
+    expect(captureStartedNote({ reason: 'No computer of yours can capture.' })).toBe('Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes. No computer of yours can capture.')
   })
 })
