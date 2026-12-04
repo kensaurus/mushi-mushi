@@ -26,6 +26,7 @@ import {
   type QualityVerdict,
 } from './quality-gate.ts'
 import { screenPairFor } from './screen-pair-db.ts'
+import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
 export const QUALITY_RECHECK_MS = 30 * 60_000
@@ -180,6 +181,36 @@ export async function readQuality(db: SupabaseClient, fixAttemptId: string, head
   return rowToStored(data as Record<string, unknown>)
 }
 
+/** Pure: add what happens to the screens check next to its detail and the not-checked list. */
+export function noteOnScreens(result: QualityResult, note: string): void {
+  const c = result.checks.find((x) => x.id === 'screens')
+  if (!c) return
+  c.detail = `${c.detail} ${note}`.trim()
+  const i = result.notChecked.findIndex((d) => d.startsWith("This change's screens"))
+  if (i >= 0) result.notChecked[i] = c.detail
+}
+
+/** Queue this head's branch capture; the sentence for the fix (queued, or why not), or null. Never throws. */
+async function queueScreensFor(db: SupabaseClient, attempt: QualityAttempt, headSha: string, files: readonly ChangedFile[], now: Date): Promise<string | null> {
+  try {
+    const { data: a } = await db.from('fix_attempts').select('pr_url, branch').eq('id', attempt.id).maybeSingle()
+    const fix = (a ?? {}) as { pr_url?: string | null; branch?: string | null }
+    const q = await queueBranchCapture(db as never, {
+      projectId: attempt.project_id,
+      attempt: { id: attempt.id, branch: fix.branch ?? attempt.branch, pr_url: fix.pr_url ?? null },
+      headSha,
+      baseRef: null,
+      files: files.map((f) => f.filename),
+      requestedBy: null,
+      now,
+    })
+    if (q.ok) return q.created ? 'A worker of this app will capture its base and head to compare.' : null
+    return q.code === 'NO_SERVE_COMMAND' || q.code === 'NO_REPO' || q.code === 'BUDGET' ? q.message : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Evaluate a fix PR head and store the verdict. Reuses a verdict younger than
  * QUALITY_RECHECK_MS unless `force`. Returns null when the gate is off for the
@@ -227,6 +258,12 @@ export async function evaluateFixQuality(
     modelRecord,
     aiReview,
   })
+  // A screen change with no capture of this head: queue one for a worker of the app (ADR 0112), and say
+  // on the fix what happens next, or why it cannot (no serve command, no pull request).
+  if (result.uiTouched && screenPair === null && policy.mode !== 'off') {
+    const note = await queueScreensFor(db, attempt, headSha, listed?.files ?? [], now)
+    if (note) noteOnScreens(result, note)
+  }
   const row = {
     fix_attempt_id: attempt.id,
     project_id: attempt.project_id,
