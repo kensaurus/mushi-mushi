@@ -63,8 +63,9 @@ import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
 import { findCaptureSetup, runCaptureClaim } from './capture.js'
-import type { CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
+import type { BranchCaptureTarget, CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
 import { runWebCaptureClaim } from './web-capture.js'
+import { runBranchCaptureClaim } from './branch-capture.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
@@ -179,6 +180,8 @@ export interface DaemonDeps {
   capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Takes a website's signed-in pages in this machine's browser (ADR 0110). Without it the daemon does not offer to take them. */
   webCapture?: (t: WebCaptureTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** Scores a fix's screens on its branch in the sandbox (ADR 0112). Only with the bubblewrap sandbox: the branch is AI-written code. */
+  branchCapture?: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Where agents and repo code run (ADR 0087). Without one no run starts: each fails at once as the machine's. */
   sandbox?: Sandbox
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
@@ -433,7 +436,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
       // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), 'fix_together'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), 'fix_together'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -757,6 +760,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const run = deps.webCapture
         const t = k.capture
         startJob(lane, k.id, 'capture', `Screens signed-in pages ${t.runId}: ${t.pages.length} page(s)`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
+      } else if (k.kind === 'capture' && k.capture.platform === 'branch' && deps.branchCapture) {
+        // The lane's clone serves the fix's base and head in the sandbox. Never log the target (it can hold a password).
+        const run = deps.branchCapture
+        const t = k.capture
+        startJob(lane, k.id, 'capture', `fix screens ${t.runId}: ${t.pages.length} page(s) of ${t.repo} at ${t.headSha.slice(0, 7)}`, (signal, log) => run(t, { projectId: lane.local.projectId, repoDir: lane.local.repoDir, signal, log }))
       } else if (k.kind === 'capture' && k.capture.platform === 'android' && deps.capture) {
         // Any lane of the app takes it on this machine's emulator. Never log the build address.
         const run = deps.capture
@@ -1208,6 +1216,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
     // A website's signed-in pages (ADR 0110) need the same mushi-ux a first-time user test does.
     webCapture: (t, o) => runWebCaptureClaim(t, { ...o, apiKey: key, endpoint }),
+    // A fix's branch screens (ADR 0112): only inside bubblewrap, where the branch's code meets no secret.
+    ...(sandbox?.state === 'bwrap' ? { branchCapture: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => runBranchCaptureClaim(t, { ...o, apiKey: key, endpoint, sandbox }) } : {}),
     ...(capture.ok
       ? {
           capture: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) =>

@@ -60,6 +60,33 @@ export interface CapturedScreen {
 }
 
 /** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
+/**
+ * Pure (ADR 0112): the keys of both sides of every base/head pair whose
+ * settled pictures differ (or either side has no picture hash), in input
+ * order. Keys look like /__base__/settings and /__head__/settings.
+ */
+export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: string | null }>): string[] {
+  const side = (k: string) => /^\/__(base|head)__(\/.*)?$/.exec(k)
+  const byPath = new Map<string, { base?: { key: string; hash: string | null }; head?: { key: string; hash: string | null } }>()
+  for (const s of screens) {
+    const m = side(s.key)
+    if (!m) continue
+    const p = m[2] || '/'
+    const e = byPath.get(p) ?? {}
+    e[m[1] as 'base' | 'head'] = s
+    byPath.set(p, e)
+  }
+  const out = new Set<string>()
+  for (const e of byPath.values()) {
+    if (!e.base || !e.head) continue
+    if (!e.base.hash || !e.head.hash || e.base.hash !== e.head.hash) {
+      out.add(e.base.key)
+      out.add(e.head.key)
+    }
+  }
+  return screens.map((s) => s.key).filter((k) => out.has(k))
+}
+
 export function readScreens(dir: string, opts: { scale?: number } = {}): CapturedScreen[] {
   const root = join(dir, 'pages')
   if (!existsSync(root)) throw new Error(`No ${root} folder. Put each screen in <dir>/pages/<screen>/settled.png (see docs/templates/ux-native/).`)
@@ -149,6 +176,13 @@ export interface UploadOptions {
   score?: boolean
   /** With score: file the top causes as reports. */
   file?: boolean
+  /**
+   * ADR 0112, a fix's branch capture: for each base/head pair of screens
+   * (keys /__base__<path> and /__head__<path>) whose settled pictures differ,
+   * ask the judge once more on both sides, so a drop never rests on one
+   * judgment. An unchanged picture keeps its cached score and is not asked.
+   */
+  confirmChanged?: boolean
   /** With file: show what would be filed. */
   dryRun?: boolean
   /** Which build the screens show; a field given here wins over `<dir>/build.json`. */
@@ -280,6 +314,19 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
       progress(`could not score ${s.facts.key}: ${apiError(r)}`)
     }
   })
+  if (opts.confirmChanged) {
+    const confirm = changedPairKeys(screens.map((s) => ({ key: s.facts.key, hash: settledShotHash(s.folder) })))
+    await pool(screens.filter((s) => confirm.includes(s.facts.key)), opts.concurrency ?? 3, async (s) => {
+      const r = await api(
+        cfg,
+        `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/score`,
+        { method: 'POST', body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.facts.key) ?? [], app: opts.app ?? 'this app', about: opts.about, other_pages: labels.filter((l) => l !== s.facts.label), confirm: true }) },
+        doFetch,
+      )
+      if (r.ok) progress(`second look at ${s.facts.key}: ${(r.body as { data?: { score?: UxPageScore } } | null)?.data?.score?.overall ?? '?'}/10`)
+      else result.errors.push(`${s.facts.key} (second look): ${apiError(r)}`)
+    })
+  }
   result.scored = scores.size
   result.mean = scores.size ? Math.round(([...scores.values()].reduce((n, x) => n + x.overall, 0) / scores.size) * 10) / 10 : null
   result.typical = typicalScore([...scores.values()].map((x) => x.overall))
