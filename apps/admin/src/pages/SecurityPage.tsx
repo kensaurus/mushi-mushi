@@ -29,6 +29,7 @@ import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
+import { AiScanSection } from '../components/security/AiScanSection'
 import {
   activeFindings,
   CHECK_LABEL,
@@ -195,6 +196,9 @@ export function SecurityPage() {
       )}
 
       {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
+
+      {/* ADR 0101: agent skills, MCP servers and model calls. */}
+      <AiScanSection projectId={projectId} />
     </div>
   )
 }

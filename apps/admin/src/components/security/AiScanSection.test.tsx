@@ -1,0 +1,163 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The "AI and agents" section of /security (ADR 0101): one status line, facts
+ * to fix with Fix it and "Meant to be this way?", guesses under "Worth a look"
+ * (never filed), MCP tools waiting for approval, what the run read, and never
+ * the word "secure".
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AiFindingView, AiScanResponse } from '../../lib/aiScanView'
+import { aiStatusLine, coverageLine, withAcceptedKey } from '../../lib/aiScanView'
+
+const state = vi.hoisted(() => ({
+  data: null as unknown,
+  mutations: [] as Array<{ path: string; body: string | undefined }>,
+}))
+
+vi.mock('../../lib/supabase', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  apiFetchMutate: async (path: string, init?: { body?: string }) => {
+    state.mutations.push({ path, body: init?.body })
+    return { ok: true, data: {} }
+  },
+}))
+vi.mock('../../lib/usePageData', () => ({
+  usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
+}))
+
+import { AiScanSection } from './AiScanSection'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const finding = (over: Partial<AiFindingView> = {}): AiFindingView => ({
+  reportId: 'r1',
+  key: 'ai_scan:mcp_unpinned:.mcp.json:a:some-mcp',
+  ruleId: 'mcp_unpinned',
+  title: 'MCP server runs an unpinned package',
+  why: 'A new release can change what the tools say and do.',
+  fix: 'Pin an exact version.',
+  severity: 'medium',
+  scanner: 'mcp_config',
+  file: '.mcp.json',
+  line: 3,
+  owasp: ['LLM03', 'ASI04'],
+  state: 'open',
+  proof: null,
+  updatedAt: null,
+  ...over,
+})
+
+function response(over: Partial<AiScanResponse> = {}): AiScanResponse {
+  return {
+    available: true,
+    githubConnected: true,
+    running: false,
+    lastRun: {
+      id: 'run1',
+      origin: 'cli',
+      trigger: 'push',
+      commitSha: 'abcdef1234',
+      startedAt: '2026-12-04T00:00:00Z',
+      finishedAt: '2026-12-04T00:00:01Z',
+      summary: {
+        origin: 'cli',
+        commitSha: 'abcdef1234',
+        scanned: { agent_rules: 4, mcp_config: 1, llm_calls: 120 },
+        complete: { agent_rules: true, mcp_config: true, llm_calls: false },
+        modelCallFiles: 3,
+        findings: [
+          { key: 'k2', ruleId: 'injection_text', severity: 'medium', title: 'Prompt-injection wording in agent instructions', message: 'AGENTS.md:1 contains prompt-injection wording.', file: 'AGENTS.md', line: 1, guess: true, owasp: ['LLM01'], reportId: null, state: 'listed', accepted: null },
+        ],
+        more: 0,
+        toolsToApprove: ['fs:read_file', 'fs:write_file'],
+        notChecked: ['Scanned a sub-folder of the repo, so this run closes nothing outside it.'],
+        sentence: '1 to fix, 1 worth a look.',
+      },
+    },
+    lastProblem: null,
+    findings: [finding(), finding({ reportId: 'r2', key: 'k3', title: 'Old one', state: 'closed_proven', proof: 'A full re-scan no longer finds it.' })],
+    settings: { rulesOff: [], accepted: [{ key: 'k9', reason: 'ours', at: '2026-12-01' }], pinnedTools: 0, updatedAt: null },
+    ...over,
+  }
+}
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  state.mutations = []
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+async function render(data: AiScanResponse) {
+  state.data = data
+  await act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(AiScanSection, { projectId: 'p1' })))
+  })
+}
+
+const click = async (label: string) => {
+  const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
+  if (!btn) throw new Error(`no button ${label}`)
+  await act(async () => btn.click())
+}
+
+describe('AiScanSection', () => {
+  it('shows the status line, a fact to fix with its file and line, guesses apart, and the CLI command', async () => {
+    await render(response())
+    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toBe('1 to fix, 1 worth a look.')
+    const row = host.querySelector('[data-testid="ai-scan-finding"]')!
+    expect(row.textContent).toContain('.mcp.json:3')
+    expect(row.textContent).toContain('Fix: Pin an exact version.')
+    expect(host.querySelector('[data-testid="ai-scan-worth"]')?.textContent).toContain('Prompt-injection wording')
+    expect(host.querySelector('[data-testid="ai-scan-cli"]')?.textContent).toContain('npx mushi-mushi security scan --push')
+    expect(host.querySelector('[data-testid="ai-scan-coverage"]')?.textContent).toContain('(partial)')
+    expect(host.textContent?.toLowerCase()).not.toMatch(/\bsecure\b/)
+  })
+
+  it('Fix it dispatches through the normal fix pipeline; Scan repo now starts a GitHub scan', async () => {
+    await render(response())
+    await click('Fix it')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) })
+    await click('Scan repo now')
+    expect(state.mutations[1]).toEqual({ path: '/v1/admin/projects/p1/ai-scan/scan', body: '{}' })
+  })
+
+  it('approving tools sends approveTools: latest', async () => {
+    await render(response())
+    await click('Approve these tools')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-scan/settings', body: JSON.stringify({ approveTools: 'latest' }) })
+  })
+
+  it('without GitHub there is no Scan button, and the status points at the CLI', async () => {
+    await render(response({ githubConnected: false, lastRun: null, findings: [] }))
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Scan repo now')
+    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toContain('npx mushi-mushi security scan --push')
+  })
+})
+
+describe('aiScanView', () => {
+  it('nothing found never reads as secure', () => {
+    const s = aiStatusLine(response({ findings: [], lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, sentence: 'Nothing found in the checks that ran.' } } }))
+    expect(s).toEqual({ text: 'Nothing found in the checks that ran.', tone: 'neutral' })
+  })
+
+  it('accepting keeps every other choice', () => {
+    const body = withAcceptedKey({ rulesOff: [{ ruleId: 'llm_unbounded', reason: 'noise' }], accepted: [{ key: 'k9', reason: 'ours', at: '2026-12-01' }], pinnedTools: 0, updatedAt: null }, 'k1', 'first-party', '2026-12-04')
+    expect(body).toEqual({ rules: { llm_unbounded: { enabled: false, reason: 'noise' } }, accepted: [{ key: 'k9', reason: 'ours', at: '2026-12-01' }, { key: 'k1', reason: 'first-party', at: '2026-12-04' }] })
+  })
+
+  it('names where the run came from and which scanner was partial', () => {
+    expect(coverageLine(response().lastRun!.summary!)).toBe('Read by the CLI at abcdef1. Agent skills and rules: 4 files; MCP servers: 1 file; Model calls in your code: 120 files (partial). 3 source files call a model.')
+  })
+})

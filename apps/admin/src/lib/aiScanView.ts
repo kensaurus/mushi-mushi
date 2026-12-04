@@ -1,0 +1,143 @@
+/**
+ * FILE: apps/admin/src/lib/aiScanView.ts
+ * PURPOSE: Plain words for the Security page's "AI and agents" section
+ *          (ADR 0101): the status line, each finding's state, and what did
+ *          not run. Never "secure": nothing found means only that nothing
+ *          was found in the checks that ran.
+ *
+ * Data: GET /v1/admin/projects/:id/ai-scan (api/routes/ai-scan.ts).
+ */
+
+import type { BadgeTone } from '../components/ui'
+
+export type AiSeverity = 'high' | 'medium' | 'low' | 'info'
+export type AiState = 'open' | 'fixing' | 'reopened' | 'merged_still_open' | 'closed_proven' | 'dismissed' | 'closed'
+export type AiScanner = 'agent_rules' | 'mcp_config' | 'llm_calls'
+
+export interface AiFindingView {
+  reportId: string
+  key: string | null
+  ruleId: string | null
+  title: string
+  why: string | null
+  fix: string | null
+  severity: AiSeverity | null
+  scanner: AiScanner | null
+  file: string | null
+  line: number | null
+  owasp: string[]
+  state: AiState
+  proof: string | null
+  updatedAt: string | null
+}
+
+export interface AiRunFinding {
+  key: string
+  ruleId: string
+  severity: AiSeverity
+  title: string
+  message: string
+  file: string
+  line: number
+  guess: boolean
+  owasp: string[]
+  reportId: string | null
+  state: string
+  accepted: { reason: string | null; at: string | null } | null
+}
+
+export interface AiRunSummary {
+  origin: 'cli' | 'github'
+  commitSha: string | null
+  scanned: Record<AiScanner, number>
+  complete: Record<AiScanner, boolean>
+  modelCallFiles: number
+  findings: AiRunFinding[]
+  more: number
+  toolsToApprove: string[]
+  notChecked: string[]
+  sentence: string
+}
+
+export interface AiScanResponse {
+  available: boolean
+  githubConnected?: boolean
+  running?: boolean
+  lastRun?: { id: string; origin: 'cli' | 'github'; trigger: string; commitSha: string | null; startedAt: string; finishedAt: string | null; summary: AiRunSummary | null } | null
+  lastProblem?: { status: string; error: string | null; at: string } | null
+  findings?: AiFindingView[]
+  settings?: { rulesOff: Array<{ ruleId: string; reason: string | null }>; accepted: Array<{ key: string; reason: string | null; at: string | null }>; pinnedTools: number; updatedAt: string | null }
+}
+
+export const AI_SEVERITY_LABEL: Record<AiSeverity, { label: string; tone: BadgeTone }> = {
+  high: { label: 'High', tone: 'danger' },
+  medium: { label: 'Medium', tone: 'warn' },
+  low: { label: 'Low', tone: 'neutral' },
+  info: { label: 'Note', tone: 'neutral' },
+}
+
+export const AI_STATE_LABEL: Record<AiState, { label: string; tone: BadgeTone }> = {
+  open: { label: 'Open', tone: 'danger' },
+  fixing: { label: 'Fix in progress', tone: 'info' },
+  reopened: { label: 'Back again', tone: 'danger' },
+  merged_still_open: { label: 'Merged, still found', tone: 'warn' },
+  closed_proven: { label: 'Closed, proven', tone: 'ok' },
+  dismissed: { label: 'Dismissed', tone: 'neutral' },
+  closed: { label: 'Closed', tone: 'neutral' },
+}
+
+export const SCANNER_LABEL: Record<AiScanner, string> = {
+  agent_rules: 'Agent skills and rules',
+  mcp_config: 'MCP servers',
+  llm_calls: 'Model calls in your code',
+}
+
+export const CLI_COMMAND = 'npx mushi-mushi security scan --push'
+
+const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_still_open']
+
+export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingView[] {
+  return findings.filter((f) => ACTIVE.includes(f.state))
+}
+
+/** Unfiled findings of the latest run: guesses and low ones, not accepted or turned off. */
+export function worthALook(run: AiRunSummary | null | undefined): AiRunFinding[] {
+  return (run?.findings ?? []).filter((f) => f.state === 'listed')
+}
+
+/** The one status line. Never says "secure". */
+export function aiStatusLine(data: AiScanResponse | null): { text: string; tone: 'info' | 'warn' | 'danger' | 'neutral' } {
+  if (!data) return { text: 'Loading.', tone: 'info' }
+  if (!data.available) return { text: 'The AI and agents scan is not set up on this server yet.', tone: 'neutral' }
+  if (data.running) return { text: 'Scanning your repo now. The result appears here when it finishes.', tone: 'info' }
+  if (data.lastProblem) return { text: `The last scan did not finish: ${data.lastProblem.error ?? data.lastProblem.status}.`, tone: 'warn' }
+  if (!data.lastRun) {
+    return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the CLI in your repo.' : `Not scanned yet. Run \`${CLI_COMMAND}\` in your repo, or connect GitHub.`, tone: 'info' }
+  }
+  const active = activeAiFindings(data.findings ?? [])
+  const high = active.filter((f) => f.severity === 'high').length
+  const worth = worthALook(data.lastRun.summary).length
+  if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
+  return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
+}
+
+/** Where and how much the latest run read, and whether each scanner read everything. */
+export function coverageLine(run: AiRunSummary): string {
+  const where = run.origin === 'github' ? 'your GitHub repo' : 'the CLI'
+  const parts = (['agent_rules', 'mcp_config', 'llm_calls'] as const).map((s) => `${SCANNER_LABEL[s]}: ${run.scanned[s]} file${run.scanned[s] === 1 ? '' : 's'}${run.complete[s] ? '' : ' (partial)'}`)
+  return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source files call a model.`
+}
+
+export function whereLine(f: { file: string | null; line: number | null }): string | null {
+  if (!f.file) return null
+  return f.line ? `${f.file}:${f.line}` : f.file
+}
+
+/** The settings payload that accepts one finding by key, keeping every other choice. */
+export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string, reason: string, at: string): Record<string, unknown> {
+  const rules: Record<string, { enabled: boolean; reason?: string }> = {}
+  for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
+  const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+  accepted.push({ key, reason, at })
+  return { rules, accepted }
+}

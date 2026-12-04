@@ -29,6 +29,8 @@ vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+// The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
+vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: () => null }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {

@@ -1881,6 +1881,39 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // The AI and agents scan (ADR 0101): run (the GitHub repo) and list.
+  server.registerTool(
+    'run_ai_scan',
+    {
+      title: titleOf('run_ai_scan'),
+      description: descOf('run_ai_scan'),
+      annotations: annotationsFor('run_ai_scan'),
+      inputSchema: z.object({
+        projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
+        reportId: z.string().uuid().optional().describe('An ai_scan report to re-test (optional)'),
+      }),
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/ai-scan/scan`, { method: 'POST', body: JSON.stringify(args.reportId ? { reportId: args.reportId } : {}) }));
+    },
+  );
+
+  server.registerTool(
+    'list_ai_scan_findings',
+    {
+      title: titleOf('list_ai_scan_findings'),
+      description: descOf('list_ai_scan_findings'),
+      annotations: annotationsFor('list_ai_scan_findings'),
+      outputSchema: z.looseObject({}),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonResult(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/ai-scan`));
+    },
+  );
+
   server.registerTool(
     'refresh_recipe',
     {
