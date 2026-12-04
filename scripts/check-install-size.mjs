@@ -190,7 +190,11 @@ export const BUDGETS = [
   // the agent skills, MCP config and model-call rules in ai-scan/, a byte copy of the server's)
   // and the sandbox run-folder cap (worker/sandbox.ts). No new dependencies; measured 335.1 kB
   // packed, 1,187.5 kB unpacked (50 files).
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 345_000, unpacked: 1_220_000 },
+  // 2026-12-04 release 2: packed 345 → 360 kB, unpacked 1,220 → 1,260 kB (measured 344.9 / 1,224.4 kB):
+  // the sandboxed worker's fixes (key file and endpoint on install, committer identity, the Cursor
+  // key check), per-run Cursor accounts (ADR 0109), Screens uploads in parts and the scan's Cursor
+  // key shapes. Runtime code, not assets.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 360_000, unpacked: 1_260_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured
