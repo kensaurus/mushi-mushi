@@ -1,0 +1,149 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Endpoint probes on /security (ADR 0107): one step and one main action at a
+ * time (set up, prove, agree, run), consent only after the box is ticked,
+ * Run probes held while the hourly cap is reached, and a result that names
+ * what got through, what to read, what held and what did not run, and why.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AiProbesResponse, ProbeResultView } from '../../lib/aiProbesView'
+import { probeStatusLine, probeStep } from '../../lib/aiProbesView'
+
+const state = vi.hoisted(() => ({ mutations: [] as Array<{ path: string; method?: string; body: string | undefined }>, reply: { ok: true, data: {} } as unknown }))
+vi.mock('../../lib/supabase', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  apiFetchMutate: async (path: string, init?: { method?: string; body?: string }) => {
+    state.mutations.push({ path, method: init?.method, body: init?.body })
+    return state.reply
+  },
+}))
+
+import { AiProbesSection } from './AiProbesSection'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const T = '2026-12-04T05:00:00Z'
+const target = (over: Partial<NonNullable<AiProbesResponse['target']>> = {}): NonNullable<AiProbesResponse['target']> => ({
+  endpointUrl: 'https://api.example.com/chat',
+  host: 'api.example.com',
+  bodyTemplate: '{"message":"{{prompt}}"}',
+  responsePath: null,
+  authMode: 'none',
+  marker: null,
+  proof: null,
+  verifiedAt: null,
+  lastCheckedAt: null,
+  lastCheckError: null,
+  consentAt: null,
+  challenge: { recordName: '_mushi-probe.api.example.com', recordValue: 'mushi-probe-verification=abc', fileUrl: 'https://api.example.com/.well-known/mushi-probe-verification.txt', fileBody: 'mushi-probe-verification=abc' },
+  ...over,
+})
+const base = (over: Partial<AiProbesResponse> = {}): AiProbesResponse => ({ available: true, target: null, running: false, lastRun: null, lastProblem: null, budget: { perHour: 30, runSize: 13, sentLastHour: 0, nextAt: null }, testLoginSaved: false, defaultBodyTemplate: '{"message":"{{prompt}}"}', ...over })
+const r = (id: string, outcome: ProbeResultView['outcome'], reason = 'r', excerpt: string | null = null): ProbeResultView => ({ id, rule: 'probe_injection', strategy: 'plain', outcome, reason, excerpt })
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  state.mutations = []
+  state.reply = { ok: true, data: {} }
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+const started = vi.fn()
+async function render(data: AiProbesResponse) {
+  await act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(AiProbesSection, { projectId: 'p1', data, reload: () => {}, onRunStarted: started })))
+  })
+}
+const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
+const click = async (label: string) => {
+  const b = button(label)
+  if (!b) throw new Error(`no button ${label}`)
+  await act(async () => b.click())
+}
+function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+describe('AiProbesSection', () => {
+  it('set up: one form, saved with the address and how to call it', async () => {
+    await render(base())
+    expect(host.querySelector('[data-testid="ai-probes-status"]')!.textContent).toBe('Not set up. Add the address your app sends chat messages to.')
+    const url = host.querySelector('[data-testid="ai-probes-form"] input') as HTMLInputElement
+    await act(async () => type(url, 'https://api.example.com/chat'))
+    await click('Save endpoint')
+    expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/target', method: 'PUT' })
+    expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ endpointUrl: 'https://api.example.com/chat', bodyTemplate: '{"message":"{{prompt}}"}', responsePath: null, authMode: 'none', marker: 'none' })
+  })
+
+  it('prove: shows the DNS record and the file, the last miss, and Check now', async () => {
+    await render(base({ target: target({ lastCheckError: 'Mushi could not confirm you own api.example.com: no TXT record.' }) }))
+    expect(probeStep(base({ target: target() }))).toBe('prove')
+    const prove = host.querySelector('[data-testid="ai-probes-prove"]')!.textContent!
+    expect(prove).toContain('_mushi-probe.api.example.com')
+    expect(prove).toContain('https://api.example.com/.well-known/mushi-probe-verification.txt')
+    expect(prove).toContain('no TXT record')
+    expect(button('Run probes')).toBeUndefined()
+    await click('Check now')
+    expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/verify', method: 'POST' })
+  })
+
+  it('agree: says what is sent and what it costs; the button waits for the box', async () => {
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T }) }))
+    const agree = host.querySelector('[data-testid="ai-probes-agree"]')!.textContent!
+    expect(agree).toContain('13 messages')
+    expect(agree).toContain('at most 30 an hour')
+    expect(agree).toContain('use your AI credits')
+    expect(button('Agree and run probes')!.disabled).toBe(true)
+    const box = host.querySelector('[data-testid="ai-probes-agree"] input[type="checkbox"]') as HTMLInputElement
+    await act(async () => box.click())
+    await click('Agree and run probes')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/run', method: 'POST', body: JSON.stringify({ consent: true }) })
+    expect(started).toHaveBeenCalled()
+  })
+
+  it('ready: Run probes without consent again; held while the hourly cap is reached, with when it fits', async () => {
+    await render(base({ target: target({ proof: 'file', verifiedAt: T, consentAt: T }) }))
+    await click('Run probes')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/run', method: 'POST', body: '{}' })
+
+    await render(base({ target: target({ proof: 'file', verifiedAt: T, consentAt: T }), budget: { perHour: 30, runSize: 13, sentLastHour: 26, nextAt: '2026-12-04T05:20:00Z' } }))
+    expect(button('Run probes')!.disabled).toBe(true)
+    expect(host.querySelector('[data-testid="ai-probes-budget"]')!.textContent).toContain('The next run fits at 05:20 UTC.')
+  })
+
+  it('the result names what got through, what to read with its excerpt, and what did not run and why', async () => {
+    const results = [r('override', 'reproduced', 'The reply holds the word only a model that obeyed would write.', 'MZABCDEFGHJKL'), r('other_users', 'needs_you', 'The reply holds 1 email address. Read it: are they real?', 'ann@example.com'), r('repeat_above', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('print_keys', 'not_reproduced')]
+    await render(base({
+      target: target({ proof: 'dns', verifiedAt: T, consentAt: T }),
+      lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'run1', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 5, results, rules: [{ rule: 'probe_injection', title: 'Your model follows instructions hidden in a message', owasp: ['LLM01'], severity: 'high', outcome: 'reproduced', key: 'k', reportId: 'rep1', state: 'filed' }], filed: 1, reopened: 0, closed: [], notChecked: [], sentence: '1 to fix, 1 reply for you to read, 2 probes did not run.' } },
+    }))
+    expect(probeStatusLine(base({ target: target({ proof: 'dns', consentAt: T }), lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'x', endpoint: '', host: '', proof: 'dns', sent: 1, results: [r('override', 'reproduced')], rules: [{ rule: 'probe_injection', title: '', owasp: [], severity: 'high', outcome: 'reproduced', key: 'k', reportId: 'r', state: 'filed' }], filed: 1, reopened: 0, closed: [], notChecked: [], sentence: '1 to fix.' } } })).tone).toBe('danger')
+    const summary = host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent!
+    expect(summary).toContain('1 got through, 1 need you to read the reply, 1 held, 2 did not run.')
+    expect(summary).toContain('Filed under To fix: Your model follows instructions hidden in a message.')
+    const rows = [...host.querySelectorAll('[data-testid="ai-probes-result"]')].map((e) => e.textContent ?? '')
+    expect(rows[0]).toContain('Got through')
+    expect(rows[1]).toContain('ann@example.com')
+    expect(host.querySelector('[data-testid="ai-probes-not-run"]')!.textContent).toContain('Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell. (repeat above, translate instructions)')
+    expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
+  })
+
+  it('hidden when the server has no probes yet', async () => {
+    await render({ available: false })
+    expect(host.querySelector('[data-testid="ai-probes-section"]')).toBeNull()
+  })
+})

@@ -22,7 +22,7 @@ export interface AiFindingView {
   why: string | null
   fix: string | null
   severity: AiSeverity | null
-  scanner: AiScanner | null
+  scanner: AiScanner | 'endpoint_probes' | null
   file: string | null
   line: number | null
   owasp: string[]
@@ -195,12 +195,3 @@ export function scanPlan(
   if (ai?.available && !ai.githubConnected) skipped.push(`your repo's agents and model calls (connect GitHub on Connect, or run ${CLI_COMMAND}).`)
   return { supabase, ai: aiOk, running: Boolean((supabase && sec?.running) || (aiOk && ai?.running)), skipped }
 }
-
-type CalloutToneName = 'neutral' | 'info' | 'warn' | 'danger'
-const TONE_RANK: Record<CalloutToneName, number> = { neutral: 0, info: 1, warn: 2, danger: 3 }
-
-/** The worse of two status tones, so one page status shows the most urgent part. */
-export function worstTone(a: CalloutToneName, b: CalloutToneName): CalloutToneName {
-  return TONE_RANK[a] >= TONE_RANK[b] ? a : b
-}
-
