@@ -676,6 +676,8 @@ function ProjectMetricsRail({ project }: { project: Project }) {
               />
             }
             compactValue
+            // Fifth tile: spans the last row on the 2- and 3-column grids instead of leaving a grey hole.
+            className="col-span-2 lg:col-span-1"
           />
         )}
       </div>
@@ -702,6 +704,7 @@ function MetricTile({
   hint,
   title,
   compactValue,
+  className = '',
 }: {
   tone: MetricTone
   icon: ReactNode
@@ -710,11 +713,12 @@ function MetricTile({
   hint?: string
   title?: string
   compactValue?: boolean
+  className?: string
 }) {
   const styles = METRIC_TONE[tone]
   return (
     <div
-      className="flex min-w-0 flex-col gap-0.5 bg-surface-raised px-3 py-2.5"
+      className={`flex min-w-0 flex-col gap-0.5 bg-surface-raised px-3 py-2.5 ${className}`}
       title={title ?? hint}
     >
       <div className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-fg-muted">
