@@ -271,7 +271,9 @@ export function whoFixesRows(data: WhoFixesData, lanes: WorkLanesData | null | u
   const rows = data.apps.map((app): WhoFixesRow => {
     // A "Captures only" lane fixes nothing, so it is not one of the app's fixers.
     const appLanes = (lanes?.lanes ?? []).filter((l) => l.projectId === app.projectId && l.config.mode === 'fix' && !laneCapturesOnly(l))
-    const local = appLanes.map((l) => laneFixer(l, hosts.get(l.hostId), now))
+    // A lane on a removed machine fixes nothing: listing it buried the real order under up to
+    // six "removed" steps per app (2026-12-05 console walk).
+    const local = appLanes.filter((l) => { const h = hosts.get(l.hostId); return h && !h.revoked }).map((l) => laneFixer(l, hosts.get(l.hostId), now))
     const spend = app.spendDownBy ? accounts.get(app.spendDownBy) : undefined
     const spendFixer: Fixer[] = app.spendDownBy
       ? [

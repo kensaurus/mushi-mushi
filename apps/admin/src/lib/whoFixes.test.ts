@@ -107,6 +107,17 @@ describe('whoFixesRows', () => {
     expect(row!.action.label).toBe('Fix one now')
   })
 
+  it('a lane on a removed machine is not one of the fixers', () => {
+    const data: Data = {
+      generatedAt: '2026-12-04T10:00:00Z',
+      accounts: [TEAM_KEY],
+      apps: [app({ projectId: 'p1', name: 'shop', cursor: [{ accountId: 'k-team', skip: null, fixes: true }], cursorFixer: 'k-team' })],
+    }
+    const lanes = lanesOf([host(), host({ id: 'h-old', hostname: 'old', revoked: true })], [lane(), lane({ id: 'l-old', hostId: 'h-old' }), lane({ id: 'l-gone', hostId: 'h-missing' })])
+    const [row] = whoFixesRows(data, lanes, NOW)
+    expect(row!.fixers.map((f) => f.who)).toEqual(['Your worker desk (Cursor)', 'Cursor in the cloud'])
+  })
+
   it('who pays never shows a whole account address, even the one the machine was set to (2026-12-05)', () => {
     const data: Data = {
       generatedAt: '2026-12-04T10:00:00Z',
