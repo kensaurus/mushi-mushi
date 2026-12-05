@@ -1,5 +1,51 @@
 # Full-PDCA dogfood suite
 
+## Against the live console (what CI runs)
+
+`.github/workflows/nightly-prod-pdca.yml` runs this suite against the live
+console, https://mushi.kensaur.us, after each push to master (once that
+commit's deploys finish), once a day, and on demand, on `ubuntu-latest`.
+Three accounts, three rules:
+
+- **QA account** (`TEST_USER_*`): a member of the owner's team, so it sees the
+  real apps. Read-only, enforced: `fixtures.ts` aborts every browser write to
+  the backend that a spec did not stub with `page.route`, and fails the test
+  when it was a console API or table write (a missing stub, or a confirm
+  dialog that stopped asking).
+- **e2e writer** (`E2E_WRITER_*`, plus `E2E_WRITER_API_KEY`, its project's SDK
+  key): the only account that writes, and only to `writer.ts ›
+  WRITER_PROJECT_ID`. Before the first write, `writerSession()` signs it in
+  and aborts unless it sees exactly that one project and the SDK key is an
+  active key of it. `pipeline-closed-loop` ingests, opens and then closes its
+  report (dismissed, false alarm). Unset = the writer specs skip.
+- **Outsider** (`TEST_OUTSIDER_*`, optional): an account in its own team.
+  `cross-team-isolation` checks, with GETs only, that it can't list, open or
+  read another team's app.
+
+The rest:
+
+- specs that need a local stack (`full-pdca`, `user-story-triage`, `teams`,
+  the Cursor live tier) skip unless `E2E_ALLOW_WRITES=1`, which `fixtures.ts`
+  refuses unless every backend URL is localhost;
+- the widget specs need a dogfood app (`MUSHI_DOGFOOD_URL`) and skip without one;
+- `admin-visual-regression` is opt-in (`MUSHI_VISUAL_BASELINES=1`): baselines
+  can't come from live data in a public repo.
+
+The repo is public, so CI keeps no trace, video or screenshot, uploads no
+report, and prints results through `ci-reporter.ts`, which leaves out what the
+page showed. Sign-in injects a REST session; no spec types the password.
+
+Run it yourself:
+
+```bash
+MUSHI_ADMIN_URL=https://mushi.kensaur.us VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=… TEST_USER_EMAIL=… TEST_USER_PASSWORD=…   pnpm --filter @mushi-mushi/e2e-dogfood exec playwright test
+```
+
+`console-pages.spec.ts` holds the page map: every page and view, and every
+retired route with the hub view it now opens. Change it with the console.
+
+## Against a local stack
+
 End-to-end Playwright suite that exercises every stage of the Mushi
 Mushi pipeline (Plan → Plan/dedup → Do → Check → Act → Health) against
 a real Supabase + Edge Functions stack. Each stage is a separate
@@ -68,6 +114,8 @@ message when the variable is unset.
 | `MUSHI_PROJECT_ID`          | `542b34e0-019e-41fe-b900-7b637717bb86`       | Project to ingest against                                          |
 | `MUSHI_API_KEY`             | — (required; suite skips without it)         | API key for `POST /v1/reports`; seed its hash as shown above       |
 | `MUSHI_ADMIN_JWT`           | —                                            | JWT for `/v1/admin/*` calls (Do / Check / Health need this)        |
+| `MUSHI_E2E_PROJECT_ID`      | the mushi-mushi project                      | Project the console specs open                                      |
+| `E2E_ALLOW_WRITES`          | unset (read-only)                            | `1` lets specs write; seeded local stack only (`fixtures.ts`)       |
 | `MUSHI_ADMIN_EMAIL`         | falls back to `TEST_USER_EMAIL`              | Login identity for the admin-polish suite (`byok-no-flash`, `dynamic-title`, `favicon-badge`) |
 | `MUSHI_ADMIN_PASSWORD`      | falls back to `TEST_USER_PASSWORD`           | Paired password; both vars are consumed by `admin-polish.helpers.ts` |
 | `E2E_LIVE_GITHUB`           | unset (no GitHub calls)                       | Set `1` to hit real GitHub in the Act stage                        |
@@ -142,9 +190,7 @@ export MUSHI_API_URL="$VITE_API_URL"
 pnpm --filter @mushi-mushi/e2e-dogfood e2e
 ```
 
-Expected result against a healthy stack: **29 passed / 6 skipped / 0
-failed** in ~2 min. The 6 skips are all in `full-pdca.spec.ts` —
-see the row above. Per-run evidence gets written to
+The counts change with the page map; the nightly log has the latest. Per-run evidence gets written to
 `docs/audit-2026-04-23/localhost-playwright-run.md` when run as part of
 a PDCA sweep.
 

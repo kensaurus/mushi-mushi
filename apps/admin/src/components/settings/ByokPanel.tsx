@@ -489,6 +489,21 @@ export function ByokPanel() {
   }
 
   async function testKey(key: ManagedKey) {
+    // Test is disabled while the check runs, and a disabled button drops keyboard focus to the
+    // page. Put it back afterwards so the key can be tested again from the keyboard, unless the
+    // user has moved focus somewhere else meanwhile.
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    try {
+      await runKeyTest(key);
+    } finally {
+      requestAnimationFrame(() => {
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (trigger?.isConnected && lost) trigger.focus();
+      });
+    }
+  }
+
+  async function runKeyTest(key: ManagedKey) {
     setTestPending(key.id);
     setNotice(null);
     const name = PROVIDER_META[key.provider_slug]?.name ?? key.provider_slug;

@@ -28,16 +28,20 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: [
-    ['list'],
-    ['html', { open: 'never', outputFolder: 'playwright-report' }],
-    ...(process.env.CI ? [['github'] as const] : []),
-  ],
+  // CI: ci-reporter.ts prints results without page content (public Actions log, live data).
+  reporter: process.env.CI
+    ? [['./ci-reporter.ts']]
+    : [
+        ['list'],
+        ['html', { open: 'never', outputFolder: 'playwright-report' }],
+      ],
   use: {
     baseURL: process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000',
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    // CI runs against the live console on a public repo: a trace holds the sign-in request and a
+    // failure snapshot shows real project names, so CI keeps none of them (and uploads no report).
+    trace: process.env.CI ? 'off' : 'retain-on-failure',
+    screenshot: process.env.CI ? 'off' : 'only-on-failure',
+    video: process.env.CI ? 'off' : 'retain-on-failure',
   },
   projects: [
     {

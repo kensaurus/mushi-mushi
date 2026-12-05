@@ -3,7 +3,8 @@
  * Checks skip link, accessible names, Connect section nav, and no straight-dot ellipsis.
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 import AxeBuilder from '@axe-core/playwright'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -118,15 +119,21 @@ test.describe('Admin UI guidelines (authenticated)', () => {
           }
 
           if (route.path === '/reports') {
-            await expect(page.getByRole('searchbox', { name: 'Search reports' })).toBeVisible({ timeout: 15_000 })
-            await expect(page.locator('#filter-status')).toBeAttached()
+            await expect(page.getByRole('searchbox', { name: /^Search reports/ })).toBeVisible({ timeout: 15_000 })
+            // Status is a chip row on the list's own header (ADR 0081), not a select.
+            const status = page.getByRole('group', { name: 'Status filters' })
+            await expect(status).toBeVisible()
+            await expect(status.getByRole('button', { pressed: true })).toHaveCount(1)
           }
 
           if (route.path === '/connect') {
-            const nav = page.getByRole('navigation', { name: 'Connect page sections' })
-            await expect(nav).toBeVisible({ timeout: 15_000 })
-            await expect(nav.getByRole('link', { name: 'Studio' })).toBeVisible()
-            await expect(nav.getByRole('link', { name: 'Update' })).toBeVisible()
+            // Connect is three steps, one open at a time (ADR 0069); the section nav is gone.
+            const steps = page.getByTestId('connect-steps')
+            await expect(steps).toBeVisible({ timeout: 15_000 })
+            await expect(steps.locator(':scope > li')).toHaveCount(3)
+            for (const label of [/^1\. Report button/, /^2\. Editor/, /^3\. GitHub/]) {
+              await expect(steps.getByRole('button', { name: label })).toBeVisible()
+            }
           }
 
           const main = page.locator('#main-content')

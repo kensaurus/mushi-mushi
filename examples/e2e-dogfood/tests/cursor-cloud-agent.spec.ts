@@ -14,7 +14,8 @@
  *     npx playwright test cursor-cloud-agent.spec.ts
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
+import { seedConsoleSession } from './admin-polish.helpers'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -50,8 +51,6 @@ const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? adminEnv.VITE_SU
 const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? rootEnv.TEST_USER_EMAIL ?? ''
 const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? rootEnv.TEST_USER_PASSWORD ?? ''
 
-const ref = SUPABASE_URL.match(/https:\/\/([^.]+)\./)?.[1] ?? 'dxptnwrhwsqckaftyymj'
-const storageKey = `sb-${ref}-auth-token`
 
 // Fixture Cursor agent response
 const MOCK_AGENT_ID = 'bc-dogfood-test-001'
@@ -62,19 +61,10 @@ const MOCK_PR_URL = `https://github.com/${DOGFOOD_REPO}/pull/9001`
 // Auth helper
 // ──────────────────────────────────────────────────────────────────────────────
 
-async function authenticatePage(page: import('@playwright/test').Page, request: import('@playwright/test').APIRequestContext) {
+async function authenticatePage(page: import('@playwright/test').Page, _request?: import('@playwright/test').APIRequestContext) {
+  // The shared helper: full supabase-js session + the active project in localStorage.
   if (!SUPABASE_URL || !TEST_USER_EMAIL) return
-  const res = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-    data: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
-  })
-  if (!res.ok()) return
-  const session = await res.json() as { access_token: string; refresh_token: string; expires_in: number; token_type: string; user: Record<string, unknown> }
-  await page.addInitScript(({ key, s, pid }: { key: string; s: typeof session; pid: string }) => {
-    const expiresAt = Math.floor(Date.now() / 1000) + s.expires_in
-    localStorage.setItem(key, JSON.stringify({ ...s, expires_at: expiresAt }))
-    sessionStorage.setItem('mushi_project_id', pid)
-  }, { key: storageKey, s: session, pid: PROJECT_ID })
+  await seedConsoleSession(page, { projectId: PROJECT_ID })
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -150,32 +140,37 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
 
   // ── 1. Migration: autofix_agent enum accepts 'cursor_cloud' ───────────────
 
-  test('1. migration — project_settings accepts cursor_cloud autofix_agent', async ({ request }) => {
-    // Use Supabase REST to verify the constraint was applied.
-    await request.post(
-      `${SUPABASE_URL}/rest/v1/rpc/check_cursor_constraint`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        data: {},
-      },
+  test('1. settings — the Cursor card fields come from the API; the table stays closed', async ({ request }) => {
+    // Since bbb631c27 (#407, migration 20260923000005_settings_tables_service_role_only) the
+    // browser roles have no privilege on project_settings: the console reads and writes it only
+    // through /functions/v1/api, which validates and masks it. So check both halves of that.
+    const auth = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      data: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    })
+    expect(auth.ok()).toBeTruthy()
+    const { access_token } = (await auth.json()) as { access_token: string }
+
+    const api = await request.get(`${SUPABASE_URL}/functions/v1/api/v1/admin/integrations/platform`, {
+      headers: { Authorization: `Bearer ${access_token}`, 'X-Mushi-Project-Id': PROJECT_ID },
+    })
+    expect(api.ok(), `GET /v1/admin/integrations/platform (HTTP ${api.status()})`).toBeTruthy()
+    const body = (await api.json()) as { data?: { platform?: Record<string, Record<string, unknown>> } }
+    const cursor = body.data?.platform?.cursor_cloud
+    expect(cursor, 'platform.cursor_cloud').toBeTruthy()
+    expect(Object.keys(cursor!).sort()).toEqual(
+      expect.arrayContaining(['cursor_api_key_ref', 'cursor_auto_create_pr', 'cursor_default_model']),
     )
-    // RPC may not exist (it's a schema check); verify via information_schema instead.
-    // We just confirm the column exists by checking it was added by the migration.
-    const colRes = await request.get(
-      `${SUPABASE_URL}/rest/v1/project_settings?select=cursor_api_key_ref,cursor_workspace_id,cursor_default_model&limit=0`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-      },
-    )
-    // 200 or 406 (empty result) both confirm the columns exist
-    expect([200, 406]).toContain(colRes.status())
+    // A set key comes back as a hint, never the stored value.
+    const ref = cursor!.cursor_api_key_ref
+    if (typeof ref === 'string') expect(ref).not.toMatch(/^vault:\/\//)
+
+    for (const [label, bearer] of [['signed in', access_token], ['signed out', SUPABASE_ANON_KEY]] as const) {
+      const rest = await request.get(`${SUPABASE_URL}/rest/v1/project_settings?select=project_id&limit=1`, {
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${bearer}` },
+      })
+      expect([401, 403], `REST project_settings ${label} (HTTP ${rest.status()})`).toContain(rest.status())
+    }
   })
 
   // ── 2. Integrations page renders Cursor Cloud card ────────────────────────
@@ -183,62 +178,28 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
   test('2. integrations page — Cursor Cloud card is present', async ({ page, request }) => {
     await authenticatePage(page, request)
     await installCursorMock(page)
-    await page.goto(`${ADMIN_URL}/integrations`)
-    await page.waitForLoadState('networkidle')
+    await page.goto(`${ADMIN_URL}/integrations`, { waitUntil: 'domcontentloaded' })
 
-    // The Cursor Cloud card should appear on the Platform tab.
-    const cursorCard = page.locator('text=Cursor Cloud').first()
-    await expect(cursorCard).toBeVisible({ timeout: 10_000 })
+    // Integrations lists the fix agents under "Fix agent"; Cursor Cloud's tile is named
+    // "Cursor" with its state ("Cursor: Working. Open its settings.").
+    const cursorTile = page.getByRole('button', { name: /^Cursor: .+Open its settings\.$/ })
+    await expect(cursorTile).toBeVisible({ timeout: 20_000 })
   })
 
   // ── 3. Marketplace — Cursor Cloud plugin card is listed ───────────────────
 
   test('3. marketplace — cursor-cloud-agent plugin appears in listing', async ({ page, request }) => {
     await authenticatePage(page, request)
-    await page.goto(`${ADMIN_URL}/marketplace`)
-    await page.waitForLoadState('networkidle')
+    // The console polls, so 'networkidle' may never come; wait for the card instead.
+    await page.goto(`${ADMIN_URL}/marketplace`, { waitUntil: 'domcontentloaded' })
 
-    const pluginCard = page.locator('text=Cursor Cloud Agent').first()
-    await expect(pluginCard).toBeVisible({ timeout: 10_000 })
+    // plugin_registry slug cursor-cloud-agent.
+    const pluginCard = page.getByText('Cursor Cloud Agent', { exact: true }).first()
+    await expect(pluginCard).toBeVisible({ timeout: 25_000 })
   })
 
-  // ── 4. Reports table — Send to Cursor menu item ───────────────────────────
-
-  test('4. reports page — Send to Cursor action is visible when Cursor is configured', async ({ page, request }) => {
-    await authenticatePage(page, request)
-    await installCursorMock(page)
-
-    // Intercept the project settings API to include cursor_workspace_id
-    await page.route(`${ADMIN_URL}/**/settings**`, async (route) => {
-      const res = await route.fetch()
-      try {
-        const body = await res.json() as Record<string, unknown>
-        const patched = { ...body, cursor_workspace_id: 'ws_dogfood' }
-        await route.fulfill({
-          status: res.status(),
-          contentType: 'application/json',
-          body: JSON.stringify(patched),
-        })
-      } catch {
-        await route.fulfill({ response: res })
-      }
-    })
-
-    await page.goto(`${ADMIN_URL}/reports`)
-    await page.waitForLoadState('networkidle')
-
-    // Hover the first report row to reveal the kebab menu
-    const firstRow = page.locator('tr[class*="group"]').first()
-    if (await firstRow.isVisible()) {
-      await firstRow.hover()
-      // Check for Cursor dispatch button (aria-label="Send to Cursor agent")
-      const cursorBtn = firstRow.locator('[aria-label="Send to Cursor agent"]')
-      // It may not be visible without Cursor configured — just confirm no JS errors
-      const isVisible = await cursorBtn.isVisible().catch(() => false)
-      // Non-blocking assertion: the button exists if cursor_workspace_id is set
-      expect(typeof isVisible).toBe('boolean')
-    }
-  })
+  // ── 4. (removed) Reports row "Send to Cursor agent": replaced by the row's "Fix →" popover in
+  //    eefd99a31 (May 2026 release). dispatch-preflight.spec.ts covers that popover.
 
   // ── 5. FixCard — Cursor badge + artifact gallery render ───────────────────
 
@@ -270,11 +231,16 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
 
   test('7. cli — mushi fix --help documents cursor_cloud agent', async () => {
     const { execSync } = await import('node:child_process')
-    const cliPath = resolve(__dirname, '../../../packages/cli/src/index.ts')
+    const { existsSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    // The built CLI (`pnpm --filter @mushi-mushi/cli build`), the binary users run. This package is
+    // ESM, so there is no __dirname; the old `npx tsx src/index.ts` also fetched tsx from npm.
+    const cliPath = fileURLToPath(new URL('../../../packages/cli/dist/index.js', import.meta.url))
+    expect(existsSync(cliPath), `build the CLI first: ${cliPath}`).toBe(true)
 
     let helpText = ''
     try {
-      helpText = execSync(`npx tsx ${cliPath} fix --help`, {
+      helpText = execSync(`node ${cliPath} fix --help`, {
         encoding: 'utf8',
         timeout: 15_000,
         env: { ...process.env, MUSHI_API_KEY: 'test', MUSHI_API_ENDPOINT: 'http://localhost:9999' },
@@ -295,6 +261,9 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 
 test.describe('Cursor Cloud Agent — Live tier', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(!IS_LIVE, 'Set E2E_LIVE_CURSOR=1 to run live tier')
   test.skip(!CURSOR_API_KEY, 'Set CURSOR_API_KEY to run live tier')
 

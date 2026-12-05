@@ -13,6 +13,7 @@
   },
   "include": [
     "tests/**/*.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "ci-reporter.ts"
   ]
 }

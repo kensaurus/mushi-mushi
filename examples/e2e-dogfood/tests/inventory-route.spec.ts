@@ -1,7 +1,7 @@
 /**
  * Inventory v2 admin route — smoke test (requires operator credentials).
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { loginToAdmin, shouldSkipAdminUi, ADMIN_URL } from './admin-polish.helpers'
 
 test.describe('Admin /inventory', () => {

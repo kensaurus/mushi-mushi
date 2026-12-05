@@ -13,11 +13,12 @@
  * SWR upgrade ever regresses, the panel will unmount and this test
  * catches it immediately.
  *
- * We stub the backend `/v1/admin/byok` endpoints so this runs on any
- * admin session — no pre-configured BYOK key required.
+ * The panel lists the account's real keys (the key pool, GET
+ * /v1/admin/byok/keys, read-only). The Test call is stubbed: a real test
+ * reaches the provider, and a failed one takes the key out of rotation.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,
@@ -33,62 +34,24 @@ test.describe('BYOK no-flash revalidation', () => {
     if (reason) testInfo.skip(true, reason)
   })
 
-  test('clicking Test connection keeps the panel mounted', async ({ page }) => {
-    // Stub BYOK status so the panel renders with one configured
-    // provider regardless of the underlying DB. Without this the test
-    // would flake when the dev env has no BYOK keys set.
-    await page.route(/\/v1\/admin\/byok(\?.*)?$/, async (route) => {
+  test('clicking Test on a key keeps the panel mounted', async ({ page }) => {
+    // Stub both test routes (pool keys and legacy single keys) with a slow OK, so there is a
+    // window in which a skeleton could appear if the panel regressed to a full reload.
+    let testCalls = 0
+    await page.route(/\/v1\/admin\/byok\/(keys\/[^/]+|[a-z_-]+)\/test$/, async (route) => {
       if (await handlePreflight(route)) return
-      if (route.request().method() !== 'GET') return route.continue()
-      await route.fulfill({
-        status: 200,
-        headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
-        // apiFetch wraps responses in an `ApiResult<T> = { ok, data, error }`
-        // envelope — the Edge Function returns this shape, so our mock must
-        // too or `usePageData` will treat the missing `ok` as a failure.
-        body: JSON.stringify({
-          ok: true,
-          data: {
-            keys: [
-              {
-                provider: 'anthropic',
-                configured: true,
-                hint: 'sk-ant-****',
-                addedAt: new Date().toISOString(),
-                baseUrl: null,
-                testStatus: null,
-                testedAt: null,
-                testMessage: null,
-                lastUsedAt: null,
-              },
-              {
-                provider: 'openai',
-                configured: false,
-                hint: null,
-                addedAt: null,
-                baseUrl: null,
-                testStatus: null,
-                testedAt: null,
-                testMessage: null,
-                lastUsedAt: null,
-              },
-            ],
-          },
-        }),
-      })
-    })
-
-    // Slow the Test response down a touch (350ms) so we have a guaranteed
-    // window during which a skeleton *could* appear if the bug regressed.
-    await page.route(/\/v1\/admin\/byok\/anthropic\/test/, async (route) => {
-      if (await handlePreflight(route)) return
+      if (route.request().method() !== 'POST') return route.continue()
+      testCalls += 1
       await new Promise((r) => setTimeout(r, 350))
+      const legacy = !/\/keys\//.test(route.request().url())
       await route.fulfill({
         status: 200,
         headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
         body: JSON.stringify({
           ok: true,
-          data: { status: 'ok', latencyMs: 412, hint: 'Connection OK', source: 'byok' },
+          data: legacy
+            ? { status: 'ok', detail: 'ok', latencyMs: 412 }
+            : { validation: { status: 'ok', detail: 'ok', latencyMs: 412 } },
         }),
       })
     })
@@ -119,32 +82,47 @@ test.describe('BYOK no-flash revalidation', () => {
       ;(window as unknown as { __skelObserver: MutationObserver }).__skelObserver = mo
     })
 
-    const testButton = page.getByRole('button', { name: /test connection/i }).first()
-    await expect(testButton).toBeVisible({ timeout: 5_000 })
+    // Each key row has "Test" (aria-label "Test key <hint>"). The suite needs one saved key.
+    const testButton = page.getByRole('button', { name: /^Test key /i }).first()
+    await expect(testButton, 'a saved AI key must be listed so Test can be clicked').toBeVisible({ timeout: 10_000 })
     await testButton.click()
 
-    // The "Connection OK" chip should land and stay on screen. Use
-    // `.first()` because the panel also renders "Connection OK" in the
-    // card header badge for already-tested providers — Playwright's
-    // strict mode would otherwise reject the multi-match locator.
-    await expect(page.getByText(/connection ok/i).first()).toBeVisible({ timeout: 5_000 })
+    // The result chip ("Anthropic (Claude) accepted the key (412 ms).") lands and stays.
+    await expect(page.getByText(/accepted the key \(412 ms\)/i).first()).toBeVisible({ timeout: 5_000 })
+    expect(testCalls, 'Test must go through the stubbed route').toBe(1)
 
     const skelCount = await page.evaluate(
       () => (window as unknown as { __skelCount: number }).__skelCount ?? 0,
     )
     expect(skelCount, 'no loading skeleton should appear after Test click').toBe(0)
+  })
 
-    // Focus retention: after the async Test completes, the Test button
-    // should still be the focused element for keyboard re-run. Focus
-    // restoration happens on the next rAF after `setTesting(null)`
-    // re-enables the disabled button, so poll briefly rather than
-    // sampling once — intermittent flake otherwise.
+  // Focus retention: after the async Test completes, focus is back on the Test button for a
+  // keyboard re-run. The button is disabled while it loads, so the browser drops focus to
+  // <body>; ByokPanel.testKey puts it back (the restore was lost in the multi-key pool move,
+  // 96dcef385, and restored with this spec).
+  test('after Test, focus returns to the Test button', async ({ page }) => {
+    await page.route(/\/v1\/admin\/byok\/(keys\/[^/]+|[a-z_-]+)\/test$/, async (route) => {
+      if (await handlePreflight(route)) return
+      if (route.request().method() !== 'POST') return route.continue()
+      await new Promise((r) => setTimeout(r, 350))
+      await route.fulfill({
+        status: 200,
+        headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+        body: JSON.stringify({ ok: true, data: { validation: { status: 'ok', detail: 'ok', latencyMs: 412 } } }),
+      })
+    })
+    await loginToAdmin(page)
+    await page.goto(`${ADMIN_URL}/settings?tab=byok`)
+    await waitForNoSkeleton(page)
+    const testButton = page.getByRole('button', { name: /^Test key /i }).first()
+    await expect(testButton).toBeVisible({ timeout: 10_000 })
+    await testButton.click()
     await expect
       .poll(
-        async () =>
-          page.evaluate(() => (document.activeElement as HTMLElement | null)?.id ?? ''),
+        async () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''),
         { timeout: 3_000, intervals: [50, 100, 200] },
       )
-      .toMatch(/^byok-test-/)
+      .toMatch(/^Test key /)
   })
 })
