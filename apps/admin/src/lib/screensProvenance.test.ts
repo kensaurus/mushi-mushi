@@ -73,6 +73,11 @@ describe('checkAgain', () => {
     })
     expect(checkAgain(null, { fixes: 3, fixedFindings: 3 }, now)).toBeNull()
   })
+  // Screens check 2026-12-05 (high): a check from 4 Dec 14:34 JST read "from today" at 13:40 the next day.
+  it('says the age in calendar days, so a check under 24 hours old from yesterday is "from yesterday"', () => {
+    const next = Date.parse('2026-12-05T04:40:00Z')
+    expect(checkAgain('2026-12-04T05:34:07Z', { fixes: 3, fixedFindings: 1 }, next)?.line).toBe('Your last check is from yesterday, and 1 of its problems was fixed since.')
+  })
 })
 
 describe('stoppedEarly (live re-score 2026-12-04)', () => {

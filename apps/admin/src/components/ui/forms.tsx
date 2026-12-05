@@ -371,12 +371,15 @@ export function RefreshIconButton({
   disabled,
   label = 'Refresh',
   className = '',
+  showWord = false,
 }: {
   onClick: () => void
   loading?: boolean
   disabled?: boolean
   label?: string
   className?: string
+  /** Say "Refresh" beside the icon (a page header with room for it; Screens check 2026-12-05). */
+  showWord?: boolean
 }) {
   return (
     <button
@@ -386,7 +389,7 @@ export function RefreshIconButton({
       aria-label={label}
       aria-busy={loading || undefined}
       title={label}
-      className={`inline-flex items-center justify-center h-8 w-8 max-sm:h-10 max-sm:w-10 rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {loading ? (
         <BtnSpinner size="icon" />
@@ -407,6 +410,7 @@ export function RefreshIconButton({
           <polyline points="4 8.5 2 10.5 4 12.5" />
         </svg>
       )}
+      {showWord ? <span aria-hidden="true">Refresh</span> : null}
     </button>
   )
 }

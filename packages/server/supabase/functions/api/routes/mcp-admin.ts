@@ -27,6 +27,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
+import { editorAgentsConnection, editorLastCallIsConnected, summarizeEditorKeys } from '../../_shared/editor-connection.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -104,6 +105,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         | 'report_only_keys'
         | 'no_mcp_key'
         | 'never_connected'
+        | 'quiet'
         | 'healthy',
       topPriorityLabel: null as string | null,
       topPriorityTo: null as string | null,
@@ -150,21 +152,13 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       if (mcpRead) mcpReadKeyCount++
       if (mcpWrite) mcpWriteKeyCount++
       if (!mcpRead && !mcpWrite) reportOnlyKeyCount++
-
-      const seenAt = (k as { last_seen_at?: string | null }).last_seen_at ?? null
-      if (mcpRead) {
-        if (seenAt) {
-          connectedKeyCount++
-          if (!lastSeenAt || seenAt > lastSeenAt) {
-            lastSeenAt = seenAt
-            lastSeenEndpointHost =
-              (k as { last_seen_endpoint_host?: string | null }).last_seen_endpoint_host ?? null
-          }
-        } else {
-          neverConnectedCount++
-        }
-      }
     }
+
+    const summary = summarizeEditorKeys(liveKeys)
+    connectedKeyCount = summary.connectedKeyCount
+    neverConnectedCount = summary.neverConnectedCount
+    lastSeenAt = summary.lastSeenAt
+    lastSeenEndpointHost = summary.lastSeenEndpointHost
 
     const expectedEndpointHost = (() => {
       try {
@@ -201,14 +195,11 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       topPriority = 'no_mcp_key'
       topPriorityLabel = 'No editor key yet. Make one, paste the snippet into your editor, then restart it.'
       topPriorityTo = scoped('/projects')
-    } else if (neverConnectedCount > 0 && connectedKeyCount === 0) {
-      topPriority = 'never_connected'
-      topPriorityLabel = `${neverConnectedCount} editor key${neverConnectedCount === 1 ? '' : 's'} made, but no editor has used ${neverConnectedCount === 1 ? 'it' : 'them'} yet. Paste the snippet, then ask your editor to list the Mushi tools.`
-      topPriorityTo = scoped('/mcp?tab=setup')
     } else {
-      topPriority = 'healthy'
-      topPriorityLabel = `${connectedKeyCount} editor${connectedKeyCount === 1 ? '' : 's'} connected. ${CORE_TOOL_COUNT} tools on by default, ${TOOL_COUNT - CORE_TOOL_COUNT} more if you ask.`
-      topPriorityTo = scoped('/mcp?tab=catalog')
+      const connection = editorAgentsConnection(summary, { core: CORE_TOOL_COUNT, total: TOOL_COUNT })
+      topPriority = connection.topPriority
+      topPriorityLabel = connection.topPriorityLabel
+      topPriorityTo = connection.topPriority === 'healthy' ? scoped('/mcp?tab=catalog') : scoped('/mcp?tab=setup')
     }
     const repoConnected = (repoUrls[pid] ?? []).length > 0
 
@@ -357,14 +348,17 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .in('project_id', accessibleIds)
       .eq('is_active', true)
     const mcpStatsByProject: Record<string, { connectedKeyCount: number; lastSeenAt: string | null }> = {}
+    const seenNow = Date.now()
     for (const k of keyRows ?? []) {
       const pid = k.project_id as string
       const scopes = (k.scopes as string[] | null) ?? []
       if (!hasMcpRead(scopes)) continue
       if (!mcpStatsByProject[pid]) mcpStatsByProject[pid] = { connectedKeyCount: 0, lastSeenAt: null }
       const seenAt = (k as { last_seen_at?: string | null }).last_seen_at ?? null
-      if (seenAt) {
+      if (seenAt && editorLastCallIsConnected(seenAt, seenNow)) {
         mcpStatsByProject[pid].connectedKeyCount++
+      }
+      if (seenAt) {
         const cur = mcpStatsByProject[pid].lastSeenAt
         if (!cur || seenAt > cur) mcpStatsByProject[pid].lastSeenAt = seenAt
       }

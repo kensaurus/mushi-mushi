@@ -45,11 +45,14 @@ export interface ReportListFacets extends ReportStatusStats {
 export function bugsSourceLine(bySourceKind: Record<string, number> | null | undefined): string | null {
   if (!bySourceKind) return null
   const n = (k: string) => bySourceKind[k] ?? 0
-  const parts = [`${n('user')} from people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
+  // Said as where THESE bugs came from, and "reported by people" (not "affected"): read as covering every bug, or
+  // as "no person was affected", it contradicted a card's "1 person" (Screens check 2026-12-05).
+  const parts = [`${n('user')} reported by people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
   const other = n('alarm') + n('task')
   if (other > 0) parts.push(`${other} from alarms and setup tasks`)
   if (n('test') > 0) parts.push(`${n('test')} test`)
-  return parts.join(' · ')
+  const total = Object.values(bySourceKind).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+  return `Of the ${total} ${total === 1 ? 'bug' : 'bugs'} listed: ${parts.join(' · ')}`
 }
 
 /** The Bugs page's subtitle: the source line, never a claim that people ran into them. */

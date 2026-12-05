@@ -219,6 +219,47 @@ describe('dbError transient log line', () => {
     expect(String(line.err_message)).not.toContain('<')
   })
 
+  it('a gateway 525 with an empty body is a 503 that carries the request id and is not reported', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(reportError).mockClear()
+    const c = {
+      get: (k: string) => (k === 'requestId' ? 'req-525' : undefined),
+      req: { path: '/v1/admin/repo/activity', method: 'GET' },
+      json: (body: unknown, status?: number) => ({ body, status }),
+    }
+    // postgrest-js: JSON.parse('') throws, so the error is `{ message: '' }`
+    // and the HTTP status stays on the result, not the error.
+    const res = shared.dbError(c as never, { message: '' }, { status: 525, statusText: '' }) as unknown as {
+      body: { ok: boolean; error: { code: string; message: string; requestId?: string } }
+      status: number
+    }
+    expect(res.status).toBe(503)
+    expect(res.body.ok).toBe(false)
+    expect(res.body.error.code).toBe('DB_ERROR')
+    expect(res.body.error.requestId).toBe('req-525')
+    expect(res.body.error.message.length).toBeGreaterThan(0)
+    expect(JSON.stringify(res.body)).not.toContain('Unknown DB error')
+    expect(reportError).not.toHaveBeenCalled()
+    const line = JSON.parse(String(warn.mock.calls[0]![0]))
+    expect(line.event).toBe('db_transient_error')
+    expect(line.requestId).toBe('req-525')
+    expect(line.err_message).toContain('525')
+  })
+
+  it('an empty body on HTTP 500 is still reported', () => {
+    vi.mocked(reportError).mockClear()
+    const c = {
+      get: () => 'req-500',
+      req: { path: '/v1/admin/repo/activity', method: 'GET' },
+      json: (body: unknown, status?: number) => ({ body, status }),
+    }
+    const res = shared.dbError(c as never, { message: '' }, { status: 500, statusText: 'Internal Server Error' }) as unknown as {
+      status: number
+    }
+    expect(res.status).toBe(500)
+    expect(reportError).toHaveBeenCalledOnce()
+  })
+
   it('a real SQL error is still reported and the client message stays generic', () => {
     const c = {
       get: () => undefined,

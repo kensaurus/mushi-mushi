@@ -383,8 +383,18 @@ describe('extra headers and a daily limit', () => {
       }
       expect(asked).toEqual([P])
       expect((await app(seed({ ai_qa_mailboxes: [] }), { qaCode }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(404)
+      // A completed refusal (the app, the token, the mail) is not a bad gateway: the console reports every 5xx to Sentry.
       const refused = await app(db, { qaCode: async () => ({ error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi does not sign in to it.' }) }).a.request(`${base}/qa-mailbox/code`, send('POST'))
-      expect(refused.status).toBe(502)
+      expect(refused.status).toBe(409)
+      expect(((await refused.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'CHECK_FAILED', message: expect.stringContaining('cannot read the connected Supabase project') })
+      const down = await app(db, { qaCode: async () => ({ error: "Mushi's mailbox answered HTTP 502" }) }).a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(down.status).toBe(502)
+      // Mushi's mailbox rate-limiting it is Mushi's dependency, never the app's refusal.
+      const limited = await app(db, { qaCode: async () => ({ error: "Mushi's mailbox answered HTTP 429" }) }).a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(limited.status).toBe(502)
+      expect(((await limited.json()) as { error: { code: string } }).error.code).toBe('UPSTREAM_ERROR')
+      const unreachable = await app(db, { qaCode: async () => { throw new Error('security-check answered 502') } }).a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(unreachable.status).toBe(502)
     })
   })
 })

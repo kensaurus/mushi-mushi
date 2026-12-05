@@ -738,6 +738,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
     const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
+    // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the
+    // trend, causes, marks) took 2.4 s and was the last thing Home waited on (Screens check 2026-12-05).
+    if (c.req.query('lite') === '1') return c.json({ ok: true, data: { run: strip(run), runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs').eq('run_id', run.id).order('path').limit(200),

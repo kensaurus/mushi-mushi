@@ -62,6 +62,7 @@ import {
   dayAfter,
   driftObjects,
   sharedDatabaseLine,
+  driftObjectPlain,
   evidenceLine,
   findingAction,
   fixAllPlan,
@@ -584,6 +585,9 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
   )
 }
 
+/** Drift rows shown before "Show all": Fix it and the next finding stay on the first screen. */
+const DRIFT_ROWS_SHOWN = 5
+
 function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   // A database other apps share. A scan that sorted the objects by owner (f.drift) offers only this app's
   // own for removal and lists the unclaimed ones read-only; an older report stays read-only as a whole.
@@ -598,6 +602,8 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
   const saved = f.ruleId === 'live_only' && f.state === 'open' ? (f.savedRemove ?? []) : []
   // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
   const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
+  const [allObjects, setAllObjects] = useState(false)
+  const shownObjects = allObjects ? objects : objects.slice(0, DRIFT_ROWS_SHOWN)
   const [confirmFix, setConfirmFix] = useState(false)
   const [fixWhy, setFixWhy] = useState('')
   const changed = objects.some((o) => o.remove !== remove.has(o.target))
@@ -665,7 +671,11 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
           <ul className="mt-1 flex flex-col gap-0.5">
-            {objects.map((o) => <li key={o.target}><code className="text-xs">{o.target}</code></li>)}
+            {objects.map((o) => (
+              <li key={o.target}>
+                <span className="text-fg">{driftObjectPlain(o.target)}</span> <code className="text-2xs text-fg-muted">{o.target}</code>
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -680,9 +690,9 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
           <legend className="text-fg-secondary">{attributed ? "This app's own (only its migrations and name prefix match them): tick any that should not exist. Fix it drops those and writes the rest down as they are live." : 'Tick any that should not exist. Fix it drops those and writes the rest down as they are live.'}</legend>
           <ul className="mt-1 flex flex-col">
-            {objects.map((o) => (
+            {shownObjects.map((o) => (
               <li key={o.target}>
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 py-1">
                   <input
                     type="checkbox"
                     aria-label={`Remove ${o.target}`}
@@ -697,12 +707,21 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
                     data-testid="security-drift-remove"
                     className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   />
-                  <code className="text-xs">{o.target}</code>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm text-fg">{driftObjectPlain(o.target)}</span>
+                    <code className="block truncate text-2xs text-fg-muted" title={o.target}>{o.target}</code>
+                  </span>
+                  {o.remove && !remove.has(o.target) ? <span className="shrink-0 text-2xs text-fg-muted">marked for removal</span> : null}
                   <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>
                 </label>
               </li>
             ))}
           </ul>
+          {objects.length > DRIFT_ROWS_SHOWN && (
+            <button type="button" onClick={() => setAllObjects((v) => !v)} className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline" data-testid="security-drift-all">
+              {allObjects ? 'Show fewer' : `Show all ${objects.length}`}
+            </button>
+          )}
         </fieldset>
       )}
       {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (

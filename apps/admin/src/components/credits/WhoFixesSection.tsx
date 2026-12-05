@@ -243,6 +243,11 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
                       </li>
                     ))}
                   </ol>
+                  {r.removed > 0 && (
+                    <span className="block text-2xs text-fg-muted" data-testid={`who-fixes-app-${r.projectId}-removed`}>
+                      {r.removed} {r.removed === 1 ? 'lane' : 'lanes'} on removed workers not shown
+                    </span>
+                  )}
                 </td>
                 <td className="py-1.5 pr-3 text-fg-secondary">
                   <ol className="space-y-0.5">

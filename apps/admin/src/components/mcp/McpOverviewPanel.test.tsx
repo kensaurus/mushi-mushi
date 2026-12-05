@@ -14,10 +14,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The real helpers import the built @mushi-mushi/mcp package; the panel only reads the prompt list.
 vi.mock('../../lib/mcpPageHelpers', () => ({
   MCP_USE_CASES: Array.from({ length: 7 }, (_, i) => ({ title: `Use ${i}`, ask: `Question ${i}?`, calls: ['tool'] })),
+  mcpToolCountLine: () => '',
 }))
 vi.mock('./McpEndpointReadout', () => ({ McpEndpointReadout: () => null }))
 
 import { McpOverviewPanel } from './McpOverviewPanel'
+import { McpSnapshotStrip } from './McpSnapshotStrip'
 import { connectedEditors, distinctCallPhrases, keyHealthLine } from './connectedEditors'
 import { EMPTY_MCP_STATS, type McpKeyRow } from './types'
 
@@ -117,7 +119,7 @@ describe('McpOverviewPanel', () => {
       key({ id: '1', key_prefix: 'mushi_aaa111', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-20T10:00:00Z' }),
       key({ id: '2', key_prefix: 'mushi_bbb222', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-26T11:30:00Z' }),
     ])
-    const editors = Array.from(host.querySelectorAll('[aria-label="Connected editors"] li')).map((li) => li.textContent ?? '')
+    const editors = Array.from(host.querySelectorAll('[data-testid="mcp-connected-editors"] li')).map((li) => li.textContent ?? '')
     expect(editors).toHaveLength(2)
     expect(editors.some((text) => text.includes('mushi_aaa111'))).toBe(true)
     expect(editors.some((text) => text.includes('mushi_bbb222'))).toBe(true)
@@ -126,9 +128,59 @@ describe('McpOverviewPanel', () => {
     expect(editors.every((text) => text.includes('Reads and fixes'))).toBe(true)
   })
 
+  it('does not count a days-old call as an editor that is connected', () => {
+    const now = Date.now()
+    act(() => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(McpSnapshotStrip, {
+          stats: {
+            ...EMPTY_MCP_STATS,
+            hasAnyProject: true,
+            activeKeyCount: 2,
+            mcpReadKeyCount: 2,
+            connectedKeyCount: 2,
+            lastSeenAt: new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString(),
+            daysSinceLastSeen: 10,
+            topPriority: 'healthy',
+            topPriorityLabel: '2 editors connected. 12 tools on by default, 20 more if you ask.',
+          },
+          statsFetchedAt: new Date(now).toISOString(),
+        })),
+      )
+    })
+    const text = host.textContent ?? ''
+    expect(text).not.toMatch(/editors connected/i)
+    expect(text).toMatch(/last 7 days|Last call/i)
+  })
+
+  it('labels an editor connected when it called in the last 7 days', () => {
+    const now = Date.now()
+    render([
+      key({ id: 'fresh', label: 'LiveCursor', scopes: ['mcp:read'], last_seen_at: new Date(now - 60 * 60 * 1000).toISOString() }),
+    ])
+    const card = host.querySelector('[data-testid="mcp-connected-editors"]')!
+    expect(card.querySelector('h3')!.textContent).toBe('Connected editors')
+    expect(card.querySelector('.bg-ok')).not.toBeNull()
+    expect(card.textContent).toContain('LiveCursor')
+  })
+
+  it('does not label an editor connected when its last call was over a week ago', () => {
+    const now = Date.now()
+    render([
+      key({ id: 'days', label: 'StaleCursor', scopes: ['mcp:read'], last_seen_at: new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString() }),
+      key({ id: 'weeks', label: 'OldClaude', scopes: ['mcp:read', 'mcp:write'], last_seen_at: new Date(now - 20 * 24 * 60 * 60 * 1000).toISOString() }),
+    ])
+    const card = host.querySelector('[data-testid="mcp-connected-editors"]')!
+    expect(card.textContent).toContain('StaleCursor')
+    expect(card.textContent).toContain('OldClaude')
+    expect(card.querySelector('h3')!.textContent).not.toMatch(/Connected/)
+    expect(card.querySelector('.bg-ok')).toBeNull()
+    expect(card.textContent).not.toMatch(/connected/i)
+  })
+
   it('puts connected editors first, then copyable prompts, then one key line', () => {
     render(KEYS)
-    const editors = Array.from(host.querySelectorAll('[aria-label="Connected editors"] li')).map((li) => li.textContent)
+    const editors = Array.from(host.querySelectorAll('[data-testid="mcp-connected-editors"] li')).map((li) => li.textContent)
     expect(editors[0]).toContain('Claude Code')
     expect(editors[0]).toContain('Last call')
     // Three on Summary; the Examples tab has them all (round-3 review 2026-11-19).

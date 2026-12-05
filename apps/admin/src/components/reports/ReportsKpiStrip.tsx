@@ -190,6 +190,12 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
           </span>
         }
       />
+      {!trendHidden && items.some((i) => i.trailing) ? (
+        // The bars and their busiest-day number said nothing on their own (Screens check 2026-12-05).
+        <p className="hidden text-2xs text-fg-muted sm:block" data-testid="reports-kpi-trend-key">
+          Bars: bugs filed each day over the last {windowDays} days; the small number is the busiest day.
+        </p>
+      ) : null}
       {trendHidden ? (
         <p className="text-2xs text-fg-muted" data-testid="reports-kpi-trend-cap">
           Daily trend is hidden: this window has more bugs than the chart can read. The counts include every bug.

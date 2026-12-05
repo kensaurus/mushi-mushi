@@ -204,7 +204,9 @@ export function raisedVersionFloors(files: ReadonlyArray<{ filename: string; pat
         continue
       }
       const sign = line[0]
-      if (sign !== '-' && sign !== '+') continue
+      // A version line is short; a long one (minified or generated) is never one, and the pattern's
+      // optional spaces would make a long line slow to reject.
+      if ((sign !== '-' && sign !== '+') || line.length > 300) continue
       const m = line.slice(1).match(VERSION_LINE_RE)
       if (!m) continue
       const [, key, spec] = m
