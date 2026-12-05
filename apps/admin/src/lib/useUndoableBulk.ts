@@ -29,6 +29,8 @@ export interface BulkApplyResult {
   mutationId: string | null
   /** Number of reports the apply actually updated. */
   affected: number
+  /** What Undo cannot take back (reporters told, issues resolved, fixes stopped); from the server. */
+  notUndone?: string[]
 }
 
 export interface UndoableBulkOptions {
@@ -47,10 +49,12 @@ export function useUndoableBulk() {
   const announce = useCallback(
     (result: BulkApplyResult, opts: UndoableBulkOptions) => {
       if (result.mutationId) {
-        toast.success(opts.successTitle, opts.successDescription, {
+        // Undo is honest about its limits: the toast says what it will not take back.
+        const keeps = result.notUndone?.length ? ` Undo restores the fields only: ${result.notUndone.join(' ')}` : ''
+        toast.success(opts.successTitle, `${opts.successDescription}${keeps}`, {
           label: 'Undo',
           onClick: async () => {
-            const res = await apiFetch<{ mutation_id: string; restored: number }>(
+            const res = await apiFetch<{ mutation_id: string; restored: number; notUndone?: string[] }>(
               `/v1/admin/reports/bulk/${result.mutationId}/undo`,
               { method: 'POST' },
             )
@@ -59,9 +63,10 @@ export function useUndoableBulk() {
               return
             }
             const restored = res.data?.restored ?? 0
+            const left = res.data?.notUndone ?? []
             toast.info(
               'Undone',
-              `${restored} ${restored === 1 ? 'report' : 'reports'} restored`,
+              `${restored} ${restored === 1 ? 'report' : 'reports'} restored.${left.length ? ` Not undone: ${left.join(' ')}` : ''}`,
             )
             opts.onReload()
           },

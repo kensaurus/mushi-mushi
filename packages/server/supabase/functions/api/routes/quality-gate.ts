@@ -138,7 +138,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const db = getServiceClient()
     const got = await fixFor(c, db)
     if (got instanceof Response) return got
-    const { attempt } = got
+    const { attempt, role } = got
     const [madeBy, quality, policy, revert] = await Promise.all([
       fixMadeBy(db, attempt),
       latestQuality(db, attempt.id),
@@ -156,7 +156,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         merged,
         mergedVia: attempt.merged_via_pr_number ? { number: attempt.merged_via_pr_number, url: attempt.merged_via_pr_url } : null,
         revert,
-        canRevert: merged && !revert,
+        // Reverting is an owner's or admin's call (the POST refuses anyone else).
+        canRevert: merged && !revert && (role === 'owner' || role === 'admin'),
       },
     })
   })

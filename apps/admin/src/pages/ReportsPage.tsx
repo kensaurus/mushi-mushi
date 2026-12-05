@@ -387,16 +387,19 @@ export function ReportsPage() {
       }
       setBulkBusy(true)
       const ids = [...selected]
-      const res = await apiFetch<{ updated: number; mutation_id: string | null; message?: string | null; skipped?: Array<{ id: string; reason: string }>; failed?: Array<{ id: string; reason: string }> }>(
+      // One app per call (the server refuses a mix): the app the selection belongs to.
+      const appId = reports.find((r) => selected.has(r.id))?.project_id ?? activeProjectId ?? undefined
+      const res = await apiFetch<{ updated: number; mutation_id: string | null; message?: string | null; skipped?: Array<{ id: string; reason: string }>; failed?: Array<{ id: string; reason: string }>; notUndone?: string[] }>(
         `/v1/admin/reports/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ ids, action, value, ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
+          body: JSON.stringify({ ids, action, value, ...(appId ? { projectId: appId } : {}), ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
         },
       )
       setBulkBusy(false)
       if (!res.ok) {
-        toast.error('Bulk action failed', 'Nothing was changed. Try again in a moment.')
+        // The server's words when it refused on purpose (a viewer, two apps, the audit log down).
+        toast.error('Bulk action failed', res.error?.message ?? 'Nothing was changed. Try again in a moment.')
         return
       }
       const verb =
@@ -415,6 +418,7 @@ export function ReportsPage() {
         {
           mutationId: res.data?.mutation_id ?? null,
           affected: updated,
+          notUndone: res.data?.notUndone ?? [],
         },
         {
           successTitle: verb,
@@ -699,7 +703,8 @@ export function ReportsPage() {
 
   const requestBulk = useCallback(
     (action: 'set_status' | 'set_severity' | 'dismiss', value?: string) => {
-      if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed'))) {
+      // Ask first whenever reporters are told or work is stopped: undo cannot take those back.
+      if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed' || value === 'fixing'))) {
         setBulkReason('')
         setPendingBulk({ action, value })
       } else {

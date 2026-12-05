@@ -268,6 +268,21 @@ describe('WorkersPanel', () => {
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { paused: true } }])
   })
 
+  // Stage 7 audit 2026-12-05: another member could change a lane on someone else's machine.
+  it('a lane the caller may not change shows its settings read-only and says who can; the queue still works', async () => {
+    const data = fixture()
+    data.lanes[0]!.canChange = false
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l1-locked')!.textContent).toMatch(/Only the owner of .+, or an owner or admin of .+, can change these/)
+    expect((q('worker-lane-l1-settings-fields') as HTMLFieldSetElement).disabled).toBe(true)
+    const switches = [...q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')] as HTMLButtonElement[]
+    expect(switches.length).toBeGreaterThan(0)
+    expect(switches.every((b) => b.disabled)).toBe(true)
+    await click(q('worker-lane-l1-queue-r1-down'))
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move', method: 'POST', body: { reportId: 'r1', to: 'down' } }])
+  })
+
   it('moving a queued report sends only that report and where it goes', async () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     await click(q('worker-lane-l1-queue-r1-down'))

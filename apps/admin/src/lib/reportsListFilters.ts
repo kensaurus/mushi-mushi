@@ -344,24 +344,35 @@ export function bulkConfirmCopy(
   count: number,
 ): { title: string; body: string; confirmLabel: string } {
   const n = `${count} report${count === 1 ? '' : 's'}`
+  // Undo restores the fields only: each body names what leaves Mushi and cannot come back
+  // (the server's notUndone lines, report-bulk-undo.ts).
+  const fixedEffects = 'Each reporter is told their bug is fixed, linked GitHub, Linear, Jira and Sentry issues are marked resolved, and a fix still running on one is stopped.'
+  const fixedUndo = 'Undo puts the status back, but it cannot take those messages back, reopen those issues or restart the fixes.'
   // ADR 0104: one note for all of them, e.g. every report an agent says is already fixed.
   if (pending.action === 'close_fixed') {
     return {
       title: `Close ${n} as fixed?`,
-      body: 'Each reporter is told their bug is fixed, and a fix still running on one is stopped. Reports already closed are skipped. Undo puts the status back, but it cannot take those messages back.',
+      body: `${fixedEffects} Reports already closed are skipped. ${fixedUndo}`,
       confirmLabel: 'Close as fixed',
     }
   }
   if (pending.action === 'set_status' && pending.value === 'fixed') {
     return {
       title: `Mark ${n} fixed?`,
-      body: 'Each reporter is told their bug is fixed. Undo puts the status back, but it cannot take those messages back.',
+      body: `${fixedEffects} ${fixedUndo}`,
       confirmLabel: 'Mark fixed',
+    }
+  }
+  if (pending.action === 'set_status' && pending.value === 'fixing') {
+    return {
+      title: `Mark ${n} as being fixed?`,
+      body: 'Each reporter is told their bug was confirmed. Undo puts the status back, but it cannot take those messages back.',
+      confirmLabel: 'Mark as being fixed',
     }
   }
   return {
     title: `Dismiss ${n}?`,
-    body: 'Each reporter gets the message below. Undo puts the status back, but it cannot take those messages back.',
+    body: 'Each reporter gets the message below, and a fix still running on one is stopped. Undo puts the status back, but it cannot take those messages back or restart the fixes.',
     confirmLabel: 'Dismiss',
   }
 }
