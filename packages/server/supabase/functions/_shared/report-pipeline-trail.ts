@@ -446,7 +446,7 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   // PR
   const prAt = fix?.completed_at ?? null
   // Shipped through its own PR or a batch: the merge step is done either way (2026-12-05).
-  const shippedAt = fix?.shipped_at ?? shippedAt
+  const shippedAt = fix?.shipped_at ?? fix?.merged_at ?? null
   const merged = Boolean(shippedAt) || fix?.pr_state === 'merged'
   if (!prOpen) {
     stages.push({ ...base('pr'), ...empty, state: 'idle' })
