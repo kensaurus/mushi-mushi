@@ -73,9 +73,28 @@ describe('screenPairFor', () => {
     })
     const pair = await screenPairFor(db as never, P, FIX, HEAD)
     expect(pair).toEqual([
-      { path: '/', base: { judgments: [8], shotHash: 'same', broken: false, signInNeeded: false }, head: { judgments: [8], shotHash: 'same', broken: false, signInNeeded: false } },
-      { path: '/settings', base: { judgments: [7, 7], shotHash: 'b', broken: false, signInNeeded: false }, head: { judgments: [5, 4], shotHash: 'h', broken: false, signInNeeded: false } },
+      { path: '/', base: { judgments: [8], shotHash: 'same', broken: false, signInNeeded: false, signals: null }, head: { judgments: [8], shotHash: 'same', broken: false, signInNeeded: false, signals: null }, spread: null },
+      { path: '/settings', base: { judgments: [7, 7], shotHash: 'b', broken: false, signInNeeded: false, signals: null }, head: { judgments: [5, 4], shotHash: 'h', broken: false, signInNeeded: false, signals: null }, spread: null },
     ])
+  })
+
+  it("reads each page's measured signals and its own judge spread from earlier second looks (ADR 0116)", async () => {
+    const measured = { ...facts('Settings'), overflowX: false, consoleErrors: 0, axe: { critical: 0, serious: 1, rules: ['color-contrast'] } }
+    const db = makeFakeDb({
+      ux_runs: [run('r1')],
+      ux_surfaces: [
+        surface('r1', 'base', '/settings', 7, 'b', { facts: measured, project_id: P, updated_at: '2026-12-04T10:00:00Z' }),
+        surface('r1', 'head', '/settings', 5, 'h', { facts: measured, project_id: P, updated_at: '2026-12-04T10:00:00Z' }),
+        // An earlier capture of the same page judged 6 then 3: this page swings by 3.
+        surface('old', 'head', '/settings', 6, 'o', { score_confirm: 3, project_id: P, updated_at: '2026-12-01T10:00:00Z' }),
+        // Another app's swing never counts.
+        surface('other', 'head', '/settings', 9, 'z', { score_confirm: 1, project_id: 'p2', updated_at: '2026-12-01T10:00:00Z' }),
+      ],
+    })
+    const pair = await screenPairFor(db as never, P, FIX, HEAD)
+    const settings = pair!.find((p) => p.path === '/settings')!
+    expect(settings.spread).toBe(3)
+    expect(settings.base!.signals).toEqual({ overflowX: false, consoleErrors: 0, axeSerious: 1, axeRules: ['color-contrast'], controls: ['Save'] })
   })
 
   it('no capture of this head is null; a failed capture and a page a side did not take are not compared', async () => {

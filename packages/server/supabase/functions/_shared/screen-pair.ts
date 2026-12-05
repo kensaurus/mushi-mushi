@@ -15,6 +15,17 @@
  *              app's threshold (2 by default) and a second judgment of both
  *              sides, averaged, still shows it;
  *            - a page that stopped loading on the head is worse at once;
+ *            - a deterministic signal is worse at once, whatever the judge says
+ *              (ADR 0116): new sideways scroll, more console errors, more
+ *              serious accessibility problems (contrast included), a button or
+ *              link of the base that is gone;
+ *            - the judge swings by up to 3 on one page with no change (glot "/"
+ *              6 → 3 → 8, 2026-12-05). Each side's score is the MEDIAN of its
+ *              judgments, and a page holds only when its drop is at least the
+ *              hold line AND larger than the page's own measured spread (from
+ *              this run's repeat judgments and earlier ones). A drop inside
+ *              the spread is "Not conclusive: the score varies by ±N", never
+ *              a pass;
  *            - a page Mushi could not compare (no base, not scored, needs a
  *              sign-in or secrets the sandbox does not have) is Not checked,
  *              which is never a pass.
@@ -31,6 +42,17 @@ export const DEFAULT_SCREEN_FLOOR = 6
 /** Twice the judge's mean noise: a page sitting on the floor does not hold by wobbling across it. */
 export const FLOOR_MARGIN = 1
 
+/** What a capture measured without the judge (mushi-ux facts). */
+export interface PageSignals {
+  overflowX: boolean
+  consoleErrors: number
+  /** Serious and critical axe results, and their rule ids (color-contrast among them). */
+  axeSerious: number
+  axeRules: readonly string[]
+  /** Visible button and link labels. */
+  controls: readonly string[]
+}
+
 export interface PairSide {
   /** The judge's scores for this page (0-10, higher is better); a second one confirms a drop. */
   judgments: readonly number[]
@@ -40,6 +62,8 @@ export interface PairSide {
   broken: boolean
   /** The page sits behind a sign-in the capture did not have. */
   signInNeeded: boolean
+  /** Deterministic facts of the capture; absent on older uploads. */
+  signals?: PageSignals | null
 }
 
 export interface PairPage {
@@ -48,9 +72,11 @@ export interface PairPage {
   base: PairSide | null
   /** The fix head's capture of this page; null when the head was not captured. */
   head: PairSide | null
+  /** The page's own judge spread measured before (max gap between two judgments of one picture); null when never measured. */
+  spread?: number | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming'
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy'
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -59,8 +85,8 @@ export interface PairResult {
   /** Compared pages whose picture changed. */
   changed: number
   /** The largest confirmed drop, or the page that stopped loading. */
-  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean } | null
-  notChecked: Array<{ path: string; why: NotCheckedWhy }>
+  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean; signals?: string[] } | null
+  notChecked: Array<{ path: string; why: NotCheckedWhy; spread?: number }>
   /** Pages that fell past the threshold on one judgment: the worker asks the judge once more on both sides. */
   needsConfirm: string[]
   /** The fix row's line. */
@@ -69,7 +95,28 @@ export interface PairResult {
   detail: string
 }
 
-const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length
+/** The middle judgment (the mean of the two middle ones for an even count): one wild judgment cannot move it far. */
+export function median(xs: readonly number[]): number {
+  const s = [...xs].sort((a, b) => a - b)
+  const m = s.length >> 1
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
+}
+const range = (xs: readonly number[]): number => (xs.length < 2 ? 0 : Math.max(...xs) - Math.min(...xs))
+
+/** Pure: what got worse on the head without asking the judge. Plain words, empty when nothing did. */
+export function signalRegressions(base: PageSignals | null | undefined, head: PageSignals | null | undefined): string[] {
+  if (!base || !head) return []
+  const out: string[] = []
+  if (head.overflowX && !base.overflowX) out.push('it scrolls sideways now')
+  if (head.consoleErrors > base.consoleErrors) out.push(`${head.consoleErrors - base.consoleErrors} more console ${head.consoleErrors - base.consoleErrors === 1 ? 'error' : 'errors'}`)
+  if (head.axeSerious > base.axeSerious) {
+    const fresh = head.axeRules.filter((r) => !base.axeRules.includes(r))
+    out.push(`${head.axeSerious - base.axeSerious} more serious accessibility ${head.axeSerious - base.axeSerious === 1 ? 'problem' : 'problems'}${fresh.length ? ` (${fresh.slice(0, 3).join(', ')})` : ''}`)
+  }
+  const gone = base.controls.filter((c) => c.trim() && !head.controls.includes(c))
+  if (gone.length > 0) out.push(`${gone.length === 1 ? 'a button or link is' : `${gone.length} buttons or links are`} gone (${gone.slice(0, 3).map((c) => `"${c.slice(0, 40)}"`).join(', ')})`)
+  return out
+}
 
 /** 7, 6.5: one decimal only when needed. */
 export function fmtScore(n: number): string {
@@ -84,6 +131,7 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   broken: () => 'did not load without secrets',
   sign_in: (one) => (one ? 'needs a sign-in' : 'need a sign-in'),
   confirming: (one) => (one ? 'drop waits for a second look' : 'drops wait for a second look'),
+  noisy: (one) => (one ? 'is not conclusive (its score varies too much)' : 'are not conclusive (their scores vary too much)'),
 }
 
 /** "2 need a sign-in, 1 did not load without secrets": the not-checked pages by reason, biggest first. */
@@ -101,6 +149,7 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
   const needsConfirm: string[] = []
   const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
   const stopped: string[] = []
+  const flagged: Array<{ path: string; signals: string[] }> = []
   let compared = 0
   let changed = 0
 
@@ -112,17 +161,33 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
     if (p.base.broken) { notChecked.push({ path: p.path, why: 'broken' }); continue }
     // It loaded before the fix and not after: worse, whatever the scores say.
     if (p.head.broken) { stopped.push(p.path); compared++; changed++; continue }
+    // Measured, not judged: these count whatever the scores say.
+    const signals = signalRegressions(p.base.signals, p.head.signals)
+    if (signals.length > 0) { flagged.push({ path: p.path, signals }); compared++; changed++; continue }
     const sameShot = !!p.base.shotHash && p.base.shotHash === p.head.shotHash
     if (sameShot) { compared++; continue }
     if (p.base.judgments.length === 0 || p.head.judgments.length === 0) { notChecked.push({ path: p.path, why: 'unscored' }); continue }
     compared++
     changed++
-    const before = mean(p.base.judgments)
-    const after = mean(p.head.judgments)
+    const before = median(p.base.judgments)
+    const after = median(p.head.judgments)
     const drop = before - after
+    const confirmed = p.base.judgments.length >= 2 && p.head.judgments.length >= 2
+    // The page's own spread: this run's repeat judgments and any measured before.
+    const spread = Math.max(p.spread ?? 0, range(p.base.judgments), range(p.head.judgments))
     const belowFloor = floor > 0 && before >= floor && after < floor && drop > FLOOR_MARGIN
-    if (drop < threshold && !belowFloor) continue
-    if (p.base.judgments.length >= 2 && p.head.judgments.length >= 2) drops.push({ path: p.path, before, after, drop, belowFloor: belowFloor && drop < threshold })
+    const pastLine = drop >= threshold || belowFloor
+    // Not conclusive: a drop past the line but inside the page's spread, or any drop on a page that swings
+    // by the hold line or more (a small fall there may hide a real one).
+    if (drop > 0 && ((pastLine && confirmed && drop <= spread) || (!pastLine && spread >= threshold))) {
+      // The judge cannot tell a drop this size from its own swing on this page: never a pass.
+      compared--
+      changed--
+      notChecked.push({ path: p.path, why: 'noisy', spread })
+      continue
+    }
+    if (!pastLine) continue
+    if (confirmed) drops.push({ path: p.path, before, after, drop, belowFloor: belowFloor && drop < threshold })
     else {
       // One judgment can be noise: ask again before holding anyone's fix.
       compared--
@@ -136,17 +201,23 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
   const total = pages.length
   const notCheckedText = notChecked.length ? `${notChecked.length} not checked: ${notCheckedSummary(notChecked)}.` : ''
 
-  if (stopped.length > 0 || drops.length > 0) {
+  if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
     const worst = stopped.length > 0
       ? { path: stopped[0]!, before: null, after: null, drop: null, stoppedLoading: true }
-      : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false, belowFloor: drops[0]!.belowFloor }
+      : flagged.length > 0
+        ? { path: flagged[0]!.path, before: null, after: null, drop: null, stoppedLoading: false, signals: flagged[0]!.signals }
+        : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false, belowFloor: drops[0]!.belowFloor }
     const line = worst.stoppedLoading
       ? `Screens: ${worst.path} no longer loads (held)`
-      : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
-    const worse = stopped.length + drops.length
+      : worst.signals
+        ? `Screens: ${worst.path} got worse: ${worst.signals[0]} (held)`
+        : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
+    const worse = stopped.length + flagged.length + drops.length
     const lead = worst.stoppedLoading
       ? `${worst.path} loaded before this change and does not load with it.`
-      : worst.belowFloor
+      : worst.signals
+        ? `On ${worst.path}, measured without the judge: ${worst.signals.join('; ')}.`
+        : worst.belowFloor
         ? `${worst.path} fell from ${fmtScore(worst.before!)} to ${fmtScore(worst.after!)}, below this app's floor of ${floor}, on two judgments of each side (noise ±${JUDGE_NOISE}).`
         : `${worst.path} fell ${fmtScore(worst.drop!)} on two judgments of each side (noise ±${JUDGE_NOISE}; the hold line is ${threshold}).`
     return {
@@ -166,7 +237,9 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       ? 'Screens: not checked (no page was captured)'
       : needsConfirm.length > 0 && needsConfirm.length === notChecked.length
         ? `Screens: a drop on ${needsConfirm[0]} waits for a second look`
-        : `Screens: not checked on ${notChecked.length} of ${total} ${total === 1 ? 'page' : 'pages'}`
+        : notChecked.every((n) => n.why === 'noisy')
+          ? `Screens: not conclusive on ${notChecked[0]!.path} (the score varies by ±${fmtScore(notChecked[0]!.spread ?? 0)} there)`
+          : `Screens: not checked on ${notChecked.length} of ${total} ${total === 1 ? 'page' : 'pages'}`
     return {
       verdict: 'needs_you',
       compared,
