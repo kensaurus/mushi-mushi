@@ -90,7 +90,7 @@ export function canDrawTrend(weekCount: number): boolean {
 }
 
 /** The trend's time axis: first point, last point, and where the last point's week ends. */
-export interface JudgeTrendWindow {
+interface JudgeTrendWindow {
   fromIso: string
   lastPointIso: string
   toIso: string
