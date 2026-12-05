@@ -411,6 +411,18 @@ export async function setHostLanesPaused(hostId: string, paused: boolean): Promi
 }
 
 /** "3 min", "2 h": since a time, for heartbeats and runs. */
+/**
+ * When a waiting queue starts, said on the lane (2026-12-05: a lane whose row last changed 15 min
+ * ago read as dead while its machine checked in every minute). A lane that is taking reports and
+ * runs nothing asks for work at its next check: the server wakes it for a report queued in the
+ * last 20 minutes, and an idle lane checks at least every 15 minutes. Null when nothing waits or
+ * the lane is not taking reports (its own notice says why).
+ */
+export function queueStartLine(lane: WorkerLane, host: WorkerHost | undefined, now: number = Date.now()): string | null {
+  if (!host || lane.queue.length === 0 || lane.active.length > 0 || !laneTaking(lane, host, now)) return null
+  return `It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in ${sinceLabel(host.lastHeartbeatAt, now)}.`
+}
+
 export function sinceLabel(iso: string | null, now: number = Date.now()): string {
   if (!iso) return 'never'
   const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))

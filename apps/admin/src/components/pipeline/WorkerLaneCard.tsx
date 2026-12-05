@@ -33,6 +33,7 @@ import {
   MOVED_REASON_WORDS,
   OUTCOME_LABEL,
   reportIdsIn,
+  queueStartLine,
   sinceLabel,
   STAGE_LABEL,
   stopRun,
@@ -307,6 +308,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   ].filter((x): x is string => !!x)
   const testId = `worker-lane-${lane.id}`
   const headline = laneHeadline(lane, host, now)
+  const queueStart = queueStartLine(lane, host, now)
   // Durations as of now: a busy lane's row is not rewritten every beat (laneRuns).
   const runs = laneRuns(lane, offline ? undefined : now)
   const followups = runs.filter((r) => r.kind === 'followup')
@@ -558,6 +560,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         <p className="text-2xs font-medium text-fg-secondary">
           Queue ({lane.queue.length}{dupeCount > 0 ? `, ${dupeCount} with the same title as one above` : ''}): taken first, top to bottom
         </p>
+        {queueStart && (
+          <p className="text-2xs text-fg-muted" data-testid={`${testId}-queue-start`}>{queueStart}</p>
+        )}
         {capturesOnly ? (
           <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
             This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.

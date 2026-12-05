@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { laneTaking, moveWholeQueue, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, moveWholeQueue, myLanesFor, putQueue, queueStartLine, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -1152,5 +1152,26 @@ describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('worker-host-h1-who-pays-save')).toBeNull()
     expect(q('worker-host-h1-who-pays')!.textContent).toContain("Only the machine's owner changes the order and limits.")
+  })
+})
+
+describe('when a waiting queue starts (a lane is not dead between its checks)', () => {
+  it('an idle lane that takes reports says it starts at its next check, and when the machine last checked in', () => {
+    const data = fixture()
+    const lane = { ...data.lanes[0]!, active: [] }
+    const host0 = data.hosts[0]!
+    expect(queueStartLine(lane, host0, NOW)).toBe(
+      'It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in 1 min ago.',
+    )
+  })
+
+  it('says nothing while a run is going, or when the lane is not taking reports', () => {
+    const data = fixture()
+    const host0 = data.hosts[0]!
+    expect(queueStartLine(data.lanes[0]!, host0, NOW)).toBeNull()
+    const idle = { ...data.lanes[0]!, active: [] }
+    expect(queueStartLine({ ...idle, config: { ...idle.config, paused: true } }, host0, NOW)).toBeNull()
+    expect(queueStartLine(idle, { ...host0, online: false }, NOW)).toBeNull()
+    expect(queueStartLine({ ...idle, queue: [] }, host0, NOW)).toBeNull()
   })
 })
