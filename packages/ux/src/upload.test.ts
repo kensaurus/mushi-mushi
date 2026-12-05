@@ -78,6 +78,30 @@ describe('readScreens', () => {
     ])
   })
 
+  // 2026-12-05 hhtp: an animated app never goes idle, so uiautomator writes no dump; every link that fell back to
+  // the home screen read as its own screen. The upload's platform says it is a phone check.
+  it('counts a phone screen with no dump by its picture when the upload says it is a phone check', async () => {
+    const { PNG } = await import('pngjs')
+    const frame = (clockX: number) => {
+      const p = new PNG({ width: 90, height: 200 })
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < 90; x++) {
+          const i = (y * 90 + x) * 4
+          p.data[i] = p.data[i + 1] = p.data[i + 2] = y >= 2 && y <= 10 && x >= clockX && x < clockX + 25 ? 255 : y >= 90 && y <= 130 && x < 45 ? 40 : 200
+          p.data[i + 3] = 255
+        }
+      }
+      return PNG.sync.write(p)
+    }
+    const dir = captures({
+      launch: { 'settled.png': frame(0), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
+      camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
+    })
+    expect(readScreens(dir, { phone: true }).map((x) => x.notChecked ?? null)).toEqual([null, samePictureReason('Launch screen')])
+    // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
+    expect(readScreens(dir).map((x) => x.notChecked ?? null)).toEqual([null, null])
+  })
+
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
     expect(() => readScreens(captures({}))).toThrow(/pages/)
     expect(() => readScreens(captures({ a: { 'settled.png': 'not a png' } }))).toThrow(/not a PNG.*PowerShell/)

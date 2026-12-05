@@ -42,6 +42,8 @@ function sizeAndHead(file: string): { size: number; head: Uint8Array } {
 
 export const UPLOAD_PLATFORMS = ['ios', 'android', 'flutter', 'react_native', 'capacitor', 'web', 'other'] as const
 export type UploadPlatform = (typeof UPLOAD_PLATFORMS)[number]
+/** Platforms whose pictures carry a phone's status bar and navigation bar (left out of the picture hash). */
+const PHONE_PLATFORMS: ReadonlySet<UploadPlatform> = new Set(['ios', 'android', 'flutter', 'react_native', 'capacitor'])
 export const UPLOAD_SOURCES = ['maestro', 'adb', 'simctl', 'sdk', 'playwright', 'other'] as const
 export type UploadSource = (typeof UPLOAD_SOURCES)[number]
 
@@ -101,7 +103,7 @@ export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: stri
 }
 
 /** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
-export function readScreens(dir: string, opts: { scale?: number } = {}): CapturedScreen[] {
+export function readScreens(dir: string, opts: { scale?: number; phone?: boolean } = {}): CapturedScreen[] {
   const root = join(dir, 'pages')
   if (!existsSync(root)) throw new Error(`No ${root} folder. Put each screen in <dir>/pages/<screen>/settled.png (see docs/templates/ux-native/).`)
   const out: CapturedScreen[] = []
@@ -153,11 +155,12 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
   }
   // A phone screen with too few words to tell it apart, whose picture (system bars left out) is an
   // earlier screen's, is that screen again: kept with its picture, never scored (2026-12-05).
-  const isPhone = (folder: string) => existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json'))
+  // `phone` from the upload's platform; else a folder with the screen's dump. An app that never goes idle leaves no dump.
+  const isPhone = (folder: string) => opts.phone ?? (existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json')))
   const same = samePictureAs(
     out
       .filter((s) => !s.notChecked && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
-      .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder) })),
+      .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder, true) })),
   )
   for (const s of out) {
     const first = same.get(s.facts.key)
@@ -285,7 +288,8 @@ export function uploadParts<T>(screens: readonly T[], size = UPLOAD_MAX_PAGES): 
 export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Promise<UploadResult> {
   const progress = opts.onProgress ?? (() => {})
   const doFetch = opts.fetchImpl ?? fetch
-  const screens = readScreens(opts.dir, { scale: opts.scale })
+  const phone = PHONE_PLATFORMS.has(opts.platform) ? true : undefined
+  const screens = readScreens(opts.dir, { scale: opts.scale, phone })
   const build = readBuild(opts.dir, opts.build, opts.ciCommit)
   progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''}${build.appVersion ? `, version ${build.appVersion}` : ', version not recorded'})`)
   const startedAt = new Date().toISOString()
@@ -351,7 +355,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const labels = toScore.map((s) => s.facts.label)
   await pool(toScore, opts.concurrency ?? 3, async (s) => {
     // The picture's hash: an unchanged screen keeps its score from the cache (ADR 0072) instead of a new, different sample.
-    const shotHash = settledShotHash(s.folder)
+    const shotHash = settledShotHash(s.folder, phone)
     const ask = () =>
       api(
         cfg,
@@ -375,7 +379,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     }
   })
   if (opts.confirmChanged) {
-    const confirm = changedPairKeys(screens.map((s) => ({ key: s.facts.key, hash: settledShotHash(s.folder) })))
+    const confirm = changedPairKeys(screens.map((s) => ({ key: s.facts.key, hash: settledShotHash(s.folder, phone) })))
     await pool(screens.filter((s) => confirm.includes(s.facts.key)), opts.concurrency ?? 3, async (s) => {
       const r = await api(
         cfg,
