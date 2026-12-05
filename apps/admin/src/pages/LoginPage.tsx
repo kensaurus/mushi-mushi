@@ -310,7 +310,7 @@ export function LoginPage() {
               Didn't receive it? Check your spam folder or{' '}
               <Btn
                 type="button"
-                variant="link"
+                variant="linkAccent"
                 size="sm"
                 onClick={() => { switchMode('signup'); setEmail(email) }}
                 className="text-2xs"
@@ -715,28 +715,28 @@ export function LoginPage() {
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
-                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>
               ) : mode === 'magic' ? (
                 <>
                   Prefer a password?{' '}
-                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Use password
                   </Btn>
                 </>
               ) : mode === 'login' ? (
                 <>
                   Don't have an account?{' '}
-                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('signup')} className="text-2xs">
+                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('signup')} className="text-2xs">
                     Sign up
                   </Btn>
                 </>
               ) : (
                 <>
                   Already have an account?{' '}
-                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>

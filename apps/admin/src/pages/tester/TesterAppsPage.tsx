@@ -442,7 +442,7 @@ export function TesterAppsPage() {
             {chip !== 'all' && (
               <Btn
                 type="button"
-                variant="link"
+                variant="linkAccent"
                 size="sm"
                 onClick={() => { setChip('all'); setSearch('') }}
                 className="mt-3 text-sm"

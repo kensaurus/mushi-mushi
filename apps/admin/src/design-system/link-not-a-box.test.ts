@@ -55,6 +55,15 @@ describe('a text link is not a box', () => {
     expect(findGhostLinks(`<Btn variant="ghost" className="px-0! border-0!">Back</Btn>`)).toEqual([])
   })
 
+  it('the sign-in page switches between sign in and sign up with accent links, never grey', () => {
+    // Lead, 2026-12-05: a link that is a new person's next step keeps the accent ink.
+    const source = readFileSync(join(SRC, 'pages/LoginPage.tsx'), 'utf8')
+    const footer = /(Don't have an account\?|Already have an account\?|Remember your password\?|Prefer a password\?)\{' '\}\s*<Btn\b([^>]*)>/g
+    const switches = [...source.matchAll(footer)]
+    expect(switches).toHaveLength(4)
+    for (const m of switches) expect(m[2], m[1]).toMatch(/\bvariant="linkAccent"/)
+  })
+
   it('no console source draws a text link as a ghost box', () => {
     const hits: string[] = []
     for (const file of sourceFiles(SRC)) {
