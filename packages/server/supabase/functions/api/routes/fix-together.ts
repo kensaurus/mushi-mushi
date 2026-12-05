@@ -37,7 +37,7 @@ type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-together')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const REPORT_COLUMNS = 'id, project_id, status, summary, lane, category, user_category, user_intent, category_confirmed_at, stage1_classification, stage2_analysis'
-const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_number, pr_state, merged_at, error, created_at, repo_id, combined_into'
+const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_number, pr_state, merged_at, shipped_at, error, created_at, repo_id, combined_into'
 
 export interface FixTogetherDeps {
   getServiceClient: () => Db

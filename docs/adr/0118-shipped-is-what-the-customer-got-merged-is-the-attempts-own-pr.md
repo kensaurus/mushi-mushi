@@ -1,0 +1,51 @@
+# 0118. Shipped is what the customer got; merged is the attempt's own PR
+
+Status: Accepted (2026-12-05). The lead of the 2026-12-05 run decided it on the owner's
+delegation, after a pipeline audit found closed fix PRs recorded as merged.
+Date: 2026-12-05
+
+Amends the F1 change of 2026-12-04, which marked a fix merged when its change shipped
+inside another PR (`fix-release-ship.ts`).
+
+## Context
+
+When a person folds several fix PRs into one batch PR, Mushi records which batch shipped
+each fix (`merged_via_pr_*`). Until now it also set the fix attempt's `merged_at` and
+`pr_state = 'merged'`, although the attempt's own PR was closed. On 2026-12-05 that
+covered 282 attempts in 8 apps. The bug pages were right ("shipped in PR #N"), but every
+engineering record that reads `merged_at` counted merges that never happened: model
+quality records and per-model trust, the quality gate's track record, agent behaviour,
+and the per-attempt regression watch.
+
+## Decision
+
+Two facts, two fields on `fix_attempts`:
+
+- `merged_at`: the attempt's own pull request merged. Nothing else sets it.
+- `shipped_at`: the attempt's change reached the default branch, through its own merge
+  (a trigger copies `merged_at`) or a batch PR (`merged_via_pr_*`). `shipped_as_is` is
+  true when the batch carried the fix's head commit, so its diff landed unchanged.
+
+Readers pick by what they mean:
+
+- **What the customer got** reads `shipped_at`: the report's state, Live and the deploy
+  chip, the fix pipeline trail, Home and console counts, the public scoreboard, the
+  activation funnel, and the `fixes_succeeded` meter. Billing is unchanged for customers:
+  a shipped report is a succeeded fix, metered once.
+- **Engineering records** read the attempt's own merge, or `shipped_as_is`: agent
+  behaviour per day and the per-model run outcomes. The quality gate and the regression
+  watch already work from Mushi's own merges (`fix_merge_gates`).
+- **PR actions** (follow-ups, CI repair, review, verify) keep reading the attempt's own PR
+  state; a batch-shipped attempt's PR is closed, and a shipped fix gets no follow-up.
+
+A one-off correction gives the 282 attempts `merged_at = null`, `pr_state = 'closed'`,
+keeps `shipped_at` and `merged_via_pr_*`, and marks the 28 whose ship evidence was their
+head commit as `shipped_as_is`.
+
+## Consequences
+
+- Model and agent records stop counting batch merges as the agent's own; a fix shipped
+  as-is still counts.
+- Nothing a customer sees changes: reports, Live, counts and metering read "shipped".
+- Every new reader of a fix's merge has to choose: `shipped_at` for what reached the app,
+  `merged_at` for the attempt's own PR.

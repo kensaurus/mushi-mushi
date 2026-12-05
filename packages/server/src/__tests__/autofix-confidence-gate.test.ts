@@ -57,6 +57,8 @@ describe('isFailedFixTry', () => {
     expect(isFailedFixTry({ status: 'failed', failure_category: 'validation_rejected', error: 'review_failed: …' })).toBe(true)
     expect(isFailedFixTry({ status: 'failed', failure_category: 'needs_human' })).toBe(true)
     expect(isFailedFixTry({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1', pr_state: 'closed' })).toBe(true)
+    // Its own PR closed, its change shipped inside a batch PR (2026-12-05): not a failed try.
+    expect(isFailedFixTry({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1', pr_state: 'closed', shipped_at: '2026-12-04T08:11:59Z' })).toBe(false)
   })
 
   it('does not count a budget skip, a busy provider, an out-of-usage key, or a merged PR', () => {

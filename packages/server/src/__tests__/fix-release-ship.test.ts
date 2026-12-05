@@ -149,17 +149,24 @@ function scripted(opts: { siblingMerged?: number; report?: Record<string, unknow
 describe('promoteShippedFix', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('records the fix as merged at the release time, then which PR shipped it, in a separate update', async () => {
+  it('records the fix as SHIPPED in the release (its own closed PR stays closed, never merged), metered once', async () => {
     const { db, queries } = scripted()
     const res = await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)
     expect(res.promoted).toBe(true)
     const updates = findQueries(queries, 'fix_attempts', 'update')
-    expect(updates[0].payload).toMatchObject({ merged_at: '2026-11-22T10:00:00.000Z', pr_state: 'merged' })
-    expect(updates[0].payload).not.toHaveProperty('merged_via_pr_number')
-    expect(updates.find((u) => (u.payload as Record<string, unknown>).merged_via_pr_number === 1217)?.payload).toEqual({
+    // 2026-12-05: model records, per-model trust and the quality gate's track record read merged_at;
+    // a batch that carried the change is not the attempt's own merge.
+    expect(updates[0].payload).toEqual({
+      shipped_at: '2026-11-22T10:00:00.000Z',
       merged_via_pr_number: 1217,
       merged_via_pr_url: `https://github.com/${REPO}/pull/1217`,
+      // The batch carried the fix's head commit: its diff landed unchanged.
+      shipped_as_is: true,
     })
+    for (const u of updates) {
+      expect(u.payload).not.toHaveProperty('merged_at')
+      expect(u.payload).not.toHaveProperty('pr_state')
+    }
     const [event] = findQueries(queries, 'fix_events', 'insert')
     expect(event.payload).toMatchObject({ label: 'Shipped in #1217', status: 'ok', dedupe_key: 'release_ship:fa-1214' })
     // The bug is Fixed, and the ADR 0063 "fix rejected" mark is gone.
@@ -184,15 +191,10 @@ describe('promoteShippedFix', () => {
     expect(findQueries(queries, 'fix_merge_gates')).toEqual([])
   })
 
-  it('a missing merged_via column never undoes the merge', async () => {
-    const { db, queries } = createFakeDb((q) => {
-      if (q.table === 'fix_attempts' && q.op === 'update' && (q.payload as Record<string, unknown>).merged_via_pr_number) return { error: { code: 'PGRST204', message: "Could not find the 'merged_via_pr_number' column" } }
-      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
-      if (q.table === 'reports' && q.op === 'select') return { data: { id: 'rep-1', status: 'classified', custom_metadata: null } }
-      return { data: null }
-    })
-    expect((await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)).promoted).toBe(true)
-    expect(findQueries(queries, 'usage_events', 'insert')).toHaveLength(1)
+  it('content evidence ships the fix but not as-is: its diff may have changed in the batch', async () => {
+    const { db, queries } = scripted()
+    expect((await promoteShippedFix(db as never, ATTEMPT, { ...MATCH, evidence: 'listed_content', overlap: 0.9 }, REPO)).promoted).toBe(true)
+    expect(findQueries(queries, 'fix_attempts', 'update')[0].payload).toMatchObject({ shipped_as_is: false, merged_via_pr_number: 1217 })
   })
 
   it('content-only evidence never adds a second merged fix to a report', async () => {

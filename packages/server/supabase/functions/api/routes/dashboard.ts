@@ -32,13 +32,15 @@ import { inboxBannerLabel } from '../../_shared/inbox-banner.ts';
 
 /** Activity-feed line for one fix attempt, read against its report's current state. */
 function fixActivityLabel(
-  f: { status?: string | null; pr_number?: number | null; pr_state?: string | null; merged_at?: string | null },
+  f: { status?: string | null; pr_number?: number | null; pr_state?: string | null; merged_at?: string | null; merged_via_pr_number?: number | null },
   reportMergedPr: number | null,
 ): string {
   const status = String(f.status ?? '').toLowerCase();
   if (f.merged_at || f.pr_state === 'merged') {
     return f.pr_number != null ? `Fix merged — PR #${f.pr_number}` : 'Fix merged';
   }
+  // Its own PR closed, its change shipped inside another PR (a batch, 2026-12-05).
+  if (f.merged_via_pr_number != null) return `Fix shipped in PR #${f.merged_via_pr_number}`;
   if (reportMergedPr != null) return `Earlier attempt — superseded by PR #${reportMergedPr}`;
   if (status === 'queued' || status === 'running' || status === 'pending') return 'Auto-fix running';
   if (status === 'failed' || status.startsWith('skipped')) return 'Auto-fix attempt stopped';
@@ -939,6 +941,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
       pr_number: number | null;
       pr_state: string | null;
       merged_at: string | null;
+      merged_via_pr_number?: number | null;
       llm_model: string | null;
       created_at: string;
     };
@@ -1071,7 +1074,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           'recent fix attempts',
           db
             .from('fix_attempts')
-            .select('id, report_id, status, agent, pr_number, pr_state, merged_at, llm_model, created_at')
+            .select('id, report_id, status, agent, pr_number, pr_state, merged_at, merged_via_pr_number, llm_model, created_at')
             .in('project_id', projectIds)
             .gte('created_at', sevenDaysAgoIso)
             .order('created_at', { ascending: false })

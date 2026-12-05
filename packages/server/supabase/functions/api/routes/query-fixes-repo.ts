@@ -1021,7 +1021,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
       const { data: refreshed } = await db
         .from('fix_attempts')
-        .select('check_run_status, check_run_conclusion, check_run_updated_at, pr_state, merged_at, merged_via_pr_number, ci_infra')
+        .select('check_run_status, check_run_conclusion, check_run_updated_at, pr_state, merged_at, shipped_at, merged_via_pr_number, ci_infra')
         .eq('id', fixId)
         .maybeSingle();
 

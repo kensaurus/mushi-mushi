@@ -286,6 +286,8 @@ export interface PriorFixAttemptRow {
   pr_url?: string | null
   pr_state?: string | null
   merged_at?: string | null
+  /** Its change shipped inside another PR (2026-12-05): its own closed PR was not a failed try. */
+  shipped_at?: string | null
 }
 
 /**
@@ -300,7 +302,7 @@ const NOT_ABOUT_THE_BUG = /rate.?limit|usage limit|out of usage|quota|\b429\b|ov
  * @internal Exported for unit tests only.
  */
 export function isFailedFixTry(a: PriorFixAttemptRow): boolean {
-  if (a.merged_at) return false
+  if (a.merged_at || a.shipped_at) return false
   if (a.pr_url && a.pr_state === 'closed') return true
   if ((a.status ?? '').toLowerCase() !== 'failed' || !a.failure_category) return false
   if (a.failure_category === 'llm_rate_limit') return false

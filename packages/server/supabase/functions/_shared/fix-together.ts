@@ -52,6 +52,8 @@ export interface TogetherReport {
 }
 
 export interface TogetherAttempt extends AttemptLite {
+  /** Its change shipped inside another PR (2026-12-05). */
+  shipped_at?: string | null
   pr_number?: number | null
   repo_id?: string | null
   combined_into?: string | null
@@ -96,7 +98,7 @@ export function togetherSkip(report: TogetherReport | null | undefined, id: stri
   if (signalDispatchBlock(report as { lane?: string | null })) return skip('not_fixable', 'No person reported it yet. Promote it to a bug first.')
   if (featureRequestDispatchBlock(report)) return skip('not_fixable', 'Filed as a feature request. Set its category to fix it.')
   const attempts = facts.attempts.get(id) ?? []
-  if (attempts.some((a) => a.merged_at)) return skip('not_fixable', 'A merged fix already closed it. Reopen it to fix it again.')
+  if (attempts.some((a) => a.merged_at || a.shipped_at)) return skip('not_fixable', 'A merged fix already closed it. Reopen it to fix it again.')
   if (facts.inFlight.has(id) || hasLiveAttempt(attempts)) {
     const pr = prOf(attempts)
     return skip('already_fixing', pr ? `Already being fixed in PR #${pr}.` : 'A fix is already running for it.')

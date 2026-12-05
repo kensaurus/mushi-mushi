@@ -54,6 +54,7 @@ interface RoundAttempt {
   failure_category: string | null
   pr_state: string | null
   merged_at: string | null
+  shipped_at?: string | null
   pr_url: string | null
   pr_number: number | null
 }
@@ -137,7 +138,7 @@ export async function processRun(db: SupabaseClient, run: RunRow): Promise<strin
     reportStatus = (rep as { status?: string } | null)?.status ?? 'dismissed'
     const { data: att } = await db
       .from('fix_attempts')
-      .select('id, status, failure_category, pr_state, merged_at, pr_url, pr_number')
+      .select('id, status, failure_category, pr_state, merged_at, shipped_at, pr_url, pr_number')
       .eq('report_id', run.current_report_id)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -152,7 +153,8 @@ export async function processRun(db: SupabaseClient, run: RunRow): Promise<strin
       queued = Boolean(q)
     }
   }
-  const merged = Boolean(attempt?.merged_at) || attempt?.pr_state === 'merged'
+  // Shipped through its own PR or a batch: the run's fix is in either way (2026-12-05).
+  const merged = Boolean(attempt?.merged_at) || Boolean(attempt?.shipped_at) || attempt?.pr_state === 'merged'
   const step = nextSkillRunStep(
     { round: run.round, roundsMax: run.rounds_max, autoMerge: run.auto_merge },
     {

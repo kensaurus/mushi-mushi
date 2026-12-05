@@ -46,6 +46,8 @@ export interface TruthAttempt {
   pr_number?: number | null
   pr_state?: string | null
   merged_at?: string | null
+  /** When its change reached the default branch: its own merge or a batch (2026-12-05). */
+  shipped_at?: string | null
   /** The merged PR the fix shipped in when its own PR closed unmerged (a batch, F1). */
   merged_via_pr_number?: number | null
   check_run_conclusion?: string | null
@@ -109,7 +111,8 @@ function ts(a: TruthAttempt): number {
 }
 
 export function isAttemptMerged(a: TruthAttempt): boolean {
-  return Boolean(a.merged_at) || a.pr_state === 'merged'
+  // What the report got: its own PR merged, or a batch PR shipped its change (shipped_at).
+  return Boolean(a.merged_at) || Boolean(a.shipped_at) || a.pr_state === 'merged'
 }
 
 function isAttemptLive(a: TruthAttempt): boolean {

@@ -59,6 +59,8 @@ interface AttemptRow {
   pr_url: string | null
   failure_category: string | null
   merged_at?: string | null
+  /** Shipped inside a batch with its diff unchanged (2026-12-05). */
+  shipped_as_is?: boolean | null
   llm_model?: string | null
   /** ADR 0035: set when the fix regressed after a Mushi merge. */
   regressed_at?: string | null
@@ -275,7 +277,7 @@ export async function keyScoreboardRuns(
     readByIds<AttemptRow>(
       db,
       'fix_attempts',
-      'id, status, pr_url, failure_category, merged_at, llm_model',
+      'id, status, pr_url, failure_category, merged_at, shipped_as_is, llm_model',
       'id',
       attemptIds,
       'scoreboard attempts',
@@ -299,7 +301,8 @@ export async function keyScoreboardRuns(
       outcome,
       noPrVerdict: outcome === 'no_pr_verdict' ? attempt?.failure_category ?? null : null,
       verdict: review?.verdict ?? null,
-      merged: !!attempt?.merged_at,
+      // Per model, an engineering record: its own merge, or a batch that carried it unchanged (2026-12-05).
+      merged: !!attempt?.merged_at || attempt?.shipped_as_is === true,
       latestReviewCostUsd: cost != null && Number.isFinite(cost) ? cost : null,
     }
   })

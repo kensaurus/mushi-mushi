@@ -669,10 +669,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   async function fixesMergedSince(db: ReturnType<typeof getServiceClient>, projectId: string, since: string): Promise<{ count: number; latestAt: string | null } | null> {
     const { data, count, error } = await db
       .from('fix_attempts')
-      .select('merged_at', { count: 'exact' })
+      .select('merged_at:shipped_at', { count: 'exact' })
       .eq('project_id', projectId)
-      .gt('merged_at', since)
-      .order('merged_at', { ascending: false })
+      .gt('shipped_at', since)
+      .order('shipped_at', { ascending: false })
       .limit(1)
     if (error) return null
     return { count: count ?? 0, latestAt: ((data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null }
