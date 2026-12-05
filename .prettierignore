@@ -5,3 +5,4 @@ pnpm-lock.yaml
 CHANGELOG.md
 deploy/helm/templates/
 deploy/helm/migrations/
+packages/server/src/__tests__/fixtures/public-columns.json

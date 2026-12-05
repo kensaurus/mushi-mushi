@@ -245,6 +245,11 @@ export interface NormalizeSdkConfigOptions {
   vapidPublicKey?: string | null;
   /** Clock for the journey recording window (tests). */
   now?: Date;
+  /**
+   * ADR 0122: the widget switch, from {@link widgetPauseFrom}. Emitted as
+   * `paused` only when on; left out when off or unread (fail open).
+   */
+  widgetPause?: SdkWidgetPause | null;
 }
 
 export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdkConfigOptions = {}) {
@@ -321,6 +326,9 @@ export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdk
       minDescriptionLength: Math.max(0, Math.min(1000, row?.sdk_min_description_length ?? 20)),
     },
     reporterNotificationsEnabled: row?.reporter_notifications_enabled !== false,
+    // ADR 0122: the widget switch. Only the versions travel; the reason a person
+    // wrote stays in the console (any holder of the public SDK key reads this).
+    ...(opts.widgetPause ? { paused: { versions: opts.widgetPause.versions } } : {}),
     // Journey optimizer (ADR 0058): an open recording window, read only by
     // SDKs running `trackSessions: 'on-demand'`. Omitted when closed, so a
     // closed window costs the SDK nothing to check.
@@ -351,6 +359,57 @@ export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdk
         : [],
     },
   };
+}
+
+/** One automation_switches row's widget columns (ADR 0122); project_id null = the platform row. */
+export interface WidgetSwitchRow {
+  project_id: string | null;
+  widget_paused?: boolean | null;
+  widget_paused_versions?: string[] | null;
+}
+
+/** The widget pause an SDK should obey: every version (versions null) or the listed ones. */
+export interface SdkWidgetPause {
+  versions: string[] | null;
+}
+
+/** One SDK version as the switch stores it: 1.42.0 or 1.42.0-next.1. */
+export const SDK_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/;
+
+/**
+ * The pause from the platform row and the app's row. Any row paused for every
+ * version pauses every version; otherwise the listed versions add up. Null
+ * when neither row pauses the widget.
+ */
+export function widgetPauseFrom(rows: readonly WidgetSwitchRow[] | null | undefined): SdkWidgetPause | null {
+  const paused = (rows ?? []).filter((r) => r.widget_paused === true);
+  if (paused.length === 0) return null;
+  if (paused.some((r) => !Array.isArray(r.widget_paused_versions) || r.widget_paused_versions.length === 0)) return { versions: null };
+  const versions = [...new Set(paused.flatMap((r) => r.widget_paused_versions ?? []).filter((v) => SDK_VERSION_RE.test(v)))].slice(0, 40);
+  return versions.length ? { versions } : { versions: null };
+}
+
+/**
+ * The body of PUT …/safety/widget (and the platform route), or the problem in
+ * plain words. `paused` is required, so a missing flag is never read as "off".
+ * No versions = every version; turning the widget back on drops the list.
+ */
+export function parseWidgetSwitch(
+  body: Record<string, unknown>,
+): { ok: true; value: { paused: boolean; versions: string[] | null; reason: string } } | { ok: false; message: string } {
+  if (typeof body.paused !== 'boolean') return { ok: false, message: 'paused must be true or false.' };
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (reason.length < 5) return { ok: false, message: 'Say why in a few words (at least 5 characters).' };
+  let versions: string[] | null = null;
+  if (body.paused && body.versions != null) {
+    if (!Array.isArray(body.versions)) return { ok: false, message: 'versions must be a list like ["1.42.0"].' };
+    const list = [...new Set(body.versions.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))];
+    if (list.length > 20) return { ok: false, message: 'List at most 20 versions, or none to pause every version.' };
+    const bad = list.find((v) => !SDK_VERSION_RE.test(v));
+    if (bad !== undefined) return { ok: false, message: `"${bad.slice(0, 40)}" is not a version like 1.42.0.` };
+    versions = list.length ? list : null;
+  }
+  return { ok: true, value: { paused: body.paused, versions, reason: reason.slice(0, 500) } };
 }
 
 function accentFields(value: unknown): { accent?: string; accentText?: string } {

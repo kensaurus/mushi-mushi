@@ -2,7 +2,7 @@ import React, { useState, useEffect, forwardRef } from 'react';
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
-import { CHIP_TONE, DOT_TONE } from '../../lib/chipTone'
+import { CHIP_TONE, DOT_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
 
 
@@ -165,6 +165,8 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *  - `accent`:  accent-hued filled CTA (integration connect, post comment) —
    *               a deliberately different hue from the brand primary.
    *  - `ghost`:   neutral secondary actions (Refresh, Back, View details).
+   *  - `link`:    a secondary action as text (Forgot your password?, Back).
+   *  - `linkAccent`: the page's next step as text, in the accent ink (Sign up).
    *  - `cancel`:  dismiss / cancel / close — red affordance (not destructive-primary).
    *  - `danger`:  destructive / irreversible (Delete, Reject, Revoke,
    *               Disconnect, Uninstall, Flag, Dismiss report).
@@ -174,7 +176,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *               not success: use `intent="triage"` (amber).
    *  - `fix` / `triage`: the intent fills; prefer the `intent` prop.
    */
-  variant?: 'primary' | 'accent' | 'ghost' | 'link' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
+  variant?: 'primary' | 'accent' | 'ghost' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
   /**
    * What the action does, mapped to one colour console-wide
    * (lib/actionIntent.ts): `fix` red, `triage` amber, `primary` brand,
@@ -242,6 +244,8 @@ const BTN_VARIANTS = {
   // A secondary action as text (ADR 0099: one primary per section, the rest are links).
   link:
     'text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg hover:decoration-fg-muted px-0!',
+  // The page's next step as text ("Don't have an account? Sign up"): accent ink, never grey (lead, 2026-12-05).
+  linkAccent: `${LINK_ACCENT} px-0!`,
   // Tinted buttons take the chip recipe (fill + ink + inset edge) and lift on hover.
   cancel: `${CHIP_TONE.danger} hover:brightness-110`,
   danger: `${CHIP_TONE.danger}`,

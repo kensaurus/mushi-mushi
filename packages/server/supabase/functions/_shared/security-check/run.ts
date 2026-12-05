@@ -30,6 +30,7 @@ import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { RUN_STOPPED_REASON, SEC_OPEN_STATUSES, STALE_RUN_MS } from './read.ts'
 import { putOffUntil } from './later.ts'
+import { policyRefsOf, type PolicyRef } from '../rls-blast-radius.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
@@ -145,6 +146,12 @@ export interface SecurityRunSummary {
    * none) and, when there was none, why.
    */
   liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
+  /**
+   * Each live policy that reads another table or calls a function, with what
+   * it reads (rls-blast-radius.ts). The Mushi check on a pull request reads it
+   * to name the tables a permission change reaches (ADR 0122, rls_blast_radius).
+   */
+  policyRefs?: PolicyRef[]
 }
 
 /**
@@ -435,6 +442,11 @@ const RUN_SUMMARY_MAX_BYTES = 240_000
 export function fitRunSummary(summary: SecurityRunSummary): SecurityRunSummary {
   const bytes = (s: SecurityRunSummary) => new TextEncoder().encode(JSON.stringify(s)).length
   if (bytes(summary) <= RUN_SUMMARY_MAX_BYTES) return summary
+  // The policy list goes first: a pull request's check then says it has no recent scan (Not checked).
+  if (summary.policyRefs) {
+    const { policyRefs: _refs, ...withoutRefs } = summary
+    return fitRunSummary(withoutRefs)
+  }
   const note = 'This run listed too much to keep whole: each finding keeps its migration and evidence on its report.'
   const lean: SecurityRunSummary = { ...summary, findings: summary.findings.map((f) => ({ ...f, migration: null, evidence: null })), warnings: [...summary.warnings, note] }
   if (bytes(lean) <= RUN_SUMMARY_MAX_BYTES) return lean
@@ -500,6 +512,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     return { ...emptySummary('error', runId, 'Mushi could not read your database, so nothing was checked.'), notChecked, warnings: ['The read-only database query failed.'] }
   }
   let findings: SecFinding[] = evaluateSnapshot(snapshot)
+  const policyRefs = readOk.policies && relations && policies ? policyRefsOf(policies, relations) : undefined
 
   // ── 3b. Made outside your migrations: live policies and definers no repo SQL file creates ──
   const drift = await checkDrift(db, projectId, ref, mcp, deps)
@@ -803,7 +816,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
-  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings, liveTests: live }
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings, liveTests: live, ...(policyRefs ? { policyRefs } : {}) }
 }
 
 /**

@@ -501,7 +501,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       if (service === 'all' || service === 'pipeline') {
         let pq = db
           .from('processing_queue')
-          .select('id, status, error_message, updated_at, created_at')
+          .select('id, status, error_message:last_error, updated_at, created_at')
           .eq('project_id', targetProjectId)
           .order('updated_at', { ascending: false })
           .limit(Math.min(limit, 50))

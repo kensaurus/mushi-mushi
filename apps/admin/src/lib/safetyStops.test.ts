@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { checkThreshold, driftRows, driftSummary, openStops, safetyStatusLine, scopeLabel, type SafetyView, type SwitchState } from './safetyStops'
+import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -63,5 +63,50 @@ describe('checkThreshold', () => {
   it('an empty alert turns the alert off; unknown keys are refused', () => {
     expect(checkThreshold('monthlyAlertUsd', ' ', bounds)).toEqual({ ok: true, value: null })
     expect(checkThreshold('nope', '3', bounds).ok).toBe(false)
+  })
+})
+
+describe('widget switch (ADR 0122)', () => {
+  const on = { paused: false, versions: null, reason: null, updatedAt: null }
+  it('says who turned the widget off and for which versions', () => {
+    expect(widgetStatusLine(null)).toBeNull()
+    expect(widgetStatusLine({ platform: on, project: on })).toEqual({ tone: 'ok', text: 'The widget is on.' })
+    expect(widgetStatusLine({ platform: on, project: { ...on, paused: true, versions: ['1.42.0'] } })).toEqual({ tone: 'warn', text: "The widget is off on this app's sites (SDK 1.42.0)." })
+    expect(widgetStatusLine({ platform: { ...on, paused: true }, project: on })?.tone).toBe('danger')
+  })
+
+  it('reads typed versions the way the server does; empty means every version', () => {
+    expect(parseWidgetVersions('')).toEqual({ ok: true, versions: null })
+    expect(parseWidgetVersions('1.42.0, 1.42.1-next.2 1.42.0')).toEqual({ ok: true, versions: ['1.42.0', '1.42.1-next.2'] })
+    expect(parseWidgetVersions('latest')).toEqual({ ok: false, message: '"latest" is not a version like 1.42.0.' })
+    expect(parseWidgetVersions('1x42x0')).toMatchObject({ ok: false })
+  })
+})
+
+describe('release ring (ADR 0122)', () => {
+  const flag = (stage: 'off' | 'ring0' | 'everyone') => ({ name: 'f', description: 'd', stage, codeStage: stage, removeBy: '2026-12-31', override: null })
+  it('lists only the changes in early access', () => {
+    expect(earlyChanges({ value: 1, flags: [flag('ring0'), flag('everyone'), flag('off')] })).toHaveLength(1)
+    expect(earlyChanges(null)).toEqual([])
+  })
+  it('says which ring the app is in and how many changes are early', () => {
+    expect(ringStatusLine(null)).toBeNull()
+    expect(ringStatusLine({ value: 0, flags: [flag('ring0')] })).toBe('This app gets Mushi changes first. 1 Mushi change is in early access.')
+    expect(ringStatusLine({ value: 1, flags: [] })).toBe('This app gets Mushi changes with everyone else. No Mushi change is in early access right now.')
+  })
+})
+
+describe('fixes that broke something (ADR 0122)', () => {
+  const row = { model: 'grok-4.7', source: 'sentry', shipped: 9, failed: 2, watching: 1, rate: 0.25 }
+  it('says how many finished their watch and broke something, and never a rate from nothing', () => {
+    expect(cfrRateWords(row)).toBe('2 of 8 (25%)')
+    expect(cfrRateWords({ ...row, failed: 0, watching: 9, rate: null })).toBe('None finished their watch yet')
+  })
+  it('names the source in plain words and sums the window', () => {
+    expect(cfrSourceWord('sentry')).toBe('Sentry')
+    expect(cfrSourceWord('site_watch')).toBe('site watch')
+    expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [row, { ...row, model: 'unknown', failed: 0, shipped: 3, watching: 0, rate: 0 }] })).toMatch(/^2 of 12 fixes shipped in the last 30 days broke something within 7 days/)
+    expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [] })).toBe('No fix shipped in the last 30 days.')
+    expect(changeFailureSummary(null)).toMatch(/could not read/)
   })
 })

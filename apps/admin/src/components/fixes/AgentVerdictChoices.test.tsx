@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -20,6 +20,10 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
     state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
     if (path.endsWith('/check-commit')) return { ok: true, data: state.check }
     return { ok: true, data: state.patch }
+  },
+  apiFetchMutate: async (path: string, opts: { body?: string; method?: string } = {}) => {
+    state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
+    return state.mutate
   },
 }))
 // No worker lanes: "Send to my worker" stays hidden.
@@ -35,6 +39,7 @@ beforeEach(() => {
   state.calls = []
   state.check = null
   state.patch = {}
+  state.mutate = { ok: true }
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -45,9 +50,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(verdict: string, onDone = vi.fn(), checkCommit = false) {
+async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit })))
+    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question })))
   })
   return onDone
 }
@@ -62,7 +67,7 @@ describe('AgentVerdictChoices', () => {
   it('offers the decision on the row, closing as not a code bug only after asking', async () => {
     const done = await render('needs_human')
     const buttons = [...q('fixes-queue-decide')!.querySelectorAll('button')].map((b) => b.textContent)
-    expect(buttons).toEqual(['Not a code bug', 'It is fixed: close'])
+    expect(buttons).toEqual(['Not a code bug', 'It is fixed: close', 'Answer and try again'])
     expect(q('fixes-queue-decide-worker')).toBeNull()
     await click(q('fixes-queue-decide-dismissed'))
     expect(document.body.textContent).toContain('tells its reporter')
@@ -121,5 +126,45 @@ describe('AgentVerdictChoices', () => {
     expect(q('fixes-queue-check-commit')).toBeNull()
     await render('needs_human', vi.fn(), true)
     expect(q('fixes-queue-check-commit')).toBeNull()
+  })
+
+  // Live 2026-12-05: the agent asked for an approved version and a test path; the row had nowhere to answer.
+  const type = async (el: HTMLTextAreaElement, value: string) => {
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
+
+  it('"Answer and try again" shows the question, takes the answer and retries once with it', async () => {
+    const done = await render('needs_human', vi.fn(), false, 'The version named in the report is unverified.')
+    await click(q('fixes-queue-answer'))
+    expect(q('fixes-queue-answer-question')?.textContent).toContain('The version named in the report is unverified.')
+    expect(confirmBtn().disabled).toBe(true)
+    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, '  Pin @playwright/mcp@0.0.86.  ')
+    expect(confirmBtn().disabled).toBe(false)
+    await click(confirmBtn())
+    expect(state.calls).toEqual([{ path: '/v1/admin/fixes/dispatch', method: 'POST', body: { reportId: 'r1', projectId: 'p1', answer: 'Pin @playwright/mcp@0.0.86.' } }])
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(q('fixes-queue-answer-text')).toBeNull()
+  })
+
+  it('a refused retry keeps the dialog and the answer, and moves nothing', async () => {
+    state.mutate = { ok: false, error: { message: 'A fix for this report is already running.' } }
+    const done = await render('not_actionable')
+    await click(q('fixes-queue-answer'))
+    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Look in src/billing.')
+    await click(confirmBtn())
+    expect((q('fixes-queue-answer-text') as HTMLTextAreaElement).value).toBe('Look in src/billing.')
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('no answer box where an answer cannot move the fix on (already fixed, wrong repo)', async () => {
+    await render('already_fixed')
+    expect(q('fixes-queue-answer')).toBeNull()
+    await render('wrong_repo')
+    expect(q('fixes-queue-answer')).toBeNull()
   })
 })

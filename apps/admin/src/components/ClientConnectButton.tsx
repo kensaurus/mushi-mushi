@@ -44,7 +44,6 @@ import {
 } from '@mushi-mushi/mcp/clients'
 import { RESOLVED_MCP_HTTP_URL, RESOLVED_MCP_OAUTH_URL } from '../lib/env'
 import { useToast } from '../lib/toast'
-import { LINK_ACCENT } from '../lib/chipTone'
 import { getOrMintMcpKey, getPublishedMcpPinSpec, scopesForAccess, type McpAccess } from '../lib/mcpConnect'
 import { Btn, CodeValue } from './ui'
 
@@ -224,9 +223,9 @@ export function ClientConnectButton({
               <Btn
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="link"
                 onClick={() => setShowBlock(false)}
-                className="mt-2 !px-0 !py-0 text-xs text-fg-muted hover:text-fg"
+                className="mt-2 text-xs"
               >
                 ← Back
               </Btn>
@@ -268,9 +267,9 @@ export function ClientConnectButton({
               <Btn
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="link"
                 onClick={() => setShowBlock(false)}
-                className="mt-2 !px-0 !py-0 text-xs text-fg-muted hover:text-fg"
+                className="mt-2 text-xs"
               >
                 ← Back
               </Btn>
@@ -290,9 +289,9 @@ export function ClientConnectButton({
               <Btn
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="link"
                 onClick={() => setShowBlock(false)}
-                className="mt-2 !px-0 !py-0 text-xs text-fg-muted hover:text-fg"
+                className="mt-2 text-xs"
               >
                 ← Back
               </Btn>
@@ -305,9 +304,9 @@ export function ClientConnectButton({
               <Btn
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="link"
                 onClick={() => { if (result.kind === 'deeplink') window.open(result.url, '_self') }}
-                className={`!px-0 !py-0 text-xs ${LINK_ACCENT}`}
+                className="text-xs"
               >
                 Open again
               </Btn>

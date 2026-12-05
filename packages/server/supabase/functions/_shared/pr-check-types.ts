@@ -27,7 +27,7 @@ export interface PrRuleHit {
 }
 
 export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes'
+export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies'
 export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
 
 export interface PrCheckItem {
@@ -42,6 +42,18 @@ export interface PrCheckItem {
   /** Changed content facts, before and after, side by side. */
   facts?: Array<{ file: string; line: number; before: string; after: string }>
   evidence?: Record<string, unknown>
+  /**
+   * A Not checked that never stops a merge (ADR 0122): the side-by-side look
+   * at a screen did not finish in time. GitHub reads it neutral; it is shown,
+   * never a pass.
+   */
+  advisory?: boolean
+}
+
+/** Every Not checked item is advisory (and there is at least one): the check is neutral and blocks nothing. */
+export function onlyAdvisoryGaps(checks: ReadonlyArray<Pick<PrCheckItem, 'status' | 'advisory'>> | null | undefined): boolean {
+  const gaps = (checks ?? []).filter((c) => c.status === 'not_checked')
+  return gaps.length > 0 && gaps.every((c) => c.advisory === true)
 }
 
 /** A Mushi check setting, as project_settings.pr_check_mode stores it. */

@@ -391,9 +391,11 @@ export interface HeartbeatLane {
  * takes Screens captures of phone apps (ADR 0079); `screens_web`, its mushi-ux
  * takes a website's signed-in pages in its own browser (ADR 0110);
  * `fix_together`, it fixes several queued reports in one pull request (ADR
- * 0111). A daemon that predates the list sends none and is offered none.
+ * 0111); `person_answer`, it puts a person's "Ask for changes" text from the
+ * claim in the agent's prompt (2026-12-05). A daemon that predates the list
+ * sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch'] as const
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
 export const HOST_CAN = ['cursor_login', 'lane_agent'] as const

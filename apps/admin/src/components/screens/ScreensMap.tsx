@@ -139,7 +139,7 @@ function ScreenTile({
   const notReady = screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
   const score = sameAsLabel || notReady ? null : (screen.row?.overall ?? null)
   const problems = screen.row && !sameAsLabel && !notReady ? screenProblems(screen.row) : { serious: 0, other: 0 }
-  const status = screen.notChecked ? 'Not checked' : screen.notFound ? 'Not found on your site' : notReady ? 'Did not finish loading' : sameAsLabel ? `Same as ${sameAsLabel}` : (problemsLabel(problems) ?? 'Nothing to fix')
+  const status = tileStatus(screen, sameAsLabel, problems)
   return (
     <button
       type="button"
@@ -179,6 +179,25 @@ function ScreenTile({
       </span>
     </button>
   )
+}
+
+/**
+ * The line under a screen's picture. A screen Claude never scored (no review row: the
+ * scoring failed, or the capture is still running) says so; "Nothing to fix" is only for
+ * a screen that was reviewed and had no problems (live re-score 2026-12-05: 23 unscored
+ * screens read "Nothing to fix"). @internal Exported for tests.
+ */
+export function tileStatus(
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded'>,
+  sameAsLabel: string | null,
+  problems: { serious: number; other: number },
+): string {
+  if (screen.notChecked) return 'Not checked'
+  if (screen.notFound) return 'Not found on your site'
+  if (screen.notLoaded) return 'Did not finish loading'
+  if (sameAsLabel) return `Same as ${sameAsLabel}`
+  if (!screen.row) return 'Not scored'
+  return problemsLabel(problems) ?? 'Nothing to fix'
 }
 
 /** A score's band colour, the same bands as ScoreBadge (≤ 4 poor, ≤ 6 fair, else good). */

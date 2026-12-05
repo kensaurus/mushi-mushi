@@ -1,8 +1,10 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/fix-queue-load.ts
  * PURPOSE: Load the Fixes queue (fix-queue.ts) for one project: the bugs with
- *          a fix attempt in the shared 30-day fix window (loadRecentFixTruths)
- *          plus the bugs whose diagnosis stopped, each with its one status
+ *          a fix attempt in the shared 30-day fix window (loadRecentFixTruths),
+ *          the still-open bugs whose unmerged attempt is older (an undecided
+ *          fix never ages out; lead 2026-12-05), and the bugs whose diagnosis
+ *          stopped, each with its one status
  *          from deriveBugState. GET /v1/admin/fixes/queue, the dashboard and
  *          the sidebar badge all call this, so "needs you" is one query.
  */
@@ -10,10 +12,12 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
-import { fixTruthWindowStart, loadRecentFixTruths, reportTitle } from './fix-report-truth-load.ts'
+import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
 import { buildFixQueue, type FixQueue, type FixQueueAttempt, type FixQueueRow } from './fix-queue.ts'
 
 const ID_CHUNK = 100
+/** A bug in one of these is decided (bug-state.ts: Dismissed, or marked fixed/resolved/verified). */
+const DECIDED_REPORT_STATUSES = ['dismissed', 'fixed', 'resolved', 'verified'] as const
 const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, shipped_at, created_at'
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -35,7 +39,7 @@ export async function loadFixQueue(
 ): Promise<FixQueue> {
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
-  const [loaded, diagRes] = await Promise.all([
+  const [loaded, diagRes, olderRes] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
     loadRecentFixTruths(db as never, [projectId], now, { reviews: !opts.countsOnly }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
@@ -48,7 +52,31 @@ export async function loadFixQueue(
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(200),
+    // An undecided fix never ages out of the queue (lead, 2026-12-05): an unmerged attempt from before
+    // the window whose bug is still open is read too. Only decided fixes keep the 30-day window
+    // (buildFixQueue's doneSince). About 3 ms on the largest project (447 index rows, 2026-12-05).
+    db
+      .from('fix_attempts')
+      .select('report_id, reports!inner(status)')
+      .eq('project_id', projectId)
+      .lt('created_at', since)
+      .is('merged_at', null)
+      .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
+      .limit(500),
   ])
+
+  // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
+  const older = [...new Set(((olderRes.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))].filter((id) => !loaded.attemptsByReport.has(id))
+  if (older.length > 0) {
+    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly })
+    for (const [k, v] of more.truths) loaded.truths.set(k, v)
+    for (const [k, v] of more.reports) loaded.reports.set(k, v)
+    for (const [k, v] of more.attemptsByReport) loaded.attemptsByReport.set(k, v)
+    if (more.reviewVerdicts) {
+      loaded.reviewVerdicts ??= new Map()
+      for (const [k, v] of more.reviewVerdicts) loaded.reviewVerdicts.set(k, v)
+    }
+  }
 
   const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
   if (ids.length === 0) return buildFixQueue([], { doneSince: since, limit: opts.limit })

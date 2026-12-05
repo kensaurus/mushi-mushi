@@ -4,6 +4,7 @@ import { assertSafeOutboundUrl } from './inventory-guards.ts'
 import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
 import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
+import { releaseFlagOn } from './rollout.ts'
 import {
   CursorApiError,
   cancelCursorRun,
@@ -451,6 +452,8 @@ export async function cursorPluginRefusal(
   const { data: row, error } = await db.from('reports').select(PLUGIN_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
   if (error || !row) return 'The report could not be read, so no agent started.'
   const r = row as Record<string, unknown>
+  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
+  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait')
   return selfPickBlock({
     source: (r.source as string | null) ?? null,
     platform: typeof r.env_platform === 'string' ? r.env_platform : null,
@@ -461,7 +464,7 @@ export async function cursorPluginRefusal(
     summary: (r.summary as string | null) ?? null,
     title: (r.title as string | null) ?? null,
     description: (r.description as string | null) ?? null,
-  })
+  }, { publicReportsWait })
 }
 
 async function deliverCursorAgent(

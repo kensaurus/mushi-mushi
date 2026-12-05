@@ -39,8 +39,15 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
 10. **Console: one main action, then the result.**
     - Bugs: "Fix selected together" is the bulk bar's main button. It asks one thing: your worker lane, or Mushi cloud.
     - Security: the bulk bar's "Fix N together" and "Fix all" each make one request.
+      The "AI and agents" part's "Fix all" does too (2026-12-05). It had sent one fix per finding, so three findings in one settings file opened three clashing pull requests.
     - The result says how many pull requests for how many findings, and where they run. It lists each finding: going in (which PR), skipped and why (already being fixed, closed, not fixable, no repo, another repo), or not started and why. Then it says what happens next.
     - The route is console-session only. A key asks for one fix at a time through approvals (ADR 0088). Each report that goes in writes one `fix.together_requested` audit row.
+11. **Ask for changes on an open PR (amended 2026-12-05).** A PR that is close but wrong can be redone with what the person wants changed, without leaving the console (live: a combined Solo Boss MCP fix removed a tool the owner wanted kept, and §9 refused any redo while its PR was open).
+    - `POST /v1/admin/projects/:id/fixes/redo { fixId, answer }`, console session only. A child's fix id means its whole combined fix: the same reports are fixed again, together.
+    - It goes back to whoever made the PR: the lane of the lead report's latest claim, else Mushi cloud. The person may pick Mushi cloud instead. A lane whose CLI cannot pass the text on is refused with `WORKER_TOO_OLD`, never swapped for another agent.
+    - Every check that could refuse the new fix (the lane, Diagnose only, safety stops, the GitHub token) runs while the PR is still open. Then the PR gets a comment that does not quote the person (the repository may be public) and is closed the usual way (`closeFixPullRequest`: merge queue, closed unmerged, a team note), which frees the reports for the redo.
+    - The text is `person_answer` with `kind: 'changes'` and `replaces: <PR URL>`: in `dispatch_metadata` for Mushi cloud, in `work_queue.person_answer` for a lane. The claim keeps it in `work_claims.person_answer`, so an automatic requeue carries it back. Only a daemon that sends `takes: person_answer` is given such a row; other lanes' ranked lists skip the report. The daemon puts the server's section in the agent's prompt outside the bug report's fence, because a signed-in member wrote it.
+    - Each report writes one `fix.changes_requested` audit row with the replaced PR's URL, never the text.
 
 ## Consequences
 

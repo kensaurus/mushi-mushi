@@ -467,6 +467,25 @@ describe('runSecurityCheck', () => {
     expect(run.fitRunSummary(small)).toBe(small)
   })
 
+  it('a run stores which policies read other tables; an oversized summary drops that list before any finding', async () => {
+    const db = seed()
+    const policies: PolicyRow[] = [
+      { table: 'notes', name: 'members read notes', permissive: true, roles: ['authenticated'], cmd: 'SELECT', qual: '(EXISTS ( SELECT 1 FROM profiles p WHERE (p.id = auth.uid())))', with_check: null },
+      { table: 'notes', name: 'own rows', permissive: true, roles: ['authenticated'], cmd: 'ALL', qual: '(user_id = auth.uid())', with_check: null },
+    ]
+    const { d } = deps({ relations: [OPEN_TABLE(), rel('profiles', { columns: ['id', 'email'] })], policies, anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.policyRefs).toEqual([{ table: 'notes', name: 'members read notes', refs: ['profiles'] }])
+    const [row] = db.tables.security_check_runs as Array<{ summary: { policyRefs?: unknown } }>
+    expect(row!.summary.policyRefs).toEqual(s.policyRefs)
+
+    const refs = Array.from({ length: 4_000 }, (_, i) => ({ table: `t${i}`, name: `policy number ${i} with a long name`, refs: ['profiles', `helper_${i}()`] }))
+    const one = { status: 'done' as const, runId: 'r', checked: [], notChecked: [], findings: [], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence: 's', warnings: [], policyRefs: refs }
+    const fit = run.fitRunSummary(one)
+    expect(fit.policyRefs).toBeUndefined()
+    expect(fit.warnings).toEqual([])
+  })
+
   it('with only login A saved, the two-user test asks for account B', async () => {
     const db = seed()
     const row = (db.tables.security_check_settings as Array<Record<string, unknown>> | undefined)?.[0]
@@ -915,6 +934,40 @@ describe('security check routes', () => {
     const put2 = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ overrides: { accepted: [{ ...entry, at: '2026-12-03' }] } }) })
     expect(put2.status).toBe(200)
     expect(stored().find((x) => x.target === entry.target)!.only).toEqual(['a', 'b', 'c'])
+  })
+
+  it('a finding with a fix on the way and no PR yet reads Fix in progress, not Open', async () => {
+    const id = (n: number) => `6000000c-0000-4000-8000-00000000000${n}`
+    const row = (n: number, status: string) => ({
+      id: id(n), project_id: P, source: 'security_check', status, closed_reason: null, parent_report_id: null,
+      summary: `finding ${n}`, pattern_key: `security_check:x:table:t${n}`, created_at: '2026-12-01T00:00:00Z', updated_at: null,
+      environment: { securityCheck: { ruleId: 'rls_off_exposed', target: { kind: 'table', name: `t${n}` } } }, custom_metadata: null, fix_pr_url: null,
+    })
+    const db = seed({ reports: [row(1, 'classified'), row(2, 'classified'), row(3, 'dismissed')] })
+    const asked: string[][] = []
+    const states = async (beingFixed: (db: unknown, p: string, ids: readonly string[]) => Promise<Set<string>>) => {
+      const b = new HonoCtor()
+      routes.registerSecurityCheckRoutes(b as never, {
+        ...routes.defaultSecurityRouteDeps,
+        getServiceClient: () => db as never,
+        adminOrApiKeyRead: async (_c, next) => next(),
+        callerCanAccessProject: (async () => ({ allowed: true, role: 'owner' })) as never,
+        now: () => NOW,
+        beingFixed: beingFixed as never,
+      })
+      const res = await b.request(`/v1/admin/projects/${P}/security-check`)
+      const findings = ((await res.json()) as { data: { findings: Array<{ reportId: string; state: string }> } }).data.findings
+      return Object.fromEntries(findings.map((f) => [f.reportId, f.state]))
+    }
+    // Finding 1 has a fix queued; 3 is in the set too but a person dismissed it, so it stays dismissed.
+    const got = await states(async (_db, _p, ids) => { asked.push([...ids]); return new Set([id(1), id(3)]) })
+    expect(got).toEqual({ [id(1)]: 'fixing', [id(2)]: 'open', [id(3)]: 'dismissed' })
+    // Only open findings are looked up.
+    expect([...asked[0]!].sort()).toEqual([id(1), id(2)])
+    // A failed read marks nothing.
+    expect(await states(async () => { throw new Error('read failed') })).toEqual({ [id(1)]: 'open', [id(2)]: 'open', [id(3)]: 'dismissed' })
+    expect(findingState({ status: 'classified', custom_metadata: null, closed_reason: null }, NOW, true)).toBe('fixing')
+    expect(findingState({ status: 'fixed', custom_metadata: null, closed_reason: null }, NOW, true)).toBe('merged_retest_pending')
   })
 
   describe('decide: accept, later and reopen in one request', () => {

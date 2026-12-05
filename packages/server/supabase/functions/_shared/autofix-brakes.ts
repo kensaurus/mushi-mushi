@@ -21,6 +21,10 @@
  *   5. Content, not code (content-claim.ts): a report that says a fact, a
  *      price, hours, legal or tax wording, a translation or a plan's contents
  *      is wrong never goes to an agent on its own, in any position.
+ *   6. Public reports wait for the team (ADR 0075 amendment, 2026-12-06;
+ *      release flag public_reports_wait): a report that came through the
+ *      app's public widget or SDK key, which anyone can use, goes to an agent
+ *      only when a member clicks Fix it or queues it.
  *
  *          Pure: fix-worker reads the rows and calls these. The vitest suite
  *          imports this file directly (src/__tests__/autofix-brakes.test.ts),
@@ -88,7 +92,7 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim'
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim' | 'public_report'
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
 
 /**
@@ -275,6 +279,24 @@ export function reportFromPerson(r: DiagnosisReportRow): boolean {
   return !(AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-'))
 }
 
+/** Sources anyone holding the app's public SDK key can write (the widget and the SDK's own reports). */
+const PUBLIC_CHANNEL_SOURCES: ReadonlySet<string> = new Set(['widget', 'sdk'])
+
+/**
+ * The report came through the app's public channel: anyone who loads the app
+ * can send one, and its words reach the agent's prompt (ADR 0075 amendment,
+ * 2026-12-06; GitHub's coding agent likewise never presents comments from
+ * people without write access). A report with no source counts as public, and
+ * so does the console's test sample: it is stored as a widget report, and
+ * waiting for a click costs its owner nothing.
+ */
+export function fromPublicChannel(r: DiagnosisReportRow): boolean {
+  return r.source == null || PUBLIC_CHANNEL_SOURCES.has(r.source)
+}
+
+export const PUBLIC_REPORT_REASON =
+  "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi starts a fix only when a member clicks Fix it or queues it."
+
 /** The diagnosis confidence: the column, else Stage 2's (fixOffer.ts reportPageFixOffer). */
 function diagnosisConfidence(r: DiagnosisReportRow): number | null {
   const c = typeof r.confidence === 'number' ? r.confidence : r.stage2_analysis?.confidence
@@ -299,9 +321,10 @@ export function isLowConfidenceReport(r: DiagnosisReportRow): boolean {
  * owner chose to let it take open reports, so the dial does not apply; a
  * content claim and an unsure diagnosis still need a person to queue it.
  */
-export function selfPickBlock(r: DiagnosisReportRow): string | null {
+export function selfPickBlock(r: DiagnosisReportRow, opts: { publicReportsWait?: boolean } = {}): string | null {
   const claim = contentClaimOf(r)
   if (claim) return contentClaimReason(claim)
+  if (opts.publicReportsWait && fromPublicChannel(r)) return PUBLIC_REPORT_REASON
   if (isLowConfidenceReport(r)) return 'Waits for a person: Mushi is not sure enough of the cause to send it to a lane on its own. Queue it to run it.'
   return null
 }
@@ -345,6 +368,8 @@ export function decideAutomaticFixGate(input: {
   report: DiagnosisReportRow
   attempts: readonly PriorFixAttemptRow[]
   now?: Date
+  /** The app has release flag public_reports_wait on (rollout.ts). */
+  publicReportsWait?: boolean
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
@@ -358,6 +383,7 @@ export function decideAutomaticFixGate(input: {
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }
+  if (input.publicReportsWait && fromPublicChannel(input.report)) return { allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
   const c = diagnosisConfidence(input.report)
   const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`

@@ -7,7 +7,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { PrCheckItem, PrCheckMode, PrCheckOutcome } from './pr-check-types.ts'
+import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckMode, type PrCheckOutcome } from './pr-check-types.ts'
 
 export interface PrCheckRow {
   id: string
@@ -88,11 +88,13 @@ export function mushiCheckView(row: PrCheckRow, currentHead: string | null): Mus
 }
 
 /** May the console merge this head without a person's override? (The console's Merge button, ADR 0088.) */
-export function prCheckBlocksMerge(row: Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'> | null, mode: PrCheckMode): string | null {
+export function prCheckBlocksMerge(row: (Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'> & { checks?: PrCheckRow['checks'] | null }) | null, mode: PrCheckMode): string | null {
   if (mode !== 'block' || !row) return null
   if (row.override_reason) return null
   if (row.status !== 'done') return 'Mushi check is still running on this head. Wait for it, or override it with a reason.'
   if (row.outcome === 'hold') return 'Mushi check holds this head. Fix it, or override it with a reason.'
+  // ADR 0122: a side-by-side look that timed out is the only gap: neutral, never a merge stop.
+  if (row.outcome === 'not_checked' && onlyAdvisoryGaps(row.checks)) return null
   if (row.outcome === 'not_checked') return 'Mushi check could not check this head. Look yourself, then override it with a reason.'
   return null
 }
@@ -160,7 +162,7 @@ export async function mushiCheckMergeRefusals(
   if ((s as { pr_check_mode?: string } | null)?.pr_check_mode !== 'block') return out
   const { data: row } = await db
     .from('pr_checks')
-    .select('outcome, status, override_reason')
+    .select('outcome, status, override_reason, checks')
     .eq('project_id', input.projectId)
     .eq('repo', input.repo.toLowerCase())
     .eq('pr_number', input.number)
@@ -170,7 +172,7 @@ export async function mushiCheckMergeRefusals(
     if (input.service) out.push({ code: 'MUSHI_CHECK_NOT_RUN', message: 'Mushi check has not checked this commit yet, so Mushi does not merge it on its own.', overridable: true })
     return out
   }
-  const why = prCheckBlocksMerge(row as Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'>, 'block')
+  const why = prCheckBlocksMerge(row as Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason' | 'checks'>, 'block')
   if (why) out.push({ code: 'MUSHI_CHECK_HOLD', message: `${why} The override is on the pull request's Mushi check line (Fixes, Pull requests).`, overridable: false })
   return out
 }

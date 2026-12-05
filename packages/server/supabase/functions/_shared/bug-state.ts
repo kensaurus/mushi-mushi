@@ -347,15 +347,37 @@ const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t)
 const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b[^.]*\.?$/i
 
 /**
+ * Inline markdown to plain text, keeping what the agent quoted: a code span's
+ * text stays as written (`Bash(*)`, `ETAX_PAY_STEPS`), and only emphasis pairs
+ * at word edges lose their marks, so snake_case and globs survive. The quote
+ * read "ETAXPAYSTEPS / ETAXUNVERIFIE" (live 2026-12-05). Same rules as the
+ * console's inlinePlain (apps/admin/src/lib/proposedFix.ts).
+ */
+function inlinePlain(s: string): string {
+  const spans: string[] = []
+  const held = s.replace(/\u0000/g, ' ').replace(/`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
+  const plain = held
+    .replace(/(^|[^\w*])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\2(?![\w*])/g, '$1$3')
+    .replace(/(^|[^\w*])\*(?=[^\s*).,;:])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
+    // A bold mark the stored text cut open ("1. **script").
+    .replace(/\*{2,}/g, '')
+  return plain.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? '')
+}
+
+/**
  * The agent's own reason, without the stored prefix and verdict line: its
  * first sentence that says more than "I changed nothing", at most 140 chars.
  * @internal Exported for unit tests only.
  */
 export function agentReasonHead(error: string | null | undefined): string | null {
-  const text = (error ?? '')
-    .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
-    .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
-    .replace(/[*_`#>]+/g, '')
+  const text = inlinePlain(
+    (error ?? '')
+      .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
+      .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+      // Headings and quote marks only at a line start: "PR #1431" and "a > b" keep theirs.
+      .replace(/(^|\n)\s*(?:#{1,6}|>)\s*/g, '$1'),
+  )
     .replace(/\s+/g, ' ')
     .trim()
   if (!text) return null
@@ -471,7 +493,12 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       deployLive?.state === 'not_live'
         ? ' It is not in production yet.'
         : ' Mushi Mushi has not seen it in production yet.'
-    return make('merged', shipped ? `The fix shipped in PR #${via}.${tail}` : `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+    if (shipped) {
+      // ADR 0119: its own PR closed and the change shipped inside another one, so the chip says
+      // Shipped, not Merged (live walk 2026-12-05: "Merged" above "The fix shipped in PR #1392").
+      return { ...make('merged', `The fix shipped in PR #${via}.${tail}`, NONE, false), label: 'Shipped' }
+    }
+    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
   }
 
   // A machine guess waits for a person (ADR 0075 §7), whatever its fix

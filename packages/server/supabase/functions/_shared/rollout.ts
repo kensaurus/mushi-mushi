@@ -1,0 +1,62 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/rollout.ts
+ * PURPOSE: Is a release flag on for this app? (ADR 0122.)
+ *
+ *            stage off       never
+ *            stage ring0     only when the app's release_ring is 0
+ *            stage everyone  always
+ *
+ *          The stage is the operator's release_flags row when there is one,
+ *          else the stage in rollout-flags.ts. Fails toward today's
+ *          behaviour: an unknown flag, an unread ring or an unread override
+ *          all read as "off" for ring 0 and keep the code's stage only when it
+ *          is "everyone" (a change already shipped to everyone stays shipped).
+ *
+ *          `flagOn` is pure; `releaseFlagOn` reads the two rows (cached for a
+ *          minute per isolate).
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { RELEASE_FLAGS, type ReleaseStage } from './rollout-flags.ts'
+
+export type ReleaseRing = 0 | 1
+
+/** Pure: the flag's answer for an app in `ring` (null = the ring could not be read). */
+export function flagOn(stage: ReleaseStage | null | undefined, ring: ReleaseRing | null): boolean {
+  if (stage === 'everyone') return true
+  if (stage === 'ring0') return ring === 0
+  return false
+}
+
+/** Pure: a project_settings.release_ring value, or null when it is not 0 or 1. */
+export function parseRing(value: unknown): ReleaseRing | null {
+  return value === 0 || value === 1 ? value : null
+}
+
+const CACHE_MS = 60_000
+let overrides: { at: number; rows: Map<string, ReleaseStage> } | null = null
+
+/** Test hook: forget the cached overrides. */
+export function resetRolloutCache(): void {
+  overrides = null
+}
+
+async function stageOf(db: SupabaseClient, name: string, now: number): Promise<ReleaseStage | null> {
+  const code = RELEASE_FLAGS.find((f) => f.name === name)
+  if (!code) return null
+  if (!overrides || now - overrides.at > CACHE_MS) {
+    const { data, error } = await db.from('release_flags').select('name, stage')
+    // An unread override keeps only what already reached everyone.
+    if (error) return code.stage === 'everyone' ? 'everyone' : null
+    overrides = { at: now, rows: new Map((data ?? []).map((r: { name: string; stage: ReleaseStage }) => [r.name, r.stage])) }
+  }
+  return overrides.rows.get(name) ?? code.stage
+}
+
+/** Is `name` on for this app? */
+export async function releaseFlagOn(db: SupabaseClient, projectId: string, name: string, now = Date.now()): Promise<boolean> {
+  const stage = await stageOf(db, name, now)
+  if (stage !== 'ring0') return flagOn(stage, null)
+  const { data, error } = await db.from('project_settings').select('release_ring').eq('project_id', projectId).maybeSingle()
+  return flagOn(stage, error ? null : parseRing((data as { release_ring?: unknown } | null)?.release_ring))
+}

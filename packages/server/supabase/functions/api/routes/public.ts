@@ -9,6 +9,22 @@ import { log } from '../../_shared/logger.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../../_shared/check-run-head.ts';
 import { pickHighestVersion } from '../../_shared/sdk-version-compare.ts';
+import { cachedLatestVersion } from '../../_shared/sdk-latest-cache.ts';
+
+interface SdkVersionRow {
+  package: string;
+  version: string;
+  deprecated: boolean | null;
+  deprecation_message: string | null;
+  released_at: string | null;
+}
+
+/** A failed sdk_versions read, carried out of the cache loader so it is not cached. */
+class SdkVersionReadError extends Error {
+  constructor(readonly dbError: { message?: string; code?: string; details?: string | null; hint?: string | null }) {
+    super(dbError.message ?? 'sdk_versions read failed');
+  }
+}
 import { unverifiedGithubInstallsAllowed } from '../../_shared/github-install-trust.ts';
 import { authorizeUrl, openConnectState, readGithubAppConfig, signConnectState } from '../../_shared/github-connect.ts';
 import { reportError } from '../../_shared/sentry.ts';
@@ -48,7 +64,7 @@ import {
   triggerClassification,
   type SdkConfigRow,
 } from '../helpers.ts';
-import { isMissingAccentColumn, withoutAccentColumn } from '../../_shared/sdk-config.ts';
+import { isMissingAccentColumn, widgetPauseFrom, withoutAccentColumn, type WidgetSwitchRow } from '../../_shared/sdk-config.ts';
 import { safeParse, ApiReportBodySchema } from '../../_shared/validate.ts';
 import { registerReporterFeatureBoardRoutes } from './reporter-feature-board.ts';
 import { registerReporterInboxRoutes } from './reporter-inbox.ts';
@@ -241,15 +257,23 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
-    const db = getServiceClient();
-    const { data: rows, error } = await db
-      .from('sdk_versions')
-      .select('package, version, deprecated, deprecation_message, released_at')
-      .eq('package', packageName)
-      .limit(500);
-
-    if (error) return dbError(c, error);
-    const data = pickHighestVersion(rows ?? []);
+    // Public catalogue data, the same for every caller: kept 5 min in the isolate (sdk-latest-cache.ts).
+    let rows: SdkVersionRow[];
+    try {
+      rows = await cachedLatestVersion(packageName, async () => {
+        const { data, error } = await getServiceClient()
+          .from('sdk_versions')
+          .select('package, version, deprecated, deprecation_message, released_at')
+          .eq('package', packageName)
+          .limit(500);
+        if (error) throw new SdkVersionReadError(error);
+        return (data ?? []) as SdkVersionRow[];
+      });
+    } catch (err) {
+      if (err instanceof SdkVersionReadError) return dbError(c, err.dbError);
+      throw err;
+    }
+    const data = pickHighestVersion(rows);
     c.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return c.json({
       ok: true,
@@ -289,6 +313,14 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // the plan decides (on for Free Cloud, off for paid / self-host). The
     // host's MIT `brandFooter` config remains a hard override on the client.
     const brandFooterDefault = await brandFooterDefaultForProject(db, projectId);
+    // ADR 0122: the widget switch (this app's row and the platform row). Fails
+    // open: a read error leaves `paused` out, so an outage never hides a widget.
+    const switches = await db
+      .from('automation_switches')
+      .select('project_id, widget_paused, widget_paused_versions')
+      .or(`project_id.is.null,project_id.eq.${projectId}`);
+    if (switches.error) log.warn('widget switch unread; serving the widget', { projectId, code: switches.error.code });
+    const widgetPause = switches.error ? null : widgetPauseFrom(switches.data as WidgetSwitchRow[] | null);
     c.header('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
     c.header('Vary', 'Origin, X-Mushi-Project, X-Mushi-Api-Key');
     return c.json({
@@ -297,6 +329,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         brandFooterDefault,
         emailProviderConfigured: emailProviderConfigured(),
         vapidPublicKey: getVapidConfig()?.publicKey ?? null,
+        widgetPause,
       }),
     });
   });

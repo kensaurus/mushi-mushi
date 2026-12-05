@@ -21,7 +21,10 @@ interface ScreensEvidence {
   line?: string
   compared?: number
   changed?: number
-  notChecked?: Array<{ path: string; why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' }>
+  notChecked?: Array<{
+    path: string
+    why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
+  }>
   scoreDrop?: number
   noise?: number
 }
@@ -208,6 +211,12 @@ const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'
   no_head: ['has no capture of the fix', 'have no capture of the fix'],
   unscored: ['is not scored yet', 'are not scored yet'],
   confirming: ['waits for a second look', 'wait for a second look'],
+  noisy: ['is not conclusive (its score varies too much)', 'are not conclusive (their scores vary too much)'],
+  // ADR 0122 (early access): a drop past the hold line is also compared side by side.
+  comparing: ['waits for a side-by-side look', 'wait for a side-by-side look'],
+  side_by_side_failed: ['could not be compared side by side', 'could not be compared side by side'],
+  side_by_side_timed_out: ['was not compared side by side in time', 'were not compared side by side in time'],
+  side_by_side_disagrees: ['is not conclusive (side by side, the old screen did not win)', 'are not conclusive (side by side, the old screen did not win)'],
 }
 
 /**

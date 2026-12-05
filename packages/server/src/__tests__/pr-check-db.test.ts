@@ -24,6 +24,13 @@ vi.mock('../../supabase/functions/_shared/branch-capture-queue.ts', () => ({
   },
 }))
 
+// A finished capture's pair, when a test sets one; otherwise the real reader.
+const pairStub = vi.hoisted(() => ({ pair: null as unknown[] | null }))
+vi.mock('../../supabase/functions/_shared/screen-pair-db.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../supabase/functions/_shared/screen-pair-db.ts')>()
+  return { ...real, prScreenPairFor: async (...a: Parameters<typeof real.prScreenPairFor>) => (pairStub.pair as never) ?? real.prScreenPairFor(...a) }
+})
+
 const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, recheckPrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
 type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
 
@@ -45,14 +52,16 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> } } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_repos') {
       if (q.modifiers.includes('maybeSingle')) return { data: { github_app_installation_id: 7 } }
       return { data: [{ project_id: 'p1', created_at: '2026-01-01' }] }
     }
-    if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null } }
+    if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null, release_ring: opts.ring ?? 1 } }
+    if (q.table === 'release_flags') return { data: [] }
+    if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
     if (q.table === 'pr_checks') {
       if (q.op === 'upsert') {
         if (!row) row = { id: 'chk-1', check_run_id: null, post_error: null, override_by: null, override_reason: null, overridden_at: null, screens_run_id: null, checks: [], reasons: [], ui_touched: false, completed_at: null, ...(q.payload as Record<string, unknown>) }
@@ -80,6 +89,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
 const deps = (gh: Github) => ({ gh, detailsUrl: (p: string, c: string) => `https://mushi.example/fixes?view=prs&project=${p}#mushi-check-${c}`, now: NOW })
 
 beforeEach(() => {
+  pairStub.pair = null
   queued.result = { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true }
   queued.calls = []
   queued.fixCalls = []
@@ -105,6 +115,19 @@ describe('startPrCheck', () => {
     expect(calls[0]!.body).toMatchObject({ name: 'Mushi check', status: 'in_progress', head_sha: HEAD, external_id: 'chk-1' })
     expect(calls[1]!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
     expect(String(calls[1]!.body!.details_url)).toContain('#mushi-check-chk-1')
+  })
+
+  it('in ring 0 a migration that revokes what another table reads holds and names it; ring 1 has no such item (ADR 0122)', async () => {
+    const securityRun = { finished_at: '2026-12-04T00:00:00Z', summary: { policyRefs: [{ table: 'lesson_sessions', name: 'learners', refs: ['profiles'] }] } }
+    const { gh } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
+    const ring0 = fakeDb({ ring: 0, securityRun })
+    const [held] = await startPrCheck(ring0.db, deps(gh), ev)
+    const item = (held!.checks as Array<{ id: string; status: string; detail: string }>).find((c) => c.id === 'policies')
+    expect(item).toMatchObject({ status: 'fail' })
+    expect(item!.detail).toContain('on lesson_sessions reads profiles')
+    expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
+    const [ring1] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
+    expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
   })
 
   it('a redelivered webhook for a checked head changes nothing', async () => {
@@ -321,5 +344,69 @@ describe('sweepPrChecks', () => {
     await sweepPrChecks(d.db, deps(gh))
     expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
     expect((d.row()!.reasons as string[])[0]).toContain('did not start with its serve command')
+  })
+
+  describe('a drop that waits for its side-by-side look (ADR 0122, ring 0)', () => {
+    const side = (judgments: number[], shotHash: string) => ({ judgments, shotHash, broken: false, signInNeeded: false })
+    // /settings fell 7 -> 4 on two judgments of each side: past the hold line of 2.
+    const dropped = (pairwise?: Record<string, unknown>) => [{ path: '/settings', base: side([7, 7], 'a'), head: side([4, 4], 'b'), ...(pairwise ? { pairwise } : {}) }]
+    const done = (finishedAt: string) => ({ status: 'done', started_at: '2026-12-05T07:00:00Z', finished_at: finishedAt })
+
+    it('stays in progress until the look lands, tells GitHub once, then holds on the look', async () => {
+      const d = fakeDb({ row: waiting, ring: 0, capture: done('2026-12-05T07:50:00Z') })
+      const { gh, calls } = fakeGithub({ files: uiFiles })
+      pairStub.pair = dropped()
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 0 })
+      expect(d.row()).toMatchObject({ status: 'waiting', outcome: 'not_checked' })
+      const screens = (d.row()!.checks as Array<{ id: string; evidence?: { needsPairwise?: string[] } }>).find((c) => c.id === 'screens')
+      expect(screens!.evidence!.needsPairwise).toEqual(['/settings'])
+      expect(calls).toHaveLength(1)
+      expect(calls[0]!.body).toMatchObject({ status: 'in_progress', output: { title: 'Checking: A screen seems worse; Mushi is comparing its old and new picture side by side.' } })
+
+      // Next tick, still no look: the row is only touched, GitHub is not called again.
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 0 })
+      expect(calls).toHaveLength(1)
+      expect(d.row()).toMatchObject({ status: 'waiting' })
+
+      // The look landed (the old screen won 2 of 3): the check finishes and holds.
+      pairStub.pair = dropped({ votes: ['base', 'head', 'base'], model: 'judge-1', at: '2026-12-05T08:00:00Z' })
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 1 })
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'hold' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed' })
+    })
+
+    it('a look that does not come within 3 hours finishes neutral: "Screens not compared (timed out)", no hold, no merge stop', async () => {
+      const d = fakeDb({ row: waiting, ring: 0, capture: done('2026-12-05T04:30:00Z') })
+      const { gh, calls } = fakeGithub({ files: uiFiles })
+      pairStub.pair = dropped()
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 1 })
+      // Never a pass, never a hold: Not checked, with only an advisory gap.
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      const screens = (d.row()!.checks as Array<{ id: string; status: string; label: string; advisory?: boolean }>).find((c) => c.id === 'screens')
+      expect(screens).toMatchObject({ status: 'not_checked', advisory: true, label: 'Screens not compared (timed out)' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'neutral' })
+      expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Screens not compared (timed out)')
+      const { prCheckBlocksMerge } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+      expect(prCheckBlocksMerge(d.row() as never, 'block')).toBeNull()
+    })
+
+    it('timed out but another page needs a sign-in: that gap still stops the merge', async () => {
+      const d = fakeDb({ row: waiting, ring: 0, capture: done('2026-12-05T04:30:00Z') })
+      const { gh, calls } = fakeGithub({ files: uiFiles })
+      pairStub.pair = [...dropped(), { path: '/account', base: { ...side([7, 7], 'c'), signInNeeded: true }, head: side([7, 7], 'd') }]
+      await sweepPrChecks(d.db, deps(gh))
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+      const { prCheckBlocksMerge } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+      expect(prCheckBlocksMerge(d.row() as never, 'block')).toContain('could not check')
+    })
+
+    it('ring 1: the drop holds at once, as before', async () => {
+      const d = fakeDb({ row: waiting, ring: 1, capture: done('2026-12-05T07:50:00Z') })
+      const { gh } = fakeGithub({ files: uiFiles })
+      pairStub.pair = dropped()
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 1 })
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'hold' })
+    })
   })
 })
