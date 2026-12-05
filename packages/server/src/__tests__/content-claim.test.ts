@@ -18,6 +18,7 @@ describe('contentClaimFromWords', () => {
     ['The tax rate shown at checkout is outdated, VAT is 10% now.', 'legal'],
     ['The translation of "แพ้" is wrong.', 'translation'],
     ['The tone mark on this word is not correct.', 'translation'],
+    ['The tone of this word is wrong, it should be falling.', 'translation'],
     ['The Plus plan should include unlimited lessons.', 'entitlement'],
     ['The information about the museum is outdated.', 'fact'],
     ['料金が間違っています。', 'price'],
@@ -36,6 +37,8 @@ describe('contentClaimFromWords', () => {
     'Wrong page opens after sign-in.',
     'The date picker shows the wrong month.',
     'Loading spinner never stops on the price page, which is wrong.',
+    // Seen in 14 days of live reports (2026-12-05): "mistake" as a verb, not a claim.
+    'A learner may mistake the preloaded figures for results of their own input.',
     '',
   ])('a code bug is not a claim: %s', (text) => {
     expect(contentClaimFromWords(text)).toBeNull()

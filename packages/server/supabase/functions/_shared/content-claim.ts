@@ -55,16 +55,16 @@ function isContentClaimKind(v: unknown): v is ContentClaimKind {
 
 /** Says something is wrong or should differ. English, Japanese, Thai. */
 const WRONG =
-  /\b(?:wrong|incorrect|inaccurate|outdated|out of date|not (?:correct|right|accurate|true)|should (?:be|say|read|show|include|have|cost)|is actually|are actually|supposed to (?:be|have|include|cost)|mistake|mistaken|error in)\b|間違|違う|違います|誤り|誤っ|正しくな|おかしい|ผิด|ไม่ถูก/i
+  /\b(?:wrong|incorrect|inaccurate|outdated|out of date|not (?:correct|right|accurate|true)|should (?:be|say|read|show|include|have|cost)|is actually|are actually|supposed to (?:be|have|include|cost)|a mistake in|mistaken|error in)\b|間違|違う|違います|誤り|誤っ|正しくな|おかしい|ผิด|ไม่ถูก/i
 
 /** Content nouns per kind. Order matters: the first kind whose noun is in the sentence wins. */
 const NOUNS: ReadonlyArray<[ContentClaimKind, RegExp]> = [
-  ['translation', /\b(?:translation|translated|mistranslat\w*|transliteration|romani[sz]ation|pronunciation|tone marks?|meaning of)\b|翻訳|訳が|和訳|英訳|読み方|声調|คำแปล|แปล|วรรณยุกต์|การออกเสียง/i],
-  ['price', /\b(?:price|prices|pricing|priced|costs?|fees?|fare|fares|rates?)\b|価格|料金|値段|金額|ราคา|ค่าบริการ/i],
+  ['translation', /\b(?:translation|translated|mistranslat\w*|transliteration|romani[sz]ation|pronunciation|tones?|tone marks?|meaning of)\b|翻訳|訳が|和訳|英訳|読み方|声調|คำแปล|แปล|วรรณยุกต์|การออกเสียง/i],
+  ['price', /\b(?:price|prices|pricing|priced|costs?|fees?|fare|fares)\b|価格|料金|値段|金額|ราคา|ค่าบริการ/i],
   ['hours', /\b(?:opening (?:hours|times|days)|business hours|operating hours|store hours|office hours|holiday hours|closing time|opening time|open (?:on|until|from)|closed on|timetable|event date)\b|営業時間|定休日|開店|閉店|スケジュール|เวลาเปิด|เวลาทำการ|วันหยุด/i],
   ['legal', /\b(?:tax|taxes|vat|gst|sales tax|legal|law|laws|lawful|illegal|terms of (?:service|use)|privacy policy|refund policy|regulation|regulations|compliance|license|licence|disclaimer)\b|税|消費税|法律|法的|規約|利用規約|プライバシーポリシー|ภาษี|กฎหมาย|ข้อกำหนด/i],
   ['entitlement', /\b(?:my plan|the plan|plus plan|pro plan|premium|subscription|subscribers?|free tier|free plan|trial|tier)\b[^.!?\n]{0,60}\b(?:include|includes|included|get|gets|allow|allows|limit|quota|allowance|access)\b|プラン|サブスク|แพ็กเกจ|สมาชิก/i],
-  ['fact', /\b(?:fact|facts|factual|information|info|address|phone number|statistic|statistics|figures?|population|capital of|founded in|born in)\b|情報|住所|電話番号|事実|ข้อมูล|ที่อยู่/i],
+  ['fact', /\b(?:fact|facts|factual|information|info|address|phone number|statistic|statistics|population|capital of|founded in|born in)\b|情報|住所|電話番号|事実|ข้อมูล|ที่อยู่/i],
 ]
 
 /** Code-bug words: a sentence about a key, a crash or a layout is about the app, not the content. */
