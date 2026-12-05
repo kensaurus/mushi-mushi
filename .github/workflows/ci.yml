@@ -116,6 +116,14 @@ jobs:
           node-version: 24
       - name: Check changed packages have a changeset
         run: node scripts/check-changeset-coverage.mjs --base origin/master
+      # 2026-12-05 (OSS release safety): a PR that changes what Mushi does to
+      # customers' apps, repos or sites (merge, revert, autofix, quality gate,
+      # safety stops, SDK config, project_settings defaults) carries an upgrade
+      # note in What's new, or says why none is needed in its body.
+      - name: Check hosted behaviour changes carry an upgrade note
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-behaviour-change-note.mjs --base origin/master
 
   # COMPATIBILITY GATE: every published package promises `engines.node:
   # ">=20.19.0"`, but the build job runs Node 24 only. Pack the CLI and MCP

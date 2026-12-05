@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-06-release-safety",
+      "date": "2026-12-06",
+      "title": "Turn the widget off from the console, and safer Mushi releases",
+      "summary": "If a Mushi Mushi release ever misbehaves on your site, you can now switch the widget off yourself, for every SDK version or only the one at fault. Mushi's own releases now fail their deploy when the API does not answer, and roll back in one step.",
+      "upgrade": {
+        "change": "Health > Safety stops has a new \"Widget on your sites\" switch. It is off (the widget shows) until you turn it on, and nothing else changes for your app.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Turn the widget off\" in Health > Safety stops and save with a reason. Sites show the widget again on their next page load."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Widget on your sites: an owner or admin turns the widget off on the app's sites, for every SDK version or for listed versions, with a reason that goes to the audit log. Sites stop showing it within about 6 minutes."
+        },
+        {
+          "tone": "note",
+          "text": "The switch works in the web SDK release that announces it and every later one. If Mushi cannot be reached, the widget stays on: an outage never hides it."
+        },
+        {
+          "tone": "fix",
+          "text": "A Mushi deploy whose API does not answer now fails instead of passing with a warning, and Mushi can redeploy the previous version in one step."
+        }
+      ]
+    },
+    {
       "id": "2026-12-02-code-map",
       "date": "2026-12-02",
       "title": "The Explore graph shows every file and how they really connect",
