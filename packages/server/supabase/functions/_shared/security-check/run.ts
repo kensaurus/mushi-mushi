@@ -360,8 +360,47 @@ async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, 
     slog.error('security check failed', { projectId, err: msg })
     summary = { ...emptySummary('error', runId, 'The check stopped with an error. Nothing was changed.'), warnings: [msg] }
   }
-  await db.from('security_check_runs').update({ status: summary.status === 'already_running' ? 'error' : summary.status, finished_at: deps.now().toISOString(), summary, error: summary.status === 'error' ? summary.warnings[0] ?? null : null }).eq('id', runId)
+  const status = summary.status === 'already_running' ? 'error' : summary.status
+  const { error: saveErr } = await db.from('security_check_runs').update({ status, finished_at: deps.now().toISOString(), summary: fitRunSummary(summary), error: summary.status === 'error' ? summary.warnings[0] ?? null : null }).eq('id', runId)
+  if (saveErr) {
+    // Never leave the run "running": the page would wait on it forever.
+    slog.error('security check run not stored', { projectId, err: saveErr.message?.slice(0, 200) })
+    const why = 'The check finished, but Mushi could not store its result. Scan again.'
+    await db.from('security_check_runs').update({ status: 'error', finished_at: deps.now().toISOString(), summary: emptySummary('error', runId, why), error: why }).eq('id', runId)
+  }
   return summary
+}
+
+/** security_check_runs.summary holds at most 256 KiB (a CHECK); stay under it with room to spare. */
+const RUN_SUMMARY_MAX_BYTES = 240_000
+
+/**
+ * The summary as stored. One app on a Supabase project shared with others can
+ * carry long drift and advisor migrations; the reports keep each finding's
+ * migration and evidence, so the stored run drops them first, then shortens
+ * messages and target lists. The page reads checked, notChecked, accepted and targets.
+ *
+ * @internal Exported for tests.
+ */
+export function fitRunSummary(summary: SecurityRunSummary): SecurityRunSummary {
+  const bytes = (s: SecurityRunSummary) => new TextEncoder().encode(JSON.stringify(s)).length
+  if (bytes(summary) <= RUN_SUMMARY_MAX_BYTES) return summary
+  const note = 'This run listed too much to keep whole: each finding keeps its migration and evidence on its report.'
+  const lean: SecurityRunSummary = { ...summary, findings: summary.findings.map((f) => ({ ...f, migration: null, evidence: null })), warnings: [...summary.warnings, note] }
+  if (bytes(lean) <= RUN_SUMMARY_MAX_BYTES) return lean
+  const short: SecurityRunSummary = { ...lean, findings: lean.findings.map((f) => ({ ...f, message: f.message.slice(0, 300), advisors: f.advisors.slice(0, 20), ...(f.targets ? { targets: f.targets.slice(0, 200) } : {}) })) }
+  if (bytes(short) <= RUN_SUMMARY_MAX_BYTES) return short
+  // Still too long: keep what a person decided (accepted) first, then as many as fit.
+  const ranked = [...short.findings].sort((a, b) => Number(Boolean(b.accepted)) - Number(Boolean(a.accepted)))
+  const kept: SummaryFinding[] = []
+  let used = bytes({ ...short, findings: [] }) + 200 // room for the warning below
+  for (const f of ranked) {
+    const n = new TextEncoder().encode(JSON.stringify(f)).length + 1
+    if (used + n > RUN_SUMMARY_MAX_BYTES) break
+    used += n
+    kept.push(f)
+  }
+  return { ...short, findings: kept, warnings: [...short.warnings, `${short.findings.length - kept.length} findings are listed on their reports only.`] }
 }
 
 async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId: string): Promise<SecurityRunSummary> {
