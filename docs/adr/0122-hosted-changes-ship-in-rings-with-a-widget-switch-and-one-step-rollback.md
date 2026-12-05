@@ -160,3 +160,12 @@ What we followed:
   - self-host images (still published on promotion, ADR 0062 amendment);
   - SDKs other than web (React Native, Flutter and the native SDKs do not read `paused`
     yet).
+
+## Amendment 2026-12-05: web SDK size budget
+
+The widget switch adds about 560 B to the web SDK's core bundle (95.57 kB without it, 96.13 kB
+with it, gzipped, measured on the release 6 build). The "Core SDK bundle (minified + gzipped)"
+budget in `packages/web/package.json` moves from 96 kB to 96.5 kB so this safety control ships.
+It is temporary: release 7 removes at least 560 B of unused code from the core bundle and puts
+the budget back to 96 kB, recording the sizes before and after. Moving code into on-demand chunks
+to pass the budget does not count (it shrinks the measured file, not what a page downloads).
