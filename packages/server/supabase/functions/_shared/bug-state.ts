@@ -493,7 +493,12 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       deployLive?.state === 'not_live'
         ? ' It is not in production yet.'
         : ' Mushi Mushi has not seen it in production yet.'
-    return make('merged', shipped ? `The fix shipped in PR #${via}.${tail}` : `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+    if (shipped) {
+      // ADR 0119: its own PR closed and the change shipped inside another one, so the chip says
+      // Shipped, not Merged (live walk 2026-12-05: "Merged" above "The fix shipped in PR #1392").
+      return { ...make('merged', `The fix shipped in PR #${via}.${tail}`, NONE, false), label: 'Shipped' }
+    }
+    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
   }
 
   // A machine guess waits for a person (ADR 0075 §7), whatever its fix

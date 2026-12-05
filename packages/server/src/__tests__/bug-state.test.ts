@@ -281,6 +281,16 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'live', label: 'Live' })
   })
 
+  it('a fix shipped inside another PR says Shipped, not Merged (ADR 0119, live walk 2026-12-05)', () => {
+    const batch = stateOf({ ...PERSON, status: 'fixed' }, [
+      attempt({ status: 'completed', pr_url: 'u', pr_number: 1391, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T11:58:37Z', merged_via_pr_number: 1392 }),
+    ])
+    expect(batch).toMatchObject({ state: 'merged', label: 'Shipped' })
+    expect(batch.line).toBe('The fix shipped in PR #1392. Mushi Mushi has not seen it in production yet.')
+    const own = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })])
+    expect(own).toMatchObject({ state: 'merged', label: 'Merged' })
+  })
+
   it('Verified reads Live, never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
     for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
       const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
