@@ -305,9 +305,11 @@
       },
       "examples/e2e-dogfood": {
         "entry": [
-          "playwright.config.ts!",
-          "ci-reporter.ts!",
-          "tests/**/*.spec.ts!"
+          "ci-reporter.ts!"
+        ],
+        "project": [
+          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",
+          "!tests/**!"
         ]
       },
       "apps/admin": {
