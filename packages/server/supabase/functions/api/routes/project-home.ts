@@ -490,7 +490,8 @@ export async function readProjectHome(
         count('reports week', reportCount().gte('created_at', weekStart)),
         count('merged today', mergedCount().gte('merged_at', todayStart)),
         count('merged week', mergedCount().gte('merged_at', weekStart)),
-        count('prs week', mergedCount().not('pr_url', 'is', null).gte('created_at', weekStart)),
+        // One per pull request: a combined fix's children share its PR (ADR 0111).
+        count('prs week', mergedCount().not('pr_url', 'is', null).is('combined_into', null).gte('created_at', weekStart)),
         // A row is one deploy check, not one deploy: count the versions the checks saw.
         within(db.from('deploy_observations').select('observed_version').eq('project_id', id).eq('ok', true).not('observed_version', 'is', null).gte('observed_at', weekStart).limit(1000), 'versions week').then(({ data, error }) => {
           if (error) throw new Error(`versions week: ${error.message}`)

@@ -32,6 +32,7 @@
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { CAPTURES_ONLY_QUEUE_REFUSAL, takesCapturesOnly } from './work-lanes.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -114,6 +115,17 @@ export async function queuedForLocalLanes(db: Db, reportIds: readonly string[], 
       return { error: error.message }
     }
     rows.push(...((data ?? []) as Array<{ report_id: string; lane_id: string }>).filter((r) => r.lane_id !== exceptLaneId))
+    // A report inside a combined fix queued in a lane (ADR 0111) is reserved like a queued one.
+    const part = new Set(unique.slice(i, i + IN_CHUNK))
+    const { data: combinedRows, error: combinedErr } = await db
+      .from('work_queue')
+      .select('lane_id, combined_report_ids')
+      .overlaps('combined_report_ids', [...part])
+    if (combinedErr && combinedErr.code !== '42703' && !missingTable(combinedErr)) return { error: combinedErr.message }
+    for (const r of (combinedRows ?? []) as Array<{ lane_id: string; combined_report_ids: string[] | null }>) {
+      if (r.lane_id === exceptLaneId) continue
+      for (const id of r.combined_report_ids ?? []) if (part.has(id)) rows.push({ report_id: id, lane_id: r.lane_id })
+    }
   }
   if (rows.length === 0) return { ids }
   const laneIds = [...new Set(rows.map((r) => r.lane_id))]
@@ -202,11 +214,12 @@ export async function laneForQueue(
   laneId: string,
   who: { projectId: string; userId: string; apiKeyId?: string | null },
 ): Promise<{ lane: QueueLane } | { error: string; status: 404 | 409 | 503 }> {
-  const { data: lane, error } = await db.from('work_lanes').select('id, project_id, host_id, mode').eq('id', laneId).maybeSingle()
+  const { data: lane, error } = await db.from('work_lanes').select('id, project_id, host_id, mode, min_severity').eq('id', laneId).maybeSingle()
   if (error) return missingTable(error) ? { error: 'No local worker is registered yet.', status: 404 } : { error: 'Could not read the lane. Try again in a minute.', status: 503 }
-  const row = lane as { id: string; project_id: string; host_id: string; mode?: string } | null
+  const row = lane as { id: string; project_id: string; host_id: string; mode?: string; min_severity?: string | null } | null
   if (!row || row.project_id !== who.projectId) return { error: 'That lane does not serve this app.', status: 404 }
   if (row.mode && !QUEUE_MODES.includes(row.mode)) return { error: `That lane is in ${row.mode} mode and takes no reports from a queue.`, status: 409 }
+  if (takesCapturesOnly(row.min_severity)) return { error: CAPTURES_ONLY_QUEUE_REFUSAL, status: 409 }
   let q = db.from('work_hosts').select('id').eq('id', row.host_id).eq('owner_user_id', who.userId).is('revoked_at', null)
   if (who.apiKeyId) q = q.eq('api_key_id', who.apiKeyId)
   const { data: host, error: hostErr } = await q.maybeSingle()
@@ -230,7 +243,14 @@ export async function enqueueReports(
   db: Db,
   lane: QueueLane,
   reportIds: readonly string[],
-  opts: { source: 'console' | 'report_file' | 'requeue' | 'lease_expired' | 'skill_run'; addedBy?: string | null; front?: boolean; now?: Date },
+  opts: {
+    source: 'console' | 'report_file' | 'requeue' | 'lease_expired' | 'skill_run'
+    addedBy?: string | null
+    front?: boolean
+    now?: Date
+    /** Fix selected together (ADR 0111): the other reports the (one) queued report is fixed with, in one PR. */
+    combined?: readonly string[]
+  },
 ): Promise<{ queued: number } | { error: string }> {
   const now = opts.now ?? new Date()
   const base = queuePosition(now, opts.front)
@@ -241,6 +261,7 @@ export async function enqueueReports(
     position: base + i,
     source: opts.source,
     added_by: opts.addedBy ?? null,
+    ...(opts.combined?.length ? { combined_report_ids: [...opts.combined] } : {}),
   }))
   if (rows.length === 0) return { queued: 0 }
   const { data, error } = await db.from('work_queue').upsert(rows, { onConflict: 'lane_id,report_id', ignoreDuplicates: true }).select('id')

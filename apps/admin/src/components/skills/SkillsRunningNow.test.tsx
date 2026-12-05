@@ -13,8 +13,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillRun } from '../../lib/skillRuns'
 
-const state = vi.hoisted(() => ({ runs: [] as unknown[], pipelines: [] as unknown[] }))
-vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { runs: state.runs, skills: [] } })) }))
+const state = vi.hoisted(() => ({ runs: [] as unknown[], pipelines: [] as unknown[], skills: [] as unknown[] }))
+vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { runs: state.runs, skills: state.skills } })) }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: { data: state.pipelines }, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
 }))
@@ -34,6 +34,7 @@ const run = (over: Partial<SkillRun>): SkillRun => ({
   status: 'active',
   stop_reason: null,
   current_report_id: '11111111-2222-3333-4444-555555555555',
+  report_title: null as string | null,
   history: [],
   created_at: '2026-10-26T00:00:00Z',
   updated_at: '2026-10-27T01:00:00Z',
@@ -64,6 +65,19 @@ describe('runningItems', () => {
     ])
   })
 
+  it('names a pipeline in words and keeps the bug title', () => {
+    const items = runningItems({
+      projectId: 'p1',
+      skillRuns: [],
+      pipelines: [pipeline({ report_title: 'Saved search is empty' })],
+    })
+    expect(items[0]).toMatchObject({
+      skill: 'Workflow fix and ship',
+      slug: 'workflow-fix-and-ship',
+      reportTitle: 'Saved search is empty',
+    })
+  })
+
   it('shows only the last run when nothing is running', () => {
     const items = runningItems({
       projectId: 'p1',
@@ -79,6 +93,9 @@ describe('SkillsRunningNow', () => {
   let host: HTMLDivElement
   let root: Root
   beforeEach(() => {
+    state.runs = []
+    state.pipelines = []
+    state.skills = []
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
@@ -134,6 +151,25 @@ describe('SkillsRunningNow', () => {
     expect(host.textContent).toContain('Running now')
   })
 
+  it('names the last run in words and shows the bug title, keeping the slug and short id', async () => {
+    state.runs = [run({
+      status: 'done',
+      stop_reason: 'Finished.',
+      report_title: 'Checkout button does nothing — the handler is missing',
+    })]
+    state.skills = [{ slug: 'audit-accessibility', label: 'Accessibility (WCAG 2.2 AA)', measure: 'axe violations', inCatalog: true }]
+    state.pipelines = []
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {} })))
+    })
+    expect(host.querySelector('[data-testid="skills-running-now"] h2')?.textContent).toBe('Last skill run')
+    expect(host.textContent).toContain('Accessibility (WCAG 2.2 AA)')
+    expect(host.textContent).toContain('audit-accessibility')
+    expect(host.textContent).toContain('Checkout button does nothing')
+    expect(host.textContent).toContain('11111111')
+    expect(host.textContent).not.toContain('the handler is missing')
+  })
+
   it('does not call a finished skill run the last pipeline run on the Pipeline Runs tab', async () => {
     state.runs = [run({ status: 'done', skill_slug: 'audit-ui-states', stop_reason: 'Finished.' })]
     state.pipelines = []
@@ -144,7 +180,7 @@ describe('SkillsRunningNow', () => {
     })
     const heading = host.querySelector('[data-testid="skills-running-now"] h2')
     expect(heading?.textContent).toBe('Last skill run')
-    expect(host.textContent).toContain('audit-ui-states')
+    expect(host.textContent).toContain('Audit ui states')
     expect(host.textContent).toContain('not a pipeline run')
     expect(heading?.textContent).not.toBe('Last run')
   })

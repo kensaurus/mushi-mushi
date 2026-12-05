@@ -18,6 +18,7 @@ import {
   offersFix,
   reportFromPerson,
   verdictLine,
+  SHIP_CHECK_WINDOW_MS,
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
@@ -211,6 +212,24 @@ describe('every state', () => {
     expect(s.line).toMatch(/^PR #9 was closed without merging/)
     // The line says "or close the bug": the page offers that close beside the main button (P-SBC2).
     expect(s.close_offered).toBe(true)
+  })
+
+  // P-SBC5 (2026-12-04): for ~5 min after 56 worker PRs closed, 17 reports invited a retry while
+  // the release-ship check was still linking them to the merged batch that listed them.
+  it('a PR that closed a moment ago says Mushi is checking for a batch, and offers no retry yet', () => {
+    const closedAt = Date.parse('2026-12-04T10:55:00Z')
+    const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1363', pr_number: 1363, pr_state: 'closed', updated_at: '2026-12-04T10:55:00Z' })
+    const at = (ms: number, a: TruthAttempt = closed) =>
+      deriveBugState({ report: PERSON, truth: deriveReportFixTruth({ reportId: 'r1', report: { id: 'r1', status: PERSON.status }, attempts: [a], healthyKeyProviders: new Set(), checkedKeyProviders: new Set() }), attempts: [a], now: ms })
+    const soon = at(closedAt + 5 * 60_000)
+    expect(soon).toMatchObject({ state: 'drafting', label: 'Checking', action: { kind: 'none' } })
+    expect(soon.line).toMatch(/^PR #1363 closed without merging a moment ago\. Mushi Mushi is checking whether another PR, such as a batch, shipped this change/)
+    expect(soon.line).not.toMatch(/Copy the fix prompt/)
+    expect(soon.close_offered).toBeFalsy()
+    // After the window, nothing linked it: the plain closed-PR answer.
+    expect(at(closedAt + SHIP_CHECK_WINDOW_MS)).toMatchObject({ state: 'diagnosed', action: { label: 'Copy the fix prompt' }, close_offered: true })
+    // Already linked to the PR that shipped it: never "checking".
+    expect(at(closedAt + 60_000, { ...closed, merged_via_pr_number: 1420 }).label).not.toBe('Checking')
   })
 
   // Console walk 2026-12-04 (report page gap B): a fix PR folded into a batch keeps the report in

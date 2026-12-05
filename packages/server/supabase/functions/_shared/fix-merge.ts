@@ -36,6 +36,7 @@ import { keepAlive } from './background.ts';
 import { closeReportPipelines } from './report-pipelines-close.ts';
 import { invokeSecurityCheck } from './security-check/invoke.ts';
 import { invokeAiScan } from './ai-scan/invoke.ts';
+import { forEachCombinedChild } from './fix-together-fanout.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -236,6 +237,11 @@ export async function finalizeFixMerge(
      * (merged_via_pr_*) and on the usage event, so "Shipped in #N" can be said.
      */
     shippedVia?: { number: number; url: string; evidence?: string } | null;
+    /**
+     * Set on the call for a child of a combined fix (ADR 0111): the trigger
+     * already copied the lead's merge onto it, so "just merged" is the lead's.
+     */
+    combinedLead?: { justMerged: boolean };
   },
 ): Promise<{ justMerged: boolean; reportStatus: string | null }> {
   const nowDate = new Date();
@@ -248,7 +254,7 @@ export async function finalizeFixMerge(
     .is('merged_at', null)
     .select('id')
     .maybeSingle();
-  const justMerged = !!mergedRow;
+  const justMerged = !!mergedRow || meta.combinedLead?.justMerged === true;
 
   if (!justMerged && attempt.merged_at) {
     await db.from('fix_attempts').update({ pr_state: 'merged' }).eq('id', attempt.id);
@@ -460,6 +466,12 @@ export async function finalizeFixMerge(
     }
   }
 
+  // A combined fix (ADR 0111): every other report the pull request fixed
+  // moves the same way, each on its own.
+  if (!meta.combinedLead) {
+    await forEachCombinedChild(db, attempt.id, 'merge', (child) => finalizeFixMerge(db, child, { ...meta, combinedLead: { justMerged } }));
+  }
+
   return { justMerged, reportStatus };
 }
 
@@ -474,6 +486,24 @@ export async function finalizeFixMerge(
  *     it already or another attempt is still live
  */
 export async function finalizeFixClosedUnmerged(
+  db: Db,
+  attempt: FixAttemptMergeRow,
+  meta: CloseUnmergedMeta,
+): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
+  // GitHub is asked once whether the PR was folded into a batch, for the lead
+  // and every report of a combined fix (ADR 0111): they share the PR.
+  let fold: Promise<{ number: number; url: string } | null> | null = null;
+  const findFold = meta.findFold ? () => (fold ??= meta.findFold!()) : undefined;
+  const result = await closeOneUnmerged(db, attempt, { ...meta, findFold });
+  if (!meta.combinedLead) {
+    await forEachCombinedChild(db, attempt.id, 'close', (child) =>
+      closeOneUnmerged(db, child, { ...meta, findFold, combinedLead: { justClosed: result.justClosed } }),
+    );
+  }
+  return result;
+}
+
+async function closeOneUnmerged(
   db: Db,
   attempt: FixAttemptMergeRow,
   meta: CloseUnmergedMeta,
@@ -505,6 +535,8 @@ export interface CloseUnmergedMeta {
    * `Mushi report: <uuid>`). Asked only when the report would leave Fixing.
    */
   findFold?: () => Promise<{ number: number; url: string } | null>;
+  /** Set on the call for a child of a combined fix (ADR 0111): the trigger already closed it, so "just closed" is the lead's. */
+  combinedLead?: { justClosed: boolean };
 }
 
 async function closeUnmergedBookkeeping(
@@ -523,7 +555,7 @@ async function closeUnmergedBookkeeping(
   if (closeErr) {
     log.error('fix_attempts pr_state=closed update failed', { fixAttemptId: attempt.id, err: closeErr.message });
   }
-  const justClosed = !!closedRow;
+  const justClosed = !!closedRow || meta.combinedLead?.justClosed === true;
 
   if (justClosed) {
     const prNumber = meta.prNumber ?? attempt.pr_number;

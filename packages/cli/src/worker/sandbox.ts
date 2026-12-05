@@ -372,6 +372,8 @@ export function boxMounts(o: {
    * there runs in another. Null keeps the clone's folder read-only.
    */
   hooksCopy?: string | null
+  /** ADR 0112: folders shown read-only on top (a Screens capture's browsers); each must pass safeHomeBind. */
+  extraRo?: readonly string[]
 }): Mount[] {
   const m: Mount[] = [{ op: 'ro', src: '/', dest: '/' }]
   for (const d of ['/tmp', '/var/tmp', '/run']) m.push({ op: 'tmpfs', dest: d })
@@ -382,6 +384,7 @@ export function boxMounts(o: {
   m.push({ op: 'rw', src: o.sandboxHome, dest: BOX_HOME })
   m.push({ op: 'ro', src: o.runDir, dest: BOX_RT })
   for (const t of o.tools) m.push({ op: 'ro', src: t, dest: t })
+  for (const d of o.extraRo ?? []) if (isAbsolute(d) && safeHomeBind(o.home, d) && o.exists(d)) m.push({ op: 'ro', src: d, dest: d })
   const g = o.target.git
   if (g) {
     m.push({ op: 'ro', src: g.commonDir, dest: g.commonDir })
@@ -628,6 +631,12 @@ export interface Sandbox {
   summary: string
   /** Runs the worktree's code (install, git, hooks, tests): no credentials, inside the sandbox when on. */
   repo(t: BoxTarget): RunFn
+  /**
+   * ADR 0112: repo code plus a read-only view of the browsers a Screens capture
+   * drives (Playwright's folder), so the app's dev server and the capture
+   * browser share one sandbox and its loopback. Nothing else changes.
+   */
+  screens?(t: BoxTarget, browsersDir: string | null): RunFn
   /** Runs the coding agent in the worktree. */
   agent(agent: LocalAgent, t: BoxTarget): RunFn
   /** Runs an agent's own command with no worktree (sign-in check, model list), where its runs see the same sign-in. */
@@ -925,6 +934,10 @@ function offSandbox(o: SandboxOptions, root: string, cursorKey: string | null = 
       restoreGitFile(t)
       return o.run(cmd, args, { ...opts, env: { ...repoEnv, ...callerEnv(opts.env) } })
     },
+    screens: (t, browsersDir) => (cmd, args, opts = {}) => {
+      restoreGitFile(t)
+      return o.run(cmd, args, { ...opts, env: { ...repoEnv, ...(browsersDir ? { PLAYWRIGHT_BROWSERS_PATH: browsersDir } : {}), ...callerEnv(opts.env) } })
+    },
     agent: (agent, t) => (cmd, args, opts = {}) => {
       restoreGitFile(t)
       return o.run(cmd, args, { ...opts, env: agentEnvFor(agent) })
@@ -1155,9 +1168,9 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     hookAges.set(d, now)
     return d
   }
-  const boxed = (sandboxHome: string, env: NodeJS.ProcessEnv, t: BoxTarget): RunFn => async (cmd, args, opts = {}) => {
+  const boxed = (sandboxHome: string, env: NodeJS.ProcessEnv, t: BoxTarget, extraRo: readonly string[] = []): RunFn => async (cmd, args, opts = {}) => {
     restoreGitFile(t)
-    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists, hooksCopy: hooksFor(t) })
+    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists, hooksCopy: hooksFor(t), extraRo })
     // The clone's refs are writable (a commit moves the run's branch): checked on the host after every run.
     const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
     if (t.branchRef) runBranches.add(t.branchRef)
@@ -1242,6 +1255,12 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     repo: (t) => {
       const d = freshHome('repo')
       return inHome(d, boxed(d, repoEnvBox(base, o.passEnv), t))
+    },
+    // ADR 0112: a fix's branch capture runs the app's server and the browser in one box; the browsers read-only.
+    screens: (t, browsersDir) => {
+      const d = freshHome('repo')
+      const env = { ...repoEnvBox(base, o.passEnv), ...(browsersDir ? { PLAYWRIGHT_BROWSERS_PATH: browsersDir } : {}) }
+      return inHome(d, boxed(d, env, t, browsersDir ? [browsersDir] : []))
     },
     ...agentViews(null),
     forCursorKey: (key) => ({ ...sandbox, ...agentViews(key) }),

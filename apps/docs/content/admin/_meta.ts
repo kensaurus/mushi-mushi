@@ -28,6 +28,7 @@ export default {
 
   '-- Fix': { type: 'separator', title: '3 · Fix' },
   fixes: 'Fixes',
+  'fix-together': 'Fix selected together',
   pipeline: 'Pipeline',
   'verified-merge': 'Verified merge',
   approvals: 'Waiting for your OK',

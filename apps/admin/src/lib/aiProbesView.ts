@@ -14,10 +14,10 @@ type ProbeOutcome = 'reproduced' | 'not_reproduced' | 'needs_you' | 'not_run'
 type ProbeProof = 'sso_domain' | 'supabase_project' | 'dns' | 'file'
 
 /** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
-export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest' | 'qa_mailbox'
 
 /** What the Send as choice reads like inside a sentence. */
-export const SENT_AS: Record<ProbeAuthMode, string> = { none: '', test_login: ' signed in as your test login', anon_guest: ' signed in as a new guest' }
+export const SENT_AS: Record<ProbeAuthMode, string> = { none: '', test_login: ' signed in as your test login', anon_guest: ' signed in as a new guest', qa_mailbox: ' signed in as your QA mailbox user' }
 
 export interface ProbeResultView {
   id: string
@@ -84,6 +84,8 @@ interface ProbeTargetView {
   /** Probes waiting for the endpoint's next day, and when they may go. */
   waiting?: string[]
   resumeAfter?: string | null
+  /** When an owner or admin said this endpoint runs no tools on the server (ADR 0107), or null. */
+  noToolsAt?: string | null
 }
 
 export interface AiProbesResponse {
@@ -98,6 +100,8 @@ export interface AiProbesResponse {
   /** The Supabase project connected to this app (Settings › General). */
   supabaseRef?: string | null
   testLoginSaved?: boolean
+  /** ADR 0114: whether this server has a QA mailbox, and this app's address once chosen. */
+  qaMailbox?: { available: boolean; address: string | null }
   defaultBodyTemplate?: string
 }
 

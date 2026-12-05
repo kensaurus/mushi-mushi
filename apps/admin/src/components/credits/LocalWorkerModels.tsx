@@ -13,7 +13,7 @@
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout } from '../ui'
 import { usePageData } from '../../lib/usePageData'
-import { LANES_PATH, laneTaking, type WorkerLane, type WorkLanesData } from '../../lib/workers'
+import { LANES_PATH, laneCapturesOnly, laneTaking, type WorkerLane, type WorkLanesData } from '../../lib/workers'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { modelName } from '../../lib/displayName'
 
@@ -69,7 +69,8 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
   const hosts = new Map(data.hosts.map((h) => [h.id, h]))
   const nowOf = (l: WorkerLane): LaneNow =>
     laneTaking(l, hosts.get(l.hostId)) ? 'taking' : hosts.get(l.hostId)?.online ? 'paused' : 'offline'
-  const { live, groups } = groupIdleLanes(data.lanes, nowOf, (id) => hosts.get(id)?.hostname ?? 'unknown machine')
+  // A "Captures only" lane runs no coding model: it has no place in this list.
+  const { live, groups } = groupIdleLanes(data.lanes.filter((l) => !laneCapturesOnly(l)), nowOf, (id) => hosts.get(id)?.hostname ?? 'unknown machine')
   // The out-of-credits flag (id credits_out) is shown at the top of the page with its remedy.
   const idle = (data.flags ?? []).find((f) => f.kind === 'credits_idle' && f.id !== 'credits_out')
   return (

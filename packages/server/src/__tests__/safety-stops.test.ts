@@ -165,6 +165,14 @@ describe('dispatchFixForReport', () => {
     expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'automatic' })).toMatchObject({ ok: true })
     expect(d.table('fix_dispatch_jobs')).toHaveLength(1)
   })
+
+  it('refuses while fixes are paused (Pause: Coding agents), so no job is queued only to be skipped', async () => {
+    const d = db({ automation_switches: [{ project_id: P, dispatch_paused: false, fix_paused: true }] })
+    expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'manual' })).toMatchObject({ ok: false, code: 'PROJECT_PAUSED' })
+    expect(d.table('fix_dispatch_jobs')).toEqual([])
+    d.table('automation_switches')[0].fix_paused = false
+    expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'manual' })).toMatchObject({ ok: true })
+  })
 })
 
 describe('gatedMergePullRequest and trains', () => {

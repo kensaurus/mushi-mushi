@@ -26,6 +26,11 @@ export const SCREENS_SECRET_NAME = 'MUSHI_API_KEY'
 export const SCREENS_VARIABLE_NAME = 'MUSHI_PROJECT_ID'
 /** ux_runs.capture_source of a capture the workflow sent (Maestro, adb, the iOS simulator). */
 export const SCREENS_WORKFLOW_SOURCES: readonly string[] = ['maestro', 'adb', 'simctl']
+/**
+ * ux_runs.status of a capture whose screens landed. A queued, failed or stopped capture took none
+ * (hhtp 2026-12-05: "Last capture" was ticked for a build still running, and for one that failed).
+ */
+export const SCREENS_LANDED_STATUSES: readonly string[] = ['done']
 
 /** GitHub's secret date and Mushi's key date can differ by a few seconds for one press. */
 const CLOCK_SKEW_MS = 120_000

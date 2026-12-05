@@ -51,6 +51,12 @@ Home's open-bug bar counts the same bugs as **Open**.
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
 
+## Fixing several bugs in one pull request
+
+Tick two or more bugs and press **Fix selected together** on the bulk bar. One agent fixes them
+all in one pull request, on your own worker or on Mushi cloud. The result says what went in and
+why any stayed out. See [Fix selected together](/admin/fix-together).
+
 ## Closing bugs
 
 Close a bug from its page (**Not a code bug**, the **Status** select, or **It is fixed: close**

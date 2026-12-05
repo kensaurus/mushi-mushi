@@ -284,4 +284,16 @@ describe('POST /v1/admin/projects/:id/reports', () => {
     expect(res.body.data?.queued).toEqual({ laneId: LANE })
     expect(db.table('work_queue')).toEqual([expect.objectContaining({ lane_id: LANE, project_id: P1, report_id: res.body.data?.reportId, source: 'report_file', added_by: 'u1' })])
   })
+
+  it('a "Captures only" lane files nothing: it never fixes code', async () => {
+    const { db, app } = setup()
+    const LANE = '7000000c-0000-4000-8000-000000000000'
+    db.table('work_lanes').push({ id: LANE, project_id: P1, host_id: 'h1', mode: 'fix', min_severity: 'captures_only' })
+    db.table('work_hosts').push({ id: 'h1', owner_user_id: 'u1', revoked_at: null })
+    const res = await app.call(P1, { title: 'Checkout total wrong', description: 'Adds tax twice.', queue: { laneId: LANE } })
+    expect(res.status).toBe(409)
+    expect(res.body.error?.message).toMatch(/takes captures only/)
+    expect(rows(db, 'reports')).toHaveLength(0)
+    expect(db.table('work_queue')).toHaveLength(0)
+  })
 })

@@ -57,6 +57,12 @@ export interface TruthAttempt {
   started_at?: string | null
   /** When a production deploy containing the merged fix was first seen (fix-live.ts); null until proven. */
   live_at?: string | null
+  /**
+   * The row's last write. A closed PR stamps it when it closes, and nothing
+   * revisits a closed attempt, so the bug page can tell a PR that closed a
+   * moment ago (bug-state.ts, P-SBC5).
+   */
+  updated_at?: string | null
 }
 
 export interface TruthReport {

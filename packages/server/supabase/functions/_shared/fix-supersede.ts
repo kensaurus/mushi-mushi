@@ -27,7 +27,7 @@ const slog = log.child('fix-supersede')
 
 /** The fix_attempts columns the reuse and supersede rules read. */
 const REPORT_FIX_PR_COLUMNS =
-  'id, project_id, report_id, agent, branch, branch_name, commit_sha, pr_url, pr_number, pr_state, merged_at, status, created_at'
+  'id, project_id, report_id, agent, branch, branch_name, commit_sha, pr_url, pr_number, pr_state, merged_at, status, created_at, combined_into'
 
 type ReportFixPrFullRow = ReportFixPrRow & {
   project_id: string
@@ -50,7 +50,19 @@ export async function loadReportFixPrs(db: Db, projectId: string, reportId: stri
     slog.warn('fix PRs of the report not read', { reportId, err: error.message })
     return null
   }
-  return (data ?? []) as unknown as ReportFixPrFullRow[]
+  // A combined fix's PR (ADR 0111) fixes other reports too: one report's own
+  // fix never reuses it nor closes it. Its children carry combined_into; its
+  // lead is the attempt they point at.
+  const rows = (data ?? []) as unknown as Array<ReportFixPrFullRow & { combined_into?: string | null }>
+  const own = rows.filter((r) => !r.combined_into)
+  if (own.length === 0) return []
+  const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('combined_into').in('combined_into', own.map((r) => r.id))
+  if (kidsErr) {
+    if (kidsErr.code !== '42703') slog.warn('combined fixes of the report not read', { reportId, err: kidsErr.message })
+    return kidsErr.code === '42703' ? own : null
+  }
+  const leads = new Set(((kids ?? []) as Array<{ combined_into: string | null }>).map((k) => k.combined_into))
+  return own.filter((r) => !leads.has(r.id))
 }
 
 /**

@@ -25,8 +25,8 @@ const LINK = 'https://cursor.com/loginDeepControl?challenge=abcDEF123_-xyz&uuid=
 
 describe('cursor-login rules', () => {
   it('takes only an e-mail address as the account, lowercased', () => {
-    expect(parseCursorAccount(' Kensaurus@Gmail.com ')).toBe('kensaurus@gmail.com')
-    for (const bad of ['', 'kensaurus', 'a b@c.com', 'x@y', `${'x'.repeat(250)}@g.com`, null, 7]) expect(parseCursorAccount(bad)).toBeNull()
+    expect(parseCursorAccount(' Dev@Example.com ')).toBe('dev@example.com')
+    for (const bad of ['', 'dev', 'a b@c.com', 'x@y', `${'x'.repeat(250)}@g.com`, null, 7]) expect(parseCursorAccount(bad)).toBeNull()
   })
 
   it('reads a report only with a request id, a known state, and Cursor\'s own link on link_ready', () => {
@@ -38,11 +38,11 @@ describe('cursor-login rules', () => {
     // A link on any other state is dropped.
     expect(parseCursorLoginReport({ requestId: RID, state: 'signed_in', url: LINK })!.url).toBeNull()
     // Details are cleaned like every log line: no link, e-mails masked.
-    expect(parseCursorLoginReport({ requestId: RID, state: 'failed', detail: `go to ${LINK} as kensaurus@gmail.com` })!.detail).toBe('go to [sign-in link hidden] as k***@g***.com')
+    expect(parseCursorLoginReport({ requestId: RID, state: 'failed', detail: `go to ${LINK} as dev@example.com` })!.detail).toBe('go to [sign-in link hidden] as d***@e***.com')
   })
 
   it('folds in the open request\'s report only, and keeps the link only while it is the step', () => {
-    const stored = newCursorLogin(RID, 'kensaurus@gmail.com', NOW)
+    const stored = newCursorLogin(RID, 'dev@example.com', NOW)
     const linked = mergeCursorLoginReport(stored, parseCursorLoginReport({ requestId: RID, state: 'link_ready', url: LINK }), NOW)!
     expect(linked).toMatchObject({ state: 'link_ready', url: LINK })
     const other = mergeCursorLoginReport(linked, parseCursorLoginReport({ requestId: '5000000b-0000-4000-8000-000000000000', state: 'signed_in' }), NOW)!
@@ -54,16 +54,16 @@ describe('cursor-login rules', () => {
   })
 
   it('shows the link to the owner alone, and masks the account for everyone else', () => {
-    const linked = { ...newCursorLogin(RID, 'kensaurus@gmail.com', NOW), state: 'link_ready' as const, url: LINK }
+    const linked = { ...newCursorLogin(RID, 'dev@example.com', NOW), state: 'link_ready' as const, url: LINK }
     expect(cursorLoginView(linked, NOW, { owner: true, withUrl: true })!.url).toBe(LINK)
     expect(cursorLoginView(linked, NOW, { owner: true, withUrl: false })!.url).toBeUndefined()
     const member = cursorLoginView(linked, NOW, { owner: false, withUrl: true })!
     expect(member.url).toBeUndefined()
-    expect(member.account).toBe('k***@g***.com')
+    expect(member.account).toBe('d***@e***.com')
   })
 
   it('an unfinished request expires after an hour and stops being sent to the machine', () => {
-    const stored = newCursorLogin(RID, 'kensaurus@gmail.com', NOW)
+    const stored = newCursorLogin(RID, 'dev@example.com', NOW)
     expect(pendingCursorLogin(stored, NOW)).toEqual({ requestId: RID })
     const later = new Date(NOW.getTime() + CURSOR_LOGIN_OPEN_MS + 1)
     expect(pendingCursorLogin(stored, later)).toBeNull()

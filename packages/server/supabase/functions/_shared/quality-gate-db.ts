@@ -24,8 +24,9 @@ import {
   type QualityPolicy,
   type QualityResult,
   type QualityVerdict,
-  type ScreenScore,
 } from './quality-gate.ts'
+import { screenPairFor } from './screen-pair-db.ts'
+import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
 export const QUALITY_RECHECK_MS = 30 * 60_000
@@ -100,40 +101,6 @@ async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' 
     .limit(10)
   if (error) return []
   return (data ?? []) as Array<{ id: string; goal: string | null; reached: boolean | null; stalled_at: string | null; status: string; started_at: string }>
-}
-
-/**
- * Screen scores of this head (scorecard runs on its commit or branch) and,
- * for each scored path, the latest earlier score from any other scorecard run
- * of the app (the baseline).
- */
-export async function screenScoresFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<ScreenScore[]> {
-  // A branch name goes into a PostgREST filter: only plain git branch characters.
-  const safeBranch = branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch) ? branch : null
-  const runs = await runsFor(db, projectId, 'scorecard', headSha, safeBranch)
-  if (runs.length === 0) return []
-  const runIds = runs.map((r) => r.id)
-  const { data: after } = await db.from('ux_surfaces').select('path, score, updated_at').in('run_id', runIds).not('score', 'is', null)
-  const latestAfter = new Map<string, number>()
-  for (const s of ((after ?? []) as Array<{ path: string; score: number; updated_at: string }>).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
-    if (!latestAfter.has(s.path)) latestAfter.set(s.path, Number(s.score))
-  }
-  if (latestAfter.size === 0) return []
-  const paths = [...latestAfter.keys()].slice(0, 30)
-  const { data: before } = await db
-    .from('ux_surfaces')
-    .select('path, score, updated_at, run_id')
-    .eq('project_id', projectId)
-    .in('path', paths)
-    .not('score', 'is', null)
-    .not('run_id', 'in', `(${runIds.join(',')})`)
-    .order('updated_at', { ascending: false })
-    .limit(300)
-  const latestBefore = new Map<string, number>()
-  for (const s of (before ?? []) as Array<{ path: string; score: number }>) {
-    if (!latestBefore.has(s.path)) latestBefore.set(s.path, Number(s.score))
-  }
-  return paths.map((path) => ({ path, before: latestBefore.get(path) ?? null, after: latestAfter.get(path) ?? null }))
 }
 
 export async function journeysFor(db: SupabaseClient, projectId: string, headSha: string, branch: string | null): Promise<JourneyRun[]> {
@@ -214,6 +181,51 @@ export async function readQuality(db: SupabaseClient, fixAttemptId: string, head
   return rowToStored(data as Record<string, unknown>)
 }
 
+/** A branch capture of this head ended after the stored verdict (ADR 0112): check again now, not in 30 minutes. */
+async function capturedSince(db: SupabaseClient, attempt: QualityAttempt, headSha: string, since: string): Promise<boolean> {
+  const { data } = await db
+    .from('ux_runs')
+    .select('id')
+    .eq('project_id', attempt.project_id)
+    .eq('kind', 'scorecard')
+    .eq('current_progress->>kind', 'branch_capture')
+    .eq('current_progress->>fix_attempt_id', attempt.id)
+    .eq('current_progress->>head_sha', headSha)
+    .gt('finished_at', since)
+    .limit(1)
+  return !!data && (data as unknown[]).length > 0
+}
+
+/** Pure: add what happens to the screens check next to its detail and the not-checked list. */
+export function noteOnScreens(result: QualityResult, note: string): void {
+  const c = result.checks.find((x) => x.id === 'screens')
+  if (!c) return
+  c.detail = `${c.detail} ${note}`.trim()
+  const i = result.notChecked.findIndex((d) => d.startsWith("This change's screens"))
+  if (i >= 0) result.notChecked[i] = c.detail
+}
+
+/** Queue this head's branch capture; the sentence for the fix (queued, or why not), or null. Never throws. */
+async function queueScreensFor(db: SupabaseClient, attempt: QualityAttempt, headSha: string, files: readonly ChangedFile[], now: Date): Promise<string | null> {
+  try {
+    const { data: a } = await db.from('fix_attempts').select('pr_url, branch').eq('id', attempt.id).maybeSingle()
+    const fix = (a ?? {}) as { pr_url?: string | null; branch?: string | null }
+    const q = await queueBranchCapture(db as never, {
+      projectId: attempt.project_id,
+      attempt: { id: attempt.id, branch: fix.branch ?? attempt.branch, pr_url: fix.pr_url ?? null },
+      headSha,
+      baseRef: null,
+      files: files.map((f) => f.filename),
+      requestedBy: null,
+      now,
+    })
+    if (q.ok) return q.created ? 'A worker of this app will capture its base and head to compare.' : null
+    return q.code === 'NO_SERVE_COMMAND' || q.code === 'NO_REPO' || q.code === 'BUDGET' ? q.message : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Evaluate a fix PR head and store the verdict. Reuses a verdict younger than
  * QUALITY_RECHECK_MS unless `force`. Returns null when the gate is off for the
@@ -239,12 +251,14 @@ export async function evaluateFixQuality(
   const policy = await loadQualityPolicy(db, attempt.project_id)
   if (!policy) return null
   const existing = await readQuality(db, attempt.id, headSha)
-  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS) return { policy, quality: existing }
+  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
+    return { policy, quality: existing }
+  }
 
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
-  const [scores, journeys, modelRecord, aiReview] = await Promise.all([
-    screenScoresFor(db, attempt.project_id, headSha, attempt.branch),
+  const [screenPair, journeys, modelRecord, aiReview] = await Promise.all([
+    screenPairFor(db, attempt.project_id, attempt.id, headSha),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
     madeBy.model ? modelRecordFor(db, attempt.project_id, madeBy.model, now) : Promise.resolve(null),
     aiReviewFor(db, attempt.id, headSha),
@@ -254,13 +268,19 @@ export async function evaluateFixQuality(
     files: listed?.files ?? [],
     filesComplete: listed ? listed.complete : false,
     model: madeBy.model,
-    scores,
+    screenPair,
     journeys,
     policy,
     title: input.title,
     modelRecord,
     aiReview,
   })
+  // A screen change with no capture of this head: queue one for a worker of the app (ADR 0112), and say
+  // on the fix what happens next, or why it cannot (no serve command, no pull request).
+  if (result.uiTouched && screenPair === null && policy.mode !== 'off') {
+    const note = await queueScreensFor(db, attempt, headSha, listed?.files ?? [], now)
+    if (note) noteOnScreens(result, note)
+  }
   const row = {
     fix_attempt_id: attempt.id,
     project_id: attempt.project_id,

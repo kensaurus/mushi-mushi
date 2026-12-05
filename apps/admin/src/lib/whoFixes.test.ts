@@ -107,6 +107,18 @@ describe('whoFixesRows', () => {
     expect(row!.action.label).toBe('Fix one now')
   })
 
+  it('who pays never shows a whole account address, even the one the machine was set to (2026-12-05)', () => {
+    const data: Data = {
+      generatedAt: '2026-12-04T10:00:00Z',
+      accounts: [TEAM_KEY],
+      apps: [app({ projectId: 'p1', name: 'shop', cursor: [{ accountId: 'k-team', skip: null, fixes: true }], cursorFixer: 'k-team' })],
+    }
+    const h = host({ cursorAccount: 'dev@example.com', status: { checks: { cursor: { result: 'expected', ageSec: 30, detail: '', account: null } } } })
+    const [row] = whoFixesRows(data, lanesOf([h], [lane()]), NOW)
+    expect(row!.fixers[0]!.pays).toBe('Cursor sign-in d***@e***.com')
+    expect(JSON.stringify(row)).not.toContain('dev@example.com')
+  })
+
   it('no Cursor key: cannot be fixed, and the step is to add one', () => {
     const data: Data = { generatedAt: '2026-12-04T10:00:00Z', accounts: [], apps: [app({ projectId: 'p1', name: 'shop' })] }
     const [row] = whoFixesRows(data, null, NOW)

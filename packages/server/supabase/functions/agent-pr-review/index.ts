@@ -577,6 +577,8 @@ export async function enqueueBackfill(db: SupabaseClient, limit: number, now: Da
       .from('fix_attempts')
       .select('id, project_id, report_id, pr_url')
       .in('agent', [...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS])
+      // One review per PR: a combined fix's lead (ADR 0111).
+      .is('combined_into', null)
       .eq('status', 'completed')
       .not('pr_url', 'is', null)
       .in('pr_state', ['open', 'draft'])

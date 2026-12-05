@@ -29,6 +29,7 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { BulkBar } from '../components/reports/BulkBar'
 import { PhoneCollapse } from '../components/reports/PhoneCollapse'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
+import { FixTogetherButton } from '../components/reports/FixTogetherButton'
 import { usePageCopy } from '../lib/copy'
 import { HelpOverlay } from '../components/reports/HelpOverlay'
 import { ReportsFilterBar, type ContextChip } from '../components/reports/ReportsFilterBar'
@@ -1171,7 +1172,19 @@ export function ReportsPage() {
         }}
         extra={
           bulkWorkerProjectId ? (
-            <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
+            <>
+              {/* ADR 0111: the selected findings in one pull request, the bar's one main action. */}
+              <FixTogetherButton
+                projectId={bulkWorkerProjectId}
+                reportIds={[...selected]}
+                titleOf={(id) => {
+                  const r = reports.find((x) => x.id === id)
+                  return r?.summary || r?.description?.slice(0, 80) || id.slice(0, 8)
+                }}
+                onStarted={reloadAll}
+              />
+              <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
+            </>
           ) : null
         }
       />

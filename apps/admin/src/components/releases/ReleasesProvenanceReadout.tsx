@@ -18,7 +18,7 @@ interface Props {
 export function ReleasesProvenanceReadout({ stats, fetchedAt, validating }: Props) {
   if (!stats.projectId) return null
 
-  const releasesApi = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/projects/${encodeURIComponent(stats.projectId)}/releases`
+  const releasesApi = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/releases`
 
   const rows: DetailRowItem[] = [
     {

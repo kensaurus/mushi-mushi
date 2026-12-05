@@ -16,7 +16,8 @@ describe('Use Cursor credits on this worker', () => {
     expect(cursorCreditsOnWorker({ ...host, mine: false }).offer).toBe(false)
     expect(cursorCreditsOnWorker({ ...host, revoked: true }).offer).toBe(false)
     const signedIn = { ...host, status: { agent: 'claude', checks: { cursor: { result: 'expected', account: 'someone@example.com' } } } }
-    expect(cursorCreditsOnWorker(signedIn).signedInAs).toBe('someone@example.com')
+    // Never a whole address on the Workers page (2026-12-05).
+    expect(cursorCreditsOnWorker(signedIn).signedInAs).toBe('s***@e***.com')
     const out = { ...host, status: { agent: 'claude', checks: { cursor: { result: 'signed_out', account: 'someone@example.com' } } } }
     expect(cursorCreditsOnWorker(out).signedInAs).toBeNull()
     expect(CURSOR_ON_WORKER_NOTE).toMatch(/own gh/)
@@ -24,7 +25,7 @@ describe('Use Cursor credits on this worker', () => {
 
   it("ADR 0080: reads Cursor's own check on a Claude Code machine, and says what to do first when it cannot sign in yet", () => {
     const fresh = { ...host, canLaneAgent: true, cursorAccount: 'someone@example.com', status: { agent: 'claude', agentChecks: { cursor: { result: 'signed_in' } } } }
-    expect(cursorCreditsOnWorker(fresh).signedInAs).toBe('someone@example.com')
+    expect(cursorCreditsOnWorker(fresh).signedInAs).toBe('s***@e***.com')
     const noCli = { ...host, canSwitchAccount: false, canLaneAgent: true, status: { agent: 'claude', agentChecks: { cursor: { result: 'missing' } } } }
     expect(cursorCreditsOnWorker(noCli)).toMatchObject({ offer: false, needs: 'install' })
     expect(cursorCreditsOnWorker({ ...host, canSwitchAccount: false, status: { agent: 'claude' } })).toMatchObject({ offer: false, needs: 'update_cli' })

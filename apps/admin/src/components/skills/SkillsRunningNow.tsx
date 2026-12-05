@@ -8,7 +8,10 @@
  *            - skill runs (ADR 0042, started from Spend credits): the round,
  *              and the bug that round is working on;
  *            - skill pipelines on a bug: the step it is on.
- *          With nothing running it shows the last run instead. A finished
+ *          With nothing running it shows the last run instead. The skill is
+ *          named in words (the catalog label, or the slug read as words) and
+ *          the bug by its title. The hyphenated id and the short bug id stay
+ *          beside those names. A finished
  *          skill run is titled "Last skill run". On the Pipeline Runs tab
  *          the card says that run is not a pipeline run, so the empty
  *          pipeline list does not read as missing history. The one action
@@ -16,12 +19,13 @@
  *          skill, where the bug is picked by title.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Card } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { relativeTime } from '../../lib/setupGuideSteps'
-import { loadSkillRuns, skillRunLine, type SkillRun } from '../../lib/skillRuns'
+import { loadSkillRuns, skillRunLine, type SkillRun, type SkillRunSkill } from '../../lib/skillRuns'
+import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../../lib/skillDisplay'
 
 interface PipelineRunLite {
   id: string
@@ -31,6 +35,8 @@ interface PipelineRunLite {
   mode: 'handoff' | 'cloud'
   status: string
   created_at: string
+  /** The bug's title, when the pipeline list could read it. */
+  report_title?: string | null
   steps?: Array<{ step_index: number; status: string }>
   skill_pipeline_step_runs?: Array<{ step_index: number; status: string }>
 }
@@ -39,7 +45,12 @@ interface PipelineRunLite {
 export interface RunningItem {
   id: string
   kind: 'skill_run' | 'pipeline'
+  /** Readable skill name. */
   skill: string
+  /** Hyphenated id, shown beside the name when it is not that name. */
+  slug: string
+  /** Raw bug title from the list, or null. */
+  reportTitle: string | null
   running: boolean
   /** "Round 2 of 3" / "Step 2 of 4" / "Done: …" */
   where: string
@@ -61,18 +72,28 @@ function pipelineWhere(run: PipelineRunLite): string {
   return `Step ${Math.min(current, total)} of ${total}${run.mode === 'handoff' ? ' · waiting on your editor' : ''}`
 }
 
+function namedSkill(slug: string, labels: ReadonlyMap<string, string> | undefined): { skill: string; slug: string } {
+  return { slug, skill: skillDisplayName({ slug, label: labels?.get(slug) }) }
+}
+
 /**
  * @internal Exported for tests. This app's skill runs and pipelines as one
  * list: running first, newest first; with nothing running, the one latest run.
  */
-export function runningItems(input: { projectId: string; skillRuns: readonly SkillRun[]; pipelines: readonly PipelineRunLite[] }): RunningItem[] {
+export function runningItems(input: {
+  projectId: string
+  skillRuns: readonly SkillRun[]
+  pipelines: readonly PipelineRunLite[]
+  skillLabels?: ReadonlyMap<string, string>
+}): RunningItem[] {
   const items: RunningItem[] = [
     ...input.skillRuns
       .filter((r) => r.project_id === input.projectId)
       .map((r) => ({
         id: r.id,
         kind: 'skill_run' as const,
-        skill: r.skill_slug,
+        ...namedSkill(r.skill_slug, input.skillLabels),
+        reportTitle: r.report_title ?? null,
         running: r.status === 'active',
         where: skillRunLine(r),
         reportId: r.current_report_id,
@@ -82,7 +103,8 @@ export function runningItems(input: { projectId: string; skillRuns: readonly Ski
     ...input.pipelines.map((p) => ({
       id: p.id,
       kind: 'pipeline' as const,
-      skill: p.root_skill_slug,
+      ...namedSkill(p.root_skill_slug, input.skillLabels),
+      reportTitle: p.report_title ?? null,
       running: PIPELINE_OPEN.has(p.status),
       where: pipelineWhere(p),
       reportId: p.report_id,
@@ -92,6 +114,19 @@ export function runningItems(input: { projectId: string; skillRuns: readonly Ski
   ].sort((a, b) => b.at.localeCompare(a.at))
   const running = items.filter((i) => i.running)
   return running.length > 0 ? running : items.slice(0, 1)
+}
+
+/** The bug this run is on: its title, and the short id when the title is shown. */
+function BugIdLink({ reportId, reportTitle }: { reportId: string; reportTitle: string | null }) {
+  const bug = bugRunLabel(reportId, reportTitle)
+  return (
+    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
+      <Link to={`/reports/${reportId}`} className="min-w-0 truncate text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
+        {bug.label}
+      </Link>
+      {bug.shortId ? <span className="shrink-0 text-2xs tabular-nums text-fg-faint">{bug.shortId}</span> : null}
+    </span>
+  )
 }
 
 /** "Running now" while work is in flight. A finished skill run is not a pipeline run. */
@@ -114,12 +149,14 @@ interface Props {
 
 export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false }: Props) {
   const [skillRuns, setSkillRuns] = useState<SkillRun[] | null>(null)
+  const [skillCatalog, setSkillCatalog] = useState<SkillRunSkill[]>([])
   useEffect(() => {
     let cancelled = false
     void loadSkillRuns().then((res) => {
       if (cancelled) return
       // An API without skill runs answers another shape: show none rather than break the page.
       setSkillRuns(res.ok && Array.isArray(res.data?.runs) ? res.data!.runs : [])
+      setSkillCatalog(res.ok && Array.isArray(res.data?.skills) ? res.data!.skills : [])
     })
     return () => {
       cancelled = true
@@ -129,8 +166,11 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
     deps: [projectId],
   })
 
+  const skillLabels = useMemo(() => new Map(skillCatalog.map((s) => [s.slug, s.label])), [skillCatalog])
   const ready = skillRuns != null && (pipelines.data != null || pipelines.error != null)
-  const items = ready ? runningItems({ projectId, skillRuns: skillRuns ?? [], pipelines: pipelines.data?.data ?? [] }) : []
+  const items = ready
+    ? runningItems({ projectId, skillRuns: skillRuns ?? [], pipelines: pipelines.data?.data ?? [], skillLabels })
+    : []
   const skillRunOnly = items.length > 0 && items.every((i) => i.kind === 'skill_run')
   if (hideWhenEmpty && ready && items.length === 0) return null
 
@@ -157,14 +197,15 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
           {items.map((i) => (
             <li key={`${i.kind}:${i.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
               <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${i.running ? 'bg-info motion-safe:animate-pulse' : 'bg-fg-faint'}`} />
-              <Link to={i.to} className="min-w-0 flex-1 basis-48 truncate font-mono text-xs text-fg hover:underline">
-                {i.skill}
+              <Link to={i.to} className="min-w-0 flex-1 basis-48 truncate text-xs text-fg hover:underline">
+                <span className="font-medium">{i.skill}</span>
+                {skillSlugIsSecondary(i.slug, i.skill) ? (
+                  <span className="ml-1.5 font-mono text-2xs text-fg-muted">{i.slug}</span>
+                ) : null}
               </Link>
               <span className="shrink-0 text-2xs text-fg-secondary">{i.where}</span>
               {i.reportId ? (
-                <Link to={`/reports/${i.reportId}`} className="shrink-0 text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
-                  Bug {i.reportId.slice(0, 8)}
-                </Link>
+                <BugIdLink reportId={i.reportId} reportTitle={i.reportTitle} />
               ) : (
                 <span className="shrink-0 text-2xs text-fg-faint">No bug yet</span>
               )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appIdChoices, automationLine, capturesOnComputer, livePr, loadState, screensCard, workerRunLine } from './ScreensAutoCapture'
+import { appIdChoices, automationLine, captureStartedNote, capturesOnComputer, livePr, loadState, screensCard, workerRunLine } from './ScreensAutoCapture'
 
 const base = { repo: 'acme/shop', connected: true, workflowPath: '.github/workflows/mushi-screens.yml', actionsUrl: null }
 const pr = (state: 'open' | 'merged' | 'closed' | null) => ({ url: 'https://github.com/acme/shop/pull/483', number: 483, state, appId: 'com.example.shop' })
@@ -121,6 +121,19 @@ describe('Automatic captures', () => {
       expect(workerRunLine({ worker: k, workerRun: run('done') })).toBeNull()
     })
 
+    // hhtp 2026-12-05: a Capture now (and iPhone) beside "Building your app"; the server now sends
+    // only a capture that landed as lastCapture, so a failed one never reads as "Working".
+    it('offers no second capture while one is on its way, and a failed one after the last landed is the problem', () => {
+      const landed = { at: '2026-11-30T10:00:00Z', platform: 'android', status: 'done' }
+      const building = screensCard({ ...ready, worker: k, workerRun: run('building'), lastCapture: landed })
+      expect(building).toMatchObject({ state: 'running', primary: null })
+      expect(building.ticks[2]).toMatchObject({ done: true, fix: null })
+      expect(screensCard({ ...ready, worker: k, lastCapture: landed }).ticks[2]!.fix).toBe('capture')
+      const failed = screensCard({ ...ready, worker: k, workerRun: run('failed', 'The capture failed while starting the emulator.'), lastCapture: landed })
+      expect(failed).toMatchObject({ state: 'problem', primary: { action: 'capture', label: 'Capture again' } })
+      expect(failed.line).toBe('The last capture on k did not finish: The capture failed while starting the emulator.')
+    })
+
     it('a capture that did not finish is the problem, with its reason and Capture again', () => {
       const v = screensCard({ ...ready, worker: k, workerRun: run('failed', 'The capture failed while starting the emulator.') })
       expect(v).toMatchObject({ state: 'problem', primary: { action: 'capture', label: 'Capture again' } })
@@ -138,5 +151,14 @@ describe('Automatic captures', () => {
       // Without a computer that can capture, the old workflow stays as it was.
       expect(screensCard({ ...ready, workflowVersion: 1, worker: null }).primary).toEqual({ action: 'capture', label: 'Capture now' })
     })
+  })
+})
+
+// Live re-capture 2026-12-04 (lets-talk): "Capture again" answered a capture already open, and the card said "Capture started".
+describe('what Capture now says', () => {
+  it('a capture already on its way is said as such, never as a new start', () => {
+    expect(captureStartedNote({ runId: '20261204-133410-24vw', capturedOn: 'k', already: true })).toBe('A capture is already on its way on k. Its screens show here when it lands.')
+    expect(captureStartedNote({ runId: '20261204-150000-abcd', capturedOn: 'k' })).toBe('Capture started. GitHub builds your app, then k takes the screens. This usually takes 15 to 60 minutes.')
+    expect(captureStartedNote({ reason: 'No computer of yours can capture.' })).toBe('Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 60 minutes. No computer of yours can capture.')
   })
 })

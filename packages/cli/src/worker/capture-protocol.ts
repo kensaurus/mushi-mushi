@@ -205,11 +205,54 @@ function parseWebCaptureTarget(t: Record<string, unknown>, runId: string): Parse
   return { ok: true, value: { runId, platform: 'web', url: url.toString(), viewport: { width: v.width, height: v.height }, pages, account } }
 }
 
+/**
+ * A fix's branch capture (ADR 0112): the worker serves the fix's merge-base
+ * and its head from its own clone, in its sandbox with the app's serve
+ * command, takes the same pages from both and uploads them into one run.
+ */
+export interface BranchCaptureTarget {
+  runId: string
+  platform: 'branch'
+  /** owner/repo */
+  repo: string
+  headSha: string
+  /** The branch the fix targets; null = the repo's default branch. */
+  baseRef: string | null
+  pages: Array<{ key: string; path: string; label: string }>
+  viewport: { width: number; height: number }
+  /** The app's own command; {port} is filled in. Run by sh in the sandbox. */
+  serveCommand: string
+  account: { email: string; password: string; name: string } | null
+}
+
+const SHA40_RE = /^[0-9a-f]{40}$/
+const REPO_SLUG_RE = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/
+const GIT_REF_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._\/-]{1,200}$/
+
+/** A branch capture claim's target, checked field by field. The errors never repeat the account. */
+function parseBranchCaptureTarget(t: Record<string, unknown>, runId: string): Parsed<BranchCaptureTarget> {
+  if (typeof t.repo !== 'string' || !REPO_SLUG_RE.test(t.repo)) return { ok: false, message: "the branch capture claim's repository is malformed" }
+  if (typeof t.headSha !== 'string' || !SHA40_RE.test(t.headSha)) return { ok: false, message: "the branch capture claim's commit is malformed" }
+  if (t.baseRef != null && (typeof t.baseRef !== 'string' || !GIT_REF_RE.test(t.baseRef))) return { ok: false, message: "the branch capture claim's base branch is malformed" }
+  if (typeof t.serveCommand !== 'string' || !t.serveCommand.trim() || t.serveCommand.length > 300 || CONTROL_RE.test(t.serveCommand)) {
+    return { ok: false, message: "the branch capture claim's serve command is malformed" }
+  }
+  // The rest is a web capture's: the same pages, browser size and test account rules.
+  const web = parseWebCaptureTarget({ ...t, url: 'http://127.0.0.1/' }, runId)
+  if (!web.ok) return { ok: false, message: web.message.replace('web capture', 'branch capture') }
+  if (web.value.pages.length > 8) return { ok: false, message: 'the branch capture claim has too many pages' }
+  return {
+    ok: true,
+    value: { runId, platform: 'branch', repo: t.repo, headSha: t.headSha, baseRef: (t.baseRef as string | null) ?? null, pages: web.value.pages, viewport: web.value.viewport, serveCommand: t.serveCommand.trim(), account: web.value.account },
+  }
+}
+
 /** The capture claim's target, checked field by field. Anything else is refused. */
-export function parseCaptureTarget(raw: unknown): Parsed<CaptureTarget | WebCaptureTarget> {
+export function parseCaptureTarget(raw: unknown): Parsed<CaptureTarget | WebCaptureTarget | BranchCaptureTarget> {
   const t = (raw ?? {}) as Record<string, unknown>
   if (typeof t.runId !== 'string' || !RUN_ID_RE.test(t.runId)) return { ok: false, message: 'the capture claim has no run id' }
   if (t.platform === 'web') return parseWebCaptureTarget(t, t.runId)
+  if (t.platform === 'branch') return parseBranchCaptureTarget(t, t.runId)
   if (t.platform !== 'android') return { ok: false, message: 'the capture claim is not for Android' }
   if (typeof t.appId !== 'string' || t.appId.length > 150 || !APP_ID_RE.test(t.appId)) return { ok: false, message: "the capture claim's app id is malformed" }
   let url: URL

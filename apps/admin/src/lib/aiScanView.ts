@@ -101,6 +101,14 @@ export const CLI_COMMAND = 'npx mushi-mushi security scan --push'
 
 const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_rescan_pending', 'merged_still_open']
 
+/** An example reason for "Meant to be this way?", fitting the kind of finding. */
+export function acceptExample(scanner: AiFindingView['scanner']): string {
+  if (scanner === 'endpoint_probes') return 'Our app shows replies as plain text'
+  if (scanner === 'mcp_config') return 'Our own package, released with this repo'
+  if (scanner === 'llm_calls') return 'A test fixture, not a real key'
+  return 'Read by the agent only in our own CI'
+}
+
 export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingView[] {
   return findings.filter((f) => ACTIVE.includes(f.state))
 }
@@ -109,6 +117,11 @@ export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingV
 export function worthALook(run: AiRunSummary | null | undefined, filedKeys: ReadonlySet<string> = new Set()): AiRunFinding[] {
   // A listed item a person filed to fix shows under To fix, not twice.
   return (run?.findings ?? []).filter((f) => f.state === 'listed' && !filedKeys.has(f.key))
+}
+
+/** Keys of findings a person filed and that are not closed: those show under To fix, not as worth a look. */
+export function filedAiKeys(findings: readonly AiFindingView[]): Set<string> {
+  return new Set(findings.filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? ''))
 }
 
 /** The one status line. Never says "secure". */
@@ -122,7 +135,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   }
   const active = activeAiFindings(data.findings ?? [])
   const high = active.filter((f) => f.severity === 'high').length
-  const worth = worthALook(data.lastRun.summary).length
+  const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
   return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
 }
@@ -164,6 +177,21 @@ export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']
   const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
   accepted.push({ key, reason, at })
   return { rules, accepted }
+}
+
+/** The accept list without one key: Reopen puts the finding back on the next scan. */
+export function withoutAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string): Record<string, unknown> {
+  const rules: Record<string, { enabled: boolean; reason?: string }> = {}
+  for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
+  const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+  return { rules, accepted }
+}
+
+/** Why a person accepted this finding, and when, or null. */
+export function acceptedNote(settings: AiScanResponse['settings'] | null | undefined, key: string | null): { reason: string | null; at: string | null } | null {
+  if (!settings || !key) return null
+  const a = settings.accepted.find((x) => x.key === key)
+  return a ? { reason: a.reason ?? null, at: a.at ?? null } : null
 }
 
 export interface TokenReportView {

@@ -106,6 +106,14 @@ describe('humanizeFixError: the local worker could not commit', () => {
     expect(h?.known).toBeUndefined()
   })
 
+  // 2026-12-04: a sandboxed commit with no git identity read as a hook failure.
+  it('says git has no name and email, not a hook, when the commit lacked an identity', () => {
+    const h = humanizeFixError("mushi work: git commit failed: […] *** Please tell me who you are. / fatal: unable to auto-detect email address (got 'x@y.(none)')")
+    expect(h?.title).toBe("The local worker couldn't commit: git has no name and email on that machine.")
+    expect(h?.hint).toContain('npm i -g @mushi-mushi/cli@latest')
+    expect(humanizeFixError('mushi work: git commit failed: Committer identity unknown')?.title).toContain('no name and email')
+  })
+
   it('says a pre-commit check failed when the cause is something else', () => {
     expect(humanizeFixError('mushi work: git commit failed: lint-staged exited with code 1')?.title).toBe(
       "The local worker couldn't commit: a pre-commit check failed.",

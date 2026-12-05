@@ -96,7 +96,7 @@ export function FixDetailPanel({
   }
 
   return (
-    <div className="border-t border-edge bg-surface-overlay/30 px-3 py-3 space-y-3">
+    <div className="border-t border-edge bg-surface-overlay/30 px-3 py-3 space-y-3" data-testid="fix-detail-panel">
       <FixAttemptFlow fix={fix} />
       <PdcaReceipt fix={fix} timeline={timeline} />
 
@@ -213,7 +213,8 @@ export function FixDetailPanel({
       {fix.files_changed && fix.files_changed.length > 0 && (
         <div>
           <h4 className="text-2xs text-fg-secondary mb-0.5 font-semibold">Files changed</h4>
-          <ul className="text-2xs font-mono text-fg-muted space-y-0.5 max-h-32 overflow-y-auto">
+          {/* Paths wrap: unbroken, they scrolled this list sideways on a phone (2026-12-04). */}
+          <ul className="text-2xs font-mono text-fg-muted space-y-0.5 max-h-32 overflow-y-auto break-all">
             {fix.files_changed.map((f) => (
               <li key={f}>{f}</li>
             ))}

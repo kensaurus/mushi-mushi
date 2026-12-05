@@ -41,6 +41,8 @@ export interface MapScreen {
   notLoaded?: boolean
   /** The address showed the site's not-found page (unscored[].notFound): shown, never scored or counted. */
   notFound?: boolean
+  /** A phone screen its link did not reach (unscored[].notChecked, ADR 0113): why, in the capture's words. Shown, never scored or counted. */
+  notChecked?: string | null
 }
 
 type Shape = 'landscape' | 'portrait'
@@ -134,10 +136,10 @@ function ScreenTile({
   onRatio: (ratio: number) => void
 }) {
   // A page that did not finish loading is shown, never scored or counted (batch 4).
-  const notReady = screen.notLoaded === true || screen.notFound === true
+  const notReady = screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
   const score = sameAsLabel || notReady ? null : (screen.row?.overall ?? null)
   const problems = screen.row && !sameAsLabel && !notReady ? screenProblems(screen.row) : { serious: 0, other: 0 }
-  const status = screen.notFound ? 'Not found on your site' : notReady ? 'Did not finish loading' : sameAsLabel ? `Same as ${sameAsLabel}` : (problemsLabel(problems) ?? 'Nothing to fix')
+  const status = screen.notChecked ? 'Not checked' : screen.notFound ? 'Not found on your site' : notReady ? 'Did not finish loading' : sameAsLabel ? `Same as ${sameAsLabel}` : (problemsLabel(problems) ?? 'Nothing to fix')
   return (
     <button
       type="button"
@@ -197,7 +199,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
   const causeOf = (key: string | null | undefined) => (key && verdicts ? (verdicts.causes.find((c) => c.patternKey === key) ?? null) : null)
   const counts = screen.row ? screenProblems(screen.row) : { serious: 0, other: 0 }
   const leftOut = (screen.row?.notCounted ?? []).map((d) => UX_DIMENSION_LABEL[d])
-  const notReady = screen.notLoaded === true || screen.notFound === true
+  const notReady = screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
   // The score per part of the rubric, so "4/10" says where the points went (live walk 2026-12-01).
   const dimensions = screen.row && !notReady ? screenDimensions(screen.row).filter((d) => d.score != null) : []
   const whys = dimensions.filter((d) => d.score! <= 6 && d.why)
@@ -228,7 +230,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ) : null}
       {notReady ? (
         <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
-          {screen.notFound
+          {screen.notChecked
+            ? `Not checked: ${screen.notChecked} It has no score and is not counted in the numbers above.`
+            : screen.notFound
             ? "This address showed your site's not-found page, so it has no score and is not counted in the numbers above. Your site may not have this page; the check found it in visits or the site map."
             : 'This page did not finish loading when its picture was taken, so it has no score and is not counted in the numbers above.'}
         </p>

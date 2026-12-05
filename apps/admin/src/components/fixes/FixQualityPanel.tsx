@@ -18,6 +18,8 @@ import {
   loadFixQuality,
   madeByLine,
   recheckFixQuality,
+  scoreFixScreens,
+  screensCoverageLine,
   revertFix,
   VERDICT_META,
   type FixQualityView,
@@ -32,7 +34,7 @@ interface Props {
 export function FixQualityPanel({ fixId }: Props) {
   const [view, setView] = useState<FixQualityView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert'>(null)
+  const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert' | 'score'>(null)
   const [confirmRevert, setConfirmRevert] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   const [result, setResult] = useState<RollbackResult | null>(null)
@@ -65,6 +67,24 @@ export function FixQualityPanel({ fixId }: Props) {
       setNotice({ ok: true, message: 'Checked the latest commit just now.' })
     } else {
       setNotice({ ok: false, message: res.error?.message ?? 'The check could not run.' })
+    }
+  }
+
+  // ADR 0112: capture this fix's base and head on the app's worker now (again, when this commit was captured).
+  const score = async (again: boolean) => {
+    setBusy('score')
+    setNotice(null)
+    const res = await scoreFixScreens(fixId, again)
+    setBusy(null)
+    if (res.ok && res.data) {
+      setNotice({
+        ok: true,
+        message: res.data.queued
+          ? "Queued: a worker of this app serves this fix's base and head and captures the same pages. The result shows here."
+          : 'A capture of this commit is already waiting for a worker.',
+      })
+    } else {
+      setNotice({ ok: false, message: res.error?.message ?? "The capture could not be queued." })
     }
   }
 
@@ -110,9 +130,32 @@ export function FixQualityPanel({ fixId }: Props) {
 
   const q = view.quality
   const meta = q ? VERDICT_META[q.verdict] : null
+  // A reason or a not-checked note that only repeats a check's own detail is said once, in that check.
+  const inChecks = new Set((q?.checks ?? []).filter((c) => c.status !== 'pass' && c.status !== 'not_needed').map((c) => c.detail))
+  const reasons = (q?.reasons ?? []).filter((r) => !inChecks.has(r))
+  const notChecked = (q?.notChecked ?? []).filter((n) => !inChecks.has(n))
+  // This commit already has a base/head capture (its screens check carries pair evidence): offer Score again.
+  const screensPaired = q?.checks.some((c) => c.id === 'screens' && screensCoverageLine(c.evidence) !== null) ?? false
   const stopped = q && q.verdict !== 'ship' && !q.approvedAt
   const showApprove = !view.merged && !!stopped
   const showRevert = view.merged && view.canRevert && !result?.revertPrUrl
+  // A screen change nobody compared yet: scoring it is the main action, approving it blind is not (ADR 0112).
+  const scoreFirst = !view.merged && !!q && q.uiTouched && q.verdict === 'needs_you' && !screensPaired
+    && q.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'needs_person'))
+  const scoreButton = !view.merged && (!q || q.uiTouched) && (
+    <Btn
+      size="sm"
+      variant={scoreFirst ? undefined : 'ghost'}
+      onClick={() => void score(!!screensPaired)}
+      loading={busy === 'score'}
+      disabled={busy !== null}
+      title="Serve this fix's base and head on the app's worker and compare the same pages"
+      data-testid="fix-quality-score-screens"
+      data-main={scoreFirst ? 'true' : undefined}
+    >
+      {screensPaired ? 'Score screens again' : "Score this fix's screens"}
+    </Btn>
+  )
 
   return (
     <section aria-label="Quality gate" data-testid="fix-quality" className="space-y-1.5 border-t border-rule-subtle pt-2">
@@ -124,8 +167,9 @@ export function FixQualityPanel({ fixId }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {scoreFirst && scoreButton}
           {showApprove && (
-            <Btn size="sm" onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
+            <Btn size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
               Approve this commit
             </Btn>
           )}
@@ -134,6 +178,7 @@ export function FixQualityPanel({ fixId }: Props) {
               Revert this fix
             </Btn>
           )}
+          {!scoreFirst && scoreButton}
           {!view.merged && (
             <Btn size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
               Check again
@@ -157,9 +202,9 @@ export function FixQualityPanel({ fixId }: Props) {
               commit <code>{q.headSha.slice(0, 7)}</code>
             </span>
           </div>
-          {q.verdict !== 'ship' && q.reasons.length > 0 && (
+          {q.verdict !== 'ship' && reasons.length > 0 && (
             <ul className="list-disc pl-4 text-2xs text-fg-secondary" data-testid="fix-quality-reasons">
-              {q.reasons.map((r) => (
+              {reasons.map((r) => (
                 <li key={r}>{r}</li>
               ))}
             </ul>
@@ -176,13 +221,18 @@ export function FixQualityPanel({ fixId }: Props) {
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
                   {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}
+                  {c.id === 'screens' && screensCoverageLine(c.evidence) ? (
+                    <p className="mt-0.5 text-fg-faint" data-testid="fix-quality-screens-coverage">
+                      {screensCoverageLine(c.evidence)}
+                    </p>
+                  ) : null}
                 </li>
               )
             })}
           </ul>
-          {q.notChecked.length > 0 && (
+          {notChecked.length > 0 && (
             <p className="text-2xs text-fg-muted" data-testid="fix-quality-not-checked">
-              Not checked: {q.notChecked.join(' ')}
+              Not checked: {notChecked.join(' ')}
             </p>
           )}
         </div>

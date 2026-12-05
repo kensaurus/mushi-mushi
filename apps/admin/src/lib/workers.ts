@@ -69,6 +69,8 @@ export interface WorkerHost {
   canSwitchAccount?: boolean
   /** True when its Mushi CLI runs the coding agent each app asks for (ADR 0080); older ones run their default everywhere. */
   canLaneAgent?: boolean
+  /** True when its Mushi CLI fixes several findings in one pull request (ADR 0111). */
+  canFixTogether?: boolean
   /** Who pays (ADR 0109): the order, caps and stops its owner set for its Cursor accounts; null until set. Meters: status.accounts. */
   accountRouting?: AccountRouting | null
 }
@@ -119,7 +121,18 @@ export interface WorkerLane {
   lastSeenAt: string
   /** A conflict or audit run holds no report (reportId null). */
   active: Array<{ claimId: string; kind?: ClaimKind; reportId: string | null; title: string; since: string; leaseUntil: string; fromQueue: boolean }>
-  queue: Array<{ reportId: string; title: string; severity: string | null; status: string | null; source: string; position: number }>
+  /** `openPr`: the open fix PR the report waits behind (the lane takes it once that PR closes unmerged). */
+  queue: Array<{
+    reportId: string
+    title: string
+    severity: string | null
+    status: string | null
+    source: string
+    position: number
+    openPr?: { number: number | null; url: string } | null
+    /** Moved here with Move all: from which lane (its name, when still listed) and why. */
+    movedFrom?: { lane: string | null; reason: string | null } | null
+  }>
   recent: Array<{
     claimId: string
     kind?: ClaimKind
@@ -249,7 +262,7 @@ export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 export function laneTaking(lane: WorkerLane, host: WorkerHost | undefined, now: number = Date.now()): boolean {
   const c = lane.config
   if (!host || !host.online || host.revoked) return false
-  if (c.paused || c.drain || c.mode !== 'fix') return false
+  if (c.paused || c.drain || c.mode !== 'fix' || laneCapturesOnly(lane)) return false
   return !(c.stop_at && Date.parse(c.stop_at) <= now)
 }
 
@@ -261,7 +274,8 @@ export function laneTaking(lane: WorkerLane, host: WorkerHost | undefined, now: 
 export function myLanesFor(data: WorkLanesData | null | undefined, projectId: string, modes: readonly LaneMode[] = ['fix']): WorkerLane[] {
   if (!data || !Array.isArray(data.lanes) || !Array.isArray(data.hosts)) return []
   const mine = new Set(data.hosts.filter((h) => h.mine && !h.revoked).map((h) => h.id))
-  return data.lanes.filter((l) => l.projectId === projectId && mine.has(l.hostId) && modes.includes(l.config.mode))
+  // A "Captures only" lane takes no report, so it is never offered as a place to send one.
+  return data.lanes.filter((l) => l.projectId === projectId && mine.has(l.hostId) && modes.includes(l.config.mode) && !laneCapturesOnly(l))
 }
 
 /** The 7-day line under a lane's name, in the words of what its mode does. */
@@ -432,14 +446,24 @@ type MinSeverity = 'critical' | 'high' | 'medium'
  * someone queued for it, never a new one (2026-12-04: "Critical only" still took a fresh
  * critical test report). The server's claim route enforces it.
  */
-export type LaneTakes = MinSeverity | 'queue_only'
+export type LaneTakes = MinSeverity | 'queue_only' | 'captures_only'
 export const MIN_SEVERITY_OPTIONS: ReadonlyArray<{ value: LaneTakes | ''; label: string }> = [
   { value: '', label: 'Every severity' },
   { value: 'medium', label: 'Medium and worse' },
   { value: 'high', label: 'High and worse' },
   { value: 'critical', label: 'Critical only' },
   { value: 'queue_only', label: 'Queue only (nothing new)' },
+  { value: 'captures_only', label: 'Captures only (no code)' },
 ]
+
+/**
+ * Takes "Captures only": the lane runs Screens captures and first-time user tests, never code
+ * work, and takes no report (2026-12-04: a capture machine with no sandbox). The server's claim
+ * route, queue routes and the work_claims trigger enforce it.
+ */
+export function laneCapturesOnly(lane: Pick<WorkerLane, 'minSeverity'>): boolean {
+  return lane.minSeverity === 'captures_only'
+}
 
 /** Change one lane setting (only the verbs that changed). */
 export async function patchLane(laneId: string, patch: LaneSettings): Promise<WriteResult> {
@@ -469,25 +493,56 @@ export const QUEUE_REQUEST_MAX = 50
 const reportsWord = (n: number) => (n === 1 ? 'the report' : `${n} reports`)
 
 /** Plain words for what an add did, from the server's counts (added, moved, skipped as already closed). */
-function queueAddMessage(add: QueueAdd, counts: { added?: number; moved?: number; skippedClosed?: number }): string {
+function queueAddMessage(add: QueueAdd, counts: { added?: number; moved?: number; skippedClosed?: number; heldOpenPr?: number }): string {
   const added = counts.added ?? 0
   const moved = counts.moved ?? 0
   const parts: string[] = []
   if (added) parts.push(add === 'top' ? `Put ${reportsWord(added)} at the top of the queue.` : `Added ${reportsWord(added)} to the end of the queue.`)
   if (moved) parts.push(add === 'top' ? `Moved ${moved === 1 ? 'one already queued' : `${moved} already queued`} to the top.` : `${moved === 1 ? 'One was' : `${moved} were`} already queued.`)
   if (counts.skippedClosed) parts.push(`Skipped ${counts.skippedClosed} already fixed or dismissed.`)
+  if (counts.heldOpenPr) parts.push(`${counts.heldOpenPr === 1 ? 'One already has' : `${counts.heldOpenPr} already have`} an open fix PR, so ${counts.heldOpenPr === 1 ? 'it waits' : 'they wait'} until that PR is merged or closed.`)
   return parts.join(' ') || 'Nothing changed.'
 }
 
 /** Add reports to a lane's queue (`add`), or replace the whole queue with this list (no `add`). */
 export async function putQueue(laneId: string, reportIds: string[], add?: QueueAdd): Promise<WriteResult> {
-  const res = await apiFetch<{ laneId: string; reportIds: string[]; added?: number; moved?: number; skippedClosed?: number }>(`/v1/admin/work/lanes/${encodeURIComponent(laneId)}/queue`, {
+  const res = await apiFetch<{ laneId: string; reportIds: string[]; added?: number; moved?: number; skippedClosed?: number; heldOpenPr?: number }>(`/v1/admin/work/lanes/${encodeURIComponent(laneId)}/queue`, {
     method: 'PUT',
     scope: 'enumeration',
     body: JSON.stringify(add === 'top' ? { reportIds, front: true } : add === 'end' ? { reportIds, append: true } : { reportIds }),
   })
   if (!res.ok) return fail(res)
   return { ok: true, message: add ? queueAddMessage(add, res.data ?? {}) : 'Queue saved.' }
+}
+
+/** Why a queue was moved, in words for its rows on the new lane. */
+export const MOVED_REASON_WORDS: Readonly<Record<string, string>> = {
+  machine_revoked: 'its machine was revoked',
+  captures_only: 'that lane takes captures only',
+  by_hand: '',
+}
+
+/**
+ * Move every report queued on one lane to the end of another lane of the same app: a revoked
+ * machine's lane or a "Captures only" lane never runs its queue (2026-12-04: reports sat on dead
+ * lanes and could only be re-added by id). The server checks both lanes, keeps where each report
+ * came from and why, writes one audit row, and empties the source only after the target has them.
+ */
+export async function moveWholeQueue(from: Pick<WorkerLane, 'id' | 'queue'>, to: Pick<WorkerLane, 'id' | 'name'>): Promise<WriteResult> {
+  if (from.queue.length === 0) return { ok: true, message: 'Nothing to move.' }
+  const res = await apiFetch<{ moved: number; alreadyThere: number }>(`/v1/admin/work/lanes/${encodeURIComponent(from.id)}/queue/move-all`, {
+    method: 'POST',
+    scope: 'enumeration',
+    body: JSON.stringify({ toLaneId: to.id }),
+  })
+  if (!res.ok) return fail(res)
+  const moved = res.data?.moved ?? 0
+  const there = res.data?.alreadyThere ?? 0
+  if (moved === 0) return { ok: true, message: 'Nothing was waiting here any more.' }
+  return {
+    ok: true,
+    message: `Moved ${reportsWord(moved)} to ${to.name}. ${moved === 1 ? 'It waits' : 'They wait'} at the end of its queue${there ? ` (${there} ${there === 1 ? 'was' : 'were'} already there)` : ''}.`,
+  }
 }
 
 /** Move one queued report, or take it out. Writes one or two rows, so it works on a queue of any length. */

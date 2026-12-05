@@ -11,10 +11,14 @@
  *          editable after a no-match query. Also QA 245: `?tab=foo` renders
  *          the catalog instead of crashing. The Sources form keeps a visible
  *          GitHub repository label (with an owner/repo hint) and a Branch
- *          label after the placeholders are covered.
+ *          label after the placeholders are covered. Also: with an app
+ *          already selected, Catalog and Sources do not paint the empty
+ *          stats placeholder as "pick a project" or "add kensaurus/skills",
+ *          and Pipeline Runs does not flash its empty state while a fetch
+ *          is still in flight.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,14 +31,16 @@ const SKILLS = [
 
 const state = vi.hoisted(() => ({
   catalog: (_path: string): PageDataState => ({ data: null, loading: true, error: null, isValidating: true }),
+  other: (_path: string): PageDataState => ({ data: null, loading: false, error: null, isValidating: false }),
 }))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: null })) }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     const base = { reload: vi.fn(), lastFetchedAt: null }
-    if (path && path.startsWith('/v1/admin/skills?')) return { ...base, ...state.catalog(path) }
-    return { ...base, data: null, loading: false, error: null, isValidating: false }
+    if (!path) return { ...base, data: null, loading: false, error: null, isValidating: false }
+    if (path.startsWith('/v1/admin/skills?')) return { ...base, ...state.catalog(path) }
+    return { ...base, ...state.other(path) }
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
@@ -53,7 +59,25 @@ vi.mock('../lib/skillsModeUx', () => ({
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
-vi.mock('../components/PagePosture', () => ({ PagePosture: () => null, POSTURE_PRIORITY: {} }))
+vi.mock('../components/PagePosture', () => ({
+  POSTURE_PRIORITY: { status: 0, recommended: 10, heroOrSnapshot: 20, guide: 30, nudge: 5 },
+  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: ReactNode }> }) =>
+    createElement(
+      'div',
+      { 'data-testid': 'posture' },
+      slots.filter((slot) => slot.show !== false).map((slot, i) => createElement('div', { key: i }, slot.children)),
+    ),
+}))
+vi.mock('../components/skills/SkillsStatusBanner', () => ({
+  isSkillsBannerVisible: (stats: { hasAnyProject: boolean; topPriority: string }) =>
+    !stats.hasAnyProject || stats.topPriority !== 'healthy',
+  SkillsStatusBanner: ({ stats }: { stats: { hasAnyProject: boolean; topPriority: string } }) =>
+    createElement(
+      'div',
+      { 'data-testid': 'skills-banner' },
+      stats.hasAnyProject ? `banner:${stats.topPriority}` : 'No project selected Go to Setup',
+    ),
+}))
 
 import { SkillPipelinesPage } from './SkillPipelinesPage'
 
@@ -61,6 +85,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  state.other = () => ({ data: null, loading: false, error: null, isValidating: false })
   vi.useFakeTimers()
   window.matchMedia = ((q: string) => ({
     matches: false,
@@ -182,11 +207,24 @@ describe('SkillPipelinesPage catalog layout', () => {
     expect(host.textContent).not.toContain('Workflow 1')
   })
 
-  it('shows the slug only when it differs from the title', () => {
+  // Design review of #1362: the name in words, without the hyphenated id repeated under it on
+  // every card. The id stays in the skill's detail panel, where a person copies it.
+  it('names each skill in words and does not repeat its id on the card', () => {
     render()
     const monoTexts = [...host.querySelectorAll('p.font-mono')].map((p) => p.textContent)
-    expect(monoTexts).toContain('workflow-1')
+    const names = [...host.querySelectorAll('p.font-semibold')].map((p) => p.textContent)
+    expect(names).toContain('Workflow 1')
+    expect(names).toContain('Workflow 0')
+    expect(names).not.toContain('workflow-0')
+    expect(monoTexts).not.toContain('workflow-1')
     expect(monoTexts).not.toContain('workflow-0')
+  })
+
+  it('reads a hyphenated skill id as words on its card', () => {
+    render()
+    const card = [...host.querySelectorAll('button')].find((b) => b.querySelector('p.font-semibold')?.textContent === 'Workflow 0')
+    expect(card).toBeTruthy()
+    expect(card!.querySelector('p.font-mono')).toBeNull()
   })
 })
 
@@ -257,6 +295,53 @@ describe('SkillPipelinesPage sources form', () => {
     expectVisibleFieldLabel(repo!, 'GitHub repository')
     expectVisibleFieldLabel(branch!, 'Branch')
     expectAssociatedHint(repo!, /owner\/repo/)
+  })
+})
+
+describe('SkillPipelinesPage while an app is already selected', () => {
+  const projectPrompt = /No project selected|Pick a project first|Go to Setup|Open setup cockpit/
+
+  it('catalog does not ask to pick a project or open setup while stats are still out', () => {
+    state.catalog = () => ({
+      data: { data: SKILLS, grouped: { audit: SKILLS }, total: 1 },
+      loading: false,
+      error: null,
+      isValidating: false,
+    })
+    state.other = () => ({ data: null, loading: true, error: null, isValidating: true })
+    render('/skills?tab=catalog')
+    expect(host.textContent).toContain('Audit UX')
+    expect(host.textContent).not.toMatch(projectPrompt)
+  })
+
+  it('sources does not ask to add the starter repo while stats are still out', () => {
+    state.other = (path) =>
+      path.includes('/sources')
+        ? { data: [], loading: false, error: null, isValidating: false }
+        : { data: null, loading: true, error: null, isValidating: true }
+    render('/skills?tab=sources')
+    expect(host.querySelector('input[placeholder="owner/repo"]')).not.toBeNull()
+    expect(host.textContent).not.toMatch(projectPrompt)
+    expect(host.textContent).not.toMatch(/No skill sources yet|kensaurus\/skills/)
+  })
+
+  it('does not show the empty runs state while a cached empty list is still refreshing', () => {
+    state.other = (path) =>
+      path.includes('/pipelines')
+        ? { data: { data: [], total: 0 }, loading: false, error: null, isValidating: true }
+        : { data: null, loading: true, error: null, isValidating: true }
+    render('/skills?tab=pipelines')
+    expect(host.querySelector('[data-testid="pipeline-runs-empty"]')).toBeNull()
+    expect(host.textContent).not.toContain('No pipeline runs')
+  })
+
+  it('shows the empty runs state once the list has loaded empty', () => {
+    state.other = (path) =>
+      path.includes('/pipelines')
+        ? { data: { data: [], total: 0 }, loading: false, error: null, isValidating: false }
+        : { data: null, loading: false, error: null, isValidating: false }
+    render('/skills?tab=pipelines')
+    expect(host.querySelector('[data-testid="pipeline-runs-empty"]')).not.toBeNull()
   })
 })
 

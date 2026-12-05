@@ -55,9 +55,12 @@
  *   - a console call's path cannot be resolved and has no "dynamicCalls"
  *     reason, or a "dynamicCalls" reason names a call that no longer exists;
  *   - a literal fills a static server segment at run time and has no
- *     "computedPaths" reason, or a "computedPaths" reason is stale.
- * Admin literals that match no server route (dynamic prefixes, external
- * paths) are counted and listed with --verbose; they never fail the check.
+ *     "computedPaths" reason, or a "computedPaths" reason is stale;
+ *   - an admin '/v1/…' literal matches no server route and has no "noRoute"
+ *     reason (by file and literal, each `${…}` written as `${}`), or a
+ *     "noRoute" reason is stale. Such a call answers 404 in production; a
+ *     route removed while a page still read it went unnoticed this way.
+ * --verbose lists the literals that match no route.
  *
  * Run:      pnpm check:surface-parity
  * Suggest:  node scripts/check-surface-parity.mjs --suggest   (skeleton entries for unmapped routes)
@@ -1162,8 +1165,13 @@ function checkAllowlist(found, allowed, key, unlisted, errors) {
   }
 }
 
-export function checkParity({ used, mapping, mcpTools, cliCommands, dynamicCalls = [], computedPaths = [] }) {
+export function checkParity({ used, mapping, mcpTools, cliCommands, dynamicCalls = [], computedPaths = [], unresolved = [] }) {
   const errors = []
+  // An admin '/v1/…' literal that matches no server route is a call the API
+  // answers with 404 (or a URL the page shows that does not exist). It fails
+  // unless "noRoute" names it (by file and literal) with the reason.
+  checkAllowlist(unresolved.map((u) => ({ file: u.file, arg: u.literal })), mapping.noRoute ?? {}, 'noRoute', (u) =>
+    `${u.file}: ${u.arg} matches no server route, so the API answers it with 404. Point it at a registered route, register the route, or add a reason under "noRoute" in ${PATHS.mapping}.`, errors)
   // A console call whose path the gate cannot resolve is a route it cannot
   // see. It fails unless "dynamicCalls" names it (by file and argument text).
   checkAllowlist(dynamicCalls, mapping.dynamicCalls ?? {}, 'dynamicCalls', (call) =>
@@ -1250,7 +1258,7 @@ function main() {
   }
   const reasons = Object.entries(stats.byReason).map(([k, n]) => `${k} ${n}`).join(', ')
   console.log(
-    `Surface parity OK: ${stats.routes} console routes; ${stats.mcp} with an MCP tool, ${stats.cli} with a CLI command, ${stats.allowed} allowlisted (${reasons || 'none'}); ${inputs.dynamicCalls.length} dynamic call(s) and ${inputs.computedPaths.length} computed path(s) with a stated reason; ${inputs.unresolved.length} admin literals matched no route.`,
+    `Surface parity OK: ${stats.routes} console routes; ${stats.mcp} with an MCP tool, ${stats.cli} with a CLI command, ${stats.allowed} allowlisted (${reasons || 'none'}); ${inputs.dynamicCalls.length} dynamic call(s) and ${inputs.computedPaths.length} computed path(s) with a stated reason; ${inputs.unresolved.length} admin literal(s) matching no route, each with a stated reason.`,
   )
 }
 

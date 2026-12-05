@@ -21,7 +21,7 @@ export function GraphWorkspaceReadout({
 }: GraphWorkspaceReadoutProps) {
   if (!projectId) return null
 
-  const graphUrl = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/graph?project_id=${projectId}`
+  const graphUrl = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/graph/nodes`
 
   const rows: DetailRowItem[] = [
     {

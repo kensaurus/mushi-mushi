@@ -16,19 +16,28 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, moveWholeQueue, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
   paths: [] as Array<string | null>,
   calls: [] as Array<{ path: string; method: string; body: unknown }>,
+  /** The next write's answer, when a test needs one (null: the default). */
+  answer: null as unknown,
+  /** A refusal for the next call only. */
+  refuse: null as null | { ok: false; error: { code: string; message: string } },
 }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string, opts: { method?: string; body?: string } = {}) => {
+    if (state.refuse) {
+      const r = state.refuse
+      state.refuse = null
+      return r
+    }
     state.calls.push({ path, method: opts.method ?? 'GET', body: opts.body ? JSON.parse(opts.body) : null })
-    return { ok: true, data: { results: [], reportIds: [] } }
+    return { ok: true, data: state.answer ?? { results: [], reportIds: [] } }
   },
 }))
 vi.mock('../../lib/usePageData', () => ({
@@ -101,6 +110,8 @@ beforeEach(() => {
   state.data = fixture()
   state.paths = []
   state.calls = []
+  state.answer = null
+  state.refuse = null
 })
 
 afterEach(() => {
@@ -149,20 +160,48 @@ describe('WorkersPanel', () => {
 
   it('shows the Cursor account the lanes spend, and Switch account for the machine\'s owner only', async () => {
     const data = fixture()
-    data.hosts[0] = { ...data.hosts[0]!, cursorAccount: 'kensaurus@gmail.com', cursorLogin: { requestId: 'x', state: 'link_ready', account: 'kensaurus@gmail.com', requestedAt: '2026-10-27T11:58:00Z', at: '2026-10-27T11:59:00Z', detail: null }, canSwitchAccount: true }
+    data.hosts[0] = { ...data.hosts[0]!, cursorAccount: 'dev@example.com', cursorLogin: { requestId: 'x', state: 'link_ready', account: 'dev@example.com', requestedAt: '2026-10-27T11:58:00Z', at: '2026-10-27T11:59:00Z', detail: null }, canSwitchAccount: true }
     state.data = data
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
-    expect(q('worker-host-h1-account')!.textContent).toContain('Lanes spend:kensaurus@gmail.com')
+    // Masked for the owner too, like every other account line on the page (2026-12-05).
+    expect(q('worker-host-h1-account')!.textContent).toContain('Lanes spend:d***@e***.com')
+    expect(q('workers-panel')!.textContent).not.toContain('dev@example.com')
     expect(q('worker-host-h1-account')!.textContent).toContain('sign-in link ready')
     expect(q('worker-host-h1-switch-account')!.textContent).toBe('Open the sign-in')
     act(() => root.unmount())
     root = createRoot(host)
     const other = fixture()
-    other.hosts[0] = { ...other.hosts[0]!, mine: false, cursorAccount: 'k***@g***.com' }
+    other.hosts[0] = { ...other.hosts[0]!, mine: false, cursorAccount: 'd***@e***.com' }
     state.data = other
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
-    expect(q('worker-host-h1-account')!.textContent).toContain('k***@g***.com')
+    expect(q('worker-host-h1-account')!.textContent).toContain('d***@e***.com')
     expect(q('worker-host-h1-switch-account')).toBeNull()
+  })
+
+  it('folds revoked machines into one line under the live ones, their detail inside (2026-12-05)', async () => {
+    const data = fixture()
+    const live = data.hosts[0]!
+    data.hosts = [
+      { ...live, id: 'h2', hostname: 'old-box', revoked: true, online: false, cursorAccount: 'old@example.com' },
+      live,
+      { ...live, id: 'h3', hostname: 'older-box', revoked: true, online: false },
+    ]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const liveList = q('workers-hosts-live')!
+    expect(liveList.querySelector('[data-testid="worker-host-h1"]')).not.toBeNull()
+    expect(liveList.querySelector('[data-testid="worker-host-h2"]')).toBeNull()
+    const fold = q('workers-hosts-revoked') as HTMLDetailsElement
+    expect(fold.tagName).toBe('DETAILS')
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('▸2 revoked machines')
+    expect(fold.querySelector('[data-testid="worker-host-h2"]')).not.toBeNull()
+    expect(fold.querySelector('[data-testid="worker-host-h3"]')).not.toBeNull()
+    // The section counts the machines it lists in the open: the live ones.
+    expect(q('workers-panel')!.textContent).toContain('Machines (1)')
+    // A revoked machine's account is masked inside the fold too.
+    expect(fold.textContent).toContain('o***@e***.com')
+    expect(fold.textContent).not.toContain('old@example.com')
   })
 
   it('names a Claude Code worker\'s account, with no Cursor account switch (2026-11-20)', async () => {
@@ -827,6 +866,117 @@ describe('Takes: Queue only (2026-12-04 P7)', () => {
     state.data = { ...data }
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
     expect(q('worker-lane-l1-takes-hint')!.textContent).toContain('never takes a new report')
+  })
+})
+
+describe('Takes: Captures only (2026-12-04)', () => {
+  it('offers "Captures only (no code)", saves it, and says the lane fixes no code and takes no report', async () => {
+    const data = fixture()
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const select = q('worker-lane-l1-min-severity') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toContain('Captures only (no code)')
+    await act(async () => {
+      select.value = 'captures_only'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { min_severity: 'captures_only' } }])
+    data.lanes[0]!.minSeverity = 'captures_only'
+    data.lanes[0]!.queue = []
+    state.data = { ...data }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
+    expect(q('worker-lane-l1-takes-hint')!.textContent).toContain('never fixes code')
+    // No empty queue to fill: nothing can be sent here.
+    expect(document.body.textContent).not.toContain('Empty: the lane takes the worst open reports first')
+  })
+
+  it('shows reports queued before the switch with what to do, and is never offered as a place to send reports', async () => {
+    const data = fixture()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    data.lanes[0]!.queue = [{ reportId: 'r1', title: 'x', severity: null, status: 'classified', source: 'console', position: 0 }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l1-queue-captures-only')!.textContent).toContain('Remove them, or send them to another lane')
+    expect(myLanesFor(data, data.lanes[0]!.projectId).map((l) => l.id)).not.toContain('l1')
+    expect(laneTaking(data.lanes[0]!, data.hosts.find((h) => h.id === data.lanes[0]!.hostId), NOW)).toBe(false)
+  })
+})
+
+// 2026-12-04: report a8fd4aca sat queued behind its open worker PR #1365 with no reason shown.
+describe('a queued report that waits behind an open fix PR', () => {
+  it('the queue row says which PR it waits on, with a link', async () => {
+    const data = fixture()
+    data.lanes[0]!.queue = [{ reportId: 'r1', title: 'Undersized target', severity: null, status: 'classified', source: 'console', position: 0, openPr: { number: 1365, url: 'https://github.com/o/r/pull/1365' } }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const link = q('worker-lane-l1-queue-r1-open-pr') as HTMLAnchorElement
+    expect(link.textContent).toBe('waits: PR #1365 is open')
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/1365')
+  })
+
+  it('adding one says it waits until that PR is merged or closed', async () => {
+    state.answer = { laneId: 'l1', reportIds: ['r1', 'r2'], added: 2, moved: 0, skippedClosed: 0, heldOpenPr: 1 }
+    const res = await putQueue('l1', ['r1', 'r2'], 'end')
+    expect(res).toMatchObject({ ok: true })
+    expect((res as { message: string }).message).toBe('Added 2 reports to the end of the queue. One already has an open fix PR, so it waits until that PR is merged or closed.')
+  })
+})
+
+// 2026-12-04: reports queued on lanes that never run (a revoked machine's) could only be re-added by id.
+describe('Move all: a queue that never runs here goes to another lane', () => {
+  const withTarget = () => {
+    const data = fixture()
+    data.hosts.push({ ...data.hosts[0]!, id: 'h2', hostname: 'overseas-ci' })
+    data.lanes.push({ ...data.lanes[0]!, id: 'l2', hostId: 'h2', name: 'glot-b', queue: [] })
+    data.lanes[0]!.queue = [
+      { reportId: 'r1', title: 'a', severity: null, status: 'classified', source: 'console', position: 0 },
+      { reportId: 'r2', title: 'b', severity: null, status: 'classified', source: 'console', position: 1 },
+    ]
+    return data
+  }
+
+  it('a captures-only lane offers "Move all 2" to another lane of the app, asks first, then moves them in one request', async () => {
+    const data = withTarget()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const btn = q('worker-lane-l1-move-all') as HTMLButtonElement
+    expect(btn.textContent).toContain('Move all 2')
+    expect([...(q('worker-lane-l1-move-to') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['glot-b'])
+    state.calls = []
+    await act(async () => {
+      btn.click()
+    })
+    // Nothing moves until the person confirms.
+    expect(state.calls).toEqual([])
+    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    expect(dialog?.textContent).toContain('Move all 2 reports to glot-b?')
+    expect(dialog?.textContent).toContain('each one there says where it came from')
+    const confirm = [...dialog!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Move them')!
+    state.answer = { moved: 2, alreadyThere: 0 }
+    await act(async () => {
+      confirm.click()
+    })
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move-all', method: 'POST', body: { toLaneId: 'l2' } }])
+  })
+
+  it('a report moved here says from which lane and why', async () => {
+    const data = withTarget()
+    data.lanes[1]!.queue = [{ reportId: 'r9', title: 'z', severity: null, status: 'classified', source: 'moved', position: 0, movedFrom: { lane: 'glot-a', reason: 'machine_revoked' } }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l2-queue-r9-moved')!.textContent).toBe('moved from glot-a: its machine was revoked')
+  })
+
+  it('moveWholeQueue says why the server refused, and reports the move', async () => {
+    const data = withTarget()
+    state.calls = []
+    state.refuse = { ok: false, error: { code: 'QUEUE_FULL', message: 'glot-b already has 200 reports waiting and holds at most 200.' } }
+    const res = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
+    expect(res).toEqual({ ok: false, message: 'glot-b already has 200 reports waiting and holds at most 200.' })
+    state.answer = { moved: 2, alreadyThere: 1 }
+    const ok = await moveWholeQueue(data.lanes[0]!, data.lanes[1]!)
+    expect(ok.message).toBe('Moved 2 reports to glot-b. They wait at the end of its queue (1 was already there).')
   })
 })
 

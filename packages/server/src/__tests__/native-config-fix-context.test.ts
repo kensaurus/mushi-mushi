@@ -114,7 +114,9 @@ describe('fix-worker wiring', () => {
   const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
 
   it('loads the report source and pins after the repo map re-sorts', () => {
-    expect(src).toMatch(/\.select\(\s*'id, source, /)
+    // The report columns live in one constant since ADR 0111 (the lead and each combined report read them).
+    expect(src).toMatch(/const REPORT_FIX_COLUMNS =\s*'id, source, /)
+    expect(src).toContain('.select(REPORT_FIX_COLUMNS)')
     const repoMap = src.indexOf('candidates = withRepoMapNeighbours(evidence, ranking)')
     const pin = src.indexOf('candidates = pinContextCandidate(candidates, configPath,')
     const build = src.indexOf('await buildFullFileContext(candidates, readFile')

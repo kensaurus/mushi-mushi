@@ -141,9 +141,30 @@ export async function listSecurityFindings(db: Db, projectId: string, now: Date 
   return rankFindings(((data ?? []) as SecReportRow[]).map((r) => findingView(r, now)))
 }
 
-export async function latestSecurityRun(db: Db, projectId: string): Promise<Record<string, unknown> | null> {
+/**
+ * A run holds the app's lease for at most RUN_LEASE_SEC (600 s, run.ts). A row still
+ * "running" a minute past that was cut off (a timeout, a crash, a result the database
+ * refused) and will never finish by itself.
+ */
+export const STALE_RUN_MS = 11 * 60_000
+export const RUN_STOPPED_REASON = 'This check stopped without finishing. Scan again.'
+
+/** A cut-off run reads as what it is: stopped, with nothing checked. Other rows pass through. */
+export function settleStaleRun<T extends Record<string, unknown> | null>(row: T, now: Date): T {
+  if (!row || row.status !== 'running') return row
+  const started = Date.parse(String(row.started_at ?? ''))
+  if (!Number.isFinite(started) || now.getTime() - started <= STALE_RUN_MS) return row
+  return {
+    ...row,
+    status: 'error',
+    error: RUN_STOPPED_REASON,
+    summary: { status: 'error', runId: row.id ?? null, checked: [], notChecked: [], findings: [], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence: RUN_STOPPED_REASON, warnings: [RUN_STOPPED_REASON] },
+  }
+}
+
+export async function latestSecurityRun(db: Db, projectId: string, now: Date = new Date()): Promise<Record<string, unknown> | null> {
   const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).order('started_at', { ascending: false }).limit(1).maybeSingle()
-  return (data as Record<string, unknown> | null) ?? null
+  return settleStaleRun((data as Record<string, unknown> | null) ?? null, now)
 }
 
 /** When another run holds the app, until when; null when it is free. */

@@ -10,13 +10,23 @@
 import { Fragment, useState } from 'react'
 import type { FixTimelineEvent } from '../FixGitGraph'
 import { ResponsiveTable } from '../ResponsiveTable'
-import { FixRowView } from './FixRowView'
+import { FixRowCard, FixRowView } from './FixRowView'
 import { FixDetailPanel } from './FixDetailPanel'
 import type { FixAttempt } from './types'
 import { pluralizeWithCount } from '../../lib/format'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { FIXES_STICKY_LEAD, FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { Btn } from '../ui'
+
+interface InventoryActionSummary {
+  actionNodeId: string
+  actionLabel: string
+  actionDescription: string | null
+  pagePath: string | null
+  storyTitle: string | null
+  expectedOutcome: Record<string, unknown> | null
+  status: string | null
+}
 
 /** Rows drawn first, and added per "Show more". */
 const FIXES_FIRST_ROWS = 50
@@ -41,6 +51,25 @@ interface InventoryActionNodeLike {
   expectedOutcome?: Record<string, unknown> | null
   status?: string | null
   metadata?: Record<string, unknown>
+}
+
+/** The inventory action a fix came from: undefined while loading, null when there is none. */
+function inventoryActionFor(
+  nodeId: string | null | undefined,
+  inventoryActions: Record<string, InventoryActionNodeLike | null | undefined>,
+): InventoryActionSummary | null | undefined {
+  const rawInv = nodeId ? inventoryActions[nodeId] : undefined
+  if (rawInv === undefined) return undefined
+  if (!rawInv) return null
+  return {
+    actionNodeId: (rawInv.actionNodeId ?? rawInv.id ?? nodeId ?? 'unknown') as string,
+    actionLabel: (rawInv.actionLabel ?? rawInv.label ?? 'Unknown action') as string,
+    actionDescription: rawInv.actionDescription ?? (rawInv.metadata?.['action'] as string | null) ?? null,
+    pagePath: rawInv.pagePath ?? (rawInv.metadata?.['page_path'] as string | null) ?? null,
+    storyTitle: rawInv.storyTitle ?? (rawInv.metadata?.['story_title'] as string | null) ?? null,
+    expectedOutcome: (rawInv.expectedOutcome ?? (rawInv.metadata?.['expected_outcome'] as Record<string, unknown> | null) ?? null),
+    status: rawInv.status ?? (rawInv.metadata?.['status'] as string | null) ?? null,
+  }
 }
 
 interface Props {
@@ -89,14 +118,39 @@ export function FixesTable({
   hideTableChrome = false,
   actionLabels,
 }: Props) {
-  // Phones: the 44rem table hid Started and the actions off to the side and
-  // cut the state pill and the summary (2026-11-22 design pass). Below `sm`
-  // the time moves under the agent, the summary wraps, and the row fits.
+  // Phones: stacked rows, no table. The 2026-11-22 pass narrowed the table instead, but the
+  // Report header kept its 28rem width, so at 390 px the table was 664 px in a 348 px scroll box
+  // and an opened row's detail scrolled sideways with it (2026-12-04).
   const phone = useMediaQuery('(max-width: 639.98px)')
-  const columnCount = (compactTable ? 5 : 7) - (phone ? 1 : 0)
+  const columnCount = compactTable ? 5 : 7
   const [requested, setRequested] = useState(FIXES_FIRST_ROWS)
   const drawn = fixRowsToDraw(fixes.length, requested, expandedId ? fixes.findIndex((f) => f.id === expandedId) : -1)
   const notShown = fixes.length - drawn
+  const rowProps = (fix: FixAttempt, idx: number) => ({
+    fix,
+    index: idx,
+    isExpanded: expandedId === fix.id,
+    isInFlight: inFlightReportIds.has(fix.report_id),
+    onToggle: () => onToggle(fix.id),
+    onRetry: () => onRetry(fix.report_id),
+    selected: selectedIds?.has(fix.id) ?? false,
+    onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
+    selectionDisabled,
+    compactTable,
+    actionLabels,
+  })
+  const detail = (fix: FixAttempt) => (
+    <FixDetailPanel
+      fix={fix}
+      timeline={timelines[fix.id]}
+      baseBranch={baseBranches?.[fix.id]}
+      traceUrl={traceUrlFor(fix.langfuse_trace_id)}
+      onRetry={() => Promise.resolve(onRetry(fix.report_id))}
+      onRefreshed={onRefreshed}
+      isInFlight={inFlightReportIds.has(fix.report_id)}
+      inventoryAction={inventoryActionFor(fix.inventory_action_node_id, inventoryActions)}
+    />
+  )
   return (
     <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised/30">
       {!hideTableChrome ? (
@@ -112,101 +166,67 @@ export function FixesTable({
           </span>
         </div>
       )}
-      <ResponsiveTable
-        ariaLabel="Fix attempts"
-        stickyLeadColumns={3}
-        stickyOffsets={FIXES_STICKY_LEAD}
-      >
-        <table
-          className={`w-full table-fixed border-collapse text-sm ${phone ? '' : compactTable ? 'min-w-[44rem]' : 'min-w-[56rem]'}`}
-          aria-label="Fix attempts"
+      {phone ? (
+        <ul className="divide-y divide-edge-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
+          {fixes.slice(0, drawn).map((fix, idx) => (
+            <FixRowCard key={fix.id} {...rowProps(fix, idx)}>
+              {expandedId === fix.id ? detail(fix) : null}
+            </FixRowCard>
+          ))}
+        </ul>
+      ) : (
+        <ResponsiveTable
+          ariaLabel="Fix attempts"
+          stickyLeadColumns={3}
+          stickyOffsets={FIXES_STICKY_LEAD}
         >
-          <colgroup>
-            <col className={FIXES_TABLE_COL.stripe} />
-            <col className={FIXES_TABLE_COL.status} />
-            <col className={phone ? undefined : FIXES_TABLE_COL.report} />
-            {!compactTable ? <col className={FIXES_TABLE_COL.pipeline} /> : null}
-            {!compactTable ? <col className={FIXES_TABLE_COL.ci} /> : null}
-            {!phone ? <col className={FIXES_TABLE_COL.started} /> : null}
-            <col className={FIXES_TABLE_COL.action} />
-          </colgroup>
-          <thead className="bg-surface-raised text-2xs text-fg-secondary sticky top-0 z-10 font-semibold">
-            <tr>
-              <th scope="col" className={`${FIXES_TABLE_COL.stripe} p-0`} aria-label="Status stripe" />
-              <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
-              <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
-              {!compactTable ? (
-                <th scope="col" className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Steps</th>
-              ) : null}
-              {!compactTable ? (
-                <th scope="col" className={`${FIXES_TABLE_COL.ci} ${TABLE_CELL.pxMeta} py-2 text-left font-medium hidden md:table-cell`}>CI / Agent</th>
-              ) : null}
-              {!phone ? (
+          <table
+            className={`w-full table-fixed border-collapse text-sm ${compactTable ? 'min-w-[44rem]' : 'min-w-[56rem]'}`}
+            aria-label="Fix attempts"
+          >
+            <colgroup>
+              <col className={FIXES_TABLE_COL.stripe} />
+              <col className={FIXES_TABLE_COL.status} />
+              <col className={FIXES_TABLE_COL.report} />
+              {!compactTable ? <col className={FIXES_TABLE_COL.pipeline} /> : null}
+              {!compactTable ? <col className={FIXES_TABLE_COL.ci} /> : null}
+              <col className={FIXES_TABLE_COL.started} />
+              <col className={FIXES_TABLE_COL.action} />
+            </colgroup>
+            <thead className="bg-surface-raised text-2xs text-fg-secondary sticky top-0 z-10 font-semibold">
+              <tr>
+                <th scope="col" className={`${FIXES_TABLE_COL.stripe} p-0`} aria-label="Status stripe" />
+                <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
+                <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
+                {!compactTable ? (
+                  <th scope="col" className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Steps</th>
+                ) : null}
+                {!compactTable ? (
+                  <th scope="col" className={`${FIXES_TABLE_COL.ci} ${TABLE_CELL.pxMeta} py-2 text-left font-medium hidden md:table-cell`}>CI / Agent</th>
+                ) : null}
                 <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
-              ) : null}
-              <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
-                {actionLabels?.nextStepHeader ?? 'Actions'}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {fixes.slice(0, drawn).map((fix, idx) => {
-              const isExpanded = expandedId === fix.id
-              const nodeId = fix.inventory_action_node_id
-              const rawInv = nodeId ? inventoryActions[nodeId] : undefined
-              const inventoryAction =
-                rawInv === undefined
-                  ? undefined
-                  : rawInv
-                    ? {
-                        actionNodeId: (rawInv.actionNodeId ?? rawInv.id ?? nodeId ?? 'unknown') as string,
-                        actionLabel: (rawInv.actionLabel ?? rawInv.label ?? 'Unknown action') as string,
-                        actionDescription: rawInv.actionDescription ?? (rawInv.metadata?.['action'] as string | null) ?? null,
-                        pagePath: rawInv.pagePath ?? (rawInv.metadata?.['page_path'] as string | null) ?? null,
-                        storyTitle: rawInv.storyTitle ?? (rawInv.metadata?.['story_title'] as string | null) ?? null,
-                        expectedOutcome: (rawInv.expectedOutcome ?? (rawInv.metadata?.['expected_outcome'] as Record<string, unknown> | null) ?? null),
-                        status: rawInv.status ?? (rawInv.metadata?.['status'] as string | null) ?? null,
-                      }
-                    : null
-
-              return (
+                <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
+                  {actionLabels?.nextStepHeader ?? 'Actions'}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {fixes.slice(0, drawn).map((fix, idx) => (
                 <Fragment key={fix.id}>
-                  <FixRowView
-                    fix={fix}
-                    index={idx}
-                    isExpanded={isExpanded}
-                    isInFlight={inFlightReportIds.has(fix.report_id)}
-                    onToggle={() => onToggle(fix.id)}
-                    onRetry={() => onRetry(fix.report_id)}
-                    selected={selectedIds?.has(fix.id) ?? false}
-                    onSelectChange={onSelectFix ? (on) => onSelectFix(fix.id, on) : undefined}
-                    selectionDisabled={selectionDisabled}
-                    compactTable={compactTable}
-                    phone={phone}
-                    actionLabels={actionLabels}
-                  />
-                  {isExpanded && (
+                  <FixRowView {...rowProps(fix, idx)} />
+                  {expandedId === fix.id && (
                     <tr>
                       <td colSpan={columnCount} className="p-0">
-                        <FixDetailPanel
-                          fix={fix}
-                          timeline={timelines[fix.id]}
-                          baseBranch={baseBranches?.[fix.id]}
-                          traceUrl={traceUrlFor(fix.langfuse_trace_id)}
-                          onRetry={() => Promise.resolve(onRetry(fix.report_id))}
-                          onRefreshed={onRefreshed}
-                          isInFlight={inFlightReportIds.has(fix.report_id)}
-                          inventoryAction={inventoryAction}
-                        />
+                        {detail(fix)}
                       </td>
                     </tr>
                   )}
                 </Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      </ResponsiveTable>
+              ))}
+            </tbody>
+          </table>
+        </ResponsiveTable>
+      )}
       {notShown > 0 ? (
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle px-3 py-1.5 text-2xs text-fg-muted"

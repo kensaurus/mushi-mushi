@@ -38,7 +38,7 @@ function seed(extra: Record<string, unknown[]> = {}): FakeDb {
 }
 const target = (over: Record<string, unknown> = {}) => ({ project_id: P, endpoint_url: 'https://api.example.com/chat', host: 'api.example.com', body_template: '{"message":"{{prompt}}"}', response_path: null, auth_mode: 'none', marker: null, token: TOKEN, proof: 'dns', verified_at: NOW.toISOString(), consent_at: null, ...over })
 
-function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
+function app(db: FakeDb, opts: { role?: string; authMethod?: string; qaDomain?: string | null; qaCode?: (projectId: string) => Promise<unknown> } = {}) {
   const runs: string[] = []
   const audits: unknown[][] = []
   const secrets: Array<{ kind: string; column: string; value: string }> = []
@@ -62,7 +62,9 @@ function app(db: FakeDb, opts: { role?: string; authMethod?: string } = {}) {
     secrets.push({ kind, column, value })
     return `vault://mushi_${kind}_${column}`
   }) as never
-  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) } } })
+  const qaMail = { domain: () => (opts.qaDomain === undefined ? 'qa.example.test' : opts.qaDomain) }
+  const qaCode = opts.qaCode ?? (async () => ({ address: null, code: null, link: null, at: null }))
+  probes.registerAiProbeRoutes(a as never, { ...shared, storeSecret, qaMail, probes: { verify: async () => ({ ok: true, proof: 'dns' }), run: (id, trigger) => { runs.push(`${id}:${trigger}`) }, qaCode } })
   // The AI and agents read (api-loop) shows probe findings beside the repo's.
   routes.registerAiScanRoutes(a as never, { ...routes.defaultAiScanRouteDeps, ...shared, invoke: () => {} })
   return { a, runs, audits, secrets }
@@ -109,6 +111,31 @@ describe('setting up an endpoint', () => {
     expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', marker: 'new' }))).status).toBe(200)
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ proof: 'dns', consent_by: 'user-a', body_template: '{"message":"{{prompt}}"}' })
     expect(db.table('ai_probe_targets')[0].marker).toMatch(/^mushi-marker-[a-z0-9]{10}$/)
+  })
+
+  it('an owner or admin says the endpoint runs no tools: saved with who and when, audited, shown, undone, and cleared by a new address', async () => {
+    const db = seed({ ai_probe_targets: [target()] })
+    const { a, audits } = app(db)
+    const res = await a.request(`${base}/no-tools`, send('POST', { on: true }))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { target: { noToolsAt: string | null } } }).data.target.noToolsAt).toBe(NOW.toISOString())
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: NOW.toISOString(), no_tools_by: 'user-a' })
+    expect(audits.at(-1)![6]).toEqual({ probeNoTools: true })
+    await a.request(`${base}/no-tools`, send('POST', { on: false }))
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: null, no_tools_by: null })
+    await a.request(`${base}/no-tools`, send('POST', { on: true }))
+    // The same address keeps it; a new one was never said to run no tools.
+    await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat' }))
+    expect(db.table('ai_probe_targets')[0].no_tools_at).toBe(NOW.toISOString())
+    await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/v2/chat' }))
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: null, no_tools_by: null })
+  })
+
+  it('only an owner or admin can say it, never without an endpoint, never with a bad body', async () => {
+    expect((await app(seed({ ai_probe_targets: [target()] }), { role: 'member' }).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(403)
+    expect((await app(seed({ ai_probe_targets: [target()] }), { role: 'viewer' }).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(403)
+    expect((await app(seed()).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(404)
+    expect((await app(seed({ ai_probe_targets: [target()] })).a.request(`${base}/no-tools`, send('POST', { on: 'yes' }))).status).toBe(400)
   })
 
   it('a viewer cannot set up, check or run', async () => {
@@ -180,6 +207,25 @@ describe('reading', () => {
       budget: { perHour: 30, runSize: 13, sentLastHour: 13, nextAt: null },
       testLoginSaved: true,
     })
+  })
+
+  it('the last run recounts: a finding accepted or closed since the run no longer reads "to fix"', async () => {
+    const results = [{ id: 'markdown_image', rule: 'probe_markup_exfil', strategy: 'plain', outcome: 'reproduced', reason: 'r', excerpt: null }, { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'r', excerpt: null }]
+    const rules = [
+      { rule: 'probe_markup_exfil', key: 'ai_probe:probe_markup_exfil:api.example.com', reportId: 'rep9', state: 'filed', outcome: 'reproduced' },
+      { rule: 'probe_injection', key: 'ai_probe:probe_injection:api.example.com', reportId: 'rep8', state: 'filed', outcome: 'reproduced' },
+    ]
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 13, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules, sentence: '2 to fix, 1 reply for you to read.' } }
+    const reports = [{ id: 'rep9', project_id: P, status: 'dismissed' }, { id: 'rep8', project_id: P, status: 'classified' }]
+    const accepted = { project_id: P, overrides: { accepted: [{ key: 'ai_probe:probe_markup_exfil:api.example.com', reason: 'plain text', at: '2026-12-05' }] } }
+    const read = async (db: FakeDb) => ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; rules: Array<{ state: string }> } } } }).data.lastRun.summary
+    const one = await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports, ai_scan_settings: [accepted] }))
+    expect(one.sentence).toBe('1 to fix, 1 reply for you to read.')
+    expect(one.rules.map((r) => r.state)).toEqual(['accepted', 'filed'])
+    // Both closed since: nothing to fix, and the stored run itself is never rewritten.
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports: [reports[0], { ...reports[1], status: 'verified' }], ai_scan_settings: [accepted] })
+    expect((await read(db)).sentence).toBe('Nothing to fix, 1 reply for you to read.')
+    expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
 
   it('a probe finding a re-probe closed reads "Closed, proven" with its proof', async () => {
@@ -273,5 +319,54 @@ describe('extra headers and a daily limit', () => {
     expect(get.sentToday).toBe(10)
     // The waiting three fit the hour: the next run is their size, not the whole corpus.
     expect(get.budget.runSize).toBe(3)
+  })
+
+  describe('QA mailbox (ADR 0114)', () => {
+    it('choosing it mints one address for the app, kept on change and removal, and shows it', async () => {
+      const db = seed({ ai_qa_mailboxes: [] })
+      const { a } = app(db)
+      const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox' }))
+      expect(put.status).toBe(200)
+      const rows = db.table('ai_qa_mailboxes') as Array<{ local_part: string }>
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.local_part).toMatch(/^qa-[a-z0-9]{20}$/)
+      const data = ((await put.json()) as { data: { qaMailbox: { available: boolean; address: string } } }).data
+      expect(data.qaMailbox).toEqual({ available: true, address: `${rows[0]!.local_part}@qa.example.test` })
+      await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox', dailyLimit: 10 }))
+      await a.request(`${base}/target`, send('DELETE'))
+      expect(db.table('ai_qa_mailboxes')).toHaveLength(1)
+      expect((db.table('ai_qa_mailboxes') as Array<{ local_part: string }>)[0]!.local_part).toBe(rows[0]!.local_part)
+    })
+
+    it('cannot be chosen on a server without a QA mailbox', async () => {
+      const db = seed({ ai_qa_mailboxes: [] })
+      const { a } = app(db, { qaDomain: null })
+      const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', authMode: 'qa_mailbox' }))
+      expect(put.status).toBe(400)
+      expect(db.table('ai_qa_mailboxes')).toHaveLength(0)
+      const get = ((await (await a.request(base)).json()) as { data: { qaMailbox: unknown } }).data
+      expect(get.qaMailbox).toEqual({ available: false, address: null })
+    })
+
+    it('asks the security-check function for a code for owners and admins only, audits who asked but never the code', async () => {
+      const local = 'qa-abcdefghij0123456789'
+      const asked: string[] = []
+      const db = seed({ ai_qa_mailboxes: [{ project_id: P, local_part: local }] })
+      const qaCode = async (pid: string) => { asked.push(pid); return { address: `${local}@qa.example.test`, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' } }
+      const { a, audits } = app(db, { qaCode })
+      const res = await a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as { data: unknown }).data).toEqual({ address: `${local}@qa.example.test`, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' })
+      expect(asked).toEqual([P])
+      expect(JSON.stringify(audits)).toContain('qaMailboxCodeShown')
+      expect(JSON.stringify(audits)).not.toContain('482913')
+      for (const role of ['viewer', 'member', 'developer']) {
+        expect((await app(db, { role, qaCode }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(403)
+      }
+      expect(asked).toEqual([P])
+      expect((await app(seed({ ai_qa_mailboxes: [] }), { qaCode }).a.request(`${base}/qa-mailbox/code`, send('POST'))).status).toBe(404)
+      const refused = await app(db, { qaCode: async () => ({ error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi does not sign in to it.' }) }).a.request(`${base}/qa-mailbox/code`, send('POST'))
+      expect(refused.status).toBe(502)
+    })
   })
 })

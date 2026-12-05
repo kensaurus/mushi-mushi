@@ -1,5 +1,5 @@
 {
-  "$comment": "Console route → MCP tool / CLI command map, checked by scripts/check-surface-parity.mjs (pnpm check:surface-parity). Keys are METHOD + Hono path. Each entry names \"mcp\" tools, \"cli\" commands (without 'mushi'), or an \"allow\" reason code from \"reasons\"; \"note\" is free text. \"dynamicCalls\" maps an admin file to the first-argument text of a console call whose path the check cannot resolve, with the reason; a listed call that no longer exists fails as stale. \"computedPaths\" maps an admin file to a path (each ${…} written as ${}) that fills a static server segment at run time, with the reason; it is stale the same way.",
+  "$comment": "Console route → MCP tool / CLI command map, checked by scripts/check-surface-parity.mjs (pnpm check:surface-parity). Keys are METHOD + Hono path. Each entry names \"mcp\" tools, \"cli\" commands (without 'mushi'), or an \"allow\" reason code from \"reasons\"; \"note\" is free text. \"dynamicCalls\" maps an admin file to the first-argument text of a console call whose path the check cannot resolve, with the reason; a listed call that no longer exists fails as stale. \"computedPaths\" maps an admin file to a path (each ${…} written as ${}) that fills a static server segment at run time, with the reason; it is stale the same way. \"noRoute\" maps an admin file to a '/v1/…' literal (each ${…} written as ${}) that matches no server route, with the reason; any other such literal fails (the API would answer 404), and a stale one fails too.",
   "reasons": {
     "jwt-only": "The route accepts only a signed-in console session (jwtAuth). MCP tools and the CLI authenticate with an API key, so they cannot call it. Widening its auth is a deliberate decision; after that, map a tool or command here.",
     "public": "Unauthenticated or signature-checked endpoint (public pages, invitation preview, webhook receivers, push key). The console links to it or calls it anonymously; it is not an operator action.",
@@ -124,6 +124,8 @@
     "GET /v1/admin/ci/policy": {"allow": "jwt-only", "note": "The organization's CI agreement for the console form. CLI and MCP read it inside GET /v1/admin/ci/placement (policy)."},
     "POST /v1/admin/merge-queue": {"allow": "jwt-only"},
     "POST /v1/admin/merge-queue/:id/restore": {"allow": "jwt-only"},
+    "POST /v1/admin/fixes/:id/quality/score-screens": {"allow": "jwt-only", "note": "ADR 0112: a person asks the app's worker to capture a fix's base and head now, with their own test-account grant; the gate queues it on its own otherwise."},
+    "PUT /v1/admin/projects/:id/screens-scoring": {"allow": "jwt-only", "note": "ADR 0112: how the worker serves the app, and the owner's audited standing sign-in grant; a settings decision made in the console."},
     "GET /v1/admin/pipeline": { "allow": "jwt-only", "note": "Console /pipeline: stages, stuck groups and release trains. The editor reads one fix with get_fix_timeline and get_fix_verification." },
     "POST /v1/admin/pipeline/actions": { "allow": "jwt-only", "note": "Console /pipeline one-click fixes (CI repair, update branch, conflict agent, mark ready, remove or close with a reason, run the merge queue now, expire stale waiting reports and undo it); each changes a PR, queue row or report status a person confirmed." },
     "POST /v1/admin/projects/:id/github/connect": {"allow": "jwt-only", "note": "Connect GitHub: a signed install/authorize link for a browser round-trip through GitHub; never an API-key flow."},
@@ -151,6 +153,7 @@
     "POST /v1/admin/releases/trains/:id/rollback": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
     "GET /v1/admin/projects/:id/quality-policy": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
     "PUT /v1/admin/projects/:id/quality-policy": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
+    "GET /v1/admin/quality/fixes": {"allow": "jwt-only", "note": "ADR 0102: the newest quality-gate verdict of each recent fix, read by the Security page's Ready to ship row."},
     "POST /v1/admin/projects/:id/release-freezes/:freezeId/lift": {"allow": "jwt-only", "note": "ADR 0102: an owner or admin lifts the merge freeze a release rollback set, with a reason (audited). A key never lifts it."},
     "GET /v1/admin/sso/domains": {"allow": "jwt-only", "note": "The SSO page lists domain proofs and their DNS records."},
     "GET /v1/admin/slack/link": {"allow": "jwt-only", "note": "ADR 0093: shows which Slack user a one-time link connects, before the member confirms."},
@@ -180,9 +183,13 @@
     "POST /v1/admin/projects/:id/security-check/decide": {"allow": "jwt-only", "note": "Accepting findings as meant to be this way, putting them off, or reopening them is a person's choice in a console session (ADR 0095), like the settings it changes: an agent cannot accept the finding that names its own mistake."},
     "PUT /v1/admin/projects/:id/ai-probes/target": {"allow": "jwt-only", "note": "Which endpoint Mushi may send prompt-injection probes to, and how it signs in, is a person's choice in a console session (ADR 0107); jwtAuth refuses API keys, and a new address clears the proof and the consent."},
     "DELETE /v1/admin/projects/:id/ai-probes/target": {"allow": "jwt-only", "note": "Removing the probe endpoint (ADR 0107) is a person's choice in a console session, like setting it up."},
+    "POST /v1/admin/projects/:id/fixes/together": {"allow": "jwt-only", "note": "Starting one pull request for several findings is a person's choice in a console session (ADR 0111). A key asks for one fix at a time through dispatch_fix, which a person approves (ADR 0088)."},
     "POST /v1/admin/projects/:id/ai-probes/verify": {"allow": "jwt-only", "note": "Checking who owns the probe endpoint's host (ADR 0107) is a step of the console setup a person follows after adding the DNS record or the file; run_ai_probes re-checks ownership itself."},
+    "POST /v1/admin/projects/:id/ai-probes/no-tools": {"allow": "jwt-only", "note": "Saying the probe endpoint runs no tools on the server (ADR 0107, amended 2026-12-05) is an owner or admin's statement in a console session, audited and shown on the page; an API key cannot make it."},
+    "POST /v1/admin/projects/:id/ai-probes/qa-mailbox/code": {"allow": "jwt-only", "note": "A sign-in code the app's proved project just sent to its QA address (ADR 0114) is shown to an owner or admin in a console session so they can sign in to their app once as the QA user; an API key never reads mail, and the probes read the code themselves at run time."},
     "PUT /v1/admin/work/lanes/:id/queue": {"allow": "jwt-only", "note": "ADR 0048: a lane's queue order is set from the console. Scripts queue a filed report with POST /v1/admin/projects/:id/reports {queue: {laneId}} (mushi reports file)."},
     "POST /v1/admin/work/lanes/:id/queue/move": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-11-16: one queued report to the top, up, down, bottom or out, from the console's lane card. Same reach as PUT …/queue."},
+    "POST /v1/admin/work/lanes/:id/queue/move-all": {"allow": "jwt-only", "note": "2026-12-04: Move all from a revoked machine's lane or a Captures only lane to another lane of the same app, from the console's lane card, after a confirm. Same reach as PUT …/queue."},
     "POST /v1/admin/work/hosts/:id/lanes": {"allow": "jwt-only", "note": "2026-12-04: Pause all lanes / Resume all lanes on one machine from the Workers tab; the same rule as one lane's toggle (PATCH /v1/admin/work/lanes/:id), one audit row per lane."},
     "PATCH /v1/admin/work/hosts/:id": {"allow": "jwt-only", "note": "ADR 0048: a worker's machine guards (agents at once, memory and GitHub quota floors), set by the machine's owner in the console."},
     "DELETE /v1/admin/work/hosts/:id": {"allow": "credentials", "note": "ADR 0048: revokes a worker and its key from the console. On the machine itself, mushi worker revoke does the same with the worker key."},
@@ -854,6 +861,14 @@
     },
     "apps/admin/src/components/pdca-flow/PipelineActionPanel.tsx": {
       "judgeRunEndpoint": "A prop that defaults to '/v1/admin/judge/run' (mapped as POST /v1/admin/judge/run); the only caller, PdcaFlow, passes none."
+    }
+  },
+  "noRoute": {
+    "apps/admin/src/components/cli-auth/CliAuthReadout.tsx": {
+      "/v1/cli/auth/device": "deviceAuthBase() is a prefix: the readout shows it + /token and + /approve, both registered in cli-auth.ts. Nothing calls the bare prefix."
+    },
+    "apps/admin/src/lib/pwa.ts": {
+      "/v1/push/*": "A doc comment naming the push routes as a group; the calls are /v1/push/vapid-public-key and /v1/push/subscriptions, both registered."
     }
   },
   "computedPaths": {

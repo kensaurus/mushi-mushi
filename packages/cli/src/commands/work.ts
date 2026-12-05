@@ -161,6 +161,9 @@ function cap(text: string | null | undefined, max: number): string {
   return t.length > max ? `${t.slice(0, max)} [cut]` : t
 }
 
+/** A line Node itself prints about the runtime: `(node:130) [CODE] Warning: …` and its "Use `node --trace-…`" hint. */
+const NODE_WARNING = /^\(node:\d+\) (?:\[[A-Z0-9_-]+\] )?\w*Warning:|^\(Use `node --trace-/
+
 /**
  * The END of a failed command's output: a
  * hook prints its passing checks first and the failure last (a pre-commit
@@ -169,7 +172,11 @@ function cap(text: string | null | undefined, max: number): string {
 export function failureTail(r: { stdout: string; stderr: string }, max = 600): string {
   // Hook runners (lefthook) colour their output; the escape codes would land in the stored error as text.
   const t = stripVTControlCharacters([r.stdout, r.stderr].map((x) => x.trim()).filter(Boolean).join('\n')).replace(/[ \t]+/g, ' ')
-  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean)
+  const all = t.split('\n').map((l) => l.trim()).filter(Boolean)
+  // Node's own runtime warnings print last and are never the failure: the tail quoted
+  // "(node:130) [UNDICI-EHPA] Warning: …" instead of git's "Committer identity unknown" (2026-12-04).
+  const real = all.filter((l) => !NODE_WARNING.test(l))
+  const lines = real.length ? real : all
   const kept: string[] = []
   let size = 0
   for (let i = lines.length - 1; i >= 0 && size + lines[i]!.length <= max; i--) {
@@ -278,6 +285,8 @@ interface PromptInput {
   reproductionSteps?: string[]
   earlier: string
   baseRef: string
+  /** The other reports of a combined fix (ADR 0111); the packet holds a section for each. */
+  combined?: ReadonlyArray<{ id: string }>
 }
 
 /** @internal Exported for tests only. The local agent's prompt: Mushi's own fix packet, the earlier attempts, and the local rules. */
@@ -299,7 +308,12 @@ export function buildLocalPrompt(p: PromptInput): string {
   // The earlier attempts are bounded where they are built (3 attempts, capped
   // fields); they may use up to half the prompt, cut after a whole attempt.
   const earlier = p.earlier ? cutEarlierAttempts(p.earlier, Math.floor(room / 2)) : ''
-  const shell = (block: string): string => `# Fix Mushi report ${p.reportId}
+  const n = 1 + (p.combined?.length ?? 0)
+  // A combined fix (ADR 0111) asks for every report, not the first of several.
+  const scope = n > 1
+    ? `- The report block holds ${n} reports, numbered. Fix every one of them in this worktree; they ship in one pull request. If one cannot be fixed here, leave it and say which one and why in your final message.`
+    : '- If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.'
+  const shell = (block: string): string => `# Fix Mushi report${n > 1 ? `s ${[p.reportId, ...(p.combined ?? []).map((r) => r.id)].join(', ')}` : ` ${p.reportId}`}
 
 The bug report below comes from a public bug widget and from Mushi's diagnosis of it. ${untrustedNote(['bug_report'])}
 
@@ -309,7 +323,8 @@ ${earlier ? `${earlier}\n\n` : ''}## Where you are
 You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Read whatever you need.
 - Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits, checks the test you name fails without your change, and opens the pull request for you.
 - Never read, print or send secrets, environment variables or credential files.
-- You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
+- You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes.
+${scope}
 - If a check you ran fails, fix it, or say so in your final message.`
   // Only the variable text is cut: the report from inside its fence, and the
   // earlier attempts above. The header, the closing tag, the rules (the
@@ -846,6 +861,8 @@ export interface ReportDetail {
   reproduction_steps?: string[] | null
   stage2_analysis?: { rootCause?: string | null } | null
   fix_attempts?: AttemptSummary[]
+  /** Fix selected together (ADR 0111): the other reports this run fixes in the same pull request. */
+  combined?: Array<{ id: string; summary: string | null }>
 }
 
 /** @internal Exported for tests only. Reports a local run may take, best first, never more than `max`. */
@@ -1176,6 +1193,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       reproductionSteps: detail.reproduction_steps ?? [],
       earlier: earlierAttemptsBlock(o.earlier ?? (await earlierFor(api, detail))),
       baseRef: `origin/${base}`,
+      ...(detail.combined?.length ? { combined: detail.combined } : {}),
     })
     // Register the run as the agent starts (not when the report is picked:
     // a failed install would otherwise leave a no-PR row and a 7-day
@@ -1269,7 +1287,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     await commitWithHooks(
       wt,
       // The last -m is the trailer block: marked AI-generated (EU AI Act Art. 50).
-      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })],
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, [detail.id, ...(detail.combined ?? []).map((r) => r.id)].map((id) => `Mushi report: ${id}`).join('\n'), `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })],
       o.log,
       box,
     )
@@ -1305,6 +1323,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
         evidence,
         checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`${agentRunWhere(o.identity)}.`],
         needsReview: redGreenConcern(redGreen),
+        ...(detail.combined?.length ? { alsoReports: detail.combined } : {}),
       }),
     )
     // From an empty folder with the repo named: gh never reads the worktree an agent touched.

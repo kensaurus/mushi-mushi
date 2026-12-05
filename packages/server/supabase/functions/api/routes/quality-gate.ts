@@ -14,6 +14,12 @@
  *                                                model's record (and whether it lost trust)
  *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it (a mode change needs a reason)
  *   POST /v1/admin/projects/:id/release-freezes/:freezeId/lift  owner/admin: lift a freeze with a reason
+ *   POST /v1/admin/fixes/:id/quality/score-screens  score this fix's screens on its branch now (ADR 0112):
+ *                                                queue a capture of its base and head for the app's worker
+ *   PUT  /v1/admin/projects/:id/screens-scoring  owner/admin: how the worker serves the app; owner: the
+ *                                                standing sign-in grant (reason, at most 30 days) or revoke it
+ *   GET  /v1/admin/quality/fixes                 ?projectId= the newest verdict of each fix checked in the
+ *                                                last 14 days, with its PR (Security page: Ready to ship)
  *
  * Console session (jwtAuth) only: these act on GitHub for the app.
  */
@@ -23,7 +29,8 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
+import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -32,6 +39,7 @@ import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLI
 import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
 import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
+import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -229,7 +237,12 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
-    const { data: s } = await db.from('project_settings').select('rollback_workflow').eq('project_id', projectId).maybeSingle()
+    const { data: s } = await db
+      .from('project_settings')
+      .select('rollback_workflow, screens_serve_command, screens_signin_grant_until, screens_signin_grant_by, screens_signin_grant_reason, screens_signin_granted_at')
+      .eq('project_id', projectId)
+      .maybeSingle()
+    const st = (s ?? {}) as { screens_serve_command?: string | null; screens_signin_grant_until?: string | null; screens_signin_grant_by?: string | null; screens_signin_grant_reason?: string | null; screens_signin_granted_at?: string | null }
     const now = new Date()
     // Open freezes as stored; the merge paths lift one when its revert merged (no GitHub call here).
     const freezes = policy ? await activeFreezes(db, { projectId, now }).catch(() => []) : []
@@ -241,6 +254,15 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         installed: policy !== null,
         policy: policy ?? NOT_INSTALLED_POLICY,
         rollbackWorkflow: (s as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null,
+        // ADR 0112: how a worker serves the app for a fix's branch screens, and the owner's standing sign-in grant.
+        screens: {
+          serveCommand: st.screens_serve_command ?? null,
+          signInGrant:
+            st.screens_signin_grant_until && Date.parse(st.screens_signin_grant_until) > now.getTime()
+              ? { until: st.screens_signin_grant_until, by: st.screens_signin_grant_by ?? null, reason: st.screens_signin_grant_reason ?? null, at: st.screens_signin_granted_at ?? null }
+              : null,
+          grantMaxDays: SIGNIN_GRANT_MAX_DAYS,
+        },
         freezes: freezes.map((f) => ({ ...f, message: freezeMessage(f) })),
         models,
         recordDays: MODEL_RECORD_DAYS,
@@ -290,5 +312,122 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     if (!ok) return jsonError(c, 'NOT_FOUND', 'That freeze is not open any more.', 404)
     await logAudit(db, projectId, userId, 'release.freeze_lifted', 'release_rollback', freezeId, { reason }).catch(() => {})
     return c.json({ ok: true, data: { lifted: true } })
+  })
+  // "Score this fix's screens" (ADR 0112): a person asks now. It carries their test-account grant
+  // (ADR 0110: their own computer, within 2 hours); Score again re-captures a head already captured.
+  app.post('/v1/admin/fixes/:id/quality/score-screens', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const got = await fixFor(c, db)
+    if (got instanceof Response) return got
+    const { attempt, role } = got
+    const denied = denyViewerWrite(c, role, "score a fix's screens")
+    if (denied) return denied
+    const userId = c.get('userId') as string
+    const body = (await c.req.json().catch(() => ({}))) as { again?: unknown }
+    const head = await prHead(db, attempt)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    if (!head.open) return jsonError(c, 'PR_NOT_OPEN', 'This pull request is not open, so there is no branch to score.', 409)
+    const listed = await fetchPullRequestFiles(head.token, head.ref, head.n).catch(() => null)
+    const q = await queueBranchCapture(db, {
+      projectId: attempt.project_id,
+      attempt: { id: attempt.id, branch: attempt.branch, pr_url: attempt.pr_url },
+      headSha: head.headSha,
+      baseRef: null,
+      files: (listed?.files ?? []).map((f) => f.filename),
+      requestedBy: userId,
+      pressedBy: role === 'owner' || role === 'admin' ? userId : null,
+      again: body.again === true,
+      now: new Date(),
+    })
+    if (!q.ok) return jsonError(c, q.code, q.message, q.code === 'DB_ERROR' ? 500 : 409)
+    return c.json({ ok: true, data: { runId: q.runId, queued: q.created, headSha: head.headSha } })
+  })
+
+  app.put('/v1/admin/projects/:id/screens-scoring', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const forbidden = ownerOrAdmin(c, access.role ?? null, "change how a fix's screens are scored")
+    if (forbidden) return forbidden
+    const body = (await c.req.json().catch(() => null)) as { serveCommand?: unknown; signInGrant?: unknown } | null
+    const patch: Record<string, unknown> = {}
+    if (body?.serveCommand !== undefined) {
+      if (body.serveCommand === null || (typeof body.serveCommand === 'string' && !body.serveCommand.trim())) patch.screens_serve_command = null
+      else if (typeof body.serveCommand === 'string' && body.serveCommand.trim().length <= 300 && !/[\u0000-\u001f]/.test(body.serveCommand)) patch.screens_serve_command = body.serveCommand.trim()
+      else return jsonError(c, 'VALIDATION_ERROR', 'The serve command is one line of at most 300 characters.', 400)
+    }
+    let grantAudit: Record<string, unknown> | null = null
+    if (body?.signInGrant !== undefined) {
+      // The standing grant lets automatic captures sign in with test accounts: an owner's decision only.
+      if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', 'Only an owner can let automatic captures sign in.', 403)
+      const now = new Date()
+      if (body.signInGrant === null) {
+        patch.screens_signin_grant_until = null
+        patch.screens_signin_grant_by = null
+        patch.screens_signin_grant_reason = null
+        patch.screens_signin_granted_at = null
+        grantAudit = { revoked: true }
+      } else {
+        const g = body.signInGrant as { days?: unknown; reason?: unknown }
+        const days = Number(g.days)
+        const reason = typeof g.reason === 'string' ? g.reason.trim() : ''
+        if (!Number.isInteger(days) || days < 1 || days > SIGNIN_GRANT_MAX_DAYS) return jsonError(c, 'VALIDATION_ERROR', `The grant lasts 1 to ${SIGNIN_GRANT_MAX_DAYS} days.`, 400)
+        if (reason.length < 3 || reason.length > 500) return jsonError(c, 'VALIDATION_ERROR', 'Say why automatic captures may sign in (3 to 500 characters). It goes to the audit log.', 400)
+        const until = new Date(now.getTime() + days * 86_400_000).toISOString()
+        patch.screens_signin_grant_until = until
+        patch.screens_signin_grant_by = userId
+        patch.screens_signin_grant_reason = reason
+        patch.screens_signin_granted_at = now.toISOString()
+        grantAudit = { granted: true, until, days, reason }
+      }
+    }
+    if (Object.keys(patch).length === 0) return jsonError(c, 'VALIDATION_ERROR', 'Nothing to change.', 400)
+    // The grant is written only with its audit row (no row, no grant).
+    if (grantAudit) {
+      const refused = await requireAudit(c, db, { projectId, actorId: userId, action: 'settings.updated', resourceType: 'screens_signin_grant', resourceId: projectId, metadata: grantAudit })
+      if (refused) return refused
+    }
+    const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
+    if (error) return dbError(c, error)
+    if (patch.screens_serve_command !== undefined) {
+      await logAudit(db, projectId, userId, 'settings.updated', 'screens_serve_command', undefined, { screens_serve_command: patch.screens_serve_command }).catch(() => {})
+    }
+    return c.json({ ok: true, data: { projectId, serveCommand: patch.screens_serve_command, signInGrant: grantAudit } })
+  })
+
+  // The Security page's "Ready to ship" row reads this: open AI fixes the gate holds or leaves to you.
+  app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const wanted = c.req.query('projectId') ?? null
+    let projectIds: string[]
+    if (wanted) {
+      if (!UUID_RE.test(wanted)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+      const access = await userCanAccessProject(db, userId, wanted)
+      if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+      projectIds = [wanted]
+    } else {
+      projectIds = await enumerateAccessibleProjectIds(c, db, userId)
+    }
+    if (projectIds.length === 0) return c.json({ ok: true, data: { rows: [] } })
+    const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
+    const { data: checks, error } = await db
+      .from('fix_quality_checks')
+      .select('fix_attempt_id, project_id, head_sha, verdict, reasons, ui_touched, model, agent, approved_at, evaluated_at')
+      .in('project_id', projectIds)
+      .gte('evaluated_at', since)
+      .order('evaluated_at', { ascending: false })
+      .limit(300)
+    if (error) return dbError(c, error)
+    // The newest verdict per fix.
+    const seen = new Set<string>()
+    const rows = ((checks ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string }>).filter((r) => (seen.has(r.fix_attempt_id) ? false : (seen.add(r.fix_attempt_id), true)))
+    const ids = rows.map((r) => r.fix_attempt_id)
+    const { data: atts } = ids.length ? await db.from('fix_attempts').select('id, pr_url, pr_number, summary, pr_state, merged_at').in('id', ids) : { data: [] }
+    const byId = new Map(((atts ?? []) as Array<Record<string, unknown> & { id: string }>).map((a) => [a.id, a]))
+    return c.json({ ok: true, data: { rows: rows.map((r) => ({ ...r, fix: byId.get(r.fix_attempt_id) ?? null })) } })
   })
 }

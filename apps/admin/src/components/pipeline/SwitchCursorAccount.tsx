@@ -20,6 +20,7 @@ import { Modal } from '../Modal'
 import { Btn, CodeValue, Input } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '../../lib/workers'
+import { maskEmail } from '../../lib/maskEmail'
 
 interface Props {
   hostId: string
@@ -168,7 +169,7 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
   return (
     <div className="space-y-2" data-testid={`cursor-switch-${login.state}`}>
       <p>
-        Switching to <strong className="text-fg">{login.account}</strong>.
+        Switching to <strong className="text-fg">{maskEmail(login.account)}</strong>.
       </p>
       {login.state === 'requested' &&
         (status.online ? (
@@ -184,7 +185,7 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
       )}
       {login.state === 'link_ready' && login.url && (
         <div className="space-y-2">
-          <p>Open the Cursor sign-in and approve it as {login.account}. The link works once and only for the next 15 minutes.</p>
+          <p>Open the Cursor sign-in and approve it as {maskEmail(login.account)}. The link works once and only for the next 15 minutes.</p>
           <Btn variant="primary" href={login.url} data-testid="cursor-switch-open-link">
             Open Cursor sign-in
           </Btn>
@@ -204,8 +205,8 @@ function Result({ status, onAgain }: { status: CursorSwitchStatus; onAgain: () =
   const login = status.login!
   const ok = login.state === 'signed_in'
   const text: Record<string, string> = {
-    signed_in: `Signed in as ${login.account}. The lanes take work again.`,
-    wrong_account: `Signed in as the wrong account: the lanes take nothing until it is ${login.account}.`,
+    signed_in: `Signed in as ${maskEmail(login.account)}. The lanes take work again.`,
+    wrong_account: `Signed in as the wrong account: the lanes take nothing until it is ${maskEmail(login.account)}.`,
     expired: 'The switch expired before it finished.',
     failed: 'The switch did not work.',
   }

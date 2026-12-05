@@ -184,6 +184,15 @@ describe('a key\'s fix dispatch waits for a person (ADR 0088)', () => {
     expect(db.table('approvals')).toHaveLength(0)
   })
 
+  it('while fixes are paused (Pause: Coding agents) a person gets 423 with the reason, and nothing is queued', async () => {
+    db.table('automation_switches').push({ project_id: PROJECT, dispatch_paused: false, fix_paused: true, merge_paused: false, llm_paused: false })
+    const res = await ask()
+    expect(res.status).toBe(423)
+    expect(res.json.error).toMatchObject({ code: 'PROJECT_PAUSED', message: 'Paused for this app.' })
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+    expect(state.invoked).toEqual([])
+  })
+
   it('an API key stores one pending request, queues nothing, and gets the console link', async () => {
     asKey()
     const res = await ask()

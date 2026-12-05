@@ -1113,6 +1113,8 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
         .select('id, project_id, pr_url, merged_at, merged_via_pr_number, merge_commit_sha')
         .not('merged_at', 'is', null)
         .is('live_at', null)
+        // A combined fix's children take "live" from the lead (ADR 0111).
+        .is('combined_into', null)
         .gte('merged_at', since)
         .or(`live_checked_at.is.null,live_checked_at.lt.${recheckBefore}`)
         // Least recently checked first, so every merged fix of the 30 days gets its turn:

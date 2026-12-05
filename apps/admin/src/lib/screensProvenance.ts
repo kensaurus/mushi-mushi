@@ -169,8 +169,8 @@ export const LAUNCH_ONLY_DOCS = 'https://kensaur.us/mushi-mushi/docs/admin/scree
  * A phone capture that took only the launch screen (live re-score
  * 2026-12-04: yen-yen planned 25 screens and took 1; the worker logged "no
  * WebView devtools", the console said only "1 of 53 screens"). Two causes,
- * both read from the stored plan: the app showed no web view the computer
- * could steer, or Mushi knew no other screen to open. Null for any other
+ * both read from the stored plan: the app showed no web view and no link
+ * scheme the computer could use (ADR 0113), or Mushi knew no other screen. Null for any other
  * check, and for a Maestro flow (it walks the screens the app owner picked).
  */
 export function launchOnly(
@@ -182,8 +182,8 @@ export function launchOnly(
   if (a.planned > 1) {
     const other = a.planned - 1
     return {
-      line: `Only the launch screen was taken. Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view it can steer.`,
-      next: `A native app: ${maestro}, and the next capture walks it. A web view app (Capacitor): capture a debug build.`,
+      line: `Only the launch screen was taken. Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view or link scheme it can use.`,
+      next: `Run the newest mushi on the capture computer: it opens each screen by your app's link (an Expo app's scheme). With no link scheme, ${maestro}. A web view app (Capacitor): capture a debug build.`,
     }
   }
   if ((a.known ?? 0) <= 1) {

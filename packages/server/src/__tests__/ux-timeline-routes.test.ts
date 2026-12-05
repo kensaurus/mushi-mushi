@@ -199,6 +199,55 @@ describe('POST …/ux-scorecard/:runId/score (P8 verdict cache)', () => {
   })
 })
 
+// ADR 0112: a fix's branch capture keeps the judge's second look beside the first, and is no Screens check.
+describe('a fix branch capture on the scorecard routes', () => {
+  const branch = { kind: 'branch_capture', fix_attempt_id: 'fix-1', head_sha: 'a'.repeat(40) }
+  function asBranch() {
+    const run = db.table('ux_runs').find((r) => r.id === 'run-new')!
+    run.current_progress = branch
+    db.table('ux_surfaces').push({ id: 's-first', run_id: 'run-new', project_id: P, surface_key: 'settings', kind: 'page', path: '/settings', label: 'Settings', score: 6, score_confirm: null, capture_hash: 'h', updated_at: new Date().toISOString() })
+  }
+
+  it('a second look never uses the cache and fills score_confirm, keeping the first score', async () => {
+    asBranch()
+    const res = await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [], shot_hash: SHOT, confirm: true })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ confirm: true })
+    expect(state.modelCalls).toBe(1)
+    expect(db.table('ux_surfaces').find((r) => r.id === 's-first')).toMatchObject({ score: 6, score_confirm: 8 })
+  })
+
+  it('refuses a second look on a plain Screens check, and before the page has a first score', async () => {
+    expect((await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [], confirm: true })).status).toBe(400)
+    db.table('ux_runs').find((r) => r.id === 'run-new')!.current_progress = branch
+    expect((await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [], confirm: true })).status).toBe(404)
+  })
+
+  it('groups and files nothing for a branch capture', async () => {
+    asBranch()
+    const g = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/group', { pid: P, runId: RUN }, {})
+    expect(g.status).toBe(200)
+    expect(g.body.data).toMatchObject({ causes: [], skipped: expect.stringContaining('files no report') })
+    const f = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/file', { pid: P, runId: RUN }, {})
+    expect(f.status).toBe(200)
+    expect(f.body.data).toMatchObject({ filed: [], skipped: expect.stringContaining('files no report') })
+    expect(state.modelCalls).toBe(0)
+    expect(db.table('reports')).toHaveLength(0)
+  })
+
+  it('is never the Screens headline nor in its list of checks', async () => {
+    asBranch()
+    const run = db.table('ux_runs').find((r) => r.id === 'run-new')!
+    run.status = 'done'
+    state.authMethod = 'jwt'
+    state.role = 'owner'
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P })
+    expect(res.status).toBe(200)
+    const ids = JSON.stringify(res.body.data)
+    expect(ids).not.toContain(RUN)
+  })
+})
+
 describe('timeline routes', () => {
   it('reads for members only', async () => {
     state.members = new Set([OTHER])

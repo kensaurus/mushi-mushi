@@ -18,7 +18,7 @@ interface Props {
 export function NotificationsReadout({ stats, fetchedAt, isValidating }: Props) {
   if (!stats.projectId) return null
 
-  const inboxApi = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/projects/${encodeURIComponent(stats.projectId)}/notifications`
+  const inboxApi = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/notifications`
 
   const rows: DetailRowItem[] = [
     {

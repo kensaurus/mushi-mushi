@@ -62,7 +62,6 @@ import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-inta
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
-import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
 import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
@@ -118,8 +117,6 @@ registerStoreReviewIntakeRoutes(app)
 registerConnectorRoutes(app)
 registerVulnerabilityRoutes(app)
 registerRepoHousekeepingRoutes(app)
-// Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
-registerRepoDiagramRoutes(app)
 registerReporterAdminRoutes(app)
 // The Journey optimizer (ADR 0058), moved from api-ext near its upload budget (2026-12-01).
 registerJourneyRoutes(app)

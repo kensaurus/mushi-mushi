@@ -612,6 +612,7 @@ program
   .option('--viewport <WxH>', 'The run viewport (default: the first screen)')
   .option('--max-cost <usd>', 'The most this run may spend on server scoring')
   .option('--no-score', 'Only upload; score later')
+  .option('--confirm-changed', "A fix's branch capture: judge each changed base/head pair twice (ADR 0112)")
   .option('--file', 'File the top root causes as reports (one per cause, at most 5 a run)')
   .option('--dry-run', 'With --file: show what would be filed, file nothing')
   .option('--app-version <v>', 'The app version the screens show, e.g. 1.4.0 (default: <dir>/build.json)')
@@ -619,7 +620,7 @@ program
   .option('--ota <id>', 'The over-the-air update the app ran, if any (default: <dir>/build.json)')
   .option('--commit <sha>', 'The commit the build came from (default: <dir>/build.json, else GITHUB_SHA)')
   .action(
-    async (dir: string, o: { platform: UploadPlatform; device?: string; source?: UploadSource; app?: string; about?: string; scale?: string; viewport?: string; maxCost?: string; score: boolean; file?: boolean; dryRun?: boolean; appVersion?: string; build?: string; ota?: string; commit?: string }) => {
+    async (dir: string, o: { platform: UploadPlatform; device?: string; source?: UploadSource; app?: string; about?: string; scale?: string; viewport?: string; maxCost?: string; score: boolean; confirmChanged?: boolean; file?: boolean; dryRun?: boolean; appVersion?: string; build?: string; ota?: string; commit?: string }) => {
       const cfg = syncConfigFromEnv()
       for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]
       if (!cfg) throw new Error('upload needs MUSHI_API_KEY and MUSHI_PROJECT_ID (run mushi login, or `mushi ux upload`, which passes your login).')
@@ -640,6 +641,7 @@ program
         viewport: o.viewport,
         maxCostUsd: num(o.maxCost, '--max-cost'),
         score: o.score,
+        confirmChanged: o.confirmChanged === true,
         file: o.file,
         dryRun: o.dryRun,
         build: { appVersion: o.appVersion, buildNumber: o.build, otaId: o.ota, commitSha: o.commit },

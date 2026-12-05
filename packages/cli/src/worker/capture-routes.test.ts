@@ -1,0 +1,218 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { walkLinks, type LinkPage } from './capture-links.js'
+import { deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, withAppRoutes } from './capture-routes.js'
+import { expoRouterRoutesIn } from './capture.js'
+
+// `adb shell dumpsys package app.yenyen`, the parts that name its intent filters (an Expo app: its scheme, its
+// package name, the development launcher's scheme, a sign-in return address and the web).
+const DUMPSYS = [
+  'Activity Resolver Table:',
+  '  Schemes:',
+  '      exp+yen-yen:',
+  '        5d1e2a0 app.yenyen/.MainActivity filter 3b7c9d1',
+  '          Action: "android.intent.action.VIEW"',
+  '          Category: "android.intent.category.DEFAULT"',
+  '          Category: "android.intent.category.BROWSABLE"',
+  '          Scheme: "exp+yen-yen"',
+  '      yenyen:',
+  '        5d1e2a0 app.yenyen/.MainActivity filter 9a0b1c2',
+  '          Action: "android.intent.action.VIEW"',
+  '          Scheme: "app.yenyen"',
+  '          Scheme: "yenyen"',
+  '      com.googleusercontent.apps.123-abc:',
+  '          Scheme: "com.googleusercontent.apps.123-abc"',
+  '      https:',
+  '          Scheme: "https"',
+  '',
+  'Packages:',
+  '  Package [app.yenyen] (4f2c1e0):',
+  '    versionCode=10 minSdk=24 targetSdk=35',
+  '    versionName=1.0.0',
+].join('\r\n')
+
+describe("an app's link scheme (ADR 0113)", () => {
+  it("reads the schemes the installed app answers, and picks the app's own short one", () => {
+    expect(parseLinkSchemes(DUMPSYS)).toEqual(['exp+yen-yen', 'app.yenyen', 'yenyen', 'com.googleusercontent.apps.123-abc'])
+    expect(pickLinkScheme(parseLinkSchemes(DUMPSYS))).toBe('yenyen')
+    // Only the package name: it still opens the app's routes.
+    expect(pickLinkScheme(['exp+x', 'app.example'])).toBe('app.example')
+  })
+
+  it('never picks the development launcher, a sign-in return address or the web', () => {
+    expect(pickLinkScheme(['exp+yen-yen', 'com.googleusercontent.apps.1-a', 'fb1234567', 'msauth.app.example'])).toBeNull()
+    expect(parseLinkSchemes('Scheme: "https"\nScheme: "http"\nScheme: "market"')).toEqual([])
+    expect(pickLinkScheme([])).toBeNull()
+  })
+})
+
+describe('the link that opens a route', () => {
+  it('drops Expo Router groups and opens the rest as the path', () => {
+    expect(deepLinkUrl('yenyen', '/(tabs)/transactions')).toBe('yenyen://transactions')
+    expect(deepLinkUrl('yenyen', '/settings/home-layout')).toBe('yenyen://settings/home-layout')
+    expect(deepLinkUrl('yenyen', '/(tabs)')).toBe('yenyen://')
+    expect(deepLinkPath('/(tabs)/(library)/(segments)/albums')).toBe('albums')
+  })
+
+  it('opens nothing for a route with a variable part or a special file', () => {
+    expect(deepLinkUrl('yenyen', '/transaction/[id]')).toBeNull()
+    expect(deepLinkUrl('yenyen', '/[...rest]')).toBeNull()
+    expect(deepLinkUrl('yenyen', '/+not-found')).toBeNull()
+    expect(deepLinkUrl('yenyen', 'transactions')).toBeNull()
+  })
+
+  it("never lets a route or a scheme reach the device's shell as anything but plain characters", () => {
+    for (const bad of ["/a;reboot", '/a$(id)', '/a`id`', "/a'b", '/a&b', '/a|b', '/a b', '/a?x=1', '/a%20b', '/a>b', '/(x;y)/a']) {
+      expect(deepLinkUrl('yenyen', bad), bad).toBeNull()
+    }
+    expect(deepLinkUrl('yen;yen', '/a')).toBeNull()
+    expect(deepLinkUrl('Yen', '/a')).toBeNull()
+  })
+})
+
+describe("an Expo Router app's own routes", () => {
+  it('lists its screens from its files, without layouts, special files, variable routes, web-only files or tests', () => {
+    const files = [
+      '_layout.tsx',
+      '(tabs)/_layout.tsx',
+      '(tabs)/index.tsx',
+      '(tabs)/accounts.tsx',
+      '(tabs)/budgets.tsx',
+      'transaction/[id].tsx',
+      'transaction/new.tsx',
+      'settings/appearance.tsx',
+      'settings/appearance.web.tsx',
+      'settings/data.android.tsx',
+      '+not-found.tsx',
+      '+html.tsx',
+      'api/hello+api.ts',
+      '[...rest].tsx',
+      '__tests__/x.test.tsx',
+      'goals/index.tsx',
+      'README.md',
+    ]
+    expect(expoRouterRoutes(files)).toEqual(['/(tabs)', '/goals', '/(tabs)/accounts', '/(tabs)/budgets', '/settings/appearance', '/settings/data', '/transaction/new'])
+  })
+
+  it('names a screen from its route', () => {
+    expect(routeLabel('/(tabs)/settings/home-layout')).toBe('Settings home layout')
+    expect(routeLabel('/(tabs)')).toBe('Home')
+  })
+
+  it("adds the app's routes after Mushi's plan, once per address, up to 25", () => {
+    const plan = [
+      { key: '/', path: null, label: 'Launch screen' },
+      { key: '/(tabs)/accounts', path: '/(tabs)/accounts', label: '(tabs) accounts' },
+    ]
+    expect(withAppRoutes(plan, ['/accounts', '/(tabs)', '/goals', '/transaction/[id]'])).toEqual([
+      ...plan,
+      { key: '/(tabs)', path: '/(tabs)', label: 'Home' },
+      { key: '/goals', path: '/goals', label: 'Goals' },
+    ])
+    const many = Array.from({ length: 40 }, (_, i) => `/s${i}`)
+    expect(withAppRoutes(plan, many)).toHaveLength(25)
+  })
+})
+
+describe('the routes in the lane clone', () => {
+  const made: string[] = []
+  afterEach(() => {
+    for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true })
+  })
+  const repo = (files: string[]) => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-routes-'))
+    made.push(root)
+    for (const f of files) {
+      mkdirSync(join(root, f, '..'), { recursive: true })
+      writeFileSync(join(root, f), '')
+    }
+    return root
+  }
+
+  it("finds a monorepo's apps/<name>/app folder by its _layout, and reads only file names", () => {
+    const root = repo(['apps/web/src/main.tsx', 'apps/mobile/app/_layout.tsx', 'apps/mobile/app/(tabs)/plan.tsx', 'apps/mobile/app/goals.tsx', 'apps/mobile/node_modules/x/app/y.tsx'])
+    expect(expoRouterRoutesIn(root)).toEqual(['/goals', '/(tabs)/plan'])
+  })
+
+  it('finds none in an app with no Expo Router folder, or a folder that cannot be read', () => {
+    expect(expoRouterRoutesIn(repo(['src/App.tsx', 'app/readme.md']))).toEqual([])
+    expect(expoRouterRoutesIn(join(tmpdir(), 'mushi-no-such-repo-dir'))).toEqual([])
+  })
+})
+
+const node = (pkg: string, text: string, desc = '') => `<node index="0" text="${text}" resource-id="" class="android.widget.TextView" package="${pkg}" content-desc="${desc}" bounds="[0,0][1,1]" />`
+const xml = (...nodes: string[]) => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${nodes.join('')}</hierarchy>`
+
+describe("a screen's words", () => {
+  it("reads the app's own words in order, never the status bar's clock", () => {
+    expect(screenSignature(xml(node('com.android.systemui', '9:41'), node('app.yenyen', 'Budgets'), node('app.yenyen', '', 'Add a budget')), 'app.yenyen')).toBe('Budgets\nAdd a budget')
+    expect(screenSignature(xml(node('app.yenyen', 'Tom &amp; Jerry')), 'app.yenyen')).toBe('Tom & Jerry')
+    expect(screenSignature(xml(node('com.android.systemui', '9:41')), 'app.yenyen')).toBeNull()
+  })
+})
+
+describe('walking an app by its links', () => {
+  const pages: LinkPage[] = [
+    { key: '/', path: null, label: 'Launch screen' },
+    { key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets' },
+    { key: '/settings/data', path: '/settings/data', label: 'Settings data' },
+    { key: '/transaction/[id]', path: '/transaction/[id]', label: 'Transaction' },
+    { key: '/broken', path: '/broken', label: 'Broken' },
+  ]
+  const screens: Record<string, string> = {
+    launch: xml(node('app.yenyen', 'Welcome'), node('app.yenyen', 'Start')),
+    'yenyen://budgets': xml(node('app.yenyen', 'Budgets')),
+    // A screen behind the onboarding gate: the link shows the launch screen's words again.
+    'yenyen://settings/data': xml(node('app.yenyen', 'Welcome'), node('app.yenyen', 'Start')),
+  }
+  const fake = () => {
+    let current = 'launch'
+    const opened: string[] = []
+    const files = new Map<string, string>()
+    const shots: string[] = []
+    const logs: string[] = []
+    const deps = {
+      appId: 'app.yenyen',
+      scheme: 'yenyen',
+      pages,
+      folderFor: (_p: LinkPage, i: number) => `pages/${i}`,
+      openLink: async (url: string) => {
+        opened.push(url)
+        if (url === 'yenyen://broken') return { code: 0, stdout: 'Error: Activity not started, unable to resolve Intent', stderr: '' }
+        current = url
+        return { code: 0, stdout: 'Status: ok', stderr: '' }
+      },
+      settle: async () => undefined,
+      shoot: async (folder: string) => void shots.push(folder),
+      dump: async () => screens[current] ?? null,
+      writeFile: (f: string, body: string) => void files.set(f, body),
+      join: (...p: string[]) => p.join('/'),
+      log: (l: string) => void logs.push(l),
+      stop: () => false,
+    }
+    return { deps, opened, files, shots, logs }
+  }
+
+  it('takes the launch screen, opens each route by its link, and marks a gated screen not checked', async () => {
+    const f = fake()
+    const res = await walkLinks(f.deps)
+    expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2 })
+    expect(f.opened).toEqual(['yenyen://budgets', 'yenyen://settings/data', 'yenyen://broken'])
+    expect(f.shots).toEqual(['pages/0', 'pages/1', 'pages/2'])
+    expect(JSON.parse(f.files.get('pages/1/facts.json')!)).toEqual({ key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets' })
+    expect(f.files.get(`pages/2/${NOT_CHECKED_FILE}`)).toBe('The app showed Launch screen instead. It may need sign-in or onboarding first.')
+    expect(f.files.has(`pages/1/${NOT_CHECKED_FILE}`)).toBe(false)
+    expect(f.logs.join('\n')).toContain('/transaction/[id]: no link opens it')
+    expect(f.logs.join('\n')).toContain('yenyen://broken: the app did not open this link')
+  })
+
+  it('stops when the capture must stop', async () => {
+    const f = fake()
+    let n = 0
+    const res = await walkLinks({ ...f.deps, stop: () => ++n > 1 })
+    expect(res.taken).toBe(1)
+    expect(f.opened).toEqual([])
+  })
+})

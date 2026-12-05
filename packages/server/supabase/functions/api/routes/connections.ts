@@ -21,7 +21,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.ts'
 import { hostOnline } from '../../_shared/work-lanes.ts'
-import { SCREENS_KEY_LABEL, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
+import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
 import { buildConnections } from '../../_shared/connections-health.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
@@ -45,7 +45,7 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       db.from('work_lanes').select('project_id, host_id').in('project_id', ids),
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
       db.from('audit_logs').select('project_id').in('project_id', ids).eq('resource_type', 'project_repo').not('metadata->>screensCapturePr', 'is', null).limit(500),
-      db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).order('started_at', { ascending: false }).limit(500),
+      db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
     ])
     for (const r of [projectsRes, settingsRes, reposRes]) {
       if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi could not read your apps. Try again.', 500)

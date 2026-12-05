@@ -52,7 +52,7 @@ function setup(o: { runs?: () => number; login?: ReturnType<typeof fakeLogin>; s
       return o.logout ?? proc('Logged out')
     },
     login: () => login.p,
-    status: async () => o.status ?? proc('✓ Logged in as kensaurus@gmail.com'),
+    status: async () => o.status ?? proc('✓ Logged in as dev@example.com'),
     onSignedIn: (a) => signedIn.push(a),
   })
   return { cl, logs, signedIn, login, logouts: () => logouts }
@@ -61,22 +61,22 @@ function setup(o: { runs?: () => number; login?: ReturnType<typeof fakeLogin>; s
 describe('switching the Cursor account from the console', () => {
   it('signs out, shows the sign-in link, and ends signed_in when the CLI is the named account', async () => {
     const s = setup()
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     expect(s.cl.busy()).toBe(true)
     await s.cl.settle()
     expect(s.logouts()).toBe(1)
     expect(s.cl.report()).toMatchObject({ requestId: RID, state: 'signed_in' })
     expect(s.cl.busy()).toBe(false)
-    expect(s.signedIn).toEqual(['kensaurus@gmail.com'])
+    expect(s.signedIn).toEqual(['dev@example.com'])
     // The link went to the report while it was the step; never to a log line.
     expect(s.logs.join('\n')).not.toContain('cursor.com/login')
-    expect(JSON.stringify(s.cl.report())).not.toContain('kensaurus@gmail.com')
+    expect(JSON.stringify(s.cl.report())).not.toContain('dev@example.com')
   })
 
   it('reports the link while the person has not approved yet', async () => {
     // Waits never end here, so the switch stays on the link step.
     const s = setup({ login: fakeLogin({ never: true }), sleep: () => new Promise(() => {}) })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await new Promise((r) => setTimeout(r, 0))
     expect(s.cl.report()).toMatchObject({ state: 'link_ready', url: LINK })
     expect(s.cl.busy()).toBe(true)
@@ -85,7 +85,7 @@ describe('switching the Cursor account from the console', () => {
   it('waits for the runs in flight, taking nothing new, and goes on after the cap with a note', async () => {
     let runs = 2
     const s = setup({ runs: () => runs })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await Promise.resolve()
     expect(s.cl.report()?.state).toBe('waiting_for_runs')
     expect(s.logouts()).toBe(0)
@@ -100,7 +100,7 @@ describe('switching the Cursor account from the console', () => {
     let runs = 1
     // A real tick per poll and a clock that does not move: the cap is never reached.
     const s = setup({ runs: () => runs, sleep: () => new Promise((r) => setTimeout(r, 0)) })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
     expect(s.cl.report()?.state).toBe('waiting_for_runs')
     expect(s.logouts()).toBe(0)
@@ -112,28 +112,28 @@ describe('switching the Cursor account from the console', () => {
 
   it('ends wrong_account when the person approved as someone else; the lanes keep taking nothing', async () => {
     const s = setup({ status: proc('✓ Logged in as worker.account@example.com') })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await s.cl.settle()
     const r = s.cl.report()!
     expect(r.state).toBe('wrong_account')
-    expect(r.detail).toMatch(/Signed in as w\*\*\*@e\*\*\*\.com, not k\*\*\*@g\*\*\*\.com/)
+    expect(r.detail).toMatch(/Signed in as w\*\*\*@e\*\*\*\.com, not d\*\*\*@e\*\*\*\.com/)
     expect(s.signedIn).toEqual([])
   })
 
   it('ends failed with why when cursor-agent login cannot start or exits non-zero', async () => {
     const boom = setup({ login: fakeLogin({ url: null, code: null, error: 'spawn cursor-agent ENOENT' }) })
-    boom.cl.start(RID, 'kensaurus@gmail.com')
+    boom.cl.start(RID, 'dev@example.com')
     await boom.cl.settle()
     expect(boom.cl.report()).toMatchObject({ state: 'failed' })
     expect(boom.cl.report()!.detail).toMatch(/spawn cursor-agent ENOENT/)
 
     const exit = setup({ login: fakeLogin({ code: 1 }) })
-    exit.cl.start(RID, 'kensaurus@gmail.com')
+    exit.cl.start(RID, 'dev@example.com')
     await exit.cl.settle()
     expect(exit.cl.report()!.detail).toMatch(/exit code 1/)
 
     const missing = setup({ logout: proc('', null, 'spawn cursor-agent ENOENT') })
-    missing.cl.start(RID, 'kensaurus@gmail.com')
+    missing.cl.start(RID, 'dev@example.com')
     await missing.cl.settle()
     expect(missing.cl.report()!.detail).toMatch(/not installed/)
   })
@@ -141,7 +141,7 @@ describe('switching the Cursor account from the console', () => {
   it('ends failed when the login printed no link in time', async () => {
     const quiet = fakeLogin({ never: true })
     const s = setup({ login: { ...quiet, p: { ...quiet.p, url: new Promise(() => {}) } } })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await s.cl.settle()
     expect(s.cl.report()).toMatchObject({ state: 'failed' })
     expect(s.cl.report()!.detail).toMatch(/printed no sign-in link/)
@@ -150,7 +150,7 @@ describe('switching the Cursor account from the console', () => {
 
   it('expires after 15 minutes without an approval, and stops the login', async () => {
     const s = setup({ login: fakeLogin({ never: true }) })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await s.cl.settle()
     expect(s.cl.report()).toMatchObject({ state: 'expired' })
     expect(s.cl.report()!.url).toBeUndefined()
@@ -159,7 +159,7 @@ describe('switching the Cursor account from the console', () => {
 
   it('ends failed when the status after the sign-in names no account', async () => {
     const s = setup({ status: proc('Not logged in', 0) })
-    s.cl.start(RID, 'kensaurus@gmail.com')
+    s.cl.start(RID, 'dev@example.com')
     await s.cl.settle()
     expect(s.cl.report()).toMatchObject({ state: 'failed' })
     expect(s.cl.report()!.detail).toMatch(/did not confirm an account: "Not logged in"/)
@@ -179,10 +179,10 @@ describe('switching the Cursor account from the console', () => {
       status: async () => proc('✓ Logged in as other@example.com'),
       onSignedIn: () => {},
     })
-    cl.start(RID, 'kensaurus@gmail.com')
+    cl.start(RID, 'dev@example.com')
     await new Promise((r) => setTimeout(r, 0))
     expect(cl.report()).toMatchObject({ requestId: RID, state: 'link_ready' })
-    cl.start(RID, 'kensaurus@gmail.com')
+    cl.start(RID, 'dev@example.com')
     expect(logins).toBe(1)
     cl.start(RID2, 'other@example.com')
     expect(first.killed()).toBe(true)
@@ -196,7 +196,7 @@ describe('switching the Cursor account from the console', () => {
   it('finds the sign-in link and the account in what the CLI prints', () => {
     expect(findLoginLink(`\u001b[32mOpen a browser and navigate to this link: ${LINK}\u001b[0m`)).toBe(LINK)
     expect(findLoginLink('Waiting for browser authentication...')).toBeNull()
-    expect(signedInAccount(proc('✓ Logged in as Kensaurus@Gmail.com.'))).toBe('kensaurus@gmail.com')
+    expect(signedInAccount(proc('✓ Logged in as Dev@Example.com.'))).toBe('dev@example.com')
     expect(signedInAccount(proc('Not logged in'))).toBeNull()
   })
 

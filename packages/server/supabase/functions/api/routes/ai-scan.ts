@@ -289,7 +289,7 @@ async function fileListed(c: Context, deps: AiScanRouteDeps): Promise<Response> 
   try {
     out = await deps.fileListed(db, a.projectId, key)
   } catch (e) {
-    return jsonError(c, 'NOT_FILED', String((e as Error)?.message ?? e).slice(0, 200), 409)
+    return jsonError(c, 'NOT_FILED', e instanceof Error ? e.message.slice(0, 200) : 'The finding could not be filed.', 409)
   }
   await deps.logAudit(db as never, a.projectId, c.get('userId') as string, 'report.created', 'reports', out.reportId, { from: 'ai_scan_worth_a_look', key }).catch((e) => {
     log.child('ai-scan').error('finding filed without an audit row', { projectId: a.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })

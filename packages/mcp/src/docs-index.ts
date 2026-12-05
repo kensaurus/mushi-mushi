@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 259 pages, generated from llms.txt. @internal Exported for tests. */
+/** 260 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -266,6 +266,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "fine-tuning", "fine", "tuning"],
     headings: ["Start a job", "Job steps", "See also"],
     excerpt: "Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.",
+  },
+  {
+    title: "Fix selected together",
+    url: docUrl("/admin/fix-together"),
+    route: "/admin/fix-together",
+    markdown: "admin/fix-together.md",
+    keywords: ["admin", "fix-together", "fix", "together", "selected"],
+    headings: ["Start it", "The result", "How many go in one pull request", "What happens to each finding", "From your editor or a script"],
+    excerpt: "Tick several bugs or security findings and get one pull request that fixes them all, with a result that says what went in and what stayed out.",
   },
   {
     title: "Fixes",
@@ -561,7 +570,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "The counts on this page", "Closing bugs", "Closing many at once", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
+    headings: ["Bugs and Signals", "The counts on this page", "Fixing several bugs in one pull request", "Closing bugs", "Closing many at once", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
@@ -597,7 +606,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/screens",
     markdown: "admin/screens.md",
     keywords: ["admin", "screens"],
-    headings: ["What you see", "How the numbers work", "Adding screens", "Your app's address", "Check again after each deploy", "A smaller check beside a fuller one", "A check that stopped early", "Only the launch screen"],
+    headings: ["What you see", "How the numbers work", "Adding screens", "Your app's address", "Check again after each deploy", "A smaller check beside a fuller one", "A check that stopped early", "How a phone capture opens each screen"],
     excerpt: "Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.",
   },
   {

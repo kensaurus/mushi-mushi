@@ -11,9 +11,11 @@
  *               tool holds (capture.busyFile) or another capture holds waits;
  *            3. `pm clear`, install, launch: the app as a first-time user sees it;
  *            4. each screen: the launch screen, then each route opened inside
- *               the WebView over devtools (Maestro's flow when there is no
- *               WebView and the lane's clone has one), the page left to settle,
- *               two screencaps with the first thrown away;
+ *               the WebView over devtools. With no WebView: the app's own
+ *               Maestro flow when the lane's clone has one, else each route
+ *               opened by the app's link scheme (ADR 0113, capture-links.ts);
+ *               the page left to settle, two screencaps with the first
+ *               thrown away;
  *            5. `mushi-ux upload --score` with the worker key: the server takes
  *               it only into this claim's run, on the budget "Capture now"
  *               reserved.
@@ -49,6 +51,8 @@ import {
   type CaptureStage,
   type CaptureTarget,
 } from './capture-protocol.js'
+import { walkLinks } from './capture-links.js'
+import { EXPO_ROUTER_APP_PARENTS, EXPO_ROUTER_DIRS, expoRouterRoutes, parseLinkSchemes, pickLinkScheme, withAppRoutes } from './capture-routes.js'
 
 /** A whole capture: the emulator's boot, the screens and the scoring. The lease (45 min) is renewed by the heartbeat. */
 const CAPTURE_TIMEOUT_MS = 40 * 60_000
@@ -57,8 +61,45 @@ const BUSY_WAIT_MS = 10 * 60_000
 const APK_MAX_BYTES = 400 * 1024 * 1024
 /** After the page says it is loaded, the time its animations and data get before the screenshot. */
 const SETTLE_MS = 2500
+/** A screen opened by a link has no load event to wait for: its navigation, data and animations get this long. */
+const LINK_SETTLE_MS = 4500
 /** A lock older than this is a capture that died. */
 const LOCK_STALE_MS = 50 * 60_000
+
+/**
+ * The routes of the app's Expo Router folder in the lane's clone (app/,
+ * src/app/, apps/<name>/app, apps/<name>/src/app: the first with a
+ * _layout file), or none. Read only: names of files, never their contents.
+ * @internal Exported for tests only.
+ */
+export function expoRouterRoutesIn(repoDir: string): string[] {
+  try {
+    const roots: string[] = EXPO_ROUTER_DIRS.map((d) => join(repoDir, d))
+    for (const parent of EXPO_ROUTER_APP_PARENTS) {
+      const p = join(repoDir, parent)
+      if (!existsSync(p)) continue
+      for (const e of readdirSync(p, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (e.isDirectory()) roots.push(...EXPO_ROUTER_DIRS.map((d) => join(p, e.name, d)))
+      }
+    }
+    const root = roots.find((r) => ['tsx', 'ts', 'jsx', 'js'].some((x) => existsSync(join(r, `_layout.${x}`))))
+    if (!root) return []
+    const files: string[] = []
+    const walk = (dir: string, rel: string, depth: number) => {
+      if (depth > 8 || files.length >= 2000) return
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'node_modules' || e.name.startsWith('.')) continue
+        const name = rel ? `${rel}/${e.name}` : e.name
+        if (e.isDirectory()) walk(join(dir, e.name), name, depth + 1)
+        else if (e.isFile()) files.push(name)
+      }
+    }
+    walk(root, '', 0)
+    return expoRouterRoutes(files)
+  } catch {
+    return []
+  }
+}
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -325,6 +366,9 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       if (g?.shows) o.log("  Mushi's own report sheet stayed open over this screen")
       await shot(file)
     }
+    // The installed app's own facts: its version, and the link scheme it answers (ADR 0113).
+    const pkgInfo = (await adb(['-s', dev, 'shell', 'dumpsys', 'package', t.appId], 30_000)).stdout
+    const linkScheme = pickLinkScheme(parseLinkSchemes(pkgInfo))
     let source: 'adb' | 'maestro' = 'adb'
     let taken = 0
     const flow = o.repoDir ? join(o.repoDir, '.maestro', 'mushi-screens.yaml') : null
@@ -335,9 +379,35 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       const r = await run('maestro', ['test', flow, '-e', `APP_ID=${t.appId}`, '-e', `OUT=${out}`], { cwd: o.repoDir!, timeoutMs: 20 * 60_000, signal: o.signal })
       if (r.code !== 0) throw new Stop('capture', `the Maestro flow failed: ${failureTail(r, 300)}`)
       taken = readdirSync(join(out, 'pages')).length
+    } else if (!cdp && linkScheme) {
+      // No WebView: each screen opens by the app's own link (ADR 0113), Mushi's plan then the app's own routes.
+      const pages = withAppRoutes(t.pages, o.repoDir ? expoRouterRoutesIn(o.repoDir) : [])
+      o.log(`  no WebView: opening ${pages.length - 1} screen(s) by the app's links (${linkScheme}://)`)
+      const walked = await walkLinks({
+        appId: t.appId,
+        scheme: linkScheme,
+        pages,
+        folderFor: (p, i) => {
+          const dir = join(out, 'pages', screenFolder(p, i))
+          mkdirSync(dir, { recursive: true })
+          return dir
+        },
+        openLink: (url) => adb(['-s', dev, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', url, t.appId], 30_000),
+        settle: async (launch) => sleep(launch ? 6000 : LINK_SETTLE_MS, o.signal),
+        shoot: (dir) => cleanShot(join(dir, 'settled.png')),
+        dump: async () => uiautomatorXml((await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).stdout),
+        writeFile: (file, body) => writeFileSync(file, body),
+        join,
+        log: o.log,
+        stop: () => o.signal.aborted || timedOut(),
+      })
+      if (o.signal.aborted) return captureOutcome(stage, { aborted: true })
+      if (timedOut()) return captureOutcome(stage, { timedOut: true })
+      taken = walked.taken
+      if (walked.notChecked || walked.skipped) o.log(`  ${walked.notChecked} screen(s) not checked, ${walked.skipped} route(s) left out`)
     } else {
       const pages = cdp ? t.pages : t.pages.filter((p) => p.path === null)
-      if (!cdp && t.pages.length > 1) o.log('  no WebView devtools: only the launch screen is taken')
+      if (!cdp && t.pages.length > 1) o.log('  no WebView devtools and no link scheme: only the launch screen is taken')
       for (const [i, p] of pages.entries()) {
         if (o.signal.aborted) return captureOutcome(stage, { aborted: true })
         if (timedOut()) return captureOutcome(stage, { timedOut: true })
@@ -363,7 +433,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     if (!taken) throw new Stop('capture', 'no screen was taken')
 
     // 6. Which build these screens show, then the upload and the scores.
-    const ver = parseDumpsysVersion((await adb(['-s', dev, 'shell', 'dumpsys', 'package', t.appId], 30_000)).stdout)
+    const ver = parseDumpsysVersion(pkgInfo)
     const osv = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.release'], 10_000)).stdout
     const scale = parseDensity((await adb(['-s', dev, 'shell', 'wm', 'density'], 10_000)).stdout)
     // The device in plain words ("Android 16 emulator"), never the AVD's own name.

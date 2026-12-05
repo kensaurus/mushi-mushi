@@ -245,6 +245,15 @@ describe('committed files', () => {
     }
   })
 
+  it('pins the root .mcp.json stdio server to the exact @mushi-mushi/mcp version', () => {
+    const { version } = JSON.parse(readFileSync(resolve(ROOT, 'packages/mcp/package.json'), 'utf8'))
+    const doc = JSON.parse(readFileSync(resolve(ROOT, '.mcp.json'), 'utf8'))
+    const spec = doc.mcpServers['mushi-stdio'].args.find(
+      (arg) => typeof arg === 'string' && arg.startsWith('@mushi-mushi/mcp@'),
+    )
+    assert.equal(spec, `@mushi-mushi/mcp@${version}`)
+  })
+
   it('the Cursor manifest passes its own lint', () => {
     const manifest = JSON.parse(readFileSync(resolve(ROOT, 'packages/cursor-plugin/.cursor-plugin/plugin.json'), 'utf8'))
     const mcp = JSON.parse(readFileSync(resolve(ROOT, 'packages/cursor-plugin/mcp.json'), 'utf8'))

@@ -123,7 +123,7 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
   if (access instanceof Response) return access
   if (await securityTablesMissing(db)) return c.json({ ok: true, data: { available: false } })
   const [lastRun, findings, heldUntil, settingsRes, psRes] = await Promise.all([
-    latestSecurityRun(db, access.projectId),
+    latestSecurityRun(db, access.projectId, deps.now()),
     listSecurityFindings(db, access.projectId, deps.now()),
     securityLeaseHeldUntil(db, access.projectId, deps.now()),
     db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle(),

@@ -16,11 +16,22 @@ export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked' | 'not_needed'
 export type QualityMode = 'off' | 'warn' | 'block'
 
+/** ADR 0112: what the screens check compared on the fix's own base/head capture. */
+interface ScreensEvidence {
+  line?: string
+  compared?: number
+  changed?: number
+  notChecked?: Array<{ path: string; why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' }>
+  scoreDrop?: number
+  noise?: number
+}
+
 interface QualityCheck {
   id: 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
   status: QualityCheckStatus
   label: string
   detail: string
+  evidence?: ScreensEvidence | Record<string, unknown>
 }
 
 export interface FixQuality {
@@ -102,11 +113,20 @@ export interface ModelRecordRow {
   why: string | null
 }
 
+export interface ScreensScoringView {
+  /** How a worker serves the app for a fix's branch screens; null = not set. */
+  serveCommand: string | null
+  /** The owner's standing grant for automatic captures to sign in; null = off. */
+  signInGrant: { until: string; by: string | null; reason: string | null; at: string | null } | null
+  grantMaxDays: number
+}
+
 export interface QualityPolicyView {
   projectId: string
   installed: boolean
   policy: QualityPolicy
   rollbackWorkflow: string | null
+  screens?: ScreensScoringView
   freezes?: ReleaseFreeze[]
   models?: ModelRecordRow[]
   recordDays?: number
@@ -155,6 +175,52 @@ export async function revertFix(fixId: string) {
 
 export async function rollbackRelease(trainId: string) {
   return apiFetch<RollbackResult>(`/v1/admin/releases/trains/${encodeURIComponent(trainId)}/rollback`, { method: 'POST' })
+}
+
+const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'], [string, string]> = {
+  sign_in: ['needs a sign-in', 'need a sign-in'],
+  broken: ['did not load without secrets', 'did not load without secrets'],
+  no_base: ['has no base capture', 'have no base capture'],
+  no_head: ['has no capture of the fix', 'have no capture of the fix'],
+  unscored: ['is not scored yet', 'are not scored yet'],
+  confirming: ['waits for a second look', 'wait for a second look'],
+}
+
+/**
+ * The screens check's coverage and the judge's noise in one line (ADR 0112):
+ * "4 of 6 pages compared · 2 need a sign-in · noise ±0.5, held at a drop of 2".
+ * Null when the check carries no pair evidence.
+ */
+export function screensCoverageLine(evidence: QualityCheck['evidence']): string | null {
+  const e = (evidence ?? null) as ScreensEvidence | null
+  if (!e || typeof e.compared !== 'number') return null
+  const nc = Array.isArray(e.notChecked) ? e.notChecked : []
+  const total = e.compared + nc.length
+  const parts = [`${e.compared} of ${total} ${total === 1 ? 'page' : 'pages'} compared`]
+  const counts = new Map<string, number>()
+  for (const n of nc) counts.set(n.why, (counts.get(n.why) ?? 0) + 1)
+  for (const [why, n] of [...counts].sort((a, b) => b[1] - a[1])) {
+    const words = WHY_COUNT[why as keyof typeof WHY_COUNT]
+    if (words) parts.push(`${n} ${n === 1 ? words[0] : words[1]}`)
+  }
+  if (typeof e.noise === 'number' && typeof e.scoreDrop === 'number') parts.push(`noise ±${e.noise}, held at a drop of ${e.scoreDrop}`)
+  return parts.join(' · ')
+}
+
+/** "Score this fix's screens": queue a capture of its base and head for the app's worker (ADR 0112). */
+export async function scoreFixScreens(fixId: string, again: boolean) {
+  return apiFetch<{ runId: string; queued: boolean; headSha: string }>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/quality/score-screens`, {
+    method: 'POST',
+    body: JSON.stringify({ again }),
+  })
+}
+
+/** How the app is served for branch screens, and the owner's standing sign-in grant (null revokes it). */
+export async function saveScreensScoring(projectId: string, patch: { serveCommand?: string | null; signInGrant?: { days: number; reason: string } | null }) {
+  return apiFetch<Record<string, unknown>>(`/v1/admin/projects/${encodeURIComponent(projectId)}/screens-scoring`, {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  })
 }
 
 export async function loadQualityPolicy(projectId: string) {
