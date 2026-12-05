@@ -30,6 +30,13 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'rls_blast_radius',
+    description: "When a pull request changes database permissions, Mushi's check names the other tables whose access rules read what changed, and holds it until a person checks them.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2026-12-31',
+  },
+  {
     name: 'public_reports_wait',
     description: "A report sent through your app's public widget goes to a coding agent only when someone on your team clicks Fix it or queues it.",
     stage: 'ring0',

@@ -467,6 +467,25 @@ describe('runSecurityCheck', () => {
     expect(run.fitRunSummary(small)).toBe(small)
   })
 
+  it('a run stores which policies read other tables; an oversized summary drops that list before any finding', async () => {
+    const db = seed()
+    const policies: PolicyRow[] = [
+      { table: 'notes', name: 'members read notes', permissive: true, roles: ['authenticated'], cmd: 'SELECT', qual: '(EXISTS ( SELECT 1 FROM profiles p WHERE (p.id = auth.uid())))', with_check: null },
+      { table: 'notes', name: 'own rows', permissive: true, roles: ['authenticated'], cmd: 'ALL', qual: '(user_id = auth.uid())', with_check: null },
+    ]
+    const { d } = deps({ relations: [OPEN_TABLE(), rel('profiles', { columns: ['id', 'email'] })], policies, anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.policyRefs).toEqual([{ table: 'notes', name: 'members read notes', refs: ['profiles'] }])
+    const [row] = db.tables.security_check_runs as Array<{ summary: { policyRefs?: unknown } }>
+    expect(row!.summary.policyRefs).toEqual(s.policyRefs)
+
+    const refs = Array.from({ length: 4_000 }, (_, i) => ({ table: `t${i}`, name: `policy number ${i} with a long name`, refs: ['profiles', `helper_${i}()`] }))
+    const one = { status: 'done' as const, runId: 'r', checked: [], notChecked: [], findings: [], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence: 's', warnings: [], policyRefs: refs }
+    const fit = run.fitRunSummary(one)
+    expect(fit.policyRefs).toBeUndefined()
+    expect(fit.warnings).toEqual([])
+  })
+
   it('with only login A saved, the two-user test asks for account B', async () => {
     const db = seed()
     const row = (db.tables.security_check_settings as Array<Record<string, unknown>> | undefined)?.[0]

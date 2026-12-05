@@ -27,6 +27,8 @@ import { BRANCH_CAPTURE_QUEUED_MS, BRANCH_CAPTURE_TAKE } from './branch-capture.
 import { releaseRunBudget } from './llm-reservations.ts'
 import { log } from './logger.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
+import { releaseFlagOn } from './rollout.ts'
+import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
 
 const plog = log.child('pr-check')
 
@@ -269,7 +271,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       const note = online
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded })
+      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded, policyScan, now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -280,8 +283,32 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     }
     screens = { state: 'none', why: q.message }
   }
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded })
+  const policyScan = await policyScanFor(db, row.project_id, files.files)
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, now })
   await finish(db, deps, row, policy, access, result)
+}
+
+/**
+ * Release flag rls_blast_radius (ADR 0122): the app's last finished Security
+ * scan's policy list, read only when the flag is on for this app and a SQL
+ * file changes a permission. Undefined = the flag is off (no Policies item).
+ */
+async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[]): Promise<{ scan: PolicyScan | null } | undefined> {
+  if (!(await releaseFlagOn(db, projectId, 'rls_blast_radius'))) return undefined
+  if (privilegeChanges(files).length === 0) return { scan: null }
+  const { data, error } = await db
+    .from('security_check_runs')
+    .select('finished_at, summary')
+    .eq('project_id', projectId)
+    .eq('status', 'done')
+    .order('finished_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) return { scan: null }
+  const run = data as { finished_at: string | null; summary: { policyRefs?: unknown } | null }
+  const refs = run.summary?.policyRefs
+  if (!run.finished_at || !Array.isArray(refs)) return { scan: null }
+  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at } }
 }
 
 async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean } | null> {
@@ -498,7 +525,8 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         continue
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
-      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded }))
+      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, now }))
       finished++
     } catch (err) {
       plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })

@@ -45,14 +45,16 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> } } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_repos') {
       if (q.modifiers.includes('maybeSingle')) return { data: { github_app_installation_id: 7 } }
       return { data: [{ project_id: 'p1', created_at: '2026-01-01' }] }
     }
-    if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null } }
+    if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null, release_ring: opts.ring ?? 1 } }
+    if (q.table === 'release_flags') return { data: [] }
+    if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
     if (q.table === 'pr_checks') {
       if (q.op === 'upsert') {
         if (!row) row = { id: 'chk-1', check_run_id: null, post_error: null, override_by: null, override_reason: null, overridden_at: null, screens_run_id: null, checks: [], reasons: [], ui_touched: false, completed_at: null, ...(q.payload as Record<string, unknown>) }
@@ -105,6 +107,19 @@ describe('startPrCheck', () => {
     expect(calls[0]!.body).toMatchObject({ name: 'Mushi check', status: 'in_progress', head_sha: HEAD, external_id: 'chk-1' })
     expect(calls[1]!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
     expect(String(calls[1]!.body!.details_url)).toContain('#mushi-check-chk-1')
+  })
+
+  it('in ring 0 a migration that revokes what another table reads holds and names it; ring 1 has no such item (ADR 0122)', async () => {
+    const securityRun = { finished_at: '2026-12-04T00:00:00Z', summary: { policyRefs: [{ table: 'lesson_sessions', name: 'learners', refs: ['profiles'] }] } }
+    const { gh } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
+    const ring0 = fakeDb({ ring: 0, securityRun })
+    const [held] = await startPrCheck(ring0.db, deps(gh), ev)
+    const item = (held!.checks as Array<{ id: string; status: string; detail: string }>).find((c) => c.id === 'policies')
+    expect(item).toMatchObject({ status: 'fail' })
+    expect(item!.detail).toContain('on lesson_sessions reads profiles')
+    expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
+    const [ring1] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
+    expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
   })
 
   it('a redelivered webhook for a checked head changes nothing', async () => {

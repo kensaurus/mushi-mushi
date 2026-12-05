@@ -111,6 +111,15 @@ What we followed:
    - Not built yet (2026-12-06): the flag ships with stage `off`, so no app is told about it.
      It moves to `ring0` in the PR that builds the comparison.
 
+8. **A permission change names the tables it reaches.** Behind `rls_blast_radius`, the Mushi
+   check on a pull request (ADR 0116) reads its SQL files for grants, revokes, policies, row
+   level security, functions, views, dropped columns and tables. It lists the policies on
+   *other* tables that read what changed, and holds until a person checks them and overrides.
+   - The policies come from the app's last Security scan (`summary.policyRefs`, read-only
+     catalog). Mushi never switches roles or runs a probe on a customer's database.
+   - No scan from the last 14 days: Not checked, never a pass.
+   - Limits: policy expressions are read up to 400 characters, and only the public schema.
+
 ## Rejected
 
 - **Putting the owner's apps in ring 0 by migration.** That changes customer settings

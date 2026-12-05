@@ -24,6 +24,7 @@ import { isCiConfigPath } from './pr-check-read.ts'
 import type { PrCheckItem, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 import type { PairPage } from './screen-pair.ts'
+import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
@@ -54,6 +55,13 @@ export interface PrCheckInput {
   filesComplete: boolean
   screens: PrScreens
   policy: QualityPolicy
+  /**
+   * Release flag rls_blast_radius (ADR 0122): present only when it is on for
+   * the app; then `scan` is its last Security scan's policy list, or null.
+   * Absent, the check has no Policies item (today's behaviour).
+   */
+  policyScan?: { scan: PolicyScan | null }
+  now?: Date
 }
 
 export interface PrCheckResult {
@@ -186,6 +194,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     factsItem(files),
     foldedItem(input.folded ?? []),
   ]
+  if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
 
   const reasons: string[] = []
   for (const c of checks) if (c.status === 'fail') reasons.push(c.detail)

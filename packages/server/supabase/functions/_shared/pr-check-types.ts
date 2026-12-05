@@ -27,7 +27,7 @@ export interface PrRuleHit {
 }
 
 export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes'
+export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies'
 export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
 
 export interface PrCheckItem {
