@@ -1,17 +1,10 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.41",
     "headline": null,
     "pending": false,
     "versions": [
+      "1.41.1",
       "1.41.0"
     ],
     "highlights": [],
@@ -30,7 +23,7 @@
       },
       {
         "name": "mushi-mushi",
-        "version": "1.41.0"
+        "version": "1.41.1"
       }
     ]
   },
@@ -1532,6 +1525,21 @@
     ]
   },
   {
+    "majorMinor": "0.45",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.45.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.45.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "0.44",
     "headline": null,
     "pending": false,
@@ -1785,6 +1793,10 @@
       {
         "name": "@mushi-mushi/cli",
         "version": "0.35.7"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
+        "version": "0.35.0"
       }
     ]
   },
@@ -3257,6 +3269,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.22",
       "0.6.21",
       "0.6.20",
       "0.6.19",
@@ -3360,8 +3373,12 @@
         "version": "0.6.0"
       },
       {
+        "name": "@mushi-mushi/ux",
+        "version": "0.6.0"
+      },
+      {
         "name": "create-mushi-mushi",
-        "version": "0.6.21"
+        "version": "0.6.22"
       },
       {
         "name": "mushi-mushi",

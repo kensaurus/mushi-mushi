@@ -1,5 +1,13 @@
 # @mushi-mushi/ux
 
+## 0.6.0
+
+### Minor Changes
+
+- 7fd8348: A first-time user test counts the goal as reached only with proof: the goal check's address or API answer, or its words or selector showing in the page's main content when they were not already on the start page. A match that proves nothing about the visit (the words were only in a menu or footer, or already on the start page) ends the visit as "not verified" (stall reason `unverified`), never reached. The proof is written into the trace, on the step that reached the goal. Self-hosted servers must be updated before this version syncs runs (they accept `unverified` from this release on).
+- 7fd8348: New `mushi-ux capture --request-stdin --out <dir>`: the Screens capture a local worker runs for a web app, signed in with the app's test account when it has one. It signs in through the app's password form (no model), then takes each page in a second, read-only browser, into a folder `mushi-ux upload --platform web --source playwright` sends. The account comes on stdin only and never reaches a log, an error or the page facts. Exit code 2 means the sign-in did not work, with the reason.
+- 7fd8348: `mushi-ux upload` sends a folder of up to 200 screens as one check, in parts of 60, the same way the console does: the first part names every screen (`totalPages`, its scoring budget held for all of them), later parts add to the same run, and the check closes from the pages the server holds. A folder of 60 or fewer goes in one request, as before.
+
 ## 0.5.2
 
 ### Patch Changes

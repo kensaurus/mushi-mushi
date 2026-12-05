@@ -22,4 +22,4 @@ export const MUSHI_CLI_VERSION: string =
  * setup moves the range to a new minor. Synced to packages/mcp/package.json by
  * `scripts/sync-mcp-pin.mjs` — never hand-edit the version.
  */
-export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.34'
+export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.35'
