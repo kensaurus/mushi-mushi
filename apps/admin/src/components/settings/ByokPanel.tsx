@@ -579,6 +579,18 @@ export function ByokPanel() {
 
   // A plain function, not a component: a component defined in render would
   // remount on every keystroke and drop focus from the expiry field.
+  /** The credits lines of this provider's keys listed above `k` (the card's own order). */
+  function earlierCreditsTexts(k: ManagedKey): string[] {
+    const above = allKeys
+      .filter((x) => x.provider_slug === k.provider_slug)
+      .sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
+    const at = above.findIndex((x) => x.id === k.id);
+    return (at < 0 ? [] : above.slice(0, at))
+      .map((x) => credits.data?.keys?.find((c) => c.id === x.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .map((c) => creditsLine(c.credits).text);
+  }
+
   function keyLine(k: ManagedKey) {
     const meta = PROVIDER_META[k.provider_slug];
     const view = keyStatusView(k, { pool: allKeys, providerName: meta?.name, usedHere: usedHere(k.provider_slug) });
@@ -654,6 +666,9 @@ export function ByokPanel() {
             const kc = !legacy ? credits.data?.keys?.find((c) => c.id === k.id) : undefined;
             if (!kc) return null;
             const line = creditsLine(kc.credits);
+            // Said once per provider: two copies of one key printed "OpenAI has no API for the
+            // remaining balance …" twice (live walk 2026-12-05). The first key that says it keeps it.
+            if (earlierCreditsTexts(k).includes(line.text)) return null;
             const toneClass =
               line.tone === 'low' ? 'text-warn' : line.tone === 'error' ? 'text-danger' : line.tone === 'ok' ? 'text-fg-secondary' : 'text-fg-muted';
             return <p className={`text-xs ${toneClass}`}>{line.text}</p>;
