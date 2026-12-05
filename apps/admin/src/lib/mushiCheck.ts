@@ -1,0 +1,115 @@
+/**
+ * FILE: apps/admin/src/lib/mushiCheck.ts
+ * PURPOSE: "Mushi check" on every pull request (ADR 0116) in the console: the
+ *          check of a PR's head (Pass / Hold / Not checked, overridden or not),
+ *          the app's setting (Block / Report only / Off, a screens floor), what
+ *          the check still needs on each repo, and the actions: Check again,
+ *          Check this pull request now, Override with a reason.
+ *          One vocabulary everywhere: Pass, Hold, Not checked, Checking,
+ *          Overridden.
+ */
+
+import { apiFetch } from './supabase'
+
+export type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
+export type MushiCheckMode = 'off' | 'warn' | 'block'
+
+export interface MushiCheckItem {
+  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive'
+  status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
+  label: string
+  detail: string
+  hits?: Array<{ rule: string; file: string; line: number; message: string }>
+}
+
+/** The check of one PR head, as GET /pull-requests and GET /pr-checks send it. */
+export interface MushiCheckView {
+  id: string
+  headSha: string
+  /** The PR got a newer commit: this check is of an older head. */
+  stale: boolean
+  status: 'running' | 'waiting' | 'done'
+  outcome: MushiCheckOutcome
+  reasons: string[]
+  checks: MushiCheckItem[]
+  /** Why GitHub did not get the check (the App lacks Checks: write); null when it did. */
+  postError: string | null
+  override: { reason: string; at: string } | null
+  checkedAt: string
+}
+
+export interface MushiCheckRecent extends MushiCheckView {
+  repo: string
+  prNumber: number
+  title: string | null
+  author: string | null
+  overrideBy: string | null
+}
+
+export interface MushiCheckSetup {
+  repos: Array<{ repo: string; app: boolean; canPostChecks: boolean; required: boolean | null; rulesUrl: string | null; branch: string | null }>
+  serveCommand: boolean
+  branchWorker: boolean
+}
+
+export interface MushiCheckList {
+  mode: MushiCheckMode
+  floor: number
+  scoreDrop: number
+  checkName: string
+  checks: MushiCheckRecent[]
+  setup: MushiCheckSetup | null
+}
+
+export type MushiCheckWord = 'Pass' | 'Hold' | 'Not checked' | 'Checking' | 'Overridden'
+
+/** Pure: the one word, its tone, and the sentence under it. */
+export function mushiCheckState(v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'>): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
+  if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi checks it when GitHub says so, or press Check again.' }
+  if (v.override) return { word: 'Overridden', tone: 'neutral', line: `Let through: ${v.override.reason}` }
+  if (v.status !== 'done') {
+    const screens = v.checks.find((c) => c.id === 'screens')
+    return { word: 'Checking', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
+  }
+  if (v.outcome === 'pass') return { word: 'Pass', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
+  if (v.outcome === 'hold') return { word: 'Hold', tone: 'danger', line: v.reasons[0] ?? 'Something got worse.' }
+  return { word: 'Not checked', tone: 'warn', line: v.reasons[0] ?? 'Mushi could not check this head.' }
+}
+
+/** Pure: does this check stop the console's Merge in this mode (ADR 0116)? The words for the row, or null. */
+export function mushiCheckBlocker(v: MushiCheckView | undefined, mode: MushiCheckMode | null): string | null {
+  if (mode !== 'block' || !v || v.stale || v.override) return null
+  if (v.status !== 'done') return 'Mushi check is still running on this commit.'
+  if (v.outcome === 'hold') return 'Mushi check holds this commit: fix it, or an owner overrides it with a reason.'
+  if (v.outcome === 'not_checked') return 'Mushi check could not check this commit: look yourself, then an owner overrides it with a reason.'
+  return null
+}
+
+export const MUSHI_CHECK_MODE_META: Record<MushiCheckMode, { word: string; sentence: string }> = {
+  block: { word: 'Block', sentence: 'Hold and Not checked stop the merge, on GitHub where the check is required and always in the console. An owner can let one commit through with a reason.' },
+  warn: { word: 'Report only', sentence: 'Mushi checks every pull request and shows the result, but nothing waits for it.' },
+  off: { word: 'Off', sentence: 'Pull requests are not checked.' },
+}
+
+export function loadMushiChecks(projectId: string, opts: { setup?: boolean } = {}) {
+  return apiFetch<MushiCheckList>(`/v1/admin/projects/${encodeURIComponent(projectId)}/pr-checks${opts.setup ? '?setup=1' : ''}`)
+}
+
+export function recheckMushiCheck(checkId: string) {
+  return apiFetch<{ check: MushiCheckView }>(`/v1/admin/pr-checks/${encodeURIComponent(checkId)}/recheck`, { method: 'POST' })
+}
+
+export function overrideMushiCheck(checkId: string, reason: string) {
+  return apiFetch<{ check: MushiCheckView }>(`/v1/admin/pr-checks/${encodeURIComponent(checkId)}/override`, { method: 'POST', body: JSON.stringify({ reason }) })
+}
+
+export function runMushiCheck(projectId: string, repo: string, number: number) {
+  return apiFetch<{ check: MushiCheckView }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/pr-checks/run`, { method: 'POST', body: JSON.stringify({ repo, number }) })
+}
+
+export function saveMushiCheckSetting(projectId: string, patch: { prCheckMode?: MushiCheckMode; screensFloor?: number; reason?: string }) {
+  return apiFetch<{ policy: { prCheckMode?: MushiCheckMode; screensFloor?: number } | null }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/quality-policy`, {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  })
+}

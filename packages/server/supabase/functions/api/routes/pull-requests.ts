@@ -165,7 +165,11 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         projectId,
         pullRequests.map((p) => ({ repo: p.repo, number: p.number, headSha: heads.get(`${p.repo}#${p.number}`) ?? null })),
       )
-      const mushiChecks = await latestPrChecks(db, projectId, pullRequests.map((p) => ({ repo: p.repo.toLowerCase(), number: p.number })))
+      const [mushiChecks, mushiCheckMode] = await Promise.all([
+        latestPrChecks(db, projectId, pullRequests.map((p) => ({ repo: p.repo.toLowerCase(), number: p.number }))),
+        db.from('project_settings').select('pr_check_mode').eq('project_id', projectId).maybeSingle()
+          .then(({ data }) => ((data as { pr_check_mode?: string } | null)?.pr_check_mode ?? 'off'), () => 'off'),
+      ])
       for (const pr of pullRequests) {
         const linked = reviews.get(`${pr.repo}#${pr.number}`)
         if (linked) {
@@ -177,7 +181,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
       }
       pullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       const hasMore = lists.some((l) => l.pulls.length >= limit)
-      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`), hasMore, limit } })
+      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`), hasMore, limit, mushiCheckMode } })
     } catch (err) {
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not answer: ${(err as Error).message.slice(0, 200)}`, 502)
     }
