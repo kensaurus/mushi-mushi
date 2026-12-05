@@ -1,0 +1,116 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The comprehension guard (2026-12-05, lib/comprehension.ts): a rendered page
+ * must read. It fails on a sentence shown twice, a raw SQL name / UUID / CLI
+ * command outside a closed <details>, and a status word outside OK / Needs you
+ * / Not checked / Running.
+ *
+ * Two parts:
+ *  1. The checker itself, on the shapes the 2026-12-05 live walk found.
+ *  2. A ratchet: every page in COVERED_PAGE_TESTS runs the checker on its
+ *     rendered page. The list only grows; removing a page fails here.
+ */
+
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, it } from 'vitest'
+import { comprehensionProblems, repeatedSentences, visibleText } from '../lib/comprehension'
+import { StatusWord } from '../components/ui/StatusWord'
+import { Details } from '../components/ui/Details'
+import { STATUS_WORDS } from '../lib/statusWords'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const html = (s: string) => {
+  const el = document.createElement('div')
+  el.innerHTML = s
+  return el
+}
+
+describe('comprehension checker', () => {
+  it('finds a sentence said twice (the "Next:" line and its row, live walk 2026-12-05)', () => {
+    const el = html(`
+      <p>Next: Supabase data: 5 open findings. None was tested live: Mushi has no public key for this project.</p>
+      <ul><li>Supabase data: 5 open findings. None was tested live: Mushi has no public key for this project.</li></ul>`)
+    expect(comprehensionProblems(el)).toEqual(['repeat: 2x "None was tested live: Mushi has no public key for this project."'])
+  })
+
+  it('ignores short repeats: row controls and labels ("Fix it", "Keep", "Meant to be this way?")', () => {
+    const el = html('<ul><li>Fix it</li><li>Fix it</li><li>Keep</li><li>Keep</li><li>Meant to be this way?</li><li>Meant to be this way?</li></ul>')
+    expect(comprehensionProblems(el)).toEqual([])
+  })
+
+  it('lets a page allow a per-row sentence on purpose', () => {
+    const row = '<li>The fix shipped in PR #12 and is running in production.</li>'
+    expect(repeatedSentences(visibleText(html(`<ul>${row}${row}</ul>`)), [/^The fix shipped in PR/])).toEqual([])
+  })
+
+  it('finds raw SQL names, UUIDs and CLI commands in the visible text', () => {
+    const el = html(`
+      <p>Run npx mushi-mushi security scan --push in CI to read all of it.</p>
+      <code>public.notes.notes_owner_select</code>
+      <p>fix 25dd9c7b-a7b0-40bc-b2e2-e5742bc1ecd7 shows as running</p>`)
+    expect(comprehensionProblems(el)).toEqual([
+      'raw-id: SQL name: public.notes.notes_owner_select',
+      'raw-id: UUID: 25dd9c7b-a7b0-40bc-b2e2-e5742bc1ecd7',
+      'raw-id: CLI command: npx mushi-mushi',
+    ])
+  })
+
+  it('does not read a closed <details> (its summary still counts), sr-only or aria-hidden text', () => {
+    const el = html(`
+      <details><summary>Review 2 policies</summary><code>public.notes.a</code><code>public.notes.b</code></details>
+      <span class="sr-only">public.notes.c</span><span aria-hidden="true">npx thing</span>`)
+    expect(visibleText(el)).toBe('Review 2 policies')
+    expect(comprehensionProblems(el)).toEqual([])
+    el.querySelector('details')!.setAttribute('open', '')
+    expect(comprehensionProblems(el)).toHaveLength(2)
+  })
+
+  it('accepts only the shared status words, in StatusWord and in a status region', () => {
+    const el = html(`
+      <div data-status-region>
+        <span data-badge="tag">Partly checked</span>
+        <span data-testid="status-pill">OK</span>
+      </div>
+      <span data-status-word="ok">Healthy</span>`)
+    expect(comprehensionProblems(el)).toEqual(['vocabulary: "Healthy"', 'vocabulary: "Partly checked"'])
+  })
+
+  it('StatusWord renders only the shared words, and Details starts closed', () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => {
+      root.render(createElement('div', null,
+        createElement(StatusWord, { state: 'ok' }),
+        createElement(StatusWord, { state: 'blocks' }),
+        createElement(StatusWord, { state: 'not_checked' }),
+        createElement(Details, { summary: 'Command' }, createElement('code', null, 'npx mushi-mushi security scan')),
+      ))
+    })
+    // Each status word is its own cell; a closed Details shows only its summary.
+    expect(visibleText(host)).toBe('OK\nNeeds you\nNot checked\nCommand')
+    expect(comprehensionProblems(host)).toEqual([])
+    for (const w of host.querySelectorAll('[data-status-word]')) expect(STATUS_WORDS.has(w.textContent!.trim())).toBe(true)
+    act(() => root.unmount())
+  })
+})
+
+/**
+ * Pages whose test renders the page and asserts comprehensionProblems(...) is
+ * empty. Add a page when its comprehension pass lands; never remove one.
+ */
+const COVERED_PAGE_TESTS = [
+  'components/security/ReadyToShipCard.test.tsx',
+  'pages/SecurityPage.test.tsx',
+] as const
+
+describe('comprehension ratchet', () => {
+  it.each(COVERED_PAGE_TESTS)('%s runs the comprehension check on its rendered page', (file) => {
+    const src = readFileSync(resolve(__dirname, '..', file), 'utf8')
+    expect(src).toMatch(/comprehensionProblems\(/)
+  })
+})
