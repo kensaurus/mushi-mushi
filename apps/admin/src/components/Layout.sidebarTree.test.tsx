@@ -393,6 +393,17 @@ describe('a pinned page with sub-pages (Checks as a Lab)', () => {
     expect(nav().querySelector('[data-testid="nav-children"] a[href="/qa-coverage"]')).not.toBeNull()
   })
 
+  it('shows no number beside the row, so it never reads as a count; the name says how many', () => {
+    state.enabledLabs = new Set(['checks'])
+    renderAt('/credits')
+    const toggles = nav().querySelectorAll('[data-testid="nav-children-toggle"], [data-testid="nav-more-children-toggle"]')
+    expect(toggles.length).toBeGreaterThan(0)
+    for (const toggle of toggles) {
+      expect(toggle.textContent ?? '').not.toMatch(/\d/)
+      expect(toggle.getAttribute('aria-label')).toMatch(/^Show (the \d+ pages|the page) under /)
+    }
+  })
+
   it('opens by itself on one of its sub-pages and marks that row', () => {
     state.enabledLabs = new Set(['checks'])
     renderAt('/qa-coverage')
