@@ -104,10 +104,15 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-revert')).toBeNull()
   })
 
+  // The layout itself is measured in Chromium: FixQualityPanel.phone.browser.test.tsx.
   it('a long file path in a check wraps inside the panel on a phone', async () => {
-    mocks.apiFetch.mockResolvedValue({ ok: true, data: view() })
+    const path = 'packages/server/supabase/functions/_shared/quality-gate-screens-branch-capture-comparison-helpers.ts'
+    const quality = { ...HELD, checks: [{ id: 'design_rules', status: 'needs_person', label: 'Design rules: 1 broken', detail: `A hex colour was added in ${path}:42.` }] }
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })
     await render()
-    expect(q('fix-quality-check-model')!.querySelector('p')!.className).toContain('wrap-anywhere')
+    const detail = q('fix-quality-check-design_rules')!.querySelector('p')!
+    expect(detail.textContent).toContain(path)
+    expect(detail.className).toContain('wrap-anywhere')
   })
 
   it('shows a check that did not apply as plain text, not a bordered chip', async () => {
