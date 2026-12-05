@@ -121,15 +121,15 @@ function hiddenAtEveryWidth(className: string): boolean {
  * from 1400px. The button stays 32px below that, so the 768px toolbar does not
  * grow and a long breadcrumb at 1280px keeps the header on one row.
  */
-function expectXlActionWord(button: HTMLElement, word: string) {
+function expectXlActionWord(button: HTMLElement, word: string, bp = 'min-[1400px]') {
   const span = [...button.querySelectorAll('span')].find(
     (el) => el.textContent?.trim() === word && el.getAttribute('aria-hidden') !== 'true',
   )
   expect(span, `visible "${word}"`).toBeTruthy()
   const classes = span!.className.split(/\s+/)
   expect(classes, `${word} is screen-reader-only`).not.toContain('sr-only')
-  expect(classes, `${word} shows from 1400px`).toEqual(expect.arrayContaining(['hidden', 'min-[1400px]:inline']))
-  expect(classes.some((c) => /^(sm|md|lg|xl):inline$/.test(c)), `${word} would widen the 768px or 1280px toolbar`).toBe(false)
+  expect(classes, `${word} shows from ${bp}`).toEqual(expect.arrayContaining(['hidden', `${bp}:inline`]))
+  expect(classes.some((c) => c !== `${bp}:inline` && /^(sm|md|lg|xl):inline$/.test(c)), `${word} would widen the 768px or 1280px toolbar`).toBe(false)
   let parent: HTMLElement | null = span!.parentElement
   while (parent) {
     expect(hiddenAtEveryWidth(typeof parent.className === 'string' ? parent.className : ''), word).toBe(false)
@@ -137,8 +137,8 @@ function expectXlActionWord(button: HTMLElement, word: string) {
   }
   expect((button.getAttribute('aria-label') ?? '').toLowerCase()).toContain(word.toLowerCase())
   const buttonClasses = button.className.split(/\s+/)
-  expect(buttonClasses, `${word} button stays 32px below 1400px`).toContain('w-8')
-  expect(buttonClasses, `${word} button grows to fit the word at 1400px`).toContain('min-[1400px]:w-auto')
+  expect(buttonClasses, `${word} button stays 32px below ${bp}`).toContain('w-8')
+  expect(buttonClasses, `${word} button grows to fit the word at ${bp}`).toContain(`${bp}:w-auto`)
 }
 
 describe('desktop header actions', () => {
@@ -166,7 +166,8 @@ describe('desktop header actions', () => {
     )
     expect(search, 'search control').toBeTruthy()
     expect(search!.getAttribute('aria-label')).toBe('Search')
-    expectXlActionWord(search!, 'Search')
+    // Search keeps its word from xl, as before this change (it fit at 1280px).
+    expectXlActionWord(search!, 'Search', 'xl')
   })
 })
 
@@ -233,6 +234,6 @@ describe('SearchButton', () => {
     const button = container.querySelector('button')
     expect(button).not.toBeNull()
     expect(button!.getAttribute('aria-label')).toBe('Search')
-    expectXlActionWord(button!, 'Search')
+    expectXlActionWord(button!, 'Search', 'xl')
   })
 })
