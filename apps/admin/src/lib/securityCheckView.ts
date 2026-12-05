@@ -242,6 +242,8 @@ export function adviceOnly(migration: string): boolean {
 
 /** Why a finding whose draft only lists options has no Fix it. */
 export const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
+/** The same, as the label on the finding's Proposed migration (one row each, so no repeated paragraph). */
+export const ADVICE_ONLY_SHORT = ': options only, copy the lines you want or accept it'
 
 /** The main action for a finding, if any. */
 export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advisorLevel'> & { migration?: string | null }): 'fix' | 'retest' | null {

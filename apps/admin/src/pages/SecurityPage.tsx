@@ -56,7 +56,7 @@ import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
-  ADVICE_ONLY,
+  ADVICE_ONLY_SHORT,
   adviceOnly,
   canDecide,
   CHECK_LABEL,
@@ -663,10 +663,13 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </p>
       )}
       {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
-      {f.state === 'open' && f.migration && adviceOnly(f.migration) && <p className="mt-1 text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY}</p>}
       {f.migration && (
         <details className="mt-2 text-sm">
-          <summary className="cursor-pointer text-fg-secondary">Proposed migration</summary>
+          {/* Options only: said in the summary, not as a paragraph repeated on every such finding (2026-12-05). */}
+          <summary className="cursor-pointer text-fg-secondary">
+            Proposed migration
+            {f.state === 'open' && adviceOnly(f.migration) && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
+          </summary>
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}

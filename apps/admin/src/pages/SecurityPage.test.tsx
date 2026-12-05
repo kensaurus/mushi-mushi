@@ -581,7 +581,8 @@ describe('Fix all', () => {
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
     expect(button(row, 'Fix it')).toBeUndefined()
-    expect(row.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('Copy the lines you want into your own migration')
+    expect(row.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('options only, copy the lines you want or accept it')
+    expect(row.querySelector('[data-testid="security-advice-only"]')!.closest('summary')).not.toBeNull()
     // It can still be accepted or set for later.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
