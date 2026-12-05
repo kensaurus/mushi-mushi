@@ -729,14 +729,14 @@ describe('waiting reports by cause', () => {
     expect(g.group.items[0]).toMatchObject({ id: 'a', title: 'Revert: Streak banner shows too much', prNumber: 910, repo: 'acme/app', reportId: 'r-a' })
   })
 
-  it('a revert Mushi held for a person is a stuck group with the reason on each row and no bulk action', () => {
+  it('a revert Mushi held for a person is a stuck group with the reason on each row and Keep the fix', () => {
     const held = { id: 'h1', project_id: P, fix_attempt_id: 'f-h1', created_at: '2026-12-05T02:00:00Z', detail: 'CI failed (deps-alerts). Not reverted: this is a security fix. It raises a dependency’s version floor (next 16.4.1 → 16.4.5).', report_id: 'r-h1', fix_title: 'Raise the framework floor', fix_pr_number: 666, fix_pr_url: 'https://github.com/acme/app/pull/666' }
     const stages = run({ attempts: [], reviews: [], heldReverts: [held] })
     const g = group(stages, 'revert_held')!
     expect(g.stage.id).toBe('merged')
     expect(g.group.tone).toBe('stuck')
     expect(g.group.label).toBe('1 PR: Mushi held a revert: a person decides')
-    expect(g.group.actions).toEqual([])
+    expect(g.group.actions).toEqual(['keep_fix'])
     expect(g.group.items[0]).toMatchObject({ id: 'h1', title: 'Raise the framework floor', prNumber: 666, repo: 'acme/app', reportId: 'r-h1', lastError: expect.stringMatching(/security fix/) })
   })
 

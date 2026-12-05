@@ -29,6 +29,8 @@
  *   train_retry     run the merge queue for the app now
  *   close_revert    close stale revert PRs Mushi opened (`revertIds`); the fix
  *                   stays on main, the branch is kept. reopen_revert undoes it.
+ *   keep_fix        a revert Mushi held for a person (`revertIds`, ADR 0117): the
+ *                   person keeps the fix (revert_state kept). unkeep_fix undoes it.
  *   expire          set stale waiting reports aside (`reportIds`); unexpire undoes it.
  *   requeue         put a report a local worker's machine stopped (ADR 0048)
  *                   back at the front of its lane; `claimIds`, not fixIds
@@ -124,7 +126,7 @@ export const MAX_ACTION_ITEMS = 10;
 /** How long "Run merge queue now" waits for the worker before answering; the run goes on either way. */
 const TRAIN_RETRY_WAIT_MS = 20_000;
 
-export const PIPELINE_ACTIONS = ['ci_repair', 'followup', 'update_branch', 'conflict_agent', 'mark_ready', 'remove', 'close', 'train_retry', 'requeue', 'expire', 'unexpire', 'close_revert', 'reopen_revert'] as const;
+export const PIPELINE_ACTIONS = ['ci_repair', 'followup', 'update_branch', 'conflict_agent', 'mark_ready', 'remove', 'close', 'train_retry', 'requeue', 'expire', 'unexpire', 'close_revert', 'reopen_revert', 'keep_fix', 'unkeep_fix'] as const;
 /** Reports per expire / Undo request: database writes only, no GitHub call. */
 const MAX_EXPIRE_ITEMS = 100;
 export type PipelineActionId = (typeof PIPELINE_ACTIONS)[number];
@@ -998,6 +1000,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     if (action === 'requeue') return requeueClaims(c, db, userId, (body as { claimIds?: unknown }).claimIds, now);
     if (action === 'expire' || action === 'unexpire') return expireAction(c, db, userId, action, (body as { reportIds?: unknown }).reportIds, now);
     if (action === 'close_revert' || action === 'reopen_revert') return revertAction(c, db, userId, action, (body as { revertIds?: unknown }).revertIds, now);
+    if (action === 'keep_fix' || action === 'unkeep_fix') return keepFixAction(c, db, userId, action, (body as { revertIds?: unknown }).revertIds);
 
     const fixIds = Array.isArray(body.fixIds) ? [...new Set(body.fixIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
     if (fixIds.length === 0 || fixIds.length > MAX_ACTION_ITEMS) {
@@ -1082,6 +1085,49 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
   }
   for (const p of new Set(allowed.map((r) => r.project_id))) {
     await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
+  }
+  return c.json({ ok: true, data: { results } });
+}
+
+/**
+ * "Keep the fix" on a revert Mushi held for a person (ADR 0117), and its Undo:
+ * revert_state needs_person -> kept (it leaves the stuck list), or back. Only
+ * the row's state changes; nothing on GitHub does.
+ */
+async function keepFixAction(c: Ctx, db: Db, userId: string, action: 'keep_fix' | 'unkeep_fix', raw: unknown): Promise<Response> {
+  const ids = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
+  if (ids.length === 0 || ids.length > MAX_ACTION_ITEMS) {
+    return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send 1 to ${MAX_ACTION_ITEMS} revert ids.` } }, 400);
+  }
+  const { data, error } = await db.from('fix_regressions').select('id, project_id, revert_state').in('id', ids);
+  if (error) return dbError(c, error);
+  const rows = (data ?? []) as Array<{ id: string; project_id: string; revert_state: string }>;
+  const roles = new Map<string, string | null>();
+  for (const p of new Set(rows.map((r) => r.project_id))) {
+    const access = await userCanAccessProject(db, userId, p);
+    roles.set(p, access.allowed ? access.role ?? 'member' : null);
+  }
+  const from = action === 'keep_fix' ? 'needs_person' : 'kept';
+  const to = action === 'keep_fix' ? 'kept' : 'needs_person';
+  const results: ActionResult[] = [];
+  const done = new Map<string, number>();
+  for (const id of ids) {
+    const r = rows.find((x) => x.id === id);
+    const role = r ? roles.get(r.project_id) : null;
+    if (!r || !role) results.push({ id, ok: false, message: 'Revert not found.' });
+    else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot decide on a revert.' });
+    else if (r.revert_state !== from) results.push({ id, ok: false, message: action === 'keep_fix' ? 'This revert is not waiting for a person any more.' : 'This fix was not kept from here.' });
+    else {
+      const { error: upErr } = await db.from('fix_regressions').update({ revert_state: to }).eq('id', id).eq('revert_state', from);
+      if (upErr) results.push({ id, ok: false, message: 'It could not be saved. Try again.' });
+      else {
+        results.push({ id, ok: true, message: action === 'keep_fix' ? 'Kept: the fix stays, and Mushi does not revert it.' : 'Back on the list for a person to decide.' });
+        done.set(r.project_id, (done.get(r.project_id) ?? 0) + 1);
+      }
+    }
+  }
+  for (const [p, n] of done) {
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reverts: n }).catch(() => {});
   }
   return c.json({ ok: true, data: { results } });
 }

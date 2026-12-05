@@ -85,7 +85,7 @@ export type AutoMergeState = 'none' | 'eligible' | 'merged' | 'skipped' | 'faile
 
 export type RegressionSignal = 'ci_failed_on_merge' | 'report_reopened' | 'new_report_in_changed_file' | 'person_asked'
 
-export type RevertState = 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed' | 'needs_person'
+export type RevertState = 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed' | 'needs_person' | 'kept'
 
 /** One `fix_regressions` row, as the console reads it. */
 export interface FixRegression {

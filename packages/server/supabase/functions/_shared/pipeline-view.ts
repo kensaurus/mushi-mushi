@@ -73,6 +73,10 @@ export type PipelineAction =
   | 'close_revert'
   /** Undo of close_revert: reopen the revert PR. Item ids are fix_regressions ids. */
   | 'reopen_revert'
+  /** A revert Mushi held for a person (ADR 0117): the person keeps the fix. Item ids are fix_regressions ids. */
+  | 'keep_fix'
+  /** Undo of keep_fix: held for a person again. Item ids are fix_regressions ids. */
+  | 'unkeep_fix'
 
 export type GroupTone = 'stuck' | 'moving' | 'done'
 
@@ -1033,7 +1037,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   // not its doing, or it is a security fix. Each row says why; nothing runs until a person reads it.
   for (const h of input.heldReverts ?? []) {
     const fix = clip(h.fix_title, 120) ?? (h.fix_pr_number ? `fix #${h.fix_pr_number}` : 'a Mushi fix')
-    groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi held a revert: a person decides', actions: [] }, {
+    groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi held a revert: a person decides', actions: ['keep_fix'] }, {
       id: h.id,
       projectId: h.project_id,
       reportId: h.report_id,

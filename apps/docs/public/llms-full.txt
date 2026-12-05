@@ -32552,7 +32552,9 @@ Mushi reads the results your CI already has; it re-runs nothing.
   floor. A revert would let the vulnerable version back in, so a person decides.
 
 Each fix held this way is listed for a week under **Pipeline → What's stuck →
-Mushi held a revert: a person decides**, with the reason on its row.
+Mushi held a revert: a person decides**, with the reason on its row. Read
+them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
+fix that did break something.
 
 Mushi Mushi never merges a revert PR by itself: a person does. If later commits
 changed the same files, Mushi Mushi opens no revert PR and tells you to revert by

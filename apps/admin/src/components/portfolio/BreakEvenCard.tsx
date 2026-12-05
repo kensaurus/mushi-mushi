@@ -80,7 +80,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
         {binding && (
           <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
             Project <span className="font-mono">{binding.ref}</span>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
-            {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?tab=general&project=${line.projectId}#supabase`}>Wrong project? Change it in the app's settings</Link></>}
+            {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?tab=general&project=${line.projectId}#supabase`}>Wrong project? Change it in the app’s settings</Link></>}
           </span>
         )}
       </td>
