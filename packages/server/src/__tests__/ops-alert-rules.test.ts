@@ -22,11 +22,13 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => null }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
+const { notified } = vi.hoisted(() => ({ notified: [] as Array<Record<string, unknown>> }))
+vi.mock('../../supabase/functions/_shared/operator-notify.ts', () => ({ notifyOperator: async (a: Record<string, unknown>) => (notified.push(a), 1) }))
 
 const { deliverOpsEvent, recordOpsEvent } = await import('../../supabase/functions/_shared/ops-events.ts')
 const { buildOpsMessage } = await import('../../supabase/functions/_shared/ops-format.ts')
 const { holdFor, inQuietHours, localParts, opsStatusLine, rulesFrom, startOfLocalDay, LEGACY_RULES } = await import('../../supabase/functions/_shared/ops-rules.ts')
-const { buildOpsDigest, digestDue, escalationMention, runOpsSweep } = await import('../../supabase/functions/api/routes/ops-sweep.ts')
+const { buildOpsDigest, digestDue, escalationMention, escalationReason, runOpsSweep, weeklyDue } = await import('../../supabase/functions/api/routes/ops-sweep.ts')
 const { teamCardHeldForSource } = await import('../../supabase/functions/_shared/team-card-gate.ts')
 const { makeFakeDb } = await import('./__stubs__/fake-supabase.ts')
 
@@ -67,11 +69,12 @@ function settings(over: Record<string, unknown> = {}) {
   }
 }
 
-function setup(over: Record<string, unknown> = {}) {
+function setup(over: Record<string, unknown> = {}, seed: Record<string, Record<string, unknown>[]> = {}) {
   const db = makeFakeDb(
     {
       projects: [{ id: P1, organization_id: ORG, name: 'Tsumagoi', slug: 'tsumagoi', icon_url: null }],
       ops_slack_settings: [settings(over)],
+      ...seed,
     },
     {
       autoId: true,
@@ -320,6 +323,99 @@ describe('escalation', () => {
   })
 })
 
+describe('flapping and repeat escalation (lead, 2026-12-05)', () => {
+  it('flapping for over an hour escalates once; two failed runs in a row escalate', () => {
+    const rules = { escalateAfterMin: 240 }
+    expect(escalationReason({ occurred_at: iso(0), repeat_count: 3, reopen_count: 3 }, rules, at(50))).toBeNull()
+    expect(escalationReason({ occurred_at: iso(0), repeat_count: 3, reopen_count: 3 }, rules, at(61))).toMatch(/^Flapping for 1 h 1 min \(failed 4 times\)/)
+    expect(escalationReason({ occurred_at: iso(0), repeat_count: 1, reopen_count: 0 }, rules, at(31))).toBe('Failed 2 runs in a row without recovering')
+    expect(escalationReason({ occurred_at: iso(0), repeat_count: 0, reopen_count: 0 }, rules, at(239))).toBeNull()
+    expect(escalationReason({ occurred_at: iso(0), repeat_count: 3, reopen_count: 3 }, { escalateAfterMin: null }, at(600))).toBeNull()
+  })
+
+  it('the campjo shape: down/up every 30 min escalates once after an hour, in its thread', async () => {
+    const t = setup({ escalate_after_min: 240, escalate_to: 'here' })
+    const first = await t.send({ ...down, dedupeKey: 'd0' }, 0)
+    await t.send({ ...up, dedupeKey: 'u0' }, 20)
+    await t.send({ ...down, dedupeKey: 'd1' }, 30)
+    await t.send({ ...up, dedupeKey: 'u1' }, 50)
+    await t.send({ ...down, dedupeKey: 'd2' }, 60)
+    t.setClock(at(65))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(1)
+    const reply = t.posts().at(-1)!.body
+    expect(reply.thread_ts).toBe(first.row().slack_ts)
+    expect(reply.text).toContain('<!here>')
+    expect(reply.text).toContain('Flapping for 1 h 5 min')
+    t.setClock(at(95))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(0)
+  })
+})
+
+describe('missed alerts and the weekly findings digest', () => {
+  it('a cron still running after an hour alerts the operator once per run; a finished one never', async () => {
+    notified.length = 0
+    const t = setup({}, {
+      cron_runs: [
+        { id: 7, job_name: 'fix-verifier', status: 'running', started_at: iso(-90) },
+        { id: 8, job_name: 'usage-alerts', status: 'running', started_at: iso(-10) },
+        { id: 9, job_name: 'judge-batch', status: 'ok', started_at: iso(-300) },
+      ],
+    })
+    const r = await runOpsSweep(t.db as never, { ...t.deps, everyRun: true })
+    expect(r.stuckCrons).toBe(1)
+    expect(notified[0]).toMatchObject({ kind: 'cron.stuck', level: 'urgent', dedupeKey: 'cron-stuck:7', threadKey: 'cron:fix-verifier' })
+  })
+
+  it('a drift finding open over 7 days is raised as a warning into the digest', async () => {
+    const t = setup({ warn_delivery: 'digest' }, {
+      drift_findings: [
+        { id: 'df1', project_id: P1, finding_type: 'route', status: 'open', message: 'A route is live but not in the inventory', created_at: iso(-8 * 24 * 60) },
+        { id: 'df2', project_id: P1, finding_type: 'route', status: 'open', message: 'new one', created_at: iso(-60) },
+        { id: 'df3', project_id: P1, finding_type: 'route', status: 'dismissed', message: 'old', created_at: iso(-30 * 24 * 60) },
+      ],
+    })
+    const r = await runOpsSweep(t.db as never, { ...t.deps, everyRun: true, notify: async () => 1 })
+    expect(r.staleDrift).toBe(1)
+    const ev = t.db.table('ops_events').find((e) => e.kind === 'drift.open')!
+    expect(ev.held_for).toBe('digest')
+    expect(ev.thread_key).toBe('drift:df1')
+    expect(t.topPosts()).toHaveLength(0)
+  })
+
+  it('automated findings below high post no card; the week’s go out as ONE message on Monday', async () => {
+    const monday = Date.parse('2026-12-07T09:30:00Z')
+    const t = setup({}, {
+      reports: [
+        { id: 'r1', project_id: P1, title: 'Low contrast on Pricing', severity: 'medium', source: 'ux_scorecard', status: 'classified', created_at: new Date(monday - 86_400_000).toISOString() },
+        { id: 'r2', project_id: P1, title: 'Tap target too small', severity: 'low', source: 'ux_scorecard', status: 'fixed', created_at: new Date(monday - 2 * 86_400_000).toISOString() },
+        { id: 'r3', project_id: P1, title: 'Checkout broken', severity: 'high', source: 'ux_scorecard', status: 'classified', created_at: new Date(monday - 86_400_000).toISOString() },
+        { id: 'r4', project_id: P1, title: 'A person wrote in', severity: 'low', source: 'widget', status: 'classified', created_at: new Date(monday - 86_400_000).toISOString() },
+      ],
+    })
+    t.setClock(new Date(monday))
+    const r = await runOpsSweep(t.db as never, { ...t.deps, notify: async () => 1 })
+    expect(r.weekly).toBe(2)
+    const msg = t.topPosts()[0].body
+    expect(msg.text).toContain('2 findings from automated checks')
+    expect(JSON.stringify(msg.blocks)).toContain('2 found, 1 still open')
+    t.setClock(new Date(monday + 3_600_000))
+    expect((await runOpsSweep(t.db as never, { ...t.deps, notify: async () => 1 })).weekly).toBe(0)
+    const r2 = rulesFrom(settings())
+    expect(weeklyDue(r2, null, new Date('2026-12-08T09:30:00Z'))).toBe(false)
+    expect(teamCardHeldForSource('ux_scorecard', null, 'medium')).toBe(true)
+    expect(teamCardHeldForSource('ux_scorecard', null, 'high')).toBe(false)
+  })
+
+  it('every Sentry resolve reaches the Ops hub, before the report rules decide anything', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/public.ts'), 'utf8')
+    const branch = src.slice(src.indexOf("if (action === 'resolved' && pd?.issue?.id != null) {"))
+    expect(branch.indexOf('forwardSentryOps(targetProjectId')).toBeGreaterThan(0)
+    expect(branch.indexOf('forwardSentryOps(targetProjectId')).toBeLessThan(branch.indexOf('webhookResolveCounts'))
+  })
+})
+
 describe('the message: status line and ONE primary call to action', () => {
   const ctx = { appName: 'tsumagoi', iconUrl: null, consoleUrl: 'https://mushi.test/ops?event=1' }
   const row = (over: Record<string, unknown> = {}) =>
@@ -368,7 +464,7 @@ describe('pure rules', () => {
   })
 
   it('local time: day boundaries and the digest hour follow the workspace time zone', () => {
-    expect(localParts(new Date('2026-12-03T15:30:00Z'), 'Asia/Tokyo')).toEqual({ hour: 0, day: '2026-12-04' })
+    expect(localParts(new Date('2026-12-03T15:30:00Z'), 'Asia/Tokyo')).toEqual({ hour: 0, day: '2026-12-04', weekday: 5 })
     expect(startOfLocalDay(new Date('2026-12-03T15:30:00Z'), 'Asia/Tokyo').toISOString()).toBe('2026-12-03T15:00:00.000Z')
     const r = rulesFrom(settings({ digest_hour: 9, timezone: 'Asia/Tokyo' }))
     expect(digestDue(r, null, new Date('2026-12-03T23:59:00Z'))).toBe(false)

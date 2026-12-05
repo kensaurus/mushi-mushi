@@ -81,9 +81,12 @@ rules):
    1440 minutes).
    - Applies to an urgent incident that is still open, nobody acknowledged, and had an
      event in the last day.
-   - After the threshold it gets ONE thread reply, also shown in the channel, mentioning
-     `escalate_to` (a member, `@channel` or `@here`). Its status line then says
-     "escalated".
+   - It escalates when the first of these happens:
+     - it has been open longer than `escalate_after_min`;
+     - it failed two runs in a row without recovering;
+     - it has been flapping for over an hour.
+   - It then gets ONE thread reply, also shown in the channel, mentioning `escalate_to`
+     (a member, `@channel` or `@here`), and its status line says "escalated".
    - A 5-minute sweep (`api-loop/v1/internal/ops/sweep`) runs escalations, the digest
      and the quiet-hours flush.
 7. **Every alert message carries:**
@@ -95,19 +98,50 @@ rules):
      console. Acknowledge comes second; the source link and Mute sit in ⋯.
 8. **Report cards.**
    - Findings from automated checks (`ux_scorecard`, `code_audit`, `site_audit`,
-     `sentry`) post no card unless the project turns on "Findings from automated
-     checks" (`notification_prefs['report.automated']`). Reports from people still post.
+     `sentry`) below high severity post no card unless the project turns on "Findings
+     from automated checks" (`notification_prefs['report.automated']`). Reports from
+     people still post, and so do automated findings of high or critical severity.
+   - The week's held findings go out as ONE message on Mondays at the digest hour,
+     counted per app with the top three titles.
    - When a report closes anywhere, its card is rewritten to say so
      (`markReportCardClosed`).
    - The operator's env Slack bot posts only for projects the operator owns
      (`isOperatorProject`). A project with no Slack of its own gets no card from it.
-9. **"Run a test incident"** in the console sends one marked test alert through open →
+9. **Sentry.**
+   - Every Sentry resolve reaches the Ops hub, so the alert turns ✅. That covers an
+     issue with no linked report, a report already closed in Mushi, and Sentry's own
+     resolve-by-age.
+   - A delivery that names no Sentry project is attributed by asking Sentry's API
+     which project the issue is in, never by the shared webhook URL it arrived at.
+     The ADR 0076 guard accepted such deliveries wherever they arrived.
+10. **Alerts that used to send nothing.** An hourly part of the sweep reports:
+    - a Mushi Mushi cron still "running" an hour after it started: urgent, one alert
+      per stuck run, to the operator;
+    - a drift finding open for more than 7 days: low, once a week, into the digest.
+11. **The email digest.** The daily digest across apps can also go by email. It lives
+    in the console under Portfolio → Digest, and the Alert rules section links to it.
+12. **"Run a test incident"** in the console sends one marked test alert through open →
    repeat → resolve. It reports each step, so a person sees the rules work in their own
    Slack: one message, edited in place, then resolved.
 
 A settings row from before the migration has no rule columns, so the old behaviour
 holds (`rulesFrom` → `LEGACY_RULES`). The code reads the new columns as optional, so a
 deploy can land before the migration.
+
+## Operator bot scope
+
+The env bot posts into the operator's own Slack workspace, so it posts only for
+projects owned by a user in `MUSHI_OPERATOR_USER_IDS`, and fails closed when that
+list is empty (`slack-operator-fence.test.ts`). A report card carries, by field type:
+- the project's name;
+- the report's category and severity;
+- the AI-written title and summary, and the root-cause line;
+- the page address the report was sent from;
+- a pseudonymous reporter label;
+- buttons that link to the console, which needs the project's own sign-in.
+
+It never carries a screenshot, the reporter's name or email, console or network
+logs, or a Sentry link.
 
 ## Consequences
 

@@ -190,7 +190,7 @@ one problem is one Slack message:
 | Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
 | Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
 | Quiet hours | off | Non-urgent alerts wait until the quiet hours end, then go out as one message |
-| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply after the time you pick. The reply mentions a person, @here or @channel |
+| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply: after the time you pick, after two failed runs in a row, or after an hour of flapping. The reply mentions a person, @here or @channel |
 
 Every alert message has a status line, a line on why it matters, and one main button:
 **Open in Mushi Mushi**. **Run a test incident** sends a marked test alert through open,

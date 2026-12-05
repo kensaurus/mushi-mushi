@@ -17,8 +17,10 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Btn, Callout, Input, SelectField } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import type { OpsAlertRules as Rules, OpsTestIncidentStep } from '../../lib/opsTypes'
 
@@ -108,6 +110,13 @@ export function OpsAlertRules({ rules, orgPath, orgId, canEdit, onSaved }: { rul
         </p>
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary">
           Now: {rulesSummary(rules)}
+        </p>
+        <p className="mt-1 text-2xs text-fg-secondary">
+          Rather read it by email? The daily digest across your apps can go to your inbox too:{' '}
+          <Link to="/portfolio?tab=digest" className={`font-medium ${LINK_ACCENT}`} data-testid="ops-email-digest-link">
+            Portfolio → Digest
+          </Link>
+          .
         </p>
       </div>
 

@@ -486,7 +486,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         notifPrefs['report.classified'] !== false &&
         (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
         // ADR 0120: findings from automated checks wait in the console unless the project opts in.
-        !teamCardHeldForSource(report.source as string | null | undefined, notifPrefs)
+        !teamCardHeldForSource(report.source as string | null | undefined, notifPrefs, classification.severity as string | null | undefined)
       if (!notifyClassified) {
         log.info('Team notification suppressed by notification_prefs', {
           reportId,

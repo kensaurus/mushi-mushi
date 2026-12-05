@@ -77,11 +77,13 @@ export function validTimeZone(tz: string): boolean {
   }
 }
 
-/** The hour (0-23) and the calendar day (YYYY-MM-DD) of `at` in `tz`. */
-export function localParts(at: Date, tz: string): { hour: number; day: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(at)
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** The hour (0-23), the calendar day (YYYY-MM-DD) and the weekday (0 = Sunday) of `at` in `tz`. */
+export function localParts(at: Date, tz: string): { hour: number; day: string; weekday: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(at)
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
-  return { hour: Number(get('hour')) % 24, day: `${get('year')}-${get('month')}-${get('day')}` }
+  return { hour: Number(get('hour')) % 24, day: `${get('year')}-${get('month')}-${get('day')}`, weekday: Math.max(0, WEEKDAYS.indexOf(get('weekday'))) }
 }
 
 /** The UTC instant that starts the local day of `at` in `tz` (to the hour; zones with half-hour offsets round down). */

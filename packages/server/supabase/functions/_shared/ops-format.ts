@@ -387,8 +387,7 @@ export function buildOpsMessage(e: OpsEventRow, ctx: OpsMessageContext): { text:
   blocks.push({ type: 'header', text: { type: 'plain_text', text: `${opsEmoji(e)} ${title}`.slice(0, 150), emoji: true } })
   const openAlert = e.category === 'alerts' && e.severity !== 'resolved'
   const why = openAlert ? opsWhyLine(e.kind) : null
-  const bodyText = [why ? `_${why}_` : null, e.body?.trim() ? escapeMrkdwn(e.body.trim()) : null].filter(Boolean).join('
-')
+  const bodyText = [why ? `_${why}_` : null, e.body?.trim() ? escapeMrkdwn(e.body.trim()) : null].filter(Boolean).join('\n')
   if (bodyText) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: bodyText.slice(0, 2900) } })
 
   const facts = eventFacts(e)

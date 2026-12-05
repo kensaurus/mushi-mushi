@@ -33,6 +33,9 @@
 --   reopen_window_min  a failure this soon after its resolve reopens the same
 --                      message instead of posting a new one
 --   last_digest_at     when the daily digest last went out
+--   last_weekly_digest_at  when the weekly screen-review digest last went out
+--                      (findings from automated checks below the high floor
+--                      post no card; they are summed up here on Mondays)
 --
 -- Additive: the code selects `*` and treats a missing column as "rules off",
 -- so it runs before and after this migration.
@@ -45,7 +48,7 @@
 --     and column_name in ('repeat_count','reopen_count','last_seen_at','resolved_at','escalated_at','held_for','digest_sent_at');  -- 7
 --   select column_name from information_schema.columns where table_name = 'ops_slack_settings'
 --     and column_name in ('release_mode','warn_delivery','digest_hour','timezone','quiet_start_hour','quiet_end_hour',
---                         'escalate_after_min','escalate_to','reopen_window_min','last_digest_at');  -- 10
+--                         'escalate_after_min','escalate_to','reopen_window_min','last_digest_at','last_weekly_digest_at');  -- 11
 --   select jobname, schedule from cron.job where jobname = 'mushi-ops-sweep';
 
 ALTER TABLE public.ops_events
@@ -80,7 +83,8 @@ ALTER TABLE public.ops_slack_settings
   ADD COLUMN IF NOT EXISTS escalate_after_min integer,
   ADD COLUMN IF NOT EXISTS escalate_to text,
   ADD COLUMN IF NOT EXISTS reopen_window_min integer NOT NULL DEFAULT 360,
-  ADD COLUMN IF NOT EXISTS last_digest_at timestamptz;
+  ADD COLUMN IF NOT EXISTS last_digest_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_weekly_digest_at timestamptz;
 
 ALTER TABLE public.ops_slack_settings DROP CONSTRAINT IF EXISTS ops_slack_settings_rules_check;
 ALTER TABLE public.ops_slack_settings ADD CONSTRAINT ops_slack_settings_rules_check CHECK (

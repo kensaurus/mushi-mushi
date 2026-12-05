@@ -109,6 +109,7 @@ export interface OpsSettingsRow {
   escalate_to?: string | null
   reopen_window_min?: number
   last_digest_at?: string | null
+  last_weekly_digest_at?: string | null
 }
 
 export const OPS_SETTINGS_COLUMNS =

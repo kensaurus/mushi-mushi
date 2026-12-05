@@ -25,7 +25,10 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
+import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
+  emitOpsEvent,
   messageContext,
   OPS_EVENT_COLUMNS,
   opsConsoleUrl,
@@ -35,7 +38,7 @@ import {
   threadIsOpen,
   type OpsSettingsRow,
 } from '../../_shared/ops-events.ts'
-import { buildOpsMessage, escapeMrkdwn, stripLeadingMark, type OpsEventRow } from '../../_shared/ops-format.ts'
+import { buildOpsMessage, escapeMrkdwn, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
 import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
 
@@ -47,6 +50,10 @@ type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string,
 export interface SweepDeps extends SlackCallDeps {
   now?: () => Date
   adminBaseUrl?: string | null
+  /** Run the hourly checks on every call (tests). */
+  everyRun?: boolean
+  /** The operator notifier (tests stub it). */
+  notify?: (args: NotifyArgs) => Promise<number>
 }
 
 function adminBase(deps: SweepDeps): string | null {
@@ -68,10 +75,29 @@ export function escalationMention(to: string | null): string {
 
 // ── escalation ──────────────────────────────────────────────────────────────
 
+/** Flapping longer than this escalates (lead, 2026-12-05). */
+export const FLAP_ESCALATE_MS = 60 * 60_000
+
+/**
+ * Why an open, unacknowledged urgent incident escalates now, or null:
+ *   - it has been open longer than the workspace's escalate_after_min;
+ *   - it failed two runs in a row without recovering in between;
+ *   - it has been flapping (failing, recovering, failing) for over an hour.
+ */
+export function escalationReason(root: Pick<OpsEventRow, 'occurred_at' | 'repeat_count' | 'reopen_count'>, rules: Pick<OpsRules, 'escalateAfterMin'>, now: Date): string | null {
+  if (rules.escalateAfterMin == null) return null
+  const age = now.getTime() - Date.parse(root.occurred_at)
+  const reopens = Math.max(0, root.reopen_count ?? 0)
+  const straight = Math.max(0, (root.repeat_count ?? 0) - reopens)
+  if (reopens > 0 && age >= FLAP_ESCALATE_MS) return `Flapping for ${humanSpan(age)} (failed ${reopens + 1} times)`
+  if (straight >= 1) return `Failed ${straight + 1} runs in a row without recovering`
+  if (age >= rules.escalateAfterMin * 60_000) return `Still open after ${humanSpan(age)}`
+  return null
+}
+
 /** Urgent, unacknowledged, still-open incidents past the threshold: one escalation reply each. */
 export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsRules, token: string, deps: SweepDeps, now: Date): Promise<number> {
   if (rules.escalateAfterMin == null || !settings.channel_alerts) return 0
-  const dueBefore = now.getTime() - rules.escalateAfterMin * 60_000
   const activeSince = now.getTime() - 24 * 60 * 60_000
   const { data, error } = await db
     .from('ops_events')
@@ -92,7 +118,8 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
   let sent = 0
   for (const root of (data as OpsEventRow[] | null) ?? []) {
     if (!root.slack_ts || !root.slack_channel || root.slack_channel === 'webhook') continue
-    if (Date.parse(root.occurred_at) > dueBefore) continue
+    const why = escalationReason(root, rules, now)
+    if (!why) continue
     // A long-quiet incident is not escalated: only one that happened in the last day.
     if (Date.parse(root.last_seen_at ?? root.occurred_at) < activeSince) continue
     if (root.thread_key && !(await threadIsOpen(db, root.organization_id, root.project_id, root.thread_key, 'alerts'))) continue
@@ -102,7 +129,7 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     if (claimErr || !claimed || (claimed as unknown[]).length === 0) continue
     const ctx = messageContext(await projectLook(db, root.project_id), settings, opsConsoleUrl(adminBase(deps), root))
     const link = ctx.consoleUrl ? `  <${ctx.consoleUrl}|Open in Mushi Mushi>` : ''
-    const text = `${escalationMention(rules.escalateTo)} 🔺 Still open after ${humanSpan(now.getTime() - Date.parse(root.occurred_at))} and nobody has acknowledged it: ${escapeMrkdwn(stripLeadingMark(root.title))}.${link}`
+    const text = `${escalationMention(rules.escalateTo)} 🔺 ${why} and nobody has acknowledged it: ${escapeMrkdwn(stripLeadingMark(root.title))}.${link}`
     const reply = await slackApi(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
     if (!reply.ok) {
       log.warn('escalation reply failed', { id: root.id, err: reply.error })
@@ -216,17 +243,140 @@ export async function sendDigest(db: Db, settings: OpsSettingsRow, rules: OpsRul
   return held.length
 }
 
+// ── weekly: findings from automated checks ─────────────────────────────────
+
+/** Mondays at the digest hour (ADR 0120): the week's held automated findings, summed up per app. */
+export function weeklyDue(rules: OpsRules, lastAt: string | null | undefined, now: Date): boolean {
+  const here = localParts(now, rules.timezone)
+  if (here.weekday !== 1 || here.hour < rules.digestHour) return false
+  return !lastAt || now.getTime() - Date.parse(lastAt) > 6 * 24 * 60 * 60_000
+}
+
+/**
+ * Findings from automated checks below the card floor (team-card-gate.ts)
+ * post no card; this one message per week counts them per app, with the top
+ * three titles, and links to the console. Nothing found, nothing sent.
+ */
+export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token: string, deps: SweepDeps, now: Date): Promise<number> {
+  if (!settings.channel_alerts) return 0
+  const { data: apps } = await db.from('projects').select('id, name').eq('organization_id', settings.organization_id).limit(200)
+  const names = new Map(((apps as Array<{ id: string; name: string | null }> | null) ?? []).map((a) => [a.id, (a.name ?? 'app').toLowerCase()]))
+  if (!names.size) return 0
+  const { data, error } = await db
+    .from('reports')
+    .select('id, project_id, title, summary, severity, source, status')
+    .in('project_id', [...names.keys()])
+    .in('source', [...AUTOMATED_REPORT_SOURCES])
+    .in('severity', ['low', 'medium'])
+    .gte('created_at', new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString())
+    .limit(1000)
+  if (error) return 0
+  const rows = (data as Array<{ id: string; project_id: string; title: string | null; summary: string | null; status: string | null }> | null) ?? []
+  if (!rows.length) return 0
+  const base = adminBase(deps)
+  const byApp = new Map<string, typeof rows>()
+  for (const r of rows) byApp.set(r.project_id, [...(byApp.get(r.project_id) ?? []), r])
+  const blocks: unknown[] = [
+    { type: 'header', text: { type: 'plain_text', text: `🖼️ This week: ${rows.length} findings from automated checks`, emoji: true } },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: 'Screen reviews, code and site audits, Sentry, below high severity. They wait in the console instead of one card each.' }] },
+  ]
+  for (const [pid, list] of [...byApp.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 10)) {
+    const open = list.filter((r) => !['fixed', 'dismissed', 'resolved', 'verified'].includes(String(r.status))).length
+    const top = list.slice(0, 3).map((r) => {
+      const t = escapeMrkdwn((r.title ?? r.summary ?? 'Finding').trim()).slice(0, 110)
+      return `• ${base ? `<${base}/reports/${r.id}?project=${pid}|${t}>` : t}`
+    })
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${escapeMrkdwn(names.get(pid) ?? 'app')}*  ${list.length} found, ${open} still open\n${top.join('\n')}`.slice(0, 2900) } })
+  }
+  if (base) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'ops_open_console', style: 'primary', text: { type: 'plain_text', text: 'Review in Mushi Mushi', emoji: true }, url: `${base}/reports` }] })
+  const posted = await slackApi(token, 'chat.postMessage', { channel: settings.channel_alerts, text: `🖼️ This week: ${rows.length} findings from automated checks`, blocks, unfurl_links: false }, deps)
+  return posted.ok ? rows.length : 0
+}
+
+// ── missed alerts: stuck crons and old drift ───────────────────────────────
+
+/** A cron run still "running" after this long is stuck: no edge function call lives past 400 s. */
+export const CRON_STUCK_MS = 60 * 60_000
+
+/**
+ * Mushi Mushi's own stuck crons (a run still "running" an hour later, such as
+ * the fix verifier that sat "running" from 2026-12-01): one urgent alert per
+ * stuck run, through the operator's Ops hub. Nothing posted this before.
+ */
+export async function alertStuckCrons(db: Db, now: Date, notify: (args: NotifyArgs) => Promise<number>): Promise<number> {
+  const { data, error } = await db
+    .from('cron_runs')
+    .select('id, job_name, started_at, status')
+    .eq('status', 'running')
+    .lt('started_at', new Date(now.getTime() - CRON_STUCK_MS).toISOString())
+    .gte('started_at', new Date(now.getTime() - 14 * 24 * 60 * 60_000).toISOString())
+    .limit(20)
+  if (error) return 0
+  let n = 0
+  for (const run of (data as Array<{ id: string | number; job_name: string; started_at: string }> | null) ?? []) {
+    await notify({
+      title: `Cron ${run.job_name} is stuck`,
+      body: `It started ${humanSpan(now.getTime() - Date.parse(run.started_at))} ago and never finished, so its work is not happening.`,
+      level: 'urgent',
+      category: 'alerts',
+      kind: 'cron.stuck',
+      threadKey: `cron:${run.job_name}`,
+      dedupeKey: `cron-stuck:${run.id}`,
+      fields: [{ label: 'Job', value: run.job_name }, { label: 'Started', value: run.started_at.slice(0, 16).replace('T', ' ') + ' UTC' }],
+    })
+    n++
+  }
+  return n
+}
+
+/** A drift finding open this long is raised (low: it waits for the digest). */
+export const DRIFT_STALE_MS = 7 * 24 * 60 * 60_000
+
+/** Open drift findings older than a week: one warning per finding per week, into the digest. */
+export async function alertStaleDrift(db: Db, now: Date, emit: (projectId: string, input: OpsEventInput) => Promise<unknown>): Promise<number> {
+  const { data, error } = await db
+    .from('drift_findings')
+    .select('id, project_id, finding_type, severity, message, created_at, status')
+    .eq('status', 'open')
+    .lt('created_at', new Date(now.getTime() - DRIFT_STALE_MS).toISOString())
+    .limit(50)
+  if (error) return 0
+  const week = Math.floor(now.getTime() / (7 * 24 * 60 * 60_000))
+  let n = 0
+  for (const f of (data as Array<{ id: string; project_id: string; finding_type: string | null; message: string | null; created_at: string }> | null) ?? []) {
+    await emit(f.project_id, {
+      category: 'alerts',
+      severity: 'warn',
+      kind: 'drift.open',
+      title: `Drift open for ${humanSpan(now.getTime() - Date.parse(f.created_at))}: ${(f.message ?? f.finding_type ?? 'a drift finding').slice(0, 90)}`,
+      threadKey: `drift:${f.id}`,
+      dedupeKey: `drift:${f.id}:w${week}`,
+      source: 'mushi',
+    })
+    n++
+  }
+  return n
+}
+
 // ── the sweep ───────────────────────────────────────────────────────────────
 
 export interface SweepResult {
   orgs: number
   escalated: number
   digested: number
+  weekly: number
+  stuckCrons: number
+  staleDrift: number
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0 }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0 }
+  // Missed alerts (ADR 0120), once an hour: stuck crons go to the operator, stale drift to the digest.
+  if (now.getUTCMinutes() < 5 || deps.everyRun) {
+    out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
+    out.staleDrift = await alertStaleDrift(db, now, (projectId, input) => emitOpsEvent(db, { projectId, input }, deps)).catch(() => 0)
+  }
   const { data, error } = await db.from('ops_slack_settings').select('*').eq('enabled', true).limit(500)
   if (error) {
     log.warn('sweep settings read failed', { err: String(error.message ?? '') })
@@ -242,6 +392,10 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
       out.escalated += await escalateOpen(db, row, rules, token, deps, now)
       // Nothing low-priority goes out during quiet hours, the digest included.
       if (inQuietHours(rules, now)) continue
+      if (weeklyDue(rules, row.last_weekly_digest_at, now)) {
+        out.weekly += await sendWeeklyFindings(db, row, token, deps, now)
+        await db.from('ops_slack_settings').update({ last_weekly_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
+      }
       if (digestDue(rules, row.last_digest_at, now)) {
         out.digested += await sendDigest(db, row, rules, token, deps, now, 'daily')
         await db.from('ops_slack_settings').update({ last_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
