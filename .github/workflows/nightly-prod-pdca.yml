@@ -39,7 +39,11 @@
 # PASSWORD, E2E_WRITER_API_KEY (the writer project's SDK key) and
 # TEST_OUTSIDER_EMAIL/PASSWORD.
 # Variables: ENABLE_E2E_CI=true turns it on; MUSHI_E2E_PROJECT_ID (optional)
-# picks the project the read-only specs open.
+# picks the project the read-only specs open. E2E_ALLOW_PROD=1 (set by the
+# operator) lets the suite target production at all; even then
+# tests/prod-guard.ts refuses unless the live /health says the load freeze is
+# off (Health > Safety stops) and database memory is ok. Requests are paced at
+# no more than 0.7 a second (tests/live-guard.ts).
 #
 # No artifacts: the repo is public, and a Playwright report shows real project
 # names and holds the sign-in request. playwright.config.ts keeps no trace,
@@ -91,6 +95,8 @@ jobs:
       TEST_OUTSIDER_EMAIL: ${{ secrets.TEST_OUTSIDER_EMAIL }}
       TEST_OUTSIDER_PASSWORD: ${{ secrets.TEST_OUTSIDER_PASSWORD }}
       MUSHI_E2E_PROJECT_ID: ${{ vars.MUSHI_E2E_PROJECT_ID }}
+      # Determinism T1: needed for a production target, and not enough on its own (prod-guard.ts).
+      E2E_ALLOW_PROD: ${{ vars.E2E_ALLOW_PROD }}
     steps:
       - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
         with:
