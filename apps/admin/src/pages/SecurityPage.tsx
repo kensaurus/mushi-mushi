@@ -64,6 +64,7 @@ import {
   findingAction,
   fixAllPlan,
   laterFindings,
+  lastRunStopped,
   liveTestsLine,
   RESULT_LABEL,
   resultSentence,
@@ -425,7 +426,9 @@ export function SecurityPage() {
           <p className="text-sm text-fg-secondary">
             {data.running
               ? 'A check is running. What it checked appears here when it finishes.'
-              : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
+              : data.lastRun.status === 'error'
+                ? lastRunStopped(data.lastRun)
+                : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
           </p>
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">

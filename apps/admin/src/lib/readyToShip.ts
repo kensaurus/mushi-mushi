@@ -12,7 +12,7 @@
  *          while one is. Never "secure".
  */
 
-import { activeFindings, type SecurityCheckResponse } from './securityCheckView'
+import { activeFindings, lastRunStopped, type SecurityCheckResponse } from './securityCheckView'
 import { activeAiFindings, CLI_COMMAND, type AiScanResponse } from './aiScanView'
 import type { AiProbesResponse } from './aiProbesView'
 import type { SecurityProofData } from './releaseShipView'
@@ -79,6 +79,7 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   if (serious) return { ...row, state: 'blocks', detail: `${plural(serious, 'critical or high finding')} open.` }
   // The latest run is the one still running (no finish time): never "Never scanned".
   if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
+  if (d.lastRun?.status === 'error') return { ...row, state: 'not_checked', detail: lastRunStopped(d.lastRun) }
   const age = ageDays(d.lastRun?.finished_at ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: 'Never scanned. Press Scan now.' }
   if (age > STALE_DAYS) {

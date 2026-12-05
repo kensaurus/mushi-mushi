@@ -180,6 +180,14 @@ describe('SecurityPage', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\bsecure\b/)
   })
 
+  it('a check that stopped without finishing says so in the status and under "What this run checked", never "nothing found"', () => {
+    state.data = response({ findings: [], lastRun: { id: 'run3', status: 'error', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: null, summary: { status: 'error', checked: [], notChecked: [], findings: [], sentence: 'This check stopped without finishing. Scan again.' } } })
+    render()
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('This check stopped without finishing. Scan again.')
+    expect(host.textContent).not.toContain('Nothing found in the checks that ran')
+    expect(host.textContent).not.toContain('Checked: nothing')
+  })
+
   it('while a check runs, "What this run checked" says so instead of "Checked: nothing"', () => {
     state.data = response({ running: true, lastRun: { id: 'run2', status: 'running', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: null, summary: null } })
     render()

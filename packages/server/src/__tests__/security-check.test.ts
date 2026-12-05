@@ -32,7 +32,7 @@ import {
   type RelationRow,
 } from '../../supabase/functions/_shared/security-check/check.ts'
 import { anonListProbe, anonReadProbe, assertPublicKey } from '../../supabase/functions/_shared/security-check/probe.ts'
-import { findingState } from '../../supabase/functions/_shared/security-check/read.ts'
+import { findingState, RUN_STOPPED_REASON, settleStaleRun, STALE_RUN_MS } from '../../supabase/functions/_shared/security-check/read.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => {
@@ -396,6 +396,31 @@ describe('runSecurityCheck', () => {
     expect(r).toMatchObject({ source: 'security_check', status: 'classified', severity: 'critical', pattern_key: KEY, confidence: 1 })
     expect(JSON.stringify(db.tables)).not.toContain('never-kept')
     expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
+  })
+
+  it('a run cut off mid-way reads as stopped once its lease is long gone, and the next run closes it', async () => {
+    expect(STALE_RUN_MS).toBeGreaterThan(run.RUN_LEASE_SEC * 1000)
+    const at = (minAgo: number) => new Date(NOW.getTime() - minAgo * 60_000).toISOString()
+    const stuck = { id: 'old', project_id: P, status: 'running', trigger: 'manual', started_at: at(20), finished_at: null, summary: {} }
+    // On read: stopped, with its reason, and nothing claimed as checked.
+    expect(settleStaleRun(stuck, NOW)).toMatchObject({ status: 'error', error: RUN_STOPPED_REASON, summary: { status: 'error', checked: [], sentence: RUN_STOPPED_REASON } })
+    expect(settleStaleRun({ ...stuck, started_at: at(5) }, NOW)).toMatchObject({ status: 'running' })
+    expect(settleStaleRun({ ...stuck, status: 'done' }, NOW)).toMatchObject({ status: 'done' })
+    expect(settleStaleRun(null, NOW)).toBeNull()
+
+    // Without a lease only stale rows close; holding the lease, every older running row is dead.
+    const fresh = { ...stuck, id: 'fresh', started_at: at(2) }
+    const db = seed({ security_check_runs: [{ ...stuck }, { ...fresh }] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    const rows = db.tables.security_check_runs as Array<Record<string, unknown>>
+    expect(rows.find((r) => r.id === 'old')).toMatchObject({ status: 'error', error: RUN_STOPPED_REASON, finished_at: NOW.toISOString() })
+    expect(rows.find((r) => r.id === 'fresh')).toMatchObject({ status: 'running' })
+
+    const leased = seed({ security_check_runs: [{ ...fresh }] })
+    const { d: dl } = deps({ relations: [], policies: [], anonRows: {} }, { lease: { claim: async () => 'lease-1', release: async () => {} } })
+    await run.runSecurityCheck(leased as never, P, dl, 'cron')
+    expect((leased.tables.security_check_runs as Array<Record<string, unknown>>).find((r) => r.id === 'fresh')).toMatchObject({ status: 'error', error: RUN_STOPPED_REASON })
   })
 
   it('a run whose result the database refuses closes as an error, never stays running', async () => {
