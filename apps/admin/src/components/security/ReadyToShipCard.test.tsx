@@ -56,6 +56,16 @@ describe('ReadyToShipCard', () => {
     expect(host.querySelector('[data-testid="ready-row-proof"] a')!.getAttribute('href')).toBe('/releases')
   })
 
+  it('a check running now is its own Running row, never in the did-not-run line', async () => {
+    await render(verdict([
+      row({ id: 'supabase', label: 'Supabase data', state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }),
+      row({ id: 'probes', label: 'Endpoint probes', state: 'not_checked' }),
+      row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked' }),
+    ]))
+    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('RunningSupabase data:Running now.')
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('2 checks did not run: Endpoint probes, Security proof in CI.')
+  })
+
   it('one check that did not run stays a row', async () => {
     await render(verdict([row({ id: 'supabase', state: 'ok' }), row({ id: 'proof', state: 'not_checked' })]))
     expect(host.querySelector('[data-testid="ready-not-checked"]')).toBeNull()

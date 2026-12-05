@@ -35,6 +35,8 @@ export interface ShipRow {
   href: string
   /** Why it is not checked, shown even when the page shows its own status line for the row. */
   note?: string
+  /** Not checked yet because it is running now: shown as its own row, never as "did not run". */
+  running?: boolean
 }
 
 export interface QualityFixRow {
@@ -78,7 +80,7 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   const serious = active.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   if (serious) return { ...row, state: 'blocks', detail: `${plural(serious, 'critical or high finding')} open.` }
   // The latest run is the one still running (no finish time): never "Never scanned".
-  if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   if (d.lastRun?.status === 'error') return { ...row, state: 'not_checked', detail: lastRunStopped(d.lastRun) }
   const age = ageDays(d.lastRun?.finished_at ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: 'Never scanned. Press Scan now.' }
@@ -101,6 +103,7 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   const active = activeAiFindings(d.findings ?? []).filter((f) => f.scanner !== 'endpoint_probes')
   const high = active.filter((f) => f.severity === 'high').length
   if (high) return { ...row, state: 'blocks', detail: `${plural(high, 'high finding')} open in your agent setup or model calls.` }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Scanning your repo now. The result appears here when it finishes.' }
   const age = ageDays(d.lastRun?.finishedAt ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: d.githubConnected ? 'Never scanned. Press Scan now.' : 'Connect GitHub, or run the CLI in your repo.', href: d.githubConnected ? '/security' : '/connect' }
   if (age > STALE_DAYS) {
@@ -127,7 +130,7 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const openProbe = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.scanner === 'endpoint_probes')
   if (openProbe.length) return { ...row, state: 'blocks', detail: `${plural(openProbe.length, 'probe finding')} open: your model followed a message it should not.` }
   if (!d.target) return { ...row, state: noModel ? 'ok' : 'not_checked', detail: noModel ? 'No code in your repo calls a model.' : 'Your model endpoint is not set up for probes.' }
-  if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   const last = d.lastRun
   const age = ageDays(last?.finishedAt ?? null, now)
   if (!last?.summary || age === null) return { ...row, state: 'not_checked', detail: d.target.proof ? 'Never run. Run the probes.' : `Prove you own ${d.target.host}, then run the probes.` }
@@ -180,7 +183,8 @@ const URGENCY: ShipRowState[] = ['blocks', 'needs_you', 'to_fix', 'partial', 'no
 /** The most urgent row that is not OK, first in page order within its state. */
 function nextStep(rows: readonly ShipRow[]): ShipRow | null {
   for (const s of URGENCY) {
-    const r = rows.find((x) => x.state === s)
+    // A check that is running now needs nothing from you: another row of the same state goes first.
+    const r = rows.find((x) => x.state === s && !x.running) ?? rows.find((x) => x.state === s)
     if (r) return r
   }
   return null
@@ -202,7 +206,9 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
   if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something to fix.`, rows, next }
   if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller}`, rows, next }
   if (n('not_checked') || n('partial')) {
-    const gaps = [n('not_checked') ? `${plural(n('not_checked'), 'check')} did not run` : '', n('partial') ? `${plural(n('partial'), 'check')} ran in part` : ''].filter(Boolean).join(' and ')
+    const running = rows.filter((r) => r.running).length
+    const notRun = n('not_checked') - running
+    const gaps = [running ? `${plural(running, 'check')} running now` : '', notRun ? `${plural(notRun, 'check')} did not run` : '', n('partial') ? `${plural(n('partial'), 'check')} ran in part` : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')
     return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${gaps}. Nothing that ran blocks shipping.${smaller}`, rows, next }
   }
   return { state: 'ready', tone: n('to_fix') ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and nothing blocks.${smaller}`, rows, next }

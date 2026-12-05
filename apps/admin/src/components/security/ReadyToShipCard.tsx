@@ -39,10 +39,11 @@ export function ReadyToShipCard({ verdict, details = {} }: { verdict: ShipVerdic
       {details[r.id] && r.note ? <> <CommandText text={r.note} /></> : null}
     </>
   )
-  const notChecked = verdict.rows.filter((r) => r.state === 'not_checked')
+  // A check running now is its own row ("Running"), never grouped as "did not run".
+  const notChecked = verdict.rows.filter((r) => r.state === 'not_checked' && !r.running)
   // One check that did not run stays a row; two or more become one line.
   const grouped = notChecked.length > 1
-  const shown = grouped ? verdict.rows.filter((r) => r.state !== 'not_checked') : verdict.rows
+  const shown = grouped ? verdict.rows.filter((r) => r.state !== 'not_checked' || r.running) : verdict.rows
   const next = verdict.next
   return (
     <Callout tone={CALLOUT_TONE[verdict.tone]} label="Ready to ship?">
@@ -55,7 +56,7 @@ export function ReadyToShipCard({ verdict, details = {} }: { verdict: ShipVerdic
       <ul className="mt-2 flex flex-col gap-1" data-testid="ready-to-ship-rows">
         {shown.map((r) => (
           <li key={r.id} className="flex flex-wrap items-baseline gap-2 text-sm" data-testid={`ready-row-${r.id}`}>
-            <Badge tone={ROW_BADGE[r.state].tone}>{ROW_BADGE[r.state].label}</Badge>
+            <Badge tone={r.running ? 'neutral' : ROW_BADGE[r.state].tone}>{r.running ? 'Running' : ROW_BADGE[r.state].label}</Badge>
             <span className="font-medium">{r.label}:</span>
             <span className="text-fg-secondary">{sentence(r)}</span>
             <GoThere r={r} />
