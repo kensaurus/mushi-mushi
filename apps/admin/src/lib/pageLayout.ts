@@ -1,29 +1,28 @@
 /**
  * FILE: pageLayout.ts
- * PURPOSE: Route-aware page width tokens for the admin shell.
+ * PURPOSE: The console's one page-width rule (ADR 0125), and the card grid.
  *
  * OVERVIEW:
- * - Marks canvas / atlas routes that should consume the full main column
- * - Lets monitoring pages (tables, queues, timelines) use a desktop's width
- * - Keeps standard CRUD pages on the readable 92rem cap
+ * - Every console page gets the same shell: the main column's full width up to
+ *   160rem (2560 px), the same side and top padding, the same left edge. Before
+ *   2026-12-05 only /ci had it; every other page sat in an 80rem centred column
+ *   with wider padding, so pages started at different x and a wide screen left
+ *   most of the page empty (owner: "some of the UI/UX is laid out properly like
+ *   CI runners, but why are some weird like Checks?").
+ * - Canvases (/explore, /graph) take the same padding with no cap at all.
+ * - Prose stays readable per element (`max-w-reading`, 70ch), never by a
+ *   narrower page column.
  *
  * USAGE:
- * - Layout reads `pageLayoutWidthForPath(pathname)` for the inner container
+ * - Layout reads `pageLayoutWidthForPath(pathname)` for the inner container.
+ *   A page never sets its own width or padding on its root (eslint
+ *   `mushi-mushi/no-page-root-padding`, design-system/page-width.test.ts).
  */
 
 /** Routes that benefit from full-width workbench layouts (maps, chat, graphs). */
 const FLUID_WIDTH_PREFIXES = ['/explore', '/graph'] as const
 
-/**
- * Monitoring pages whose content is rows, lanes and time axes: more width is
- * more information (longer timelines, more columns), not longer lines of
- * prose. Most of the console's users are on desktop; at 92rem a 2560 px
- * screen left a third of the main column empty (owner, 2026-11-17). Each
- * route here was checked at 1440, 1920 and 2560 px before it was added.
- */
-const WIDE_WIDTH_PREFIXES = ['/ci'] as const
-
-export type PageLayoutWidth = 'standard' | 'wide' | 'fluid'
+export type PageLayoutWidth = 'standard' | 'fluid'
 
 function matches(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
@@ -31,19 +30,27 @@ function matches(pathname: string, prefixes: readonly string[]): boolean {
 
 export function pageLayoutWidthForPath(pathname: string): PageLayoutWidth {
   if (matches(pathname, FLUID_WIDTH_PREFIXES)) return 'fluid'
-  if (matches(pathname, WIDE_WIDTH_PREFIXES)) return 'wide'
   return 'standard'
 }
 
+/** The one padding every page shares, so every page starts at the same x and y. */
+const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4'
+
 export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
-  // 80rem (1280 px) of content at most (ADR 0078): every standard page lines up on the
-  // same column, and a 2560 px screen never stretches a row of words across it.
-  standard: 'w-full max-w-[min(100%,80rem)] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7',
-  // 160rem (2560 px) still stops an ultrawide monitor from spreading one table across 3440 px.
-  wide: 'w-full max-w-[min(100%,160rem)] mx-auto px-4 sm:px-5 xl:px-6 py-4',
-  fluid:
-    'w-full max-w-none mx-auto px-3 sm:px-4 lg:px-5 xl:px-6 py-3 sm:py-4 motion-safe:transition-[transform,opacity] motion-safe:duration-base',
+  // 160rem (2560 px) stops an ultrawide monitor from spreading one table across 3440 px;
+  // below that every page fills the main column, as /ci did (ADR 0125).
+  standard: `w-full max-w-[min(100%,160rem)] mx-auto ${PAGE_PAD}`,
+  fluid: `w-full max-w-none mx-auto ${PAGE_PAD} motion-safe:transition-[transform,opacity] motion-safe:duration-base`,
 }
+
+/**
+ * The card grid (ADR 0125): 1 column, 2 from a 36rem container, 3 from 56rem. Alert cards and the
+ * card lists under them use this one template, so their columns line up and a lone last card sits
+ * in the first column at the width of the cards above it. /checks put a 2-column list (3 only from
+ * 64rem) under 3 alert cards: between 56 and 64rem a lone card sat at half width under a row of
+ * three. Needs an `@container` parent.
+ */
+export const CARD_GRID = 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3'
 
 /** Full-width page body stack — matches shell padding, no extra horizontal inset. */
 // The header bar keeps its own bottom margin for pages that are not a stack;

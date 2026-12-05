@@ -53,7 +53,9 @@ function TesterMainContent() {
 
   if (!allowWithoutProfile && !loading && error && !status?.isTester) {
     return (
-      <div className={`${PAGE_SHELL_CLASS} mx-auto max-w-lg space-y-3 py-8 text-center`}>
+      // A notice, not a page: a narrow centred box. It interpolated the PAGE_SHELL_CLASS Record
+      // itself ("[object Object]" in the class list) until 2026-12-05.
+      <div className="mx-auto max-w-lg space-y-3 px-4 py-8 text-center">
         <p className="text-sm font-medium text-fg">Could not load your tester profile</p>
         <p className="text-xs text-fg-muted text-pretty">{error}</p>
         <button

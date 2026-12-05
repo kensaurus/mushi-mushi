@@ -2464,3 +2464,12 @@ html[data-theme="light"] .report-path-code {
   .ci-rise, .ci-grow-x, .ci-pop, .ci-stripes, .st-ring { animation: none; }
   .st-ring { opacity: 0; }
 }
+
+/* One page width (ADR 0125): every page fills the main column, so running text keeps its own
+   measure. A paragraph in a page stops at 110 characters (`--container-line`); at 2560 px a
+   Security sentence ran 266 characters on one line. Zero specificity (:where), so any
+   `max-w-*` on the element still wins. Paragraphs that lay out a row (flex, grid), keep one
+   line (truncate, nowrap, line-clamp) or are centred are left alone. */
+:where(#main-content) :where(p):not(:where(.flex, .inline-flex, .grid, .truncate, .whitespace-nowrap, .text-center, [class*='line-clamp'])) {
+  max-width: var(--container-line);
+}
