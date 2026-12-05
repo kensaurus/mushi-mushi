@@ -74,7 +74,7 @@ export type CheckBlame = 'caused' | 'already_failing' | 'passed_later' | 'with_b
  * whatever merged. With no required checks to go by, one of these red after a
  * merge is never blamed on the fix on its own: a person decides.
  */
-export const TIME_DEPENDENT_CHECK_RE = /\b(audit|dependabot|advisor(?:y|ies)?|cve|vulnerab\w*|osv|snyk|trivy|grype|codeql|secret|gitleaks|scan|outdated|renovate)\b/i
+const TIME_DEPENDENT_CHECK_RE = /\b(audit|dependabot|advisor(?:y|ies)?|cve|vulnerab\w*|osv|snyk|trivy|grype|codeql|secret|gitleaks|scan|outdated|renovate)\b/i
 
 export interface CheckAttribution {
   name: string
@@ -231,7 +231,7 @@ export function raisedVersionFloors(files: ReadonlyArray<{ filename: string; pat
  * names an advisory, or its diff raises a dependency's version floor.
  */
 /** Report sources that are security findings: their fixes are never reverted on their own. */
-export const SECURITY_REPORT_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_check', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
+const SECURITY_REPORT_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_check', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
 
 const SOURCE_WORDS: Record<string, string> = {
   security_advisory: 'a security advisory',
