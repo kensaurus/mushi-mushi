@@ -253,6 +253,56 @@ describe('shipScanMergedPr', () => {
     expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ label: 'Shipped in #1217' })
   })
 
+  // SBC 2957ac2e / d3b01d56 (2026-12-05): fix #1403 closed, a person rewrote it in #1423 whose body lists
+  // the report, or the report records it was folded into #1423. Neither commit nor content matches.
+  describe('a merged PR that names the report on purpose ships it, even with the fix rewritten', () => {
+    const RID = '2957ac2e-0000-4000-8000-000000000001'
+    const closedFix = { ...ATTEMPT, id: 'fa-1403', report_id: RID, commit_sha: 'c'.repeat(40), pr_url: `https://github.com/${REPO}/pull/1403`, pr_number: 1403, created_at: '2026-12-04T09:00:00Z' }
+    const batch = (body: string | null) =>
+      rawPull(1423, { merged_at: '2026-12-05T07:04:00Z', closed_at: '2026-12-05T07:04:00Z', created_at: '2026-12-05T05:00:00Z', title: 'fix(upload): one upload session per file (#1423)', body, head: { ref: 'fix/upload-session', sha: 'b'.repeat(40) } })
+    const gh = () =>
+      new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        if (u.pathname === `/repos/${REPO}/pulls/1403`) return json(rawPull(1403, { created_at: '2026-12-04T09:00:00Z', closed_at: '2026-12-05T06:00:00Z' }))
+        if (u.pathname === `/repos/${REPO}/pulls/1423/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+    const fakeDb = (folded: unknown = null) =>
+      createFakeDb((q: FakeQuery) => {
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: [closedFix] }
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: closedFix.id } }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [{ id: RID, custom_metadata: folded ? { folded_into: folded } : {} }] }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: {} } }
+        if (q.table === 'reports' && q.op === 'update') return { data: { id: RID } }
+        return { data: null }
+      })
+    const scan = (db: unknown, body: string | null) =>
+      shipScanMergedPr(db as never, gh(), { repo: REPO, release: toPullFacts(batch(body))!, projectIds: ['proj-1'], now: new Date('2026-12-05T07:05:00Z'), defaultBranch: 'master' })
+
+    it('a "Mushi report: <id>" line (even beside "replaces #1403") ships it as confirmed, not as-is', async () => {
+      for (const body of [`Real fix for the upload split.\n\nMushi report: ${RID}`, `Replaces #1403.\n\nMushi report: ${RID}`]) {
+        const { db, queries } = fakeDb()
+        expect(await scan(db, body)).toBe(1)
+        expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1423, shipped_as_is: false })
+        expect(findQueries(queries, 'fix_events', 'insert')[0]!.payload).toMatchObject({ label: 'Shipped in #1423', payload: { evidence: 'confirmed' } })
+        expect(findQueries(queries, 'reports', 'update')[0]!.payload).toMatchObject({ status: 'fixed' })
+      }
+    })
+
+    it('the report recorded as folded into the merged PR ships with it', async () => {
+      const { db } = fakeDb({ pr_number: 1423, pr_url: `https://github.com/${REPO}/pull/1423`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' })
+      expect(await scan(db, 'Upload fixes.')).toBe(1)
+    })
+
+    it('a PR that names neither, or a fold into another PR, ships nothing', async () => {
+      expect(await scan(fakeDb().db, 'Upload fixes.')).toBe(0)
+      expect(await scan(fakeDb({ pr_number: 1499, pr_url: `https://github.com/${REPO}/pull/1499`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' }).db, 'Upload fixes.')).toBe(0)
+    })
+  })
+
   it('a revert or a PR into another branch promotes nothing', async () => {
     const { db } = scripted()
     const { gh } = github()
