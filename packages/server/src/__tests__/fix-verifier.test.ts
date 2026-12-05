@@ -60,6 +60,11 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: async () => null,
   markPullRequestReady: async () => ({ ok: true, alreadyReady: true }),
 }))
+vi.mock('../../supabase/functions/_shared/github-pr-checks.ts', () => ({
+  requiredChecks: async () => {
+    throw new Error('inject requiredChecks')
+  },
+}))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
   DISPATCHABLE_CLOUD_AGENTS: new Set(['cursor_cloud', 'github_cloud_agent']),
   FIX_WORKER_AGENTS: new Set(['claude_code', 'rest_fix_worker', 'llm']),
@@ -182,6 +187,7 @@ function deps(over: Record<string, unknown> = {}) {
     compare: calls.compare,
     defaultBranch: async () => 'main',
     commitsBefore: async () => ['parentsha'],
+    requiredChecks: async () => [],
     openRevert: calls.openRevert,
     ...over,
   }
@@ -573,6 +579,49 @@ describe('the regression watch', () => {
       await worker.runFixVerifier(db as never, {}, advisory.d)
       expect(advisory.calls.openRevert).not.toHaveBeenCalled()
       expect(db.table('fix_regressions')[0].detail).toMatch(/published advisory \(GHSA-abcd-efgh-ijkm\)/)
+    })
+    it('only a check the default branch requires can blame the fix: a red non-required check is not the fix’s', async () => {
+      merged()
+      // "deps-audit" passed before the merge, failed on it and stays red (an advisory published after the merge).
+      const checks = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'parentsha' ? [run('deps-audit', 'success'), run('gate', 'success')] : [run('deps-audit', 'failure'), run('gate', 'success')]
+      const { d, calls } = deps({ listChecks: checks, requiredChecks: async () => ['gate'] })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Deps-audit is not a check the default branch requires/)
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+    })
+
+    it('with no required checks, a time-dependent check (an audit) red after the merge goes to a person at once, never a revert', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) => (sha === 'parentsha' ? [run('npm audit', 'success')] : [run('npm audit', 'failure')])
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Npm audit depends on when it runs/)
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+    })
+
+    it('as the merge queue reads it: an aggregator that did not run on the base, beside a check already red there, is not the fix’s', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'parentsha' ? [run('test', 'failure')] : [run('test', 'failure'), run('gate', 'failure')]
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const blame = Object.fromEntries((db.table('fix_regressions')[0].evidence as { attribution: { checks: Array<{ name: string; blame: string }> } }).attribution.checks.map((c) => [c.name, c.blame]))
+      expect(blame).toEqual({ test: 'already_failing', gate: 'with_base' })
+    })
+
+    it("a fix for a security finding (the report's source) is never reverted on its own, with no advisory text at all", async () => {
+      merged({ reports: [{ id: REPORT, project_id: P, status: 'fixed', source: 'security_check', summary: 'Table readable by anyone', description: 'x' }] })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/It fixes a finding from Mushi's security check\./)
     })
   })
 })

@@ -32540,14 +32540,18 @@ broke something:
 | A new report's stack trace names a file the fix changed | Flags the fix for you to look at |
 
 A failing check counts against the fix only when it passed on the last earlier
-commit that ran it and still fails on a later commit that holds the fix. Mushi
+commit that ran it and still fails on a later commit that holds the fix. When your
+default branch's rules require checks, only those count. With none required, a
+check whose result depends on when it runs (an audit, a scan, Dependabot) goes to
+a person instead. Mushi
 Mushi reads the results your CI already has; it re-runs nothing.
 
 - The check already failed before the merge, or passed on a later commit: it is
   not the fix's. No revert PR; the fix shows **Check** with which commit says so.
 - No later commit has a result yet: Mushi Mushi waits and looks again. After a
   day with no answer, a person decides.
-- A security fix is never reverted on its own: a PR labelled `security`, one that
+- A security fix is never reverted on its own: a fix for a finding from the
+  security check, a security advisory or scan, a PR labelled `security`, one that
   names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
   floor. A revert would let the vulnerable version back in, so a person decides.
 

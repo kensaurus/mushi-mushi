@@ -832,6 +832,14 @@ describe('revert guards: CI attribution and security fixes', () => {
     expect(unknown.sentence).toBe('New-check never ran on the commits before the merge.')
   })
 
+  it('with required checks, only they can blame the fix; without, a time-dependent check is a person’s call', () => {
+    const before = [{ sha: 'p', checks: [run('audit', 'success'), run('test', 'success')] }]
+    const after = [{ sha: 'l', checks: [run('audit', 'failure'), run('test', 'failure')] }]
+    expect(attributeCiFailure(['audit'], before, after, ['test']).verdict).toBe('not_caused')
+    expect(attributeCiFailure(['audit', 'test'], before, after, ['test']).verdict).toBe('caused')
+    expect(attributeCiFailure(['audit'], before, after)).toMatchObject({ verdict: 'person', checks: [{ blame: 'time_dependent' }] })
+  })
+
   it('reads raised version floors in package.json, pnpm yaml and pip, never a caret bump or a lockfile version line', () => {
     expect(
       raisedVersionFloors([
@@ -848,6 +856,10 @@ describe('revert guards: CI attribution and security fixes', () => {
 
   it('names why a fix is a security fix, or null for an ordinary one', () => {
     expect(securityFixReason({ labels: ['bug', 'security'] })).toBe('The pull request is labelled "security".')
+    expect(securityFixReason({ reportSource: 'security_check' })).toBe("It fixes a finding from Mushi's security check.")
+    expect(securityFixReason({ reportSource: 'security_advisory' })).toBe('It fixes a finding from a security advisory.')
+    expect(securityFixReason({ reportSource: 'vuln-watch' })).toBe('It fixes a finding from the vulnerability watch.')
+    expect(securityFixReason({ reportSource: 'widget' })).toBeNull()
     expect(securityFixReason({ texts: ['Fix CVE-2026-12345 in the parser'] })).toBe('It fixes a published advisory (CVE-2026-12345).')
     expect(securityFixReason({ texts: ['fix: known security hole in the router'] })).toBe('It says it is a security fix ("security hole").')
     expect(securityFixReason({ labels: ['bug'], texts: ['Cart total is NaN', 'Shows the Security page title'], files: [{ filename: 'src/cart.ts', patch: '@@\n-a\n+b' }] })).toBeNull()

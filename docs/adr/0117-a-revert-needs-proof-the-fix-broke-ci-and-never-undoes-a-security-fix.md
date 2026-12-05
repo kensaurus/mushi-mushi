@@ -32,8 +32,15 @@ removal re-opens a security hole.
      regression, mark the fix regressed and allow a revert PR.
    - Otherwise (no later result yet, or the check never ran before): record nothing and look
      again on the next tick. After 24 hours without an answer, a person decides.
+   - When the default branch's rules require checks, only those can blame the fix, as in the
+     merge queue: a red check the repo does not require never causes a revert. With none
+     required, the failures are compared with the base as the merge queue does (red there
+     too, or did not run there, as an aggregator), and a check whose result depends on when
+     it runs (an audit, an advisory or secret scan, Dependabot) goes to a person at once:
+     an advisory published after the merge turns it red whatever merged.
 2. **A security fix is never reverted on its own.** Before opening a revert, Mushi reads the
-   fix's PR: a label containing "security", a GHSA or CVE id in its title, body or summary, a
+   report's source (a security advisory, the security check, a security or AI scan, the
+   vulnerability watch: an RLS or grant fix carries no advisory text) and the fix's PR: a label containing "security", a GHSA or CVE id in its title, body or summary, a
    `>=` version floor raised in a dependency manifest, or the words "security fix/floor/
    patch/hole/advisory" or "vulnerability". Any one holds the revert.
 3. **"Needs a person" is a revert state.** `fix_regressions.revert_state = 'needs_person'`

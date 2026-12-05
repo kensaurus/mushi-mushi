@@ -148,6 +148,7 @@ import {
   openRevertPr,
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
+import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, failingCheckNames, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
@@ -241,6 +242,8 @@ export interface VerifierDeps {
   defaultBranch?: typeof fetchDefaultBranch
   /** Commits before a sha, newest first (CI attribution). */
   commitsBefore?: typeof listCommitsBefore
+  /** The status checks the default branch's rules require (CI attribution); [] when none. */
+  requiredChecks?: (token: string, ref: GithubRepoRef, branch: string) => Promise<string[]>
   openRevert?: typeof openRevertPr
   /**
    * The quality gate (ADR 0102) on a verified merge: true when the head may
@@ -881,7 +884,7 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
       const evidence = { ...(ci.evidence ?? {}), attribution: { verdict: blame.verdict, checks: blame.checks } }
       const waited = now.getTime() - Date.parse(merge.merged_at)
       if (blame.verdict === 'caused') found.push({ signal: 'ci_failed_on_merge', detail: ci.detail, evidence })
-      else if (blame.verdict === 'not_caused' || waited >= CI_CONFIRM_WAIT_MS) {
+      else if (blame.verdict === 'not_caused' || blame.verdict === 'person' || waited >= CI_CONFIRM_WAIT_MS) {
         found.push({ signal: 'ci_failed_on_merge', detail: `${ci.detail}. Not reverted: ${blame.sentence}`, evidence, notCaused: blame })
       }
       // 'unknown' inside the wait: record nothing; the next tick reads main again.
@@ -1009,16 +1012,20 @@ async function attributeOnMain(
   const defaultBranch = await (deps.defaultBranch ?? fetchDefaultBranch)(a.token, a.ref).catch(() => null)
   const compare = defaultBranch ? await (deps.compare ?? compareCommits)(a.token, a.ref, a.mergeSha, defaultBranch).catch(() => null) : null
   const later = compare?.status === 'ahead' ? [...(compare.commitShas ?? [])] : []
-  return attributeCiFailure(a.failing, await readAll(earlier), await readAll(later))
+  const required = defaultBranch ? await (deps.requiredChecks ?? requiredChecks)(a.token, a.ref, defaultBranch).catch(() => [] as string[]) : []
+  return attributeCiFailure(a.failing, await readAll(earlier), await readAll(later), required)
 }
 
 /** Why the fix behind this revert is a security fix, or null (labels and body from the PR, its summary, its manifest diffs). */
 async function securityReasonFor(ctx: RunContext, r: { attempt: AttemptRow; token: string; ref: GithubRepoRef }): Promise<string | null> {
-  const { deps } = ctx
+  const { db, deps } = ctx
+  // A security finding's fix (an RLS or grant change has no advisory text) is never reverted on its own.
+  const { data: report } = r.attempt.report_id ? await db.from('reports').select('source').eq('id', r.attempt.report_id).maybeSingle() : { data: null }
+  const reportSource = (report as { source?: string | null } | null)?.source ?? null
   const n = r.attempt.pr_number ?? parsePullRequestUrl(canonicalPrUrl(r.attempt.pr_url) ?? '')?.number ?? null
   const pr = n ? await (deps.fetchPr ?? fetchPullRequestDetails)(r.token, r.ref, n).catch(() => null) : null
   const listed = n ? await (deps.fetchFiles ?? ((t, ref, num) => fetchPullRequestFiles(t, ref, num, { maxPages: 3 })))(r.token, r.ref, n).catch(() => null) : null
-  return securityFixReason({ labels: pr?.labels ?? [], texts: [pr?.title, pr?.body, r.attempt.summary], files: listed?.files ?? [] })
+  return securityFixReason({ reportSource, labels: pr?.labels ?? [], texts: [pr?.title, pr?.body, r.attempt.summary], files: listed?.files ?? [] })
 }
 
 async function tryRevert(

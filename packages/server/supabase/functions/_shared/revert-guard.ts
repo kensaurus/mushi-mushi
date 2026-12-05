@@ -66,7 +66,15 @@ export interface CommitChecks {
   checks: readonly VerifyCheckRunLike[] | null
 }
 
-export type CheckBlame = 'caused' | 'already_failing' | 'passed_later' | 'unknown'
+export type CheckBlame = 'caused' | 'already_failing' | 'passed_later' | 'with_base' | 'not_required' | 'time_dependent' | 'unknown'
+
+/**
+ * Checks whose result depends on when they run, not on the commit: a
+ * dependency audit or an advisory scan goes red when an advisory is published,
+ * whatever merged. With no required checks to go by, one of these red after a
+ * merge is never blamed on the fix on its own: a person decides.
+ */
+export const TIME_DEPENDENT_CHECK_RE = /\b(audit|dependabot|advisor(?:y|ies)?|cve|vulnerab\w*|osv|snyk|trivy|grype|codeql|secret|gitleaks|scan|outdated|renovate)\b/i
 
 export interface CheckAttribution {
   name: string
@@ -78,8 +86,12 @@ export interface CheckAttribution {
 }
 
 export interface CiAttribution {
-  /** caused: at least one check is the fix's; not_caused: none is; unknown: not decidable yet. */
-  verdict: 'caused' | 'not_caused' | 'unknown'
+  /**
+   * caused: at least one check is the fix's; not_caused: none is; person: Mushi
+   * cannot tell and waiting will not help (a time-dependent check); unknown: not
+   * decidable yet (look again later).
+   */
+  verdict: 'caused' | 'not_caused' | 'person' | 'unknown'
   checks: CheckAttribution[]
   sentence: string
 }
@@ -88,10 +100,22 @@ export interface CiAttribution {
  * Which failing checks are the fix's doing. `before` is newest first (the
  * merge commit's parent first); `after` is oldest first, and every commit in it
  * still holds the fix (revert safety refuses when a later commit touched it).
+ * `required`: the checks the default branch's rules require. When it names
+ * any, only those can blame the fix (merge-queue.ts checkHolds): the repo said
+ * what blocks a merge. With none, the failures are compared with the base the
+ * way the merge queue does (failuresOnBase: red there too, or did not run
+ * there), and a time-dependent check is left to a person.
  */
-export function attributeCiFailure(failing: readonly string[], before: readonly CommitChecks[], after: readonly CommitChecks[]): CiAttribution {
+export function attributeCiFailure(failing: readonly string[], before: readonly CommitChecks[], after: readonly CommitChecks[], required: readonly string[] = []): CiAttribution {
   // Every check that failed also passed on a re-run of the same commit: a flake.
   if (failing.length === 0) return { verdict: 'not_caused', checks: [], sentence: 'Every failing check passed when it ran again on the same commit.' }
+  const req = new Set(required.map((r) => r.trim().toLowerCase()))
+  // The merge-queue comparison: every failure is also red on the base, or did not run there (an aggregator).
+  const base = before[0]?.checks ?? null
+  const onBase = !!base && req.size === 0 && failing.every((n) => {
+    const o = checkOutcome(base, n)
+    return o === 'fail' || !base.some((c) => (c.name ?? '').trim().toLowerCase() === n.trim().toLowerCase())
+  }) && failing.some((n) => checkOutcome(base, n) === 'fail')
   const checks: CheckAttribution[] = failing.map((name) => {
     let prior: CheckAttribution['before'] = null
     for (const c of before) {
@@ -111,8 +135,11 @@ export function attributeCiFailure(failing: readonly string[], before: readonly 
       if (o === 'fail') later = { sha: c.sha, outcome: 'fail' }
     }
     let blame: CheckBlame = 'unknown'
-    if (prior?.outcome === 'fail') blame = 'already_failing'
+    if (req.size > 0 && !req.has(name.trim().toLowerCase())) blame = 'not_required'
+    else if (prior?.outcome === 'fail') blame = 'already_failing'
     else if (later?.outcome === 'pass') blame = 'passed_later'
+    else if (onBase) blame = 'with_base'
+    else if (req.size === 0 && TIME_DEPENDENT_CHECK_RE.test(name)) blame = 'time_dependent'
     else if (prior?.outcome === 'pass' && later?.outcome === 'fail') blame = 'caused'
     return { name, blame, before: prior, after: later }
   })
@@ -126,13 +153,19 @@ export function attributeCiFailure(failing: readonly string[], before: readonly 
     }
   }
   const parts = checks.map((c) => {
+    if (c.blame === 'not_required') return `${c.name} is not a check the default branch requires`
+    if (c.blame === 'time_dependent') return `${c.name} depends on when it runs (an audit or a scan), not only on the code`
+    if (c.blame === 'with_base') return `${c.name} did not run on the commit before the merge, where the other failing checks were already red`
     if (c.blame === 'already_failing') return `${c.name} was already failing before the merge (${short(c.before!.sha)})`
     if (c.blame === 'passed_later') return `${c.name} passed on a later commit that still has the fix (${short(c.after!.sha)})`
     if (!c.before) return `${c.name} never ran on the commits before the merge`
     return `${c.name} has no result on a later commit yet`
   })
   const sentence = `${parts.join('; ')}.`.replace(/^./, (ch) => ch.toUpperCase())
-  return { verdict: checks.length > 0 && checks.every((c) => c.blame === 'already_failing' || c.blame === 'passed_later') ? 'not_caused' : 'unknown', checks, sentence }
+  const cleared = (b: CheckBlame) => b === 'already_failing' || b === 'passed_later' || b === 'with_base' || b === 'not_required'
+  if (checks.every((c) => cleared(c.blame))) return { verdict: 'not_caused', checks, sentence }
+  if (checks.every((c) => cleared(c.blame) || c.blame === 'time_dependent')) return { verdict: 'person', checks, sentence }
+  return { verdict: 'unknown', checks, sentence }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -197,11 +230,27 @@ export function raisedVersionFloors(files: ReadonlyArray<{ filename: string; pat
  * security fix re-opens the hole: the PR is labelled as security, its text
  * names an advisory, or its diff raises a dependency's version floor.
  */
+/** Report sources that are security findings: their fixes are never reverted on their own. */
+export const SECURITY_REPORT_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_check', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
+
+const SOURCE_WORDS: Record<string, string> = {
+  security_advisory: 'a security advisory',
+  security_check: "Mushi's security check",
+  security_scan: 'a security scan',
+  ai_scan: "Mushi's AI and agents scan",
+  'vuln-watch': 'the vulnerability watch',
+  vuln_watch: 'the vulnerability watch',
+}
+
 export function securityFixReason(input: {
+  /** The report's `source` (reports.source). */
+  reportSource?: string | null
   labels?: readonly string[] | null
   texts?: ReadonlyArray<string | null | undefined>
   files?: ReadonlyArray<{ filename: string; patch?: string | null }> | null
 }): string | null {
+  const source = (input.reportSource ?? '').trim().toLowerCase()
+  if (SECURITY_REPORT_SOURCES.has(source)) return `It fixes a finding from ${SOURCE_WORDS[source]}.`
   const label = (input.labels ?? []).find((l) => SECURITY_LABEL_RE.test(l))
   if (label) return `The pull request is labelled "${label}".`
   for (const t of input.texts ?? []) {
