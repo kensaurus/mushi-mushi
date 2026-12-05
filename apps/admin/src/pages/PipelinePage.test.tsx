@@ -559,7 +559,12 @@ describe('PipelinePage', () => {
     const status = q('pipeline-status')!
     expect(status.textContent).not.toContain('Nothing needs you')
     expect(status.textContent).not.toContain('Nothing is stuck')
-    expect(status.textContent).toContain('Start here: 2 reports: triaged over 3 days ago, no fix started')
+    // No button above runs it: the status line says how many reasons, and What's stuck marks where to
+    // start, so the group's name is not said three times (live walk 2026-12-05).
+    expect(status.textContent).toContain("Stuck for 1 reason, under What's stuck.")
+    expect(status.textContent).not.toContain('triaged over 3 days ago')
+    expect(q('whats-stuck-no_fix_old')!.textContent).toMatch(/^Start here/)
+    expect(q('whats-stuck-lead')).toBeNull()
     expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
     expect(status.querySelector('.bg-danger')).toBeNull()
@@ -823,7 +828,10 @@ describe('PipelinePage console polish (2026-11-22)', () => {
       items: [item('f7', { prUrl: null, prNumber: null, repo: null })],
     })
     await render()
-    expect(q('pipeline-status')!.textContent).toContain('Start here: 34 reports: the agent failed, no PR opened')
+    expect(q('pipeline-status')!.textContent).toContain("Stuck for 5 reasons, under What's stuck.")
+    // The closing action is never the section's solid button either.
+    expect(q('whats-stuck-agent_failed')!.textContent).toMatch(/^Start here/)
+    expect(q('whats-stuck-agent_failed-action')!.className).not.toMatch(/(^|\s)bg-brand(\s|$)/)
     expect(q('pipeline-top-action')).toBeNull()
     expect(q('pipeline-top-why')).not.toBeNull()
   })

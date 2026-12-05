@@ -108,6 +108,9 @@ describe('StuckCausesPanel', () => {
     expect(row.textContent).toContain('glot.it')
     expect(q('whats-stuck-parked_after_tries-see')!.getAttribute('href')).toBe('/pipeline?group=parked_after_tries')
     expect(q('whats-stuck-stopped_repo_check-hint')!.textContent).toContain('readme-counts')
+    // One solid button in the section (ADR 0099; live walk 2026-12-05 found four): the first reason.
+    const solid = [...document.querySelectorAll('[data-testid$="-action"]')].filter((b) => /(^|\s)bg-brand(\s|$)/.test(b.className))
+    expect(solid.map((b) => b.getAttribute('data-testid'))).toEqual(['whats-stuck-parked_after_tries-action'])
   })
 
   it('asks first, expires exactly the listed reports, says "Done · 2 set aside", and Undo puts them back', async () => {

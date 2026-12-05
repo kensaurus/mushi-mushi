@@ -195,6 +195,7 @@ export function PipelinePage() {
   }, [top, showApp, projectNames])
   // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
   const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
+  const stuckReasons = useMemo(() => causes.filter((c) => !c.setAside).length, [causes])
   // One button and one count per group on the page: Start here's groups point up; the panel's own drop theirs from the list.
   const heroGroupIds = useMemo(() => new Set(heroRun?.groupIds ?? []), [heroRun])
   const panelButtons = useMemo(() => panelButtonGroupIds(causes, heroGroupIds), [causes, heroGroupIds])
@@ -398,7 +399,12 @@ export function PipelinePage() {
                     // intake); stuck backlog alone is a warning (2026-11-18).
                     tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
                     sentence={
-                      top
+                      top && !heroRun
+                        ? // No one button runs the top group (its choices are per report, or it closes reports):
+                          // name it once, in What's stuck, instead of here, there and in the groups (live walk
+                          // 2026-12-05: one reason said four times).
+                          `Stuck for ${stuckReasons} ${stuckReasons === 1 ? 'reason' : 'reasons'}, under What's stuck.`
+                        : top
                         ? // "Start here", not "the biggest": failed work leads, so a 42-report group led a 773-report backlog (round-3 review, 2026-11-19).
                           <>
                             Start here: <span className="font-medium">{top.group.label}</span>
@@ -465,7 +471,7 @@ export function PipelinePage() {
           {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
 
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
-          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} />
+          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun)} startGroupId={top && !heroRun ? top.group.id : null} />
 
           <section className="space-y-2" aria-label="Stages">
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
