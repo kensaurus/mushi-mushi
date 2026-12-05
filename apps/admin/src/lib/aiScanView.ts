@@ -111,6 +111,11 @@ export function worthALook(run: AiRunSummary | null | undefined, filedKeys: Read
   return (run?.findings ?? []).filter((f) => f.state === 'listed' && !filedKeys.has(f.key))
 }
 
+/** Keys of findings a person filed and that are not closed: those show under To fix, not as worth a look. */
+export function filedAiKeys(findings: readonly AiFindingView[]): Set<string> {
+  return new Set(findings.filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? ''))
+}
+
 /** The one status line. Never says "secure". */
 export function aiStatusLine(data: AiScanResponse | null): { text: string; tone: 'info' | 'warn' | 'danger' | 'neutral' } {
   if (!data) return { text: 'Loading.', tone: 'info' }
@@ -122,7 +127,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   }
   const active = activeAiFindings(data.findings ?? [])
   const high = active.filter((f) => f.severity === 'high').length
-  const worth = worthALook(data.lastRun.summary).length
+  const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
   return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
 }

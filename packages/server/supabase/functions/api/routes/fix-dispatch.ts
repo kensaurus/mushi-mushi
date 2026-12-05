@@ -289,6 +289,13 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   if (!safety.allowed) {
     return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423);
   }
+  // "Pause: Coding agents" stops the fix itself (fix_paused), not new
+  // dispatches. The fix worker would skip this job a second later while the
+  // console said "Fix started", so refuse it now with the same reason.
+  const fixGate = await safetyCheck(db, body.projectId, 'fix', { log, readOnly: true });
+  if (!fixGate.allowed) {
+    return c.json({ ok: false, error: { code: fixGate.code, message: fixGate.reason } }, fixGate.code === 'SAFETY_UNAVAILABLE' ? 503 : 423);
+  }
 
   // Scope the in-flight check to (project_id, report_id). Reports are
   // project-scoped, so two different projects must be allowed to dispatch

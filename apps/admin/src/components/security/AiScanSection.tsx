@@ -32,6 +32,7 @@ import {
   aiStatusLine,
   CLI_COMMAND,
   coverageLine,
+  filedAiKeys,
   runChanges,
   stageLine,
   whereLine,
@@ -164,7 +165,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const run = data.lastRun?.summary ?? null
   const changes = run ? runChanges(run, findings) : null
   // Listed items a person already filed (any report not closed) show under To fix instead.
-  const worth = worthALook(run, new Set((data.findings ?? []).filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? '')))
+  const worth = worthALook(run, filedAiKeys(findings))
   const toApprove = run?.toolsToApprove ?? []
   const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
 

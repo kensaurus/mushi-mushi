@@ -144,6 +144,8 @@ describe('AiScanSection, Worth a look', () => {
   it('an item already filed shows under To fix, not twice', async () => {
     await render(response({ findings: [finding(), finding({ reportId: 'r5', key: 'k2', title: 'Prompt-injection wording in agent instructions', state: 'fixing' })] }))
     expect(host.querySelector('[data-testid="ai-scan-worth"]')).toBeNull()
+    // The status line (and Ready to ship, which reads it) counts it once too.
+    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toBe('2 to fix.')
   })
 })
 

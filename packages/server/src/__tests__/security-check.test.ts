@@ -398,6 +398,50 @@ describe('runSecurityCheck', () => {
     expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
   })
 
+  it('a run whose result the database refuses closes as an error, never stays running', async () => {
+    const db = seed()
+    const realFrom = db.from.bind(db)
+    let refused = 0
+    ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      const q = realFrom(t) as unknown as { update: (row: Record<string, unknown>) => unknown }
+      if (t !== 'security_check_runs') return q
+      const update = q.update.bind(q)
+      q.update = (row) =>
+        row.status === 'done' && refused++ === 0
+          ? { eq: async () => ({ data: null, error: { code: '23514', message: 'new row violates check constraint "security_check_runs_summary_check"' } }) }
+          : update(row)
+      return q
+    }
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.status).toBe('done')
+    expect(refused).toBe(1)
+    const [row] = db.tables.security_check_runs as Array<Record<string, unknown>>
+    expect(row).toMatchObject({ status: 'error', error: 'The check finished, but Mushi could not store its result. Scan again.' })
+    expect(row.finished_at).toBeTruthy()
+  })
+
+  it('the stored summary stays under the 256 KiB column limit; reports keep migrations, accepted findings stay listed', () => {
+    const big = 'x'.repeat(2_000)
+    const finding = (i: number, accepted = false) => ({
+      key: `security_check:live_only:drift:k${i}`, ruleId: 'live_only' as never, severity: 'medium' as const, title: 't', message: big,
+      target: { kind: 'drift', name: `objects${i}` } as never, evidence: null, probe: null, advisors: [], migration: big,
+      accepted: accepted ? { reason: 'ours' } : null, targets: Array.from({ length: 400 }, (_, j) => `public.t${j}.p`), reportId: null, state: 'open',
+    })
+    const summary = { status: 'done' as const, runId: 'r', checked: ['drift' as never], notChecked: [], findings: [...Array.from({ length: 300 }, (_, i) => finding(i)), finding(999, true)], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence: 's', warnings: [] }
+    const bytes = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length
+    expect(bytes(summary)).toBeGreaterThan(262_144)
+    const fit = run.fitRunSummary(summary)
+    expect(bytes(fit)).toBeLessThanOrEqual(240_000)
+    expect(fit.findings.every((f) => f.migration === null)).toBe(true)
+    expect(fit.findings.some((f) => f.key.endsWith('k999') && f.accepted)).toBe(true)
+    expect(fit.checked).toEqual(['drift'])
+    expect(fit.warnings.at(-1)).toMatch(/listed on their reports only/)
+    // A summary that fits is stored as it is.
+    const small = { ...summary, findings: [finding(1)] }
+    expect(run.fitRunSummary(small)).toBe(small)
+  })
+
   it('with only login A saved, the two-user test asks for account B', async () => {
     const db = seed()
     const row = (db.tables.security_check_settings as Array<Record<string, unknown>> | undefined)?.[0]

@@ -443,7 +443,9 @@ export function SecurityPage() {
       {data?.lastRun && (
         <Section title="What this run checked">
           <p className="text-sm text-fg-secondary">
-            Checked: {(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.
+            {data.running
+              ? 'A check is running. What it checked appears here when it finishes.'
+              : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
           </p>
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
