@@ -23563,6 +23563,13 @@ with no custom policy shows **Set a custom policy**.
 | **LLM traces** | 90 days | Shorten for cost (storage); lengthen if you need longer A/B test history |
 | **BYOK audit** | 365 days | Keep at 365 for key rotation audit trails |
 
+**Fix review records** (fixed windows, not configurable): Mushi records who decided each fix pull
+request (a person, a fold, Mushi itself, or someone else) and how much review it got: GitHub reviews
+and how long a fix's detail stayed open in the console, as a range such as "under 1 minute", never
+the exact time and never who looked. These raw review rows become daily counts after **90 days**,
+and the GitHub account name on a decision is cleared after **90 days**. The nightly sweep does both
+and skips projects on legal hold.
+
 **Place on legal hold** / **Lift legal hold**: suspends automated deletion for a project.
 Use it when you receive a litigation hold notice.
 
