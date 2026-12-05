@@ -362,6 +362,8 @@ AS $function$
 $function$;
 
 --    Agent behaviour is an engineering record: only the attempt's own merge, or a batch that carried it unchanged.
+--    Regressions too: the 72 h watch also watches a fix shipped in a batch at the batch's merge commit (ADR 0116,
+--    safety follows what shipped), but a regression counts against the attempt only when its own diff shipped.
 CREATE OR REPLACE FUNCTION public.rollup_agent_behaviour(p_day date)
  RETURNS integer
  LANGUAGE plpgsql
@@ -380,7 +382,10 @@ begin
   mg as (select project_id, count(*) n from public.fix_attempts
           where coalesce(merged_at, case when shipped_as_is then shipped_at end) >= v_from
             and coalesce(merged_at, case when shipped_as_is then shipped_at end) < v_to group by 1),
-  rg as (select project_id, count(distinct fix_attempt_id) n from public.fix_regressions where created_at >= v_from and created_at < v_to group by 1),
+  rg as (select r.project_id, count(distinct r.fix_attempt_id) n from public.fix_regressions r
+          join public.fix_attempts a on a.id = r.fix_attempt_id
+          where r.created_at >= v_from and r.created_at < v_to and (a.merged_at is not null or a.shipped_as_is)
+          group by 1),
   runs as (
     select project_id, lane_id, claimed_at, outcome in ('failed', 'timeout', 'lease_expired') bad
       from public.work_claims
