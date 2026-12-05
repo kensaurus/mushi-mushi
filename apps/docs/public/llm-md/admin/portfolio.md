@@ -150,7 +150,7 @@ source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
 A Supabase line also names the project the app is bound to and when Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
-Connected sources** opens the Supabase source on the Spend tab, so the app
+the app's settings** opens **Settings → Your database** for that app, so the app
 stops paying for the old one.
 
 ### Where the cost comes from
