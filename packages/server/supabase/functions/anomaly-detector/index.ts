@@ -132,7 +132,7 @@ async function analyzeProject(
     // Dedup: skip if we already have an open anomaly for this metric in the last 4h
     const { count: existingCount } = await db
       .from('anomaly_detections')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('project_id', projectId)
       .eq('metric_name', metricName)
       .eq('status', 'open')

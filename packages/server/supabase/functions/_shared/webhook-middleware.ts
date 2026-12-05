@@ -387,7 +387,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
 
     const { count } = await db
       .from('webhook_audit_log')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('webhook_source', source)
       .eq('delivery_id', deliveryId)
       .in('outcome', ['accepted'])
