@@ -47,6 +47,12 @@ export interface SecFindingView {
   accepted?: { reason: string | null; at: string | null } | null
   /** Accepted before for the objects it named then; these are new since (servers from 2026-12-04 on). */
   newSinceAccepted?: string[] | null
+  /** A drift finding on a database other apps share, sorted by owner (servers from release 4 on). */
+  drift?: { sharedWith: string[]; owned: string[]; unclaimed: string[]; unclaimedCount: number; excludedCount: number; ownerNote: string | null } | null
+  /** Objects saved earlier to remove on a drift finding (its draft drops them). */
+  savedRemove?: string[]
+  /** False: saved before a person confirmed them on this page; no fix drops them until then. */
+  savedRemoveConfirmed?: boolean
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -261,10 +267,13 @@ const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
  * `-- object: <name> | keep|remove` lines, so the page shows what Fix it will do.
  */
 /** The line a read-only drift list shows on a database other apps share (same words as the server's refusal). */
-export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }): string {
+export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }, attributed = false): string {
   const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-  return `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+  // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
+  return attributed
+    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {

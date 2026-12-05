@@ -122,9 +122,16 @@ functions.
   function's own `EXECUTE` grants, which changes nothing live.
 - **Every box starts unticked,** even one you chose to remove before: a removal is always a fresh tick.
 - **A database other apps use too** (another app is connected to the same Supabase project):
-  the list is read-only, with no tick boxes and no **Fix it**, and one line names the apps that share it.
-  Mushi cannot yet tell which app owns an object, so it never drops one there, and later scans write
-  every object down as kept. **Meant to be this way?** still works.
+  one line names the apps that share it, and the objects are sorted by owner.
+  - **This app's own** get tick boxes. An object is this app's own only when every other app's
+    migrations were read, none of them creates it, and its name (a function's, or a policy's table)
+    starts with this app's own name prefix (the one most of its migrations use) and no other app's.
+  - **Another app's** (its migrations create it) are left out of this app's finding.
+  - **Not in any connected app's migrations** (a tool's, a shared helper, no prefix) are listed with
+    no tick box and never go in the fix: not dropped, and not written into this app's migrations.
+  - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
+    removal, and the line says why. **Meant to be this way?** still works.
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one

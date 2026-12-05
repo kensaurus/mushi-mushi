@@ -117,6 +117,7 @@ import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, regis
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
+import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 
 const wlog = log.child('work-routes')
 
@@ -754,6 +755,9 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
   }
+  // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
+  const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
+  if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = { model: typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null, agent: laneAgentOf(lane) ?? null }
   const won = await claimFirstFree(candidates, async (r) => {
@@ -1508,6 +1512,9 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     // A closed report would leave the queue on the next write: skip it and say so.
     ids = reportIds.filter((id) => !CLOSED_STATUSES.has(inApp.get(id) ?? ''))
     skippedClosed = reportIds.length - ids.length
+    // A drift finding whose saved removals wait for a person on Security never goes to a worker (drift-confirm.ts).
+    const waiting = await driftConfirmBlocks(db as never, ids)
+    if (waiting.size) return err(c, 'DRIFT_CONFIRM_FIRST', [...waiting.values()][0]!, 409)
     if (adding && ids.length === 0) return err(c, 'ALREADY_CLOSED', reportIds.length === 1 ? 'That report is already fixed or dismissed, so there is nothing to queue.' : 'These reports are all fixed or dismissed already, so there is nothing to queue.', 409)
   }
   const current = await waitingQueue(db, lane)

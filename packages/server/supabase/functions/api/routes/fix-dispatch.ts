@@ -29,6 +29,7 @@ import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
 import { createNotification, buildNotificationMessage } from '../../_shared/notifications.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
+import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEvent } from '../../_shared/plugins.ts';
@@ -222,6 +223,12 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
       404,
     );
+  }
+
+  // A drift finding's saved removals start a fix only once a person confirmed them on Security.
+  const driftBlock = (await driftConfirmBlocks(db, [body.reportId])).get(body.reportId);
+  if (driftBlock) {
+    return c.json({ ok: false, error: { code: 'DRIFT_CONFIRM_FIRST', message: driftBlock } }, 409);
   }
 
   // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
