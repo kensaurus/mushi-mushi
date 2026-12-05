@@ -434,6 +434,7 @@ export class FakeDb {
     this.rpcCalls.push({ fn, args })
     const error = this.options.rpcError?.(fn) ?? null
     if (error) return { data: null, error }
+    if (fn === 'mushi_accessible_project_ids') return this.accessibleProjectIdsFn(args)
     if (fn === 'project_access_role') return this.projectAccessRole(args)
     if (fn === 'project_access_roles') {
       // migration 20261130120000: project_access_role per id, one row each.
@@ -548,6 +549,25 @@ export class FakeDb {
     )
     if (stop) return { allowed: false, code: 'SAFETY_STOP', stop_id: stop.id ?? null, reason: `${stop.message ?? 'Stopped.'} An owner or admin can reset it in Health > Safety stops.`, tripped: [] }
     return { allowed: true, tripped: [] }
+  }
+
+  /**
+   * `public.mushi_accessible_project_ids` (migration 20261206130000) over the seeded tables:
+   * owned, project-member and organization projects as one uuid[]. A failing table read fails it,
+   * as the real query would; the real SQL runs on PGlite in accessible-project-ids-fn.runtime.test.ts.
+   */
+  private accessibleProjectIdsFn(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    for (const t of ['projects', 'organization_members', 'project_members']) {
+      const failure = this.options.failRead?.(t) ?? null
+      if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    }
+    const userId = args.p_user
+    const ids = new Set<string>()
+    for (const p of this.table('projects')) if (p.owner_id === userId) ids.add(String(p.id))
+    for (const m of this.table('project_members')) if (m.user_id === userId) ids.add(String(m.project_id))
+    const orgs = new Set(this.table('organization_members').filter((m) => m.user_id === userId).map((m) => m.organization_id))
+    for (const p of this.table('projects')) if (p.organization_id != null && orgs.has(p.organization_id)) ids.add(String(p.id))
+    return { data: [...ids], error: null }
   }
 
   private projectAccessRole(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
