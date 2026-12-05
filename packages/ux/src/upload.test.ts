@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, uploadCaptures, uploadParts } from './upload.js'
+import { changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -46,6 +46,36 @@ describe('readScreens', () => {
   it('keys screens by path, and by their own names when they share one (yen-yen facts.json, live 2026-11-30)', () => {
     const s = readScreens(captures({ '01-home': { 'settled.png': png(), 'facts.json': '{"key":"01-home","path":"/"}' }, '02-learn': { 'settled.png': png(), 'facts.json': '{"key":"02-learn","path":"/"}' }, about: { 'settled.png': png(), 'facts.json': '{"key":"x","path":"/about"}' } }))
     expect(s.map((x) => x.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
+  })
+
+  // 2026-12-05: blank yen-yen tab screens counted as distinct screens only because the clock moved.
+  it('counts two phone screens that differ only by the clock once, and never matches a screen with words on its picture alone', async () => {
+    const { PNG } = await import('pngjs')
+    const frame = (clockX: number) => {
+      const p = new PNG({ width: 90, height: 200 })
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < 90; x++) {
+          const i = (y * 90 + x) * 4
+          p.data[i] = p.data[i + 1] = p.data[i + 2] = y >= 2 && y <= 10 && x >= clockX && x < clockX + 25 ? 255 : 200
+          p.data[i + 3] = 255
+        }
+      }
+      return PNG.sync.write(p)
+    }
+    const blank = '<hierarchy><node text="" content-desc="" class="android.widget.FrameLayout" package="app.yenyen" bounds="[0,0][90,200]"/></hierarchy>'
+    const worded = '<hierarchy><node text="Save toward something big this year" class="android.widget.TextView" package="app.yenyen" bounds="[0,0][90,20]"/></hierarchy>'
+    const s = readScreens(
+      captures({
+        plan: { 'settled.png': frame(0), 'window.xml': blank, 'facts.json': '{"key":"/plan","path":"/plan","label":"Plan"}' },
+        budgets: { 'settled.png': frame(40), 'window.xml': blank, 'facts.json': '{"key":"/budgets","path":"/budgets","label":"Budgets"}' },
+        goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
+      }),
+    )
+    expect(s.map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([
+      ['/budgets', null],
+      ['/goals', null],
+      ['/plan', samePictureReason('Budgets')],
+    ])
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {

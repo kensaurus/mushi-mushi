@@ -151,6 +151,48 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
     if (keys.has(s.facts.key)) throw new Error(`Two screens have the key "${s.facts.key}". Give each its own name or facts.json key.`)
     keys.add(s.facts.key)
   }
+  // A phone screen with too few words to tell it apart, whose picture (system bars left out) is an
+  // earlier screen's, is that screen again: kept with its picture, never scored (2026-12-05).
+  const isPhone = (folder: string) => existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json'))
+  const same = samePictureAs(
+    out
+      .filter((s) => !s.notChecked && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
+      .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder) })),
+  )
+  for (const s of out) {
+    const first = same.get(s.facts.key)
+    if (first) s.notChecked = samePictureReason(first)
+  }
+  return out
+}
+
+/** Fewer characters than this of words and controls cannot tell two screens apart (the server's MIN_FINGERPRINT_CHARS). */
+const MIN_WORD_CHARS = 24
+
+/** Pure: the characters of a screen's words and controls, spaces folded. */
+function wordChars(f: Pick<UxPageFacts, 'text' | 'controls'>): number {
+  return (f.text ?? '').replace(/\s+/g, ' ').trim().length + (f.controls ?? []).join('').length
+}
+
+/** Pure: why a screen was counted once with another (written as its not-checked reason). @internal Exported for tests only. */
+export function samePictureReason(firstLabel: string): string {
+  return `Same picture as ${firstLabel}: only the clock or system bars differ.`
+}
+
+/**
+ * Pure: screens whose picture hash is an earlier screen's, as key → that screen's label. Keys are walked in
+ * plain string order (as the server's findDuplicates), so the kept screen never depends on the run's order.
+ * @internal Exported for tests only.
+ */
+export function samePictureAs(screens: ReadonlyArray<{ key: string; label: string; hash: string | null }>): Map<string, string> {
+  const firstByHash = new Map<string, string>()
+  const out = new Map<string, string>()
+  for (const s of [...screens].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    if (!s.hash) continue
+    const first = firstByHash.get(s.hash)
+    if (first !== undefined) out.set(s.key, first)
+    else firstByHash.set(s.hash, s.label)
+  }
   return out
 }
 
