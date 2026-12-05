@@ -100,6 +100,7 @@ import {
   pinContextCandidate,
   rankContextCandidates,
   scanFlaggedPath,
+  fixPathInScope,
   unpinnedPackage,
   underRepoGlobs,
   FULL_CONTEXT_LIMITS,
@@ -1348,7 +1349,7 @@ ${
       // Scope and the token scan read what the model proposed; the secret scan
       // covers only text the model wrote (replace strings, new files), so a
       // token-shaped string already in a file never blocks an unrelated fix.
-      validateFixProposal(fix, repo.pathGlobs);
+      validateFixProposal(fix, repo.pathGlobs, scanFlaggedPath(report));
 
       // The model flags its own low-confidence output with needsHumanReview.
       // PR #424 was a blind whole-file rewrite opened anyway. Fixes are now
@@ -1399,7 +1400,7 @@ ${
           const retried = await generateFix({ previous: fix, feedback: editRetryPrompt(applied.errors) });
           if (retried instanceof Response) return retried;
           fix = retried;
-          validateFixProposal(fix, repo.pathGlobs);
+          validateFixProposal(fix, repo.pathGlobs, scanFlaggedPath(report));
           await readMissing(fix);
           applied = materializeFixFiles(fix.files, baseStates);
           if (applied.errors.length > 0) {
@@ -3018,17 +3019,6 @@ function parseGithubUrl(url: string): { owner: string; repo: string } | null {
   return { owner: match[1], repo: match[2] };
 }
 
-/**
- * Every path glob of the target repo counts (it used to be only the first),
- * matched on whole path segments. Test files stay allowed anywhere.
- */
-function isFileInScope(filePath: string, pathGlobs: readonly string[]): boolean {
-  const normalized = filePath.replace(/\\/g, '/');
-  if (TEST_PATTERNS.some((p) => p.test(normalized))) return true;
-  return underRepoGlobs(normalized, pathGlobs);
-}
-
-const TEST_PATTERNS = [/__tests__\//, /\.test\./, /\.spec\./, /^test\//, /^tests\//];
 
 // Belt-and-suspenders secret detector. The LLM has been instructed not to emit
 // secrets; this catches accidents.
@@ -3058,11 +3048,12 @@ const WEB_SEARCH_OFF_HINT =
  * files. Scanning whole patched files would block a fix for a token-shaped
  * string (e.g. a long kebab-case class name) that was already in the file.
  */
-function validateFixProposal(fix: FixOutput, pathGlobs: readonly string[] | null): void {
+function validateFixProposal(fix: FixOutput, pathGlobs: readonly string[] | null, scanPath: string | null = null): void {
   const errors: string[] = [];
   for (const f of fix.files) {
-    if (pathGlobs && pathGlobs.length > 0 && !isFileInScope(f.path, pathGlobs)) {
-      errors.push(`${f.path}: outside scope ${pathGlobs.join(', ')}.`);
+    // fixPathInScope (fix-context.ts): the repo's globs; an AI and agents scan finding's own file also passes.
+    if (!fixPathInScope(f.path, pathGlobs, scanPath)) {
+      errors.push(`${f.path}: outside scope ${(pathGlobs ?? []).join(', ')}.`);
     }
     if (containsObviousSecret(introducedText(f))) {
       errors.push(`${f.path}: contains a token-shaped string. Refusing to commit.`);
@@ -3292,7 +3283,8 @@ async function assembleFullFileContext(
   // check read, which nothing above finds. It seeds the repo map, so the code
   // that imports it ranks near it, and is pinned first again after the map.
   // An AI and agents scan finding (ADR 0101) names its file the same way.
-  const configPath = nativeConfigPath(report) ?? scanFlaggedPath(report);
+  const scanPath = scanFlaggedPath(report);
+  const configPath = nativeConfigPath(report) ?? scanPath;
   const configWhy = report.source === 'ai_scan' ? 'the file the AI and agents scan flagged' : 'the config file the Mushi Mushi check flagged';
   const evidence = rankContextCandidates({
     literalHits,
@@ -3301,7 +3293,7 @@ async function assembleFullFileContext(
     indexFramePaths: frameRepoPaths,
     rag: ragFiles,
     attribute,
-    pinnedPaths: configPath ? [{ path: configPath, why: configWhy }] : [],
+    pinnedPaths: configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : [],
   });
 
   // Repo map (_shared/repo-map.ts): files the evidence files import, or are
@@ -3324,7 +3316,7 @@ async function assembleFullFileContext(
     repoMapNote = `repo map skipped: ${String(err).slice(0, 120)}`;
   }
   // The repo map re-sorts by score; the config file goes back to the front.
-  if (configPath && attribute(configPath) !== 'other') {
+  if (configPath && (configPath === scanPath || attribute(configPath) !== 'other')) {
     candidates = pinContextCandidate(candidates, configPath, configWhy);
   }
   const otherRepoPaths = [
