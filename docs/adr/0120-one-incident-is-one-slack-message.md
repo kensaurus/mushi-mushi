@@ -151,6 +151,10 @@ the migration fills its row with `release_mode = 'each'`, `warn_delivery = 'post
 on. An owner moves an existing workspace to them under Ops > Slack. Repeats of one open incident
 edit its one message for every workspace (point 1).
 
+An app that already posted to a team channel (Slack, Discord or Teams) keeps its cards for
+automated findings below high: migration 20261205190000 writes `report.automated = true` for it,
+unless it had chosen a value. Apps set up later start with it off.
+
 ## Consequences
 
 - Expected volume for the audited 14 days:
