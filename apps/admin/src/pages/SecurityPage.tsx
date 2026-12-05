@@ -384,7 +384,13 @@ export function SecurityPage() {
         <EmptyState
           title="Connect Supabase first"
           description="Mushi tests only a project you connect with your own access token. That proves the project is yours."
-          action={<Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>}
+          action={
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>
+              {/* ADR 0115: a token another app in the workspace already saved can be reused there. */}
+              <Link to="/settings?tab=byok#key-supabase" className={`text-sm ${LINK_ACCENT}`}>Use a token another app saved</Link>
+            </span>
+          }
         />
       )}
 

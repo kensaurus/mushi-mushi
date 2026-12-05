@@ -52,6 +52,7 @@ import { SpendDownSection } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { AiPrivacySection } from './AiPrivacySection';
+import { SupabaseTokenReuse } from './SupabaseTokenReuse';
 import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
 import { CursorUsageLine, type UsagePatch } from './CursorUsageLine';
@@ -894,6 +895,14 @@ export function ByokPanel() {
               }
             >
               {noticeHere(`provider:${provider}`)}
+              {provider === 'supabase' && (
+                <SupabaseTokenReuse
+                  onSaved={(message) => {
+                    setNotice({ scope: 'provider:supabase', ok: true, message });
+                    reload();
+                  }}
+                />
+              )}
               {Array.isArray(credits.data?.spend30d) && SPEND_PROVIDERS.has(provider) && (
                 <p className="text-xs text-fg-muted">
                   {spendLine(credits.data?.spend30d?.find((s) => s.provider === provider))}
