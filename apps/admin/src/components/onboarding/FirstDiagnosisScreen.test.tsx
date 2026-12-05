@@ -226,7 +226,9 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     serveDiagnosis()
     renderScreen({ setupProgress: { done: 2, total: 4 } })
     const text = container.textContent ?? ''
-    expect(text).toContain('Set up · 2 of 4 done')
+    expect(text).toContain('2 of 4 done')
+    // Under the "Set up" page title the count does not say "Set up" again (2026-12-05).
+    expect(text).not.toContain('Set up · ')
     expect(text).not.toMatch(/Step \d of 2/)
     expect(text).toContain('Nothing to install yet: connecting your app comes next.')
     expect(text).not.toContain('Nothing to install for this step')
