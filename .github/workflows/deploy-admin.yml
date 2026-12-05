@@ -67,6 +67,13 @@ on:
       - 'scripts/aws-setup-hosted-mcp.mjs'
       - 'scripts/hosted-mcp-oauth-metadata.json'
   workflow_dispatch:
+    inputs:
+      # Rollback (docs/runbooks/rollback-hosted.md): build and upload the console
+      # from an earlier commit. Blank = this branch head.
+      ref:
+        description: 'Commit sha to deploy (rollback); blank = this branch head'
+        required: false
+        default: ''
 
 concurrency:
   group: deploy-admin
@@ -109,6 +116,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event.inputs.ref || github.sha }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0

@@ -299,7 +299,12 @@ function toForwardSlash(p) {
 // Exported with deployInfoSource for `mushi selfhost up` (packages/cli
 // selfhost.ts), which imports them from the clone it deploys, so a self-host
 // deploy is stamped the same way and the format lives in one place.
+//
+// MUSHI_DEPLOY_SHA wins over both: a rollback run (workflow_dispatch with
+// `ref`) checks out an earlier commit while $GITHUB_SHA still names the branch
+// head, so /health would claim the code it just replaced.
 export function resolveDeploySha(cwd) {
+  if (process.env.MUSHI_DEPLOY_SHA) return process.env.MUSHI_DEPLOY_SHA
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', ...(cwd ? { cwd } : {}) }).trim()

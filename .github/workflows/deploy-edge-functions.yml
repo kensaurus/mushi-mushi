@@ -54,6 +54,12 @@ on:
         description: 'Specific function to deploy (blank = all)'
         required: false
         default: ''
+      # Rollback (docs/runbooks/rollback-hosted.md): deploy every function from an
+      # earlier commit. Blank = the commit this run was started on.
+      ref:
+        description: 'Commit sha to deploy (rollback); blank = this branch head'
+        required: false
+        default: ''
 
 concurrency:
   group: deploy-edge-functions
@@ -65,6 +71,10 @@ permissions:
 jobs:
   deploy:
     name: Deploy Supabase Edge Functions
+    # During a rollback the operator sets the repository variable EDGE_DEPLOY_HOLD=true,
+    # so the nightly full deploy does not put master back over the rolled-back code
+    # (docs/runbooks/rollback-hosted.md). Pushes and manual runs still deploy.
+    if: ${{ github.event_name != 'schedule' || vars.EDGE_DEPLOY_HOLD != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -87,6 +97,8 @@ jobs:
         with:
           # The diff from the last successful deploy needs the history.
           fetch-depth: 0
+          # A rollback deploys an earlier commit (inputs.ref); otherwise the run's own commit.
+          ref: ${{ github.event.inputs.ref || github.sha }}
 
       - name: Setup Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
@@ -156,6 +168,10 @@ jobs:
             exit 1
           fi
           FAILED=()
+          # /health reports the commit that was deployed: on a rollback that is the
+          # checked-out ref, not GITHUB_SHA (scripts/deploy-edge-function.mjs).
+          MUSHI_DEPLOY_SHA=$(git rev-parse HEAD)
+          export MUSHI_DEPLOY_SHA
           # Forwarders last: api forwards route groups to api-ext, api-loop and api-more, so a
           # group moved to a new function is served there before api starts sending it there.
           FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)
@@ -183,17 +199,22 @@ jobs:
             exit 1
           fi
 
+      # A deploy that leaves /health failing is a failed deploy (2026-12-05). Three tries
+      # with backoff cover a cold start; then the job fails and names the rollback
+      # runbook. It used to print a warning and pass, so a broken api looked green.
       - name: Smoke test /health
+        env:
+          HEALTH_URL: https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/api/health
         run: |
-          sleep 5
-          HTTP=$(curl -s -o /tmp/health -w "%{http_code}" \
-            "https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/api/health")
-          BODY=$(cat /tmp/health)
-          echo "HTTP=$HTTP body=$BODY"
-          if [ "$HTTP" != "200" ]; then
-            echo "::warning::/health returned HTTP $HTTP — function may still be cold-starting"
-            exit 0
-          fi
+          HTTP=000
+          for wait in 5 15 30; do
+            sleep "$wait"
+            HTTP=$(curl -s -o /tmp/health -w "%{http_code}" --max-time 20 "$HEALTH_URL" || true)
+            echo "HTTP=$HTTP body=$(head -c 300 /tmp/health 2>/dev/null)"
+            if [ "$HTTP" = "200" ]; then exit 0; fi
+          done
+          echo "::error::/health returned HTTP $HTTP after 3 tries. Roll back: docs/runbooks/rollback-hosted.md"
+          exit 1
 
       # The console moved to its own origin on 2026-12-03: the allowlist names
       # https://mushi.kensaur.us only, so the old kensaur.us origin gets no
