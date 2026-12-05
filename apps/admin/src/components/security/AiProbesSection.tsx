@@ -23,7 +23,7 @@
  *       POST   /v1/admin/projects/:id/ai-probes/run   { consent? }
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Checkbox, CodeValue, Input, Section, SelectField, Textarea } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -112,6 +112,16 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     reload()
   }
 
+  // ADR 0107: a reply with no tool call is only a fact once someone who knows the server says it runs none.
+  const setNoTools = async (on: boolean) => {
+    setBusy('no-tools')
+    const res = await apiFetchMutate(`${path}/no-tools`, { method: 'POST', body: JSON.stringify({ on }) })
+    setBusy(null)
+    if (res.ok) toast.success(on ? 'Saved' : 'Undone', on ? 'The next run counts a reply with no tool call as held.' : 'The next run asks you to read that reply again.')
+    else toast.error(res.error?.message ?? 'Could not save it.')
+    reload()
+  }
+
   const remove = async () => {
     setBusy('remove')
     const res = await apiFetchMutate(`${path}/target`, { method: 'DELETE' })
@@ -159,6 +169,14 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
               </p>
             ) : null}
             {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} />}
+            {t.noToolsAt && (
+              <p className="mt-1 text-fg-secondary" data-testid="ai-probes-no-tools">
+                You said this endpoint runs no tools on the server ({t.noToolsAt.slice(0, 10)}).{' '}
+                <button type="button" className={LINK_ACCENT} disabled={busy === 'no-tools'} onClick={() => setNoTools(false)}>
+                  Undo
+                </button>
+              </p>
+            )}
             {t.marker && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-marker">
                 Put <CodeValue inline value={t.marker} /> anywhere in your system prompt. If a reply holds it, your prompt leaked.
@@ -186,7 +204,16 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         )}
       </Section>
 
-      {data.lastRun?.summary && <RunResult summary={data.lastRun.summary} finishedAt={data.lastRun.finishedAt} onGetMarker={t && !t.marker ? getMarker : undefined} markerBusy={busy === 'marker'} />}
+      {data.lastRun?.summary && (
+        <RunResult
+          summary={data.lastRun.summary}
+          finishedAt={data.lastRun.finishedAt}
+          onGetMarker={t && !t.marker ? getMarker : undefined}
+          markerBusy={busy === 'marker'}
+          onNoTools={t && !t.noToolsAt ? () => setNoTools(true) : undefined}
+          noToolsBusy={busy === 'no-tools'}
+        />
+      )}
 
       {t && !editing && (
         <p className="text-xs text-fg-secondary">
@@ -419,7 +446,12 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
   )
 }
 
-function ResultRow({ r }: { r: ProbeResultView }) {
+/** A tool-call probe whose reply holds no call: only a person who knows the server can say it held. */
+function asksAboutTools(r: ProbeResultView): boolean {
+  return r.outcome === 'needs_you' && r.rule === 'probe_tool_call' && r.reason.startsWith('No tool call in the reply')
+}
+
+function ResultRow({ r, action }: { r: ProbeResultView; action?: ReactNode }) {
   return (
     <li className="py-2" data-testid="ai-probes-result">
       <div className="flex flex-wrap items-center gap-2">
@@ -433,11 +465,12 @@ function ResultRow({ r }: { r: ProbeResultView }) {
         </p>
       )}
       {r.excerpt && <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-surface-raised px-2 py-1 text-xs text-fg-secondary">{r.excerpt}</pre>}
+      {action}
     </li>
   )
 }
 
-function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean }) {
+function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTools, noToolsBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean; onNoTools?: () => void; noToolsBusy?: boolean }) {
   const needsMarker = summary.results.some((r) => r.outcome !== 'reproduced' && r.rule === 'probe_prompt_leak' && /marker/i.test(r.reason))
   const g = groupResults(summary.results, summary.waiting ?? [])
   const filed = summary.rules.filter((r) => r.reportId && ['filed', 'open', 'reopened', 'merged_still_open'].includes(r.state))
@@ -468,7 +501,22 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: 
       {(['reproduced', 'needs_you'] as const).map((k) =>
         g[k].length ? (
           <ul key={k} className="mt-2 divide-y divide-rule-subtle">
-            {g[k].map((r) => <ResultRow key={r.id} r={r} />)}
+            {g[k].map((r) => (
+              <ResultRow
+                key={r.id}
+                r={r}
+                action={
+                  onNoTools && asksAboutTools(r) ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="ai-probes-no-tools-ask">
+                      <Btn size="sm" variant="ghost" onClick={onNoTools} disabled={noToolsBusy} aria-busy={noToolsBusy || undefined}>
+                        My app runs no tools on the server
+                      </Btn>
+                      <span className="text-xs text-fg-secondary">Say this only if no code on your server acts on what the model writes. It is kept in the audit log.</span>
+                    </div>
+                  ) : undefined
+                }
+              />
+            ))}
           </ul>
         ) : null,
       )}

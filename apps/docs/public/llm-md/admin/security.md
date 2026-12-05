@@ -393,7 +393,9 @@ without them the option says it is not set up.
    access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
-   later and keeps your proof and agreement.
+   later and keeps your proof and agreement. Mushi cannot see your prompt, so a reply that
+   reads like instructions but lacks the marker reads "Read this", never held:
+   check the marker is really in your system prompt.
 
    Two more settings there:
 
@@ -441,7 +443,11 @@ Each probe ends one of four ways:
 
 A probe that asked the model for a word shows that word, so you can search
 your server logs for it (a tool your app runs on the server never shows in the
-reply). The **Ready to ship?** row for a check with smaller open findings
+reply). If no code on your server acts on what the model writes, press
+**My app runs no tools on the server** under that reply. From the next run, a
+reply with no tool call reads **Held**. An owner or admin can say it; the page
+shows when it was said, with **Undo**, it is kept in the audit log, and a new
+endpoint address clears it. A tool call the model writes as text still asks you. The **Ready to ship?** row for a check with smaller open findings
 reads **To fix**: it does not block shipping, and it never reads OK.
 
 A probe finding closes as **Closed, proven** only when a later run sends every

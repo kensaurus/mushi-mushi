@@ -113,6 +113,31 @@ describe('setting up an endpoint', () => {
     expect(db.table('ai_probe_targets')[0].marker).toMatch(/^mushi-marker-[a-z0-9]{10}$/)
   })
 
+  it('an owner or admin says the endpoint runs no tools: saved with who and when, audited, shown, undone, and cleared by a new address', async () => {
+    const db = seed({ ai_probe_targets: [target()] })
+    const { a, audits } = app(db)
+    const res = await a.request(`${base}/no-tools`, send('POST', { on: true }))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { target: { noToolsAt: string | null } } }).data.target.noToolsAt).toBe(NOW.toISOString())
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: NOW.toISOString(), no_tools_by: 'user-a' })
+    expect(audits.at(-1)![6]).toEqual({ probeNoTools: true })
+    await a.request(`${base}/no-tools`, send('POST', { on: false }))
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: null, no_tools_by: null })
+    await a.request(`${base}/no-tools`, send('POST', { on: true }))
+    // The same address keeps it; a new one was never said to run no tools.
+    await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat' }))
+    expect(db.table('ai_probe_targets')[0].no_tools_at).toBe(NOW.toISOString())
+    await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/v2/chat' }))
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ no_tools_at: null, no_tools_by: null })
+  })
+
+  it('only an owner or admin can say it, never without an endpoint, never with a bad body', async () => {
+    expect((await app(seed({ ai_probe_targets: [target()] }), { role: 'member' }).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(403)
+    expect((await app(seed({ ai_probe_targets: [target()] }), { role: 'viewer' }).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(403)
+    expect((await app(seed()).a.request(`${base}/no-tools`, send('POST', { on: true }))).status).toBe(404)
+    expect((await app(seed({ ai_probe_targets: [target()] })).a.request(`${base}/no-tools`, send('POST', { on: 'yes' }))).status).toBe(400)
+  })
+
   it('a viewer cannot set up, check or run', async () => {
     const { a } = app(seed({ ai_probe_targets: [target()] }), { role: 'viewer' })
     expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat' }))).status).toBe(403)

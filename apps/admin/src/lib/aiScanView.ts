@@ -101,6 +101,14 @@ export const CLI_COMMAND = 'npx mushi-mushi security scan --push'
 
 const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_rescan_pending', 'merged_still_open']
 
+/** An example reason for "Meant to be this way?", fitting the kind of finding. */
+export function acceptExample(scanner: AiFindingView['scanner']): string {
+  if (scanner === 'endpoint_probes') return 'Our app shows replies as plain text'
+  if (scanner === 'mcp_config') return 'Our own package, released with this repo'
+  if (scanner === 'llm_calls') return 'A test fixture, not a real key'
+  return 'Read by the agent only in our own CI'
+}
+
 export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingView[] {
   return findings.filter((f) => ACTIVE.includes(f.state))
 }

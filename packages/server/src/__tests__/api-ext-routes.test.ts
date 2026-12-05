@@ -95,8 +95,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 6 },
-  // ADR 0107: endpoint probes (read, set up or remove, prove, run); ADR 0114: the QA mailbox's latest code.
-  { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 5 },
+  // ADR 0107: endpoint probes (read, set up or remove, prove, run, "runs no tools"); ADR 0114: the QA mailbox's latest code.
+  { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 6 },
   // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
   { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
