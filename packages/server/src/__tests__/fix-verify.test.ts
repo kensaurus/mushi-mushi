@@ -9,6 +9,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  attributeCiFailure,
+  raisedVersionFloors,
+  securityFixReason,
   analyzeDiff,
   autoMergeDecision,
   budgetGate,
@@ -805,5 +808,46 @@ describe('failToPassGate while waiting for the workflow', () => {
     expect(g.status).toBe('pending')
     expect(g.detail).toContain('*/MUSHI-*')
     expect(g.detail).toContain('update it from Settings')
+  })
+})
+
+describe('revert guards: CI attribution and security fixes', () => {
+  const run = (name: string, conclusion: string) => ({ name, status: 'completed', conclusion })
+
+  it('a re-run that passed on the same commit counts as green; cancelled and skipped runs are no result', () => {
+    const a = attributeCiFailure(
+      ['test'],
+      [{ sha: 'p1', checks: [run('test', 'cancelled')] }, { sha: 'p2', checks: [run('test', 'failure'), run('test', 'success')] }],
+      [{ sha: 'l1', checks: [run('test', 'skipped')] }, { sha: 'l2', checks: [run('test', 'failure')] }],
+    )
+    expect(a).toMatchObject({ verdict: 'caused', checks: [{ name: 'test', blame: 'caused', before: { sha: 'p2', outcome: 'pass' }, after: { sha: 'l2', outcome: 'fail' } }] })
+  })
+
+  it('one check the fix broke is enough to call it caused; a check that never ran before stays unknown', () => {
+    expect(attributeCiFailure(['a', 'b'], [{ sha: 'p', checks: [run('a', 'failure'), run('b', 'success')] }], [{ sha: 'l', checks: [run('b', 'failure')] }]).verdict).toBe('caused')
+    const unknown = attributeCiFailure(['new-check'], [{ sha: 'p', checks: [] }], [{ sha: 'l', checks: [run('new-check', 'failure')] }])
+    expect(unknown.verdict).toBe('unknown')
+    expect(unknown.sentence).toBe('New-check never ran on the commits before the merge.')
+  })
+
+  it('reads raised version floors in package.json, pnpm yaml and pip, never a caret bump or a lockfile version line', () => {
+    expect(
+      raisedVersionFloors([
+        { filename: 'package.json', patch: '@@\n-    "next": ">=16.4.1 <17",\n+    "next": ">=16.4.5 <17",\n-    "react": "^19.0.0",\n+    "react": "^19.2.0",' },
+        { filename: 'pnpm-workspace.yaml', patch: "@@\n-  tar: '>=7.4.0'\n+  tar: '>=7.5.2'" },
+        { filename: 'requirements.txt', patch: '@@\n-urllib3>=2.0.0\n+urllib3>=2.2.2' },
+        { filename: 'pnpm-lock.yaml', patch: '@@\n-    version: 1.0.0\n+    version: 1.0.1' },
+        { filename: 'src/app.ts', patch: '@@\n-  "next": ">=1.0.0"\n+  "next": ">=2.0.0"' },
+      ]),
+    ).toEqual(['next 16.4.1 → 16.4.5', 'tar 7.4.0 → 7.5.2', 'urllib3 2.0.0 → 2.2.2'])
+    // Lowering a floor is not a security fix.
+    expect(raisedVersionFloors([{ filename: 'package.json', patch: '@@\n-    "next": ">=16.4.5",\n+    "next": ">=16.4.1",' }])).toEqual([])
+  })
+
+  it('names why a fix is a security fix, or null for an ordinary one', () => {
+    expect(securityFixReason({ labels: ['bug', 'security'] })).toBe('The pull request is labelled "security".')
+    expect(securityFixReason({ texts: ['Fix CVE-2026-12345 in the parser'] })).toBe('It fixes a published advisory (CVE-2026-12345).')
+    expect(securityFixReason({ texts: ['fix: known security hole in the router'] })).toBe('It says it is a security fix ("security hole").')
+    expect(securityFixReason({ labels: ['bug'], texts: ['Cart total is NaN', 'Shows the Security page title'], files: [{ filename: 'src/cart.ts', patch: '@@\n-a\n+b' }] })).toBeNull()
   })
 })

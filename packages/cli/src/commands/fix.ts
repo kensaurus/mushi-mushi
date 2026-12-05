@@ -160,6 +160,7 @@ function renderVerification(v: CliVerification): string[] {
     lines.push(`Regression: ${SIGNAL_WORDS[signal] ?? signal}${detail}`)
     if (revertUrl) lines.push(`  Revert PR: ${revertUrl}`)
     else if (revertState === 'not_safe') lines.push('  No revert PR: later commits changed the same files. Revert by hand.')
+    else if (revertState === 'needs_person') lines.push('  No revert PR: a person decides (see the reason above).')
   }
   return lines
 }

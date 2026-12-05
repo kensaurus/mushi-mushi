@@ -33,6 +33,13 @@
  *      the first two mark the fix regressed and, with `auto_revert = 'pr'`,
  *      open a revert PR when no later commit touched the fix's files
  *      (otherwise `not_safe`). A revert PR is never merged automatically.
+ *      Before CI on the merge counts, each failing check is read on earlier
+ *      and later default-branch commits (`attributeCiFailure`): a check that
+ *      already failed before the merge, or passed later with the fix still in,
+ *      is not the fix's; with no later result the watch waits (nothing is
+ *      recorded), and after `CI_CONFIRM_WAIT_MS` a person decides
+ *      (`needs_person`). A security fix (label, advisory, raised version
+ *      floor) is never reverted on its own either (`needs_person`).
  *
  * `{ fixAttemptId, force: true }` (POST /v1/admin/fixes/:id/verify) checks one
  * fix now, whatever its state.
@@ -96,8 +103,14 @@ import {
   type ReviewVerdict,
 } from '../_shared/fix-review.ts'
 import {
+  attributeCiFailure,
   autoMergeDecision,
+  CI_ATTRIBUTION_COMMITS,
+  CI_CONFIRM_WAIT_MS,
   ciFailedOnMerge,
+  failingCheckNames,
+  securityFixReason,
+  type CiAttribution,
   evaluateVerification,
   lockfileAllowance,
   type DependencyReportLike,
@@ -137,6 +150,7 @@ import {
   compareCommits,
   fetchDefaultBranch,
   listCheckRunsWithOutput,
+  listCommitsBefore,
   openRevertPr,
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
@@ -230,6 +244,8 @@ export interface VerifierDeps {
   finalize?: typeof finalizeFixMerge
   compare?: typeof compareCommits
   defaultBranch?: typeof fetchDefaultBranch
+  /** Commits before a sha, newest first (CI attribution). */
+  commitsBefore?: typeof listCommitsBefore
   openRevert?: typeof openRevertPr
   /**
    * The quality gate (ADR 0102) on a verified merge: true when the head may
@@ -860,11 +876,21 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
   const token = await (deps.resolveGithubToken ?? defaultResolveGithubToken)(db, attempt)
   if (!token) return
 
-  const found: Array<{ signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null }> = []
+  const found: Array<{ signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null; notCaused?: CiAttribution }> = []
   if (!has('ci_failed_on_merge')) {
     const checks = await (deps.listChecks ?? listCheckRunsWithOutput)(token, ref, merge.merge_sha)
     const ci = ciFailedOnMerge(checks ?? [], { now })
-    if (ci.failed) found.push({ signal: 'ci_failed_on_merge', detail: ci.detail, evidence: ci.evidence })
+    if (ci.failed) {
+      // Was it the fix? Read before anything is recorded, so "wait" can look again next tick.
+      const blame = await attributeOnMain(ctx, { token, ref, mergeSha: merge.merge_sha, failing: failingCheckNames(checks ?? []) })
+      const evidence = { ...(ci.evidence ?? {}), attribution: { verdict: blame.verdict, checks: blame.checks } }
+      const waited = now.getTime() - Date.parse(merge.merged_at)
+      if (blame.verdict === 'caused') found.push({ signal: 'ci_failed_on_merge', detail: ci.detail, evidence })
+      else if (blame.verdict === 'not_caused' || waited >= CI_CONFIRM_WAIT_MS) {
+        found.push({ signal: 'ci_failed_on_merge', detail: `${ci.detail}. Not reverted: ${blame.sentence}`, evidence, notCaused: blame })
+      }
+      // 'unknown' inside the wait: record nothing; the next tick reads main again.
+    }
   }
   if (attempt.report_id && !has('report_reopened')) {
     const { data } = await db.from('reports').select('id, status, reopened_at').eq('id', attempt.report_id).maybeSingle()
@@ -928,6 +954,22 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
     })
     if (!row) continue
     ctx.summary.regressions++
+    if (signal.notCaused) {
+      // CI failed on the merge, but not because of this fix (or Mushi cannot tell): no revert, no "regressed".
+      await setRevertState(db, row.id, 'needs_person', null, {
+        detail: signal.notCaused.verdict === 'not_caused' ? 'The failing checks are not this fix\'s.' : 'Mushi could not tell whether this fix broke CI.',
+        evidence: signal.evidence,
+      })
+      await insertVerifyEvent(db, { fixAttemptId: merge.fix_attempt_id, projectId: merge.project_id }, {
+        kind: 'regressed',
+        status: 'pending',
+        label: 'CI failed after the merge: needs a person',
+        detail: signal.detail,
+        dedupe: `regressed:${merge.fix_attempt_id}:${signal.signal}`,
+        payload: { signal: signal.signal, mergeSha: merge.merge_sha, needsPerson: true },
+      })
+      continue
+    }
     const regresses = signalRegresses(signal.signal)
     if (regresses) await markRegressed(db, merge.fix_attempt_id, now.toISOString())
     await insertVerifyEvent(db, { fixAttemptId: merge.fix_attempt_id, projectId: merge.project_id }, {
@@ -950,6 +992,38 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
     revertState = 'pr_opened'
     revertUrl = await tryRevert(ctx, { attempt, token, ref, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence, loadPrFiles })
   }
+}
+
+/**
+ * Each failing check's result on the commits before the merge (newest first)
+ * and on the later default-branch commits (oldest first, from the compare).
+ * Only check runs GitHub already has are read; nothing is re-run.
+ */
+async function attributeOnMain(
+  ctx: RunContext,
+  a: { token: string; ref: GithubRepoRef; mergeSha: string; failing: string[] },
+): Promise<CiAttribution> {
+  const { deps } = ctx
+  const list = deps.listChecks ?? listCheckRunsWithOutput
+  const readAll = async (shas: readonly string[]) => {
+    const out: Array<{ sha: string; checks: Awaited<ReturnType<typeof list>> }> = []
+    for (const sha of shas.slice(0, CI_ATTRIBUTION_COMMITS)) out.push({ sha, checks: await list(a.token, a.ref, sha).catch(() => null) })
+    return out
+  }
+  const earlier = (await (deps.commitsBefore ?? listCommitsBefore)(a.token, a.ref, a.mergeSha, CI_ATTRIBUTION_COMMITS).catch(() => null)) ?? []
+  const defaultBranch = await (deps.defaultBranch ?? fetchDefaultBranch)(a.token, a.ref).catch(() => null)
+  const compare = defaultBranch ? await (deps.compare ?? compareCommits)(a.token, a.ref, a.mergeSha, defaultBranch).catch(() => null) : null
+  const later = compare?.status === 'ahead' ? [...(compare.commitShas ?? [])] : []
+  return attributeCiFailure(a.failing, await readAll(earlier), await readAll(later))
+}
+
+/** Why the fix behind this revert is a security fix, or null (labels and body from the PR, its summary, its manifest diffs). */
+async function securityReasonFor(ctx: RunContext, r: { attempt: AttemptRow; token: string; ref: GithubRepoRef }): Promise<string | null> {
+  const { deps } = ctx
+  const n = r.attempt.pr_number ?? parsePullRequestUrl(canonicalPrUrl(r.attempt.pr_url) ?? '')?.number ?? null
+  const pr = n ? await (deps.fetchPr ?? fetchPullRequestDetails)(r.token, r.ref, n).catch(() => null) : null
+  const listed = n ? await (deps.fetchFiles ?? ((t, ref, num) => fetchPullRequestFiles(t, ref, num, { maxPages: 3 })))(r.token, r.ref, n).catch(() => null) : null
+  return securityFixReason({ labels: pr?.labels ?? [], texts: [pr?.title, pr?.body, r.attempt.summary], files: listed?.files ?? [] })
 }
 
 async function tryRevert(
@@ -983,6 +1057,23 @@ async function tryRevert(
     const safety = revertSafety(files, compare)
     if (!safety.safe) {
       await setRevertState(db, r.regressionId, 'not_safe', null, why(safety.reason))
+      return null
+    }
+    // A revert of a security fix re-opens the hole: a person decides (yen-yen 2026-12-05).
+    const security = await securityReasonFor(ctx, r)
+    if (security) {
+      await setRevertState(db, r.regressionId, 'needs_person', null, {
+        ...why(security),
+        rowDetail: `${r.detail ? `${r.detail.replace(/\.$/, '')}. ` : ''}Not reverted: this is a security fix. ${security}`,
+      })
+      await insertVerifyEvent(db, { fixAttemptId: r.attempt.id, projectId: r.attempt.project_id }, {
+        kind: 'regressed',
+        status: 'pending',
+        label: 'Revert held: security fix, needs a person',
+        detail: security,
+        dedupe: `revert_held:${r.attempt.id}:${r.merge.merge_sha}`,
+        payload: { signal: r.signal, reason: security },
+      })
       return null
     }
     const title = (r.attempt.summary ?? '').trim() || `fix #${r.attempt.pr_number ?? ''}`.trim()

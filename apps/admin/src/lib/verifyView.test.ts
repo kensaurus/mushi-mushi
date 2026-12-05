@@ -69,6 +69,8 @@ describe('auto-merge and regressions', () => {
     expect(revertLine('none')).toBeNull()
     expect(revertLine('pr_merged')).toBe('The revert PR was merged: the fix was taken back out.')
     expect(revertLine('pr_closed')).toBe('The revert PR was closed without merging: the fix stays.')
+    // CI on the merge was not this fix's, or it is a security fix: no revert, a person decides.
+    expect(revertLine('needs_person')).toMatch(/^No revert PR: a person decides\./)
   })
 
   it('reads regression rows in camelCase or snake_case', () => {

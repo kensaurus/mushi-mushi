@@ -355,13 +355,17 @@ export async function insertRegression(
 export async function setRevertState(
   db: SupabaseClient,
   regressionId: string,
-  state: 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed',
+  state: 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed' | 'needs_person',
   revertPrUrl: string | null,
-  /** Why no revert PR was opened; kept beside the signal's own evidence. */
-  why?: { detail: string; evidence: Record<string, unknown> | null },
+  /**
+   * Why no revert PR was opened; kept beside the signal's own evidence.
+   * `rowDetail` replaces the row's shown detail (needs_person says why there).
+   */
+  why?: { detail: string; evidence: Record<string, unknown> | null; rowDetail?: string },
 ): Promise<void> {
   const patch: Record<string, unknown> = { revert_state: state, revert_pr_url: revertPrUrl }
   if (why) patch.evidence = { ...(why.evidence ?? {}), revert: why.detail }
+  if (why?.rowDetail) patch.detail = why.rowDetail.slice(0, 500)
   const { error } = await db.from('fix_regressions').update(patch).eq('id', regressionId)
   if (error) throw new Error(`fix_regressions update failed: ${error.message}`)
 }
