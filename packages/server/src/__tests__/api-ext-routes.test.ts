@@ -77,8 +77,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'identity', register: 'registerIdentityRoutes', count: 4 },
   // 2026-12-02: the safety stops (ADR 0092) took api past its budget.
   { file: 'safety', register: 'registerSafetyRoutes', count: 9 },
-  // 2026-12-05: an organization's AI keys without an app (GET list, DELETE one).
-  { file: 'org-byok-keys', register: 'registerOrgByokKeyRoutes', count: 2 },
   // 2026-12-02: the break-even card (ADR 0098).
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
   // 2026-12-04: the console's "Who fixes your bugs, and who pays" (/credits).
@@ -92,6 +90,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
  * more Security page work coming; the Security page's three groups moved to a fourth function.
  */
 const MORE: Array<{ file: string; register: string; count: number }> = [
+  // 2026-12-05: an organization's AI keys without an app (GET list, DELETE one); moved from api-loop at its budget.
+  { file: 'org-byok-keys', register: 'registerOrgByokKeyRoutes', count: 2 },
   // ADR 0095 + 2026-12-04 POST …/decide (accept, fix later or reopen many findings at once).
   { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).

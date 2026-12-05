@@ -51,6 +51,7 @@ import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
+import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 
 ensureSentry('api-more')
 
@@ -102,6 +103,9 @@ registerMcpAdminRoutes(app)
 registerSdkAssistantRoutes(app)
 // Screens' "Score the rest" (g17): more AI budget for a check whose budget ran out. api and api-loop are at their budgets.
 registerUxScorecardBudgetRoutes(app)
+// An organization's AI keys without an app, and removing another owner's dead key (lead, 2026-12-05).
+// Moved from api-loop when release 7 took it 242 B over its upload budget.
+registerOrgByokKeyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
