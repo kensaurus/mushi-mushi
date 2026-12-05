@@ -19,8 +19,16 @@
 --    than 5 minutes in 60 days, so the watchdog now settles a 'running' row
 --    older than 30 minutes as an error with a plain reason. finished_at stays
 --    at started_at, so a settled old run never sorts as the latest finish.
+--
+-- 3. cron_http_post waited 30 seconds by default, shorter than many jobs'
+--    normal run (ci-jobs-collector 30-72 s, fix-verifier up to 91 s,
+--    agent-pr-review 20-54 s). pg_net gave up, the watchdog logged
+--    "timed out", and the job's own run had succeeded: most of 2,112
+--    'degraded' rows in 14 days. The default is now 150 seconds, the edge
+--    request limit (inventory-propose already passed 150000). Jobs that pass
+--    their own timeout keep it.
 
-create or replace function mushi.cron_http_post(fn_name text, body jsonb default '{}'::jsonb, timeout_ms integer default 30000)
+create or replace function mushi.cron_http_post(fn_name text, body jsonb default '{}'::jsonb, timeout_ms integer default 150000)
 returns bigint
 language plpgsql
 security definer
