@@ -25,7 +25,7 @@
  * the snapshot (other schemas, storage buckets), non-literal selects,
  * embedded resources `rel(...)` and aggregates `col.count()`.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import snapshot from './fixtures/public-columns.json'
@@ -288,11 +288,12 @@ function lineOf(src: string, offset: number): number {
 
 function functionSources(dir: string): string[] {
   const out: string[] = []
-  for (const name of readdirSync(dir)) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const name = entry.name
     if (name === 'node_modules' || name === '__tests__' || name === 'tests') continue
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) out.push(...functionSources(path))
-    else if (name.endsWith('.ts') && !/\.(test|spec)\.ts$/.test(name)) out.push(path)
+    if (entry.isDirectory()) out.push(...functionSources(path))
+    else if (entry.isFile() && name.endsWith('.ts') && !/\.(test|spec)\.ts$/.test(name)) out.push(path)
   }
   return out
 }
