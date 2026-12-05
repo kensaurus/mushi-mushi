@@ -26,6 +26,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import {
+  acceptExample,
   activeAiFindings,
   AI_SEVERITY_LABEL,
   AI_STATE_LABEL,
@@ -358,7 +359,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         <details className="mt-2 text-sm" data-testid="ai-scan-accept">
           <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
-            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Our own package, released with this repo" />
+            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder={acceptExample(f.scanner)} />
             <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
               Accept for this app
             </Btn>
