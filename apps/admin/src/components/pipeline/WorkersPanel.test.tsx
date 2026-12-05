@@ -238,6 +238,15 @@ describe('WorkersPanel', () => {
     // A revoked machine's account is masked inside the fold too.
     expect(fold.textContent).toContain('o***@e***.com')
     expect(fold.textContent).not.toContain('old@example.com')
+    // A revoked machine takes nothing: no stale checks, sandbox sentence or limits per card (2026-12-05).
+    for (const id of ['h2', 'h3']) {
+      const card = q(`worker-host-${id}`)!
+      expect(card.querySelector(`[data-testid="worker-host-${id}-checks"], [data-testid="worker-host-${id}-sandbox"], [data-testid="worker-host-${id}-update-cli"]`)).toBeNull()
+      expect(card.textContent).not.toContain('Limits:')
+    }
+    // The live machine keeps them (its owner's limit fields included).
+    expect(liveList.querySelector('[data-testid="worker-host-h1-checks"], [data-testid="worker-host-h1-update-cli"]')).not.toBeNull()
+    expect(q('worker-host-h1-max-agents')).not.toBeNull()
   })
 
   it('names a Claude Code worker\'s account, with no Cursor account switch (2026-11-20)', async () => {

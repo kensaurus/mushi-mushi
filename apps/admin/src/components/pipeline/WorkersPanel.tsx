@@ -356,9 +356,11 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           last heartbeat {sinceLabel(host.lastHeartbeatAt, now)}
         </span>
       </div>
-      <HostChecks host={host} now={now} />
+      {/* A revoked machine takes nothing: its last checks, sandbox, meters and limits are stale facts.
+          In the "N revoked machines" fold each card repeated them word for word (live walk 2026-12-05). */}
+      {!host.revoked && <HostChecks host={host} now={now} />}
       {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
-      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
+      {workerAccounts(host.status).length && !host.revoked ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       <Details summary={host.mine && !host.revoked ? 'Machine details, limits and revoke' : 'Machine details'} testId={`${testId}-details`}>
       <p className="mb-2 text-2xs text-fg-muted" data-testid={`${testId}-telemetry`}>
         {s.memAvailableGb != null ? `${String(s.memAvailableGb)} GB free` : 'free memory not reported'}
@@ -385,7 +387,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
             Revoke
           </Btn>
         </div>
-      ) : (
+      ) : host.revoked ? null : (
         <p className="text-2xs text-fg-faint">
           Limits: {host.guards.max_agents} agents at once, waits under {host.guards.min_free_mem_gb} GB free or {host.guards.gh_floor} GitHub calls left.
           {!host.mine && ' Only its owner changes them.'}
