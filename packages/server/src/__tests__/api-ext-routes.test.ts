@@ -104,7 +104,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 10 },
   // ADR 0111: fix selected findings together in one pull request.
-  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.

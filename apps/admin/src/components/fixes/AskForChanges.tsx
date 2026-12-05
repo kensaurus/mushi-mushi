@@ -27,7 +27,7 @@ interface Props {
   onDone?: () => void
 }
 
-/** Only a fix with an open (or draft) pull request that has not merged can be redone this way. */
+/** Only a fix with an open (or draft) pull request that has not merged can be redone this way. @internal Exported for tests. */
 export function canAskForChanges(fix: Props['fix']): boolean {
   return !!fix.project_id && !!fix.pr_url && !fix.merged_at && (fix.pr_state === 'open' || fix.pr_state === 'draft')
 }

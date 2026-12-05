@@ -53,11 +53,11 @@ describe('Screens captures on the daemon', () => {
   it('says it takes captures only when it can drive an emulator', async () => {
     const without = harness()
     await without.daemon.tick()
-    // fix_together (ADR 0111) is in every heartbeat of this version.
-    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together'])
+    // fix_together (ADR 0111) and person_answer (Ask for changes) are in every heartbeat of this version.
+    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer'])
     const able = harness(async () => ({ result: 'ran', detail: 'ok' }))
     await able.daemon.tick()
-    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['screens_capture', 'fix_together'])
+    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['screens_capture', 'fix_together', 'person_answer'])
   })
 
   it("takes the capture in any lane of the app, with the lane's clone, and never logs the build address", async () => {
