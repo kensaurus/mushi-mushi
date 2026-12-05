@@ -39,6 +39,10 @@ other app's saved token to this app. Nobody sees or types the value.
   label naming where it came from). Removing or rotating one app's key never breaks the other.
 - At most 10 tries an hour per app, so the route cannot map which projects a token reaches.
 - The list (GET) shows app names, key names and hints only, to owners and admins.
+- The console lists one choice per token (amended 2026-12-05): copies of one token saved under
+  several apps share a hint, so they are one line naming every app, and the copy is taken from the
+  first. The proof still runs on that key. Live, one token saved under five apps was listed five
+  times with the same name and ending.
 
 ## Consequences
 
