@@ -172,8 +172,8 @@ export function workerRunLine(a: Pick<Automation, 'worker' | 'workerRun'>): stri
 export function captureStartedNote(d: { runId?: string; capturedOn?: string | null; reason?: string; already?: boolean }): string {
   const on = d.capturedOn ?? 'your computer'
   if (d.already) return `A capture is already on its way on ${on}. Its screens show here when it lands.`
-  if (d.runId) return `Capture started. GitHub builds your app, then ${on} takes the screens. This usually takes 15 to 30 minutes.`
-  return `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes.${d.reason ? ` ${d.reason}` : ''}`
+  if (d.runId) return `Capture started. GitHub builds your app, then ${on} takes the screens. This usually takes 15 to 60 minutes.`
+  return `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 60 minutes.${d.reason ? ` ${d.reason}` : ''}`
 }
 
 /** Pure: the card for a connected repo: the one problem, its button, and the three ticks. @internal Exported for tests. */
@@ -196,12 +196,16 @@ export function screensCard(a: Automation): CardView {
       : ''
   const workflowDetail = merged ? 'Merged.' : pr?.state === 'open' ? `Pull request #${pr.number}. ${prWhere}` : 'Not added yet.'
   const last = a.lastCapture ?? null
+  // Only a capture that landed is ticked (hhtp 2026-12-05: "✓ Last capture Dec 5" while it was still
+  // building, and "✓ Dec 4" for one that failed).
+  const landed = !!last && (last.status == null || last.status === 'done')
+  const lastDetail = !last ? 'None yet.' : landed ? day(last.at) : last.status === 'running' ? `${day(last.at)}, on its way.` : `${day(last.at)}, did not finish.`
   // Ticks follow their order: a later step is never ✓ while an earlier one is not done
   // (re-check 2026-12-01, R14: "✓ Last capture" under a failed "Workflow merged").
   const ticks: Tick[] = inOrder([
     { id: 'key', label: 'Key set', done: keyDone, detail: keyDetail, fix: keyDone ? null : 'setup' },
     { id: 'workflow', label: 'Workflow merged', done: merged, detail: workflowDetail, fix: merged ? null : canMerge ? 'merge' : pr?.state === 'open' ? 'open_pr' : 'setup' },
-    { id: 'capture', label: 'Last capture', done: !!last, detail: last ? day(last.at) : 'None yet.', fix: keyDone && merged ? 'capture' : null },
+    { id: 'capture', label: 'Last capture', done: landed, detail: lastDetail, fix: keyDone && merged ? 'capture' : null },
   ])
   if (!keyDone && !merged && !pr) return { state: 'problem', line: 'Not set up yet: one press adds the key and the workflow.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
   if (!keyDone) return { state: 'problem', line: 'The capture workflow has no key, so captures cannot upload.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
@@ -223,7 +227,8 @@ export function screensCard(a: Automation): CardView {
   // A build that failed on GitHub ends the wait for it: the failed run is the problem, not "Building".
   const buildFailed = !!failedRun && wr?.step === 'building' && Date.parse(failedRun.startedAt) >= Date.parse(wr.startedAt) - 120_000
   const going = buildFailed ? null : workerRunLine(a)
-  if (going) return { state: 'running', line: going, primary: null, ticks, computer }
+  // One capture at a time: no Capture now (or iPhone) while one is on its way.
+  if (going) return { state: 'running', line: going, primary: null, ticks: ticks.map((t) => (t.fix === 'capture' ? { ...t, fix: null } : t)), computer }
   if (wr && (wr.step === 'failed' || wr.step === 'stopped') && !failedRun && (!last || Date.parse(wr.startedAt) > Date.parse(last.at))) {
     return { state: 'problem', line: `The last capture on ${host} did not finish${wr.why ? `: ${wr.why}` : '.'}`, primary: { action: 'capture', label: 'Capture again' }, ticks, computer }
   }

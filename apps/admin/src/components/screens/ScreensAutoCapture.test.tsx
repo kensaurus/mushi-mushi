@@ -121,6 +121,18 @@ describe('Automatic captures', () => {
       expect(workerRunLine({ worker: k, workerRun: run('done') })).toBeNull()
     })
 
+    // hhtp 2026-12-05: "✓ Last capture Dec 5" while it was still building, and a Capture now beside it.
+    it('ticks only a capture that landed, and offers no second capture while one is on its way', () => {
+      const building = screensCard({ ...ready, worker: k, workerRun: run('building'), lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'running' } })
+      expect(building.ticks[2]).toMatchObject({ done: false, fix: null })
+      expect(building.ticks[2]!.detail).toMatch(/, on its way\.$/)
+      const failed = screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'failed' } })
+      expect(failed.ticks[2]).toMatchObject({ done: false, fix: 'capture' })
+      expect(failed.ticks[2]!.detail).toMatch(/, did not finish\.$/)
+      expect(screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'done' } }).ticks[2]!.done).toBe(true)
+      expect(screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: null } }).ticks[2]!.done).toBe(true)
+    })
+
     it('a capture that did not finish is the problem, with its reason and Capture again', () => {
       const v = screensCard({ ...ready, worker: k, workerRun: run('failed', 'The capture failed while starting the emulator.') })
       expect(v).toMatchObject({ state: 'problem', primary: { action: 'capture', label: 'Capture again' } })
@@ -145,7 +157,7 @@ describe('Automatic captures', () => {
 describe('what Capture now says', () => {
   it('a capture already on its way is said as such, never as a new start', () => {
     expect(captureStartedNote({ runId: '20261204-133410-24vw', capturedOn: 'k', already: true })).toBe('A capture is already on its way on k. Its screens show here when it lands.')
-    expect(captureStartedNote({ runId: '20261204-150000-abcd', capturedOn: 'k' })).toBe('Capture started. GitHub builds your app, then k takes the screens. This usually takes 15 to 30 minutes.')
-    expect(captureStartedNote({ reason: 'No computer of yours can capture.' })).toBe('Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes. No computer of yours can capture.')
+    expect(captureStartedNote({ runId: '20261204-150000-abcd', capturedOn: 'k' })).toBe('Capture started. GitHub builds your app, then k takes the screens. This usually takes 15 to 60 minutes.')
+    expect(captureStartedNote({ reason: 'No computer of yours can capture.' })).toBe('Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 60 minutes. No computer of yours can capture.')
   })
 })
