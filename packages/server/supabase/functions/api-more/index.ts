@@ -43,6 +43,8 @@ import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-r
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
+import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
+import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 
 ensureSentry('api-more')
 
@@ -80,6 +82,10 @@ registerPrCheckRoutes(app)
 
 // The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
 registerRecipeIngestRoutes(app)
+
+// Moved from api at its upload budget (2026-12-05): MCP usage and org keys, the in-app assistant.
+registerMcpAdminRoutes(app)
+registerSdkAssistantRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

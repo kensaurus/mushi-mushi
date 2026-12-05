@@ -8,7 +8,6 @@ import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
-import { registerSdkAssistantRoutes } from './routes/sdk-assistant.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
@@ -37,7 +36,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 // middleware/ and _shared/auth.getOrgIdFromContext now exist — safe to import.
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
-import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
@@ -609,7 +607,9 @@ registerActivationRoutes(app);
 
 forwardToApiExt(['/v1/admin/ask-mushi', '/v1/admin/ask-mushi/*']);
 registerConsoleKnowledgeRoutes(app);
-registerSdkAssistantRoutes(app);
+// sdk-assistant.ts (the in-app assistant and its settings): served by api-more (api size budget,
+// 2026-12-05). CORS stays here; the routes run their own auth on the forwarded headers.
+forwardToApiMore(['/v1/sdk/assistant', '/v1/admin/projects/:id/assistant', '/v1/admin/projects/:id/assistant/logs']);
 
 registerQueryFixesRepoRoutes(app);
 
@@ -782,7 +782,17 @@ forwardToApiLoop([
   '/v1/admin/reporter-updates-mode',
 ]);
 registerPdcaRoutes(app);
-registerMcpAdminRoutes(app);
+// mcp-admin.ts (MCP usage, account overview, org keys): served by api-more (api size budget, 2026-12-05).
+forwardToApiMore([
+  '/v1/admin/mcp/stats',
+  '/v1/admin/mcp/projects',
+  '/v1/admin/mcp/account-overview',
+  '/v1/admin/mcp/logs/:projectId',
+  '/v1/admin/mcp/mint-org-key',
+  '/v1/admin/mcp/account-keys',
+  '/v1/admin/mcp/account-keys/:keyId',
+  '/v1/admin/mcp/test-connection',
+]);
 // Connected apps (mcp-connections.ts): served by api-ext (api size budget, 2026-12-04).
 forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);

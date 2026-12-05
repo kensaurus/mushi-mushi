@@ -113,6 +113,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
   // 2026-12-05 api-ext at its budget -> api-more: the design CI push, portfolio resources, recipe drift.
   { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
+  // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
+  { file: 'mcp-admin', register: 'registerMcpAdminRoutes', count: 8 },
+  { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {
