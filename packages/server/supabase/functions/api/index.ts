@@ -759,6 +759,8 @@ forwardToApiMore([
   '/v1/admin/projects/:id/quality-policy',
   '/v1/admin/projects/:id/screens-scoring',
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
+  // The Security page's Ready to ship row reads the gate's newest verdicts here.
+  '/v1/admin/quality/fixes',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).

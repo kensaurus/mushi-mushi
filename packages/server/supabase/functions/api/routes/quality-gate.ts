@@ -18,6 +18,8 @@
  *                                                queue a capture of its base and head for the app's worker
  *   PUT  /v1/admin/projects/:id/screens-scoring  owner/admin: how the worker serves the app; owner: the
  *                                                standing sign-in grant (reason, at most 30 days) or revoke it
+ *   GET  /v1/admin/quality/fixes                 ?projectId= the newest verdict of each fix checked in the
+ *                                                last 14 days, with its PR (Security page: Ready to ship)
  *
  * Console session (jwtAuth) only: these act on GitHub for the app.
  */
@@ -28,7 +30,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
-import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -394,5 +396,37 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       await logAudit(db, projectId, userId, 'settings.updated', 'screens_serve_command', undefined, { screens_serve_command: patch.screens_serve_command }).catch(() => {})
     }
     return c.json({ ok: true, data: { projectId, serveCommand: patch.screens_serve_command, signInGrant: grantAudit } })
+
+  // The Security page's "Ready to ship" row reads this: open AI fixes the gate holds or leaves to you.
+  app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const wanted = c.req.query('projectId') ?? null
+    let projectIds: string[]
+    if (wanted) {
+      if (!UUID_RE.test(wanted)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+      const access = await userCanAccessProject(db, userId, wanted)
+      if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+      projectIds = [wanted]
+    } else {
+      projectIds = await enumerateAccessibleProjectIds(c, db, userId)
+    }
+    if (projectIds.length === 0) return c.json({ ok: true, data: { rows: [] } })
+    const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
+    const { data: checks, error } = await db
+      .from('fix_quality_checks')
+      .select('fix_attempt_id, project_id, head_sha, verdict, reasons, ui_touched, model, agent, approved_at, evaluated_at')
+      .in('project_id', projectIds)
+      .gte('evaluated_at', since)
+      .order('evaluated_at', { ascending: false })
+      .limit(300)
+    if (error) return dbError(c, error)
+    // The newest verdict per fix.
+    const seen = new Set<string>()
+    const rows = ((checks ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string }>).filter((r) => (seen.has(r.fix_attempt_id) ? false : (seen.add(r.fix_attempt_id), true)))
+    const ids = rows.map((r) => r.fix_attempt_id)
+    const { data: atts } = ids.length ? await db.from('fix_attempts').select('id, pr_url, pr_number, summary, pr_state, merged_at').in('id', ids) : { data: [] }
+    const byId = new Map(((atts ?? []) as Array<Record<string, unknown> & { id: string }>).map((a) => [a.id, a]))
+    return c.json({ ok: true, data: { rows: rows.map((r) => ({ ...r, fix: byId.get(r.fix_attempt_id) ?? null })) } })
   })
 }

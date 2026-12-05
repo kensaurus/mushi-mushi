@@ -1,5 +1,5 @@
 {
-  "$comment": "Console route → MCP tool / CLI command map, checked by scripts/check-surface-parity.mjs (pnpm check:surface-parity). Keys are METHOD + Hono path. Each entry names \"mcp\" tools, \"cli\" commands (without 'mushi'), or an \"allow\" reason code from \"reasons\"; \"note\" is free text. \"dynamicCalls\" maps an admin file to the first-argument text of a console call whose path the check cannot resolve, with the reason; a listed call that no longer exists fails as stale. \"computedPaths\" maps an admin file to a path (each ${…} written as ${}) that fills a static server segment at run time, with the reason; it is stale the same way.",
+  "$comment": "Console route → MCP tool / CLI command map, checked by scripts/check-surface-parity.mjs (pnpm check:surface-parity). Keys are METHOD + Hono path. Each entry names \"mcp\" tools, \"cli\" commands (without 'mushi'), or an \"allow\" reason code from \"reasons\"; \"note\" is free text. \"dynamicCalls\" maps an admin file to the first-argument text of a console call whose path the check cannot resolve, with the reason; a listed call that no longer exists fails as stale. \"computedPaths\" maps an admin file to a path (each ${…} written as ${}) that fills a static server segment at run time, with the reason; it is stale the same way. \"noRoute\" maps an admin file to a '/v1/…' literal (each ${…} written as ${}) that matches no server route, with the reason; any other such literal fails (the API would answer 404), and a stale one fails too.",
   "reasons": {
     "jwt-only": "The route accepts only a signed-in console session (jwtAuth). MCP tools and the CLI authenticate with an API key, so they cannot call it. Widening its auth is a deliberate decision; after that, map a tool or command here.",
     "public": "Unauthenticated or signature-checked endpoint (public pages, invitation preview, webhook receivers, push key). The console links to it or calls it anonymously; it is not an operator action.",
@@ -153,6 +153,7 @@
     "POST /v1/admin/releases/trains/:id/rollback": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
     "GET /v1/admin/projects/:id/quality-policy": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
     "PUT /v1/admin/projects/:id/quality-policy": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
+    "GET /v1/admin/quality/fixes": {"allow": "jwt-only", "note": "ADR 0102: the newest quality-gate verdict of each recent fix, read by the Security page's Ready to ship row."},
     "POST /v1/admin/projects/:id/release-freezes/:freezeId/lift": {"allow": "jwt-only", "note": "ADR 0102: an owner or admin lifts the merge freeze a release rollback set, with a reason (audited). A key never lifts it."},
     "GET /v1/admin/sso/domains": {"allow": "jwt-only", "note": "The SSO page lists domain proofs and their DNS records."},
     "GET /v1/admin/slack/link": {"allow": "jwt-only", "note": "ADR 0093: shows which Slack user a one-time link connects, before the member confirms."},
@@ -859,6 +860,14 @@
     },
     "apps/admin/src/components/pdca-flow/PipelineActionPanel.tsx": {
       "judgeRunEndpoint": "A prop that defaults to '/v1/admin/judge/run' (mapped as POST /v1/admin/judge/run); the only caller, PdcaFlow, passes none."
+    }
+  },
+  "noRoute": {
+    "apps/admin/src/components/cli-auth/CliAuthReadout.tsx": {
+      "/v1/cli/auth/device": "deviceAuthBase() is a prefix: the readout shows it + /token and + /approve, both registered in cli-auth.ts. Nothing calls the bare prefix."
+    },
+    "apps/admin/src/lib/pwa.ts": {
+      "/v1/push/*": "A doc comment naming the push routes as a group; the calls are /v1/push/vapid-public-key and /v1/push/subscriptions, both registered."
     }
   },
   "computedPaths": {

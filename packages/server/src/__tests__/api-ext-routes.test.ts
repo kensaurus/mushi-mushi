@@ -100,8 +100,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
   { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
-  // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
-  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 9 },
+  // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze),
+  // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 10 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
