@@ -44,8 +44,9 @@ Readers pick by what they mean:
 A one-off correction gives the attempts merged only through another PR (282 when first
 counted, 285 on 2026-12-05 08:25Z, 29 of them as-is) `merged_at = null`, `pr_state =
 'closed'`, keeps `shipped_at` and `merged_via_pr_*`, and marks those whose ship evidence
-was their head commit as `shipped_as_is`. It runs right after the release merges, never
-before: older code would re-promote the corrected rows.
+was their head commit as `shipped_as_is`. It is its own migration (20261205300200),
+applied only after the release's edge deploy is verified: older code would promote the
+corrected rows again. The schema (20261205300100) is applied right after the merge.
 
 ## Consequences
 
