@@ -106,7 +106,7 @@ import {
   type MinSeverity,
   CAPTURES_ONLY_QUEUE_REFUSAL,
   codeWorkRefusal,
-  hostRunsSandboxed,
+  hostMayRunCode,
   laneTakesCodeWork,
   sandboxRequiredRefusal,
   takesCapturesOnly,
@@ -786,9 +786,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // no code, so they still run. The work_claims insert trigger refuses it too.
   const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
   if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
-  // A machine whose coding agents do not run in the sandbox (off, missing, unreported) takes no
-  // code work: an agent on the code would have this machine's files and keys in reach. A safety
-  // stop says so first.
+  // A machine with no working sandbox and no explicit "sandbox": "off" (none, unreported, unknown)
+  // takes no code work (hostMayRunCode). A safety stop says so first.
   if (noCode) return c.json({ ok: true, data: { claim: null, reason: noCode.reason, sandbox: 'required' } })
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = laneMadeBy(lane, cfg)
@@ -1450,10 +1449,10 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machine this lane runs on.', 500)
   const host = hostRow as Pick<HostRow, 'id' | 'owner_user_id' | 'hostname' | 'status' | 'revoked_at'> | null
   if (!mayControlLane(userId, host?.owner_user_id, role)) return err(c, 'FORBIDDEN', LANE_CONTROL_REFUSAL, 403)
-  // A lane may start taking code work only on a machine that runs its agents in the sandbox.
+  // A lane may start taking code work only on a machine that may run code (hostMayRunCode).
   // The safe direction (pause, Captures only) is always allowed.
   const after = { ...lane, ...parsed.value }
-  if (!hostRunsSandboxed(host?.status) && laneTakesCodeWork(after, now) && !laneTakesCodeWork(lane, now)) {
+  if (!hostMayRunCode(host?.status) && laneTakesCodeWork(after, now) && !laneTakesCodeWork(lane, now)) {
     return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(host?.hostname, host?.status), 409)
   }
   // Audit first (ADR 0090): no row, no change.
@@ -1641,7 +1640,7 @@ type MovedReason = 'machine_revoked' | 'captures_only' | 'by_hand'
  * Move every report waiting on one lane to the end of another lane of the
  * same app (2026-12-04): a revoked machine's lane or a "Captures only" lane
  * never runs its queue, and its reports could only be re-added by id. The
- * target must be on a machine that runs its agents in the sandbox. One audit
+ * target must be on a machine that may run code (hostMayRunCode). One audit
  * row, written first; each moved row keeps where it came from and why, so the
  * target lane's queue row says so. The source keeps its rows until the target has them.
  */
@@ -1662,9 +1661,9 @@ async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const machines = (hostRows ?? []) as Array<{ id: string; hostname: string | null; revoked_at: string | null; status: unknown }>
   const revoked = new Set(machines.filter((h) => h.revoked_at).map((h) => h.id))
   if (revoked.has(to.host_id)) return err(c, 'HOST_REVOKED', 'That lane is on a revoked machine, so it would never run them. Pick a lane on a working machine.', 409)
-  // Fix work only goes to a machine that runs its agents in the sandbox.
+  // Fix work only goes to a machine that may run code (hostMayRunCode).
   const toHost = machines.find((h) => h.id === to.host_id)
-  if (!hostRunsSandboxed(toHost?.status)) return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(toHost?.hostname, toHost?.status), 409)
+  if (!hostMayRunCode(toHost?.status)) return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(toHost?.hostname, toHost?.status), 409)
   const reason: MovedReason = revoked.has(from.host_id) ? 'machine_revoked' : takesCapturesOnly(from.min_severity) ? 'captures_only' : 'by_hand'
   const moving = await waitingQueue(db, from)
   if ('error' in moving) return err(c, 'DB_ERROR', 'Could not read the queue. Try again.', 500)
@@ -1777,8 +1776,8 @@ const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC
  * settings: the machine's owner, or an owner/admin of each lane's app; lanes
  * of apps the caller cannot open are left alone and not named. A revoked
  * machine refuses the whole request. Resuming skips a lane whose stop date
- * passed (it would still take nothing), and a code lane on a machine without
- * the sandbox: the answer names each and why. One audit row per changed
+ * passed (it would still take nothing), and a code lane on a machine that may run no
+ * code (hostMayRunCode): the answer names each and why. One audit row per changed
  * lane, written first.
  */
 async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
@@ -1806,13 +1805,13 @@ async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response
   const unchanged: LaneNote[] = []
   const skipped: Array<LaneNote & { reason: string }> = []
   const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
-  const sandboxed = hostRunsSandboxed(host.status)
+  const mayRunCode = hostMayRunCode(host.status)
   for (const l of visible) {
     const role = access.get(l.project_id)?.role ?? null
     if (role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
     else if (!mayControlLane(userId, host.owner_user_id, role)) skipped.push({ ...note(l), reason: LANE_CONTROL_REFUSAL })
     else if (l.paused === paused) unchanged.push(note(l))
-    else if (!paused && !sandboxed && laneTakesCodeWork({ ...l, paused: false }, now)) skipped.push({ ...note(l), reason: sandboxRequiredRefusal(host.hostname, host.status) })
+    else if (!paused && !mayRunCode && laneTakesCodeWork({ ...l, paused: false }, now)) skipped.push({ ...note(l), reason: sandboxRequiredRefusal(host.hostname, host.status) })
     else if (!paused && l.stop_at && Date.parse(l.stop_at) <= now.getTime()) {
       skipped.push({ ...note(l), reason: `Its stop date passed (${utcMinute(new Date(l.stop_at).toISOString())}). Clear or move the date in its settings, then resume it.` })
     } else changed.push(l)
