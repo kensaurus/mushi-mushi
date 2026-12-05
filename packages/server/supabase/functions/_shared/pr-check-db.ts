@@ -507,6 +507,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       let screens: PrScreens | null = null
       const pairwise = await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold')
       let waitForLook = false
+      let pairwiseTimedOut = false
       // A fix PR shares its fix's capture: read the pair by the run's own subject.
       const fixId = run ? (((await db.from('ux_runs').select('current_progress').eq('id', run.id).maybeSingle()).data as { current_progress?: { fix_attempt_id?: string | null } } | null)?.current_progress?.fix_attempt_id ?? null) : null
       if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
@@ -516,17 +517,14 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
         // ADR 0122: a confirmed drop waits for its side-by-side look, which the same ci-sync tick asks
         // after this phase. The check stays in progress (up to PAIRWISE_WAIT_MS after the capture) and
-        // a later tick finishes it; GitHub is told once, later ticks only touch the row.
-        if (
-          pair && pairwise &&
-          now.getTime() - Date.parse(run.finished_at ?? run.started_at) < PAIRWISE_WAIT_MS &&
-          pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise.length > 0
-        ) {
-          if (pagesAwaitingLook(row.checks).length > 0) {
+        // a later tick finishes it; GitHub is told once, later ticks only touch the row. Past the wait,
+        // a look that never came finishes neutral: "Screens not compared (timed out)", never a stop.
+        if (pair && pairwise && pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise.length > 0) {
+          if (now.getTime() - Date.parse(run.finished_at ?? run.started_at) >= PAIRWISE_WAIT_MS) pairwiseTimedOut = true
+          else if (pagesAwaitingLook(row.checks).length > 0) {
             await patchRow(db, row.id, {}, now)
             continue
-          }
-          waitForLook = true
+          } else waitForLook = true
         }
       } else if (now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS && run.status === 'queued') {
         const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'
@@ -544,7 +542,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise, now })
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

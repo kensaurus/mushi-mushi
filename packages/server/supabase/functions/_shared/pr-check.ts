@@ -21,7 +21,7 @@
 import { designRulesCheck, isUiPath, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
 import { factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
-import type { PrCheckItem, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
+import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 import type { PairPage } from './screen-pair.ts'
 import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
@@ -63,6 +63,12 @@ export interface PrCheckInput {
   policyScan?: { scan: PolicyScan | null }
   /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
+  /**
+   * The side-by-side looks did not come within PAIRWISE_WAIT_MS of the capture.
+   * If they were the only gap, the screens item is an advisory Not checked
+   * ("Screens not compared (timed out)"): neutral on GitHub, never a merge stop.
+   */
+  pairwiseTimedOut?: boolean
   now?: Date
 }
 
@@ -172,6 +178,17 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     const q = screensCheck(input.screens.pair, true, policy, { pairwise: input.pairwise })
     // A page Mushi could not compare asks a person: here that is Not checked, never a pass.
     screens = { id: 'screens', status: q.status === 'needs_person' ? 'not_checked' : q.status === 'fail' ? 'fail' : 'pass', label: q.label, detail: q.detail, evidence: q.evidence }
+    // ADR 0122 (lead 2026-12-05): a side-by-side look that never came is not a hold and never stops a
+    // merge. Only when it is the screens' sole gap; any other Not checked page keeps its weight.
+    const waits = (q.evidence?.notChecked ?? []) as Array<{ path: string; why: string }>
+    if (input.pairwiseTimedOut && input.filesComplete && screens.status === 'not_checked' && waits.length > 0 && waits.every((n) => n.why === 'comparing')) {
+      screens = {
+        ...screens,
+        advisory: true,
+        label: 'Screens not compared (timed out)',
+        detail: `Screens not compared (timed out): the side-by-side look at ${waits.map((n) => n.path).slice(0, 3).join(', ')} did not finish within 3 hours of the capture. This does not hold the change or stop its merge; press Check again to compare.`,
+      }
+    }
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
@@ -223,10 +240,12 @@ export interface PrCheckOverride {
 }
 
 /** What the outcome means on GitHub in this mode. */
-export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, override: PrCheckOverride | null): CheckConclusion {
+export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, override: PrCheckOverride | null, advisoryOnly = false): CheckConclusion {
   if (override) return 'success'
   if (outcome === 'pass') return 'success'
   if (mode !== 'block') return 'neutral'
+  // Only advisory gaps (a side-by-side look that timed out): neutral, never a stop (ADR 0122).
+  if (outcome === 'not_checked' && advisoryOnly) return 'neutral'
   return outcome === 'hold' ? 'failure' : 'action_required'
 }
 
@@ -244,7 +263,7 @@ export function checkRunOutput(
   r: Pick<PrCheckResult, 'outcome' | 'checks' | 'reasons'>,
   opts: { mode: QualityMode; override: PrCheckOverride | null; detailsUrl: string },
 ): { conclusion: CheckConclusion; title: string; summary: string; text: string } {
-  const conclusion = conclusionFor(r.outcome, opts.mode, opts.override)
+  const conclusion = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks))
   const screensNotNeeded = r.checks.find((c) => c.id === 'screens')?.status === 'not_needed'
   const lead = r.reasons[0] ?? (screensNotNeeded ? 'No screen changed, and nothing Mushi checked got worse.' : 'Nothing Mushi checked got worse.')
   const title = opts.override

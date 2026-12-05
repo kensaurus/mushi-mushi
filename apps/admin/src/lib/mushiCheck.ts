@@ -20,6 +20,8 @@ interface MushiCheckItem {
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
   detail: string
+  /** A Not checked that never stops a merge: the side-by-side look timed out (ADR 0122). */
+  advisory?: boolean
   hits?: Array<{ rule: string; file: string; line: number; message: string }>
   /** Changed content facts, before and after (ADR 0116). */
   facts?: Array<{ file: string; line: number; before: string; after: string }>
@@ -82,7 +84,13 @@ export function mushiCheckState(
   if (v.outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
   if (v.outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
   if (v.outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
-  return { word: 'Not checked', tone: mode === 'block' ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
+  return { word: 'Not checked', tone: mode === 'block' && !onlyAdvisoryGaps(v.checks) ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
+}
+
+/** Every Not checked item is advisory (a side-by-side look that timed out): neutral, never a merge stop. */
+function onlyAdvisoryGaps(checks: readonly MushiCheckItem[] | undefined): boolean {
+  const gaps = (checks ?? []).filter((c) => c.status === 'not_checked')
+  return gaps.length > 0 && gaps.every((c) => c.advisory === true)
 }
 
 /** Pure: does this check stop the console's Merge in this mode (ADR 0116)? The words for the row, or null. */
@@ -90,6 +98,7 @@ export function mushiCheckBlocker(v: MushiCheckView | undefined, mode: MushiChec
   if (mode !== 'block' || !v || v.stale || v.override) return null
   if (v.status !== 'done') return 'Mushi check is still running on this commit.'
   if (v.outcome === 'hold') return 'Mushi check holds this commit: fix it, or an owner overrides it with a reason.'
+  if (v.outcome === 'not_checked' && onlyAdvisoryGaps(v.checks)) return null
   if (v.outcome === 'not_checked') return 'Mushi check could not check this commit: look yourself, then an owner overrides it with a reason.'
   return null
 }

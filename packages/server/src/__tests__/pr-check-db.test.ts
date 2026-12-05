@@ -375,12 +375,30 @@ describe('sweepPrChecks', () => {
       expect(calls.at(-1)!.body).toMatchObject({ status: 'completed' })
     })
 
-    it('a look that does not come within 3 hours of the capture is Not checked, never a pass', async () => {
+    it('a look that does not come within 3 hours finishes neutral: "Screens not compared (timed out)", no hold, no merge stop', async () => {
       const d = fakeDb({ row: waiting, ring: 0, capture: done('2026-12-05T04:30:00Z') })
-      const { gh } = fakeGithub({ files: uiFiles })
+      const { gh, calls } = fakeGithub({ files: uiFiles })
       pairStub.pair = dropped()
       expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 1 })
+      // Never a pass, never a hold: Not checked, with only an advisory gap.
       expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      const screens = (d.row()!.checks as Array<{ id: string; status: string; label: string; advisory?: boolean }>).find((c) => c.id === 'screens')
+      expect(screens).toMatchObject({ status: 'not_checked', advisory: true, label: 'Screens not compared (timed out)' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'neutral' })
+      expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Screens not compared (timed out)')
+      const { prCheckBlocksMerge } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+      expect(prCheckBlocksMerge(d.row() as never, 'block')).toBeNull()
+    })
+
+    it('timed out but another page needs a sign-in: that gap still stops the merge', async () => {
+      const d = fakeDb({ row: waiting, ring: 0, capture: done('2026-12-05T04:30:00Z') })
+      const { gh, calls } = fakeGithub({ files: uiFiles })
+      pairStub.pair = [...dropped(), { path: '/account', base: { ...side([7, 7], 'c'), signInNeeded: true }, head: side([7, 7], 'd') }]
+      await sweepPrChecks(d.db, deps(gh))
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+      const { prCheckBlocksMerge } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+      expect(prCheckBlocksMerge(d.row() as never, 'block')).toContain('could not check')
     })
 
     it('ring 1: the drop holds at once, as before', async () => {

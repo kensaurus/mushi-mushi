@@ -33,7 +33,7 @@
         },
         {
           "tone": "feature",
-          "text": "In early access: when a fix or pull request seems to make a screen worse, Mushi also shows the old and new screen side by side 3 times, swapping their order. It holds only when the old screen wins at least twice; otherwise the page says Not conclusive, never a pass."
+          "text": "In early access: when a fix or pull request seems to make a screen worse, Mushi also shows the old and new screen side by side 3 times, swapping their order. It holds only when the old screen wins at least twice; otherwise the page says Not conclusive, never a pass. If the comparison does not finish within 3 hours, the check says Screens not compared (timed out) and does not stop the merge."
         },
         {
           "tone": "feature",

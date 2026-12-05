@@ -113,7 +113,10 @@ What we followed:
      votes on the head page row (`ux_surfaces.pairwise`). A look that could not be asked is
      stored as failed and is not asked again.
    - While a look is pending, the Mushi check stays in progress for up to 3 hours after the
-     capture, and the fix's stored verdict is not reused. Past 3 hours the page is Not checked.
+     capture, and the fix's stored verdict is not reused.
+   - Past 3 hours with no look, the check finishes neutral: "Screens not compared (timed out)".
+     That is an advisory Not checked: never a pass, never a hold, and it never stops a merge
+     (lead, 2026-12-05). Any other Not checked page keeps its weight.
 
 8. **A permission change names the tables it reaches.** Behind `rls_blast_radius`, the Mushi
    check on a pull request (ADR 0116) reads its SQL files for grants, revokes, policies, row
