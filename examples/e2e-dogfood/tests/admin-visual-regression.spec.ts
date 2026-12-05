@@ -2,9 +2,16 @@
  * FILE: examples/e2e-dogfood/tests/admin-visual-regression.spec.ts
  * PURPOSE: Light/dark visual regression snapshots for high-traffic admin routes
  *          after the UI/UX unification pass (HelpBanner, hero chrome, Connect layout).
+ *
+ * Opt-in (MUSHI_VISUAL_BASELINES=1). No baseline was ever committed, so every
+ * run only wrote "actual" files and failed. Baselines cannot be taken from the
+ * live console: the repo is public and the pages show real projects, and live
+ * counts change daily. They need a seeded local stack; until then this spec
+ * does not run in the nightly live-console job.
  */
 
 import { test, expect } from './fixtures'
+import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 const ROUTES = [
   // Start-here cluster (UI unification reference). /overview and /activity are Apps views now.
