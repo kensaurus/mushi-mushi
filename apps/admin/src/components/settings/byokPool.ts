@@ -74,6 +74,8 @@ export type KeyScope = 'project' | 'organization' | 'universal';
 
 /** Whether this app can share keys with the rest of its organization. */
 export interface KeySharing {
+  /** For the organization's AI keys page; absent from servers before release 7. */
+  organizationId?: string;
   organizationName: string;
   appCount: number;
   /** Owners and admins add, move and change shared keys. */

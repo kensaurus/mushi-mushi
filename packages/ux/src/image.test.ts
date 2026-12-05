@@ -75,6 +75,18 @@ describe('dHash', () => {
     expect(hammingHex(dHash(gradient), dHash(nudged))).toBeLessThanOrEqual(2)
     expect(hammingHex(dHash(gradient), dHash(reversed))).toBeGreaterThan(40)
   })
+
+  // 2026-12-05: 7 blank yen-yen frames hashed apart only by the status bar's clock.
+  it("leaves a phone's system bars out when asked: two blank frames with different clocks hash the same", () => {
+    // A blank screen (grey 200) with a clock (white) in the status bar, at two places.
+    const frame = (clockX: number) => solid(90, 200, (x, y) => (y >= 2 && y <= 10 && x >= clockX && x < clockX + 25 ? 255 : 200))
+    expect(dHash(frame(0))).not.toBe(dHash(frame(40)))
+    expect(dHash(frame(0), 0.07)).toBe(dHash(frame(40), 0.07))
+    // Content below the bars still tells screens apart.
+    // (A dark block on the right: dHash sets a bit where the left cell is the brighter one.)
+    const content = solid(90, 200, (x, y) => (y >= 80 && y <= 120 && x >= 45 ? 40 : 200))
+    expect(dHash(content, 0.07)).not.toBe(dHash(frame(0), 0.07))
+  })
 })
 
 describe('change regions', () => {

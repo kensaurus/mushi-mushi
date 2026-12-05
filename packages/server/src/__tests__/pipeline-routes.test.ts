@@ -134,6 +134,10 @@ function setup() {
       calls.push(`close:${n}`)
       return true
     },
+    commentOnPull: async (_t: string, _r: unknown, n: number, body: string) => {
+      calls.push(`comment:${n}:${body}`)
+      return true
+    },
     runQueue: async (p: string) => {
       calls.push(`run:${p}`)
       return true
@@ -279,6 +283,26 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const note = db.table('report_comments')[0]
     expect(note).toMatchObject({ report_id: `r-${F1}`, visible_to_reporter: false, author_kind: 'admin' })
     expect(String(note.body)).toContain('Fixed by hand in #44')
+  })
+
+  it('close posts the reason on the pull request only when asked (opt-in), and audits that it did', async () => {
+    const quiet = setup()
+    await quiet.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Fixed by hand in #44' })
+    expect(quiet.calls.some((c) => c.startsWith('comment:'))).toBe(false)
+
+    const asked = setup()
+    const res = await asked.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded into #1392', commentOnPr: true })
+    const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
+    expect(r).toMatchObject({ ok: true })
+    expect(r.message).toContain('The reason is also on the pull request.')
+    expect(asked.calls).toEqual(['close:1', 'comment:1:Closed from Mushi Mushi without merging. Reason: Folded into #1392'])
+    const audit = asked.db.table('audit_logs').find((a) => (a.metadata as { action?: string } | null)?.action === 'close')
+    expect(audit?.metadata).toMatchObject({ commentOnPr: true })
+
+    // Only Close comments: another action ignores the flag.
+    const other = setup()
+    await other.app.call('POST', '/v1/admin/pipeline/actions', { action: 'update_branch', fixIds: [F1], commentOnPr: true })
+    expect(other.calls.some((c) => c.startsWith('comment:'))).toBe(false)
   })
 
   it('a viewer is refused per item and nothing changes', async () => {

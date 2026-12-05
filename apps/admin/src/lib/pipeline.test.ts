@@ -58,6 +58,18 @@ describe('pipeline helpers', () => {
     expect(state.posts).toEqual([{ path: '/v1/admin/reports/r1', body: { status: 'fixed' } }])
   })
 
+  it('Close PR sends commentOnPr only when it was ticked, and only for Close', async () => {
+    state.respond = () => ({ ok: true, data: { results: [] } })
+    await runPipelineAction('close', ['f1'], 'Folded into #1392')
+    await runPipelineAction('close', ['f1'], 'Folded into #1392', [], undefined, { commentOnPr: true })
+    await runPipelineAction('remove', ['f1'], 'Not needed', [], undefined, { commentOnPr: true })
+    const bodies = state.posts.map((p) => p.body as Record<string, unknown>)
+    expect(bodies[0]).not.toHaveProperty('commentOnPr')
+    expect(bodies[1]).toMatchObject({ action: 'close', commentOnPr: true })
+    expect(bodies[2]).not.toHaveProperty('commentOnPr')
+    state.respond = () => ({ ok: true })
+  })
+
   // Live walk 2026-12-05: the close picker had no place to say why; a second team note did.
   it('dismiss sends "Anything to add?" as closed_note with each close', async () => {
     state.respond = () => ({ ok: true, data: {} })

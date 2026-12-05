@@ -90,6 +90,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
  * more Security page work coming; the Security page's three groups moved to a fourth function.
  */
 const MORE: Array<{ file: string; register: string; count: number }> = [
+  // 2026-12-05: an organization's AI keys without an app (GET list, DELETE one); moved from api-loop at its budget.
+  { file: 'org-byok-keys', register: 'registerOrgByokKeyRoutes', count: 2 },
   // ADR 0095 + 2026-12-04 POST …/decide (accept, fix later or reopen many findings at once).
   { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 5 },
   // ADR 0101: the AI and agents scan (read, scan, settings, token report, the CLI push).
@@ -120,6 +122,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
   { file: 'mcp-admin', register: 'registerMcpAdminRoutes', count: 8 },
   { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
+  // 2026-12-05 (g17): Screens' "Score the rest", api and api-loop at their upload budgets.
+  { file: 'ux-scorecard-budget', register: 'registerUxScorecardBudgetRoutes', count: 1 },
 ]
 
 describe('route groups that run in api-more', () => {

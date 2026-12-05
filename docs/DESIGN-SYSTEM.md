@@ -159,7 +159,13 @@ kind of ai slop". This overrides the card rules below where they disagree.
 - Sections sit 24 px apart (`PAGE_CONTENT_STACK` is `gap-6`). Group with space, not borders.
 - A card is `Card`: since ADR 0099 a ruled section (a top hairline and its title), with no
   surface, radius, padding box or shadow.
-- Standard pages cap at 80 rem; side panels use `w-panel` (30 rem).
+- One page width (ADR 0125): Layout gives every page the same shell, the main column's full
+  width up to 160 rem with the same padding, so every page starts at the same x. A page never
+  sets its own width or centres its own column (`no-page-root-padding`,
+  `design-system/page-width.test.ts`); prose stays readable with `max-w-reading`. Side panels
+  use `w-panel` (30 rem).
+- Card lists use `CARD_GRID` (`lib/pageLayout.ts`), the same columns as `AlertCards`, so a
+  lone last card sits under the first card above at its width, never half width.
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).
 - A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot

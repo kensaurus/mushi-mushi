@@ -24,7 +24,7 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => 'p-tsumagoi' }))
 
-import { SupabaseTokenReuse, candidateLine, type ReuseCandidates } from './SupabaseTokenReuse'
+import { SupabaseTokenReuse, candidateLine, groupByToken, type ReuseCandidates } from './SupabaseTokenReuse'
 
 const GLOT = { keyId: 'k-glot', appName: 'glot.it', label: 'read-only', keyHint: '…a1b2', expiresAt: null }
 const SBC = { keyId: 'k-sbc', appName: 'Solo Boss', label: null, keyHint: '…c3d4', expiresAt: null }
@@ -83,6 +83,56 @@ describe('when it shows', () => {
     const options = [...host.querySelectorAll('option')].map((o) => o.textContent)
     expect(options).toEqual(['glot.it (read-only, ending a1b2)', 'Solo Boss (ending c3d4)'])
     expect(candidateLine(SBC)).toBe('Solo Boss (ending c3d4)')
+  })
+})
+
+// P7 (2026-12-05, live on tsumagoi): one shared token saved under five apps was listed five times.
+describe('one choice per token', () => {
+  const shared = (keyId: string, appName: string, label = 'Supabase read-only (mushi, sbc, kenji)') => ({ keyId, appName, label, keyHint: 'sbp_fcad664a…ab50', expiresAt: null })
+  const LIVE = [
+    { keyId: 'k-glot', appName: 'glot.it', label: 'glot-it-readonly', keyHint: 'sbp_fcbd888d…6f68', expiresAt: null },
+    shared('k-lt', 'lets-talk'),
+    shared('k-mushi', 'mushi-mushi'),
+    shared('k-sbc', 'Solo Boss'),
+    shared('k-twm', 'the-wanting-mind', 'Supabase read-only (mushi, sbc, kenji) (from lets-talk)'),
+    shared('k-yy', 'yen-yen'),
+  ]
+
+  it('groups copies of one token, names every app, and copies from the first', async () => {
+    expect(groupByToken(LIVE)).toEqual([
+      { keyId: 'k-glot', apps: ['glot.it'], label: 'glot-it-readonly', keyHint: 'sbp_fcbd888d…6f68' },
+      { keyId: 'k-lt', apps: ['lets-talk', 'mushi-mushi', 'Solo Boss', 'the-wanting-mind', 'yen-yen'], label: 'Supabase read-only (mushi, sbc, kenji)', keyHint: 'sbp_fcad664a…ab50' },
+    ])
+    mocks.data = base({ candidates: LIVE })
+    render()
+    expect([...host.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'glot.it (glot-it-readonly, ending sbp_fcbd888d…6f68)',
+      'lets-talk, mushi-mushi, Solo Boss, the-wanting-mind and yen-yen (Supabase read-only (mushi, sbc, kenji), ending sbp_fcad664a…ab50)',
+    ])
+    expect(host.textContent).toContain('Other apps in this workspace have 2 Supabase tokens between them.')
+    const select = host.querySelector('select') as HTMLSelectElement
+    await act(async () => {
+      select.value = 'k-lt'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(button()?.textContent).toBe('Use the token saved for lets-talk and 4 other apps')
+    mocks.apiFetch.mockResolvedValue({ ok: false, error: { code: 'PROOF_FAILED', message: 'no' } })
+    await act(async () => button()!.click())
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p-tsumagoi/supabase-token/reuse', { method: 'POST', body: JSON.stringify({ sourceKeyId: 'k-lt' }) })
+  })
+
+  it('one token under several apps: one sentence, no picker', () => {
+    mocks.data = base({ candidates: LIVE.slice(1, 3) })
+    render()
+    expect(host.querySelector('select')).toBeNull()
+    expect(host.textContent).toContain("lets-talk and mushi-mushi share one Supabase token. If it can read this app's project too, use it here.")
+    expect(button()?.textContent).toBe('Use the token saved for lets-talk and 1 other app')
+  })
+
+  it('keeps rows without a hint apart', () => {
+    const a = { keyId: 'a', appName: 'A', label: 'x', keyHint: null, expiresAt: null }
+    const b = { keyId: 'b', appName: 'B', label: 'x', keyHint: null, expiresAt: null }
+    expect(groupByToken([a, b]).map((c) => c.keyId)).toEqual(['a', 'b'])
   })
 })
 

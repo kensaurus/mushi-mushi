@@ -3,13 +3,17 @@ import type { MushiReportCategory } from '@mushi-mushi/core';
 export interface MushiLocale {
   widget: {
     trigger: string;
-    title: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    title?: string;
     close: string;
     back: string;
-    submit: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    submit?: string;
     submitting: string;
-    submitted: string;
-    error: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    submitted?: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    error?: string;
     /** Panel action that hides the floating launcher until the tab closes. */
     hideLauncher?: string;
   };
@@ -92,7 +96,8 @@ export interface MushiLocale {
     screenshotPreviewAlt: string;
     /** Default privacy caption shown beside the screenshot preview. */
     screenshotSensitiveHint: string;
-    elementButton: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    elementButton?: string;
     elementSelected: string;
     elementCapturing: string;
     elementFailed: string;
@@ -149,7 +154,8 @@ export interface MushiLocale {
     defaultGreeting: string;
     inputPlaceholder: string;
     sendAriaLabel: string;
-    hubDescription: string;
+    /** @deprecated Not shown by the widget; unused since 1.42. */
+    hubDescription?: string;
     thinking: string;
     /** Primary recovery CTA when Ask cannot resolve (clarify / error). */
     fileReportCta: string;
@@ -271,7 +277,8 @@ export interface MushiLocale {
       screenshotDropped: string;
     };
     featureRequest: {
-      label: string;
+      /** @deprecated Not shown by the widget; unused since 1.42. */
+      label?: string;
       /** @deprecated Unused since 1.30. */
       description?: string;
     };

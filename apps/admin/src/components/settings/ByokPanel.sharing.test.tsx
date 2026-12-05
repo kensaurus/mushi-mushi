@@ -252,6 +252,19 @@ describe('ByokPanel key scope', () => {
       expect(buttons().some((b) => b.textContent?.trim() === 'Turn off')).toBe(false)
     })
 
+    // Lead 2026-12-05: an owner or admin removes another owner's key once it stops working, on the team's AI keys page.
+    it("an owner or admin gets a way to remove another owner's key that no longer works; a member does not", async () => {
+      mocks.keys = [THEIRS]
+      mocks.sharing = { ...OWNER_SHARING, organizationId: 'org-kenji' } as typeof OWNER_SHARING
+      await render()
+      const link = container.querySelector('[data-testid="byok-org-keys-link"]') as HTMLAnchorElement | null
+      expect(link?.textContent).toContain('It no longer works? Remove it in kenji')
+      expect(link?.getAttribute('href')).toBe('/organization/members?org=org-kenji&tab=keys')
+      mocks.sharing = { ...OWNER_SHARING, organizationId: 'org-kenji', canManage: false } as typeof OWNER_SHARING
+      await render()
+      expect(container.querySelector('[data-testid="byok-org-keys-link"]')).toBeNull()
+    })
+
     it('says when my universal key does not serve this app', async () => {
       mocks.keys = [{ ...MINE, servesThisApp: false }]
       mocks.universal = { canAdd: false, appCount: 5, organizationCount: 1 }

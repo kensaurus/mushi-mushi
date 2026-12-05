@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom'
 import { IconArrowRight, IconCheck, IconClose, IconExternalLink } from '../icons'
 import { useLinked, usePinned, type HighlightKey } from './linkedHighlight'
 import { StatusGlyph } from './StatusGlyph'
+import { CARD_GRID } from '../../lib/pageLayout'
 
 type SignalSeverity = 'critical' | 'serious'
 
@@ -215,10 +216,8 @@ export function AlertCards({
   const { pinned, clear } = usePinned()
   const shown = all ? alerts : alerts.slice(0, maxShown)
   const critical = alerts.filter((a) => a.severity === 'critical').length
-  const grid =
-    columns === 6
-      ? 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3 @min-[96rem]:grid-cols-6'
-      : 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3'
+  // The page's card grid (ADR 0125), so a card list under these cards lines up with them.
+  const grid = columns === 6 ? `${CARD_GRID} @min-[96rem]:grid-cols-6` : CARD_GRID
 
   if (alerts.length === 0 && emptyText == null && !(pinned && showPinned)) return null
 

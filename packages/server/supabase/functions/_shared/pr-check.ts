@@ -25,6 +25,7 @@ import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrChec
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 import type { PairPage } from './screen-pair.ts'
 import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
+import { expectationMarkdown, type Expectation } from './expectation-contract.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
@@ -261,7 +262,13 @@ const cell = (s: string) =>
 /** The check run's title, summary and detail text. */
 export function checkRunOutput(
   r: Pick<PrCheckResult, 'outcome' | 'checks' | 'reasons'>,
-  opts: { mode: QualityMode; override: PrCheckOverride | null; detailsUrl: string },
+  opts: {
+    mode: QualityMode
+    override: PrCheckOverride | null
+    detailsUrl: string
+    /** A Mushi fix PR's expectation contract (ADR 0124): shown first; changes no conclusion. */
+    expectation?: Expectation | null
+  },
 ): { conclusion: CheckConclusion; title: string; summary: string; text: string } {
   const conclusion = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks))
   const screensNotNeeded = r.checks.find((c) => c.id === 'screens')?.status === 'not_needed'
@@ -270,6 +277,7 @@ export function checkRunOutput(
     ? cut(`Overridden by ${opts.override.by}: ${opts.override.reason}`, 120)
     : cut(`${OUTCOME_WORD[r.outcome]}: ${r.outcome === 'hold' ? 'held. ' : ''}${lead}`, 120)
   const lines: string[] = []
+  if (opts.expectation) lines.push(expectationMarkdown(opts.expectation), '', '### What Mushi checked', '')
   if (opts.override) {
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
   } else if (r.outcome !== 'pass' && opts.mode !== 'block') {

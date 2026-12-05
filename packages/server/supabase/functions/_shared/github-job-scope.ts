@@ -44,6 +44,7 @@ export type GithubJob =
   | 'release_rollback'
   | 'sdk_lockfile_helper'
   | 'pr_check'
+  | 'fix_pr_body'
 
 interface JobPermissions {
   permissions: Record<string, GithubPermissionLevel>
@@ -154,6 +155,12 @@ export const GITHUB_JOB_PERMISSIONS: Readonly<Record<GithubJob, JobPermissions>>
    *                         to accept the permission (never dropped silently).
    */
   pr_check: { permissions: { contents: 'read', pull_requests: 'read' }, optional: { checks: 'write' } },
+  /**
+   * The expectation contract in a Mushi fix PR's body (ADR 0124): only for a
+   * PR a Mushi fix attempt owns, never a person's PR.
+   *   pull_requests: write  GET and PATCH /pulls/{n} (the body)
+   */
+  fix_pr_body: { permissions: { pull_requests: 'write' } },
 })
 
 /**

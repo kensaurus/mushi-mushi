@@ -16,7 +16,7 @@ import { log } from './logger.ts'
 import { ACCOUNT_GRANT_MS, newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
-import { capturePagePlan, captureScreensKnown, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type WorkerCaptureProgress } from './screens-capture-queue.ts'
+import { captureBudgetPages, capturePagePlan, captureScreensKnown, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -41,6 +41,29 @@ export async function pageVisits(db: Db, projectId: string, now: Date): Promise<
   const n = new Map<string, number>()
   for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
   return [...n].map(([route, visits]) => ({ route, visits }))
+}
+
+/**
+ * How many screens the app's last finished phone capture took (its counts.pages), or null when
+ * it has none. A fix's branch capture is no Screens check and is skipped. Best effort: null on an error.
+ */
+export async function lastPhoneCaptureScreens(db: Db, projectId: string): Promise<number | null> {
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('counts, current_progress')
+    .eq('project_id', projectId)
+    .eq('kind', 'scorecard')
+    .eq('platform', 'android')
+    .eq('status', 'done')
+    .order('started_at', { ascending: false })
+    .limit(5)
+  if (error) {
+    clog.warn('last capture unreadable; the budget is held for the plan only', { projectId, err: error.message })
+    return null
+  }
+  const last = ((data ?? []) as Array<{ counts?: { pages?: unknown } | null; current_progress?: { kind?: unknown } | null }>).find((r) => r.current_progress?.kind !== 'branch_capture')
+  const n = Number(last?.counts?.pages)
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 /** The path the app's web build is served under (its stored address), stripped from routes the app's WebView does not use. */
@@ -75,11 +98,16 @@ export async function queueWorkerCapture(
   if (open) return { ok: true, run: open, created: false }
   // The hourly limit counts new captures only: a press that answers the open one is free.
   if (input.admit && !(await input.admit())) return { ok: false, code: 'RATE_LIMITED', message: 'At most 6 captures an hour. Try again later.', status: 429 }
-  const [visits, base] = await Promise.all([pageVisits(db, input.projectId, input.now), webBasePath(db, input.projectId)])
+  const [visits, base, lastTaken] = await Promise.all([pageVisits(db, input.projectId, input.now), webBasePath(db, input.projectId), lastPhoneCaptureScreens(db, input.projectId).catch(() => null)])
   const pages = capturePagePlan(visits, { webBasePath: base })
   const id = crypto.randomUUID()
   const localRunId = newLocalRunId(input.now, crypto.getRandomValues(new Uint8Array(4)))
-  const held = await reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: input.userId, now: input.now })
+  // The budget covers the screens the app's last capture took, not only the visited routes (g17).
+  const budgetPages = captureBudgetPages(pages.length, lastTaken)
+  const reserve = (n: number) => reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(n), createdBy: input.userId, now: input.now })
+  let held = await reserve(budgetPages)
+  // A month with too little left for them all still captures on the plan's budget; the rest wait for "Score the rest".
+  if (!held.ok && held.status === 402 && budgetPages > pages.length) held = await reserve(pages.length)
   if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status === 402 ? 402 : 503 }
   const at = input.now.toISOString()
   const known = captureScreensKnown(visits, { webBasePath: base })

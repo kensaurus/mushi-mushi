@@ -37,6 +37,10 @@ It lists the 30 most recently updated per repo; **Show more pull requests** read
 up to 100. Each row shows its CI: **CI passing**, **CI failing**, **CI running** or **No CI**,
 over every check on its latest commit, required or not.
 
+Above the list, **Mushi check on pull requests** sets whether Mushi Mushi checks every pull
+request: **Off**, **Report only** or **Block** (a change asks why). Each row shows its result. See
+[Mushi check on every pull request](/admin/fixes#mushi-check-on-every-pull-request).
+
 | Group | Shows |
 |-------|-------|
 | **Mergeable now** | Required checks passed; a Mushi Mushi fix also has an Opus **merge** verdict on its latest commit |

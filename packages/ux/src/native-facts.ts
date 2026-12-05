@@ -183,5 +183,6 @@ export function nativeFacts(input: { folder: string; given?: Partial<UxPageFacts
     consoleErrors: typeof g.consoleErrors === 'number' && g.consoleErrors >= 0 ? Math.min(10_000, Math.round(g.consoleErrors)) : 0,
     cls: typeof g.cls === 'number' && g.cls >= 0 ? Math.min(100, g.cls) : 0,
     viewport: vp,
+    ...(g.noText === 'never_idle' ? { noText: 'never_idle' as const } : {}),
   }
 }

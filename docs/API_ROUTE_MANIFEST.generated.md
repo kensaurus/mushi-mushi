@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **1001** routes.
+> Generated: 2026-12-05 · **1006** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 527 |
+| `jwtAuth` | 532 |
 | `jwtOrApiKey` | 1 |
 | `public` | 74 |
 | `unknown` | 71 |
@@ -180,7 +180,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/fixes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | PATCH | `/v1/admin/fixes/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| POST | `/v1/admin/fixes/:id/attention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/ci/rerun` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
+| GET | `/v1/admin/fixes/:id/expectation` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup/done` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/merge` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -635,6 +637,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:pid/ux-scorecard/:runId` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/file` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard-budget.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
@@ -889,6 +892,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/org` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | POST | `/v1/org` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PATCH | `/v1/org/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| GET | `/v1/org/:id/byok/keys` | `jwtAuth` | `packages/server/supabase/functions/api/routes/org-byok-keys.ts` |
+| DELETE | `/v1/org/:id/byok/keys/:keyId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/org-byok-keys.ts` |
 | POST | `/v1/org/:id/invitations` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | DELETE | `/v1/org/:id/invitations/:invitationId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | POST | `/v1/org/:id/invitations/:invitationId/resend` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |

@@ -43,6 +43,8 @@ export interface MapScreen {
   notFound?: boolean
   /** A phone screen its link did not reach (unscored[].notChecked, ADR 0113): why, in the capture's words. Shown, never scored or counted. */
   notChecked?: string | null
+  /** The check's AI budget ran out before this screen (unscored[].budgetLeft, g17): "Score the rest" reviews it. */
+  budgetLeft?: boolean
 }
 
 type Shape = 'landscape' | 'portrait'
@@ -182,23 +184,42 @@ function ScreenTile({
 }
 
 /**
+ * A phone screen that stayed blank after the capture's second wait: the capture's reason
+ * starts with these words (BLANK_SCREEN_REASON in the CLI's capture-routes.ts). It is kept,
+ * never scored (2026-12-05: 7 blank yen-yen screens were scored 3). @internal Exported for tests.
+ */
+const BLANK_SCREEN_PREFIX = 'Blank screen'
+
+/** @internal Exported for tests. */
+function isBlankCapture(notChecked: string | null | undefined): boolean {
+  return !!notChecked && notChecked.startsWith(BLANK_SCREEN_PREFIX)
+}
+
+/**
  * The line under a screen's picture. A screen Claude never scored (no review row: the
  * scoring failed, or the capture is still running) says so; "Nothing to fix" is only for
  * a screen that was reviewed and had no problems (live re-score 2026-12-05: 23 unscored
  * screens read "Nothing to fix"). @internal Exported for tests.
  */
 export function tileStatus(
-  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded'>,
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft'>,
   sameAsLabel: string | null,
   problems: { serious: number; other: number },
 ): string {
+  if (isBlankCapture(screen.notChecked)) return 'Not captured: blank screen'
   if (screen.notChecked) return 'Not checked'
   if (screen.notFound) return 'Not found on your site'
   if (screen.notLoaded) return 'Did not finish loading'
   if (sameAsLabel) return `Same as ${sameAsLabel}`
+  if (!screen.row && screen.budgetLeft) return 'Not scored: budget ran out'
   if (!screen.row) return 'Not scored'
-  return problemsLabel(problems) ?? 'Nothing to fix'
+  const base = problemsLabel(problems) ?? 'Nothing to fix'
+  // Its words could not be read (the app never idles): say the review saw the picture only.
+  return screen.row.noText ? `${NO_TEXT_LINE} · ${base}` : base
 }
+
+/** A phone screen whose words could not be read: the app never went idle. @internal Exported for tests. */
+const NO_TEXT_LINE = 'No screen text (app never idles)'
 
 /** A score's band colour, the same bands as ScoreBadge (≤ 4 poor, ≤ 6 fair, else good). */
 function bandBar(score: number): string {
@@ -249,7 +270,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ) : null}
       {notReady ? (
         <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
-          {screen.notChecked
+          {isBlankCapture(screen.notChecked)
+            ? 'Not captured: blank screen. The app drew no words or labels, even after a second wait, so it has no score and is not counted in the numbers above.'
+            : screen.notChecked
             ? `Not checked: ${screen.notChecked} It has no score and is not counted in the numbers above.`
             : screen.notFound
             ? "This address showed your site's not-found page, so it has no score and is not counted in the numbers above. Your site may not have this page; the check found it in visits or the site map."
@@ -258,6 +281,11 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ) : screen.row ? (
         <>
           {sameAsLabel ? <p className="text-sm text-fg-secondary">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
+          {screen.row.noText ? (
+            <p className="text-sm text-fg-secondary">
+              {NO_TEXT_LINE}: Android could not read this screen&apos;s words while its animation ran, so it was reviewed from its picture alone.
+            </p>
+          ) : null}
           <div className="flex items-center gap-3">
             <span className="text-3xl font-semibold leading-none tabular-nums text-fg">
               {screen.row.overall}
@@ -341,7 +369,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
           ) : null}
         </>
       ) : (
-        <p className="text-sm text-fg-muted">Not reviewed yet.</p>
+        <p className="text-sm text-fg-muted">
+          {screen.budgetLeft ? 'Not scored: the AI budget held for this check ran out before this screen. Score the rest, above, reviews it.' : 'Not reviewed yet.'}
+        </p>
       )}
       {screen.url ? (
         <a href={screen.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand hover:underline">

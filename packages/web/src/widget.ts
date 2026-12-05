@@ -15,7 +15,7 @@ import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
 import { TYPE_ICON_IDS } from './widget-icons';
 import { contrastingInk, safeCssColor } from './build-widget-theme';
-import { readPageFaviconHref, MUSHI_COPY, MUSHI_GEOMETRY, MUSHI_TIER_COLORS } from '@mushi-mushi/core';
+import { readPageFaviconHref, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core';
 import { FEATURE_REQUEST_INTENT, REPORTER_READ_DEADLINE_MS, bindFaviconFallbacks, isNotSentOutcome, isSubmitShortcut, loadAssistantSession, saveAssistantSession, clearAssistantSession, readLauncherDismissed, routeMatches, withDeadline, writeLauncherDismissed } from './widget-helpers';
 import type {
   AssistantTurn,
@@ -1969,7 +1969,6 @@ export class MushiWidget {
       assistantTurns: this.assistantTurns,
       assistantSending: this.assistantSending,
       assistantError: this.assistantError,
-      tierColor: (slug) => (MUSHI_TIER_COLORS as Record<string, string>)[slug] ?? MUSHI_TIER_COLORS.default,
       resolveCustomCategory: (id) => this.resolveCustomCategory(id),
     };
   }

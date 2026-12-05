@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { recordFixDecision } from '../_shared/fix-decisions.ts'
 import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
@@ -312,6 +313,17 @@ export async function runAutoDecide(
         // it must not read closed here, or the report says "no fix" while its PR waits on GitHub.
         if (closed === false) throw new Error('GitHub did not close the pull request')
         await db.from('fix_attempts').update({ pr_state: 'closed', auto_decide_checked_at: now.toISOString() }).eq('id', a.id)
+        // Who decided (ADR 0124): Mushi's own policy. Never throws.
+        await recordFixDecision(
+          db,
+          a.id,
+          {
+            decision: decision.do === 'close_superseded' ? 'superseded' : 'closed_by_policy',
+            decider: { kind: 'mushi_policy', evidence: 'mushi_app' },
+            source: 'auto_decide',
+          },
+          { decidedAt: now.toISOString(), prNumber: a.pr_number },
+        )
         await fixEvent(
           db,
           a,

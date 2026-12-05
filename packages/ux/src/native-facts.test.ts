@@ -66,6 +66,13 @@ describe('nativeFacts', () => {
     expect(nativeFacts({ folder: 'x' }).viewport).toEqual({ width: 390, height: 844 })
   })
 
+  // 2026-12-05 hhtp: the capture says when a screen's words could not be read (the app never idles).
+  it('keeps the no-text mark the capture wrote, and nothing else in its place', () => {
+    expect(nativeFacts({ folder: 'x', given: { noText: 'never_idle' } }).noText).toBe('never_idle')
+    expect(nativeFacts({ folder: 'x', given: { noText: 'other' as never } })).not.toHaveProperty('noText')
+    expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('noText')
+  })
+
   it('names a screen by its folder', () => {
     expect(screenPath('Onboarding step 1')).toBe('/onboarding-step-1')
     expect(screenPath('***')).toBe('/screen')

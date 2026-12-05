@@ -126,6 +126,27 @@ describe('design rules', () => {
     expect(hits).toEqual([])
   })
 
+  it('counts visible text added to the same control as its new name (tsumagoi #1517)', () => {
+    const patch = [
+      '@@ -40,9 +40,10 @@ export function AppHeader() {',
+      '           aria-haspopup="dialog"',
+      "-          aria-label={t('nav.menu', 'Menu')}",
+      '+          aria-controls="rb-site-menu"',
+      '           onClick={() => (open ? dismissSheet() : setOpen(true))}',
+      '         >',
+      '           {open ? <X size={20} /> : <Menu size={20} />}',
+      "+          <span className=\"rb-header__menu-label\">{open ? t('nav.closeMenu') : t('nav.menu')}</span>",
+      '         </button>',
+    ].join('\n')
+    expect(designRuleHits([{ filename: 'src/components/app/rebrand/AppHeader.tsx', patch }], P)).toEqual([])
+    // Text added in another hunk does not excuse a name removed here, and an empty or icon-only
+    // child is no name.
+    const elsewhere = '@@ -1,1 +1,1 @@\n-<button aria-label="Close"><X /></button>\n+<button><X /></button>\n@@ -30,1 +30,2 @@\n <footer>\n+<p>Thanks for visiting</p>'
+    expect(designRuleHits([{ filename: 'src/Icon.tsx', patch: elsewhere }], P).map((h) => h.rule)).toEqual(['a11y-name-removed'])
+    const iconOnly = '@@ -1,2 +1,2 @@\n-<button aria-label="Close">\n+<button>\n+<span><X /></span>'
+    expect(designRuleHits([{ filename: 'src/Icon.tsx', patch: iconOnly }], P).map((h) => h.rule)).toEqual(['a11y-name-removed'])
+  })
+
   it('applies the app\'s banned words to screen files only', () => {
     const policy = qualityPolicyFromRow({ quality_banned_patterns: ['Lorem ipsum'] })
     const hits = designRuleHits([file('src/Empty.tsx', '<p>lorem ipsum dolor</p>'), file('src/lib/seed.ts', '"lorem ipsum"')], policy)
