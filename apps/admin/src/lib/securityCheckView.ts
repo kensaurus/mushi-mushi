@@ -201,7 +201,7 @@ function noLiveTestReason(summary: SecRunSummary | null | undefined): string | n
 const TESTS_OFF = 'live tests are turned off for this app.'
 const NO_KEY = 'Mushi has no public key for this project.'
 /** The run had no key, but one was saved since: the run's reason is stale (live walk 2026-12-05). */
-export const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
+const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
 
 /** The Live tests summary line: what the last run actually had, not what the settings hope for. */
 export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['settings']>, summary: SecRunSummary | null | undefined): string {
@@ -241,7 +241,7 @@ export function adviceOnly(migration: string): boolean {
 }
 
 /** Why a finding whose draft only lists options has no Fix it. */
-export const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
+const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
 /** The same, as the label on the finding's Proposed migration (one row each, so no repeated paragraph). */
 export const ADVICE_ONLY_SHORT = ': options only, copy the lines you want or accept it'
 
