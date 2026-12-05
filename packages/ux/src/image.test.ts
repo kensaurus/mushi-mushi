@@ -83,7 +83,8 @@ describe('dHash', () => {
     expect(dHash(frame(0))).not.toBe(dHash(frame(40)))
     expect(dHash(frame(0), 0.07)).toBe(dHash(frame(40), 0.07))
     // Content below the bars still tells screens apart.
-    const content = solid(90, 200, (x, y) => (y >= 80 && y <= 120 && x < 45 ? 40 : 200))
+    // (A dark block on the right: dHash sets a bit where the left cell is the brighter one.)
+    const content = solid(90, 200, (x, y) => (y >= 80 && y <= 120 && x >= 45 ? 40 : 200))
     expect(dHash(content, 0.07)).not.toBe(dHash(frame(0), 0.07))
   })
 })
