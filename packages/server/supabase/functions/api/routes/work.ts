@@ -1259,9 +1259,10 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         guards: hostGuardsFrom(h.guards),
         revoked: !!h.revoked_at,
         mine: h.owner_user_id === userId,
-        // The account in full only for the machine's owner; the sign-in link never here (GET …/cursor-login, owner only).
-        cursorAccount: accounts.get(h.id)?.cursor_account ? (h.owner_user_id === userId ? accounts.get(h.id)!.cursor_account : maskEmail(accounts.get(h.id)!.cursor_account!)) : null,
-        cursorLogin: cursorLoginView(parseStoredCursorLogin(accounts.get(h.id)?.cursor_login), now, { owner: h.owner_user_id === userId, withUrl: false }),
+        // The account masked for everyone, the owner too (2026-12-05: the page printed it in full in one spot and
+        // masked it in another). In full only in the owner's switch dialog (GET …/cursor-login); the link never here.
+        cursorAccount: accounts.get(h.id)?.cursor_account ? maskEmail(accounts.get(h.id)!.cursor_account!) : null,
+        cursorLogin: cursorLoginView(parseStoredCursorLogin(accounts.get(h.id)?.cursor_login), now, { owner: false, withUrl: false }),
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
         // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
         canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),

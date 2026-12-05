@@ -20,6 +20,7 @@
 
 import type { RunStatus } from '../components/signal/StatusMark'
 import { consoleDate } from './format'
+import { maskEmail } from './maskEmail'
 import { laneCapturesOnly, laneTaking, workerAgentLabel, type WorkerHost, type WorkerLane, type WorkLanesData } from './workers'
 
 export const WHO_FIXES_PATH = '/v1/admin/who-fixes'
@@ -155,7 +156,9 @@ function workerSignIn(host: WorkerHost, agent: 'cursor' | 'claude'): SignIn {
   const machine = workerAgentLabel(host.status) === 'Claude Code' ? 'claude' : 'cursor'
   const own = agent === 'cursor' ? s.checks?.cursor : (s.checks?.claude ?? (s.checks?.cursor && !s.checks.cursor.account ? s.checks.cursor : undefined))
   const result = agent === machine ? own?.result : s.agentChecks?.[agent]?.result
-  const account = agent === 'cursor' ? (s.checks?.cursor?.account ?? host.cursorAccount ?? null) : null
+  const raw = agent === 'cursor' ? (s.checks?.cursor?.account ?? host.cursorAccount ?? null) : null
+  // Never a whole address on screen (2026-12-05).
+  const account = raw ? maskEmail(raw) : null
   if (result === 'expected' || result === 'signed_in') return { ok: true, account, words: 'signed in' }
   if (result && BAD_SIGN_IN[result]) return { ok: false, account, words: BAD_SIGN_IN[result]! }
   return { ok: null, account, words: 'sign-in not checked yet' }

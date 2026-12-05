@@ -72,6 +72,7 @@ import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 import { WhoPaysSection } from './WhoPaysSection'
 import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
+import { maskEmail } from '../../lib/maskEmail'
 
 interface Props {
   /** One app, or null for every app the caller can open. */
@@ -132,7 +133,7 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid={`${testId}-account`}>
       <span>Lanes spend:</span>
-      <span className="text-fg">{host.cursorAccount ?? 'the account the machine is signed in as'}</span>
+      <span className="text-fg">{host.cursorAccount ? maskEmail(host.cursorAccount) : 'the account the machine is signed in as'}</span>
       {login && <StatusPill status={signInRunStatus(login.state)} label={SWITCH_STATE[login.state] ?? login.state} />}
       {host.mine && !host.revoked && (
         <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-switch-account`}>
@@ -167,7 +168,7 @@ export function cursorCreditsOnWorker(
   const offer = live && (host.canSwitchAccount !== false || can)
   // What the owner does first when the console cannot sign Cursor in yet: an older CLI, or no Cursor CLI on the machine.
   const needs = !live || offer ? null : host.canLaneAgent ? (other === 'missing' ? 'install' : null) : 'update_cli'
-  return { offer, signedInAs, needs }
+  return { offer, signedInAs: signedInAs === null ? null : maskEmail(signedInAs), needs }
 }
 
 const INSTALL_ONE = 'mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app'
@@ -246,7 +247,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
           <>
             <StatusPill status={stale ? 'idle' : curMeta.status} label={curMeta.text} />
             <span>
-              {cur.account ? `(${cur.account}) ` : ''}checked {durationLabel(cur.ageSec + lag)} ago{cur.detail ? `: "${cur.detail}"` : ''}
+              {cur.account ? `(${maskEmail(cur.account)}) ` : ''}checked {durationLabel(cur.ageSec + lag)} ago{cur.detail ? `: "${cur.detail}"` : ''}
             </span>
           </>
         ) : (
@@ -514,6 +515,11 @@ function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: 
   )
 }
 
+/** "1 revoked machine" / "3 revoked machines": the fold under the live machines. */
+function revokedMachinesLabel(n: number): string {
+  return `${n} revoked machine${n === 1 ? '' : 's'}`
+}
+
 export function WorkersPanel({ projectId, now }: Props) {
   const path = projectId ? `/v1/admin/work/lanes?projectId=${encodeURIComponent(projectId)}` : '/v1/admin/work/lanes'
   const page = usePageData<WorkLanesData>(path, { scope: projectId ? 'project' : 'enumeration' })
@@ -566,6 +572,8 @@ export function WorkersPanel({ projectId, now }: Props) {
   const showApp = !projectId && new Set(data.lanes.map((l) => l.projectId)).size > 1
   // Live machines first, revoked ones last; two machines with one name get a short id.
   const machines = [...data.hosts].sort((a, b) => Number(a.revoked) - Number(b.revoked) || Number(b.online) - Number(a.online) || a.hostname.localeCompare(b.hostname))
+  const liveMachines = machines.filter((h) => !h.revoked)
+  const revokedMachines = machines.filter((h) => h.revoked)
   const help = (
     <HelpPopover label="How workers work" title="Workers on your computer" align="start">
       <p>
@@ -648,12 +656,31 @@ export function WorkersPanel({ projectId, now }: Props) {
         </Section>
       )}
 
-      <Section title={`Machines (${data.hosts.length})`} id="workers-hosts" icon={<IconServer />}>
-        <ul className="divide-y divide-edge-subtle">
-          {machines.map((h) => (
-            <HostCard key={`${h.id}:${h.lastHeartbeatAt}`} host={h} label={hostLabel(h, data.hosts)} now={now} onChanged={reload} />
-          ))}
-        </ul>
+      {/* Revoked machines fold into one line under the live ones: in full they made the page
+          mostly dead machines (lead, 2026-12-05). Their detail stays inside the fold. */}
+      <Section title={`Machines (${liveMachines.length})`} id="workers-hosts" icon={<IconServer />}>
+        {liveMachines.length > 0 ? (
+          <ul className="divide-y divide-edge-subtle" data-testid="workers-hosts-live">
+            {liveMachines.map((h) => (
+              <HostCard key={`${h.id}:${h.lastHeartbeatAt}`} host={h} label={hostLabel(h, data.hosts)} now={now} onChanged={reload} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-fg-muted" data-testid="workers-hosts-none-live">No machine can take work: every one here is revoked.</p>
+        )}
+        {revokedMachines.length > 0 && (
+          <details className="group mt-2" data-testid="workers-hosts-revoked">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-2xs text-fg-secondary hover:text-fg max-sm:min-h-10">
+              <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
+              <span className="font-medium">{revokedMachinesLabel(revokedMachines.length)}</span>
+            </summary>
+            <ul className="mt-1 divide-y divide-edge-subtle">
+              {revokedMachines.map((h) => (
+                <HostCard key={`${h.id}:${h.lastHeartbeatAt}`} host={h} label={hostLabel(h, data.hosts)} now={now} onChanged={reload} />
+              ))}
+            </ul>
+          </details>
+        )}
       </Section>
       {idleKeys}
 
