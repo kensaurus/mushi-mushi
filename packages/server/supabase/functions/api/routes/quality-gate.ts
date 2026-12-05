@@ -396,6 +396,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       await logAudit(db, projectId, userId, 'settings.updated', 'screens_serve_command', undefined, { screens_serve_command: patch.screens_serve_command }).catch(() => {})
     }
     return c.json({ ok: true, data: { projectId, serveCommand: patch.screens_serve_command, signInGrant: grantAudit } })
+  })
 
   // The Security page's "Ready to ship" row reads this: open AI fixes the gate holds or leaves to you.
   app.get('/v1/admin/quality/fixes', jwtAuth, async (c: Ctx) => {
