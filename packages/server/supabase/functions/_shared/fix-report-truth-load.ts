@@ -139,11 +139,62 @@ async function loadReviewVerdicts(db: TruthDb, attemptIds: string[]): Promise<Ma
   return latestReviewVerdicts(rows)
 }
 
+interface KeyHealth {
+  /** Providers with a working key (active, test ok) per project. */
+  healthyByProject: Map<string, Set<string>>
+  /** Providers with any key on file per project. */
+  checkedByProject: Map<string, Set<string>>
+}
+
+/** Key health a caller started reading early, and the projects it covers. */
+interface PrefetchedKeyHealth {
+  projectIds: string[]
+  load: Promise<KeyHealth>
+}
+
+function emptyKeyHealth(): KeyHealth {
+  return { healthyByProject: new Map(), checkedByProject: new Map() }
+}
+
+/** Which AI providers each project has a key for, and which of those work. */
+async function loadKeyHealth(db: TruthDb, projectIds: string[]): Promise<KeyHealth> {
+  const health = emptyKeyHealth()
+  const { healthyByProject, checkedByProject } = health
+  // A project's own keys and its organization's shared keys (ADR 0023).
+  const { data: projRows } = await db.from('projects').select('id, organization_id').in('id', projectIds)
+  const orgOf = new Map(((projRows ?? []) as Array<{ id: string; organization_id: string | null }>).map((p) => [p.id, p.organization_id]))
+  const orgIds = [...new Set([...orgOf.values()].filter((v): v is string => Boolean(v)))]
+  // Own, organization (ADR 0023) and owners' universal keys (ADR 0031): the
+  // same reads loadIntegrationSignals makes, so a nav-meta fan-out shares them.
+  const keys = await keyStatusRows(db as never, projectIds, orgIds)
+  const note = (pid: string, k: KeyStatusRow) => {
+    const checked = checkedByProject.get(pid) ?? new Set<string>()
+    checked.add(k.provider_slug)
+    checkedByProject.set(pid, checked)
+    if (k.status === 'active' && k.test_status === 'ok') {
+      const healthy = healthyByProject.get(pid) ?? new Set<string>()
+      healthy.add(k.provider_slug)
+      healthyByProject.set(pid, healthy)
+    }
+  }
+  for (const pid of projectIds) {
+    for (const k of keys.byProject.get(pid) ?? []) note(pid, k)
+    const org = orgOf.get(pid)
+    for (const k of org ? (keys.byOrg.get(org) ?? []) : []) note(pid, k)
+    for (const k of org ? (keys.universalByOrg.get(org) ?? []) : []) note(pid, k)
+  }
+  return health
+}
+
 export async function loadReportFixTruths(
   db: TruthDb,
   reportIds: Iterable<string>,
-  /** `reviews`: also read the review verdicts of open PRs (callers that derive bug_state). */
-  opts: { reviews?: boolean } = {},
+  /**
+   * `reviews`: also read the review verdicts of open PRs (callers that derive bug_state).
+   * `keyHealth`: key health already being read for these projects (loadRecentFixTruths starts it
+   * beside its window read); used when it covers every project the reports belong to.
+   */
+  opts: { reviews?: boolean; keyHealth?: PrefetchedKeyHealth } = {},
 ): Promise<LoadedFixTruths> {
   const ids = [...new Set(reportIds)].filter(Boolean)
   const reports = new Map<string, ReportTitleRow>()
@@ -163,34 +214,21 @@ export async function loadReportFixTruths(
     }),
   )
 
+  // The review verdicts need only the attempts: read them while the key health loads.
+  const openIds = opts.reviews ? openPrAttemptIds(attempts) : []
+  // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
+  const reviewsRead = openIds.length
+    ? loadReviewVerdicts(db, openIds).catch(() => new Map<string, string | null>())
+    : Promise.resolve(new Map<string, string | null>())
+
   const projectIds = [...new Set([...reports.values()].map((r) => r.project_id).filter(Boolean) as string[])]
-  const healthyByProject = new Map<string, Set<string>>()
-  const checkedByProject = new Map<string, Set<string>>()
-  if (projectIds.length > 0) {
-    // A project's own keys and its organization's shared keys (ADR 0023).
-    const { data: projRows } = await db.from('projects').select('id, organization_id').in('id', projectIds)
-    const orgOf = new Map(((projRows ?? []) as Array<{ id: string; organization_id: string | null }>).map((p) => [p.id, p.organization_id]))
-    const orgIds = [...new Set([...orgOf.values()].filter((v): v is string => Boolean(v)))]
-    // Own, organization (ADR 0023) and owners' universal keys (ADR 0031): the
-    // same reads loadIntegrationSignals makes, so a nav-meta fan-out shares them.
-    const keys = await keyStatusRows(db as never, projectIds, orgIds)
-    const note = (pid: string, k: KeyStatusRow) => {
-      const checked = checkedByProject.get(pid) ?? new Set<string>()
-      checked.add(k.provider_slug)
-      checkedByProject.set(pid, checked)
-      if (k.status === 'active' && k.test_status === 'ok') {
-        const healthy = healthyByProject.get(pid) ?? new Set<string>()
-        healthy.add(k.provider_slug)
-        healthyByProject.set(pid, healthy)
-      }
-    }
-    for (const pid of projectIds) {
-      for (const k of keys.byProject.get(pid) ?? []) note(pid, k)
-      const org = orgOf.get(pid)
-      for (const k of org ? (keys.byOrg.get(org) ?? []) : []) note(pid, k)
-      for (const k of org ? (keys.universalByOrg.get(org) ?? []) : []) note(pid, k)
-    }
-  }
+  const prefetched = opts.keyHealth
+  const { healthyByProject, checkedByProject } =
+    projectIds.length === 0
+      ? emptyKeyHealth()
+      : prefetched && projectIds.every((pid) => prefetched.projectIds.includes(pid))
+        ? await prefetched.load
+        : await loadKeyHealth(db, projectIds)
 
   // Derive per project so one project's healthy key never clears another's.
   const truths = new Map<string, ReportFixTruth>()
@@ -218,10 +256,7 @@ export async function loadReportFixTruths(
     for (const [rid, t] of derived) truths.set(rid, t)
   }
   if (!opts.reviews) return { truths, reports, attemptsByReport }
-  const openIds = openPrAttemptIds(attempts)
-  // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
-  const reviewVerdicts = openIds.length ? await loadReviewVerdicts(db, openIds).catch(() => new Map<string, string | null>()) : new Map<string, string | null>()
-  return { truths, reports, attemptsByReport, reviewVerdicts }
+  return { truths, reports, attemptsByReport, reviewVerdicts: await reviewsRead }
 }
 
 /**
@@ -237,6 +272,12 @@ export async function loadRecentFixTruths(
   if (projectIds.length === 0) {
     return { truths: new Map(), reports: new Map(), attemptsByReport: new Map() }
   }
+  // The key-health reads (projects, then the three key scopes) depend only on the projects, so
+  // they run beside the window read and the report reads instead of after them: 3 round trips
+  // where there were 5 or 6 (Server-Timing `fixes` was 427-1116 ms of /admin/projects).
+  const keyHealth: PrefetchedKeyHealth = { projectIds, load: loadKeyHealth(db, projectIds) }
+  // Read only if the window has reports; never an unhandled rejection when it has none.
+  keyHealth.load.catch(() => {})
   const { data } = await db
     .from('fix_attempts')
     .select('report_id')
@@ -245,7 +286,7 @@ export async function loadRecentFixTruths(
     .order('created_at', { ascending: false })
     .limit(2000)
   const ids = ((data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
-  return loadReportFixTruths(db, ids, opts)
+  return loadReportFixTruths(db, ids, { ...opts, keyHealth })
 }
 
 export interface FailedFixPreview {
