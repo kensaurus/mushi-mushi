@@ -20,8 +20,8 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
-import { prScreenPairFor } from './screen-pair-db.ts'
-import { queuePrBranchCapture } from './branch-capture-queue.ts'
+import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
+import { queueBranchCapture, queuePrBranchCapture } from './branch-capture-queue.ts'
 import { BRANCH_CAPTURE_QUEUED_MS, BRANCH_CAPTURE_TAKE } from './branch-capture.ts'
 import { releaseRunBudget } from './llm-reservations.ts'
 import { log } from './logger.ts'
@@ -152,6 +152,21 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
   return [(await readRow(db, { id: row.id })) ?? row]
 }
 
+/** The Mushi fix whose pull request this is (the lead of a combined fix), or null. */
+async function fixOfPr(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>): Promise<{ id: string; branch: string | null; pr_url: string | null } | null> {
+  const url = `https://github.com/${row.repo}/pull/${row.pr_number}`
+  const { data } = await db
+    .from('fix_attempts')
+    .select('id, branch, pr_url')
+    .eq('project_id', row.project_id)
+    .ilike('pr_url', url.replace(/[%_\\]/g, (c) => `\\${c}`))
+    .is('combined_into', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const f = ((data ?? []) as Array<{ id: string; branch: string | null; pr_url: string | null }>)[0]
+  return f ?? null
+}
+
 /** Is a worker of this app online that serves branches in its sandbox? */
 async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
   const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
@@ -198,19 +213,20 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
   if (uiTouched && files.complete && row.from_fork) {
     screens = { state: 'none', why: FORK_SCREENS_WHY }
   } else if (uiTouched && files.complete) {
-    const q = await queuePrBranchCapture(db as never, {
-      projectId: row.project_id,
-      prCheckId: row.id,
-      repo: row.repo,
-      branch: headRef,
-      headSha: row.head_sha,
-      baseRef: row.base_ref,
-      files: files.files.map((f) => f.filename),
-      requestedBy: null,
-      // "Check again" never waits on a capture that already failed for this head.
-      retryFailed: force,
-      now,
-    })
+    // A Mushi fix's PR: its quality gate captures the same head (ADR 0112). Share that one capture,
+    // so a fix PR never costs two worker runs and two AI reservations.
+    const fix = await fixOfPr(db, row)
+    const common = { projectId: row.project_id, headSha: row.head_sha, baseRef: row.base_ref, files: files.files.map((f) => f.filename), requestedBy: null, now }
+    const q = fix
+      ? await queueBranchCapture(db as never, { ...common, attempt: fix })
+      : await queuePrBranchCapture(db as never, {
+        ...common,
+        prCheckId: row.id,
+        repo: row.repo,
+        branch: headRef,
+        // "Check again" never waits on a capture that already failed for this head.
+        retryFailed: force,
+      })
     if (q.ok || q.code === 'ALREADY_CAPTURED') {
       const online = await branchWorkerOnline(db, row.project_id, now)
       const note = online
@@ -423,10 +439,12 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         ? ((await db.from('ux_runs').select('id, status, started_at, detail').eq('id', row.screens_run_id).maybeSingle()).data as { id: string; status: string; started_at: string; detail: string | null } | null)
         : null
       let screens: PrScreens | null = null
+      // A fix PR shares its fix's capture: read the pair by the run's own subject.
+      const fixId = run ? (((await db.from('ux_runs').select('current_progress').eq('id', run.id).maybeSingle()).data as { current_progress?: { fix_attempt_id?: string | null } } | null)?.current_progress?.fix_attempt_id ?? null) : null
       if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
       else if (run.status === 'failed' || run.status === 'stopped') screens = { state: 'none', why: run.detail ?? 'The screen capture failed.' }
       else if (run.status === 'done') {
-        const pair = await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
+        const pair = fixId ? await screenPairFor(db, row.project_id, fixId, row.head_sha) : await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
         screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
       } else if (now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS && run.status === 'queued') {
         const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'

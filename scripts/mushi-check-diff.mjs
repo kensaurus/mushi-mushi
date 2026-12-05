@@ -14,7 +14,9 @@
  * Usage:
  *   node scripts/mushi-check-diff.mjs origin/master..HEAD        compare the merge-base with HEAD
  *   node scripts/mushi-check-diff.mjs origin/master..HEAD --json  the result as JSON
- * Exit: 0 Pass or Not checked (printed with its reasons), 1 Hold, 2 usage error.
+ * Exit, as block mode reads it: 0 Pass; 1 Hold; 3 Not checked (a screen change this script
+ * cannot compare: in block mode it needs a person's recorded override or a real before/after);
+ * 2 usage error.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -87,10 +89,11 @@ if (asJson) {
   console.log(JSON.stringify({ base, head, mergeBase, files: files.length, ...result }, null, 2))
 } else {
   console.log(`Mushi check on ${base}..${head} (merge-base ${mergeBase.slice(0, 9)}, ${files.length} files): ${OUTCOME_WORD[result.outcome]}`)
+  if (result.outcome === 'not_checked') console.log('  Block mode: this commit needs an override with a reason, or its screens compared before and after.')
   for (const c of result.checks) {
     console.log(`  ${c.label}`)
     if (c.status !== 'pass' && c.status !== 'not_needed') console.log(`    ${c.detail}`)
     for (const h of c.hits ?? []) console.log(`    - ${h.file}:${h.line} [${h.rule}] ${h.message}`)
   }
 }
-process.exit(result.outcome === 'hold' ? 1 : 0)
+process.exit(result.outcome === 'hold' ? 1 : result.outcome === 'not_checked' ? 3 : 0)

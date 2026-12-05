@@ -12,10 +12,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
-const queued = vi.hoisted(() => ({ result: { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true } as Record<string, unknown>, calls: [] as unknown[] }))
+const queued = vi.hoisted(() => ({ result: { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true } as Record<string, unknown>, calls: [] as unknown[], fixCalls: [] as unknown[] }))
 vi.mock('../../supabase/functions/_shared/branch-capture-queue.ts', () => ({
   queuePrBranchCapture: async (_db: unknown, input: unknown) => {
     queued.calls.push(input)
+    return queued.result
+  },
+  queueBranchCapture: async (_db: unknown, input: unknown) => {
+    queued.fixCalls.push(input)
     return queued.result
   },
 }))
@@ -41,7 +45,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string } } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_repos') {
@@ -61,6 +65,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
       if (q.modifiers.includes('maybeSingle')) return { data: row }
       return { data: row && row.status !== 'done' ? [row] : [] }
     }
+    if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
     if (q.table === 'work_lanes') return { data: [] }
     if (q.table === 'work_hosts') return { data: [] }
     if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
@@ -75,6 +80,7 @@ const deps = (gh: Github) => ({ gh, detailsUrl: (p: string, c: string) => `https
 beforeEach(() => {
   queued.result = { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true }
   queued.calls = []
+  queued.fixCalls = []
 })
 
 describe('startPrCheck', () => {
@@ -114,6 +120,15 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'waiting', outcome: 'not_checked', screens_run_id: 'run-1', ui_touched: true })
     expect(calls.at(-1)!.body).toMatchObject({ status: 'in_progress' })
     expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Waiting for a worker of this app that serves branches')
+  })
+
+  it("a Mushi fix's PR shares its fix's capture: one worker run per head, never two", async () => {
+    const d = fakeDb({ serve: 'npm run dev', fix: { id: 'fix-9', branch: 'mushi/fix-9', pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1390' } })
+    const { gh } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(queued.calls).toEqual([])
+    expect(queued.fixCalls[0]).toMatchObject({ attempt: { id: 'fix-9' }, headSha: HEAD })
+    expect(row).toMatchObject({ status: 'waiting', screens_run_id: 'run-1' })
   })
 
   it("a fork's screen change is never captured on the owner's worker: Not checked, a person looks", async () => {
