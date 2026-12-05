@@ -31,7 +31,7 @@
  *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -39,6 +39,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Badge, Btn, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
+import { Details } from '../components/ui/Details'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
@@ -60,6 +61,7 @@ import {
   canDecide,
   CHECK_LABEL,
   dayAfter,
+  driftGroups,
   driftObjects,
   sharedDatabaseLine,
   driftObjectPlain,
@@ -589,8 +591,6 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
   )
 }
 
-/** Drift rows shown before "Show all": Fix it and the next finding stay on the first screen. */
-const DRIFT_ROWS_SHOWN = 5
 
 function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   // A database other apps share. A scan that sorted the objects by owner (f.drift) offers only this app's
@@ -606,8 +606,6 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
   const saved = f.ruleId === 'live_only' && f.state === 'open' ? (f.savedRemove ?? []) : []
   // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
   const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
-  const [allObjects, setAllObjects] = useState(false)
-  const shownObjects = allObjects ? objects : objects.slice(0, DRIFT_ROWS_SHOWN)
   const [confirmFix, setConfirmFix] = useState(false)
   const [fixWhy, setFixWhy] = useState('')
   const changed = objects.some((o) => o.remove !== remove.has(o.target))
@@ -671,16 +669,16 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}
+      {/* The drift list (2026-12-05): what Fix it does in one plain sentence, then the objects
+          behind a disclosure, grouped by table, one tick box each, names that wrap on a phone. The
+          live walk found 100 raw schema.table.policy rows, each with a box and a Keep badge, and
+          the page scrolling sideways at 390. */}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {objects.map((o) => (
-              <li key={o.target}>
-                <span className="text-fg">{driftObjectPlain(o.target)}</span> <code className="text-2xs text-fg-muted">{o.target}</code>
-              </li>
-            ))}
-          </ul>
+          <Details className="mt-1" summary={`See the ${objectsWord(objects.length)}`}>
+            <DriftList objects={objects} />
+          </Details>
         </div>
       )}
       {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
@@ -691,53 +689,51 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </p>
       )}
       {objects.length > 0 && !driftReadOnly && (
-        <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
-          <legend className="text-fg-secondary">{attributed ? "This app's own (only its migrations and name prefix match them): tick any that should not exist. Fix it drops those and writes the rest down as they are live." : 'Tick any that should not exist. Fix it drops those and writes the rest down as they are live.'}</legend>
-          <ul className="mt-1 flex flex-col">
-            {shownObjects.map((o) => (
-              <li key={o.target}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 py-1">
+        <div className="mt-2 text-sm">
+          <p className="text-fg-secondary">
+            {attributed
+              ? `This app's own ${objectsWord(objects.length)} (its migrations and name prefix match them): live, but in none of your repo's SQL files.`
+              : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
+            Fix it writes them into a migration as they are, so your repo matches. Tick any that should not exist to remove it instead.
+          </p>
+          <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
+            <fieldset data-testid="security-drift-objects">
+              <legend className="sr-only">Tick the ones to remove</legend>
+              <DriftList
+                objects={objects}
+                tick={(target) => (
                   <input
                     type="checkbox"
-                    aria-label={`Remove ${o.target}`}
-                    checked={remove.has(o.target)}
+                    aria-label={`Remove ${target}`}
+                    checked={remove.has(target)}
                     disabled={busy}
                     onChange={(e) => setRemove((cur) => {
                       const next = new Set(cur)
-                      if (e.target.checked) next.add(o.target)
-                      else next.delete(o.target)
+                      if (e.target.checked) next.add(target)
+                      else next.delete(target)
                       return next
                     })}
                     data-testid="security-drift-remove"
-                    className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm text-fg">{driftObjectPlain(o.target)}</span>
-                    <code className="block truncate text-2xs text-fg-muted" title={o.target}>{o.target}</code>
-                  </span>
-                  {o.remove && !remove.has(o.target) ? <span className="shrink-0 text-2xs text-fg-muted">marked for removal</span> : null}
-                  <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {objects.length > DRIFT_ROWS_SHOWN && (
-            <button type="button" onClick={() => setAllObjects((v) => !v)} className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline" data-testid="security-drift-all">
-              {allObjects ? 'Show fewer' : `Show all ${objects.length}`}
-            </button>
-          )}
-        </fieldset>
+                )}
+              />
+            </fieldset>
+          </Details>
+        </div>
       )}
       {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (
         <div className="mt-2 text-sm" data-testid="security-drift-unclaimed">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine({ apps: f.drift!.sharedWith, elsewhere: 0 }, true)}{f.drift!.ownerNote ? ` ${f.drift!.ownerNote}` : ''}</p>
           {unclaimed.length > 0 && (
             <>
-              <p className="mt-1 font-medium text-fg-secondary">Not in any connected app's migrations ({f.drift!.unclaimedCount}): listed, never removed</p>
-              <ul className="mt-1 flex flex-col gap-0.5">
-                {unclaimed.slice(0, 20).map((t) => <li key={t}><code className="text-xs">{t}</code></li>)}
-              </ul>
-              {f.drift!.unclaimedCount > 20 && <p className="text-xs text-fg-muted">and {f.drift!.unclaimedCount - 20} more</p>}
+              {/* The names fold away like the list above: a person reads the count, opens it to check one. */}
+              <Details className="mt-1" summary={`Not in any connected app's migrations (${f.drift!.unclaimedCount}): listed, never removed`}>
+                <ul className="flex flex-col gap-0.5">
+                  {unclaimed.slice(0, 20).map((t) => <li key={t} className="min-w-0 wrap-break-word">{t}</li>)}
+                </ul>
+                {f.drift!.unclaimedCount > 20 && <p className="text-xs text-fg-muted">and {f.drift!.unclaimedCount - 20} more</p>}
+              </Details>
             </>
           )}
           {f.drift!.excludedCount > 0 && <p className="mt-1 text-xs text-fg-muted">{f.drift!.excludedCount} more are in {f.drift!.sharedWith.length === 1 ? `${f.drift!.sharedWith[0]}'s` : "the other apps'"} migrations, so they are theirs and left out here.</p>}
@@ -788,6 +784,38 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </details>
       )}
     </li>
+  )
+}
+
+/** "100 objects" / "100 objects exist" (the drift list's count, in its own words). */
+function objectsWord(n: number, exist = false): string {
+  return `${n} ${n === 1 ? 'object' : 'objects'}${exist ? (n === 1 ? ' exists' : ' exist') : ''}`
+}
+
+/** The drift objects grouped by table (functions together), each name on its own line, wrapping. */
+function DriftList({ objects, tick }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {driftGroups(objects).map((g) => (
+        <div key={g.label}>
+          <p className="text-xs font-medium text-fg-secondary wrap-break-word">{g.label}</p>
+          <ul className="flex flex-col">
+            {g.items.map((o) => (
+              <li key={o.target} className="min-w-0">
+                {tick ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-8">
+                    {tick(o.target)}
+                    <span className="min-w-0 wrap-break-word" title={o.target}>{o.name}</span>
+                  </label>
+                ) : (
+                  <span className="block min-w-0 wrap-break-word py-0.5" title={o.target}>{o.name}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 

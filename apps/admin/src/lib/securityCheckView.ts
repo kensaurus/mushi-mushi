@@ -285,6 +285,24 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
     : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
+/**
+ * The drift objects grouped for reading (2026-12-05): a policy under its table, a function under
+ * "Functions", each with its own name and no schema. The live walk found 100 rows of
+ * `public.table.policy` in one column; a person scans by table. `target` stays the full name the
+ * server takes.
+ */
+export function driftGroups(objects: ReadonlyArray<{ target: string }>): Array<{ label: string; items: Array<{ target: string; name: string }> }> {
+  const groups = new Map<string, Array<{ target: string; name: string }>>()
+  for (const o of objects) {
+    const [schema, second, ...rest] = o.target.split('.')
+    const plain = (x: string) => (schema === 'public' ? x : `${schema}.${x}`)
+    const label = rest.length ? plain(second!) : 'Functions'
+    const name = rest.length ? rest.join('.') : second ? plain(second) : o.target
+    groups.set(label, [...(groups.get(label) ?? []), { target: o.target, name }])
+  }
+  return [...groups].map(([label, items]) => ({ label, items }))
+}
+
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
   if (!migration) return []
   return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))

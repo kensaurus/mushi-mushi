@@ -713,7 +713,9 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-drift-objects"]')).toBeNull()
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
-    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('public.execute_sql')
+    // Grouped and named for reading: functions together, no schema (2026-12-05); the full name is the title.
+    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('Functionsgrant_adminexecute_sql')
+    expect(row.querySelector('[data-testid="security-drift-shared"] [title="public.execute_sql"]')!.textContent).toBe('execute_sql')
     // Accepting it as it is stays possible.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
@@ -753,6 +755,31 @@ describe('made outside your migrations', () => {
     expect(row.querySelectorAll('input[data-testid="security-drift-remove"]')).toHaveLength(0)
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toContain('Mushi could not read the migrations of app-b')
+  })
+
+  it('reads: one sentence on what Fix it does, the objects folded and grouped by table, nothing said twice (2026-12-05)', async () => {
+    const policies = [
+      '-- object: public.notes.notes_owner_select | keep',
+      'create policy notes_owner_select on public.notes for select using (true);',
+      '',
+      '-- object: public.notes.Service role only | keep',
+      'create policy "Service role only" on public.notes for all using (false);',
+    ].join('\n')
+    state.data = response({ findings: [{ ...driftFinding(), migration: `${DRIFT}\n\n${policies}` }] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain("4 objects exist live but in none of your repo's SQL files. Fix it writes them into a migration as they are, so your repo matches.")
+    // No Keep/Remove badge beside each box: the box is the one control.
+    expect(row.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toMatch(/Keep|Remove/)
+    const folded = row.querySelector('[data-testid="security-drift-objects"]')!.closest('details') as HTMLDetailsElement
+    expect(folded.open).toBe(false)
+    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
+    const labels = [...row.querySelectorAll('[data-testid="security-drift-objects"] p')].map((p) => p.textContent)
+    expect(labels).toEqual(['Functions', 'notes'])
+    await tick(row, 'public.notes.Service role only')
+    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects (1 to remove)')
+    // The page reads: the SQL names sit only inside the closed list.
+    expect(comprehensionProblems(host)).toEqual([])
   })
 
   it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
