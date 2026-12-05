@@ -168,6 +168,16 @@ describe('AiScanSection', () => {
     expect(boxes).toEqual(['Our own package, released with this repo', 'Our app shows replies as plain text'])
   })
 
+  it('a closed finding a person accepted shows why and when, and Reopen takes it off the list and reopens the report', async () => {
+    await render(response({ findings: [finding({ reportId: 'r5', key: 'k9', title: 'Your model writes an image link a message asked for', state: 'dismissed' })] }))
+    await click('Show 1 closed')
+    expect(host.querySelector('[data-testid="ai-scan-accepted-reason"]')!.textContent).toBe('Accepted on 2026-12-01: ours')
+    await click('Reopen')
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/settings', '/v1/admin/reports/r5'])
+    expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toEqual([])
+    expect(JSON.parse(state.mutations[1]!.body!)).toEqual({ status: 'reopened' })
+  })
+
   it('Fix it dispatches through the normal fix pipeline', async () => {
     await render(response())
     await click('Fix it')
