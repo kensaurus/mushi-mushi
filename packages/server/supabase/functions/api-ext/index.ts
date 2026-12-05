@@ -93,7 +93,6 @@ import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-pl
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
-import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 
@@ -151,8 +150,7 @@ registerRecipeIngestRoutes(app)
 registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
 registerAccountsRegisterRoutes(app)
-// The Ops hub: app events, the console feed, the team's Slack bot (docs/execplans/ops-hub-slack.md).
-registerOpsRoutes(app)
+// The Ops hub moved to api-more on 2026-12-05 (ADR 0120 took api-ext past its upload budget).
 // Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)
 // Connected apps: the user's MCP clients and one Remove each (forwarded from api; api size budget).

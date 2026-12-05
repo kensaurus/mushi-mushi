@@ -27,8 +27,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
   { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
-  // ADR 0120: + POST …/slack-settings/test-incident.
-  { file: 'ops', register: 'registerOpsRoutes', count: 11 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
   // Moved from api-loop for its size budget (2026-12-04).
@@ -112,6 +110,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
+  { file: 'ops', register: 'registerOpsRoutes', count: 11 },
 ]
 
 describe('route groups that run in api-more', () => {

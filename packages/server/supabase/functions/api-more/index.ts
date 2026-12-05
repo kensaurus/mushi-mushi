@@ -38,6 +38,7 @@ import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
+import { registerOpsRoutes } from '../api/routes/ops.ts'
 
 ensureSentry('api-more')
 
@@ -67,6 +68,9 @@ registerByokUsageMeterRoutes(app)
 
 // The codebase diagram and its public page: moved from api-loop at its upload budget (2026-12-05).
 registerRepoDiagramRoutes(app)
+// The Ops hub (docs/execplans/ops-hub-slack.md, ADR 0120): app events, the console feed and settings,
+// the ops key and the team's Slack bot. Moved from api-ext on 2026-12-05 for its upload budget.
+registerOpsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

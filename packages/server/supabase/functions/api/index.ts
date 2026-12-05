@@ -1036,8 +1036,9 @@ forwardToApiExt([
 ]);
 // The Ops hub (ops.ts, docs/execplans/ops-hub-slack.md): app events (ops:write key), the console
 // feed and settings, the ops key, and the team's Slack bot (slash command, buttons). Served by
-// api-ext (api size budget); the Slack Request URLs stay /functions/v1/api/v1/ops/slack/*.
-forwardToApiExt([
+// api-more since 2026-12-05 (api-ext's upload budget, ADR 0120); the Slack Request URLs stay
+// /functions/v1/api/v1/ops/slack/*.
+forwardToApiMore([
   '/v1/ops/events',
   '/v1/ops/slack/commands',
   '/v1/ops/slack/interactions',
@@ -1049,7 +1050,7 @@ forwardToApiExt([
   // ADR 0120: "Run a test incident" (open → repeat → resolve, one message edited in place).
   '/v1/admin/ops/slack-settings/test-incident',
   '/v1/admin/projects/:id/ops-key',
-  // Service role only; sentry-ingest posts straight to api-ext, this keeps the paths aligned.
+  // Service role only; sentry-ingest posts straight to api-more, this keeps the paths aligned.
   '/v1/internal/ops/sentry',
 ]);
 // Security proof and release kits (Plan 025 P4-P6, ADR 0074); api size budget.
