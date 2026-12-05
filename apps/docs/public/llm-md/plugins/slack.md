@@ -94,12 +94,12 @@ Commands → `/mushi`** at `<functions-url>/api/v1/webhooks/slack/commands`):
 | Command | What happens |
 | --- | --- |
 | `/mushi list` | The latest 10 open reports, linked to the console |
-| `/mushi open ` | One report's summary and console link |
-| `/mushi resolve ` | Marks it resolved, the same as the card's **Resolve ✓** |
-| `/mushi reply  ` | Answers the person who reported it. Same path as **Reply to reporter**: they see your message word for word in your app, and get an email or push only if they opted in |
-| `/mushi voice ` | Voice intake by text; see [Voice intake](/integrations/voice-intake) |
+| `/mushi open <id>` | One report's summary and console link |
+| `/mushi resolve <id>` | Marks it resolved, the same as the card's **Resolve ✓** |
+| `/mushi reply <id> <message>` | Answers the person who reported it. Same path as **Reply to reporter**: they see your message word for word in your app, and get an email or push only if they opted in |
+| `/mushi voice <text>` | Voice intake by text; see [Voice intake](/integrations/voice-intake) |
 
-`` is the full report id or its first 6+ characters. Replies are capped at
+`<id>` is the full report id or its first 6+ characters. Replies are capped at
 2,000 characters and only reach reports filed from your app's widget.
 
 The reporter sees a reply from "Developer". Every reply sent from Slack, by
@@ -112,8 +112,8 @@ the channel) it came from.
 [`@mushi-mushi/plugin-slack-app`](https://www.npmjs.com/package/@mushi-mushi/plugin-slack-app)
 
 You don't need the package on Mushi Mushi Cloud. It holds the pieces for hosting
-the Slack side yourself: the slash command router (`list`, `open `,
-`resolve `, `help`), `verifySlackRequest`, the OAuth helpers
+the Slack side yourself: the slash command router (`list`, `open <id>`,
+`resolve <id>`, `help`), `verifySlackRequest`, the OAuth helpers
 (`buildInstallUrl`, `exchangeCode`), the app manifest, and
 `createSlackPlugin`, which posts `report.classified`, `fix.proposed`,
 `fix.applied` and `report.status_changed` to a Slack incoming webhook.

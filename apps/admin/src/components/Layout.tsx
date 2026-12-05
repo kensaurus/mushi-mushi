@@ -1099,7 +1099,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   aria-label="Open keyboard shortcuts"
                   className="h-8 w-8 p-0 border-0"
                 >
-                  <span aria-hidden className="font-mono text-xs leading-none">?</span>
+                  <span aria-hidden className="text-xs font-semibold leading-none">?</span>
                 </Btn>
               </Tooltip>
               <AskMushiLauncherButton

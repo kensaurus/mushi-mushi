@@ -10,7 +10,8 @@
 
 const LLM_API_KEY_RX = /\bsk-[A-Za-z0-9_*=-]{8,}/gi;
 const BEARER_TOKEN_RX = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
-const CURSOR_API_KEY_RX = /\bcrsr_[A-Za-z0-9._~+/=-]{8,}/gi;
+// Cursor user keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>).
+const CURSOR_API_KEY_RX = /\b(?:crsr_[A-Za-z0-9._~+/=-]{8,}|grok_[A-Fa-f0-9]{16,}_[A-Fa-f0-9]{16,}|key_[a-f0-9]{64})/gi;
 const FIRECRAWL_API_KEY_RX = /\bfc-[A-Za-z0-9._~+/=-]{8,}/gi;
 const BROWSERBASE_API_KEY_RX = /\bbb_[A-Za-z0-9._~+/=-]{8,}/gi;
 const SECRET_ASSIGNMENT_RX =
@@ -21,7 +22,7 @@ export function sanitizeLlmError(value: unknown): string {
   return String(value)
     .replace(LLM_API_KEY_RX, 'sk-[redacted]')
     .replace(BEARER_TOKEN_RX, 'Bearer [redacted]')
-    .replace(CURSOR_API_KEY_RX, 'crsr_[redacted]')
+    .replace(CURSOR_API_KEY_RX, (m) => `${m.slice(0, m.indexOf('_') + 1)}[redacted]`)
     .replace(FIRECRAWL_API_KEY_RX, 'fc-[redacted]')
     .replace(BROWSERBASE_API_KEY_RX, 'bb_[redacted]')
     .replace(SECRET_ASSIGNMENT_RX, '$1[redacted]');

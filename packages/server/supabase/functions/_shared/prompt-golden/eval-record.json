@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-02T14:05:30.570Z",
+  "recordedAt": "2026-12-04T10:33:19.507Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
@@ -14,7 +14,7 @@
       "packages/server/supabase/functions/_shared/report-category.ts": "2a88410a9ff6bf16df78a4a7d70e24e940c7e585ad4b390127cddc09a0715fa6",
       "packages/server/supabase/functions/_shared/host-diagnostics.ts": "20c1629aed33a87a6b5bd4194a04f897414c1b1ab5d17539124ee862716d2806",
       "packages/server/supabase/functions/_shared/sanitize.ts": "fe5664829479c926256f69fbf790b72d326bb929e141f15d10f03a18d20f3331",
-      "packages/server/supabase/functions/_shared/pii-scrubber.ts": "0aedeb17e4333526b728dc1f1687f7097245258b2785f9c21ce8f375d01904b3",
+      "packages/server/supabase/functions/_shared/pii-scrubber.ts": "19f038f0a26c3b673e32c60e4454889ebaf0d64036ba8535d6ff2d9f476b4a6b",
       "packages/server/supabase/functions/_shared/prompt-golden.ts": "2ccc84645b118e1c4d842e5c1a9798faf09a775b7b4c717ca9783a0d87f197df",
       "packages/server/supabase/functions/_shared/prompt-eval.ts": "0ad3073d5994bc432736b80dab1af574a70d19bb79edaf732bfde55a45d332ec"
     },
@@ -40,7 +40,7 @@
       "score": 0.9688,
       "minScore": 0.7,
       "passed": true,
-      "previousScore": 0.9375,
+      "previousScore": 0.9688,
       "misses": [
         {
           "id": "s1-blurry-images",

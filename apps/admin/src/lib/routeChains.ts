@@ -304,6 +304,29 @@ export function buildOverview(snapshot: OpsSnapshot, providers: readonly string[
   })
 }
 
+interface StepState {
+  /** Null when the router tries it; else why it skips it, the same rule as the overview's offReason. */
+  off: 'step' | 'provider' | null
+  /** What the step says beside its name: "", "off", or "off for all apps". */
+  word: string
+}
+
+/**
+ * Each step of a fallback order as the router sees it, and a line when some are skipped. A
+ * provider switched off for every app was only struck through, so Anthropic read as a live
+ * fallback step beside Together's "off" (scorecard 2026-12-03 C8). `line` says how many steps the
+ * router really tries when that is fewer than all ("1 of 3 steps can run").
+ */
+export function chainStepStates(steps: readonly Pick<ChainStep, 'provider' | 'enabled'>[], health: ReadonlyMap<string, ProviderHealth>): { steps: StepState[]; line: string | null } {
+  const states = steps.map((s): StepState => {
+    if (health.get(s.provider)?.killed) return { off: 'provider', word: 'off for all apps' }
+    return s.enabled ? { off: null, word: '' } : { off: 'step', word: 'off' }
+  })
+  const live = states.filter((s) => s.off === null).length
+  const line = live === steps.length ? null : live === 0 ? 'No step can run' : `${live} of ${steps.length} ${steps.length === 1 ? 'step' : 'steps'} can run`
+  return { steps: states, line }
+}
+
 /**
  * The page's one line: each routed provider in a word or two, then open incidents.
  * "OpenAI healthy · OpenRouter no health check yet · Anthropic off for all apps · 0 open incidents".

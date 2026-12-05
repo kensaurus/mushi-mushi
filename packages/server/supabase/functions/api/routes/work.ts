@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/work.ts
- * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-ext`
+ * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-loop`
  *          (deploy size limit; `api` forwards these paths).
  *
  *   The daemon (`mushi work --daemon`), with a worker:run key only:
@@ -36,6 +36,8 @@
  *                                          one or two rows; answers the fresh queue
  *     PATCH  /v1/admin/work/hosts/:id      host guards (console session, the host's owner)
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
+ *     POST   /v1/admin/work/hosts/:id/lanes { paused } pause or resume every lane of one machine
+ *                                          (console session, non-viewers of each lane's app; audited)
  *     POST   /v1/admin/work/key            { projectIds, label?, expiresInDays? } mint a worker:run key (mcp:write)
  *     GET    /v1/admin/work/code-audit/backlog, POST …/code-audit/collapse: work-collapse.ts
  *            (`mushi work --collapse-backlog`, ADR 0065)
@@ -63,10 +65,10 @@ import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WOR
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
-import { claimFreshEyes, endFreshEyesRun, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
+import { claimFreshEyes, endFreshEyesRun, webCaptureAccount, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
 import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
 import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
-import { CAPTURE_TAKE } from '../../_shared/screens-capture-queue.ts'
+import { CAPTURE_TAKE, CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -89,12 +91,16 @@ import {
   MIN_SEVERITIES,
   onePerGroup,
   parseClaimDone,
+  missingColumn,
+  selectWithFallback,
+  accountRoutingFrom,
   parseHostGuards,
   parseLaneSettings,
   rankWorkCandidates,
   type AttemptLite,
   type LaneConfig,
   type MinSeverity,
+  takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
@@ -126,6 +132,8 @@ export const QUEUE_REQUEST_MAX = 50
 const QUEUE_MOVES = ['top', 'up', 'down', 'bottom', 'remove'] as const
 type QueueMove = (typeof QUEUE_MOVES)[number]
 const CLOSED_STATUSES = new Set(['fixed', 'verified', 'dismissed'])
+/** Claim outcomes that answered a report: another lane's queue row from before the answer is spent. */
+const ANSWERED_OUTCOMES: ReadonlySet<string> = new Set(['pr_opened', 'pushed', 'no_change', 'verdict', 'gone'])
 export const WORKER_KEY_SCOPES = ['worker:run'] as const
 export const WORKER_KEY_MINTS_PER_HOUR = 10
 /** How long a worker key may live, in days; left out, the key lasts until it is revoked. */
@@ -268,28 +276,31 @@ async function ownClaim(db: Db, c: Ctx, claimId: string): Promise<ClaimRow | Ref
  * at most once a week per report on its own (ADR 0048): after that a person
  * decides, with /pipeline's "Requeue".
  */
-async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, source: 'requeue' | 'lease_expired', now: Date): Promise<boolean> {
+async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, source: 'requeue' | 'lease_expired', now: Date, opts: { always?: boolean } = {}): Promise<boolean> {
   // Conflict and audit claims hold no report: there is nothing to put back.
   if (!claim.report_id) return false
-  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
-  const { data: earlier, error } = await db
-    .from('work_claims')
-    .select('claimed_at')
-    .eq('report_id', claim.report_id)
-    .eq('auto_requeued', true)
-    .gte('claimed_at', since)
-  if (error) {
-    wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: error.message })
-    return false
+  if (!opts.always) {
+    const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+    const { data: earlier, error } = await db
+      .from('work_claims')
+      .select('claimed_at')
+      .eq('report_id', claim.report_id)
+      .eq('auto_requeued', true)
+      .gte('claimed_at', since)
+    if (error) {
+      wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: error.message })
+      return false
+    }
+    if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
   }
-  if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
   const lane: QueueLane = { id: claim.lane_id, projectId: claim.project_id, hostId: claim.host_id }
   const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now })
   if ('error' in q) {
     wlog.warn('auto requeue failed', { claimId: claim.id, err: q.error })
     return false
   }
-  await db.from('work_claims').update({ auto_requeued: true, updated_at: now.toISOString() }).eq('id', claim.id)
+  // The once-a-week mark is for the report's own failures, not a spent account's.
+  if (!opts.always) await db.from('work_claims').update({ auto_requeued: true, updated_at: now.toISOString() }).eq('id', claim.id)
   return true
 }
 
@@ -363,6 +374,9 @@ const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at,
  */
 export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
   const skillOnly = lane.mode === 'skill'
+  // "Queue only" (Takes): no ranked report at all, decided before the floor
+  // below, where an unknown value would read as "every severity".
+  const queueOnly = takesQueueOnly(lane.min_severity)
   const { data: queueRows, error: qErr } = await db
     .from('work_queue')
     .select('report_id, position, created_at')
@@ -374,7 +388,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   const queued = ((queueRows ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
 
   const lists = await Promise.all(
-    (skillOnly ? [] : ['classified', 'reopened']).map((status) =>
+    (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
       db
         .from('reports')
         .select(CANDIDATE_COLUMNS)
@@ -408,6 +422,31 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(r)
     }
+    // A queued report another lane already answered after it was queued here
+    // (a PR, a verdict such as "already fixed", no change) leaves the queue:
+    // report 049cd260 ran on a second lane 7 minutes after the first lane's
+    // verdict (2026-12-04). Two lanes never hold one report at once
+    // (uq_work_claims_active_report); this stops the second run in a row.
+    // Re-queue it after the answer to run it again on purpose.
+    if (queuedReports.length) {
+      const queuedAt = new Map(((queueRows ?? []) as Array<{ report_id: string; created_at: string }>).map((r) => [r.report_id, Date.parse(r.created_at)]))
+      const { data: answered, error: ansErr } = await db
+        .from('work_claims')
+        .select('report_id, lane_id, outcome, finished_at')
+        .in('report_id', queuedReports.map((r) => r.id))
+        .neq('lane_id', lane.id)
+        .in('outcome', [...ANSWERED_OUTCOMES])
+      if (ansErr) throw new Error(`answered claims read failed: ${ansErr.message}`)
+      const done = new Set(
+        ((answered ?? []) as Array<{ report_id: string; finished_at: string | null }>)
+          .filter((a) => Date.parse(a.finished_at ?? '') > (queuedAt.get(a.report_id) ?? Infinity))
+          .map((a) => a.report_id),
+      )
+      if (done.size) {
+        queuedReports = queuedReports.filter((r) => !done.has(r.id))
+        stale.push(...done)
+      }
+    }
     // A queued report that was fixed, dismissed or deleted meanwhile leaves the queue.
     if (stale.length) await db.from('work_queue').delete().eq('lane_id', lane.id).in('report_id', stale)
   }
@@ -420,14 +459,14 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
   if ('error' in elsewhere) throw new Error(`work queues read failed: ${elsewhere.error}`)
   const inflight = new Set<string>()
   const attempts = new Map<string, AttemptLite[]>()
-  const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null }> = []
+  const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null; account_spent?: boolean | null }> = []
   // Skipped runs (6 h) and machine failures (24 h) in one read; each check keeps its own window.
   const endedSince = new Date(now.getTime() - REPORT_INFRA_WINDOW_MS).toISOString()
   for (const part of chunks(ids)) {
     const [jobs, att, skips] = await Promise.all([
       db.from('fix_dispatch_jobs').select('report_id').in('report_id', part).in('status', ['queued', 'running']),
       db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', part),
-      db.from('work_claims').select('report_id, outcome, failure_kind, finished_at').in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince),
+      selectWithFallback<unknown[]>((cols) => db.from('work_claims').select(cols).in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince), 'report_id, outcome, failure_kind, finished_at, account_spent', 'report_id, outcome, failure_kind, finished_at'),
     ])
     if (jobs.error) throw new Error(`dispatch jobs read failed: ${jobs.error.message}`)
     if (att.error) throw new Error(`fix attempts read failed: ${att.error.message}`)
@@ -561,14 +600,13 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (activeErr) return err(c, 'DB_ERROR', 'Could not read the lane\'s claims.', 500)
   const block = laneClaimBlock(cfg, ((active ?? []) as unknown[]).length, now)
   if (block) return c.json({ ok: true, data: { claim: null, reason: block } })
-  const { data: recentRuns } = await db
-    .from('work_claims')
-    .select('failure_kind, detail, finished_at')
-    .eq('lane_id', lane.id)
-    .not('finished_at', 'is', null)
-    .order('claimed_at', { ascending: false })
-    .limit(6)
-  const backoff = laneInfraBackoff((recentRuns ?? []) as Array<{ failure_kind: string | null; detail: string | null; finished_at: string | null }>, now)
+  // ADR 0109: account_spent runs neither count nor break the streak (a database without the column reads as before).
+  const { data: recentRuns } = await selectWithFallback<unknown[]>(
+    (cols) => db.from('work_claims').select(cols).eq('lane_id', lane.id).not('finished_at', 'is', null).order('claimed_at', { ascending: false }).limit(8),
+    'failure_kind, detail, finished_at, account_spent',
+    'failure_kind, detail, finished_at',
+  )
+  const backoff = laneInfraBackoff((recentRuns ?? []) as Array<{ failure_kind: string | null; detail: string | null; finished_at: string | null; account_spent?: boolean | null }>, now)
   if (backoff) return c.json({ ok: true, data: { claim: null, reason: backoff } })
   const leaseUntil = new Date(now.getTime() + WORK_LEASE_MS).toISOString()
   // A first-time user test someone pressed Run now on goes before the lane's own work.
@@ -587,16 +625,19 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     }
   }
   // A Screens capture someone pressed Capture now on (ADR 0079), for a daemon that drives an emulator.
-  if ((host.takes ?? []).includes(CAPTURE_TAKE)) {
+  // A website's signed-in pages (ADR 0110) go to a daemon that says it takes them ('screens_web').
+  if ((host.takes ?? []).includes(CAPTURE_TAKE) || (host.takes ?? []).includes(CAPTURE_WEB_TAKE)) {
     let cap
     try {
-      cap = await claimCapture(db, lane, host, now, leaseUntil, deps.capture ?? defaultCaptureClaimDeps)
+      const capDeps = deps.capture ?? defaultCaptureClaimDeps
+      // A signed-in check's account is made under the first-time user test's grant rules (ADR 0110).
+      cap = await claimCapture(db, lane, host, now, leaseUntil, { ...capDeps, account: capDeps.account ?? ((d, row, h, at) => webCaptureAccount(d, row, h, at, deps.freshEyes())) })
     } catch (e) {
       wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
       return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)
     }
     if (cap) {
-      // The answer holds the build's download address: never cached.
+      // The answer holds the build's download address, or a test account's password: never cached, shown once.
       c.header('Cache-Control', 'no-store')
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
@@ -616,12 +657,13 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
   }
+  // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
+  const madeBy = { model: typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null, agent: laneAgentOf(lane) ?? null }
   const won = await claimFirstFree(candidates, async (r) => {
-    const { data, error } = await db
-      .from('work_claims')
-      .insert({ kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() })
-      .select('id')
-      .single()
+    const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() }
+    let { data, error } = await db.from('work_claims').insert({ ...base, ...madeBy }).select('id').single()
+    // Before migration 20261204500000 the columns are missing: claim without them rather than stop the worker.
+    if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
     if (error?.code === '23505') return { won: false as const }
     if (error || !data) throw new Error(`claim insert failed: ${error?.message ?? 'no row'}`)
     return { won: true as const, claimId: (data as { id: string }).id }
@@ -631,7 +673,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   }
   if (!won) {
-    const reason = cfg.mode === 'skill' ? "Nothing to work on: no skill-run round waits in this lane's queue." : 'Nothing to work on: no queued or open report is free.'
+    const reason = cfg.mode === 'skill'
+      ? "Nothing to work on: no skill-run round waits in this lane's queue."
+      : takesQueueOnly(lane.min_severity)
+        ? "Nothing to work on: this lane takes only its queue, and no queued report is free."
+        : 'Nothing to work on: no queued or open report is free.'
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
@@ -798,22 +844,28 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const { data: fix } = await db.from('fix_attempts').select('id, report_id').eq('id', d.fixId).maybeSingle()
     if ((fix as { report_id?: string } | null)?.report_id === own.report_id) fixId = d.fixId
   }
-  const { data: ended } = await db
-    .from('work_claims')
-    .update({
-      status: 'done',
-      outcome: d.outcome,
-      failure_kind: d.failureKind,
-      fix_attempt_id: fixId,
-      pr_url: d.prUrl,
-      detail: d.detail,
-      head_after: own.kind === 'conflict' ? d.headAfter : null,
-      finished_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    })
-    .eq('id', own.id)
-    .eq('status', 'active')
-    .select('id')
+  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
+  if (fixId) {
+    const { data: claimModel } = await db.from('work_claims').select('model').eq('id', own.id).maybeSingle()
+    const model = (claimModel as { model?: string | null } | null)?.model
+    if (model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
+  }
+  const endFields = {
+    status: 'done',
+    outcome: d.outcome,
+    failure_kind: d.failureKind,
+    fix_attempt_id: fixId,
+    pr_url: d.prUrl,
+    detail: d.detail,
+    head_after: own.kind === 'conflict' ? d.headAfter : null,
+    finished_at: now.toISOString(),
+    updated_at: now.toISOString(),
+  }
+  const endClaim = (fields: Record<string, unknown>) => db.from('work_claims').update(fields).eq('id', own.id).eq('status', 'active').select('id')
+  // ADR 0109: which Cursor account paid; a database without the columns yet still ends the claim.
+  let endedRes = await endClaim(d.account ? { ...endFields, cursor_account_id: d.account.id, account_spent: d.account.spent } : endFields)
+  if (d.account && missingColumn(endedRes.error)) endedRes = await endClaim(endFields)
+  const ended = endedRes.data
   if (!ended || (ended as unknown[]).length === 0) return err(c, 'CLAIM_ENDED', 'This claim already ended.', 409)
   if (own.kind === 'conflict') {
     const { data: laneRow } = await db.from('work_lanes').select('name').eq('id', own.lane_id).maybeSingle()
@@ -829,7 +881,8 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now, fixId, deps)
-  const requeued = d.failureKind === 'infra' ? await autoRequeue(db, own, d.failureKind, 'requeue', now) : false
+  // A spent account's refusal is not the report's: it goes back every time (the worker sets that account aside).
+  const requeued = d.failureKind === 'infra' ? await autoRequeue(db, own, d.failureKind, 'requeue', now, { always: d.account?.spent === true }) : false
   return c.json({ ok: true, data: { requeued } })
 }
 
@@ -1014,10 +1067,11 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     ? []
     : workerKeys.filter((k) => !used.has(k.id)).map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
-  const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown }>()
+  const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>()
   if (hosts.size) {
-    const { data, error } = await db.from('work_hosts').select('id, cursor_account, cursor_login').in('id', [...hosts.keys()])
-    if (!error) for (const r of (data ?? []) as Array<{ id: string; cursor_account: string | null; cursor_login: unknown }>) accounts.set(r.id, r)
+    // ADR 0109: the routing settings of machines with several Cursor accounts (read without them before the migration).
+    const { data, error } = await selectWithFallback<unknown[]>((cols) => db.from('work_hosts').select(cols).in('id', [...hosts.keys()]), 'id, cursor_account, cursor_login, account_routing', 'id, cursor_account, cursor_login')
+    if (!error) for (const r of (data ?? []) as Array<{ id: string; cursor_account: string | null; cursor_login: unknown; account_routing?: unknown }>) accounts.set(r.id, r)
   }
 
   const laneIds = lanes.map((l) => l.id)
@@ -1099,6 +1153,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
         // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
         canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
+        // Who pays (ADR 0109): the order, caps and stops its owner set; the meters are in status.accounts.
+        accountRouting: accountRoutingFrom(accounts.get(h.id)?.account_routing ?? null),
       })),
       lanes: lanes
         .map((l) => {
@@ -1182,6 +1238,10 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // 42703 from Postgres, PGRST204 from PostgREST's schema cache: the column is not there yet.
   if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
     return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
+  }
+  // 23514: the min_severity check from before migration 20261204430000 refuses "queue_only".
+  if ((error as { code?: string } | null)?.code === '23514' && takesQueueOnly(parsed.value.min_severity)) {
+    return err(c, 'NOT_READY', '"Queue only" needs a database update that is not applied yet. Try again after the next release.', 503)
   }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
   await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
@@ -1364,6 +1424,80 @@ async function patchHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   return c.json({ ok: true, data: { id: host.id, guards } })
 }
 
+/** "2026-12-03 22:00 UTC": a stop date in a result line (the console shows it as written). */
+const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+
+/**
+ * "Pause all lanes" / "Resume all lanes" on one machine: one request instead
+ * of a toggle per lane (an owner had 19). The same rule as one lane's toggle:
+ * a non-viewer of each lane's app; lanes of apps the caller cannot open are
+ * left alone and not named. A revoked machine refuses the whole request.
+ * Resuming skips a lane whose stop date passed (it would still take nothing):
+ * the answer names it and why. One audit row per changed lane, written first.
+ */
+async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const now = deps.now()
+  const userId = c.get('userId') as string
+  const hostId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(hostId)) return err(c, 'VALIDATION_ERROR', 'host id must be a uuid.', 400)
+  const body = (await c.req.json().catch(() => null)) as { paused?: unknown } | null
+  if (typeof body?.paused !== 'boolean') return err(c, 'VALIDATION_ERROR', 'Send paused: true to pause every lane, or false to resume them.', 400)
+  const paused = body.paused
+  const { data: hostRow, error: hostErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('id', hostId).maybeSingle()
+  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the worker.', 500)
+  const { data: laneRows, error: laneErr } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('host_id', hostId))
+  if (laneErr) return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
+  const host = hostRow as HostRow | null
+  const lanes = ((laneRows ?? []) as LaneRow[])
+  const access = lanes.length ? await deps.accessMany(c, db, userId, [...new Set(lanes.map((l) => l.project_id))]) : new Map()
+  const visible = lanes.filter((l) => access.get(l.project_id)?.allowed)
+  if (!host || (host.owner_user_id !== userId && visible.length === 0)) return err(c, 'NOT_FOUND', 'Worker not found.', 404)
+  if (host.revoked_at) return err(c, 'HOST_REVOKED', `${host.hostname} was revoked, so its lanes take nothing. Set the machine up again with mushi worker install.`, 409)
+
+  type LaneNote = { id: string; name: string; projectId: string }
+  const changed: LaneRow[] = []
+  const unchanged: LaneNote[] = []
+  const skipped: Array<LaneNote & { reason: string }> = []
+  const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
+  for (const l of visible) {
+    if (access.get(l.project_id)?.role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
+    else if (l.paused === paused) unchanged.push(note(l))
+    else if (!paused && l.stop_at && Date.parse(l.stop_at) <= now.getTime()) {
+      skipped.push({ ...note(l), reason: `Its stop date passed (${utcMinute(new Date(l.stop_at).toISOString())}). Clear or move the date in its settings, then resume it.` })
+    } else changed.push(l)
+  }
+  if (changed.length > 0) {
+    const refused = await requireAudit(c as never, db as never, changed.map((l) => ({
+      projectId: l.project_id,
+      actorId: userId,
+      action: 'settings.updated' as const,
+      resourceType: 'work_lane',
+      resourceId: l.id,
+      metadata: { lane: l.name, paused, host: host.hostname, all_lanes_of_host: true },
+    })))
+    if (refused) return refused
+    const { error } = await db
+      .from('work_lanes')
+      .update({ paused, updated_by: userId, updated_at: now.toISOString() })
+      .in('id', changed.map((l) => l.id))
+    if (error) return err(c, 'DB_ERROR', 'The lanes could not be changed. Nothing was saved.', 500)
+  }
+  return c.json({
+    ok: true,
+    data: {
+      hostId: host.id,
+      hostname: host.hostname,
+      paused,
+      changed: changed.map(note),
+      unchanged,
+      skipped,
+      // Resumed but still set to drain: they finish what runs and take nothing new.
+      draining: paused ? [] : changed.filter((l) => l.drain).map(note),
+    },
+  })
+}
+
 async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const now = deps.now().toISOString()
@@ -1475,6 +1609,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.post('/v1/admin/work/lanes/:id/queue/move', deps.jwtAuth, (c) => moveQueue(c as Ctx, deps))
   app.patch('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => patchHost(c as Ctx, deps))
   app.delete('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => deleteHost(c as Ctx, deps))
+  app.post('/v1/admin/work/hosts/:id/lanes', deps.jwtAuth, (c) => setHostLanesPaused(c as Ctx, deps))
   app.post('/v1/admin/work/key', deps.adminOrApiKeyWrite, (c) => mintWorkerKey(c as Ctx, deps))
   // ADR 0065: `mushi work --collapse-backlog` (one-shot, reversible by its tag).
   registerCodeAuditCollapseRoutes(app as never, deps)

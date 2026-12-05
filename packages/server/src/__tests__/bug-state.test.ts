@@ -209,6 +209,26 @@ describe('every state', () => {
     const s = stateOf(PERSON, [attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9, pr_state: 'closed' })])
     expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' } })
     expect(s.line).toMatch(/^PR #9 was closed without merging/)
+    // The line says "or close the bug": the page offers that close beside the main button (P-SBC2).
+    expect(s.close_offered).toBe(true)
+  })
+
+  // Console walk 2026-12-04 (report page gap B): a fix PR folded into a batch keeps the report in
+  // Fixing (F8), and the chip said Diagnosed beside a Status of Fixing.
+  it('Fixing, not Diagnosed: a PR closed because it was folded into a batch that has not shipped', () => {
+    const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
+    const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698 }, [closed])
+    expect(s).toMatchObject({ state: 'drafting', label: 'Fixing', action: { kind: 'none' } })
+    expect(s.line).toBe('PR #1692 closed, folded into PR #1698. The bug stays in Fixing until #1698 ships.')
+    // Not folded, or no longer in Fixing: the closed PR reads as before.
+    expect(stateOf({ ...PERSON, status: 'classified', folded_into_pr: 1698 }, [closed]).state).toBe('diagnosed')
+    expect(stateOf({ ...PERSON, status: 'fixing' }, [closed]).state).toBe('diagnosed')
+  })
+
+  it('reads the fold from the detail row and from the list alias', () => {
+    expect(bugStateReportInput({ status: 'fixing', custom_metadata: { folded_into: { pr_number: 1698 } } }).folded_into_pr).toBe(1698)
+    expect(bugStateReportInput({ status: 'fixing', folded_into_pr: '1698' }).folded_into_pr).toBe(1698)
+    expect(bugStateReportInput({ status: 'fixing' }).folded_into_pr).toBeNull()
   })
 
   it('Needs you: a skipped fix', () => {
@@ -381,6 +401,12 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     )
     expect(agentReasonHead(`${NEEDS}I made no changes.`)).toBeNull()
     expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
+  })
+
+  it('a file name in the reason is not a sentence end', () => {
+    // Live 2026-12-04: Needs you read "The root ." for this reason.
+    const reason = `${NEEDS}The root \`.mcp.json\` launches \`mushi-stdio\` with \`@mushi-mushi/mcp@latest\`. Confirm the version.`
+    expect(agentReasonHead(reason)).toBe('The root .mcp.json launches mushi-stdio with @mushi-mushi/mcp@latest.')
   })
 
   it('the other verdicts keep their lines', () => {

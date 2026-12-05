@@ -235,7 +235,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
                       />
                     </div>
                   </div>
-                  <span className="text-xs font-mono text-fg-muted tabular-nums shrink-0 whitespace-nowrap text-right">
+                  <span className="text-xs text-fg-muted tabular-nums shrink-0 whitespace-nowrap text-right">
                     {count} ({pct}%)
                   </span>
                 </div>
@@ -303,7 +303,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {!rejected && (g.count > 1 || ev.points_awarded != null) && (
-                          <span className="font-mono font-semibold text-ok-foreground tabular-nums">+{g.points}</span>
+                          <span className="font-semibold text-ok-foreground tabular-nums">+{g.points}</span>
                         )}
                         {rejected && g.rejectedReason && (
                           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
@@ -976,7 +976,7 @@ function ActivityEventRow({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
               {event.points_awarded != null && !rejected && (
-                <span className="font-semibold text-fg tabular-nums font-mono">+{event.points_awarded} pts</span>
+                <span className="font-semibold text-fg tabular-nums">+{event.points_awarded} pts</span>
               )}
               {rejected && (
                 <Badge tone="neutral" className="text-2xs">rejected</Badge>
@@ -2345,7 +2345,7 @@ export function SandboxSimulatorTab() {
                     <td className="py-1.5 font-mono text-fg">{row.action}</td>
                     <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.count}</td>
                     <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.unknown ? '–' : row.per_event}</td>
-                    <td className="text-right py-1.5 font-semibold text-fg font-mono tabular-nums">
+                    <td className="text-right py-1.5 font-semibold text-fg tabular-nums">
                       {row.unknown ? '–' : row.subtotal.toLocaleString()}
                     </td>
                     <td className="py-1.5 pl-3">

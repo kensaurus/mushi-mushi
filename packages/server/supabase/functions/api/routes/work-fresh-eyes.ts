@@ -115,6 +115,33 @@ async function makeAccounts(
 }
 
 /**
+ * One test account for a signed-in Screens check (ADR 0110), under the same
+ * grant as a first-time user test: the run's grant is unexpired, the claiming
+ * computer belongs to the person who granted it, the app has test accounts on
+ * (and Mushi's own sign-in still has an operator's grant). Null with the
+ * reason otherwise: the check goes on signed out and the run row says why.
+ * The account is made here and goes in the claim answer once; nothing stores
+ * its password.
+ */
+export async function webCaptureAccount(
+  db: Db,
+  row: { project_id: string; local_run_id: string; account_granted_by: string | null; account_grant_until: string | null },
+  host: { owner_user_id: string },
+  now: Date,
+  deps: FreshEyesClaimDeps,
+): Promise<{ account: ClaimAccount | null; refs: string[]; note: string | null }> {
+  if (!row.account_granted_by) return { account: null, refs: [], note: null }
+  const { data: settings } = await db.from('project_settings').select('fresh_eyes_accounts').eq('project_id', row.project_id).maybeSingle()
+  const mode = testAccountMode((settings as { fresh_eyes_accounts?: unknown } | null)?.fresh_eyes_accounts)
+  if (!accountGrantUsable(row, { hostOwnerId: host.owner_user_id, mode, isOperator: deps.isOperator, now }) || (mode !== 'mushi' && mode !== 'hook')) {
+    return { account: null, refs: [], note: 'The pages were taken signed out: only a computer of the person who started the check, within 2 hours, while the app has test accounts on, may sign in with one.' }
+  }
+  const one = { id: '', local_run_id: row.local_run_id, project_id: row.project_id, start_url: null, goal: null, sessions_requested: 1, success_text: null, dry_run: false, started_at: now.toISOString(), account_granted_by: row.account_granted_by, account_grant_until: row.account_grant_until }
+  const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: null, now }, deps)
+  return { account: made.accounts[0] ?? null, refs: made.refs, note: made.accounts.length ? null : (made.note ?? 'No test account could be made, so the pages were taken signed out.').replace(/^It ran with 0 test account\(s\) of 1: /, 'The pages were taken signed out: ') }
+}
+
+/**
  * Claim the oldest test queued for the lane's app, or null when none waits.
  * The claim row comes first (its unique index settles two lanes racing), then
  * the run moves queued → running only if still queued (a cancel wins).

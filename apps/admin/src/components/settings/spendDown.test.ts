@@ -41,6 +41,13 @@ const base: SpendDownKeyStatus = {
 }
 
 describe('spendDownLine', () => {
+  it("ADR 0109: says why the last tick waited instead of a bare count (the account's cap or pace)", () => {
+    expect(spendDownLine({ ...base, state: 'active', lastSummary: { pace: { state: 'at_cap', why: 'Its account has used 99% of its plan (spend-down stops at 98%).' } } })).toEqual({
+      text: 'Waiting: Its account has used 99% of its plan (spend-down stops at 98%).',
+      tone: 'warn',
+    })
+    expect(spendDownLine({ ...base, state: 'active', lastSummary: { pace: { state: 'ahead', why: 'It is ahead of pace.' } } }).tone).toBe('muted')
+  })
   it('says what it spends today, until when, and for which apps', () => {
     expect(spendDownLine(base)).toEqual({
       text: 'Spending down: 3 of 10 fixes today, until 31 Oct. Pays for tsumagoi, yen-yen.',

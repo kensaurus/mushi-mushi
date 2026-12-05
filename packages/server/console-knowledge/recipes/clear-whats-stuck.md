@@ -25,3 +25,5 @@ See why fixes are stuck, grouped by cause, and clear each cause with one button.
 
 - Reports Mushi gave up on (3 closed PRs, or a closed PR and no new fix) expire on their own after 30 days with no fix run. They stay listed as set aside, with Undo, for 30 days.
 - On **Fixes** (`/fixes`), a bug the coding agent answered has its decision on the row: **It is fixed: close**, **Not a code bug** or **Send to my worker**.
+- Many bugs the agent says are already fixed: on **Bugs**, open **More filters**, pick **Agent says already fixed**, select all, then **Close as fixed** with one note.
+- On a bug's page, **Check this commit** tells you whether the commit the agent named is on the default branch, and opens the close with it as the evidence.

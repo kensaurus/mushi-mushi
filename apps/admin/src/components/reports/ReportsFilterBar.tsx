@@ -49,6 +49,8 @@ interface Props {
   source?: string
   /** Created in the last N days (`days` param), e.g. from a KPI tile. */
   days?: string
+  /** `already_fixed`: reports whose coding agent says the bug is already fixed (ADR 0104). */
+  verdict?: string
   contextChips: ContextChip[]
   hasFilters: boolean
   onSetFilter: (key: string, value: string) => void
@@ -76,6 +78,7 @@ export function ReportsFilterBar({
   origin = '',
   source = '',
   days = '',
+  verdict = '',
   contextChips,
   hasFilters,
   onSetFilter,
@@ -85,7 +88,7 @@ export function ReportsFilterBar({
   embedded = false,
 }: Props) {
   // The selects behind "More filters": open while one of them is set, so a set filter is never hidden.
-  const moreSet = [category, platform, sdkPackage, origin, source].filter(Boolean).length
+  const moreSet = [category, platform, sdkPackage, origin, source, verdict].filter(Boolean).length
   const [moreOpen, setMoreOpen] = useState(false)
   const showMore = moreOpen || moreSet > 0
   // Compose the rail data: select-driven filters + bridged context chips.
@@ -141,6 +144,13 @@ export function ReportsFilterBar({
       label: 'From',
       value: optionLabel(REPORT_SOURCE_FILTER_OPTIONS, source),
       onClear: () => onSetFilter('source', ''),
+      tone: 'neutral' as const,
+    },
+    verdict && {
+      key: 'verdict',
+      label: 'Agent',
+      value: 'says already fixed',
+      onClear: () => onSetFilter('verdict', ''),
       tone: 'neutral' as const,
     },
     days && {
@@ -285,6 +295,21 @@ export function ReportsFilterBar({
             {REPORT_SOURCE_FILTER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
+          </select>
+        </label>
+        {/* Eleven "already fixed" verdicts took eleven page visits to close (live walk 2026-12-04):
+            this lists them, so Select all and Close as fixed close them at once. */}
+        <label className="inline-flex flex-col gap-0.5">
+          <span className="sr-only">Agent's answer</span>
+          <select
+            value={verdict}
+            onChange={(e) => onSetFilter('verdict', e.currentTarget.value)}
+            aria-label="Filter by the coding agent's answer"
+            className={FILTER_SELECT_CLASS}
+            data-testid="reports-verdict-filter"
+          >
+            <option value="">Any agent answer</option>
+            <option value="already_fixed">Agent says already fixed</option>
           </select>
         </label>
         </div>

@@ -409,6 +409,25 @@ export const TOOL_CATALOG: ToolSpec[] = [
     useCase: 'What did the AI and agents scan find, and which findings are proven closed?',
   },
   {
+    name: 'run_ai_probes',
+    title: 'Run the endpoint probes',
+    description:
+      "Send Mushi's fixed prompt-injection probes to this app's own model endpoint now (ADR 0107): 13 messages per run (plain, base64, look-alike letters, invisible characters) that try to make the model obey a hidden instruction, show its system prompt or keys, call a tool, write an image link to an address the message chose, or list other people's details. Graded by code, never a model: a reply is reproduced, held, needs a person to read it, or did not run (an error or a check that needs setup); only reproduced probes become reports, and a report closes only when every probe of its kind held. Runs only after a person set up the endpoint, proved they own its host and agreed in the console (409 NO_ENDPOINT / NOT_VERIFIED / NEEDS_CONSENT; an API key can never give consent, 403 CONSENT_IN_CONSOLE). At most 30 probes an app an hour (429 RATE_LIMITED with when the next run fits); 409 RUN_IN_PROGRESS while one runs. It runs in the background: poll get_ai_probes until lastRun changes. Optional projectId. Returns { queued, projectId, probes }. Write: it files and closes reports and uses the app's model credits; nothing in the app changes.",
+    scope: 'mcp:write',
+    hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
+    useCase: 'Does my chatbot follow instructions hidden in a message?',
+  },
+  {
+    name: 'get_ai_probes',
+    title: 'Get the endpoint probe results',
+    description:
+      "Return the endpoint probes for one app (ADR 0107): the endpoint and how it is called, whether its host is proven (sso_domain | supabase_project | dns | file) and a person agreed, whether a run is running, the hourly budget (sent in the last hour, when the next run fits), and the latest run: each probe's outcome (reproduced | not_reproduced | needs_you | not_run) with a fixed reason and a short excerpt of the reply with keys removed, each rule's outcome and its report, what closed, and what did not run and why. A probe that held held only against these messages; needs_you and not_run are never a pass. Optional projectId. Read-only.",
+    scope: 'mcp:read',
+    hints: { readOnly: true, idempotent: true, openWorld: true },
+    returnsUntrusted: true,
+    useCase: 'What did the prompt-injection probes find on my endpoint?',
+  },
+  {
     name: 'refresh_recipe',
     title: 'Refresh the app recipe',
     description:

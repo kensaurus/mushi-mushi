@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { affectedFunctions } from './edge-fns-affected.mjs'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { affectedFunctions, deployOrder } from './edge-fns-affected.mjs'
 
 const F = 'packages/server/supabase/functions'
 
@@ -47,4 +49,22 @@ test('changes the graph cannot see deploy everything', () => {
 
 test('unrelated files and deleted functions deploy nothing', () => {
   assert.deepEqual(affectedFunctions({ root: fixture(), changed: ['apps/admin/src/x.ts', `${F}/gone/index.ts`] }), { all: false, functions: [] })
+})
+
+test('the forwarder deploys after the functions it forwards to', () => {
+  // ls order put api first, so a route group moved to a new function 404ed until it was uploaded.
+  assert.deepEqual(deployOrder(['api', 'api-ext', 'api-loop', 'api-more', 'mcp']), ['api-ext', 'api-loop', 'api-more', 'mcp', 'api'])
+  assert.deepEqual(deployOrder(['mcp', 'api-more']), ['mcp', 'api-more'])
+  assert.deepEqual(deployOrder(['api']), ['api'])
+  assert.deepEqual(deployOrder([]), [])
+})
+
+test('--order prints the deploy order, and the deploy workflow uses it before its loop', () => {
+  const script = new URL('./edge-fns-affected.mjs', import.meta.url)
+  const out = execFileSync(process.execPath, [fileURLToPath(script), '--order', 'api api-more', 'mcp'], { encoding: 'utf8' })
+  assert.equal(out.trim(), 'api-more mcp api')
+  const wf = readFileSync(new URL('../.github/workflows/deploy-edge-functions.yml', import.meta.url), 'utf8')
+  const order = wf.indexOf('FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)')
+  assert.ok(order > 0, 'the deploy step orders the functions')
+  assert.ok(order < wf.indexOf('for fn in $FUNCTIONS; do'), 'it orders them before the deploy loop')
 })

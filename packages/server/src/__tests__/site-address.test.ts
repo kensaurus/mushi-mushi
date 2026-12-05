@@ -12,6 +12,7 @@ import {
   isOwnSiteUrl,
   isThirdPartyHost,
   knownSiteHosts,
+  movedSiteOrigin,
   parseSiteAddressSetting,
   reportBaseUrl,
   suggestSiteUrl,
@@ -123,5 +124,46 @@ describe('the pages a check takes under an address with a path', () => {
       'https://kensaur.us/yen-yen-old',
     ])
     expect(pages).toEqual(['https://kensaur.us/yen-yen', 'https://kensaur.us/yen-yen/receipts'])
+  })
+})
+
+// Live 2026-12-04: the console moved from kensaur.us/mushi-mushi/admin to mushi.kensaur.us (ADR 0091).
+// Its SDK last reported from https://kensaur.us on 22 Oct and from https://mushi.kensaur.us that morning,
+// yet Screens offered "Use https://kensaur.us/mushi-mushi as this app's address".
+describe('an app that moved to another origin', () => {
+  const now = new Date('2026-12-04T06:00:00Z')
+  const seen = [
+    { origin: 'https://kensaur.us', at: '2026-10-20T12:42:54Z' },
+    { origin: 'https://kensaur.us', at: '2026-10-22T00:52:06Z' },
+    { origin: 'https://mushi.kensaur.us', at: '2026-12-04T05:16:53Z' },
+    { origin: 'http://127.0.0.1:6464', at: '2026-12-04T05:30:00Z' },
+  ]
+
+  it('is offered where its SDK reports from now, not where it used to', () => {
+    const reports = ['https://kensaur.us/mushi-mushi/admin/fixes', 'https://kensaur.us/mushi-mushi/admin/ci', 'https://kensaur.us/mushi-mushi/admin/ops']
+    const src = { ...none, sdkOrigins: seen.map((s) => s.origin), reportUrls: reports }
+    expect(suggestSiteUrl(src)).toBe('https://kensaur.us/mushi-mushi')
+    expect(suggestSiteUrl({ ...src, sdkSeen: seen })).toBe('https://mushi.kensaur.us')
+  })
+
+  it('flags a check or a stored address on the old origin, with where the app runs now', () => {
+    expect(movedSiteOrigin('https://kensaur.us/mushi-mushi/admin/', seen, now)).toEqual({
+      from: 'https://kensaur.us/mushi-mushi/admin/',
+      to: 'https://mushi.kensaur.us',
+      lastSeenFrom: '2026-10-22T00:52:06.000Z',
+      lastSeenTo: '2026-12-04T05:16:53.000Z',
+    })
+    expect(movedSiteOrigin('https://mushi.kensaur.us/', seen, now)).toBeNull()
+  })
+
+  it('needs evidence: a host the SDK used, quiet for two weeks, and a live origin', () => {
+    // The check's host never reported: nothing says the app ran there.
+    expect(movedSiteOrigin('https://tsumagoi.kensaur.us', seen, now)).toBeNull()
+    // Both hosts live (an app on two origins): not a move.
+    expect(movedSiteOrigin('https://kensaur.us/x', [{ origin: 'https://kensaur.us', at: '2026-11-28T00:00:00Z' }, { origin: 'https://mushi.kensaur.us', at: '2026-12-04T00:00:00Z' }], now)).toBeNull()
+    // The newest origin itself went quiet: nothing is live to move to.
+    expect(movedSiteOrigin('https://kensaur.us/x', seen, new Date('2026-12-20T00:00:00Z'))).toBeNull()
+    expect(movedSiteOrigin(null, seen, now)).toBeNull()
+    expect(movedSiteOrigin('not a url', seen, now)).toBeNull()
   })
 })

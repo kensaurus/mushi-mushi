@@ -113,7 +113,7 @@ look for the OAuth metadata at the root of the server's host
 the `supabase.co` URL the lookup fails with an HTTP 404. With an API key
 header (below), either URL works.
 
-Self-hosted on your own `.supabase.co`? Point Claude Code at the
+Self-hosted on your own `<ref>.supabase.co`? Point Claude Code at the
 function's own metadata document with its `authServerMetadataUrl` override
 (`npx mushi-mushi setup --ide claude` writes this for you):
 

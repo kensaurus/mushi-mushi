@@ -377,7 +377,7 @@ Build-time values for the admin console. Vite bakes them into the bundle, so cha
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `VITE_GITHUB_APP_SLUG` | Optional | — | The `github.com/apps/` segment of your Mushi GitHub App. Without it the "Install GitHub App" CTA renders an "unavailable" note instead of the button, and users must paste an installation id by hand. Self-hosted installs without a public webhook callback can leave this blank and use the PAT disclosure instead. |
+| `VITE_GITHUB_APP_SLUG` | Optional | — | The `github.com/apps/<slug>` segment of your Mushi GitHub App. Without it the "Install GitHub App" CTA renders an "unavailable" note instead of the button, and users must paste an installation id by hand. Self-hosted installs without a public webhook callback can leave this blank and use the PAT disclosure instead. |
 
 ### Cloud fork builds (GitHub Actions deploy-admin.yml)
 

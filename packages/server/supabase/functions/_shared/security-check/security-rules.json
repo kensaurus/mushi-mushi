@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "about": "Mushi's own security check rules (ADR 0095). Each rule: what the check reads, its severity before any live test, the severity a live test can prove, why it matters in plain words, how to fix it, and how the re-test decides it is closed. No third-party rule packs. An app can turn a rule off or accept a table in the console; that is audited and shown, and never closes a finding.",
   "rules": {
     "rls_off_exposed": {
@@ -81,6 +81,16 @@
       "why": "A public bucket serves files by URL. A listing policy also lets anyone list every file name, which often holds user ids or private names.",
       "fix": "Drop the broad SELECT policy on storage.objects for this bucket. Public file URLs keep working without it.",
       "retest": "Closed, proven, when a list request with only the public key returns no files."
+    },
+    "live_only": {
+      "title": "Made outside your migrations",
+      "check": "A row level security policy or a security definer function in the live database that no SQL file in the app's connected repo creates.",
+      "severity": "medium",
+      "provenSeverity": "medium",
+      "probe": null,
+      "why": "It was made in the dashboard or by hand. A fresh database, a branch or a restore from your migrations will not have it, and nobody reviewed it in a pull request.",
+      "fix": "Add a migration that writes it down exactly as it is live (the draft does this), or drop it live if it should not exist.",
+      "retest": "Closed, when every object it names is created by a SQL file in your repo, or is gone from the live database."
     }
   }
 }

@@ -30,6 +30,7 @@ import {
 } from '../lib/streamdownSafety'
 import { apiFetch } from '../lib/supabase'
 import { Drawer } from './Drawer'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Btn, Loading, Tooltip } from './ui'
 import { usePageContext, contextFilterChips, type PageContext } from '../lib/pageContext'
 import { formatLlmCost, consoleDate } from '../lib/format'
@@ -101,6 +102,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   const [threadId, setThreadId] = useState<string>(() => uuid())
   const [intentOverride, setIntentOverride] = useState<AskMushiIntent | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // Bumped when a thread is deleted, so Resume recent never offers it again.
+  const [threadsVersion, setThreadsVersion] = useState(0)
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -561,7 +564,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             </div>
           )}
           {messages.length > 0 && (
-            <InlineProof className="ask-mushi-thread-meta px-3 py-1 flex items-center gap-2 border-t border-edge/40 font-mono tabular-nums">
+            <InlineProof className="ask-mushi-thread-meta px-3 py-1 flex items-center gap-2 border-t border-edge/40 tabular-nums">
               <span className="text-fg-secondary">This thread:</span>
               <SignalChip tone="neutral">{(threadTotals.latency / 1000).toFixed(1)}s</SignalChip>
               <SignalChip tone="neutral">{threadTotals.tokens.toLocaleString()} tok</SignalChip>
@@ -608,6 +611,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             currentThreadId={threadId}
             onPick={hydrateThread}
             onClose={() => setHistoryOpen(false)}
+            onDeleted={(id) => {
+              setThreadsVersion((v) => v + 1)
+              if (id === threadId) startNewThread()
+            }}
           />
         )}
 
@@ -625,6 +632,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             onSend={(t) => { void sendTurn(t) }}
             onResumeThread={(id) => { void hydrateThread(id) }}
             resuming={pending}
+            threadsVersion={threadsVersion}
           />
         )}
 
@@ -692,6 +700,8 @@ interface EmptyPromptProps {
   /** Load a prior thread from the server (Resume recent). */
   onResumeThread: (threadId: string) => void
   resuming?: boolean
+  /** Changes when a thread is deleted: the recent list reloads. */
+  threadsVersion?: number
 }
 
 // Curated subset of slash commands surfaced as chips in the empty state.
@@ -705,7 +715,7 @@ const QUICK_SLASH_CHIPS: { command: string; label: string; hint: string }[] = [
   { command: '/draft-pr-summary', label: 'PR summary', hint: 'Draft a Markdown PR description.' },
 ]
 
-function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming }: EmptyPromptProps) {
+function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming, threadsVersion = 0 }: EmptyPromptProps) {
   const suggestions =
     ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)
   const actions = ctx?.actions ?? []
@@ -726,7 +736,7 @@ function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming }
     return () => {
       cancelled = true
     }
-  }, [route])
+  }, [route, threadsVersion])
 
   return (
     <div className="space-y-4">
@@ -960,7 +970,7 @@ function MessageMetaStrip({ message }: { message: AskMushiMessage }) {
   if (message.costUsd != null) parts.push(formatLlmCost(message.costUsd))
   if (message.fallbackUsed) parts.push('fallback')
   return (
-    <InlineProof className="ask-mushi-msg-meta font-mono tabular-nums flex items-center gap-1.5 border-0 bg-transparent px-0 py-0">
+    <InlineProof className="ask-mushi-msg-meta tabular-nums flex items-center gap-1.5 border-0 bg-transparent px-0 py-0">
       <span>{parts.join(' · ')}</span>
       {traceUrl && (
         <Tooltip content={`Open Langfuse trace ${message.langfuseTraceId}`}>
@@ -1021,14 +1031,33 @@ function HistoryPopover({
   currentThreadId,
   onPick,
   onClose,
+  onDeleted,
 }: {
   route: string
   currentThreadId: string
   onPick: (id: string) => void
   onClose: () => void
+  onDeleted?: (id: string) => void
 }) {
   const [threads, setThreads] = useState<AskMushiThreadSummary[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  // Deletes only the signed-in person's own messages in the thread (DELETE /v1/admin/ask-mushi/threads/:id).
+  const deleteThread = async (id: string) => {
+    setDeleting(true)
+    setDeleteError(null)
+    const res = await apiFetch(`/v1/admin/ask-mushi/threads/${id}`, { method: 'DELETE' })
+    setDeleting(false)
+    setConfirmId(null)
+    if (!res.ok) {
+      setDeleteError('Could not delete the thread. Try again in a moment.')
+      return
+    }
+    setThreads((prev) => (prev ?? []).filter((t) => t.threadId !== id))
+    onDeleted?.(id)
+  }
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -1069,12 +1098,12 @@ function HistoryPopover({
       ) : threads && threads.length > 0 ? (
         <ul className="space-y-0.5">
           {threads.map((t) => (
-            <li key={t.threadId}>
+            <li key={t.threadId} className="flex items-start gap-1">
               {/* mushi-ui: chrome icon button — Btn variant TBD (history thread list row) */}
               <button
                 type="button"
                 onClick={() => onPick(t.threadId)}
-                className={`ask-mushi-history-item w-full text-left rounded-sm px-2 py-1.5 motion-safe:transition-opacity ${
+                className={`ask-mushi-history-item min-w-0 flex-1 text-left rounded-sm px-2 py-1.5 motion-safe:transition-opacity ${
                   t.threadId === currentThreadId ? 'ask-mushi-history-item--active' : ''
                 }`}
               >
@@ -1091,11 +1120,37 @@ function HistoryPopover({
                   )}
                 </div>
               </button>
+              <Btn
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-2xs shrink-0"
+                aria-label={`Delete thread ${formatThreadTitle(t.title)}`}
+                onClick={() => setConfirmId(t.threadId)}
+              >
+                Delete
+              </Btn>
             </li>
           ))}
         </ul>
       ) : (
         <EmptySectionMessage text="No recent threads on this page." />
+      )}
+      {deleteError && (
+        <p className="mt-1 text-2xs text-danger" role="alert">
+          {deleteError}
+        </p>
+      )}
+      {confirmId && (
+        <ConfirmDialog
+          title="Delete this thread?"
+          body="Your messages in it and Mushi's answers go for good."
+          confirmLabel="Delete thread"
+          tone="danger"
+          loading={deleting}
+          onCancel={() => setConfirmId(null)}
+          onConfirm={() => void deleteThread(confirmId)}
+        />
       )}
     </section>
   )

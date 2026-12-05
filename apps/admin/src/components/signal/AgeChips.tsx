@@ -20,7 +20,7 @@ export interface AgeCellValue {
 export function AgeCell({ age, words, title, testId = 'age-cell' }: { age: AgeCellValue; words: string; title?: string; testId?: string }) {
   return (
     <span
-      className={`${age.cellClass} ci-pop inline-flex shrink-0 items-center gap-0.5 rounded-sm px-1 font-mono text-3xs font-bold tabular-nums`}
+      className={`${age.cellClass} ci-pop inline-flex shrink-0 items-center gap-0.5 rounded-sm px-1 text-3xs font-bold tabular-nums`}
       title={title ?? words}
       aria-label={words}
       data-testid={testId}
@@ -36,7 +36,7 @@ export function ChangeChip({ change, testId = 'change-chip' }: { change: { text:
   if (!change) return null
   return (
     <span
-      className={`shrink-0 font-mono text-2xs font-bold tabular-nums ${change.worse ? 'text-danger-foreground' : 'text-ok-foreground'}`}
+      className={`shrink-0 text-2xs font-bold tabular-nums ${change.worse ? 'text-danger-foreground' : 'text-ok-foreground'}`}
       title="Change since your last visit"
       data-testid={testId}
     >

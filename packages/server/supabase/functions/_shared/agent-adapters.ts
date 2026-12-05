@@ -40,6 +40,7 @@ import {
   type CursorKeyPick,
   type CursorKeySource,
 } from './cursor-keys.ts'
+import { creditsEndFor, storedUsage } from './cursor-usage.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -319,9 +320,11 @@ export function cursorKeyRestUntil(now: number, previousRestUntil: string | null
 
 /** Mark a key used up for new agents (Cursor refused it for its usage limit). */
 export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, reason: string): Promise<void> {
-  const { data: current } = await db.from('byok_keys').select('exhausted_until, credits_expire_at').eq('id', keyId).maybeSingle()
-  const row = (current ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null }
-  const until = cursorKeyRestUntil(Date.now(), row.exhausted_until, row.credits_expire_at)
+  // ADR 0109: with no renewal date typed in, the account's own reset from its meter.
+  let res = await db.from('byok_keys').select('exhausted_until, credits_expire_at, usage_reading').eq('id', keyId).maybeSingle()
+  if (res.error) res = await db.from('byok_keys').select('exhausted_until, credits_expire_at').eq('id', keyId).maybeSingle()
+  const row = (res.data ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null; usage_reading?: unknown }
+  const until = cursorKeyRestUntil(Date.now(), row.exhausted_until, creditsEndFor(row.credits_expire_at, storedUsage(row.usage_reading)))
   const { error } = await db
     .from('byok_keys')
     .update({ exhausted_until: until.toISOString(), last_error: reason.slice(0, 500) })
@@ -496,7 +499,7 @@ const cursorAdapter: CloudAgentAdapter = {
     if (input.pinnedCursorKeyId && !pinned) {
       throw new Error('Spend-down Cursor key is not usable for this app.')
     }
-    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl }))
+    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
     if (!picked?.key) {
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)

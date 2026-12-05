@@ -93,6 +93,13 @@ describe('sign-in again after the token change (ADR 0097)', () => {
     expect(accountKeyExpiryNote({ expires_at: null }, NOW)).toBeNull()
   })
 
+  // P4 walk (2026-12-04): a local worker's key read "Sign in again from your editor".
+  it('a worker key says when it stops and where to make a new one, never "sign in from your editor"', () => {
+    const note = accountKeyExpiryNote({ expires_at: '2027-03-04T09:38:59Z', scopes: ['worker:run'] }, NOW)
+    expect(note).toMatch(/^Stops working .+; make a new one in Fix progress › Workers$/)
+    expect(note).not.toMatch(/editor/)
+  })
+
   it('shows the notice on the page when the API returns reauth_by', () => {
     page.data = { keys: [{ ...KEYS[0], expires_at: '2027-01-01T08:00:00Z' }], reauth_by: '2027-01-01T08:00:00Z' }
     act(() => root.render(createElement(McpAccountKeysList)))

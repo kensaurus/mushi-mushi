@@ -180,6 +180,27 @@ export function expiringSpendStatus(
   }
 }
 
+type StatusTone = 'ok' | 'warn' | 'danger' | 'neutral'
+const TONE_RANK: Record<StatusTone, number> = { neutral: 0, ok: 1, warn: 2, danger: 3 }
+
+/**
+ * The status line led by the worst condition on the cards. A Firecrawl balance that runs out
+ * before its reset comes first and makes the line at least amber, whatever the Cursor keys say:
+ * the page read "Every key with credits left is being spent" in green above a forecast that
+ * Firecrawl runs out first (scorecard 2026-12-03 C4).
+ */
+export function worstFirstStatus(
+  status: { sentence: string; tone: StatusTone },
+  cards: readonly Pick<CreditCountdown, 'provider' | 'name' | 'date' | 'runsOut'>[],
+): { sentence: string; tone: StatusTone } {
+  const short = cards.find((c) => c.provider === 'firecrawl' && c.runsOut)
+  if (!short) return status
+  return {
+    sentence: `${short.name} runs out about ${short.runsOut}, before its reset on ${short.date}. ${status.sentence}`,
+    tone: TONE_RANK[status.tone] >= TONE_RANK.warn ? status.tone : 'warn',
+  }
+}
+
 export interface AuditLike {
   enabled: boolean
   batch_id: string | null

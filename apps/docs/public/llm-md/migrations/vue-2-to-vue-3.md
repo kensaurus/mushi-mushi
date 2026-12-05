@@ -29,7 +29,7 @@ The Mushi Mushi Vue adapter (`mushi-mushi/vue`) supports **Vue 3.3 and later**
   recommended style. You can mix both during the migration.
 - Filters are gone. Methods or computed properties replace them.
 - Functional components are plain functions in Vue 3; the `functional`
-  option and `` are gone.
+  option and `<template functional>` are gone.
 - `v-model` on a custom component changed semantics; see the
   [Vue 3 migration guide](https://v3-migration.vuejs.org/breaking-changes/v-model.html).
 - Vue Router 3 → 4. Vuex 3 → 4 (or Pinia, recommended).
@@ -41,7 +41,7 @@ The Mushi Mushi Vue adapter (`mushi-mushi/vue`) supports **Vue 3.3 and later**
 |----------------------------|--------------------------------|
 | `Mushi.init({ projectId, apiKey })` in main.js | `app.use(MushiPlugin, { projectId, apiKey })` only; the plugin calls `Mushi.init()` itself |
 | Manually attach `Vue.config.errorHandler = ...` to forward to Mushi Mushi | The adapter chains onto Vue 3's `app.config.errorHandler` automatically |
-| Use the instance from `Mushi.init()` in components | Use the `useMushi()` composable inside `` / `setup()` |
+| Use the instance from `Mushi.init()` in components | Use the `useMushi()` composable inside `<script setup>` / `setup()` |
 
 ## Migration checklist
 
@@ -91,9 +91,9 @@ async function reportIssue() {
 - **Calling `Mushi.init()` as well as `app.use(MushiPlugin, ...)`**. Since
   `@mushi-mushi/vue` 1.0 the plugin initialises the SDK itself; a second
   `Mushi.init()` only logs "Already initialized". Remove it.
-- **`` and Options API mixing**. Both work in Vue 3, but
+- **`<script setup>` and Options API mixing**. Both work in Vue 3, but
   `useMushi()` is a composable, so call it inside `setup()` /
-  ``. In an Options API component, add a `setup()` option
+  `<script setup>`. In an Options API component, add a `setup()` option
   that returns it, or use `Mushi.getInstance()` from `mushi-mushi`.
 - **Stale Vue 2 plugins**. Check each Vue plugin you use (error
   reporting, logging, UI kits) for a Vue 3 version.

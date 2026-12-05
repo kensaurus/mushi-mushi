@@ -44,8 +44,13 @@ export type UploadPlatform = (typeof UPLOAD_PLATFORMS)[number]
 export const UPLOAD_SOURCES = ['maestro', 'adb', 'simctl', 'sdk', 'playwright', 'other'] as const
 export type UploadSource = (typeof UPLOAD_SOURCES)[number]
 
-/** The server's caps (POST /v1/ux/captures). */
+/** The server's caps (POST /v1/ux/captures): screens in one request. */
 export const UPLOAD_MAX_PAGES = 60
+/**
+ * Screens in one check, sent in requests of UPLOAD_MAX_PAGES (the server's
+ * UX_CAPTURES_MAX_RUN_PAGES; the console sends the same parts, 2026-12-04).
+ */
+export const UPLOAD_MAX_RUN_PAGES = 200
 export const UPLOAD_MAX_PNG_BYTES = 8 * 1024 * 1024
 
 export interface CapturedScreen {
@@ -98,7 +103,7 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
     if ((byPath.get(s.facts.key) ?? 0) > 1) s.facts = { ...s.facts, key: nameKeys[i]! }
   })
   if (!out.length) throw new Error(`No screenshots in ${root}: each screen needs a settled.png (or early.png).`)
-  if (out.length > UPLOAD_MAX_PAGES) throw new Error(`${out.length} screens; one upload takes at most ${UPLOAD_MAX_PAGES}. Split the folder.`)
+  if (out.length > UPLOAD_MAX_RUN_PAGES) throw new Error(`${out.length} screens; one check takes at most ${UPLOAD_MAX_RUN_PAGES}. Split the folder.`)
   const keys = new Set<string>()
   for (const s of out) {
     if (keys.has(s.facts.key)) throw new Error(`Two screens have the key "${s.facts.key}". Give each its own name or facts.json key.`)
@@ -179,6 +184,13 @@ async function pool<T>(items: readonly T[], n: number, fn: (item: T) => Promise<
   await Promise.all(Array.from({ length: Math.max(1, Math.min(n, items.length)) }, worker))
 }
 
+/** @internal Exported for tests only. Pure: the parts a check is sent in, in order. */
+export function uploadParts<T>(screens: readonly T[], size = UPLOAD_MAX_PAGES): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < screens.length; i += size) out.push(screens.slice(i, i + size))
+  return out
+}
+
 export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Promise<UploadResult> {
   const progress = opts.onProgress ?? (() => {})
   const doFetch = opts.fetchImpl ?? fetch
@@ -186,28 +198,39 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const build = readBuild(opts.dir, opts.build, opts.ciCommit)
   progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''}${build.appVersion ? `, version ${build.appVersion}` : ', version not recorded'})`)
   const startedAt = new Date().toISOString()
-  const created = await api(
-    cfg,
-    '/v1/ux/captures',
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        platform: opts.platform,
-        ...(opts.device ? { device: opts.device } : {}),
-        ...(opts.source ? { source: opts.source } : {}),
-        ...(opts.app ? { app: opts.app } : {}),
-        ...(opts.viewport ? { viewport: opts.viewport } : {}),
-        ...(opts.maxCostUsd !== undefined ? { maxCostUsd: opts.maxCostUsd } : {}),
-        ...build,
-        pages: screens.map((s) => ({ facts: s.facts, shots: s.shots })),
-      }),
-    },
-    doFetch,
-  )
-  if (!created.ok) throw new Error(`The captures were not accepted: ${apiError(created)}`)
-  const d = (created.body as { data?: { runId: string; reservedUsd: number | null; uploads: Array<{ page: string; name: string; signedUrl: string }> } } | null)?.data
-  if (!d?.runId) throw new Error('The API returned no run id.')
-  const runId = d.runId
+  // One check, sent in parts of UPLOAD_MAX_PAGES: the first part opens it for every screen (its budget held for all), the rest add to it.
+  const parts = uploadParts(screens)
+  let runId = ''
+  const d: { reservedUsd: number | null; uploads: Array<{ page: string; name: string; signedUrl: string }> } = { reservedUsd: null, uploads: [] }
+  for (const [i, part] of parts.entries()) {
+    const sent = await api(
+      cfg,
+      '/v1/ux/captures',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(i > 0 ? { runId } : {}),
+          platform: opts.platform,
+          ...(opts.device ? { device: opts.device } : {}),
+          ...(opts.source ? { source: opts.source } : {}),
+          ...(opts.app ? { app: opts.app } : {}),
+          ...(opts.viewport ? { viewport: opts.viewport } : {}),
+          ...(opts.maxCostUsd !== undefined ? { maxCostUsd: opts.maxCostUsd } : {}),
+          ...(i === 0 && parts.length > 1 ? { totalPages: screens.length } : {}),
+          ...build,
+          pages: part.map((s) => ({ facts: s.facts, shots: s.shots })),
+        }),
+      },
+      doFetch,
+    )
+    const where = parts.length > 1 ? ` (part ${i + 1} of ${parts.length}${runId ? `, run ${runId}` : ''})` : ''
+    if (!sent.ok) throw new Error(`The captures were not accepted${where}: ${apiError(sent)}`)
+    const got = (sent.body as { data?: { runId: string; reservedUsd: number | null; uploads: Array<{ page: string; name: string; signedUrl: string }> } } | null)?.data
+    if (!got?.runId) throw new Error(`The API returned no run id${where}.`)
+    runId = got.runId
+    if (i === 0) d.reservedUsd = got.reservedUsd ?? null
+    d.uploads.push(...(got.uploads ?? []))
+  }
 
   // Each shot to its signed URL.
   const byKey = new Map(screens.map((s) => [s.facts.key, s]))
@@ -278,7 +301,10 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         started_at: startedAt,
         finished_at: new Date().toISOString(),
         error: null,
-        pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: 'Not scored.' }) })),
+        // A check sent in parts closes from the pages the server holds; one part sends them, as before.
+        ...(parts.length > 1
+          ? { pages: [], fromSaved: true }
+          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: 'Not scored.' }) })) }),
         causes: result.causes,
       }),
     },

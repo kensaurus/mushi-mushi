@@ -564,7 +564,7 @@ function ReleasesList({
                 className="cursor-pointer border-b border-edge-subtle last:border-0 motion-safe:transition-opacity hover:bg-surface-raised"
                 onClick={() => setSelected(r)}
               >
-                <td className="px-3 py-2.5 font-mono text-xs font-semibold tabular-nums">v{r.version}</td>
+                <td className="px-3 py-2.5 text-xs font-semibold tabular-nums">v{r.version}</td>
                 <td className="max-w-48 truncate px-3 py-2.5 text-fg-secondary">{r.title}</td>
                 <td className="px-3 py-2.5">{statusBadge(r.status)}</td>
                 <td className="hidden px-3 py-2.5 sm:table-cell">

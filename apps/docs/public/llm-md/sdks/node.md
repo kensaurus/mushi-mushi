@@ -121,7 +121,7 @@ core PII scrubber before it leaves the process:
 This applies to `captureReport`, `mushiExpressErrorHandler`, and
 `mushiTraceMiddleware`, with no extra configuration.
 
-If you use `Authorization: Token ` (Conduit / RealWorld spec), the JWT in
+If you use `Authorization: Token <jwt>` (Conduit / RealWorld spec), the JWT in
 that header is **never captured**: the SDK only reads response status codes and
 timing from network spans, not request headers.
 

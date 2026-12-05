@@ -2,9 +2,18 @@
  * FILE: examples/e2e-dogfood/tests/teams.spec.ts
  * PURPOSE: Teams v1 smoke. Invites kensaurus@gmail.com from the test tenant,
  *          accepts in a second browser context, and verifies the roster.
+ *
+ * WHERE IT RUNS: on demand, against the local Supabase stack or a disposable
+ * project, never in CI. By a 2026-09 decision there is no CI Supabase project,
+ * and the CI e2e job stays opt-in (vars.ENABLE_E2E_CI). Run it with
+ * VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
+ * TEST_USER_EMAIL / TEST_USER_PASSWORD and KENSAURUS_TEST_PASSWORD set; without
+ * them it reports what is missing instead of running. It writes rows (a test
+ * team, an invite, a membership), so never point it at production.
  */
 
 import { expect, test, type Browser, type Page, type APIRequestContext } from '@playwright/test'
+import { createClient } from '@supabase/supabase-js'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? ''
@@ -13,66 +22,79 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? ''
 const AUTH_STORAGE_KEY = `sb-${SUPABASE_URL ? new URL(SUPABASE_URL).hostname.split('.')[0] : 'unset'}-auth-token`
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''
-const SQL_RPC_ENABLED = process.env.E2E_TEAMS_SQL_RPC === '1'
 const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? ''
 const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? ''
 const TEAMMATE_EMAIL = 'kensaurus@gmail.com'
 const TEAMMATE_PASSWORD = process.env.KENSAURUS_TEST_PASSWORD ?? ''
+
+// Seeding goes through the service-role client on the tables themselves (as full-pdca.spec.ts
+// does), never a SQL-running RPC. Built lazily: createClient throws on an empty key before the
+// skip below could report what is missing.
+const db = SERVICE_KEY && SUPABASE_URL
+  ? createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
+  : (null as unknown as ReturnType<typeof createClient>)
 
 test.describe('Teams v1 invitations', () => {
   test.skip(
     !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD || !TEAMMATE_PASSWORD,
     'Requires Supabase URL/anon/service keys, TEST_USER_*, KENSAURUS_TEST_PASSWORD',
   )
-  test.skip(
-    !SQL_RPC_ENABLED,
-    'Set E2E_TEAMS_SQL_RPC=1 only against a disposable project that exposes the execute_sql helper',
-  )
 
   test('invites kensaurus and accepts the invite in a second context', async ({ page, browser, request }) => {
     const owner = await loginViaRest(request, TEST_USER_EMAIL, TEST_USER_PASSWORD)
-    await seedOwnerOrg(request, owner.user.id)
-    await installSession(page, owner)
-    await page.goto(`${ADMIN_URL}/organization/members`, { waitUntil: 'networkidle' })
-
-    await expect(page.getByRole('heading', { name: /members/i })).toBeVisible()
-    await page.getByLabel(/email/i).fill(TEAMMATE_EMAIL)
-    await page.getByLabel(/role/i).selectOption('admin')
-    await page.getByRole('button', { name: /^invite$/i }).click()
-    await expect(page.getByText(TEAMMATE_EMAIL)).toBeVisible()
-
-    const token = await latestInviteToken(request, TEAMMATE_EMAIL)
     const teammate = await loginViaRest(request, TEAMMATE_EMAIL, TEAMMATE_PASSWORD)
-    const teammatePage = await newAuthedPage(browser, teammate)
-    await teammatePage.goto(`${ADMIN_URL}/invite/accept?token=${encodeURIComponent(token)}`, {
-      waitUntil: 'networkidle',
-    })
-    await expect(teammatePage.getByText(/you're in/i)).toBeVisible()
+    const orgId = await seedOwnerOrg(owner.user.id)
+    // A rerun starts clean: no pending invite or membership left from an earlier run.
+    await cleanupInvite(orgId, teammate.user.id, TEAMMATE_EMAIL)
+    try {
+      await installSession(page, owner)
+      // ?org= makes the seeded team the active org, not the owner's personal one.
+      await page.goto(`${ADMIN_URL}/organization/members?org=${orgId}`, { waitUntil: 'networkidle' })
 
-    await page.reload({ waitUntil: 'networkidle' })
-    await expect(page.getByText(TEAMMATE_EMAIL)).toBeVisible()
-    await expect(page.getByText(/admin/i).first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: /members/i })).toBeVisible()
+      await page.getByLabel(/email/i).fill(TEAMMATE_EMAIL)
+      await page.getByLabel(/role/i).selectOption('admin')
+      await page.getByRole('button', { name: /^invite$/i }).click()
+      await expect(page.getByText(TEAMMATE_EMAIL)).toBeVisible()
 
-    await cleanupInvite(request, TEAMMATE_EMAIL)
+      const token = await latestInviteToken(orgId, TEAMMATE_EMAIL)
+      const teammatePage = await newAuthedPage(browser, teammate)
+      await teammatePage.goto(`${ADMIN_URL}/invite/accept?token=${encodeURIComponent(token)}`, {
+        waitUntil: 'networkidle',
+      })
+      await expect(teammatePage.getByText(/you're in/i)).toBeVisible()
+
+      await page.reload({ waitUntil: 'networkidle' })
+      await expect(page.getByText(TEAMMATE_EMAIL)).toBeVisible()
+      await expect(page.getByText(/admin/i).first()).toBeVisible()
+      // The accept really made the teammate an admin of this org.
+      const { data: member, error } = await db.from('organization_members').select('role').eq('organization_id', orgId).eq('user_id', teammate.user.id).maybeSingle()
+      expect(error).toBeNull()
+      expect((member as { role?: string } | null)?.role).toBe('admin')
+    } finally {
+      await cleanupInvite(orgId, teammate.user.id, TEAMMATE_EMAIL)
+    }
   })
 
   test('blocks invitations below Pro', async ({ page, request }) => {
     const owner = await loginViaRest(request, TEST_USER_EMAIL, TEST_USER_PASSWORD)
-    const orgId = await seedOwnerOrg(request, owner.user.id, 'starter')
+    const orgId = await seedOwnerOrg(owner.user.id, 'starter')
     await installSession(page, owner)
-    await page.goto(`${ADMIN_URL}/organization/members`, { waitUntil: 'networkidle' })
-    await expect(page.getByText(/teams require pro or enterprise/i)).toBeVisible()
+    await page.goto(`${ADMIN_URL}/organization/members?org=${orgId}`, { waitUntil: 'networkidle' })
+    try {
+      await expect(page.getByText(/teams require pro or enterprise/i)).toBeVisible()
 
-    const api = await request.post(`${SUPABASE_URL}/functions/v1/api/v1/org/${orgId}/invitations`, {
-      headers: {
-        Authorization: `Bearer ${owner.access_token}`,
-        'Content-Type': 'application/json',
-      },
-      data: { email: TEAMMATE_EMAIL, role: 'member' },
-    })
-    expect(api.status()).toBe(402)
-
-    await setOrgPlan(request, orgId, 'pro')
+      const api = await request.post(`${SUPABASE_URL}/functions/v1/api/v1/org/${orgId}/invitations`, {
+        headers: {
+          Authorization: `Bearer ${owner.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        data: { email: TEAMMATE_EMAIL, role: 'member' },
+      })
+      expect(api.status()).toBe(402)
+    } finally {
+      await setOrgPlan(orgId, 'pro')
+    }
   })
 })
 
@@ -107,58 +129,46 @@ async function newAuthedPage(browser: Browser, tokens: LoginResult): Promise<Pag
   return page
 }
 
-async function sql<T = unknown>(request: APIRequestContext, query: string): Promise<T[]> {
-  const res = await request.post(`${SUPABASE_URL}/rest/v1/rpc/execute_sql`, {
-    headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    data: { query },
-  })
-  expect(res.ok()).toBeTruthy()
-  return (await res.json()) as T[]
+/** The owner's own test team (one per owner, by slug), on the given plan, with them as owner. */
+async function seedOwnerOrg(ownerId: string, plan = 'pro'): Promise<string> {
+  const { data: org, error } = await db
+    .from('organizations')
+    .upsert({ slug: `e2e-${ownerId.slice(0, 8)}`, name: 'E2E Team', owner_id: ownerId, plan_id: plan, is_personal: false }, { onConflict: 'slug' })
+    .select('id')
+    .single()
+  expect(error).toBeNull()
+  const orgId = (org as { id: string }).id
+  const { error: memberError } = await db
+    .from('organization_members')
+    .upsert({ organization_id: orgId, user_id: ownerId, role: 'owner' }, { onConflict: 'organization_id,user_id' })
+  expect(memberError).toBeNull()
+  return orgId
 }
 
-async function seedOwnerOrg(request: APIRequestContext, ownerId: string, plan = 'pro'): Promise<string> {
-  const rows = await sql<{ id: string }>(
-    request,
-    `
-      with org as (
-        insert into organizations(slug, name, owner_id, plan_id, is_personal)
-        values ('e2e-' || substr('${ownerId}'::text, 1, 8), 'E2E Team', '${ownerId}', '${plan}', true)
-        on conflict (slug) do update set plan_id = excluded.plan_id
-        returning id
-      )
-      insert into organization_members(organization_id, user_id, role)
-      select id, '${ownerId}', 'owner' from org
-      on conflict (organization_id, user_id) do update set role = 'owner'
-      returning organization_id as id;
-    `,
-  )
-  return rows[0].id
+async function setOrgPlan(orgId: string, plan: string): Promise<void> {
+  const { error } = await db.from('organizations').update({ plan_id: plan }).eq('id', orgId)
+  expect(error).toBeNull()
 }
 
-async function setOrgPlan(request: APIRequestContext, orgId: string, plan: string): Promise<void> {
-  await sql(request, `update organizations set plan_id = '${plan}' where id = '${orgId}'`)
+async function latestInviteToken(orgId: string, email: string): Promise<string> {
+  // email is citext: eq matches it whatever its case.
+  const { data, error } = await db
+    .from('invitations')
+    .select('token')
+    .eq('organization_id', orgId)
+    .eq('email', email)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  expect(error).toBeNull()
+  const token = (data as Array<{ token: string }> | null)?.[0]?.token
+  expect(token).toBeTruthy()
+  return token!
 }
 
-async function latestInviteToken(request: APIRequestContext, email: string): Promise<string> {
-  const rows = await sql<{ token: string }>(
-    request,
-    `select token from invitations where lower(email::text) = lower('${email}') order by created_at desc limit 1`,
-  )
-  expect(rows[0]?.token).toBeTruthy()
-  return rows[0].token
-}
-
-async function cleanupInvite(request: APIRequestContext, email: string): Promise<void> {
-  await sql(
-    request,
-    `
-      delete from organization_members
-      where user_id in (select id from auth.users where email = '${email}');
-      delete from invitations where lower(email::text) = lower('${email}');
-    `,
-  )
+/** Only this test's org: the teammate's membership and invitations elsewhere are left alone. */
+async function cleanupInvite(orgId: string, teammateId: string, email: string): Promise<void> {
+  const { error: memberError } = await db.from('organization_members').delete().eq('organization_id', orgId).eq('user_id', teammateId)
+  expect(memberError).toBeNull()
+  const { error } = await db.from('invitations').delete().eq('organization_id', orgId).eq('email', email)
+  expect(error).toBeNull()
 }

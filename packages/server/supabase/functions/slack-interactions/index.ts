@@ -52,6 +52,8 @@ import { getServiceClient } from '../_shared/db.ts'
 import { dispatchFixForReport } from '../_shared/dispatch.ts'
 import { sendBotMessage, updateReportMessage, buildReportDeepLink } from '../_shared/slack.ts'
 import { applyReportStatusTransition } from '../_shared/report-transition.ts'
+import { closeStopMessage, closesReport, stopWorkOnClose } from '../_shared/report-close-runs.ts'
+import { cancelCloudAgentAttempt } from '../_shared/agent-adapters.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
 import { verifySlackSignature } from '../_shared/slack-verify.ts'
 import { confirmVoice, cancelVoice } from '../_shared/voice-intake.ts'
@@ -664,6 +666,23 @@ async function finishStatusTransition(input: {
   const verb = input.requestedStatus === 'resolved' ? 'Resolved' : 'Dismissed'
   const emoji = input.requestedStatus === 'resolved' ? ':white_check_mark:' : ':wastebasket:'
 
+  // Closing from the card stops the fix still running on it, as the console's close does (ADR 0104).
+  let stopLine: string | null = null
+  if (result.ok && result.changed && closesReport(result.previousStatus, result.storedStatus)) {
+    const res = await stopWorkOnClose(input.db, [input.reportId], {
+      now: new Date(),
+      closedAs: result.storedStatus,
+      cancelCloud: cancelCloudAgentAttempt,
+    })
+    const stop = res.byReport.get(input.reportId)
+    stopLine = stop ? closeStopMessage(stop) : null
+    for (const s of res.stopped) {
+      await logAudit(input.db, s.projectId, input.memberId, 'fix_dispatch.cancelled', 'work_claim', s.id, {
+        source: 'report_closed', via: 'slack', lane: s.lane, report_id: s.reportId, kind: s.kind, closed_as: result.storedStatus,
+      }).catch(() => {})
+    }
+  }
+
   // Rewrite the card in place: action row → outcome line. Uses the message
   // blocks Slack included in the interaction payload, so no history scope
   // is needed. Best-effort — the threaded note below is the audit record.
@@ -695,7 +714,7 @@ async function finishStatusTransition(input: {
   // Threaded audit note so channel history shows who acted and when.
   if (result.ok && report.slack_message_ts) {
     await sendBotMessage({
-      text: `${emoji} ${verb} by <@${input.slackUser}> from Slack.`,
+      text: `${emoji} ${verb} by <@${input.slackUser}> from Slack.${stopLine ? ` ${stopLine}` : ''}`,
       threadTs: report.slack_message_ts,
       // Same channel as the card (see finishDispatch).
       channel: input.channelId,
@@ -709,7 +728,7 @@ async function finishStatusTransition(input: {
     ? {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `${emoji} ${verb}. The reporter has been notified.`,
+        text: `${emoji} ${verb}. The reporter has been notified.${stopLine ? ` ${stopLine}` : ''}`,
       }
     : {
         response_type: 'ephemeral',

@@ -182,3 +182,5 @@ export async function heldUsd(db: SupabaseClient, projectId: string, now: Date =
 
 /** The message when a run's cap is spent. */
 export const RUN_BUDGET_SPENT_MESSAGE = "This run has used the AI budget it reserved (its persona's cost cap). Start a new run, or raise the cap."
+/** A Screens check has no persona: its budget is the one held when it started (live re-score 2026-12-04). */
+export const SCORECARD_BUDGET_SPENT_MESSAGE = 'This check used all the AI budget held for it when it started. Check again to review what it left out.'

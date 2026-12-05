@@ -29,6 +29,7 @@
    in styles/ask-mushi.css. */
 @source inline("border-border divide-border");
 
+@import "./styles/fonts.css";
 @import "./styles/theme-tokens.css";
 @import "./styles/base-and-density.css";
 @import "./styles/ask-mushi.css";

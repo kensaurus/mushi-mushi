@@ -19,6 +19,13 @@
  * `sendToSentry` forwards name, value, id, and rating from the standard
  * build. The v6 attribution default (`includeProcessedEventEntries: false`)
  * does not change that payload.
+ *
+ * web-vitals 6 minifies LayoutShiftManager's session entries to `o` and
+ * reads the last one with `this.o.at(-1)`. Chromium 77–91 emits
+ * `layout-shift` and has no `Array.prototype.at`, so that observer throws
+ * `TypeError: this.o.at is not a function` and Sentry records it. CLS is
+ * registered only when `.at` exists. INP's `.at()` runs only after
+ * `interactionId` exists (Chrome 96+), which already has `.at`.
  */
 import { onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals'
 import * as Sentry from '@sentry/react'
@@ -60,14 +67,17 @@ function sendToSentry(metric: { name: string; value: number; id: string; rating?
 }
 
 /**
- * Start observing all Core Web Vitals.
- * Call once after DOMContentLoaded — imports are deferred by the lazy()
+ * Start observing Core Web Vitals.
+ * Call once after DOMContentLoaded. The import is deferred by the lazy()
  * call in main.tsx so this never runs before first paint.
+ * CLS is included only when Array.prototype.at exists. See the file comment.
  */
 export function reportWebVitals(): void {
   // Soft navigations stay off so client-side route changes keep the
   // full-page-load numbers attached to the pageload span.
-  onCLS(sendToSentry, { reportSoftNavs: false })
+  if (typeof Array.prototype.at === 'function') {
+    onCLS(sendToSentry, { reportSoftNavs: false })
+  }
   onFCP(sendToSentry, { reportSoftNavs: false })
   onINP(sendToSentry, { reportSoftNavs: false })
   onLCP(sendToSentry, { reportSoftNavs: false })

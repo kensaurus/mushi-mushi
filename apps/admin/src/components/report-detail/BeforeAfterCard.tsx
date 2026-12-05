@@ -16,6 +16,7 @@ import { RelativeTime, Badge } from '../ui'
 import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { CHIP_TONE, prStateChipTone } from '../../lib/chipTone'
+import { shippedInPr } from '../../lib/shippedIn'
 
 interface Props {
   report: ReportDetail
@@ -43,9 +44,17 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
   if (!fix || !hasAfter) return null
 
   const errorCount = (report.console_logs ?? []).filter((l) => l.level === 'error').length
-  const ci = fix.check_run_conclusion?.toLowerCase() ?? null
+  // Its own PR closed and the change went out in a batch PR (linked, or folded and waiting, F8).
+  // The closed PR's CI result is about a PR nobody merges, so it is left out (console walk
+  // 2026-12-04, report page gap A: "PR merged" and a red "CI failed" beside "shipped in #1698").
+  const via = shippedInPr(fix)
+  const foldNum = (report.custom_metadata?.folded_into as { pr_number?: unknown } | undefined)?.pr_number
+  const folded = !via && fix.pr_state === 'closed' && typeof foldNum === 'number' ? foldNum : null
+  const batch = via?.number ?? folded
+  const ci = batch == null ? fix.check_run_conclusion?.toLowerCase() ?? null : null
   const judge = report.judge_eval ?? null
-  const prState = fix.pr_state ?? (status === 'fixed' ? 'merged' : 'open')
+  // Never "merged" unless it merged: a fix closed by hand with no PR has no PR state to show.
+  const prState = fix.pr_state ?? (fix.merged_at ? 'merged' : fix.pr_url ? 'open' : null)
   const closedAt = fix.completed_at ?? fix.check_run_updated_at ?? null
 
   return (
@@ -113,7 +122,14 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
             )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Chip tone={prStateChipTone(prState)}>PR {prState}</Chip>
+            {batch != null ? (
+              <Chip tone={via ? CHIP_TONE.ok : undefined}>
+                {fix.pr_number ? `PR #${fix.pr_number} ` : 'Its PR '}closed, folded into #{batch}
+                {via ? ' (merged)' : ' (not merged yet)'}
+              </Chip>
+            ) : prState ? (
+              <Chip tone={prStateChipTone(prState)}>PR {prState}</Chip>
+            ) : null}
             {ci && (
               <Chip tone={ci === 'success' ? CHIP_TONE.ok : CHIP_TONE.danger}>
                 CI {ci.replace(/_/g, ' ')}
@@ -146,8 +162,13 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
             <p className="mt-1 text-3xs text-fg-muted line-clamp-3">{judge.judge_reasoning.trim()}</p>
           )}
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+            {via?.url && (
+              <ActionPill href={via.url} tone="brand">
+                Batch PR #{via.number} ↗
+              </ActionPill>
+            )}
             {fix.pr_url && (
-              <ActionPill href={fix.pr_url} tone="brand">
+              <ActionPill href={fix.pr_url} tone={via ? undefined : 'brand'}>
                 {fix.pr_number ? `PR #${fix.pr_number}` : 'Review PR'} ↗
               </ActionPill>
             )}

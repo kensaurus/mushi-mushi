@@ -67,7 +67,7 @@ function SdkCell({ project, updateTo }: { project: Project; updateTo: string | n
   if (!tone) return <NoData label="SDK version not checked" />
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span className="inline-flex items-center gap-1 font-mono text-2xs whitespace-nowrap text-fg tabular-nums" data-testid={`project-needs-sdk-${project.id}`}>
+      <span className="inline-flex items-center gap-1 text-2xs whitespace-nowrap text-fg tabular-nums" data-testid={`project-needs-sdk-${project.id}`}>
         <StatusGlyph tone={tone} />
         {sdk.upgradeTarget ? `${project.sdk_version} → ${sdk.upgradeTarget}` : project.sdk_version}
       </span>

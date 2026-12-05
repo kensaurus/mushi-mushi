@@ -52,7 +52,7 @@ and is published as the OpenAPI `Error.code` enum. The generated table is
 ## Console feedback
 
 Admin pages that load through `usePageData` render failures with
-`` → ``, which shows:
+`<PageLoadError>` → `<ErrorAlert>`, which shows:
 
 1. A plain-English **title** + **hint** (`humanizeApiError`)
 2. A recovery **action** when one exists (create team, switch project, …)

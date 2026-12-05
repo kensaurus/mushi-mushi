@@ -42,12 +42,12 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
         {mode === 'hosted' ? ' — Mushi Cloud runs the server.' : ' — your own Supabase backend runs the server.'}
         {confirmed ? '' : ' (guessed from this build; the server has not answered yet)'}
       </p>
-      <p className="font-mono tabular-nums">
+      <p className="tabular-nums">
         Console v{build.version} · {build.sha}
         {builtFull ? ` · built ${builtFull}` : ''}
       </p>
       {server ? (
-        <p className="font-mono tabular-nums">
+        <p className="tabular-nums">
           Server {serverVersion ?? 'unknown'}
           {serverDeployed ? ` · deployed ${serverDeployed}` : serverVersion === 'dev' ? ' · deploy not stamped' : ''}
         </p>
@@ -91,11 +91,11 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
           {modeLabel(mode)}
         </span>
         <span aria-hidden className="text-fg-faint">·</span>
-        <span className="shrink-0 font-mono tabular-nums text-fg-secondary">v{build.version}</span>
+        <span className="shrink-0 tabular-nums text-fg-secondary">v{build.version}</span>
         {builtShort ? (
           <>
             <span aria-hidden className="text-fg-faint">·</span>
-            <span className="shrink-0 font-mono tabular-nums">{builtShort}</span>
+            <span className="shrink-0 tabular-nums">{builtShort}</span>
           </>
         ) : null}
       </div>

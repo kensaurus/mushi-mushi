@@ -128,7 +128,7 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
       )}
       {latency != null && (
         <Tooltip content="End-to-end classification latency (Stage-1 only).">
-          <Badge tone="neutral" className="font-mono tabular-nums cursor-help">
+          <Badge tone="neutral" className="tabular-nums cursor-help">
             <span className="text-3xs font-semibold text-fg-secondary not-italic font-sans">Latency</span>
             {latency.toLocaleString()} ms
           </Badge>

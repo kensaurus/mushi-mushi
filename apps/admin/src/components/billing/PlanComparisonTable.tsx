@@ -343,10 +343,10 @@ export function PlanComparisonTable({
                     aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
                     title={`On ${p.display_name}: ${summary}.`}
                   >
-                    <span className="text-2xs font-mono tabular-nums">
+                    <span className="text-2xs tabular-nums">
                       {currentUsage.apps.toLocaleString()} / {appsLimit} apps
                     </span>
-                    <span className="text-2xs font-mono tabular-nums">
+                    <span className="text-2xs tabular-nums">
                       {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
                     </span>
                     <span className="text-3xs font-semibold">

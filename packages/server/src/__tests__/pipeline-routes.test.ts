@@ -17,6 +17,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { fakeElapsed } from './__stubs__/fake-clock.ts'
 import { fetchFailingCheckNames } from '../../supabase/functions/_shared/github.ts'
 
 const state = vi.hoisted(() => ({
@@ -602,10 +603,10 @@ describe('readPipeline: independent reads run side by side', () => {
     seedMany(db)
     const fast = await routes.readPipeline(db as never, [P1, P2], NOW)
     const slowDb = makeFakeDb(db.tables, { readDelayMs: () => READ })
-    const started = performance.now()
-    const slow = await routes.readPipeline(slowDb as never, [P1, P2], NOW)
-    const took = performance.now() - started
+    // On a fake clock: each READ ms step is one round of reads, whatever the machine's load.
+    const { value: slow, ms: took } = await fakeElapsed(() => routes.readPipeline(slowDb as never, [P1, P2], NOW), READ)
     expect(slow).toEqual(fast)
+    expect(took).toBeGreaterThan(0)
     expect(took).toBeLessThan(7 * READ)
   })
 })

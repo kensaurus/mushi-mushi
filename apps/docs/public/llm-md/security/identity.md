@@ -29,7 +29,7 @@ API keys are not sessions, so the rule does not apply to them. Only owners and a
 
 A SAML provider routes sign-in only for email domains your team has proved it owns. See [Single sign-on](/admin/sso) for the steps. In short:
 
-1. Add the domain. Mushi Mushi shows a TXT record: name `_mushi-verification.`, value `mushi-domain-verification=`.
+1. Add the domain. Mushi Mushi shows a TXT record: name `_mushi-verification.<your domain>`, value `mushi-domain-verification=<token>`.
 2. Add the record to your DNS and press **Check**.
 3. Only then is the domain sent to the sign-in service. People sign in from **Sign in with SSO** on the sign-in page.
 
@@ -64,9 +64,9 @@ A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, Decline and the othe
 
 Commits made by a local agent (`mushi work`) carry their own identity:
 
-- **Author:** `Mushi local agent () <local-agent@mushi-mushi.invalid>`. The person who runs the worker stays the **committer**, so their signing key still signs and they stay accountable.
-- **Trailers:** `Mushi-Report: `, `Mushi-Agent: `, and from the worker `Mushi-Host: ` and `Mushi-Lane: `. The host name never leaves your machine.
+- **Author:** `Mushi local agent (<agent>) <local-agent@mushi-mushi.invalid>`. The person who runs the worker stays the **committer**, so their signing key still signs and they stay accountable.
+- **Trailers:** `Mushi-Report: <report id>`, `Mushi-Agent: <agent>`, and from the worker `Mushi-Host: <hashed machine id>` and `Mushi-Lane: <lane id>`. The host name never leaves your machine.
 
 If your repository's CLA check or author rules refuse an unknown address, set `MUSHI_AGENT_AUTHOR=operator` on the worker. You stay the author; the trailers stay.
 
-Cloud fix agents commit as their vendor's bot (for example the Cursor or GitHub App bot) and put `Mushi report: ` in the pull request.
+Cloud fix agents commit as their vendor's bot (for example the Cursor or GitHub App bot) and put `Mushi report: <id>` in the pull request.

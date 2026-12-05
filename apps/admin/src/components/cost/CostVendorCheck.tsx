@@ -4,23 +4,27 @@
  *          Anthropic actually billed (GET /v1/admin/costs/reconciliation,
  *          written by recipe-collector through _shared/llm-cost-reconcile.ts).
  *          A provider with no admin key is said to be not checked, with the
- *          one step that turns the check on.
+ *          one step that turns the check on; with no key at all the heading
+ *          says "not checked yet", never "Checked daily" (2026-12-04).
  */
 
 import { usePageData } from '../../lib/usePageData'
 import { StatusMark } from '../signal/StatusMark'
 import { Link } from 'react-router-dom'
 import type { CostReconciliation } from './types'
-import { vendorCheckLines } from './vendorCheck'
+import { vendorCheckFrame, vendorCheckLines } from './vendorCheck'
 
 export function CostVendorCheck({ projectId }: { projectId: string }) {
   const page = usePageData<CostReconciliation>(`/v1/admin/costs/reconciliation?project_id=${encodeURIComponent(projectId)}`)
   if (!page.data) return null
   const lines = vendorCheckLines(page.data)
   const anyKey = page.data.providers.some((p) => p.hasAdminKey)
+  const frame = vendorCheckFrame(page.data)
   return (
     <section aria-labelledby="cost-vendor-check-title" className="rounded-md border border-edge bg-surface p-3" data-testid="cost-vendor-check">
-      <h3 id="cost-vendor-check-title" className="text-xs font-semibold text-fg">Checked against the provider's bill</h3>
+      <h3 id="cost-vendor-check-title" className="text-xs font-semibold text-fg">
+        {frame.title}
+      </h3>
       {!anyKey ? (
         <div className="mt-1 space-y-1 text-2xs text-fg-secondary" data-testid="cost-vendor-check-no-key">
           <p className="flex items-start gap-1.5">
@@ -49,7 +53,7 @@ export function CostVendorCheck({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      <p className="mt-1 text-2xs text-fg-muted">Checked daily. A difference above 3% raises an alert in Ops.</p>
+      <p className="mt-1 text-2xs text-fg-muted">{frame.note}</p>
     </section>
   )
 }

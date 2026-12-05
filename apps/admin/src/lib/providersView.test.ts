@@ -18,6 +18,7 @@ import {
   diffFields,
   formatMicroUsd,
   groupHistory,
+  incidentText,
   hourlyEmptyText,
   marginChange,
   marginOf,
@@ -148,6 +149,15 @@ describe('providers', () => {
 
 describe('buildAlerts', () => {
   const incident = { id: 1, fingerprint: 'f', account_id: 'k:a', app: 'yen-yen', feature: null, provider: 'openai', model: null, class: 'payment', source: 'probe' as const, severity: 'crit' as const, count: 4, first_seen: AT, last_seen: AT, alerted_at: null }
+
+  // Scorecard 2026-12-03 C2: "auth on anthropic" over "solo-boss · receipt_read · claude-sonnet-5-5"
+  // read as a log line, with no time.
+  it('writes an incident in words: who refused what, the feature and model by name, when last seen', () => {
+    const auth = { ...incident, class: 'auth', provider: 'anthropic', app: 'acme', feature: 'receipt_read', model: 'claude-sonnet-5-5', last_seen: '2026-11-18T10:00:00Z' }
+    expect(incidentText(auth, NOW)).toEqual({ title: 'Anthropic rejected the API key', detail: 'acme · Receipt read · Claude Sonnet 5.5 · last seen 2h ago' })
+    expect(incidentText({ ...auth, class: 'odd_new_kind', provider: null, account_id: null }, NOW).title).toBe('A provider failed: odd new kind')
+    expect(buildAlerts(snap({ incidents: [auth] }), NOW)[0]).toMatchObject({ id: 'incidents-crit', title: 'Anthropic rejected the API key' })
+  })
 
   it('puts critical first and caps at three', () => {
     const s = snap({

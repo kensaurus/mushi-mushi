@@ -229,7 +229,7 @@ useEffect(() => {
 
 ### App version
 
-`reports.app_version` comes from the `appVersion` option on `` when you set it. Otherwise it is read from `expo-application` (version and build, e.g. `1.22.59 (1084)`) or `react-native-device-info`. Before 0.25 the SDK fell back to the OS version, so Expo apps without either reported Android's `36`.
+`reports.app_version` comes from the `appVersion` option on `<MushiProvider config>` when you set it. Otherwise it is read from `expo-application` (version and build, e.g. `1.22.59 (1084)`) or `react-native-device-info`. Before 0.25 the SDK fell back to the OS version, so Expo apps without either reported Android's `36`.
 
 ### Manual breadcrumbs
 
@@ -457,5 +457,5 @@ function ProfileBadge() {
 ```
 
 The `MushiRewardsBadge` component from `mushi-mushi/react` is web-only
-(uses ``). On React Native, render tier data from `getTier()` and
-`getReputation()` directly using your own `` / `` elements.
+(uses `<span>`). On React Native, render tier data from `getTier()` and
+`getReputation()` directly using your own `<Text>` / `<View>` elements.

@@ -1580,3 +1580,37 @@ describe('discloseCloudPr', () => {
     expect(gh.calls).toEqual([])
   })
 })
+
+describe('cursorKeyForNewWork: keys ordered by what each account still has (ADR 0109)', () => {
+  const reading = (o: Record<string, unknown>) => ({ at: new Date(Date.now() - 60_000).toISOString(), first: 40, other: 40, total: null, resetAt: new Date(Date.now() + 10 * 86_400_000).toISOString(), onDemand: { enabled: false, spentCents: 0 }, firstModels: null, plan: null, ...o })
+  function poolDb(rows: Array<{ id: string; priority: number; usage_reading: unknown }>, exhausted: string[] = []) {
+    return createFakeDb((q) => {
+      if (q.table !== 'byok_keys' || q.op !== 'select') return { data: null }
+      if ((q.columns ?? '').includes('usage_reading')) return { data: rows.map((r) => ({ ...r, project_id: PROJECT, organization_id: null })) }
+      return { data: exhausted.map((id) => ({ id })) }
+    })
+  }
+  beforeEach(() => {
+    mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_a', keyId: 'ayako', shared: false })
+    mocks.resolveLlmKeys.mockResolvedValue([
+      { source: 'byok', key: 'crsr_a', keyId: 'ayako' },
+      { source: 'byok', key: 'crsr_s', keyId: 'spare' },
+    ])
+  })
+
+  it('at the same priority, the account that resets first pays; a set priority wins', async () => {
+    const soon = new Date(Date.now() + 86_400_000).toISOString()
+    const same = poolDb([{ id: 'ayako', priority: 1, usage_reading: reading({}) }, { id: 'spare', priority: 1, usage_reading: reading({ resetAt: soon }) }])
+    expect(await cursorKeyForNewWork(same.db, PROJECT)).toMatchObject({ keyId: 'spare', key: 'crsr_s' })
+    const ordered = poolDb([{ id: 'ayako', priority: 1, usage_reading: reading({}) }, { id: 'spare', priority: 2, usage_reading: reading({ resetAt: soon }) }])
+    expect(await cursorKeyForNewWork(ordered.db, PROJECT)).toMatchObject({ keyId: 'ayako' })
+  })
+
+  it('a key whose account is at its cap is skipped, and is never the last resort', async () => {
+    const full = reading({ first: 99, other: 99 })
+    const one = poolDb([{ id: 'ayako', priority: 1, usage_reading: full }, { id: 'spare', priority: 2, usage_reading: null }])
+    expect(await cursorKeyForNewWork(one.db, PROJECT)).toMatchObject({ keyId: 'spare' })
+    const both = poolDb([{ id: 'ayako', priority: 1, usage_reading: full }, { id: 'spare', priority: 2, usage_reading: full }])
+    expect(await cursorKeyForNewWork(both.db, PROJECT)).toBeNull()
+  })
+})

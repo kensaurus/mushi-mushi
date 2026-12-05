@@ -171,7 +171,7 @@ Running the wizard a second time is safe:
 
 ## Troubleshooting
 
-- **Wrong framework detected?** Pass `--framework ` with an id from the table above.
+- **Wrong framework detected?** Pass `--framework <id>` with an id from the table above.
 - **Monorepo?** `cd` into the package first, or pass `--cwd apps/web`.
 - **An old version runs?** `npx mushi-mushi@latest`, or clear the cache with `npm cache clean --force`.
 - **Node version too old?** It needs Node 20.19 or newer. Get it at [nodejs.org](https://nodejs.org/).

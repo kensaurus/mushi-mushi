@@ -9,7 +9,7 @@ description: Start a Cursor Cloud Agent automatically when a Mushi Mushi report 
 
 # Cursor Cloud Agent plugin
 
-Starts a [Cursor Cloud Agent](https://cursor.com/docs/cloud-agent) run when a qualifying Mushi Mushi event fires. The agent investigates the issue in your repo and, when PR creation is on (the default), opens a **draft** PR titled `fix: … (MUSHI-)`. It is told never to merge; you review and merge.
+Starts a [Cursor Cloud Agent](https://cursor.com/docs/cloud-agent) run when a qualifying Mushi Mushi event fires. The agent investigates the issue in your repo and, when PR creation is on (the default), opens a **draft** PR titled `fix: … (MUSHI-<reportId>)`. It is told never to merge; you review and merge.
 
 The **Cursor Cloud Agent** plugin is a first-party plugin (slug: `cursor-cloud-agent`). For the events below, Mushi Mushi calls the Cursor API directly and does not post to the webhook URL in the install form.
 
@@ -31,7 +31,7 @@ the same dispatch from your own server.
    `composer-2.5`) and whether Cursor opens PRs (default on). **Test
    connection** checks the key.
 2. That is enough to send a report to Cursor by hand:
-   `mushi fix  --agent cursor_cloud`, MCP `dispatch_fix` with
+   `mushi fix <reportId> --agent cursor_cloud`, MCP `dispatch_fix` with
    `agent=cursor_cloud`, or a retry on the **Fixes** page with **Cursor Cloud
    agent** picked.
 3. To start agents automatically, go to **Marketplace → Cursor Cloud Agent →

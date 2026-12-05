@@ -29,7 +29,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Btn, Tooltip, MetricTooltipContent, Badge } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { CHIP_TONE } from '../../lib/chipTone'
-import { CodeInline } from '../CodePanel'
 import {
   IconBolt,
   IconCheck,
@@ -46,10 +45,12 @@ import {
   buildReleaseStatusTooltip,
   catalogPrSignalsConflict,
   freshnessChipLabel,
+  liveBehindRepoLine,
   prJobChipLabel,
 } from '../../lib/bulkSdkUpgradeTooltips'
 import type { SdkStatus } from '../SdkVersionBadge'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { useLockfileHelper } from '../../lib/useLockfileHelper'
 
 export interface BulkUpgradeProject {
   id: string
@@ -97,7 +98,20 @@ export function upgradeJobSuperseded(
   const latest = project.sdk_latest_version
   if (!latest || !plan?.length) return false
   const mine = plan.find((b) => b.package === project.sdk_package)
-  return !mine || mine.to !== latest
+  // A bump of the `mushi-mushi` package ships the scoped SDK's code too (ADR
+  // 0060). Reading it as "superseded" put Open PR back on a row whose PR had
+  // just opened, counted it in "Open PRs (1)" and synced it anyway (P10).
+  if (!mine) return !plan.some((b) => b.package === 'mushi-mushi')
+  return mine.to !== latest
+}
+
+/**
+ * The upgrade PR's state on GitHub, from the job row or the last sync.
+ */
+function upgradePrOutcome(state: { prState?: string; mergedAt?: string }): 'merged' | 'closed' | 'open' {
+  if (state.prState === 'merged' || state.mergedAt) return 'merged'
+  if (state.prState === 'closed') return 'closed'
+  return 'open'
 }
 
 // ---------------------------------------------------------------------------
@@ -109,6 +123,7 @@ function RowStatus({
   error,
   plan,
   releaseStatus,
+  prOutcome,
   project,
 }: {
   status: SdkUpgradeStatus
@@ -116,10 +131,11 @@ function RowStatus({
   error?: string
   plan?: BumpEntry[]
   releaseStatus?: string
+  prOutcome: 'merged' | 'closed' | 'open'
   project: BulkUpgradeProject
 }) {
-  const tooltip = buildPrJobTooltip({ status, prUrl, error, plan, releaseStatus, project })
-  const label = prJobChipLabel(status)
+  const tooltip = buildPrJobTooltip({ status, prUrl, error, plan, releaseStatus, prOutcome, project })
+  const label = prJobChipLabel(status, prOutcome)
   const spinner = (
     <span
       className="inline-block h-3 w-3 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin"
@@ -147,6 +163,19 @@ function RowStatus({
       <Badge tone="info">
         {spinner} {label}
       </Badge>,
+    )
+  }
+  if (status === 'completed' && prUrl && prOutcome === 'closed') {
+    return wrap(
+      <a
+        href={prUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-2xs font-medium transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${CHIP_TONE.neutral}`}
+      >
+        {label}
+        <IconExternalLink className="h-3.5 w-3.5 opacity-60" aria-hidden />
+      </a>,
     )
   }
   if (status === 'completed' && prUrl) {
@@ -272,7 +301,7 @@ function VersionText({ project, upgradeStatus }: { project: BulkUpgradeProject; 
       <span
         // Focusable, so a tap (or Tab) opens the details too: the tooltip opens on hover and focus.
         tabIndex={0}
-        className="inline-flex cursor-help items-center gap-1 rounded-sm font-mono text-2xs whitespace-nowrap text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="inline-flex cursor-help items-center gap-1 rounded-sm text-2xs whitespace-nowrap text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         aria-label={`SDK ${project.sdk_version ?? 'unknown'}. Catalog freshness: ${text}`}
         data-testid={`project-needs-sdk-${project.id}`}
       >
@@ -281,6 +310,52 @@ function VersionText({ project, upgradeStatus }: { project: BulkUpgradeProject; 
       </span>
     </Tooltip>
   )
+}
+
+// ---------------------------------------------------------------------------
+// An open upgrade PR without the lockfile workflow fails a frozen install: one
+// click opens the PR that adds the workflow (ADR 0108). Nothing shows when the
+// repo already has it.
+// ---------------------------------------------------------------------------
+function LockfileRowAction({ project }: { project: BulkUpgradeProject }) {
+  const { ui, open } = useLockfileHelper(project.id, { check: true })
+  if (ui.kind === 'missing' || ui.kind === 'opening') {
+    return (
+      <Tooltip
+        content="Upgrade PRs change package.json only, so CI installs the old lockfile. This opens a PR that adds the lockfile workflow; after you merge it, upgrade PRs arrive with their lockfile."
+        side="top"
+        nowrap={false}
+      >
+        <Btn
+          size="sm"
+          variant="ghost"
+          onClick={() => void open()}
+          loading={ui.kind === 'opening'}
+          disabled={ui.kind === 'opening'}
+          aria-label={`Add the lockfile workflow to ${project.name}`}
+          className="whitespace-nowrap"
+        >
+          Add lockfile workflow
+        </Btn>
+      </Tooltip>
+    )
+  }
+  if (ui.kind === 'pr') {
+    return (
+      <a href={ui.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-2xs text-fg-muted underline hover:text-fg">
+        Lockfile workflow PR #{ui.prNumber}
+        <IconExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+      </a>
+    )
+  }
+  if (ui.kind === 'error') {
+    return (
+      <span className="text-2xs text-danger-foreground" role="status">
+        {ui.message}
+      </span>
+    )
+  }
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -297,12 +372,15 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
 
   const superseded = state.status === 'completed' && upgradeJobSuperseded(state.plan, project)
   const upToDate = catalogUpToDate(project)
+  const prOutcome = upgradePrOutcome(state)
+  // Closed without merging: the PR is gone, so the row can open a new one.
+  const prClosed = state.status === 'completed' && prOutcome === 'closed'
 
   // Report status up so the toolbar can summarise progress. A superseded
-  // job counts as not started, so "Open PRs (N)" includes the row.
+  // job, or a PR closed unmerged, counts as not started, so "Open PRs (N)" includes the row.
   useEffect(() => {
-    onStatus(project.id, superseded ? 'idle' : state.status)
-  }, [project.id, state.status, onStatus, superseded])
+    onStatus(project.id, superseded || prClosed ? 'idle' : state.status)
+  }, [project.id, state.status, onStatus, superseded, prClosed])
 
   // Report release metadata for the toolbar's Refresh all / Merge all ready.
   useEffect(() => {
@@ -334,19 +412,20 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
   useEffect(() => {
     if (runToken === 0 || runToken === lastRunToken.current) return
     lastRunToken.current = runToken
-    if (state.status === 'completed' && state.prUrl && !superseded) return
-    if (state.status !== 'idle' && state.status !== 'failed' && !superseded) return
+    if (state.status === 'completed' && state.prUrl && !superseded && !prClosed) return
+    if (state.status !== 'idle' && state.status !== 'failed' && !superseded && !prClosed) return
     if (upToDate) return
     void createUpgradePr()
-  }, [runToken, state.status, state.prUrl, createUpgradePr, superseded, upToDate])
+  }, [runToken, state.status, state.prUrl, createUpgradePr, superseded, prClosed, upToDate])
 
   // Toolbar Refresh all — sync CI / deploy for every open PR row.
   useEffect(() => {
     if (syncToken === 0 || syncToken === lastSyncToken.current) return
     lastSyncToken.current = syncToken
-    if (state.status !== 'completed' || !state.jobId) return
+    // Not a superseded job (an older version's PR) nor a PR closed unmerged: nothing left to follow.
+    if (state.status !== 'completed' || !state.jobId || superseded || prClosed) return
     void syncStatus(state.jobId)
-  }, [syncToken, state.status, state.jobId, syncStatus])
+  }, [syncToken, state.status, state.jobId, syncStatus, superseded, prClosed])
 
   // Toolbar Merge all ready — only rows with green CI.
   useEffect(() => {
@@ -358,18 +437,32 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
 
   const inFlight = IN_FLIGHT.includes(state.status)
   const signalConflict = catalogPrSignalsConflict(project, state.status)
-  const hasOpenPr = state.status === 'completed' && Boolean(state.prUrl) && !superseded
-  const showOpenAction = inFlight || ((state.status === 'idle' || state.status === 'failed' || superseded) && !upToDate)
+  const hasOpenPr = state.status === 'completed' && Boolean(state.prUrl) && !superseded && prOutcome === 'open'
+  const showOpenAction =
+    inFlight || ((state.status === 'idle' || state.status === 'failed' || superseded || prClosed) && !upToDate)
+  // Refresh PR re-runs the bump on the PR's branch: only while the PR is open (P12).
   const showRefreshAction = hasOpenPr && !inFlight
+  // After a merge the chip already says Merged; the pill adds only what follows (deploying, deployed).
+  const showReleasePill =
+    state.status === 'completed' && Boolean(state.prUrl) && Boolean(state.releaseStatus) && !superseded && !prClosed &&
+    !(prOutcome === 'merged' && (state.releaseStatus === 'merged' || state.releaseStatus === 'merging'))
 
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <VersionText project={project} upgradeStatus={state.status} />
         {state.status !== 'idle' && !superseded && (
-          <RowStatus status={state.status} prUrl={state.prUrl} error={state.error} plan={state.plan} releaseStatus={state.releaseStatus} project={project} />
+          <RowStatus
+            status={state.status}
+            prUrl={state.prUrl}
+            error={state.error}
+            plan={state.plan}
+            releaseStatus={state.releaseStatus}
+            prOutcome={prOutcome}
+            project={project}
+          />
         )}
-        {state.status === 'completed' && state.prUrl && state.releaseStatus && !superseded && (
+        {showReleasePill && state.releaseStatus && (
           <ReleaseStatusPill
             releaseStatus={state.releaseStatus}
             checkRunConclusion={state.checkRunConclusion}
@@ -390,6 +483,7 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
             {inFlight ? 'Opening…' : state.status === 'failed' ? 'Retry PR' : 'Open PR'}
           </Btn>
         )}
+        {hasOpenPr && <LockfileRowAction project={project} />}
         {showRefreshAction && (
           <Btn
             size="sm"
@@ -405,9 +499,8 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
       </span>
       {signalConflict && (
         <Tooltip content={<MetricTooltipContent data={buildFreshnessTooltip(project, state.status)} />} side="bottom" nowrap={false} portal>
-          <span className="cursor-help text-2xs leading-snug text-fg-muted">
-            <span className="font-medium text-info">Two signals:</span> a newer npm release, but no bump PR was needed (often a{' '}
-            <CodeInline>workspace:*</CodeInline> monorepo).
+          <span className="cursor-help text-2xs leading-snug text-fg-muted" data-testid={`sdk-live-behind-${project.id}`}>
+            {liveBehindRepoLine(project)}
           </span>
         </Tooltip>
       )}

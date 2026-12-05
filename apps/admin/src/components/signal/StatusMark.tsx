@@ -219,7 +219,7 @@ export function RunBar({
           <span className="st-run-bar ci-stripes absolute inset-0 opacity-70" />
         )}
       </span>
-      <span className={`shrink-0 font-mono text-2xs font-bold tabular-nums ${STATUS_INK[status]}`}>{label}</span>
+      <span className={`shrink-0 text-2xs font-bold tabular-nums ${STATUS_INK[status]}`}>{label}</span>
     </span>
   )
 }

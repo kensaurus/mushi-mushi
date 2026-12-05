@@ -63,7 +63,7 @@ mushi runner status --json
 | Actions: read and write | **Re-run failed jobs** and **Cancel run** from the console. The Mushi Mushi GitHub App asks for it; an installation made before 2026-11-20 accepts it once under GitHub → Settings → Applications → **Review request**. A fine-grained token with Actions: Read and write in the app's GitHub connection works too. Without either, the console says so and links that setting |
 | Administration: read (optional) | The runner list: online, offline, busy, labels |
 | Metadata: read | Whether a repo is public or private (read once a day): it decides what GitHub-hosted minutes cost |
-| Variables: read and write (optional) | Changing where CI runs: Mushi Mushi reads and writes only `LINUX_RUNNER`, `RUNNER_` and `CI_PROFILE`, with the GitHub token stored in the project's settings (or, without one, the organization's), else the Mushi Mushi GitHub App installation for that repo once you approve its "Variables: Read and write" permission. Never Mushi Mushi's own token |
+| Variables: read and write (optional) | Changing where CI runs: Mushi Mushi reads and writes only `LINUX_RUNNER`, `RUNNER_<WORKFLOW>` and `CI_PROFILE`, with the GitHub token stored in the project's settings (or, without one, the organization's), else the Mushi Mushi GitHub App installation for that repo once you approve its "Variables: Read and write" permission. Never Mushi Mushi's own token |
 
 Without Administration: read, Mushi Mushi shows the runners it saw in jobs and says
 so.
@@ -142,7 +142,7 @@ runs-on: ${{ (github.actor != 'dependabot[bot]' && github.ref != 'refs/heads/mai
 ```
 
 The **Where CI runs** section of the CI page shows, for each repo, which jobs
-read `LINUX_RUNNER` (or a `RUNNER_` variable) and where they run
+read `LINUX_RUNNER` (or a `RUNNER_<WORKFLOW>` variable) and where they run
 now. You can move them between GitHub-hosted runners and one of your runner
 labels. Mushi Mushi changes only that variable: never runner labels, registrations,
 runner groups, or another tool's dispatcher.
@@ -183,7 +183,7 @@ mushi runner placement request --repo you/your-app --variable CI_PROFILE --value
 ### Time-boxed GitHub-hosted runs
 
 A move to GitHub-hosted runners can switch back on its own. In the console,
-**Switch back after** defaults to 4 hours (`--revert-after `,
+**Switch back after** defaults to 4 hours (`--revert-after <hours>`,
 1–168). The time box is part of the change you approve. When it is up, Mushi Mushi
 files the ordinary revert in the approver's name and runs it within 10
 minutes, with the same compare-and-set: if anyone changed the variable in the
@@ -318,7 +318,7 @@ A machine you already own keeps them tested.
 | **One job per runner** (`--ephemeral`, the default). Before every job, a fresh one-job config is minted and the work folder is wiped. | One job cannot leave something behind for the next. `--persistent` keeps one long-lived runner. |
 | **A dedicated user**, `gha-runner`, with a fixed uid, no login shell and no admin rights. Never your account, never root. The service cannot see `/home`. | A job cannot read your SSH keys, browser profile or other projects. |
 | **A memory cap** (`--memory`, default 60% of RAM) in a systemd slice, with throttling before the hard limit. | A hungry build is stopped by its own limit instead of freezing the machine, and the CI view shows the out-of-memory kill. |
-| **A label of its own**: `mushi-` (`--label` to change it). | Only workflows that ask for it run there. GitHub-hosted runners stay the fallback. |
+| **A label of its own**: `mushi-<host>` (`--label` to change it). | Only workflows that ask for it run there. GitHub-hosted runners stay the fallback. |
 | **Download checked**: the official `actions/runner` release, checked against the SHA-256 GitHub publishes in the release notes. | You run what GitHub shipped. |
 | **Hooks and heartbeat** installed with it. | The CI view sees the machine from the first job. |
 | **A runner key**, not your CLI key, on the machine. The heartbeat gets it from systemd; it is not in any unit file. | A job that reads it can only send fake numbers, not merge your pull requests. |
@@ -384,7 +384,7 @@ The one-job runner mints its config with your `gh` login before every job,
 which needs **Administration: write** on the repo. If `gh` keeps its token in a
 desktop keyring, a background service cannot read it. Then save a fine-grained
 token with Administration: write on that one repo as
-`/etc/mushi-runner/.gh-token` (root, mode 0600); the runner uses it
+`/etc/mushi-runner/<label>.gh-token` (root, mode 0600); the runner uses it
 instead.
 
 ## What can go wrong

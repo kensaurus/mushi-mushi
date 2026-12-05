@@ -212,7 +212,7 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           <p className="text-sm font-medium text-fg">The arithmetic</p>
           <ul className="flex flex-col gap-0.5 text-sm" data-testid="break-even-arithmetic">
             {r.lines.map((f) => (
-              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="font-mono tabular-nums text-fg">{formulaValue(f)}</span></li>
+              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="tabular-nums text-fg">{formulaValue(f)}</span></li>
             ))}
           </ul>
         </div>
@@ -319,7 +319,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                           <td className="px-2 py-1.5 text-right" title={costCell(a).title} data-testid="break-even-cost">
                             {costCell(a).muted ? <span className="text-fg-muted">—</span> : (
                               <span className="inline-flex items-center justify-end gap-2">
-                                <span className="font-mono tabular-nums text-fg">{costCell(a).text}</span>
+                                <span className="tabular-nums text-fg">{costCell(a).text}</span>
                                 {a.cost?.estimated && <Badge tone={a.cost.confidence === 'low' ? 'warn' : 'info'} dot>est. · {a.cost.confidence}</Badge>}
                               </span>
                             )}
@@ -339,7 +339,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                           <td className="px-2 py-1.5 text-right" title={installsCell(a).title} data-testid="break-even-installs">
                             {r.installs ? (
                               <span className="inline-flex items-center justify-end gap-2">
-                                <span className="font-mono tabular-nums text-fg">{installsCell(a).text}</span>
+                                <span className="tabular-nums text-fg">{installsCell(a).text}</span>
                                 <Badge tone={basis === 'benchmark' ? 'neutral' : 'info'}>{basis}</Badge>
                               </span>
                             ) : <span className="text-fg-muted">—</span>}

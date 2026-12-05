@@ -15,7 +15,7 @@ export const QA_COVERAGE_FILTERS: ReadonlyArray<{ id: QaCoverageFilter; label: s
   { id: 'all', label: 'All' },
   { id: 'failing', label: 'Failing' },
   { id: 'passing', label: 'Passing' },
-  { id: 'no_data', label: 'No runs in 24h' },
+  { id: 'no_data', label: 'Nothing checked in 24h' },
   { id: 'disabled', label: 'Turned off' },
 ]
 
@@ -35,7 +35,13 @@ export interface QaCoverageFilterRow {
   pass_rate_pct: number | null
 }
 
-/** Same thresholds as the stats route: ≥ 80% passing, < 80% failing, no runs = no data. */
+/**
+ * Same thresholds as the stats route: ≥ 80% passing, < 80% failing, no
+ * finished run = no data. A test whose every attempt was skipped checked
+ * nothing: it is no data, as the stats route and the "Never ran" count say
+ * (Screens check 2026-12-04: "Never ran 3" beside "No runs in 24h 0", the
+ * three tests having 24 skipped attempts each).
+ */
 export function matchesQaCoverageFilter(row: QaCoverageFilterRow, filter: QaCoverageFilter): boolean {
   switch (filter) {
     case 'all':
@@ -43,7 +49,7 @@ export function matchesQaCoverageFilter(row: QaCoverageFilterRow, filter: QaCove
     case 'disabled':
       return !row.enabled
     case 'no_data':
-      return row.runs_24h === 0
+      return row.runs_24h === 0 || row.pass_rate_pct == null
     case 'passing':
       return row.runs_24h > 0 && row.pass_rate_pct != null && row.pass_rate_pct >= 80
     case 'failing':

@@ -27,14 +27,14 @@ Text that goes to the fix and review agents (`fix-worker`, `agent-pr-review`, `r
 - removes HTML comments, a common hidden-instruction channel;
 - removes ASCII control characters;
 - decodes base64 blobs that decode to readable text and re-scans them;
-- replaces known injection fragments (`ignore previous instructions`, role flips, ``, `[INST]`, `<|im_start|>`, output and tool-call hijacks) with `[BLOCKED_…]` markers;
+- replaces known injection fragments (`ignore previous instructions`, role flips, `<system>`, `[INST]`, `<|im_start|>`, output and tool-call hijacks) with `[BLOCKED_…]` markers;
 - collapses long whitespace runs used to bury an instruction.
 
 It does not cap field length; prompt builders apply their own budgets.
 
 ### 3. One fence for untrusted text
 
-Every prompt that holds untrusted text puts it in a tagged data block, such as `…`, and says the block is data. The fence is one shared helper, `packages/server/supabase/functions/_shared/untrusted-fence.ts`. The CLI (`packages/cli/src/commands/untrusted-fence.ts`) and the stdio MCP server (`packages/mcp/src/untrusted-fence.ts`) carry byte-for-byte copies, and a parity test fails when they differ. Before text goes in, the helper:
+Every prompt that holds untrusted text puts it in a tagged data block, such as `<bug_report trust="untrusted">…</bug_report>`, and says the block is data. The fence is one shared helper, `packages/server/supabase/functions/_shared/untrusted-fence.ts`. The CLI (`packages/cli/src/commands/untrusted-fence.ts`) and the stdio MCP server (`packages/mcp/src/untrusted-fence.ts`) carry byte-for-byte copies, and a parity test fails when they differ. Before text goes in, the helper:
 
 - caps it, so the closing tag and the instructions after it survive any input size;
 - strips invisible and direction-changing characters (prose) or shows them as `[U+XXXX]` (code);

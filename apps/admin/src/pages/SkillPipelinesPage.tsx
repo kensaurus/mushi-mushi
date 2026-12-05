@@ -1657,7 +1657,7 @@ function SkillCategoryHeader({
         <meta.Icon size={13} />
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-fg">{meta.label}</span>
-      {count !== null ? <span className="shrink-0 font-mono text-2xs text-fg-muted tabular-nums">{count}</span> : null}
+      {count !== null ? <span className="shrink-0 text-2xs text-fg-muted tabular-nums">{count}</span> : null}
       <span className="min-w-0 truncate text-2xs font-normal text-fg-muted" title={meta.hint}>
         {meta.hint}
       </span>

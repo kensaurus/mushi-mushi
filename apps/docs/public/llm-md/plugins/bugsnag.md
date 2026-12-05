@@ -39,7 +39,7 @@ Point the plugin's webhook URL at `https://<your-host>/mushi/webhook`.
 
 | Event | Action |
 | --- | --- |
-| `report.classified` | Create a Bugsnag error (grouping hash `mushi--`) with a link back to the report, through `POST /v2/projects//errors` on the Data Access API |
+| `report.classified` | Create a Bugsnag error (grouping hash `mushi-<projectId>-<reportId>`) with a link back to the report, through `POST /v2/projects/<BUGSNAG_PROJECT_SLUG>/errors` on the Data Access API |
 | `fix.applied` | Set the error's status to `fixed` |
 
 The report → error mapping is kept in memory unless you pass your own cache

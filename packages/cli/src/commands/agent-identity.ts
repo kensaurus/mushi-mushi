@@ -9,7 +9,9 @@
  *     address can never belong to anyone.
  *   - Trailers: Mushi-Report (the report id), Mushi-Agent, and for the local
  *     worker Mushi-Host (the hashed machine id the worker registers with,
- *     never the host name) and Mushi-Lane (the lane's server id).
+ *     never the host name), Mushi-Lane (the lane's server id) and Mushi-Model
+ *     (the model the lane ran, so every change names the model that wrote it;
+ *     ADR 0102).
  *
  * MUSHI_AGENT_AUTHOR=operator keeps the person as author (for repositories
  * whose CLA check or author rules reject an unknown address). The trailers
@@ -24,6 +26,8 @@ export interface AgentRunIdentity {
   hostId?: string | null
   /** The lane's server id, from the local worker. */
   laneId?: string | null
+  /** The model the agent ran with (the lane's model), from the local worker (ADR 0102). */
+  model?: string | null
 }
 
 /** `--author` for `git commit`, or null when the operator keeps authorship. */
@@ -44,6 +48,7 @@ export function agentTrailers(input: { reportId?: string | null; agentLabel: str
   lines.push(`Mushi-Agent: ${trailerValue(input.agentLabel)}`)
   if (input.identity?.hostId) lines.push(`Mushi-Host: ${trailerValue(input.identity.hostId)}`)
   if (input.identity?.laneId) lines.push(`Mushi-Lane: ${trailerValue(input.identity.laneId)}`)
+  if (input.identity?.model) lines.push(`Mushi-Model: ${trailerValue(input.identity.model)}`)
   // Other `Key: value` lines that belong in the same block (the AI-generated mark, EU AI Act Art. 50).
   for (const t of input.extraTrailers ?? []) lines.push(trailerValue(t))
   return lines.join('\n')

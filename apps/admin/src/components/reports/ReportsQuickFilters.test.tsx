@@ -104,3 +104,38 @@ describe('one filter row', () => {
     expect(row.textContent).toContain('Any status:')
   })
 })
+
+// Live walk 2026-12-04 (P3): eleven "already fixed" verdicts took eleven page visits to close.
+// The list filters to them (ADR 0104); the More filters group stays open while it is set.
+describe('"Agent says already fixed" filter', () => {
+  const bar = (verdict: string) =>
+    new DOMParser().parseFromString(
+      renderToStaticMarkup(
+        <ReportsFilterBar
+          searchInput=""
+          onSearchInputChange={vi.fn()}
+          searchInputRef={{ current: null }}
+          status=""
+          category=""
+          severity=""
+          verdict={verdict}
+          contextChips={[]}
+          hasFilters={Boolean(verdict)}
+          onSetFilter={vi.fn()}
+          onClearAll={vi.fn()}
+        />,
+      ),
+      'text/html',
+    )
+
+  it('offers it, and shows it as a chip and an open group when set', () => {
+    const off = bar('')
+    const select = off.querySelector('[data-testid="reports-verdict-filter"]') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Any agent answer', 'Agent says already fixed'])
+    expect(off.querySelector('[data-testid="reports-more-filters"]')!.className).toContain('hidden')
+
+    const on = bar('already_fixed')
+    expect(on.querySelector('[data-testid="reports-more-filters"]')!.className).not.toContain('hidden')
+    expect(on.body.textContent).toContain('says already fixed')
+  })
+})

@@ -25,9 +25,15 @@
  *   - a check named the file (`custom_metadata.file`), or the report's page
  *     is a source file (`app/words/page.tsx`, a code-audit finding's page);
  *   - the description names `file.ext:line` (e.g. "Page: app/x.tsx:42");
- *   - or a fix attempt already changed files.
+ *   - or a fix attempt already changed files;
+ *   - or the report names a page and says what to change: a `Fix:` line in
+ *     the description plus a route (`/team?view=members`) in the component,
+ *     the `Page:` block or the report's URL. A UX scorecard cause reads like
+ *     that, and an agent can find the page from the route.
  * Live walk 2026-12-01: "no stack trace or file to change" showed on reports
  * that named file:line and on one an agent had already changed files for.
+ * Live walk 2026-12-04 (P4): it showed on a scorecard cause that named the
+ * page and the fix.
  */
 
 import type { ReportDetail } from '../components/report-detail/types'
@@ -137,7 +143,24 @@ export function reportHasCodeLocation(report: CodeLocationSource): boolean {
   if (pageLine && SOURCE_PAGE_RE.test(pageLine.replace(/[.,;]+$/, ''))) return true
 
   // An agent already changed files for it: there was code to change.
-  return (report.fix_attempts ?? []).some((a) => (a.files_changed?.length ?? 0) > 0)
+  if ((report.fix_attempts ?? []).some((a) => (a.files_changed?.length ?? 0) > 0)) return true
+
+  return namesPageAndFix(report.description, report.component, page)
+}
+
+/** A `Fix:` line with a few words of what to change. */
+const FIX_LINE_RE = /(?:^|\n)[ \t]*(?:Fix|How to fix|Suggested fix)[ \t]*:[ \t]*(\S+(?:[ \t]+\S+){2,})/i
+/** An app route as a token: `/team`, `/settings/billing?tab=x`. A bare `/` is not a page. */
+const ROUTE_RE = /(?:^|[\s(`'"])\/[A-Za-z][\w\-./]*(?:\?[\w=&%\-.]*)?/
+
+/** The description says what to change, and the report names the page it is on. */
+function namesPageAndFix(description: string | null | undefined, component: string | null | undefined, page: string | null): boolean {
+  if (!description || !FIX_LINE_RE.test(description)) return false
+  if (component && ROUTE_RE.test(` ${component}`)) return true
+  if (page) return true
+  // The `Page:` block of a scorecard cause: "- Team members (/team?view=members), …"
+  const pageBlock = /(?:^|\n)[ \t]*Pages?:[ \t]*([\s\S]*?)(?:\n[ \t]*\n|$)/i.exec(description)?.[1] ?? ''
+  return ROUTE_RE.test(pageBlock) || /https?:\/\/\S+/i.test(pageBlock)
 }
 
 /** The one sentence the report page shows when the answer is no. */

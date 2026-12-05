@@ -13,7 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lessonsLead } from './LessonsSnapshotStrip'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from './LessonsStatsTypes'
-import { LessonRuleRows, lessonSeverity, seenScale } from './LessonRuleRows'
+import { LessonRuleRows, lessonRemoveVerb, lessonSeverity, seenScale } from './LessonRuleRows'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -76,13 +76,20 @@ describe('LessonRuleRows', () => {
     expect(seenScale([])).toBe(1)
   })
 
+  it('names the row action for what it does: Reject waiting, Retire approved, Restore retired', () => {
+    expect(lessonRemoveVerb({ approved_at: null, retired_at: null })).toBe('Reject')
+    expect(lessonRemoveVerb({ approved_at: '2026-12-01T00:00:00Z', retired_at: null })).toBe('Retire')
+    expect(lessonRemoveVerb({ approved_at: null, retired_at: '2026-12-02T00:00:00Z' })).toBe('Restore')
+  })
+
+  // An approved rule in use (approved_at set): its row action is Retire.
   it('clamps a long rule to 2 lines, expands it with More, and retires from the row', () => {
     const onRetire = vi.fn()
     const long = 'Always pass an idempotency key to the payments API. '.repeat(5)
     act(() =>
       root.render(
         createElement(LessonRuleRows, {
-          rows: [{ id: 'l1', rule_text: long, anti_pattern: 'Retrying a charge blindly', severity: 'critical' as const, frequency: 12, last_reinforced_at: new Date().toISOString(), retired_at: null }],
+          rows: [{ id: 'l1', rule_text: long, anti_pattern: 'Retrying a charge blindly', severity: 'critical' as const, frequency: 12, last_reinforced_at: new Date().toISOString(), retired_at: null, approved_at: '2026-12-01T00:00:00Z' }],
           retiring: null,
           canEdit: true,
           onRetire,

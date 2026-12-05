@@ -4,6 +4,8 @@
  *
  * OVERVIEW:
  * - Each Core Web Vital is registered once, with soft-nav reporting off.
+ * - CLS is not registered when Array.prototype.at is missing. web-vitals 6
+ *   throws TypeError: this.o.at is not a function on those browsers.
  * - The Sentry payload is name, value, id, and rating only.
  *
  * DEPENDENCIES: vitest mocks for `web-vitals` and `@sentry/react`.
@@ -51,6 +53,21 @@ describe('reportWebVitals', () => {
       return callback
     })
     expect(new Set(callbacks).size).toBe(1)
+  })
+
+  it('does not register CLS when Array.prototype.at is missing', () => {
+    const original = Array.prototype.at
+    delete (Array.prototype as { at?: unknown }).at
+    try {
+      reportWebVitals()
+    } finally {
+      Array.prototype.at = original
+    }
+    expect(vitals.onCLS).not.toHaveBeenCalled()
+    for (const observer of [vitals.onFCP, vitals.onINP, vitals.onLCP, vitals.onTTFB]) {
+      expect(observer).toHaveBeenCalledTimes(1)
+      expect(observer.mock.calls[0][1]).toEqual({ reportSoftNavs: false })
+    }
   })
 
   it('forwards the vital to the active span and the current scope', () => {

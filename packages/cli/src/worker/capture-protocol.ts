@@ -150,10 +150,66 @@ const ROUTE_RE = /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,299}$/
 const CONTROL_RE = /[\u0000-\u001f\u007f]/
 type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
 
+/**
+ * A website's signed-in pages (ADR 0110): the daemon's mushi-ux opens the
+ * address in its own browser, signs in with `account` when the server sent
+ * one, takes each page and uploads them into the run. `account` is in this
+ * claim only: never logged, never written to a file, never in argv.
+ */
+export interface WebCaptureTarget {
+  runId: string
+  platform: 'web'
+  url: string
+  viewport: { width: number; height: number }
+  pages: Array<{ key: string; path: string; label: string }>
+  account: { email: string; password: string; name: string } | null
+}
+
+const EMAIL_RE = /^[^\s@]{1,200}@[^\s@]{1,200}$/
+
+/** A web capture claim's target, checked field by field. The errors never repeat the account. */
+function parseWebCaptureTarget(t: Record<string, unknown>, runId: string): Parsed<WebCaptureTarget> {
+  let url: URL
+  try {
+    url = new URL(String(t.url))
+  } catch {
+    return { ok: false, message: "the web capture claim's address is not a web address" }
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) || url.username || url.password || String(t.url).length > 500) {
+    return { ok: false, message: "the web capture claim's address is not https" }
+  }
+  const v = (t.viewport ?? {}) as Record<string, unknown>
+  const size = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 320 && n <= 3840
+  if (!size(v.width) || !size(v.height)) return { ok: false, message: "the web capture claim's browser size is malformed" }
+  if (!Array.isArray(t.pages) || t.pages.length < 1 || t.pages.length > 25) return { ok: false, message: 'the web capture claim has no pages to take' }
+  const pages: WebCaptureTarget['pages'] = []
+  for (const p of t.pages as Array<Record<string, unknown>>) {
+    const path = p?.path
+    if (typeof path !== 'string' || !ROUTE_RE.test(path)) return { ok: false, message: 'a page in the web capture claim is not a plain path' }
+    const key = typeof p.key === 'string' && p.key.length <= 300 && !CONTROL_RE.test(p.key) && p.key.startsWith('/') ? p.key : null
+    const label = typeof p.label === 'string' && p.label.trim() && p.label.length <= 120 && !CONTROL_RE.test(p.label) ? p.label.trim() : null
+    if (!key || !label) return { ok: false, message: 'a page in the web capture claim is malformed' }
+    pages.push({ key, path, label })
+  }
+  let account: WebCaptureTarget['account'] = null
+  if (t.account != null) {
+    const a = t.account as Record<string, unknown>
+    const ok =
+      typeof a.email === 'string' && a.email.length <= 320 && EMAIL_RE.test(a.email) && !CONTROL_RE.test(a.email) &&
+      typeof a.password === 'string' && a.password.length >= 1 && a.password.length <= 200 && !CONTROL_RE.test(a.password)
+    if (!ok) return { ok: false, message: "the web capture claim's test account is malformed" }
+    const name = typeof a.name === 'string' && a.name.trim() && a.name.length <= 80 && !CONTROL_RE.test(a.name) ? a.name.trim() : 'Test visitor'
+    account = { email: a.email as string, password: a.password as string, name }
+  }
+  return { ok: true, value: { runId, platform: 'web', url: url.toString(), viewport: { width: v.width, height: v.height }, pages, account } }
+}
+
 /** The capture claim's target, checked field by field. Anything else is refused. */
-export function parseCaptureTarget(raw: unknown): Parsed<CaptureTarget> {
+export function parseCaptureTarget(raw: unknown): Parsed<CaptureTarget | WebCaptureTarget> {
   const t = (raw ?? {}) as Record<string, unknown>
   if (typeof t.runId !== 'string' || !RUN_ID_RE.test(t.runId)) return { ok: false, message: 'the capture claim has no run id' }
+  if (t.platform === 'web') return parseWebCaptureTarget(t, t.runId)
   if (t.platform !== 'android') return { ok: false, message: 'the capture claim is not for Android' }
   if (typeof t.appId !== 'string' || t.appId.length > 150 || !APP_ID_RE.test(t.appId)) return { ok: false, message: "the capture claim's app id is malformed" }
   let url: URL

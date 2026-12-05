@@ -223,6 +223,20 @@ describe('llm_calls', () => {
     expect(JSON.stringify(f)).not.toContain(FAKE_OPENAI)
   })
 
+  it('a test fixture key and a Firebase web config are not model keys; a real-looking key next to them still is', () => {
+    const anthropicShaped = ['sk', 'ant', 'api03', 'Q7w8E9'.repeat(16)].join('-')
+    const googleShaped = 'AIza' + 'SyB1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R'
+    // A fixture named FAKE_*, and a value marked fake: what lets-talk's scripts hold.
+    expect(rules([{ path: 'scripts/capture.mjs', text: `const FAKE_KEY = '${anthropicShaped}'\n` }])).toEqual([])
+    expect(rules([{ path: 'scripts/check.test.mjs', text: `assert.ok(re().test('"sk-${'fakeTestKeyForDistScanOnly0123456789abcdef'}"'))\n` }])).toEqual([])
+    // A Firebase web config ships its Google key to every browser by design.
+    const firebase = `firebase.initializeApp({\n  apiKey: "${googleShaped}",\n  authDomain: "app-1.firebaseapp.com",\n  messagingSenderId: "123",\n})\n`
+    expect(rules([{ path: 'public/firebase-messaging-sw.js', text: firebase }])).toEqual([])
+    // The same Google key outside a Firebase config, and a real-looking key beside a fixture, are still findings.
+    expect(rules([{ path: 'server/gemini.ts', text: `const key = "${googleShaped}"\n` }])).toEqual(['llm_key_in_source'])
+    expect(rules([{ path: 'server/llm.ts', text: `const FAKE_KEY = 'sk-${'fake'.repeat(9)}'\nconst key = "${anthropicShaped}"\n` }])).toEqual(['llm_key_in_source'])
+  })
+
   it('finds request text in the system prompt, output into sinks, and secrets in prompts', () => {
     const src = [
       "import OpenAI from 'openai'",

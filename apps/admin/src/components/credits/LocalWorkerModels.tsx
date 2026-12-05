@@ -15,31 +15,38 @@ import { Badge, Btn, Callout } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, laneTaking, type WorkerLane, type WorkLanesData } from '../../lib/workers'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { modelName } from '../../lib/displayName'
 
 type LaneNow = 'taking' | 'paused' | 'offline'
 const NOW_WORD: Record<LaneNow, string> = { taking: 'taking reports', paused: 'paused or draining', offline: 'offline' }
 
 /**
- * @internal Exported for tests. Offline lanes grouped by machine: 19 rows that
- * all said "offline" with the same model are one "▲ 19 lanes offline
- * (alienwarex16)" line, opened per app (fresh-eyes 2026-11-18).
+ * @internal Exported for tests. Lanes that take nothing, grouped by machine and state: 19 rows
+ * that all said "offline" with the same model are one "▲ 19 lanes offline (host)" line, opened per
+ * app (fresh-eyes 2026-11-18). Paused lanes group the same way: 25 rows of "paused or draining"
+ * pushed skill runs and Firecrawl below the fold (scorecard 2026-12-03 C7). Offline groups first.
  */
-export function groupOfflineLanes(
+export function groupIdleLanes(
   lanes: readonly WorkerLane[],
   nowOf: (l: WorkerLane) => LaneNow,
   hostName: (hostId: string) => string,
-): { live: WorkerLane[]; offline: Array<{ host: string; lanes: WorkerLane[] }> } {
+): { live: WorkerLane[]; groups: Array<{ host: string; now: 'offline' | 'paused'; lanes: WorkerLane[] }> } {
   const live: WorkerLane[] = []
-  const byHost = new Map<string, WorkerLane[]>()
+  const byKey = new Map<string, { host: string; now: 'offline' | 'paused'; lanes: WorkerLane[] }>()
   for (const l of lanes) {
-    if (nowOf(l) !== 'offline') {
+    const now = nowOf(l)
+    if (now === 'taking') {
       live.push(l)
       continue
     }
     const host = hostName(l.hostId)
-    byHost.set(host, [...(byHost.get(host) ?? []), l])
+    const key = `${now}|${host}`
+    const g = byKey.get(key) ?? { host, now, lanes: [] }
+    g.lanes.push(l)
+    byKey.set(key, g)
   }
-  return { live, offline: [...byHost.entries()].map(([host, ls]) => ({ host, lanes: ls })) }
+  const groups = [...byKey.values()]
+  return { live, groups: [...groups.filter((g) => g.now === 'offline'), ...groups.filter((g) => g.now === 'paused')] }
 }
 
 export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?: boolean } = {}) {
@@ -62,7 +69,7 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
   const hosts = new Map(data.hosts.map((h) => [h.id, h]))
   const nowOf = (l: WorkerLane): LaneNow =>
     laneTaking(l, hosts.get(l.hostId)) ? 'taking' : hosts.get(l.hostId)?.online ? 'paused' : 'offline'
-  const { live, offline } = groupOfflineLanes(data.lanes, nowOf, (id) => hosts.get(id)?.hostname ?? 'unknown machine')
+  const { live, groups } = groupIdleLanes(data.lanes, nowOf, (id) => hosts.get(id)?.hostname ?? 'unknown machine')
   // The out-of-credits flag (id credits_out) is shown at the top of the page with its remedy.
   const idle = (data.flags ?? []).find((f) => f.kind === 'credits_idle' && f.id !== 'credits_out')
   return (
@@ -84,13 +91,13 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
           </div>
         </Callout>
       )}
-      {/* Problems first: each machine's offline lanes are one line, opened per app. */}
-      {offline.map((g) => (
-        <details key={g.host} className="group rounded-sm" data-testid="credits-offline-lanes">
+      {/* Problems first: each machine's offline lanes, then its paused ones, are one line each, opened per app. */}
+      {groups.map((g) => (
+        <details key={`${g.now}|${g.host}`} className="group rounded-sm" data-testid={g.now === 'offline' ? 'credits-offline-lanes' : 'credits-paused-lanes'}>
           <summary className="flex cursor-pointer select-none items-center gap-1.5 py-1 text-xs text-fg hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
-            <StatusGlyph tone="danger" />
+            <StatusGlyph tone={g.now === 'offline' ? 'danger' : 'off'} />
             <span className="font-semibold">
-              {g.lanes.length} {g.lanes.length === 1 ? 'lane' : 'lanes'} offline
+              {g.lanes.length} {g.lanes.length === 1 ? 'lane' : 'lanes'} {NOW_WORD[g.now]}
             </span>
             <span className="min-w-0 truncate text-2xs text-fg-secondary">({g.host})</span>
           </summary>
@@ -125,7 +132,9 @@ function LaneTable({ lanes, nowOf }: { lanes: readonly WorkerLane[]; nowOf: (l: 
               <tr key={l.id} data-testid={`credits-worker-model-${l.id}`}>
                 <td className="py-1.5 pr-3 text-fg">{l.projectName}</td>
                 <td className="py-1.5 pr-3 text-fg-secondary">{l.name}</td>
-                <td className="hidden py-1.5 pr-3 text-fg-secondary sm:table-cell">{l.config.model ?? 'agent default'}</td>
+                <td className="hidden py-1.5 pr-3 text-fg-secondary sm:table-cell" title={l.config.model ?? undefined}>
+                  {l.config.model ? modelName(l.config.model) : 'agent default'}
+                </td>
                 <td className="py-1.5 pr-3">
                   <Badge tone={now === 'taking' ? 'ok' : 'neutral'} className="whitespace-nowrap">{NOW_WORD[now]}</Badge>
                 </td>

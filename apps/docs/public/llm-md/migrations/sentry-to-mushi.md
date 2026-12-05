@@ -18,7 +18,7 @@ paste-ready fix you can hand to your editor's agent via MCP.
 
   **Three ways to run Mushi Mushi with Sentry:**
   1. **Route errors in (recommended).** Point a Sentry internal integration's
-     webhook at `/v1/webhooks/sentry?projectId=<your-project>` (and import
+     webhook at `<api>/v1/webhooks/sentry?projectId=<your-project>` (and import
      the issues you already have) and Sentry errors land
      in the same Mushi Mushi queue as user reports: deduped per issue, diagnosed in
      plain English, fix-dispatchable. Merging the fix resolves the Sentry issue;

@@ -17,6 +17,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
 import { deployGap, followupKeyGap, noRepoGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { fakeElapsed } from './__stubs__/fake-clock.ts'
 
 const state = vi.hoisted(() => ({
   db: null as unknown,
@@ -390,9 +391,8 @@ describe('GET /v1/admin/projects/:id/home: sections read side by side', () => {
 
   it('answers in about the slowest read, not the sum of the reads', async () => {
     const { app } = setup({ readDelayMs: () => READ, readPipeline: slowPipeline })
-    const started = performance.now()
-    const res = await app.call('GET', '/v1/admin/projects/:id/home')
-    const took = performance.now() - started
+    // On a fake clock (setTimeout and performance): a loaded machine cannot move the answer.
+    const { value: res, ms: took } = await fakeElapsed(() => app.call('GET', '/v1/admin/projects/:id/home'), 10)
     expect(res.status).toBe(200)
     const d = res.body.data!
     for (const k of ['app', 'health', 'release', 'sitemap', 'week', 'activity', 'access', 'needsYou']) expect(d[k].status, k).not.toBe('error')
@@ -411,9 +411,8 @@ describe('GET /v1/admin/projects/:id/home: sections read side by side', () => {
       readDelayMs: (t) => (t === 'session_page_views' ? PIPE : READ),
       failRead: (t) => (t === 'session_page_views' ? 'session_page_views: timeout' : null),
     })
-    const started = performance.now()
-    const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
-    const took = performance.now() - started
+    const { value: res, ms: took } = await fakeElapsed(() => app.call('GET', '/v1/admin/projects/:id/home'), 10)
+    const d = res.body.data!
     expect(d.sitemap.status).toBe('error')
     for (const k of ['health', 'release', 'week', 'activity', 'access']) expect(d[k].status, k).toBe('ok')
     expect(took).toBeLessThan(PIPE + 2 * READ + 60)
@@ -421,9 +420,8 @@ describe('GET /v1/admin/projects/:id/home: sections read side by side', () => {
 
   it('a read that never answers turns only its section into an error at the deadline', async () => {
     const { app } = setup({ readDelayMs: () => READ, readPipeline: () => new Promise(() => {}), sectionMs: 200, workerFlags: async () => [] })
-    const started = performance.now()
-    const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
-    const took = performance.now() - started
+    const { value: res, ms: took } = await fakeElapsed(() => app.call('GET', '/v1/admin/projects/:id/home'), 10)
+    const d = res.body.data!
     expect(d.release.status).toBe('error')
     expect(d.release.error).toMatch(/took longer/)
     expect(d.partial).toEqual(['pipeline'])

@@ -9,8 +9,8 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
-import { defaultScorecardRun, scorecardRunRow, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardSnapshot } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
+import { capturesBodyError, capturesPartRefusal, capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
+import { defaultScorecardRun, partialRunIds, savedRowsAsPages, scorecardRunRow, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardSnapshot } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { provenanceColumns } from '../../supabase/functions/_shared/ux-provenance.ts'
 import { scorecardPageKey } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
@@ -141,6 +141,22 @@ describe('the check Screens opens', () => {
     expect(defaultScorecardRun([{ id: 'live', status: 'running' }, { id: 'stopped', status: 'stopped' }], saved)?.id).toBe('stopped')
     expect(defaultScorecardRun([{ id: 'live', status: 'running' }], saved)?.id).toBe('live')
   })
+  it('is never a partial check: far fewer screens than a check of the same kind that week (re-score 2026-12-04)', () => {
+    const glot = [
+      { id: 'auto', status: 'done', platform: 'android', started_at: '2026-12-01T14:02:00Z' },
+      { id: 'full', status: 'done', platform: 'android', started_at: '2026-11-30T10:00:00Z' },
+      { id: 'web', status: 'done', platform: 'web', started_at: '2026-11-29T10:00:00Z' },
+    ]
+    const saved = new Map([['auto', 5], ['full', 37], ['web', 2]])
+    expect([...partialRunIds(glot, saved)]).toEqual(['auto'])
+    expect(defaultScorecardRun(glot, saved)?.id).toBe('full')
+    // Comparable size, or another kind of check, or another week: the newest still leads.
+    expect(defaultScorecardRun(glot, new Map([['auto', 20], ['full', 37], ['web', 2]]))?.id).toBe('auto')
+    const later = glot.map((r) => (r.id === 'auto' ? { ...r, started_at: '2026-12-09T14:02:00Z' } : r))
+    expect(defaultScorecardRun(later, saved)?.id).toBe('auto')
+    expect(partialRunIds(glot, saved).has('web')).toBe(false)
+  })
+
   it('is the newest run when none saved any, so its error can be shown', () => {
     expect(defaultScorecardRun(runs, new Map())?.id).toBe('new')
     expect(defaultScorecardRun([], new Map())).toBeNull()
@@ -235,6 +251,53 @@ describe('POST /v1/ux/captures', () => {
     const r = await call(body())
     expect(r.status).toBe(402)
     expect(db.tables.ux_runs).toHaveLength(0)
+  })
+})
+
+describe('a check sent in parts (re-score 2026-12-04: a 74-screen console dropped 14 pages)', () => {
+  const pages = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ facts: facts(`/p${from + i}`), shots: ['settled'] }))
+
+  it('opens one check for every screen on its first part, then takes the rest into it', async () => {
+    const { db, call } = setup()
+    const first = await call(body({ totalPages: 70, pages: pages(0, 60) }))
+    expect(first.status).toBe(201)
+    expect(db.tables.ux_runs![0]).toMatchObject({ counts: { pages: 70 } })
+    const runId = first.body.data!.runId as string
+    db.tables.ux_runs![0]!.status = 'running'
+    const second = await call(body({ runId, pages: pages(60, 10) }))
+    expect(second.status).toBe(200)
+    expect(db.tables.ux_surfaces).toHaveLength(70)
+    expect(db.rpcCalls.filter((c) => c.fn === 'reserve_llm_run_budget')).toHaveLength(1)
+  })
+
+  it('refuses a part that would take the check past the screens it was opened for, but takes a retry of a part', async () => {
+    const { db, call } = setup()
+    const first = await call(body({ totalPages: 62, pages: pages(0, 60) }))
+    const runId = first.body.data!.runId as string
+    db.tables.ux_runs![0]!.status = 'running'
+    const over = await call(body({ runId, pages: pages(60, 5) }))
+    expect(over.status).toBe(409)
+    expect(over.body.error?.code).toBe('TOO_MANY_PAGES')
+    // The same first part again adds nothing new: accepted.
+    expect((await call(body({ runId, pages: pages(0, 60) }))).status).toBe(200)
+  })
+
+  it('the rule itself', () => {
+    expect(capturesPartRefusal({ first: true, totalPages: 50, adding: 60, planned: null, saved: 0 })).toContain('less than')
+    expect(capturesPartRefusal({ first: true, totalPages: 130, adding: 60, planned: null, saved: 0 })).toBeNull()
+    expect(capturesPartRefusal({ first: false, adding: 10, planned: 70, saved: 60 })).toBeNull()
+    expect(capturesPartRefusal({ first: false, adding: 11, planned: 70, saved: 60 })).toContain('opened for 70')
+  })
+
+  it('closes from the saved pages: a scored row counts as scored, any other as not reviewed', () => {
+    const rows = [
+      { facts: facts('/a'), score: 7, scorecard: { overall: 7, issues: [], why: {}, page: 'a', model: 'm' } },
+      { facts: facts('/b'), score: null, scorecard: null },
+      { facts: { broken: true }, score: null, scorecard: null },
+    ]
+    const out = savedRowsAsPages(rows as never)
+    expect(out.map((p) => p.facts.key)).toEqual(['/a', '/b'])
+    expect(out[1]).toMatchObject({ error: 'Not reviewed.' })
   })
 })
 

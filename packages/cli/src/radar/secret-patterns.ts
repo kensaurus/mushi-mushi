@@ -42,7 +42,8 @@ export const SECRET_PATTERNS: ReadonlyArray<{ re: RegExp; label: SecretLabel }> 
   { re: /(?:AKIA|ASIA)[0-9A-Z]{16}/, label: 'AWS access key id' },
   { re: /gh[pousr]_[A-Za-z0-9]{20,}/, label: 'GitHub token' },
   { re: /github_pat_[A-Za-z0-9_]{20,}/, label: 'GitHub fine-grained token' },
-  { re: /crsr_[A-Za-z0-9]{32,}/, label: 'Cursor API key' },
+  // Cursor: user API keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>).
+  { re: /crsr_[A-Za-z0-9]{32,}|\bgrok_[A-Fa-f0-9]{24,}_[A-Fa-f0-9]{32,}|\bkey_[a-f0-9]{64}\b/, label: 'Cursor API key' },
   { re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, label: 'JWT' },
   { re: /postgres(?:ql)?:\/\/[^:\s]+:[^@\s]+@/, label: 'database connection string' },
   { re: /xox[baprs]-[A-Za-z0-9-]{10,}/, label: 'Slack token' },

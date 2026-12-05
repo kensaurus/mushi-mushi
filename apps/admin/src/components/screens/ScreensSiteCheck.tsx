@@ -13,6 +13,13 @@
  *          harmless speed-up that the check does not need: leave the page
  *          and Overview's "Checking now" line follows it.
  *          Signed-out pages only.
+ *
+ *          Owner 2026-12-04: the console moved (ADR 0091) and this card kept
+ *          offering the old address. When the saved address is where the app
+ *          used to run (`moved`: its SDK went quiet there, another origin is
+ *          live), the field holds where it runs now and the button saves it:
+ *          "Use … as this app's address". `prefill` (Overview's "Check
+ *          <there>") does the same for an address the page was sent with.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -27,11 +34,57 @@ interface SiteCheckInfo {
   suggested?: string | null
   /** Owners and admins may save the address from here. */
   canSave?: boolean
+  /** The saved address is where the app used to run; `to` is where its SDK reports from now (absent from older servers). */
+  moved?: { from: string; to: string; lastSeenFrom: string; lastSeenTo: string } | null
   firecrawl: boolean
   maxPages: number
   perPageUsd: number
   groupUsd: number
   active: { runId: string; status: string } | null
+  /** "Check again after each deploy" (ADR 0110 amendment; absent from older servers). */
+  afterDeploy?: AfterDeployState
+}
+
+interface AfterDeployState {
+  on: boolean
+  /** The kind the automatic check repeats; null = the newest check is one Mushi cannot take again by itself. */
+  kind: 'site' | 'signed_in' | null
+  why: string | null
+}
+
+/**
+ * @internal Exported for tests only. Pure: the toggle's one line and whether
+ * it can be changed. It says what repeats, how often and what it may cost.
+ */
+export function afterDeployLine(s: AfterDeployState, canSave: boolean, cap: string): { text: string; enabled: boolean } {
+  if (!canSave) return { text: s.on ? 'On. Only an owner or admin can change it.' : 'Only an owner or admin can turn this on.', enabled: false }
+  if (!s.kind && !s.on) return { text: s.why ?? 'Mushi cannot repeat your last check by itself.', enabled: false }
+  const what = s.kind === 'signed_in' ? 'its signed-in pages, on your computer' : 'your website'
+  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi checks ${what} again. Each check costs at most ${cap}.`, enabled: true }
+}
+
+function AfterDeployToggle({ projectId, state, canSave, cap, onChanged }: { projectId: string; state: AfterDeployState; canSave: boolean; cap: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const line = afterDeployLine(state, canSave, cap)
+  const flip = async (on: boolean) => {
+    setBusy(true)
+    setError(null)
+    const r = await apiFetchMutate<AfterDeployState>(`/v1/admin/projects/${projectId}/ux-site-check/after-deploy`, { method: 'POST', body: JSON.stringify({ on }) })
+    setBusy(false)
+    if (!r.ok) return setError(r.error?.message ?? 'The setting was not saved.')
+    onChanged()
+  }
+  return (
+    <div className="flex flex-col gap-1" data-testid="screens-after-deploy">
+      <label className={`flex items-center gap-2 text-sm font-medium ${line.enabled ? 'text-fg' : 'text-fg-secondary'}`}>
+        <input type="checkbox" className="size-4" checked={state.on} disabled={!line.enabled || busy} onChange={(e) => void flip(e.target.checked)} />
+        Check again after each deploy
+      </label>
+      <p className="max-w-reading pl-6 text-xs text-fg-muted">{line.text}</p>
+      {error ? <p className="pl-6 text-xs text-danger" role="alert">{error}</p> : null}
+    </div>
+  )
 }
 
 interface Advance {
@@ -47,6 +100,12 @@ const VIEWPORTS = [
   { id: 'phone', label: 'Phone size' },
   { id: 'desktop', label: 'Computer size' },
 ] as const
+
+/** "22 Oct" in the viewer's time zone. */
+function shortDay(iso: string): string {
+  const t = new Date(iso)
+  return Number.isNaN(t.getTime()) ? 'an earlier day' : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
 
 /** Pure: the progress line ("Taking pictures · 6 of 25"). @internal Exported for tests. */
 export function siteCheckLine(a: Advance | null): string {
@@ -73,10 +132,32 @@ export interface SiteRetry {
  * saves the one in the field as the app's address and checks it at once.
  * @internal Exported for tests.
  */
-export function siteCheckAction(info: Pick<SiteCheckInfo, 'url' | 'canSave'> | null, typed: string): { label: string; save: boolean } {
+export function siteCheckAction(info: Pick<SiteCheckInfo, 'url' | 'canSave' | 'moved'> | null, typed: string): { label: string; save: boolean } {
   const t = typed.trim()
   if (!info?.url && info?.canSave && t) return { label: `Use ${t} as this app's address`, save: true }
+  // The saved address is where the app used to run: checking where it runs now saves that first.
+  if (info?.url && info.moved && info.canSave && t && hostOf(t) === hostOf(info.moved.to)) return { label: `Use ${t} as this app's address`, save: true }
   return { label: 'Check my site', save: false }
+}
+
+/** Pure: an address's host, without "www.", or null. */
+function hostOf(u: string): string | null {
+  try {
+    return new URL(u.trim()).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Pure: what the field starts with: the address the page was sent with, else
+ * where the app runs now when the saved address is where it used to, else the
+ * saved address, else the best one Mushi knows. @internal Exported for tests.
+ */
+export function siteCheckPrefill(info: Pick<SiteCheckInfo, 'url' | 'suggested' | 'moved'> | null, prefill?: string | null): string | null {
+  if (prefill && /^https:\/\//i.test(prefill)) return prefill
+  if (info?.moved?.to) return info.moved.to
+  return info?.url ?? info?.suggested ?? null
 }
 
 /**
@@ -111,6 +192,7 @@ export function ScreensSiteCheck({
   onFailed,
   primary = true,
   retry = null,
+  prefill = null,
 }: {
   projectId: string
   onDone: (runId: string) => void
@@ -118,6 +200,8 @@ export function ScreensSiteCheck({
   /** The view's one dark button; false when another button on the view leads. */
   primary?: boolean
   retry?: SiteRetry | null
+  /** An address to check instead of the saved one (Overview's "Check <where the app runs now>"). */
+  prefill?: string | null
 }) {
   const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`, { timeoutMs: 20_000 })
   const [url, setUrl] = useState('')
@@ -133,12 +217,12 @@ export function ScreensSiteCheck({
   // Prefill once: the stored address, else the best one Mushi knows.
   const prefilled = useRef(false)
   useEffect(() => {
-    const known = info.data?.url ?? info.data?.suggested ?? null
+    const known = info.data ? siteCheckPrefill(info.data, prefill) : null
     if (known && !prefilled.current && !url) {
       prefilled.current = true
       setUrl(known)
     }
-  }, [info.data?.url, info.data?.suggested, url])
+  }, [info.data, prefill, url])
   useEffect(() => () => {
     stop.current = true
   }, [])
@@ -280,12 +364,19 @@ export function ScreensSiteCheck({
           </Btn>
         ) : null}
       </div>
+      {d?.moved && d.url ? (
+        <p className="max-w-reading text-xs text-fg" data-testid="screens-site-check-moved">
+          The saved address, {d.moved.from.replace(/^https?:\/\//i, '')}, is where your app used to run: Mushi last heard from it there on {shortDay(d.moved.lastSeenFrom)}. It runs at{' '}
+          {d.moved.to.replace(/^https?:\/\//i, '')} now. {d.canSave ? 'The button saves the new address in Settings, General, then checks it.' : 'An owner or admin can change it in Settings, General.'}
+        </p>
+      ) : null}
       {d && !d.url ? (
         <p className="max-w-reading text-xs text-fg-muted" data-testid="screens-site-check-address">
           {d.suggested && url.trim() === d.suggested ? 'This app has no address saved yet. This is where its pages and bug reports come from. ' : 'This app has no address saved yet. '}
           {d.canSave ? 'The button saves it in Settings, General, then checks it.' : 'An owner or admin can save it in Settings, General.'}
         </p>
       ) : null}
+      {d?.afterDeploy && d.url ? <AfterDeployToggle projectId={projectId} state={d.afterDeploy} canSave={!!d.canSave} cap={siteCheckCap(d)} onChanged={() => info.reload()} /> : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
     </Card>
   )

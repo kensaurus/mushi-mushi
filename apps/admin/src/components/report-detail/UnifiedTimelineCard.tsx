@@ -71,7 +71,7 @@ export function UnifiedTimelineCard({ reportId }: { reportId: string }) {
           <div className="flex items-start gap-1.5 min-w-0">
             <time
               // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-              className="shrink-0 w-[5.5rem] text-3xs font-mono tabular-nums text-fg-faint leading-snug"
+              className="shrink-0 w-[5.5rem] text-3xs tabular-nums text-fg-faint leading-snug"
               title={entry.at}
             >
               <RelativeTime value={entry.at} />

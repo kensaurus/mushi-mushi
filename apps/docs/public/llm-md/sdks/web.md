@@ -223,7 +223,7 @@ const mushi = Mushi.init({
 
 | Action | Trigger |
 |--------|---------|
-| `screen_view_unique_per_day` | First visit to each route during the page session (`history.pushState`, `popstate`, or a DOM change under ``). Despite the name, the SDK remembers visited routes in memory only, so a reload counts them again |
+| `screen_view_unique_per_day` | First visit to each route during the page session (`history.pushState`, `popstate`, or a DOM change under `<main>`). Despite the name, the SDK remembers visited routes in memory only, so a reload counts them again |
 | `element_selected` | Clicks on `[data-testid]` elements |
 
 With rewards enabled, the SDK also records `session_minute` once a minute
@@ -299,7 +299,7 @@ SDK finishes initialising, so you never need to null-check the instance.
 
 ---
 
-## Hash-routed SPAs (e.g. React Router ``, Backbone, legacy apps)
+## Hash-routed SPAs (e.g. React Router `<HashRouter>`, Backbone, legacy apps)
 
 Hash-routed SPAs navigate via `location.hash` changes (`#/login`, `#/article/my-post`).
 The Mushi Mushi web SDK subscribes to `hashchange` automatically, so every navigation is

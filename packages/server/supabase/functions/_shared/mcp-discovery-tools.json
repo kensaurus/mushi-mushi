@@ -1154,6 +1154,32 @@
         }
       }
     },
+    "get_ai_probes": {
+      "title": "Get the endpoint probe results",
+      "description": "Return the endpoint probes for one app (ADR 0107): the endpoint and how it is called, whether its host is proven (sso_domain | supabase_project | dns | file) and a person agreed, whether a run is running, the hourly budget (sent in the last hour, when the next run fits), and the latest run: each probe's outcome (reproduced | not_reproduced | needs_you | not_run) with a fixed reason and a short excerpt of the reply with keys removed, each rule's outcome and its report, what closed, and what did not run and why. A probe that held held only against these messages; needs_you and not_run are never a pass. Optional projectId. Read-only.",
+      "scope": "mcp:read",
+      "annotations": {
+        "title": "Get the endpoint probe results",
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "description": "Project UUID — defaults to the server-configured project when omitted (`project_id` is accepted too.)",
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      },
+      "returnsUntrusted": true
+    },
     "get_app_recipe": {
       "title": "App recipe",
       "description": "Return the App Recipe for a project: one card per element (schema, design, routes, gates, ci, deploy, env, integrations), each with a state, a plain-English reason, key facts, a findings count and console links, plus the worst state overall and the mushi.recipe.json manifest status. Every element is exactly one of ok | drift | unknown | not_connected | error. unknown means configured but not observed recently and never means healthy; not_connected means nothing is configured. Returns { projectId, worst, elements: { <element>: { state, reason, facts, findingsCount, lastCheckedAt, links } }, manifest, snapshotHash }. Read-only. Use to see how the app is put together and which part is drifting; use get_design_tokens for the token values, get_design_deviance for code that drifts off them, or list_gate_findings for gate detail.",
@@ -5803,6 +5829,27 @@
           "action",
           "locale"
         ]
+      }
+    },
+    "run_ai_probes": {
+      "title": "Run the endpoint probes",
+      "description": "Send Mushi's fixed prompt-injection probes to this app's own model endpoint now (ADR 0107): 13 messages per run (plain, base64, look-alike letters, invisible characters) that try to make the model obey a hidden instruction, show its system prompt or keys, call a tool, write an image link to an address the message chose, or list other people's details. Graded by code, never a model: a reply is reproduced, held, needs a person to read it, or did not run (an error or a check that needs setup); only reproduced probes become reports, and a report closes only when every probe of its kind held. Runs only after a person set up the endpoint, proved they own its host and agreed in the console (409 NO_ENDPOINT / NOT_VERIFIED / NEEDS_CONSENT; an API key can never give consent, 403 CONSENT_IN_CONSOLE). At most 30 probes an app an hour (429 RATE_LIMITED with when the next run fits); 409 RUN_IN_PROGRESS while one runs. It runs in the background: poll get_ai_probes until lastRun changes. Optional projectId. Returns { queued, projectId, probes }. Write: it files and closes reports and uses the app's model credits; nothing in the app changes.",
+      "scope": "mcp:write",
+      "annotations": {
+        "title": "Run the endpoint probes",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "description": "Project UUID — defaults to the server-configured project when omitted (`project_id` is accepted too.)",
+            "type": "string"
+          }
+        }
       }
     },
     "run_ai_scan": {

@@ -16,6 +16,8 @@ import { describe, it, expect } from 'vitest'
 import {
   isNewerSemver,
   computeBumpPlan,
+  declaredMushiDeps,
+  describeNoBumpReason,
   UPGRADEABLE_PACKAGES,
   UMBRELLA_PATHS,
 } from '../../supabase/functions/_shared/sdk-upgrade-plan.ts'
@@ -293,5 +295,45 @@ describe('UPGRADEABLE_PACKAGES', () => {
   it('has no duplicates', () => {
     const set = new Set(UPGRADEABLE_PACKAGES)
     expect(set.size).toBe(UPGRADEABLE_PACKAGES.length)
+  })
+})
+
+describe('describeNoBumpReason (the true "No PR needed" reason)', () => {
+  const latest = { '@mushi-mushi/react-native': '0.26.1', '@mushi-mushi/web': '1.40.0' }
+  const base = { latest, scanned: 3, notRead: 0, archivedSkipped: 0 }
+
+  it('names the file and version when the repo already declares the latest', () => {
+    const declared = declaredMushiDeps({ dependencies: { '@mushi-mushi/react-native': '0.26.1' } }, 'apps/mobile/package.json')
+    const reason = describeNoBumpReason({ ...base, declared })
+    expect(reason).toContain('@mushi-mushi/react-native 0.26.1 (apps/mobile/package.json)')
+    expect(reason).toContain('already declares the latest')
+    expect(reason).not.toMatch(/workspace/)
+  })
+
+  it('says a workspace: spec is never rewritten, naming the file', () => {
+    const declared = declaredMushiDeps({ dependencies: { '@mushi-mushi/web': 'workspace:*' } }, 'apps/site/package.json')
+    expect(describeNoBumpReason({ ...base, declared })).toContain('Not a version number, so never rewritten: @mushi-mushi/web workspace:*')
+  })
+
+  it('names a pin held back by the one-major guard', () => {
+    const declared = [{ package: '@mushi-mushi/web', spec: '^1.0.0', path: 'package.json' }]
+    const reason = describeNoBumpReason({ ...base, latest: { '@mushi-mushi/web': '3.0.0' }, declared })
+    expect(reason).toContain('Held back')
+    expect(reason).toContain('latest 3.0.0')
+  })
+
+  it('says when npm gave no latest version instead of claiming the repo is current', () => {
+    const declared = [{ package: '@mushi-mushi/web', spec: '^1.0.0', path: 'package.json' }]
+    expect(describeNoBumpReason({ ...base, latest: {}, declared })).toContain('npm did not answer')
+  })
+
+  it('says how many files it read when no Mushi package is found, and what it did not check', () => {
+    const reason = describeNoBumpReason({ ...base, declared: [], scanned: 25, notRead: 4, archivedSkipped: 1 })
+    expect(reason).toContain('No mushi-mushi package was found in the 25 package.json files read')
+    expect(reason).toContain('Not checked: 4 more package.json files not read (limit per run); 1 archived folder skipped')
+  })
+
+  it('ignores the pre-1.0 launcher, as the bump plan does', () => {
+    expect(declaredMushiDeps({ devDependencies: { 'mushi-mushi': '^0.8.0' } }, 'package.json')).toEqual([])
   })
 })

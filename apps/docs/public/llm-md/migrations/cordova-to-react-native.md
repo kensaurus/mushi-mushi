@@ -84,7 +84,7 @@ You'll touch the Mushi Mushi SDK exactly once per hop:
   and call `Mushi.configure({ projectId, apiKey })`.
 - **Hop 2 (Capacitor → React Native):** swap that for
   [`@mushi-mushi/react-native`](/sdks/react-native) and mount
-  `` at the app root.
+  `<MushiProvider projectId apiKey>` at the app root.
 
 No Mushi Mushi project yet? [Create a free account](https://mushi.kensaur.us/signup?src=migration-cordova-to-react-native)
 (no card) and a project before hop 1, so both builds report to it from the

@@ -374,6 +374,17 @@ export function ProjectSwitcher() {
   if (!setup.data) {
     // The fetch failed and nothing is cached: say so and offer a retry
     // instead of a skeleton that never resolves (B1, 2026-10-20).
+    // Retrying on its own after a slow or failed read: a quiet state, not a dead end (2026-12-04).
+    if (setup.error && setup.retrying) {
+      return (
+        <HeaderContextChip
+          label="Loading apps"
+          trailing={<span className="text-fg-faint">Retrying…</span>}
+          onClick={() => setup.reload()}
+          title="Your apps are taking long to load. Mushi is trying again; click to try now."
+        />
+      )
+    }
     if (setup.error) {
       return (
         <HeaderContextChip

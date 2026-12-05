@@ -273,6 +273,7 @@ export function BillingUsageBar({
 }: BillingUsageBarProps) {
   // Phase 2: prefer diagnoses metering when the plan has a diagnoses limit.
   const usingDiagnoses = diagnosesLimit != null
+  const reportWord = complimentary ? { title: 'Counted reports', noun: 'counted' } : { title: 'Billed reports', noun: 'billed' }
   const displayCount = usingDiagnoses ? (diagnosesUsed ?? 0) : usage.reports
   const displayLimit = usingDiagnoses ? diagnosesLimit : limitReports
   const displayLabel = usingDiagnoses ? 'diagnoses this period' : 'reports this period'
@@ -421,10 +422,13 @@ export function BillingUsageBar({
             {/* "Billed": these are the reports_ingested usage events the plan counts, not every
                 report row. "last activity 18d ago" here sat beside Home's "32 bug reports came in
                 this week" (outside review §4.11): same words, two sources. */}
-            <h4 className="text-2xs font-semibold text-fg">Billed reports from {appName} · last 30 days</h4>
+            {/* A no-charge account bills nothing: its reports are counted, never "billed" (Screens check 2026-12-04). */}
+            <h4 className="text-2xs font-semibold text-fg">
+              {reportWord.title} from {appName} · last 30 days
+            </h4>
             {seriesSummary.total > 0 && (
               <p className="text-2xs text-fg-muted tabular-nums">
-                {seriesSummary.total.toLocaleString()} billed report{seriesSummary.total === 1 ? '' : 's'}
+                {seriesSummary.total.toLocaleString()} {reportWord.noun} report{seriesSummary.total === 1 ? '' : 's'}
                 <span aria-hidden="true" className="mx-1">·</span>
                 {seriesSummary.activeDays} active day{seriesSummary.activeDays === 1 ? '' : 's'}
               </p>
@@ -447,7 +451,7 @@ export function BillingUsageBar({
                     ? `peak ${seriesSummary.peakReports.toLocaleString()} on ${seriesSummary.peakDayLabel}`
                     : null,
                   seriesSummary.lastActiveDayLabel && seriesSummary.lastActiveDaysAgo != null
-                    ? `last billed report ${
+                    ? `last ${reportWord.noun} report ${
                         seriesSummary.lastActiveDaysAgo === 0
                           ? 'today'
                           : seriesSummary.lastActiveDaysAgo === 1

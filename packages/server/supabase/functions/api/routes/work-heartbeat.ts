@@ -22,7 +22,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { WORK_LEASE_MS } from '../../_shared/work-claims.ts'
 import { lanesToWake } from './work-fresh-eyes-wake.ts'
-import { hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type LaneConfig } from '../../_shared/work-lanes.ts'
+import { accountRoutingFrom, hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type AccountRouting, type LaneConfig } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProjects } from '../shared.ts'
 import { mergeCursorLoginReport, parseStoredCursorLogin, pendingCursorLogin, type CursorLoginReport } from '../../_shared/cursor-login.ts'
 
@@ -285,14 +285,17 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   // instead of after their idle wait. Lane ids only: never a command.
   // The re-check and the Cursor account come from the host row read above.
   const recheckAccount = recheckAsked(host.recheck_requested_at ?? null, hb.status, now)
-  const [wake, account] = await Promise.all([
+  // ADR 0109: only a machine that reports Cursor accounts reads their routing settings (one small read).
+  const reportsAccounts = Array.isArray(hb.status.accounts) && (hb.status.accounts as unknown[]).length > 0
+  const [wake, account, accountRouting] = await Promise.all([
     lanesToWake(db, lanes, hb.host.takes, now),
     syncCursorLogin(db, host, hb.cursorLogin, now),
+    reportsAccounts ? readAccountRouting(db, host.id) : Promise.resolve(null),
   ])
   return c.json({
     ok: true,
-    // recheckAccount, cursorAccount and cursorLogin are new top-level fields: daemons that predate them ignore them (worker/protocol.ts).
-    data: { hostId: host.id, heartbeatSeconds: 60, guards: hostGuardsFrom(host.guards), lanes, refused, renewed, lost, wake, recheckAccount, ...account },
+    // recheckAccount, cursorAccount, cursorLogin and accountRouting are new top-level fields: daemons that predate them ignore them (worker/protocol.ts).
+    data: { hostId: host.id, heartbeatSeconds: 60, guards: hostGuardsFrom(host.guards), lanes, refused, renewed, lost, wake, recheckAccount, ...account, accountRouting },
   })
 }
 
@@ -310,6 +313,18 @@ async function syncCursorLogin(db: Db, host: BeatHostRow, report: CursorLoginRep
     await db.from('work_hosts').update({ cursor_login: merged }).eq('id', host.id)
   }
   return { cursorAccount: host.cursor_account ?? null, cursorLogin: pendingCursorLogin(merged, now) }
+}
+
+/**
+ * The console's order, caps and stops for this machine's Cursor accounts
+ * (ADR 0109, `work_hosts.account_routing`). Null when none is set, when the
+ * column is not there yet, or when the stored value is off-shape: the worker
+ * then keeps its defaults (config order, caps at 98%).
+ */
+async function readAccountRouting(db: Db, hostId: string): Promise<AccountRouting | null> {
+  const { data, error } = await db.from('work_hosts').select('account_routing').eq('id', hostId).maybeSingle()
+  if (error) return null
+  return accountRoutingFrom((data as { account_routing?: unknown } | null)?.account_routing ?? null)
 }
 
 /** How long a "Re-check the account" request stays open for a machine that has not run the check yet. */

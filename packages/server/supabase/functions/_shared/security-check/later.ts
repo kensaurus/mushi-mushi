@@ -29,3 +29,11 @@ export function putOffUntil(meta: Record<string, unknown> | null | undefined, no
   const l = laterOf(meta)
   return laterActive(l, now) ? l!.until : null
 }
+
+/**
+ * A finding only a person may start a fix for: "made outside your migrations", where keeping or
+ * removing each object is their call (custom_metadata.security_check.person_only, set by the scan).
+ */
+export function personOnly(meta: Record<string, unknown> | null | undefined): boolean {
+  return ((meta ?? {}) as { security_check?: { person_only?: unknown } }).security_check?.person_only === true
+}

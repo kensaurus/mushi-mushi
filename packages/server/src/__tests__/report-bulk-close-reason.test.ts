@@ -38,10 +38,14 @@ describe('bulkClosedReason', () => {
     expect(bulkClosedReason(undefined, 'spam')).toEqual({ ok: true, value: undefined })
   })
 
-  it('rejects duplicate, a false alarm and unknown reasons', () => {
+  it('rejects duplicate, the reasons Mushi sets itself and unknown reasons', () => {
     expect(BULK_CLOSED_REASONS.has('duplicate')).toBe(false)
-    expect(BULK_CLOSED_REASONS.has('false_alarm')).toBe(false)
-    for (const r of ['duplicate', 'false_alarm', 'nope', 42]) expect(bulkClosedReason('dismissed', r).ok).toBe(false)
+    for (const r of ['duplicate', 'expired_no_progress', 'deferred_over_cap', 'nope', 42]) expect(bulkClosedReason('dismissed', r).ok).toBe(false)
+  })
+
+  // ADR 0104: a batch of test reports closes as "Test or false alarm".
+  it('accepts a test or false alarm', () => {
+    expect(bulkClosedReason('dismissed', 'false_alarm')).toEqual({ ok: true, value: 'false_alarm' })
   })
 })
 

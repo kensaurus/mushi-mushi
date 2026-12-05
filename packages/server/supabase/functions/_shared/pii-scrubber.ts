@@ -54,6 +54,8 @@ const PATTERNS: Array<{ regex: RegExp; replacement: string }> = [
   { regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g, replacement: '[REDACTED_ANTHROPIC_KEY]' },
   // Google API keys
   { regex: /\bAIza[0-9A-Za-z_-]{35}\b/g, replacement: '[REDACTED_GOOGLE_KEY]' },
+  // Cursor: user API keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>)
+  { regex: /\b(?:crsr_[A-Za-z0-9]{32,}|grok_[A-Fa-f0-9]{24,}_[A-Fa-f0-9]{32,}|key_[a-f0-9]{64})\b/g, replacement: '[REDACTED_CURSOR_KEY]' },
   // JWTs (header.payload.signature — base64url)
   { regex: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, replacement: '[REDACTED_JWT]' },
 

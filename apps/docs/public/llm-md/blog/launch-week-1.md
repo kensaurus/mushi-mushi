@@ -40,7 +40,7 @@ mushi setup --ide claude  # wires Claude Code
 mushi setup --ide zed     # wires Zed
 ```
 
-**Wednesday — Zero-config SDK init.** `` needs no props if `NEXT_PUBLIC_MUSHI_*` (or `VITE_MUSHI_*`, `EXPO_PUBLIC_MUSHI_*`, etc.) are in your `.env`. The snippet in the wizard now reads exactly what was written to the file.
+**Wednesday — Zero-config SDK init.** `<MushiProvider>` needs no props if `NEXT_PUBLIC_MUSHI_*` (or `VITE_MUSHI_*`, `EXPO_PUBLIC_MUSHI_*`, etc.) are in your `.env`. The snippet in the wizard now reads exactly what was written to the file.
 
 ```tsx
 // Before: <MushiProvider config={{ projectId: '...', apiKey: '...' }}>

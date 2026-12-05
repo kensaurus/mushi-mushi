@@ -29,7 +29,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-3xs font-bold tracking-wider text-fg uppercase">Jobs per hour</h3>
           <span className="flex items-center gap-3">
-            <span className="min-w-40 text-right font-mono text-2xs font-semibold text-fg tabular-nums" aria-live="polite">
+            <span className="min-w-40 text-right text-2xs font-semibold text-fg tabular-nums" aria-live="polite">
               {point ?? 'Point at an hour'}
             </span>
             <span className="flex items-center gap-0.5" aria-hidden="true">
@@ -37,7 +37,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
               {LEGEND_STEPS.map((c) => (
                 <span key={c} className={`h-2 w-3.5 rounded-xs ${c}`} />
               ))}
-              <span className="ml-1 font-mono text-3xs text-fg-secondary tabular-nums">{grid.max}</span>
+              <span className="ml-1 text-3xs text-fg-secondary tabular-nums">{grid.max}</span>
             </span>
           </span>
         </div>
@@ -73,7 +73,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
           </div>
           <div className="mt-1 flex gap-1.5">
             <span className="w-8 shrink-0" />
-            <div className="relative h-3 flex-1 font-mono text-3xs text-fg-secondary tabular-nums" aria-hidden="true">
+            <div className="relative h-3 flex-1 text-3xs text-fg-secondary tabular-nums" aria-hidden="true">
               {HOUR_LABELS.map((h) => (
                 <span
                   key={h}
@@ -112,7 +112,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
               >
                 <span className="text-3xs font-semibold">{d.label}</span>
                 {/* One line at 390 too: a narrow glyph and a smaller number below the wide breakpoint ("▲ / 100%" wrapped, round 3). */}
-                <span className="font-mono text-2xs font-extrabold whitespace-nowrap tabular-nums sm:text-sm">
+                <span className="text-2xs font-extrabold whitespace-nowrap tabular-nums sm:text-sm">
                   {pct == null ? (
                     '–'
                   ) : (

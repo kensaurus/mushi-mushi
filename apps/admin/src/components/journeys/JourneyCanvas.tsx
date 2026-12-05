@@ -11,6 +11,12 @@
  *          below 100%, so they stay at 14px. Real moves follow dagre's
  *          polyline. A link nobody used draws only while its page is selected. A map
  *          bigger than its frame says which way to drag for the rest.
+ *
+ *          2026-12-04 (quality review of AI-made fixes, ADR 0102): at a fixed 100%
+ *          a wide map showed two cards and thick lines running off the frame to
+ *          pages nobody could see, with no way to see the whole map. "Whole map"
+ *          now fits every page in the frame (smaller type, on request only), and
+ *          "Readable size" goes back to 100% on the start page.
  */
 
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -21,12 +27,14 @@ import { TONE_HEX } from '../flow-primitives/flowTokens'
 import { readVizToken } from '../../lib/vizTokens'
 import { KIND_LABEL, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
 import { buildJourneyLayout, journeyEdgePath, journeyFrameFit, journeyRoute, showJourneyEdge, JOURNEY_FIT_MAX_ZOOM, JOURNEY_FRAME_PAD, JOURNEY_LABEL_CLASS, JOURNEY_MIN_ZOOM, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
-import { Badge } from '../ui'
+import { Badge, Btn } from '../ui'
 
 const HANDLE_CLS = '!h-1.5 !w-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent'
 // Opens at 100% on the start page. A wide map pans; it does not shrink the type.
 const DEFAULT_VIEWPORT = { x: 16, y: 16, zoom: JOURNEY_MIN_ZOOM }
 const PRO_OPTIONS = { hideAttribution: true }
+/** "Whole map" (or a pinch) may shrink this far; the map still opens at 100%, so the default stays readable. */
+const OVERVIEW_MIN_ZOOM = 0.25
 
 interface Selection {
   selected: string | null
@@ -151,6 +159,21 @@ function JourneyViewport({ width, height, frame, onOverflow }: { width: number; 
   return null
 }
 
+/** "Whole map" and "Readable size" for a map bigger than its frame. */
+function JourneyZoomSwitch({ overview, onChange }: { overview: boolean; onChange: (overview: boolean) => void }) {
+  const rf = useReactFlow()
+  const toggle = () => {
+    if (overview) void rf.setViewport({ x: JOURNEY_FRAME_PAD, y: JOURNEY_FRAME_PAD, zoom: JOURNEY_MIN_ZOOM }, { duration: 200 })
+    else void rf.fitView({ padding: 0.06, minZoom: OVERVIEW_MIN_ZOOM, maxZoom: JOURNEY_MIN_ZOOM, duration: 200 })
+    onChange(!overview)
+  }
+  return (
+    <Btn size="sm" variant="ghost" className="bg-surface-raised/90" onClick={toggle} aria-pressed={overview} data-testid="journey-zoom-switch">
+      {overview ? 'Readable size' : 'Whole map'}
+    </Btn>
+  )
+}
+
 const NODE_TYPES = { 'journey-page': memo(PageNodeInner) }
 const EDGE_TYPES = { journey: memo(JourneyEdgeInner) }
 
@@ -167,6 +190,7 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
   const selection = useMemo(() => ({ selected, onSelect }), [selected, onSelect])
   const frame = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState<Overflow>({ wider: false, taller: false })
+  const [overview, setOverview] = useState(false)
   const onOverflow = useMemo(() => (o: Overflow) => setOverflow((p) => (p.wider === o.wider && p.taller === o.taller ? p : o)), [])
   // At 100% zoom the frame shows the whole layout until 640px, then the rest pans.
   const height = Math.min(640, Math.max(280, layout.height + 40))
@@ -190,7 +214,7 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
             zoomOnScroll={false}
             zoomOnPinch
             zoomOnDoubleClick={false}
-            minZoom={JOURNEY_MIN_ZOOM}
+            minZoom={OVERVIEW_MIN_ZOOM}
             maxZoom={1.6}
             onPaneClick={() => onSelect(null)}
           >
@@ -203,7 +227,12 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
                 </span>
               </Panel>
             )}
-            {(overflow.wider || overflow.taller) && (
+            {(overflow.wider || overflow.taller || overview) && (
+              <Panel position="top-right">
+                <JourneyZoomSwitch overview={overview} onChange={setOverview} />
+              </Panel>
+            )}
+            {(overflow.wider || overflow.taller) && !overview && (
               <Panel position="bottom-right">
                 <span className="rounded-sm bg-surface-raised/90 px-1.5 py-px text-2xs text-fg-muted" data-testid="journey-pan-hint">
                   Drag the map to see more {overflow.wider ? 'to the right' : 'below'}

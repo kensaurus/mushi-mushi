@@ -310,7 +310,7 @@ export function Pct({
   const display = pct == null ? '—' : `${pct.toFixed(precision)}%`
   return (
     <span
-      className={`font-mono tabular-nums ${toneClass} ${className}`}
+      className={`tabular-nums ${toneClass} ${className}`}
       title={hint}
       aria-label={hint ? `${display}, ${hint}` : undefined}
     >

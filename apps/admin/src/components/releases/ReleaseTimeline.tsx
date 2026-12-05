@@ -87,7 +87,7 @@ export function ReleaseTimeline({ onOpen }: Props) {
                 className="flex w-full min-w-0 flex-col gap-1 rounded-sm text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 sm:flex-row sm:items-center sm:gap-3"
               >
                 <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-fg">v{r.version.replace(/^v/, '')}</span>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-fg">v{r.version.replace(/^v/, '')}</span>
                   <span className="min-w-0 truncate text-xs text-fg-secondary">{r.title}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto sm:shrink-0">

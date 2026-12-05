@@ -39,14 +39,38 @@ const PUNCTUATION_ONLY_LINE = /^[ \t]*[{}()[\],;]+[ \t]*$/gm
 const MAP_EXPRESSION_TAIL = /\n[ \t]*\{[A-Za-z_$][\w$.]*\.map\([\s\S]*$/
 
 /**
+ * An inline code span on one line: a run of backticks, text, the same run.
+ * Docs write placeholders there (`Mushi report: <id>`), and the tag stripper
+ * read `<id>` as a tag and dropped it, so the generated page told an agent to
+ * write "Mushi report: " with nothing after it.
+ */
+const INLINE_CODE = /(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g
+/** Stand-in for a held inline code span; NUL never appears in docs source. */
+const HELD = /\u0000(\d+)\u0000/g
+
+/**
+ * Apply `transform` to prose with every inline code span held out, then put
+ * the spans back verbatim, as mapOutsideCodeFences does for fenced blocks.
+ *
+ * @param {string} prose
+ * @param {(s: string) => string} transform
+ */
+function mapOutsideInlineCode(prose, transform) {
+  const spans = []
+  const held = prose.replace(INLINE_CODE, (span) => `\u0000${spans.push(span) - 1}\u0000`)
+  return transform(held).replace(HELD, (_, i) => spans[Number(i)])
+}
+
+/**
  * Plain-Markdown body of an MDX page. Keeps front matter (agents read `title`
- * and `description` from it) and code fences; strips MDX syntax from prose.
+ * and `description` from it), code fences and inline code; strips MDX syntax
+ * from prose.
  *
  * @param {string} src
  * @returns {string}
  */
 export function mdxToPlainMarkdown(src) {
-  return mapOutsideCodeFences(src, (prose) =>
+  return mapOutsideCodeFences(src, (text) => mapOutsideInlineCode(text, (prose) =>
     stripMarkupToFixpoint(
       prose
         .replace(MDX_COMMENT, '')
@@ -56,7 +80,7 @@ export function mdxToPlainMarkdown(src) {
         .replace(EXPRESSION_ONLY_LINE, ''),
     ).replace(PUNCTUATION_ONLY_LINE, '')
       .replace(MAP_EXPRESSION_TAIL, ''),
-  )
+  ))
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

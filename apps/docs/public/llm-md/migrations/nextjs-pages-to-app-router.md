@@ -29,12 +29,12 @@ For the framework-level migration mechanics see the
 
 | Pages Router | App Router |
 |--------------|------------|
-| `pages/_app.tsx` (`` mounted here) | `app/providers.tsx` (client component) imported in `app/layout.tsx` |
+| `pages/_app.tsx` (`<MushiProvider>` mounted here) | `app/providers.tsx` (client component) imported in `app/layout.tsx` |
 | `pages/_document.tsx` | `app/layout.tsx` |
 | `getServerSideProps` | Server Component fetch |
 | `getStaticProps` / `getStaticPaths` | `generateStaticParams` + Server Component fetch |
 | `useRouter().query` | `useSearchParams()` + `useParams()` |
-| `next/head` | `metadata` export OR `` in layout |
+| `next/head` | `metadata` export OR `<head>` in layout |
 
 ## Migration checklist
 
@@ -68,7 +68,7 @@ Most major libraries (Next-Auth, SWR, react-query, framer-motion) are App Router
 
 />
 
-## Where to put `` (the most asked question)
+## Where to put `<MushiProvider>` (the most asked question)
 
 **At the root of your tree, in a `'use client'` component, mounted by the
 root layout.** This means:

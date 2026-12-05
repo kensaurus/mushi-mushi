@@ -200,6 +200,8 @@ describe('MCP protocol handshake', () => {
       'verify_fix',
       // The AI and agents scan (ADR 0101): starting a scan files and closes reports.
       'run_ai_scan',
+      // Endpoint probes (ADR 0107): a run files and closes reports and uses the app's model credits.
+      'run_ai_probes',
     ])
     for (const t of tools) {
       expect(t.annotations, `${t.name} annotations`).toBeTruthy()

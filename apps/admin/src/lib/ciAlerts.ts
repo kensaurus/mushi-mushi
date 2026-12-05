@@ -284,8 +284,33 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
     })
   }
 
-  // Running past its usual time.
-  for (const r of status.running.filter((x) => x.slow)) {
+  // Running past its usual time. Two or more are ONE card with a bar per job, worst first, like
+  // "Queue wait": six "X is running long" cards filled the first screen and the same jobs repeated
+  // in Running now (scorecard 2026-12-03 C7).
+  const overOf = (r: (typeof status.running)[number]) => (r.elapsedS != null && r.usualS != null ? Math.max(0, r.elapsedS - r.usualS) : 0)
+  const slow = status.running.filter((x) => x.slow).sort((a, b) => overOf(b) - overOf(a))
+  if (slow.length > 1) {
+    const worst = slow[0]!
+    const apps = [...new Set(slow.map((r) => r.app))]
+    const projects = [...new Set(slow.map((r) => r.job.projectId))]
+    out.push({
+      id: 'slow',
+      severity: 'serious',
+      label: 'Running long',
+      app: apps.length === 1 ? apps[0]! : null,
+      projectId: projects.length === 1 ? projects[0]! : null,
+      debugJobId: worst.job.id,
+      title: `${slow.length} jobs are running long`,
+      detail: `The longest over its usual time: ${worst.job.jobName}, ${minWords(worst.elapsedS ?? 0)} so far, usually ${minWords(worst.usualS ?? 0)}.`,
+      metric: { value: `+${mins(overOf(worst)).value}`, unit: mins(overOf(worst)).unit },
+      keys: slow.flatMap((r) => ciJobKeys(r.job)),
+      href: worst.job.htmlUrl,
+      jump: '#ci-attention',
+      bars: slow.map((r) => ({ key: ciJobKey(r.job.repo, r.job.jobName), label: r.job.jobName, value: overOf(r), display: `+${minWords(overOf(r))}`, severity: 'serious' as const })),
+      score: 3 + Math.min(1, overOf(worst) / 1800),
+    })
+  }
+  for (const r of slow.length === 1 ? slow : []) {
     const over = r.elapsedS != null && r.usualS != null ? r.elapsedS - r.usualS : 0
     out.push({
       id: `slow:${r.job.id}`,

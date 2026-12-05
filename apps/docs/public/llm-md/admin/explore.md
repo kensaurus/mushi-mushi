@@ -13,7 +13,7 @@ description: The Code map page in the Mushi Mushi console is a visual, searchabl
 
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
-  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`), or upload a local folder with `mushi index `. The hourly sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
+  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`), or upload a local folder with `mushi index <path>`. The hourly sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
 
 ---
 
@@ -55,7 +55,7 @@ An AI drawing of the main parts of your app and how they connect. Mushi Mushi re
 - The diagram opens on at most nine groups (the smallest ones fold into **Other**), with arrows that count the calls between them. Click a group to see its parts; **All groups** goes back. The group with the most open bug reports gets a red edge. Diagrams drawn before 2 December 2026 stay one picture until you redraw them.
 - Click a part to read what it does and open its folder or file on GitHub at that commit.
 - Badges on each part count its open bug reports and its code findings from the last 30 days. Click the part to list them: reports open their detail page, findings open the file and line on GitHub. A report lands on a part through its stack trace or the files its fixes changed; reports and findings in files no part covers are counted under the diagram.
-- **Public page** (optional, owner or admin): share the diagram at `kensaur.us/mushi-mushi/r//`. The preview shows exactly what becomes public: part names, descriptions and paths, never file contents. A private repo needs you to tick a consent box first. The page shows the commit it was drawn from, keeps showing that drawing until you publish again, and **Unpublish** removes it. Visitors can report a wrong or unwanted diagram privately: the report goes to Mushi Mushi's own inbox, never to a public issue. Once live, the card gives you a README badge to copy and a Markdown copy of the page for AI agents. Search engines index the page.
+- **Public page** (optional, owner or admin): share the diagram at `kensaur.us/mushi-mushi/r/<owner>/<repo>`. The preview shows exactly what becomes public: part names, descriptions and paths, never file contents. A private repo needs you to tick a consent box first. The page shows the commit it was drawn from, keeps showing that drawing until you publish again, and **Unpublish** removes it. Visitors can report a wrong or unwanted diagram privately: the report goes to Mushi Mushi's own inbox, never to a public issue. Once live, the card gives you a README badge to copy and a Markdown copy of the page for AI agents. Search engines index the page.
 - **From your editor:** the MCP tool `get_repo_diagram` returns the latest diagram; pass `overlay: true` to also get the open reports and findings on each part. It reads the stored drawing and never draws a new one.
 - **With an API key:** the preview, publish and unpublish routes take a key with `mcp:read` (preview) or `mcp:write` (publish, unpublish) as well as the console session. A key can publish a public repo's diagram. A private repo's diagram can only be published from the console, because the consent box is a person reading the preview.
 
@@ -144,7 +144,7 @@ Clicking any node (in any view) opens a detail panel with:
 | Node type | `code_file` or `code_symbol` |
 | Preview | Content with line numbers, starting from `line_start` |
 | View in graph | Switches to the Graph tab with this file selected |
-| Bug reports | Opens `/reports?component=` to see Mushi Mushi reports filed against this file |
+| Bug reports | Opens `/reports?component=<stem>` to see Mushi Mushi reports filed against this file |
 
 ---
 
@@ -185,7 +185,7 @@ npm install -g @mushi-mushi/cli
 mushi index ./src            # add --dry-run to list files first
 ```
 
-`mushi index ` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language.
+`mushi index <path>` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language.
 
 Connected with a Personal Access Token instead of the App? Add a repo webhook in GitHub (**Settings → Webhooks**). Point it at the URL the Codebase indexing card shows (your API endpoint plus `/v1/webhooks/github`). Use content type `application/json` and the webhook secret the card revealed, and tick **Pushes** and **Check runs**. Each push to the default branch then re-indexes the changed files.
 
@@ -356,7 +356,7 @@ The data behind **Map → Heat**. Read-only: no GitHub call and no AI. Arrays ar
 
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
-| "Codebase not indexed yet" | No files in `project_codebase_files` | Turn on the Codebase indexing card, or run `mushi index ` |
+| "Codebase not indexed yet" | No files in `project_codebase_files` | Turn on the Codebase indexing card, or run `mushi index <path>` |
 | Most files show as "Other" | Files are in non-standard directories | Narrow the repo's path filter to your source folders; re-index |
 | 0 import edges | The graph predates alias resolution, or the aliases are not `@/`, `~/` or a workspace package name | Run **Analyze** once; imports through `@/`, `~/`, workspace packages and re-exports count after it |
 | Search returns no results | Missing OpenAI key for embeddings | **Settings → AI keys** → add an OpenAI key |

@@ -122,7 +122,19 @@ export function designLead(input: {
   const metrics: PageStatusMetric[] = []
   if (total) metrics.push({ label: total === 1 ? 'Hard-coded style' : 'Hard-coded styles', value: total.toLocaleString(), tone: 'warn', ...(stylesVisual ? { visual: stylesVisual } : {}) })
   if (files) metrics.push({ label: files === 1 ? 'File' : 'Files', value: files })
-  if (latest?.score != null) metrics.push({ label: 'Drift score (lower is better)', value: Math.round(latest.score), hint: 'How much of the scanned code uses values outside your design, 0 to 100.' })
+  // A partial scan says so beside its numbers (Screens check 2026-12-04: "161 places" and "Drift score 5"
+  // read as the whole repo while the scan stopped at 1,500 of 1,551 files).
+  const partial = latest?.truncated ? `${latest.scannedFiles.toLocaleString()} of ${latest.matchedFiles.toLocaleString()} files scanned` : null
+  // The strip shows three numbers at most, so a partial scan is said on the score's own tile.
+  if (latest?.score != null)
+    metrics.push({
+      label: partial ? `Drift score, ${partial} (lower is better)` : 'Drift score (lower is better)',
+      value: Math.round(latest.score),
+      hint: partial
+        ? 'How much of the scanned code uses values outside your design, 0 to 100. The file or size cap stopped the scan early: files past it were not checked.'
+        : 'How much of the scanned code uses values outside your design, 0 to 100.',
+      ...(partial ? { tone: 'warn' as const } : {}),
+    })
   if (lastError) {
     return { tone: 'danger', sentence: `The last design check failed: ${lastError.message.replace(/\.$/, '')}. Run it again.`, metrics, next: 'run' }
   }
@@ -134,9 +146,10 @@ export function designLead(input: {
   }
   if (total && total > 0) {
     const tail = tokenProblems > 0 ? ` Your token files also have ${tokenProblems} problem${tokenProblems === 1 ? '' : 's'}.` : ''
+    const scope = partial ? ` (${partial}: there may be more)` : ''
     return {
       tone: latest.status === 'fail' ? 'danger' : 'warn',
-      sentence: `${total.toLocaleString()} place${total === 1 ? '' : 's'} in ${files || 'your'} file${files === 1 ? '' : 's'} use a hard-coded style instead of your design tokens.${tail}`,
+      sentence: `${total.toLocaleString()} place${total === 1 ? '' : 's'} in ${files || 'your'} file${files === 1 ? '' : 's'} use a hard-coded style instead of your design tokens${scope}.${tail}`,
       metrics,
       next: files > 0 ? 'fix-all' : 'run',
     }

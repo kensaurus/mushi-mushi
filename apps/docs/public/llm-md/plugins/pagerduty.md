@@ -50,8 +50,8 @@ PagerDuty event fields:
 
 | PagerDuty field | Mushi Mushi source |
 | --- | --- |
-| `dedup_key` | `mushi::`, so a re-sent event updates the same incident |
-| `summary` | report `title` (or `Mushi: `) |
+| `dedup_key` | `mushi:<projectId>:<reportId>`, so a re-sent event updates the same incident |
+| `summary` | report `title` (or `Mushi: <reportId>`) |
 | `source` | `mushi-mushi` |
 | `severity` | `critical → critical`, `high → error`, `medium → warning`, `low → info` |
 | `custom_details` | the full Mushi Mushi event envelope |

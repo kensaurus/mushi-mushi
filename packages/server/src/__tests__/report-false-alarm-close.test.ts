@@ -1,8 +1,9 @@
 /**
  * FILE: report-false-alarm-close.test.ts
- * PURPOSE: A false alarm is stored only for a report Mushi's own check filed.
- *          The list and the report page both return `source`, which is what
- *          shows that reason in the console.
+ * PURPOSE: "Test or false alarm" (`false_alarm`) closes any report silently
+ *          since 2026-12-04 (ADR 0104; before, only a report Mushi's own
+ *          check filed). The reasons Mushi sets itself are refused by hand.
+ *          The list and the report page both return `source`.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
@@ -104,13 +105,14 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 describe('false alarm close', () => {
-  it('allows the reason only for a check Mushi filed, and tells nobody', () => {
-    for (const source of ['site_audit', 'site_watch', 'security_advisory', 'fresh_eyes', 'code_audit']) {
+  it('allows the reason on any report, and tells nobody', () => {
+    for (const source of ['site_audit', 'site_watch', 'security_advisory', 'fresh_eyes', 'code_audit', 'widget', 'sdk', null]) {
       expect(closedReasonAllowed('false_alarm', source)).toBe(true)
     }
-    expect(closedReasonAllowed('false_alarm', 'widget')).toBe(false)
-    expect(closedReasonAllowed('false_alarm', null)).toBe(false)
     expect(closedReasonAllowed('wont_fix', 'widget')).toBe(true)
+    expect(closedReasonAllowed('expired_no_progress', 'widget')).toBe(false)
+    expect(closedReasonAllowed('deferred_over_cap', 'widget')).toBe(false)
+    expect(closedReasonAllowed('deferred_over_cap', 'code_audit')).toBe(true)
     expect(silentClosedReason('false_alarm')).toBe(true)
     expect(silentClosedReason('wont_fix')).toBe(false)
   })
@@ -130,17 +132,24 @@ describe('false alarm close', () => {
     expect(reportSelects).toContain('*')
   })
 
-  it('stores false_alarm on a site audit and rejects it on a widget report', async () => {
+  it('stores false_alarm on a site audit and on a widget report, silently', async () => {
     const ok = await call('PATCH', `/v1/admin/reports/${AUDIT}`, { status: 'dismissed', closed_reason: 'false_alarm' })
     expect(ok.status).toBe(200)
     expect(db.table('reports').find((r) => r.id === AUDIT)).toMatchObject({ status: 'dismissed', closed_reason: 'false_alarm' })
     await new Promise((r) => setTimeout(r, 0))
     expect(db.table('reporter_notifications')).toEqual([])
 
-    const denied = await call('PATCH', `/v1/admin/reports/${WIDGET}`, { status: 'dismissed', closed_reason: 'false_alarm' })
+    const test = await call('PATCH', `/v1/admin/reports/${WIDGET}`, { status: 'dismissed', closed_reason: 'false_alarm' })
+    expect(test.status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === WIDGET)).toMatchObject({ status: 'dismissed', closed_reason: 'false_alarm' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(db.table('reporter_notifications')).toEqual([])
+  })
+
+  it('refuses the reasons Mushi sets itself', async () => {
+    const denied = await call('PATCH', `/v1/admin/reports/${WIDGET}`, { status: 'dismissed', closed_reason: 'expired_no_progress' })
     expect(denied.status).toBe(400)
     expect(denied.json.error?.code).toBe('VALIDATION_ERROR')
     expect(db.table('reports').find((r) => r.id === WIDGET)?.status).toBe('classified')
-    expect(db.table('reports').find((r) => r.id === WIDGET)?.closed_reason).toBeUndefined()
   })
 })

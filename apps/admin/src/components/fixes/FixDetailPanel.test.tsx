@@ -22,6 +22,8 @@ vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }))
 // Covered by FixGateChecklist.test.tsx; its own reads would share this apiFetch mock.
 vi.mock('./FixGateChecklist', () => ({ FixGateChecklist: () => null }))
+// Covered by FixQualityPanel.test.tsx (ADR 0102), for the same reason.
+vi.mock('./FixQualityPanel', () => ({ FixQualityPanel: () => null }))
 
 import { FixDetailPanel } from './FixDetailPanel'
 import { ToastProvider } from '../../lib/toast'

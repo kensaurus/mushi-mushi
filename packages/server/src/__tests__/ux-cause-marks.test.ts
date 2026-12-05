@@ -6,7 +6,7 @@
  *          30 Nov and 1 Dec: they drift, and one mark must keep covering it.
  */
 import { describe, expect, it } from 'vitest'
-import { CauseMarkBody, chosenFiling, markAccuracy, markForCause, readCauseMark, reuseKeys, type CauseMark } from '../../supabase/functions/_shared/ux-cause-marks.ts'
+import { CauseMarkBody, chosenFiling, markAccuracy, markForCause, markView, readCauseMark, reuseKeys, shippedFixes, type CauseMark } from '../../supabase/functions/_shared/ux-cause-marks.ts'
 import { planFiling, type UxCause } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const mark = (patternKey: string, verdict: CauseMark['verdict'] = 'not_a_problem'): CauseMark => ({
@@ -73,5 +73,43 @@ describe('"Make it a bug" files the one cause a person chose', () => {
     expect(chosenFiling(weak, new Set()).file.map((c) => c.patternKey)).toEqual(['ux:copy:faint'])
     // Already open: it refreshes that bug instead of filing a second.
     expect(chosenFiling(weak, new Set(['ux:copy:faint']))).toEqual({ file: [], update: [weak], overCap: [] })
+  })
+})
+
+// Owner 2026-12-04: 36 of the 47 "Fix these first" items had a merged fix and still read as open bugs.
+describe('a bug made from a finding whose fix shipped', () => {
+  const fix = (report_id: string, merged_at: string | null, pr_number: number, via: number | null = null) => ({
+    report_id,
+    pr_number,
+    pr_url: `https://github.com/acme/app/pull/${pr_number}`,
+    merged_at,
+    merged_via_pr_number: via,
+    merged_via_pr_url: via ? `https://github.com/acme/app/pull/${via}` : null,
+  })
+
+  it('names the release PR that carried a folded fix, else the fix PR, newest merge first', () => {
+    const shipped = shippedFixes([
+      fix('r1', '2026-12-02T10:00:00Z', 1300, 1346),
+      fix('r2', '2026-11-30T10:00:00Z', 1280),
+      fix('r2', '2026-12-03T10:00:00Z', 1350),
+      fix('r3', null, 1360),
+    ])
+    expect(shipped.get('r1')).toEqual({ pr: 1346, url: 'https://github.com/acme/app/pull/1346', at: '2026-12-02T10:00:00Z' })
+    expect(shipped.get('r2')?.pr).toBe(1350)
+    // An open or closed-unmerged fix has not shipped.
+    expect(shipped.has('r3')).toBe(false)
+  })
+
+  it('counts a bug marked fixed with no merged fix on record, without a PR', () => {
+    expect(shippedFixes([], ['r9']).get('r9')).toEqual({ pr: null, url: null, at: null })
+  })
+
+  it('shows on the bug mark only, never on a confirm or a "not a problem"', () => {
+    const shipped = shippedFixes([fix('r1', '2026-12-02T10:00:00Z', 1300)])
+    const bug = { ...mark('ux:copy:faint', 'bug'), reportId: 'r1' }
+    expect(markView(bug, shipped)?.fixed).toEqual({ pr: 1300, url: 'https://github.com/acme/app/pull/1300', at: '2026-12-02T10:00:00Z' })
+    expect(markView({ ...bug, reportId: 'r2' }, shipped)?.fixed).toBeUndefined()
+    expect(markView({ ...mark('ux:copy:faint', 'confirmed'), reportId: 'r1' }, shipped)?.fixed).toBeUndefined()
+    expect(markView(bug)?.fixed).toBeUndefined()
   })
 })

@@ -36,6 +36,59 @@ export interface SiteAddressSources {
   sdkOrigins: string[]
   /** Page addresses of the app's recent reports (reports.environment->>url). */
   reportUrls: string[]
+  /** When the SDK last reported from each origin (project_api_keys.last_seen_at), for which is live now. */
+  sdkSeen?: SdkOriginSeen[]
+}
+
+/** An origin the app's SDK reported from, and when it last did. */
+export interface SdkOriginSeen {
+  origin: string
+  at: string
+}
+
+/** An SDK origin this much quieter than the newest one is where the app used to run. */
+const ORIGIN_QUIET_DAYS = 14
+/** The newest origin counts as where the app runs now only when it reported this recently. */
+const ORIGIN_LIVE_DAYS = 7
+const DAY_MS = 86_400_000
+
+/** Pure: the public site origins the SDK reported from, newest first, each with its last time. */
+function seenSiteOrigins(seen: readonly SdkOriginSeen[]): Array<{ origin: string; host: string; at: number }> {
+  const best = new Map<string, { origin: string; host: string; at: number }>()
+  for (const s of seen) {
+    const u = siteUrl(s.origin)
+    const at = Date.parse(s.at)
+    if (!u || !Number.isFinite(at)) continue
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
+    const prev = best.get(host)
+    if (!prev || at > prev.at) best.set(host, { origin: u.origin, host, at })
+  }
+  return [...best.values()].sort((a, b) => b.at - a.at)
+}
+
+/**
+ * Pure: the app moved to another origin since this address was used (ADR
+ * 0091: the console went from kensaur.us/mushi-mushi/admin to
+ * mushi.kensaur.us, and Screens kept offering the old path). Only with
+ * evidence: the address's host is one the SDK reported from, it has gone
+ * quiet for ORIGIN_QUIET_DAYS, and another origin reported in the last
+ * ORIGIN_LIVE_DAYS. Null otherwise. @internal Exported for tests.
+ */
+export function movedSiteOrigin(address: string | null | undefined, seen: readonly SdkOriginSeen[], now: Date): { from: string; to: string; lastSeenFrom: string; lastSeenTo: string } | null {
+  if (!address) return null
+  let host: string
+  try {
+    host = new URL(address).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return null
+  }
+  const origins = seenSiteOrigins(seen)
+  const newest = origins[0]
+  const old = origins.find((o) => o.host === host)
+  if (!newest || !old || newest.host === host) return null
+  if (now.getTime() - newest.at > ORIGIN_LIVE_DAYS * DAY_MS) return null
+  if (newest.at - old.at < ORIGIN_QUIET_DAYS * DAY_MS) return null
+  return { from: address, to: newest.origin, lastSeenFrom: new Date(old.at).toISOString(), lastSeenTo: new Date(newest.at).toISOString() }
 }
 
 /**
@@ -204,7 +257,12 @@ export function suggestSiteUrl(src: SiteAddressSources): string | null {
   if (src.stored) return src.stored
   const configured = src.configured.find((c) => siteUrl(c))
   if (configured) return configured
-  const origins = [...new Map(src.sdkOrigins.map(siteUrl).filter((u): u is URL => !!u).map((u) => [u.origin, u] as const)).values()]
+  // An origin the SDK went quiet on (the app moved, ADR 0091) is never offered while a live one is known.
+  const seen = seenSiteOrigins(src.sdkSeen ?? [])
+  const quiet = new Set(seen.filter((s) => seen[0]!.at - s.at >= ORIGIN_QUIET_DAYS * DAY_MS).map((s) => s.host))
+  const origins = [...new Map(src.sdkOrigins.map(siteUrl).filter((u): u is URL => !!u).map((u) => [u.origin, u] as const)).values()].filter(
+    (u) => !quiet.has(u.hostname.toLowerCase().replace(/^www\./, '')),
+  )
   if (origins.length) {
     // The reports on an SDK origin's host or a subdomain of it ("solo-boss.kensaur.us" under an SDK
     // origin "kensaur.us"): of several origins, the one most reports came from.
@@ -240,6 +298,19 @@ export function parseSiteAddressSetting(value: unknown, isSafe: (url: string) =>
   return { ok: true, value: u.toString() }
 }
 
+/** Pure: project_api_keys rows → where and when the SDK last reported. */
+function sdkSeenOf(rows: unknown): SdkOriginSeen[] {
+  return ((rows ?? []) as Array<{ last_seen_origin: string | null; last_seen_at: string | null }>)
+    .filter((k) => !!k.last_seen_origin && !!k.last_seen_at)
+    .map((k) => ({ origin: k.last_seen_origin!, at: k.last_seen_at! }))
+}
+
+/** Where the SDK last reported from (one read): what `movedSiteOrigin` needs. */
+export async function loadSdkSeen(db: Db, projectId: string): Promise<SdkOriginSeen[]> {
+  const { data, error } = await db.from('project_api_keys').select('last_seen_origin, last_seen_at').eq('project_id', projectId)
+  return error ? [] : sdkSeenOf(data)
+}
+
 /** Every place the project's address may be read from, in one round of reads. */
 export async function loadSiteAddresses(db: Db, projectId: string): Promise<SiteAddressSources> {
   const [settings, watch, audit, crawl, keys, reports] = await Promise.all([
@@ -247,7 +318,7 @@ export async function loadSiteAddresses(db: Db, projectId: string): Promise<Site
     db.from('site_watches').select('base_url').eq('project_id', projectId).maybeSingle(),
     db.from('site_audits').select('base_url').eq('project_id', projectId).maybeSingle(),
     db.from('story_map_runs').select('base_url').eq('project_id', projectId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    db.from('project_api_keys').select('last_seen_origin').eq('project_id', projectId),
+    db.from('project_api_keys').select('last_seen_origin, last_seen_at').eq('project_id', projectId),
     db.from('reports').select('url:environment->>url').eq('project_id', projectId).order('created_at', { ascending: false }).limit(REPORTS_READ),
   ])
   const s = (settings.data ?? {}) as { crawler_base_url?: string | null; synthetic_monitor_target_url?: string | null }
@@ -260,6 +331,7 @@ export async function loadSiteAddresses(db: Db, projectId: string): Promise<Site
     stored: crawler ?? monitor,
     configured: [...new Set(configured)],
     sdkOrigins: ((keys.data ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin).filter((x): x is string => !!x),
+    sdkSeen: sdkSeenOf(keys.data),
     reportUrls: ((reports.data ?? []) as Array<{ url: string | null }>).map((r) => r.url).filter((x): x is string => !!x),
   }
 }

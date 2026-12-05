@@ -135,7 +135,7 @@ export function ChartFrame({
                       className={`text-3xs tabular-nums whitespace-nowrap ${
                         isToday
                           ? 'font-semibold text-brand'
-                          : 'font-mono text-fg-muted'
+                          : 'text-fg-muted'
                       }`}
                     >
                       {text}

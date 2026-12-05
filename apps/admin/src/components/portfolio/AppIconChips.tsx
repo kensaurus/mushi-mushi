@@ -44,7 +44,7 @@ export function AppIconChips({
         )
       })}
       {rest.length > 0 && (
-        <li className="ml-0.5 font-mono text-2xs font-bold text-fg-secondary tabular-nums" title={rest.map((id) => titleFor?.(id) ?? nameOf(id)).join('\n')}>
+        <li className="ml-0.5 text-2xs font-bold text-fg-secondary tabular-nums" title={rest.map((id) => titleFor?.(id) ?? nameOf(id)).join('\n')}>
           +{rest.length}
           <span className="sr-only"> more apps</span>
         </li>

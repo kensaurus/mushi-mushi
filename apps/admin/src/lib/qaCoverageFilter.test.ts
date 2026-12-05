@@ -57,3 +57,14 @@ describe('matchesQaCoverageFilter', () => {
     expect(matchesQaCoverageFilter(off, 'all')).toBe(true)
   })
 })
+
+// Screens check 2026-12-04: "Never ran 3" beside a "No runs in 24h" chip of 0. Each test had 24 skipped attempts.
+describe('a test whose every attempt was skipped', () => {
+  const skippedOnly = { enabled: true, runs_24h: 24, pass_rate_pct: null }
+  it('checked nothing, so it is in "Nothing checked in 24h", never passing or failing', () => {
+    expect(matchesQaCoverageFilter(skippedOnly, 'no_data')).toBe(true)
+    expect(matchesQaCoverageFilter(skippedOnly, 'passing')).toBe(false)
+    expect(matchesQaCoverageFilter(skippedOnly, 'failing')).toBe(false)
+    expect(matchesQaCoverageFilter({ enabled: true, runs_24h: 4, pass_rate_pct: 100 }, 'no_data')).toBe(false)
+  })
+})

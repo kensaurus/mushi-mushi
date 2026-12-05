@@ -144,7 +144,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
             <span className={`text-xs font-semibold ${STATUS_INK[callout.state]}`}>{callout.label}:</span>
             <span className="min-w-0 text-xs text-fg">{callout.problem}</span>
             {callout.attempts && callout.attempts.used > 0 && (
-              <span className="font-mono text-3xs tabular-nums text-fg-muted">
+              <span className="text-3xs tabular-nums text-fg-muted">
                 attempt {callout.attempts.used}/{callout.attempts.max}
               </span>
             )}
@@ -237,7 +237,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
                   )}
                 </span>
                 <span
-                  className={`mt-0.5 block truncate font-mono text-3xs tabular-nums ${dur ? 'font-bold text-fg' : 'text-fg-faint'}`}
+                  className={`mt-0.5 block truncate text-3xs tabular-nums ${dur ? 'font-bold text-fg' : 'text-fg-faint'}`}
                   title={s.note ?? undefined}
                   data-testid={`trail-stage-${s.id}-time`}
                 >

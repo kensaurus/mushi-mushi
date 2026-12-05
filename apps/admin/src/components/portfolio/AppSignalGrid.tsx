@@ -127,7 +127,7 @@ function StackedApp({ row, columns, maxes, renderLabel }: { row: HeatRow; column
             <div key={col.id} className="min-w-0">
               <dt className="truncate text-3xs text-fg-secondary">{col.label}</dt>
               <dd
-                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 font-mono text-2xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0)}`}
+                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 text-2xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0)}`}
                 title={cell?.title}
                 data-col={col.id}
               >
@@ -193,7 +193,7 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
             <span className="font-semibold text-fg">{c.label}:</span> no {NO_DATA_WORD[c.id] ?? 'data'} for {c.unknown} of {c.total} apps
           </span>
           {c.known.map((k) => (
-            <span key={k.name} className="font-mono tabular-nums">
+            <span key={k.name} className="tabular-nums">
               · {k.name} {k.shown}
             </span>
           ))}

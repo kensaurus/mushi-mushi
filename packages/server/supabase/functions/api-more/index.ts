@@ -1,0 +1,66 @@
+/**
+ * FILE: packages/server/supabase/functions/api-more/index.ts
+ * PURPOSE: The third overflow half of the admin API (release 2026-12-04 r2).
+ *
+ *          `api`, `api-ext` and `api-loop` were each within 60 KB of their
+ *          4,540,000-byte upload budgets with more Security page work coming,
+ *          so moving groups between them only moved the problem. The Security
+ *          page's three route groups run here, where they can grow:
+ *            - the security check for Supabase apps (ADR 0095), from api-loop;
+ *            - the AI and agents scan (ADR 0101), from api-loop;
+ *            - endpoint probes (ADR 0107), from api-ext.
+ *          Also groups moved for the same budgets: the quality gate (ADR 0102,
+ *          from api-ext), lessons and clusters and content quality (from api).
+ *
+ *          Same contract as `api-ext` and `api-loop`: `api` forwards these
+ *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
+ *          signed caller IP, so clients keep calling `/functions/v1/api/v1/...`.
+ *          CORS stays in `api`; every route here runs its own auth on the
+ *          forwarded headers. The route files stay under `api/routes/` for the
+ *          route manifest and the surface-parity check. Deploys put the
+ *          functions `api` forwards to before `api` itself
+ *          (scripts/edge-fns-affected.mjs deployOrder), so a moved path never
+ *          404s between two uploads. Upload budgets are in
+ *          scripts/deploy-edge-function.test.mjs.
+ */
+
+import { Hono } from 'npm:hono@4'
+import type { Variables } from '../api/types.ts'
+import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
+import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
+import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
+import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
+import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
+import { registerLessonsRoutes } from '../api/routes/lessons.ts'
+import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
+import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
+import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
+
+ensureSentry('api-more')
+
+const app = new Hono<{ Variables: Variables }>().basePath('/api-more')
+
+app.onError(sentryHonoErrorHandler)
+app.use('*', requestLoggingMiddleware())
+app.use('/v1/*', stdioMcpUsage())
+
+// The security check for Supabase apps (ADR 0095).
+registerSecurityCheckRoutes(app)
+// The AI and agents scan (ADR 0101).
+registerAiScanRoutes(app)
+// Endpoint probes (ADR 0107).
+registerAiProbeRoutes(app)
+// The quality gate and rollback for AI-made fixes and releases (ADR 0102): api-ext was at its upload budget.
+registerQualityGateRoutes(app)
+
+// Moved from api for its upload budget (2026-12-04 r2): lessons and clusters, content quality.
+registerLessonsRoutes(app)
+registerContentQualityRoutes(app)
+
+// Reading a Cursor key's usage meter on or off (ADR 0109).
+registerByokUsageMeterRoutes(app)
+
+app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
+
+Deno.serve((req) => app.fetch(req))

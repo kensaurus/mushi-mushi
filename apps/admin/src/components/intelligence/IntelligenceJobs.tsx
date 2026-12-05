@@ -35,7 +35,7 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
             {job.trigger === 'manual' ? 'Manual run' : 'Scheduled cron'}
             {' · '}Started <RelativeTime value={job.started_at ?? job.created_at} />
             {elapsed != null && (
-              <span className="font-mono tabular-nums text-fg-faint"> · {elapsed}s elapsed</span>
+              <span className="tabular-nums text-fg-faint"> · {elapsed}s elapsed</span>
             )}
           </p>
           <p className="mt-1 text-2xs text-fg-faint">
@@ -148,7 +148,7 @@ export function RecentJobsList({ jobs, projectName, loading }: RecentJobsProps) 
               <td className="px-3 py-2 text-2xs text-fg-muted">
                 <RelativeTime value={j.started_at ?? j.created_at} />
               </td>
-              <td className="hidden px-3 py-2 font-mono text-2xs tabular-nums text-fg-faint sm:table-cell">
+              <td className="hidden px-3 py-2 text-2xs tabular-nums text-fg-faint sm:table-cell">
                 {j.finished_at && j.started_at
                   ? `${Math.round((new Date(j.finished_at).getTime() - new Date(j.started_at).getTime()) / 1000)}s`
                   : j.status === 'running' || j.status === 'queued'

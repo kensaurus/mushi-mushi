@@ -124,6 +124,35 @@ default, with telemetry on. skills-janitor is shell scripts on one machine.
   reaches private repos and opens PRs; flagging it would flag nearly every setup. The
   rule needs two servers or more.
 
+## Amendment 2026-12-04: re-reading a file closes its model-call finding
+
+Live scans of our own apps showed two gaps in the capped GitHub read. A model-call
+finding could never close through the console (every GitHub read of a real app is
+partial), not even after **Fix it** merged and the re-scan read the fixed file. And the
+300 files were taken alphabetically among "likely" paths, so an app's chat function
+could sit past the cap ("0 source files call a model").
+
+- A model-call finding (scanner `llm_calls`) is about one file's own code. A partial run
+  that read that file again (`AiRunInput.readFiles`) and no longer finds it closes it,
+  with the proof "A re-scan read <file> again and no longer finds it." Agent, MCP and
+  tool-pin findings keep the complete-run rule.
+- The GitHub read takes the files of open model-call findings first, then edge function
+  entry points (`supabase|netlify/functions/<name>/index.*`), paths named for AI, chat,
+  agents or prompts, then other server code; tests last (`github.ts` `pickPaths`).
+- A "Worth a look" item (a guess, or low) now has Fix it and "Meant to be this way?":
+  `POST …/ai-scan/file { key }` (jwt only, audited `report.created`) files the key the last
+  run listed as one `ai_scan` report in the security-check function (`fileListedFinding`),
+  and the console starts its fix. Accepting one keeps the key with a reason. Before, a person
+  could neither fix nor dismiss one from the console.
+- **Fix it** on a scan finding now reaches a fix. The fix worker pins the flagged file into
+  the model's context (`fix-context.ts` `scanFlaggedPath`, like a config check's file): an
+  agent settings file or an MCP config has no stack frame and no RAG chunk, and all three
+  live fixes on our own apps asked a person because the model never saw it. For an
+  unpinned MCP package the worker adds npm's latest published version as a fact to pin.
+- A key-shaped literal marked fake (in its value or its name) is a fixture, and a Google
+  key inside a Firebase web config ships to browsers by design: neither is a model key
+  (`core.ts`, both twins).
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service

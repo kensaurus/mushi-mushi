@@ -156,6 +156,10 @@ jobs:
             exit 1
           fi
           FAILED=()
+          # Forwarders last: api forwards route groups to api-ext, api-loop and api-more, so a
+          # group moved to a new function is served there before api starts sending it there.
+          FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)
+          echo "::notice::Deploy order: $FUNCTIONS"
           for fn in $FUNCTIONS; do
             echo ""
             echo "::group::Deploy $fn"

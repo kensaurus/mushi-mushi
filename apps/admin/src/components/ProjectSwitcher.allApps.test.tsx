@@ -209,6 +209,18 @@ describe('ProjectSwitcher — All apps', () => {
     expect(host.querySelector('[aria-label="Loading app"]')).not.toBeNull()
   })
 
+  // 2026-12-04: a slow API left "Apps unavailable · Retry" until someone clicked.
+  it('says Retrying while a failed list is retried on its own, and Apps unavailable only once that stops', async () => {
+    const reload = vi.fn()
+    setup.value = { loading: false, error: 'The server took too long to answer', retrying: true, data: null, reload }
+    await render(`/reports?project=${PROJECT_A}`)
+    expect(host.textContent).toContain('Retrying…')
+    expect(host.textContent).not.toContain('Apps unavailable')
+    setup.value = { loading: false, error: 'The server took too long to answer', retrying: false, data: null, reload }
+    await render(`/reports?project=${PROJECT_A}`)
+    expect(host.textContent).toContain('Apps unavailable')
+  })
+
   it('keeps the loading chip for one app until the list arrives', async () => {
     setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
     await render(`/reports?project=${PROJECT_A}`)

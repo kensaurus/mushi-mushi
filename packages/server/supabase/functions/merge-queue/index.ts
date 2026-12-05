@@ -34,8 +34,11 @@ import { getServiceClient } from '../_shared/db.ts'
 import { readProjectOrganizationId } from '../_shared/project-org.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { qualityDecision } from '../_shared/quality-gate-db.ts'
+import { activeFreezes, freezeMessage } from '../_shared/quality-gate-read.ts'
 import {
   fetchPullRequestDetails,
+  fetchPullRequestFiles,
   installationIdForAttempt,
   markPullRequestReady,
   resolveProjectGithubToken,
@@ -247,6 +250,30 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     return 'merge'
   },
   trainMerge: gatedTrainMerge,
+  // ADR 0102: a rolled-back release freezes its repo until the revert merges or a person lifts it.
+  frozen: async (db, projectId, repo, token) => {
+    const [owner, name] = repo.split('/')
+    const open = await activeFreezes(db, {
+      projectId,
+      repo,
+      isMerged: async (url) => {
+        const m = /\/pull\/(\d+)/.exec(url)
+        if (!m) return null
+        const p = await fetchPullRequestDetails(token, { owner, repo: name }, Number(m[1]))
+        return p ? p.merged : null
+      },
+      now: new Date(),
+    })
+    return open[0] ? freezeMessage(open[0]) : null
+  },
+  // ADR 0102: the quality gate on each member's head before it rides.
+  quality: async (db, m, token, ref) => {
+    const { data } = await db.from('fix_attempts').select('id, project_id, branch, llm_model').eq('id', m.fixAttemptId).maybeSingle()
+    const attempt = data as { id: string; project_id: string; branch: string | null; llm_model: string | null } | null
+    if (!attempt) return { allowed: false, reason: 'its fix was not found' }
+    const q = await qualityDecision(db, { attempt, headSha: m.headSha, files: () => fetchPullRequestFiles(token, ref, m.prNumber), now: new Date(), title: m.title })
+    return { allowed: q.allowed, reason: q.reason }
+  },
 }
 
 const liveDeps: MergeQueueDeps = {
@@ -264,7 +291,23 @@ const liveDeps: MergeQueueDeps = {
   updateBranch: githubUpdateBranch,
   behindBy: githubBehindBy,
   ready: markPullRequestReady,
-  merge: gatedMergePullRequest,
+  // ADR 0102: check the head with the quality gate first and store its verdict; the shared
+  // merge gate then reads it (and refuses a head the gate never checked).
+  merge: async (db, input) => {
+    if (input.fixAttemptId && input.expectedHeadSha) {
+      try {
+        const { data } = await db.from('fix_attempts').select('id, project_id, branch, llm_model').eq('id', input.fixAttemptId).maybeSingle()
+        const attempt = data as { id: string; project_id: string; branch: string | null; llm_model: string | null } | null
+        if (attempt) {
+          const pr = await fetchPullRequestDetails(input.token, input.ref, input.number).catch(() => null)
+          await qualityDecision(db, { attempt, headSha: input.expectedHeadSha, files: () => fetchPullRequestFiles(input.token, input.ref, input.number), now: new Date(), title: pr?.title ?? null })
+        }
+      } catch (err) {
+        log.warn('quality gate check before merge failed', { err: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    return gatedMergePullRequest(db, input)
+  },
   finalize: finalizeFixMerge,
   requeueReview: requeueReviewForNewHead,
   markKeyUsedUp: markCursorKeyExhausted,
@@ -288,7 +331,27 @@ export async function handler(req: Request): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as { projectId?: unknown; autoDecide?: unknown; limit?: unknown }
   const db = getServiceClient()
   const projectId = typeof body.projectId === 'string' ? body.projectId : undefined
-  const decideDeps = { token: liveDeps.token, pull: liveDeps.pull, checks: liveDeps.checks, closePr: trainDeps.closePr, baseSha: trainDeps.branchSha, requeueReview: liveDeps.requeueReview }
+  const decideDeps = {
+    token: liveDeps.token,
+    pull: liveDeps.pull,
+    checks: liveDeps.checks,
+    closePr: trainDeps.closePr,
+    baseSha: trainDeps.branchSha,
+    requeueReview: liveDeps.requeueReview,
+    // The quality gate (ADR 0102) on every PR "Decide for me" would queue.
+    quality: async (qdb: SupabaseClient, a: { id: string; project_id: string; branch: string | null; pr_number: number | null }, token: string, ref: GithubRepoRef, headSha: string, title?: string | null) => {
+      const out = await qualityDecision(qdb, {
+        attempt: { id: a.id, project_id: a.project_id, branch: a.branch },
+        headSha,
+        files: () => (a.pr_number ? fetchPullRequestFiles(token, ref, a.pr_number) : Promise.resolve(null)),
+        now: new Date(),
+        title: title ?? null,
+      })
+      if (!out.quality) return { gateOn: false, row: null }
+      // warn shows the verdict but stops nothing; only block gates the queue.
+      return { gateOn: out.mode === 'block', row: { verdict: out.quality.verdict, reasons: out.quality.reasons, approvedAt: out.quality.approvedAt } }
+    },
+  }
   if (body.autoDecide === 'dry_run') {
     if (!projectId) return new Response(JSON.stringify({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'A dry run needs projectId.' } }), { status: 400 })
     const limit = Math.min(200, Math.max(1, Number(body.limit) || 50))

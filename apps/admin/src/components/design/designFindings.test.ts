@@ -119,3 +119,17 @@ describe('designLead styles visual', () => {
     expect(lead.metrics.find((m) => m.label === 'Files')?.visual).toBeUndefined()
   })
 })
+
+// Screens check 2026-12-04: the headline read as the whole repo while the scan stopped at 1,500 of 1,551 files.
+describe('designLead on a partial scan', () => {
+  it('says the counts and the score cover only the files scanned', () => {
+    const lead = designLead({ latest: run({ truncated: true, scannedFiles: 1500, matchedFiles: 1551 }), lastError: null, files: 20, tokenProblems: 0, formatNotes: 0 })
+    expect(lead.sentence).toBe('106 places in 20 files use a hard-coded style instead of your design tokens (1,500 of 1,551 files scanned: there may be more).')
+    expect(lead.metrics.map((m) => [m.label, m.value])).toEqual([
+      ['Hard-coded styles', '106'],
+      ['Files', 20],
+      ['Drift score, 1,500 of 1,551 files scanned (lower is better)', 42],
+    ])
+    expect(lead.metrics[2]!.tone).toBe('warn')
+  })
+})

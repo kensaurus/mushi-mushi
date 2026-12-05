@@ -149,7 +149,7 @@ function HeroMetricChips({
       {chips.map((chip) => {
         const to = chipLinkForText(chip, scope)
         const inner = (
-          <Badge className={`inline-flex items-center rounded px-1.5 py-px text-2xs font-mono tabular-nums leading-none whitespace-nowrap motion-safe:transition-opacity ${chipClass}`}>
+          <Badge className={`inline-flex items-center rounded px-1.5 py-px text-2xs tabular-nums leading-none whitespace-nowrap motion-safe:transition-opacity ${chipClass}`}>
             {chip}
           </Badge>
         )
@@ -454,7 +454,7 @@ function VerifyInner({ data }: NodeProps) {
       <p className="text-xs font-semibold text-fg leading-snug line-clamp-1" title={node.verify.label}>
         {node.verify.label}
       </p>
-      <p className={`mt-0.5 text-2xs font-mono tabular-nums leading-snug line-clamp-1 ${detailWarn ? SEVERITY_TEXT.warn : 'text-fg-muted'}`}>
+      <p className={`mt-0.5 text-2xs tabular-nums leading-snug line-clamp-1 ${detailWarn ? SEVERITY_TEXT.warn : 'text-fg-muted'}`}>
         {node.verify.detail}
       </p>
       {node.verify.to && (

@@ -1253,7 +1253,8 @@ export function autoMergeDecision(input: {
 /** Mushi watches a merge this long. */
 export const REGRESSION_WATCH_MS = 72 * 60 * 60_000
 
-export const REGRESSION_SIGNALS = ['ci_failed_on_merge', 'report_reopened', 'new_report_in_changed_file'] as const
+/** `person_asked`: "Revert this fix" in the console (ADR 0102); it opens the same revert PR. */
+export const REGRESSION_SIGNALS = ['ci_failed_on_merge', 'report_reopened', 'new_report_in_changed_file', 'person_asked'] as const
 export type RegressionSignal = (typeof REGRESSION_SIGNALS)[number]
 
 /** The two signals that mark a fix regressed and may open a revert; the third only flags it. */
@@ -1265,6 +1266,7 @@ export const REGRESSION_LABEL: Record<RegressionSignal, string> = {
   ci_failed_on_merge: 'CI failed on the merge commit',
   report_reopened: 'The report was reopened',
   new_report_in_changed_file: 'A new report points at a changed file',
+  person_asked: 'A person asked to revert it',
 }
 
 /**

@@ -328,8 +328,9 @@ const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> 
   { id: 'fix', label: 'Being written or reviewed', stages: ['pr', 'review'] },
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },
-  { id: 'merged', label: 'Merged', stages: ['merged'] },
-  { id: 'deployed', label: 'Deployed', stages: ['deployed'] },
+  // "Fixes …", so "1 Deployed" beside the week's 50 deploys needs no footnote (scorecard 2026-12-03).
+  { id: 'merged', label: 'Fixes merged', stages: ['merged'] },
+  { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
 export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck'>[]): Station[] {
@@ -456,6 +457,20 @@ const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no
  */
 const WORKER_ITEMS_MAX = 1
 
+/** Worker problems that hold work up right now: a run keeping an agent space, lanes waiting for one. */
+const WORKER_HOLDS_WORK: ReadonlySet<string> = new Set(['run_stuck', 'lanes_waiting'])
+
+/**
+ * Where a worker row ranks. One that holds work up outranks a held PR (the PRs wait on it). Any
+ * other (an offline machine, an account check) ranks under the bugs that need a person and a red
+ * CI: Home put its one primary button on "<host> is offline" above 47 bugs that needed a decision
+ * (scorecard 2026-12-03). The flag id starts with its kind (work-flags.ts).
+ */
+function workerImpact(f: { id: string; severity: 'danger' | 'warn' }): number {
+  if (f.severity !== 'danger') return 58
+  return WORKER_HOLDS_WORK.has(f.id.split(':')[0]) ? 85 : 70
+}
+
 /** At most NEEDS_YOU_MAX items, highest impact first; each one sentence and one button. */
 export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const items: NeedsYouItem[] = []
@@ -526,11 +541,12 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     }
   }
   // A local worker that stopped doing useful work (ADR 0048 amendment 2026-10-28): never hidden.
-  const workers = input.workers ?? []
+  // The row shown is the one that costs most; the list comes worst first, and sort keeps that order on a tie.
+  const workers = [...(input.workers ?? [])].sort((a, b) => workerImpact(b) - workerImpact(a))
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
-    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+    items.push({ id: `worker_${f.id}`, impact: workerImpact(f), text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
     items.push({

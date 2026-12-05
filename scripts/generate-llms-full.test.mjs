@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { buildLlmsArtifacts } from './generate-llms-full.mjs'
+import { mdxToPlainMarkdown } from './lib/mdx-prose.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = join(ROOT, 'scripts', 'generate-llms-full.mjs')
@@ -56,4 +57,19 @@ test('--check passes on the committed copies and fails when a twin drifts', () =
 
   const restored = runCheck()
   assert.equal(restored.status, 0, restored.stderr + restored.stdout)
+})
+
+test('inline code keeps its placeholders while prose loses its tags', () => {
+  const page = [
+    'Add a `Mushi report: <id>` line for each report, then <Callout>read this</Callout>.',
+    'Two spans: `<a>` and ``code with ` inside <b>``, and a bare <Tag/> tag.',
+  ].join('\n')
+  const out = mdxToPlainMarkdown(page)
+  assert.match(out, /`Mushi report: <id>` line for each report, then read this\./)
+  assert.match(out, /`<a>` and ``code with ` inside <b>``, and a bare  tag\./)
+})
+
+test('the generated fixes page keeps "Mushi report: <id>"', () => {
+  const twin = readFileSync(join(ROOT, 'apps/docs/public/llm-md/admin/fixes.md'), 'utf8')
+  assert.match(twin, /`Mushi report: <id>`/)
 })

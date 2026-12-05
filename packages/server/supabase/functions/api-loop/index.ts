@@ -22,6 +22,7 @@
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
  *          (github-share.ts) and Connections for every app (connections.ts).
  *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
+ *          Since 2026-12-04: who fixes each app and who pays (who-fixes.ts).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
@@ -49,6 +50,7 @@ import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
 import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
 import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
 import { registerUxCaptureSetupRoutes } from '../api/routes/ux-capture-setup.ts'
+import { registerUxCaptureSignedInRoutes } from '../api/routes/ux-capture-signed-in.ts'
 import { registerUxCaptureBuildRoutes } from '../api/routes/ux-capture-build.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
@@ -59,8 +61,6 @@ import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
-import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
-import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
@@ -78,6 +78,7 @@ import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
+import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 
 ensureSentry('api-loop')
 
@@ -99,6 +100,8 @@ registerUxCaptureRoutes(app)
 registerUxSiteCheckRoutes(app)
 // Screens' "Set up automatic captures": a capture workflow PR and Capture now (ux-capture-setup.ts).
 registerUxCaptureSetupRoutes(app)
+// Screens' "Check signed-in pages": a computer of the person's signs in and takes them (ux-capture-signed-in.ts, ADR 0110).
+registerUxCaptureSignedInRoutes(app)
 // The capture workflow's "build ready": a computer of the person's takes the screens (ADR 0079).
 registerUxCaptureBuildRoutes(app)
 registerPersonaRoutes(app)
@@ -114,9 +117,6 @@ registerStoreOpsRoutes(app)
 registerStoreReviewIntakeRoutes(app)
 registerConnectorRoutes(app)
 registerVulnerabilityRoutes(app)
-registerSecurityCheckRoutes(app)
-// ADR 0101: the AI and agents scan, on the Security page.
-registerAiScanRoutes(app)
 registerRepoHousekeepingRoutes(app)
 // Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
 registerRepoDiagramRoutes(app)
@@ -146,6 +146,8 @@ registerIdentityRoutes(app)
 registerSafetyRoutes(app)
 // Each app's paying-customer target from its cost lines (ADR 0098, 2026-12-02).
 registerBreakEvenRoutes(app)
+// Who fixes each app's bugs, in order, and which account pays (/credits, 2026-12-04).
+registerWhoFixesRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

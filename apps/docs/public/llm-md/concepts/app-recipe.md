@@ -112,7 +112,7 @@ exports.
 
 ### Directions
 
-If your token files live in `directions//` folders, the **Directions** view
+If your token files live in `directions/<name>/` folders, the **Directions** view
 shows every direction side by side. Each card has:
 
 - the direction's name and concept;
@@ -132,7 +132,7 @@ There are two actions:
 - **Set active direction** opens a draft pull request that points the `source`
   entries in `mushi.recipe.json` at another direction's files.
 - **Duplicate / edit direction** opens a draft pull request that adds a new
-  `directions//` folder, copied from an existing direction, with your
+  `directions/<name>/` folder, copied from an existing direction, with your
   edits applied to the copy.
 
 Images load through short-lived signed links. Mushi Mushi serves only images that the
@@ -150,7 +150,7 @@ up to 1,500 files and 12 MB, and flags values that bypass your design system:
 | `off_scale_spacing` | Padding, margin and gap values off your space scale | info |
 | `off_scale_radius` | Border radii off your radius scale | info |
 | `contrast_below_aa` | Declared pairs below their required ratio | error |
-| `raw_interactive_element` | ``, ``, ``, `` outside your component globs (opt-in) | info |
+| `raw_interactive_element` | `<button>`, `<input>`, `<select>`, `<textarea>` outside your component globs (opt-in) | info |
 
 Comments are ignored. Each finding names the file and line, the value, and the
 nearest token, with its CSS variable or TS name.

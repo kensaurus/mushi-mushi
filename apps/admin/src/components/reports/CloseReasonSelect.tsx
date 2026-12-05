@@ -4,22 +4,18 @@
  *          with the exact message the reporter will see underneath.
  */
 
-import { QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonsFor } from '../../lib/closeReasons'
+import { QUICK_CLOSE_REASONS, closeReasonNotice } from '../../lib/closeReasons'
 
 interface Props {
   value: string
   onChange: (value: string) => void
   /** Reports being closed, for the "Each reporter sees" wording. */
   count?: number
-  /** `reports.source`. Omitted on a bulk close, which can mix sources. */
-  source?: string | null
 }
 
-export function CloseReasonSelect({ value, onChange, count = 1, source }: Props) {
-  // A bulk close passes no source: one reason has to fit every row, so a
-  // false alarm (one check, no human reporter) stays off that list.
-  const reasons =
-    source === undefined ? QUICK_CLOSE_REASONS : closeReasonsFor(source).filter((r) => !r.needsGroup)
+export function CloseReasonSelect({ value, onChange, count = 1 }: Props) {
+  // "Same as another report" needs the report grouped first: the report page offers it.
+  const reasons = QUICK_CLOSE_REASONS
   return (
     <div className="mt-3 space-y-1.5">
       <label className="block text-xs font-medium text-fg-secondary" htmlFor="close-reason">

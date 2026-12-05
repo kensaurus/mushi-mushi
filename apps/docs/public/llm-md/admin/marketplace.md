@@ -75,7 +75,7 @@ problems or confirm an event fired.
 ## Signing verification
 
 Every outbound webhook includes an `X-Mushi-Signature` header of the form
-`t=,v1=`, where `v1` is the HMAC-SHA256 of `` `${t}.${rawBody}` `` with your
+`t=<unix ms>,v1=<hex>`, where `v1` is the HMAC-SHA256 of `` `${t}.${rawBody}` `` with your
 signing secret. Deliveries also carry the [Standard Webhooks](https://www.standardwebhooks.com/)
 headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Verify the signature
 in your handler before processing events:

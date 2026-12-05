@@ -44,7 +44,7 @@ function SimilarityBar({ score }: { score: number }) {
       <div className="w-12 h-1.5 rounded-full bg-surface-overlay overflow-hidden">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
       </div>
-      <span className="text-2xs font-mono tabular-nums" style={{ color }} title="Semantic similarity score">
+      <span className="text-2xs tabular-nums" style={{ color }} title="Semantic similarity score">
         {pct}%
       </span>
     </div>

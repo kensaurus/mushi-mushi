@@ -21,7 +21,7 @@ import { StatusPill } from '../signal/StatusMark'
 import { appsWorstFirst, auditRunStatus, auditScheduleSummary, watchSummary } from '../../lib/creditsView'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
-import { expiryLabel, firecrawlPace, paceLine, type WatchCost } from '../../lib/creditPlan'
+import { expiryLabel, firecrawlPace, paceLine, type FirecrawlPace, type WatchCost } from '../../lib/creditPlan'
 import { SiteAuditControl, type AuditRow } from './SiteAuditControl'
 import { RankChips, SearchRankControl, type RankKeyword } from './SearchRankControl'
 
@@ -58,12 +58,14 @@ interface Props {
   now: Date
   /** The countdown card at the top already shows the balance: do not say the number twice. */
   balanceShownAbove?: boolean
+  /** The pace once every app is read, so the status line at the top can say a shortfall (scorecard C4). */
+  onPace?: (pace: Pick<FirecrawlPace, 'perDay' | 'unused'> | null) => void
 }
 
 /** Columns of the app table (header and rows share them, so they line up). */
 const APP_GRID = 'sm:grid sm:grid-cols-[minmax(8rem,1.1fr)_minmax(7rem,0.9fr)_minmax(7rem,0.9fr)_minmax(6rem,auto)_minmax(0,2fr)] sm:items-center sm:gap-x-3'
 
-export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = false }: Props) {
+export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = false, onPace }: Props) {
   const [apps, setApps] = useState<AppWatch[] | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
@@ -125,6 +127,10 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
   const rankKeywords = (apps ?? []).reduce((n, a) => n + a.ranks.length, 0)
   const pace = firecrawlPace({ remaining: balance?.remaining ?? null, periodEnd: balance?.periodEnd ?? null, watches, audits, rankKeywords, now })
   const resets = expiryLabel(balance?.periodEnd, now, 'resets')
+  const paceRead = apps != null
+  useEffect(() => {
+    onPace?.(paceRead ? { perDay: pace.perDay, unused: pace.unused } : null)
+  }, [onPace, paceRead, pace.perDay, pace.unused])
 
   /** No watch, no audit, no keywords and no address to suggest: nothing to show but an empty field. */
   const notSetUp = (a: AppWatch): boolean => !a.watch && !a.audit && a.ranks.length === 0 && !a.suggestedUrl

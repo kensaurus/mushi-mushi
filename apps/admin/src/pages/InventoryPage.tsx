@@ -630,7 +630,7 @@ export function InventoryPage() {
                 <section key={g.gate} aria-label={gateLabel(g.gate)} className="space-y-1">
                   <h3 className="flex items-baseline gap-2 text-xs font-semibold text-fg">
                     {gateLabel(g.gate)}
-                    <span className="font-mono text-2xs font-normal text-fg-muted tabular-nums">{g.findings.length}</span>
+                    <span className="text-2xs font-normal text-fg-muted tabular-nums">{g.findings.length}</span>
                   </h3>
                   <div className="divide-y divide-edge-subtle">
                     {g.findings.slice(0, showAllFindings ? undefined : 40).map((f) => (

@@ -1,26 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonSentryNotice, closeReasonsFor } from './closeReasons'
+import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonSentryNotice } from './closeReasons'
 
 describe('close reasons', () => {
-  it('quick closes leave out grouping and a false alarm', () => {
-    expect(closeReasonsFor('widget').map((r) => r.value)).toContain('duplicate')
-    expect(QUICK_CLOSE_REASONS.map((r) => r.value)).toEqual(['not_reproducible', 'wont_fix', 'working_as_intended', 'spam'])
+  it('quick closes leave out only grouping', () => {
+    expect(CLOSE_REASONS.map((r) => r.value)).toContain('duplicate')
+    expect(QUICK_CLOSE_REASONS.map((r) => r.value)).toEqual(['not_reproducible', 'wont_fix', 'working_as_intended', 'spam', 'false_alarm'])
   })
 
-  it('offers a false alarm only for a report Mushi Mushi filed', () => {
-    for (const source of ['site_audit', 'site_watch', 'security_advisory', 'fresh_eyes', 'code_audit']) {
-      expect(closeReasonsFor(source).map((r) => r.value)).toContain('false_alarm')
-    }
-    for (const source of ['widget', 'sentry', 'sdk', '', null, undefined]) {
-      expect(closeReasonsFor(source).map((r) => r.value)).not.toContain('false_alarm')
-    }
+  // Pentest re-test 2026-12-04: a tester's own SDK report could only close as "No reason".
+  it('offers "Test or false alarm" for every report, from a person too', () => {
+    const reason = CLOSE_REASONS.find((r) => r.value === 'false_alarm')
+    expect(reason?.label).toBe('Test or false alarm (nobody is told)')
+    expect(QUICK_CLOSE_REASONS).toContain(reason)
   })
 
   it('quotes the message the reporter gets', () => {
     expect(closeReasonNotice('not_reproducible')).toBe('The reporter sees “We couldn\'t reproduce it. Reply if it happens again.”')
     expect(closeReasonNotice('', 10)).toBe('Each reporter sees “Closed.”')
     expect(closeReasonNotice('spam', 2)).toBe('Closed as spam: reporters are not told.')
-    expect(closeReasonNotice('false_alarm')).toBe("Closed as a false alarm: nobody is told. Mushi Mushi's check was wrong.")
+    expect(closeReasonNotice('false_alarm')).toBe('Closed as a test or false alarm: nobody is told.')
   })
 })
 

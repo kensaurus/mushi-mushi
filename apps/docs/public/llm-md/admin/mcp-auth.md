@@ -9,7 +9,7 @@ description: The consent page the hosted Mushi Mushi MCP server opens when your 
 
 # MCP OAuth consent
 
-**Route:** `/mcp-auth?txn=`
+**Route:** `/mcp-auth?txn=<uuid>`
 
 > **Scenario:** You ran `claude mcp login mushi` (or Cursor / VS Code MCP auth).
 > The hosted MCP redirected your browser here to approve access.
@@ -36,7 +36,7 @@ What the key is:
 - **One project**: a project API key labelled `mcp-oauth`; revoke it from the project's
   keys.
 - **All my projects / Only the projects I pick**: an account key labelled
-  `mcp-oauth-`; revoke it from **MCP → Account keys**. In each project it can do
+  `mcp-oauth-<access>`; revoke it from **MCP → Account keys**. In each project it can do
   only what your role there allows.
 
 To end every key one app got at once, remove the app under **Editor agents → Connected

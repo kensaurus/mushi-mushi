@@ -83,7 +83,7 @@ interface SecondJudgeResult {
 
 export type AutoMergeState = 'none' | 'eligible' | 'merged' | 'skipped' | 'failed'
 
-export type RegressionSignal = 'ci_failed_on_merge' | 'report_reopened' | 'new_report_in_changed_file'
+export type RegressionSignal = 'ci_failed_on_merge' | 'report_reopened' | 'new_report_in_changed_file' | 'person_asked'
 
 export type RevertState = 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed'
 

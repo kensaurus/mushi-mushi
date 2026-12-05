@@ -224,7 +224,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
                 {fix.files_changed.length} file{fix.files_changed.length === 1 ? '' : 's'}
               </SignalChip>
               {fix.lines_changed != null && (
-                <SignalChip tone="brand" className="font-mono tabular-nums">
+                <SignalChip tone="brand" className="tabular-nums">
                   {fix.lines_changed} lines
                 </SignalChip>
               )}

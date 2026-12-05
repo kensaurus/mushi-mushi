@@ -9,7 +9,7 @@ description: Flag fixed Mushi Mushi reports in Firebase Remote Config so your mo
 
 # Crashlytics plugin
 
-When a Mushi Mushi fix merges, writes a `mushi_resolved_` flag to your
+When a Mushi Mushi fix merges, writes a `mushi_resolved_<reportId>` flag to your
 Firebase Remote Config, which your mobile app can read to stop showing a
 stale crash notice. It does not create Crashlytics issues.
 
@@ -41,4 +41,4 @@ about an hour). Point the plugin's webhook URL at
 
 | Event | Action |
 | --- | --- |
-| `fix.applied` | Set Remote Config `mushi_resolved_` to `"true"` (dashes in the report id become underscores); close the Crashlytics issue only if the event carries `crashlyticsIssueId` (Mushi Mushi does not send it today) |
+| `fix.applied` | Set Remote Config `mushi_resolved_<reportId>` to `"true"` (dashes in the report id become underscores); close the Crashlytics issue only if the event carries `crashlyticsIssueId` (Mushi Mushi does not send it today) |

@@ -74,7 +74,7 @@ export function parseSandboxSetting(raw: unknown, where = 'sandbox'): SandboxSet
 }
 
 /** Environment names that hold a credential Mushi itself uses: never passed to repo code, even when asked. */
-const NEVER_PASS = /^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY$|ANTHROPIC_|OPENAI_|AWS_|AZURE_|GOOGLE_|GCP_|SSH_|GIT_ASKPASS$|GIT_SSH|SUPABASE_)/
+const NEVER_PASS = /^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY(?:_[A-Z0-9_]+)?$|ANTHROPIC_|OPENAI_|AWS_|AZURE_|GOOGLE_|GCP_|SSH_|GIT_ASKPASS$|GIT_SSH|SUPABASE_)/
 
 /**
  * @internal Exported for tests. A caller's own variables for one run, less any
@@ -634,6 +634,12 @@ export interface Sandbox {
   agentTool(agent: LocalAgent): RunFn
   /** The program, arguments and environment to spawn an agent's own command directly (a sign-in that streams its link). */
   agentSpawn(agent: LocalAgent, cmd: string, args: readonly string[]): { file: string; args: string[]; env: NodeJS.ProcessEnv }
+  /**
+   * The same sandbox, with Cursor runs on this account's user API key (ADR
+   * 0109): its agent runs, sign-in check and model list see CURSOR_API_KEY =
+   * `key`, and nothing else of the worker's Cursor keys.
+   */
+  forCursorKey?(key: string): Sandbox
   /** Hosts the proxy refused lately ("host: why"), newest last. */
   refused(): string[]
   /** How many connections the proxy refused since it started. */
@@ -888,15 +894,30 @@ function realpath(p: string): string {
   }
 }
 
+/**
+ * @internal Exported for tests. The environment an agent's own command (sign-in check, model list, login)
+ * gets with no sandbox: the worker's, less every Cursor key but the one this account's runs use.
+ */
+export function offToolEnv(base: NodeJS.ProcessEnv, agent: LocalAgent, o: { cursorApiKey?: boolean; cursorKey?: string | null }): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base }
+  for (const k of Object.keys(env)) if (/^CURSOR_API_KEY_[A-Z0-9_]+$/.test(k)) delete env[k]
+  if (agent !== 'cursor') return env
+  if (o.cursorKey) return { ...env, CURSOR_API_KEY: o.cursorKey }
+  return o.cursorApiKey ? env : { ...env, CURSOR_API_KEY: undefined }
+}
+
 /** The sandbox that runs nothing in a sandbox: env scrub only (`sandbox: "off"`). */
-function offSandbox(o: SandboxOptions, root: string): Sandbox {
+function offSandbox(o: SandboxOptions, root: string, cursorKey: string | null = null): Sandbox {
   const base = o.base ?? process.env
   const empty = emptyDir(o.home)
   const repoEnv = repoEnvOff(base, empty, o.passEnv)
   // Windows needs SystemRoot and friends to start Node; they are not secrets.
   const winEssentials = pick(base, KEEP_ENV_WINDOWS)
-  const agentEnvFor = (agent: LocalAgent): NodeJS.ProcessEnv => ({ ...winEssentials, ...agentEnv(base, empty, agent === 'cursor' ? 'cursor-agent' : 'claude', { cursorApiKey: o.cursorApiKey }) })
-  void root
+  const agentEnvFor = (agent: LocalAgent): NodeJS.ProcessEnv => ({
+    ...winEssentials,
+    ...agentEnv(base, empty, agent === 'cursor' ? 'cursor-agent' : 'claude', { cursorApiKey: o.cursorApiKey }),
+    ...(agent === 'cursor' && cursorKey ? { CURSOR_API_KEY: cursorKey } : {}),
+  })
   return {
     state: 'off',
     summary: 'no sandbox (worker config "sandbox": "off"): coding agents and repo code run as this user and can read its files; only tokens in the environment and git credential helpers are kept from them',
@@ -908,8 +929,9 @@ function offSandbox(o: SandboxOptions, root: string): Sandbox {
       restoreGitFile(t)
       return o.run(cmd, args, { ...opts, env: agentEnvFor(agent) })
     },
-    agentTool: (agent) => (cmd, args, opts = {}) => o.run(cmd, args, { ...opts, env: { ...base, ...(agent === 'cursor' && !o.cursorApiKey ? { CURSOR_API_KEY: undefined } : {}) } }),
-    agentSpawn: (agent, cmd, args) => ({ file: cmd, args: [...args], env: { ...base, NO_OPEN_BROWSER: '1', ...(agent === 'cursor' && !o.cursorApiKey ? { CURSOR_API_KEY: undefined } : {}) } }),
+    agentTool: (agent) => (cmd, args, opts = {}) => o.run(cmd, args, { ...opts, env: offToolEnv(base, agent, { cursorApiKey: o.cursorApiKey, cursorKey }) }),
+    agentSpawn: (agent, cmd, args) => ({ file: cmd, args: [...args], env: { ...offToolEnv(base, agent, { cursorApiKey: o.cursorApiKey, cursorKey }), NO_OPEN_BROWSER: '1' } }),
+    forCursorKey: (key) => offSandbox(o, root, key),
     refused: () => [],
     refusedCount: () => 0,
     close: async () => undefined,
@@ -1191,9 +1213,28 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     }
   }
   const toolTarget = (agent: LocalAgent): BoxTarget => ({ wt: homes[agent], repoDir: null, git: null, gitFile: null })
-  const agentEnvFor = (agent: LocalAgent) => ({
+  // A run on a named account (ADR 0109) gets that account's key; otherwise the worker's CURSOR_API_KEY when it opted in.
+  const agentEnvFor = (agent: LocalAgent, cursorKey: string | null = null) => ({
     ...repoEnvBox(base),
-    ...agentExtraEnv(agent, { claudeToken: readClaudeToken(root), cursorApiKey: o.cursorApiKey ? (base['CURSOR_API_KEY'] ?? null) : null }),
+    ...agentExtraEnv(agent, { claudeToken: readClaudeToken(root), cursorApiKey: cursorKey ?? (o.cursorApiKey ? (base['CURSOR_API_KEY'] ?? null) : null) }),
+  })
+  const agentViews = (cursorKey: string | null): Pick<Sandbox, 'agent' | 'agentTool' | 'agentSpawn'> => ({
+    // Each call is one agent run in a home of its own, removed when the run ends.
+    agent: (agent, t) => async (cmd, args, opts) => {
+      const runHome = freshHome(agent, homes[agent])
+      try {
+        return await inHome(runHome, boxed(runHome, agentEnvFor(agent, cursorKey), t))(cmd, args, opts)
+      } finally {
+        // A run on an API key keeps no sign-in: the key is the sign-in.
+        if (!cursorKey || agent !== 'cursor') keepSignIn(agent, runHome)
+        drop(runHome)
+      }
+    },
+    agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent, cursorKey), toolTarget(agent)),
+    agentSpawn: (agent, cmd, args) => {
+      const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), sanitizedConfig: null, exists })
+      return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [binFor(cmd), ...args]), env: agentEnvFor(agent, cursorKey) }
+    },
   })
   const sandbox: Sandbox = {
     state: 'bwrap',
@@ -1202,21 +1243,8 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
       const d = freshHome('repo')
       return inHome(d, boxed(d, repoEnvBox(base, o.passEnv), t))
     },
-    // Each call is one agent run in a home of its own, removed when the run ends.
-    agent: (agent, t) => async (cmd, args, opts) => {
-      const runHome = freshHome(agent, homes[agent])
-      try {
-        return await inHome(runHome, boxed(runHome, agentEnvFor(agent), t))(cmd, args, opts)
-      } finally {
-        keepSignIn(agent, runHome)
-        drop(runHome)
-      }
-    },
-    agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent), toolTarget(agent)),
-    agentSpawn: (agent, cmd, args) => {
-      const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), sanitizedConfig: null, exists })
-      return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [binFor(cmd), ...args]), env: agentEnvFor(agent) }
-    },
+    ...agentViews(null),
+    forCursorKey: (key) => ({ ...sandbox, ...agentViews(key) }),
     refused: () => proxy.refused(),
     refusedCount: () => proxy.refusedCount(),
     disk: () => {

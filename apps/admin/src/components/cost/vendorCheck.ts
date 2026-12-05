@@ -49,3 +49,18 @@ export function vendorCheckLines(data: CostReconciliation): Array<{ provider: st
     }
   })
 }
+
+/**
+ * Pure: the section's heading and footnote. Before any admin key is added it
+ * is not checked, and says so (Screens check 2026-12-04: "Checked against
+ * the provider's bill" and "Checked daily" read as a check already running).
+ * With a key, the last day compared is named when there is one.
+ */
+export function vendorCheckFrame(data: CostReconciliation): { title: string; note: string } {
+  if (!data.providers.some((p) => p.hasAdminKey)) {
+    return { title: "Not checked against the provider's bill yet", note: 'Once a key is added, Mushi compares each day and raises an alert in Ops when the difference is over 3%.' }
+  }
+  const days = data.rows.map((r) => r.day).sort()
+  const last = days[days.length - 1]
+  return { title: "Checked against the provider's bill", note: `Checked daily${last ? `, last on ${last}` : ', first check tomorrow'}. A difference above 3% raises an alert in Ops.` }
+}

@@ -249,7 +249,7 @@ export function ConfidenceMeter({ confidence, className = '' }: ConfidenceMeterP
           />
         ))}
       </div>
-      <span className={`text-2xs tabular-nums font-mono font-medium ${textTone}`}>{pct}%</span>
+      <span className={`text-2xs tabular-nums font-medium ${textTone}`}>{pct}%</span>
     </div>
   )
 }

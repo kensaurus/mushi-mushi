@@ -49,7 +49,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
           <StatusGlyph tone={sev.tone} label={`${sev.label} impact`} />
         </span>
         <span className="min-w-0 text-sm font-medium text-fg">{group.title}</span>
-        {group.count > 1 && <span className={`font-mono text-2xs font-bold whitespace-nowrap text-fg-secondary tabular-nums`}>{group.count} places</span>}
+        {group.count > 1 && <span className={`text-2xs font-bold whitespace-nowrap text-fg-secondary tabular-nums`}>{group.count} places</span>}
       </div>
       {group.targets.length > 0 && (
         <div className="flex flex-col gap-1" data-testid="ci-advice-targets">
@@ -342,7 +342,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
                 {repoShortName(g.repo)}
               </span>
               <span className="font-mono text-2xs text-fg-secondary">{g.prNumber ? `PR #${g.prNumber}` : 'no PR'}</span>
-              {g.jobs.length > 1 && <span className="font-mono text-2xs font-bold whitespace-nowrap text-warn-foreground tabular-nums">{g.jobs.length} jobs</span>}
+              {g.jobs.length > 1 && <span className="text-2xs font-bold whitespace-nowrap text-warn-foreground tabular-nums">{g.jobs.length} jobs</span>}
               {/* One run behind the group: one re-run for all its jobs, here. */}
               {oneJobPerRun(g.jobs).length === 1 && (
                 <span className="ml-auto inline-flex items-center gap-1.5" data-testid="ci-infra-group-rerun">

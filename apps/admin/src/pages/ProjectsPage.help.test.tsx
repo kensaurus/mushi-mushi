@@ -46,8 +46,10 @@ const PROJECTS = Array.from({ length: 10 }, (_, i) => ({
   sdk_status: 'up-to-date',
 }))
 
+let statsLoaded = true
+
 function dataFor(path: string): unknown {
-  if (path === '/v1/admin/projects/stats') return STATS
+  if (path === '/v1/admin/projects/stats') return statsLoaded ? STATS : null
   if (path.startsWith('/v1/admin/projects')) return { projects: PROJECTS, admin_host: null }
   if (path === '/v1/org') return { organizations: [] }
   return null
@@ -81,6 +83,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  statsLoaded = true
   window.localStorage.clear()
   window.matchMedia = ((q: string) => ({
     matches: false,
@@ -120,5 +123,41 @@ describe('Manage apps with every app reported to and nothing in 24 hours', () =>
     expect(help).toContain('how many apps have received a report and how many reports arrived in the last 24 hours')
     expect(help).toContain('how many apps have an SDK key that checked in, how many keys are active, and how many were never seen')
     expect(help).not.toMatch(/which apps ingest|which apps are receiving reports|apps ingesting/i)
+  })
+})
+
+// 2026-12-04: with /projects/stats slow, the page said "EMPTY" and "No apps in this workspace yet"
+// above a list of ten apps, with a row of zeros. Until the stats answer, none of that is drawn.
+describe('Manage apps while the counts are still loading', () => {
+  it('claims no empty workspace and shows no zero figures over the loaded list', async () => {
+    statsLoaded = false
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/projects?tab=list'] }, createElement(ProjectsPage)))
+    })
+    const text = host.textContent ?? ''
+    expect(text).toContain('app-0')
+    expect(text).not.toContain('No apps in this workspace yet')
+    expect(text).not.toContain('EMPTY')
+    expect(host.querySelector('[data-testid^="projects-snapshot-"]')).toBeNull()
+  })
+})
+
+// 2026-12-04: the app panel's toolbar was seven controls and a select, four rows at 390.
+describe('Manage apps app panel toolbar', () => {
+  it('has one main action, Settings and a More menu; making a key sits with the keys', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/projects?tab=list'] }, createElement(ProjectsPage)))
+    })
+    const bar = host.querySelector('[data-testid="project-toolbar-p0"]') as HTMLElement
+    expect(bar).not.toBeNull()
+    expect(bar.children).toHaveLength(3)
+    const text = bar.textContent ?? ''
+    expect(text).toContain('Open bugs')
+    expect(text).toContain('Settings')
+    expect(text).toContain('More')
+    for (const moved of ['Make key', 'Delete', 'Rename', 'Test report', 'Integrations']) expect(text).not.toContain(moved)
+    expect(bar.querySelector('select')).toBeNull()
+    expect(host.querySelector('[data-testid="mint-key-p0"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="generate-key-p0"]')).not.toBeNull()
   })
 })

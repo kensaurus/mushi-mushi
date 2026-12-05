@@ -106,7 +106,7 @@ export function BlastRadiusMeter({ value, tooltip }: BlastRadiusMeterProps) {
             />
           ))}
         </span>
-        <span className="text-2xs font-mono tabular-nums text-fg-secondary whitespace-nowrap">
+        <span className="text-2xs tabular-nums text-fg-secondary whitespace-nowrap">
           ×{value}
         </span>
       </span>
@@ -137,7 +137,7 @@ export function RecencyHeatLabel({
   if (compact) {
     return (
       <Tooltip portal content={full} className={wrapperClass || undefined}>
-        <span className={`block w-full truncate text-right text-3xs font-mono text-fg-faint tabular-nums leading-none cursor-help ${className}`}>
+        <span className={`block w-full truncate text-right text-3xs text-fg-faint tabular-nums leading-none cursor-help ${className}`}>
           {label}
         </span>
       </Tooltip>
@@ -160,7 +160,7 @@ export function RecencyHeatLabel({
             style={{ width: `${Math.round(freshness * 100)}%` }}
           />
         </div>
-        <span className="self-end text-2xs font-mono text-fg-faint tabular-nums cursor-help whitespace-nowrap">
+        <span className="self-end text-2xs text-fg-faint tabular-nums cursor-help whitespace-nowrap">
           {label}
         </span>
       </div>

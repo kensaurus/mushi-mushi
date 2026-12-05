@@ -14,7 +14,20 @@
 import { apiFetchMutate } from './supabase'
 
 /** One upload's cap (POST /v1/ux/captures) and the bucket's own file cap. */
-export const SCREENS_MAX_PER_UPLOAD = 60
+const SCREENS_MAX_PER_UPLOAD = 60
+/**
+ * Screens one check may hold, sent in parts of SCREENS_MAX_PER_UPLOAD (live
+ * re-score 2026-12-04: a 74-screen console had to drop 14). The server's
+ * UX_CAPTURES_MAX_RUN_PAGES.
+ */
+export const SCREENS_MAX_PER_CHECK = 200
+
+/** @internal Exported for tests only. Pure: the parts a check is sent in, in order. */
+export function uploadParts<T>(screens: readonly T[], size = SCREENS_MAX_PER_UPLOAD): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < screens.length; i += size) out.push(screens.slice(i, i + size))
+  return out
+}
 const SCREEN_MAX_BYTES = 5 * 1024 * 1024
 
 /** The page facts a screen carries (the scorecard's UxPageFacts). */
@@ -480,21 +493,30 @@ export async function uploadScreens(
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
   const startedAt = new Date().toISOString()
-  const created = await apiFetchMutate<{ runId: string; uploads: Array<{ page: string; name: string; signedUrl: string }> }>('/v1/ux/captures', {
-    method: 'POST',
-    body: JSON.stringify({
-      projectId,
-      platform: opts.platform,
-      ...(opts.device ? { device: opts.device } : {}),
-      source: 'other',
-      ...(opts.app ? { app: opts.app } : {}),
-      ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
-      ...readBuild(opts.build),
-      pages: screens.map((s) => ({ facts: s.facts, shots: ['settled'] })),
-    }),
-  })
-  if (!created.ok || !created.data?.runId) throw new Error(created.error?.message ?? 'The screens were not accepted.')
-  const { runId, uploads } = created.data
+  // One check, sent in parts of 60: the first part opens it for every screen (and holds their budget), the rest add to it.
+  const parts = uploadParts(screens)
+  let runId = ''
+  const uploads: Array<{ page: string; name: string; signedUrl: string }> = []
+  for (const [i, part] of parts.entries()) {
+    const sent = await apiFetchMutate<{ runId: string; uploads: Array<{ page: string; name: string; signedUrl: string }> }>('/v1/ux/captures', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectId,
+        ...(i > 0 ? { runId } : {}),
+        platform: opts.platform,
+        ...(opts.device ? { device: opts.device } : {}),
+        source: 'other',
+        ...(opts.app ? { app: opts.app } : {}),
+        ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
+        ...(i === 0 && parts.length > 1 ? { totalPages: screens.length } : {}),
+        ...readBuild(opts.build),
+        pages: part.map((s) => ({ facts: s.facts, shots: ['settled'] })),
+      }),
+    })
+    if (!sent.ok || !sent.data?.runId) throw new Error(`${sent.error?.message ?? 'The screens were not accepted.'}${i > 0 ? ` (part ${i + 1} of ${parts.length})` : ''}`)
+    runId = sent.data.runId
+    uploads.push(...(sent.data.uploads ?? []))
+  }
   const byKey = new Map(screens.map((s) => [s.key, s]))
   const shotNames = new Map<string, string[]>()
   let up = 0
@@ -542,7 +564,10 @@ export async function uploadScreens(
       started_at: startedAt,
       finished_at: new Date().toISOString(),
       error: null,
-      pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.key) ?? null, shots: shotNames.get(s.key) ?? [], ...(scores.has(s.key) ? {} : { error: 'Not reviewed.' }) })),
+      // A check sent in parts closes from the pages the server holds; one part sends them, as before.
+      ...(parts.length > 1
+        ? { pages: [], fromSaved: true }
+        : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.key) ?? null, shots: shotNames.get(s.key) ?? [], ...(scores.has(s.key) ? {} : { error: 'Not reviewed.' }) })) }),
       causes,
     }),
   })

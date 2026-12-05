@@ -22,7 +22,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { logDbFailure } from '../_shared/error-codes.ts'
-import { resolveProjectGithubToken } from '../_shared/github.ts'
+import { sdkUpgradeGithubToken } from '../_shared/sdk-upgrade-token.ts'
 import { type SdkReleaseJob } from '../_shared/sdk-release-sync.ts'
 import { syncSdkReleaseJobRetryingPersist } from './persist.ts'
 import { isDueForReleaseSync } from './due.ts'
@@ -68,7 +68,7 @@ app.post('/sdk-release-sync', async (c) => {
 
   for (const rawJob of due) {
     try {
-      const token = await resolveProjectGithubToken(db, rawJob.project_id)
+      const token = await sdkUpgradeGithubToken(db, rawJob.project_id, rawJob.pr_url)
       if (!token) {
         results.push({ jobId: rawJob.id, releaseStatus: rawJob.release_status ?? 'pr_opened', error: 'no_token' })
         continue

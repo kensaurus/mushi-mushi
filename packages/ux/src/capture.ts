@@ -65,6 +65,8 @@ export interface SessionOptions {
   ignore?: readonly string[]
   /** Write policy (guard.ts). Default read-only; fresh-eyes runs may write to the app's own origins (ADR 0053). */
   policy?: GuardPolicy
+  /** Cookies and storage a clean browser starts with (a sign-in done in another session); ignored with a profile. */
+  storageState?: Awaited<ReturnType<BrowserContext['storageState']>>
 }
 
 /** Sums layout shifts not caused by input, from page start. */
@@ -96,7 +98,7 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
     }
   } else {
     browser = await chromium.launch({ headless, ...channel })
-    context = await browser.newContext({ serviceWorkers: 'block' })
+    context = await browser.newContext({ serviceWorkers: 'block', ...(opts.storageState ? { storageState: opts.storageState } : {}) })
     closeBrowser = () => browser.close()
   }
   const guard = await installGuard(context, opts.allow ?? [], { blocked: [] }, opts.policy)

@@ -24,8 +24,14 @@ export type UxCapturePlatform = (typeof UX_CAPTURE_PLATFORMS)[number]
 export const UX_CAPTURE_SOURCES = ['playwright', 'maestro', 'adb', 'simctl', 'sdk', 'other'] as const
 export type UxCaptureSource = (typeof UX_CAPTURE_SOURCES)[number]
 
-/** Pages one upload may hold (each is one model call when scored on the server). */
+/** Pages one upload request may hold (each is one model call when scored on the server). */
 export const UX_CAPTURES_MAX_PAGES = 60
+/**
+ * Pages one check may hold, sent in parts of UX_CAPTURES_MAX_PAGES (live
+ * re-score 2026-12-04: a 74-screen console had to drop 14 pages). The group
+ * pass and the Screens page read up to 200 pages of a run.
+ */
+export const UX_CAPTURES_MAX_RUN_PAGES = 200
 /** Bytes one screenshot may be; the client checks before it asks, the bucket enforces its own limit too. */
 export const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024
 /** ux_surfaces.facts is capped at 64 KB stored (ux_surfaces_facts_check); refuse well before it. */
@@ -48,6 +54,8 @@ export const UxCapturesBody = z
     viewport: z.string().optional(),
     /** The most this run may spend on server scoring (default: its pages' estimate). */
     maxCostUsd: z.number().min(0.05).max(20).optional(),
+    /** A check sent in parts: every screen it will hold, on its first part (its budget is held for all of them). */
+    totalPages: z.number().int().min(1).max(UX_CAPTURES_MAX_RUN_PAGES).optional(),
     /** Which build the screens show: app version, build, OTA, commit, address, time, OS, model (ux-provenance.ts). */
     ...UxProvenanceFields,
     pages: boundedArray(z.object({ facts: UxScorecardFacts, shots: boundedArray(Shot, 2, { min: 1 }) }), UX_CAPTURES_MAX_PAGES, { min: 1 }),
@@ -110,7 +118,7 @@ export function capturesRunRow(b: UxCapturesBody, ctx: { projectId: string; loca
     capture_source: b.source ?? (b.platform === 'web' ? 'playwright' : 'other'),
     detail: capturesDetail(b, ctx.viewport),
     ...provenanceColumns(b),
-    counts: { pages: b.pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
+    counts: { pages: b.totalPages ?? b.pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     started_at: at,
     finished_at: null,
     updated_at: at,
@@ -149,4 +157,26 @@ export function capturesPlan(
     surfaces.push(scorecardSurfaceRow({ facts: { ...p.facts, key }, shots: names }, ctx))
   }
   return { ok: true, surfaces, uploads }
+}
+
+/**
+ * Pure: why a part of a check is refused, or null. The first part names every
+ * screen the check will hold (`totalPages`); a later part may not take the
+ * check past it, so its held budget always covers what it scores.
+ */
+export function capturesPartRefusal(input: { first: boolean; totalPages?: number; adding: number; planned: number | null; saved: number }): string | null {
+  if (input.first) {
+    if (input.totalPages !== undefined && input.totalPages < input.adding) return `totalPages (${input.totalPages}) is less than the ${input.adding} screens in this part.`
+    return null
+  }
+  const planned = input.planned ?? input.saved
+  if (input.saved + input.adding > planned) {
+    return `This check was opened for ${planned} screens and has ${input.saved}; ${input.adding} more would pass it. Start a new check for the rest.`
+  }
+  return null
+}
+
+/** Pure: the surface keys a part's pages are stored under (as capturesPlan writes them). */
+export function capturesSurfaceKeys(b: Pick<UxCapturesBody, 'pages'>): string[] {
+  return [...new Set(b.pages.map((p) => scorecardSurfaceKey(scorecardPageKey(p.facts.key))))]
 }

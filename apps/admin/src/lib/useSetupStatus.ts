@@ -122,6 +122,12 @@ export interface UseSetupStatusResult {
   data: SetupResponse | null
   loading: boolean
   error: string | null
+  /**
+   * True while a failed or stalled read is being retried on its own (with backoff), so the
+   * header says "Retrying…" instead of a dead "Apps unavailable" (owner, 2026-12-04). False
+   * once the retries are spent: then the error stands and the user can retry by hand.
+   */
+  retrying?: boolean
   reload: () => void
   /**
    * True when the current user owns at least one project.
@@ -227,6 +233,64 @@ export function invalidateSetupStatus(): void {
   for (const listener of setupGenerationListeners) listener()
 }
 
+/**
+ * @internal Exported for tests only.
+ * Waits before each automatic retry of a failed `/v1/admin/setup` read. A slow API (p90 3.8 s,
+ * max 10.5 s under load on 2026-12-04) hit the 15 s read deadline and left "Apps unavailable"
+ * until someone clicked. One shared schedule for every mounted instance: a retry is one
+ * deduplicated request (invalidateSetupStatus), never one per instance.
+ */
+export const SETUP_RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 20_000, 30_000] as const
+
+let retryAttempt = 0
+/** The setup generation the last retry was armed for: one retry per settled failure. */
+let retryArmedFor = -1
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryState = false
+const retryListeners = new Set<() => void>()
+
+function setRetrying(next: boolean): void {
+  if (retryState === next) return
+  retryState = next
+  for (const l of retryListeners) l()
+}
+
+function subscribeRetry(listener: () => void): () => void {
+  retryListeners.add(listener)
+  return () => retryListeners.delete(listener)
+}
+
+/** Schedule the next automatic retry; false when the retries are spent. */
+function scheduleSetupRetry(generation: number): boolean {
+  if (retryTimer || retryArmedFor === generation) return retryState
+  const delay = SETUP_RETRY_DELAYS_MS[retryAttempt]
+  if (delay === undefined) {
+    setRetrying(false)
+    return false
+  }
+  retryAttempt += 1
+  retryArmedFor = generation
+  setRetrying(true)
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    invalidateSetupStatus()
+  }, delay)
+  return true
+}
+
+function resetSetupRetry(): void {
+  if (retryTimer) clearTimeout(retryTimer)
+  retryTimer = null
+  retryAttempt = 0
+  retryArmedFor = -1
+  setRetrying(false)
+}
+
+/** @internal Exported for tests only. */
+export function resetSetupRetryForTests(): void {
+  resetSetupRetry()
+}
+
 export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusResult {
   // FE-API-1: Zod-validate the response. Setup drives the onboarding gate,
   // the banner, and every per-page "finish setup first" nudge — silent
@@ -244,6 +308,14 @@ export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusR
   const stalled = useSetupStall(loading && data == null && error == null)
   const settledError =
     error ?? (stalled ? 'The server took too long to answer. Try again in a moment.' : null)
+  const retrying = useSyncExternalStore(subscribeRetry, () => retryState, () => false)
+  // A failed read with nothing to show retries on its own once it has settled (not while the
+  // retry is in flight); a good answer resets the schedule.
+  const failedEmpty = error != null && data == null
+  useEffect(() => {
+    if (failedEmpty && !loading) scheduleSetupRetry(generation)
+    else if (data != null && error == null) resetSetupRetry()
+  }, [failedEmpty, loading, generation, data, error])
 
   return useMemo(() => {
     const projects = (data?.projects ?? []).map(withTabbedCtas)
@@ -273,6 +345,7 @@ export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusR
       data,
       loading,
       error: settledError,
+      retrying: retrying || (stalled && error == null),
       reload,
       hasAnyProject: presence.hasAnyProject,
       resolved: presence.resolved,
@@ -285,5 +358,5 @@ export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusR
       },
       getStep: (id: SetupStepId) => stepMap.get(id) ?? null,
     }
-  }, [data, loading, settledError, reload, activeProjectId])
+  }, [data, loading, settledError, retrying, stalled, error, reload, activeProjectId])
 }

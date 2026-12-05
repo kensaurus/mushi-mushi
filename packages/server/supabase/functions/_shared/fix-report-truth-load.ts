@@ -17,7 +17,7 @@ import {
   type TruthReport,
 } from './fix-report-truth.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
-import { bugTitle } from './plain-title.ts'
+import { bugTitle, plainTitle } from './plain-title.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
@@ -79,11 +79,19 @@ export interface ReportTitleRow {
  * Plain-English title for a report: its summary as one line (bugTitle: an audit finding's
  * "Title — Description" keeps the title), else the start of its description.
  */
+/**
+ * A report's title, whole: its first sentence, never cut at 80 characters (owner 2026-12-04: the
+ * Fixes rows and the Manage apps callout read "…have no visible labels and…"). The console clamps
+ * it with CSS and shows it in full on hover and on the bug. 300 is only a guard for a description
+ * with no sentence end.
+ */
+const REPORT_TITLE_GUARD = 300
+
 export function reportTitle(row: Pick<ReportTitleRow, 'summary' | 'description'> | null | undefined): string | null {
   const summary = row?.summary?.trim()
-  if (summary) return bugTitle(summary)
+  if (summary) return bugTitle(summary, REPORT_TITLE_GUARD)
   const desc = row?.description?.trim()
-  return desc ? desc.slice(0, 80) + (desc.length > 80 ? '…' : '') : null
+  return desc ? plainTitle(desc, REPORT_TITLE_GUARD) || null : null
 }
 
 export interface LoadedFixTruths {

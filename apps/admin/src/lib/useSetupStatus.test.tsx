@@ -14,7 +14,8 @@ const pageData = vi.hoisted(() => ({
 vi.mock('./usePageData', () => ({ usePageData: () => pageData.state }))
 vi.mock('./supabase', () => ({ invalidateApiCache: vi.fn() }))
 
-import { SETUP_LOAD_DEADLINE_MS, useSetupStatus, type UseSetupStatusResult } from './useSetupStatus'
+import { SETUP_LOAD_DEADLINE_MS, SETUP_RETRY_DELAYS_MS, resetSetupRetryForTests, useSetupStatus, type UseSetupStatusResult } from './useSetupStatus'
+import { invalidateApiCache } from './supabase'
 import { forgetHasAnyProject, rememberHasAnyProject } from './projectPresence'
 
 let root: Root | null = null
@@ -40,6 +41,8 @@ beforeEach(() => {
   forgetHasAnyProject()
   window.localStorage.clear()
   latest = null
+  resetSetupRetryForTests()
+  vi.mocked(invalidateApiCache).mockClear()
 })
 
 afterEach(() => {
@@ -105,5 +108,53 @@ describe('useSetupStatus project presence', () => {
     render()
     expect(latest?.resolved).toBe(true)
     expect(latest?.hasAnyProject).toBe(false)
+  })
+})
+
+// Owner 2026-12-04: a slow API left "Apps unavailable · Retry" in the header until someone clicked.
+describe('useSetupStatus automatic retry', () => {
+  it('retries a failed read on its own with backoff, one shared request each time, then stops', () => {
+    vi.useFakeTimers()
+    try {
+      pageData.state = { data: null, loading: false, error: 'The server took too long to answer', reload: () => {} }
+      render()
+      expect(latest?.retrying).toBe(true)
+      let calls = 0
+      for (const delay of SETUP_RETRY_DELAYS_MS) {
+        act(() => {
+          vi.advanceTimersByTime(delay)
+        })
+        calls += 1
+        expect(vi.mocked(invalidateApiCache)).toHaveBeenCalledTimes(calls)
+      }
+      // Spent: the error stands and the header offers a retry by hand.
+      expect(latest?.retrying).toBe(false)
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(vi.mocked(invalidateApiCache)).toHaveBeenCalledTimes(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a good answer stops retrying', () => {
+    vi.useFakeTimers()
+    try {
+      pageData.state = { data: null, loading: false, error: 'offline', reload: () => {} }
+      render()
+      expect(latest?.retrying).toBe(true)
+      pageData.state = { data: { projects: [], has_any_project: true }, loading: false, error: null, reload: () => {} }
+      act(() => {
+        root!.render(createElement(Probe))
+      })
+      expect(latest?.retrying).toBe(false)
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(vi.mocked(invalidateApiCache)).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

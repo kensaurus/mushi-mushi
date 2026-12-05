@@ -34,7 +34,7 @@ The calls on the right are on the instance from `useMushi()`
 
 | Instabug / Luciq (React Native) | Mushi Mushi |
 |------------------|-------|
-| `Luciq.init({ token, invocationEvents })` (older Instabug SDKs: `Instabug.init` / `Instabug.start`) | `` at the app root |
+| `Luciq.init({ token, invocationEvents })` (older Instabug SDKs: `Instabug.init` / `Instabug.start`) | `<MushiProvider projectId apiKey config={...}>` at the app root |
 | `Luciq.show()` | `mushi.open()` |
 | `Luciq.identifyUser(email, name, id)` | `mushi.setUser({ id, email, name })` |
 | `Luciq.setUserAttribute(k, v)` | `mushi.setMetadata(k, v)` |

@@ -18,6 +18,7 @@ vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, 
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 
 import { BugStateBar } from './BugStateBar'
+import { apiFetch } from '../../lib/supabase'
 import type { BugState } from '../../lib/bugState'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -234,5 +235,38 @@ describe('BugStateBar', () => {
     const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Reopen' && b !== q('bug-state-reopen'))!
     act(() => confirm.click())
     expect(onReopen).toHaveBeenCalledTimes(1)
+  })
+
+  // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.
+  it('a PR closed without merging offers Close as fixed beside the main button, asking how it was fixed', async () => {
+    const closedPr: BugState = {
+      state: 'diagnosed',
+      label: 'Diagnosed',
+      line: 'PR #9 was closed without merging. Copy the fix prompt to try again, or close the bug.',
+      action: { kind: 'fix', label: 'Copy the fix prompt' },
+      fix_offered: true,
+      close_offered: true,
+    }
+    const onDone = vi.fn()
+    render(closedPr, { decide: { reportId: 'r1', projectId: 'p1', onDone } })
+    expect(q('bug-state-action')?.textContent).toBe('Copy the fix prompt')
+    expect(q('bug-state-close-fixed')?.textContent).toBe('Close as fixed')
+    act(() => (q('bug-state-close-fixed') as HTMLButtonElement).click())
+    const field = document.body.querySelector('[data-testid="fixed-how"]') as HTMLInputElement
+    expect(field).not.toBeNull()
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(field, 'abc1234 on main')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed' && b !== q('bug-state-close-fixed'))!
+    await act(async () => confirm.click())
+    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'fixed', fixed_how: 'abc1234 on main' }) }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('no Close as fixed when the server does not offer it', () => {
+    render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-close-fixed')).toBeNull()
   })
 })

@@ -99,7 +99,7 @@ file the server can fetch.
 
 1. Create a bot with `@BotFather` and paste its token into **Settings → Voice reports → Telegram bot**.
 2. Press **Connect webhook**.
-3. Press **Make link code** and send `/start ` to your bot, from the chat you want
+3. Press **Make link code** and send `/start <code>` to your bot, from the chat you want
    to use, within ten minutes.
 
 The binding is per chat and per project, and you can remove any chat from the

@@ -13,10 +13,10 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
-import { newLocalRunId } from './fresh-eyes-queue.ts'
+import { ACCOUNT_GRANT_MS, newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
-import { capturePagePlan, captureScreensKnown, newWorkerCaptureProgress, type WorkerCaptureProgress } from './screens-capture-queue.ts'
+import { capturePagePlan, captureScreensKnown, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -114,6 +114,79 @@ export async function queueWorkerCapture(
     }
     clog.warn('capture not queued', { projectId: input.projectId, err: error.message })
     return { ok: false, code: 'DB_ERROR', message: 'The capture could not be queued. Try again in a minute.', status: 500 }
+  }
+  return { ok: true, run: { id, local_run_id: localRunId, project_id: input.projectId, status: 'queued', started_at: at, error: null, claim_id: null, current_progress: progress }, created: true }
+}
+
+/** The app's saved web address (Settings, General), or null when it has none or it cannot be opened in a browser. */
+export async function savedWebAddress(db: Db, projectId: string): Promise<string | null> {
+  const { data } = await db.from('project_settings').select('crawler_base_url').eq('project_id', projectId).maybeSingle()
+  return webCaptureUrl((data as { crawler_base_url?: string | null } | null)?.crawler_base_url ?? null)
+}
+
+/**
+ * Queue one check of the website's signed-in pages for a computer of the
+ * person's (ADR 0110): the pages are the address and the routes the app's
+ * visitors opened most, its scoring budget reserved first, then the queued
+ * row. `grantAccount`: the person may let the computer sign in with a test
+ * account (an owner or admin of an app with test accounts on); the claim
+ * checks it again and makes the account then, never here. One open capture
+ * per app, phone or web.
+ */
+export async function queueWebCapture(
+  db: Db,
+  input: { projectId: string; userId: string; url: string; viewport: { width: number; height: number }; device: string; hostname: string | null; grantAccount: boolean; now: Date; admit?: () => Promise<boolean> },
+): Promise<QueueResult | { ok: false; code: 'RATE_LIMITED'; message: string; status: 429 }> {
+  await expireQueuedCaptures(db, input.projectId, input.now)
+  const open = await openWorkerCapture(db, input.projectId).catch(() => null)
+  if (open) return { ok: true, run: open, created: false }
+  if (input.admit && !(await input.admit())) return { ok: false, code: 'RATE_LIMITED', message: 'At most 6 checks an hour. Try again later.', status: 429 }
+  const base = (() => {
+    const p = new URL(input.url).pathname.replace(/\/+$/, '')
+    return p || null
+  })()
+  const visits = await pageVisits(db, input.projectId, input.now)
+  const pages = capturePagePlan(visits, { webBasePath: base }).map((x) => (x.path === null ? { ...x, label: 'Start page' } : x))
+  const id = crypto.randomUUID()
+  const localRunId = newLocalRunId(input.now, crypto.getRandomValues(new Uint8Array(4)))
+  const held = await reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: input.userId, now: input.now })
+  if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status === 402 ? 402 : 503 }
+  const at = input.now.toISOString()
+  const progress: WorkerCaptureProgress = newWebCaptureProgress({ pages, url: input.url, viewport: input.viewport, hostname: input.hostname, known: captureScreensKnown(visits, { webBasePath: base }) })
+  const row = {
+    id,
+    project_id: input.projectId,
+    local_run_id: localRunId,
+    created_by: input.userId,
+    requested_by: input.userId,
+    kind: 'scorecard',
+    mode: 'local',
+    agent: 'ux-scorecard',
+    model: 'server',
+    status: 'queued',
+    start_url: input.url,
+    platform: 'web',
+    capture_source: 'playwright',
+    device: input.device,
+    detail: `Signed-in pages${input.hostname ? ` on ${input.hostname}` : ''}`.slice(0, 300),
+    counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
+    current_progress: progress,
+    // The same grant a first-time user test uses (ADR 0073): only the person's own computer, within 2 hours.
+    account_granted_by: input.grantAccount ? input.userId : null,
+    account_grant_until: input.grantAccount ? new Date(input.now.getTime() + ACCOUNT_GRANT_MS).toISOString() : null,
+    started_at: at,
+    finished_at: null,
+    updated_at: at,
+  }
+  const { error } = await db.from('ux_runs').insert(row)
+  if (error) {
+    await releaseRunBudget(db, id)
+    if ((error as { code?: string }).code === '23505') {
+      const raced = await openWorkerCapture(db, input.projectId).catch(() => null)
+      if (raced) return { ok: true, run: raced, created: false }
+    }
+    clog.warn('signed-in check not queued', { projectId: input.projectId, err: error.message })
+    return { ok: false, code: 'DB_ERROR', message: 'The check could not be queued. Try again in a minute.', status: 500 }
   }
   return { ok: true, run: { id, local_run_id: localRunId, project_id: input.projectId, status: 'queued', started_at: at, error: null, claim_id: null, current_progress: progress }, created: true }
 }

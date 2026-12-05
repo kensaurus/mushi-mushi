@@ -119,7 +119,7 @@ MUSHI_API_KEY=mushi_xxx mushi connect \
   --write-env --wire-ide --wait
 ```
 
-Run `mushi login` first if you need to paste an API key interactively. SDK-only: `mushi init --project-id `.
+Run `mushi login` first if you need to paste an API key interactively. SDK-only: `mushi init --project-id <uuid>`.
 
 ### Verify
 Click **Send test report** on the app's row in [Manage apps](/admin/projects), or

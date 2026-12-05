@@ -20,6 +20,8 @@ import type {
   SpendDigest,
   SpendHour,
 } from './kensaurusOpsTypes'
+import { codeName, modelName } from './displayName'
+import { providerName } from './routeChains'
 
 // ── money ───────────────────────────────────────────────────────────────────
 
@@ -327,6 +329,29 @@ const ALERTS_MAX = 3
  * (serious), open critical incidents, and apps whose 24 h cost beat what
  * they sold.
  */
+/** What an incident class means, after the provider's name ("Anthropic rejected the API key"). */
+const INCIDENT_WHAT: Record<string, string> = {
+  auth: 'rejected the API key',
+  payment: 'refused calls for billing or credits',
+  quota: 'hit its quota or rate limit',
+  config: 'refused calls: a model or setting is wrong',
+  transient: 'failed calls that retries did not fix',
+  transient_exhausted: 'failed calls that retries did not fix',
+}
+
+/**
+ * An incident in words, not codes (scorecard 2026-12-03 C2): "auth on anthropic" over
+ * "solo-boss · receipt_read · claude-sonnet-5-5" read as a log line with no time.
+ * @internal Exported for tests.
+ */
+export function incidentText(i: Pick<OpsSnapshot['incidents'][number], 'class' | 'provider' | 'account_id' | 'app' | 'feature' | 'model' | 'source' | 'last_seen'>, now: number): { title: string; detail: string } {
+  const who = i.provider ? providerName(i.provider) : (i.account_id ?? 'A provider')
+  const what = INCIDENT_WHAT[i.class] ?? `failed: ${codeName(i.class).toLowerCase()}`
+  const seen = ageLabel(i.last_seen, now)
+  const detail = [i.app, i.feature ? codeName(i.feature) : null, i.model ? modelName(i.model) : null, seen ? `last seen ${seen} ago` : null].filter(Boolean).join(' · ')
+  return { title: `${who} ${what}`, detail: detail || i.source }
+}
+
 export function buildAlerts(snapshot: OpsSnapshot, now: number): ProvidersAlert[] {
   const out: ProvidersAlert[] = []
   const enabled = snapshot.providers.filter((p) => p.enabled)
@@ -351,8 +376,8 @@ export function buildAlerts(snapshot: OpsSnapshot, now: number): ProvidersAlert[
       id: 'incidents-crit',
       severity: 'critical',
       label: 'Incident',
-      title: crit.length === 1 ? `${first.class} on ${first.provider ?? first.account_id ?? 'a provider'}` : `${crit.length} critical incidents`,
-      detail: [first.app, first.feature, first.model].filter(Boolean).join(' · ') || first.source,
+      title: crit.length === 1 ? incidentText(first, now).title : `${crit.length} critical incidents`,
+      detail: incidentText(first, now).detail,
       metric: { value: String(crit.reduce((n, i) => n + i.count, 0)), unit: 'hits' },
       tab: 'providers',
     })

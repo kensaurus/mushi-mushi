@@ -22,6 +22,7 @@ import { useToast } from '../../lib/toast'
 import { loadSkillRuns, skillRunLine, startSkillRun, stopSkillRun, type SkillRun, type SkillRunSkill } from '../../lib/skillRuns'
 import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, myLanesFor, type WorkLanesData } from '../../lib/workers'
+import { useIdleGatedReload } from '../../lib/userIdle'
 
 const POLL_MS = 60_000
 const STATUS_TONE = { active: 'info', done: 'ok', stopped: 'warn' } as const
@@ -79,11 +80,13 @@ export function SkillRunsCard({ projects }: Props) {
     void load()
   }, [load])
   const active = runs?.filter((r) => r.status === 'active').length ?? 0
+  // Idle-gated (lib/userIdle.ts): every 5 minutes with nobody at the window, none after 15.
+  const gatedLoad = useIdleGatedReload(() => void load())
   useEffect(() => {
     if (active === 0) return
-    const t = window.setInterval(() => void load(), POLL_MS)
+    const t = window.setInterval(gatedLoad, POLL_MS)
     return () => window.clearInterval(t)
-  }, [active, load])
+  }, [active, gatedLoad])
   const names = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p.name])), [projects])
   const skill = skills.find((s) => s.slug === skillSlug)
 

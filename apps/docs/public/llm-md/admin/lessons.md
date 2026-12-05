@@ -27,9 +27,18 @@ before any agent sees it.
 approval, every lesson already in use waits for an owner or admin. Until someone approves
 it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
 rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
-your approval before agents can use them"). Open **Rules in use** and click **Approve** on
-each one you still want. Members see the same count and who can approve; they cannot
-approve.
+your approval before agents can use them"). Open **Rules in use**, read them, tick the ones
+you still want (or none) and click **Approve N selected** or **Approve all N shown**: one
+request approves them all and says how many were approved, how many already were, and why
+any was not. Members see the same count and who can approve; they cannot approve.
+
+**Reject N selected** (or **Reject all N shown**) beside it takes the waiting lessons no
+agent should read out of use in one request, after a confirm with an optional reason
+that goes to the audit log for each lesson. The message that follows has **Undo**.
+
+To decide lessons for every app at once, switch **This app** to **All apps** above the
+list: each lesson names its app, and the app filter beside it narrows the list to one
+app. Approve and Reject work across apps; each app keeps its own owner/admin check.
 
 **First on the page:** one line on what the rules do and how things stand, with one
 button. When lessons wait for approval, the banner says how many and opens the rules list.
@@ -51,9 +60,13 @@ when rules are in use and nothing is ready.
 4. **You promote** — open **Recurring patterns**, read the suggested rule, and click
    **Promote**. The pattern becomes a lesson waiting for approval.
 5. **An owner or admin approves** — on **Rules in use**, a lesson that says
-   **Waiting for approval** has an **Approve** button. Until someone approves it, no
-   agent, MCP tool or lessons file sees it. Each approval is written to the audit log
-   first; if that fails, nothing changes. If the lesson's text changes later (an edit,
+   **Waiting for approval** has an **Approve** button. To approve many at once, tick them
+   in the bar above the list (or tick none) and click **Approve N selected** or
+   **Approve all N shown**. The result stays above the list: approved, already approved,
+   and each one not approved with its reason (a retired lesson, or an app where you are
+   not an owner or admin). Until someone approves a lesson, no agent, MCP tool or lessons
+   file sees it. Each approval is written to the audit log first, one row per lesson; if
+   that fails, nothing changes. If the lesson's text changes later (an edit,
    or Mushi rewriting its summary), it waits for approval again.
 6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and
@@ -93,7 +106,8 @@ A pattern of 2 reports isn't reliable enough to write a codebase rule: it reads
 Your active coding rules as dense rows, the most-seen first. Each row shows the
 severity as a glyph (▲ critical, ◆ warning, ■ note), a **seen N×** bar on one scale for
 the whole list, the rule clamped to two lines (**More** expands it in place, with what to
-avoid), when it was last seen, and **Retire**.
+avoid), when it was last seen, and **Retire** (**Reject** on a lesson still waiting for
+approval).
 
 **›** opens the detail drawer with the full content:
 
@@ -110,8 +124,15 @@ Use **Retire** when:
 - The rule is generating false positives — the agent is avoiding good patterns.
 - A newer, more specific lesson supersedes it.
 
-Retired lessons are hidden from injection but preserved. Use the **Active / Retired**
-toggle to review them and restore if needed.
+Use **Reject** on a waiting lesson no agent should read: it is too generic, it steers
+agents toward a security decision, or it is a one-time task rather than a lasting rule.
+
+**Reject** and **Retire** ask first and take an optional reason, which goes to the audit
+log with who did it (`lesson.rejected`, `lesson.retired`; restoring is `lesson.restored`).
+The message that follows has **Undo**.
+
+Retired and rejected lessons are hidden from injection but preserved. Use the **Active /
+Retired** toggle to review them and restore if needed.
 
 ---
 
@@ -169,7 +190,7 @@ agent still has to read and follow it.
 
 ```bash
 GET   /v1/admin/lessons?limit=100
-PATCH /v1/admin/lessons/:id          { "retired": true }
+PATCH /v1/admin/lessons/:id          { "retired": true, "reason": "optional, audited" }
 GET   /v1/admin/clusters?limit=100&status=candidate
 POST  /v1/admin/clusters/:id/promote
 POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }

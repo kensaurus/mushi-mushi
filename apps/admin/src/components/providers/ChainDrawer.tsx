@@ -203,7 +203,7 @@ function EffortSelect({ meta, provider, value, label, onChange }: { meta: OpsMet
 function StepLine({ s, n, changed }: { s: ChainStep; n: number; changed?: boolean }) {
   return (
     <li className={`flex min-w-0 items-baseline gap-1.5 text-xs ${s.enabled ? '' : 'text-fg-muted line-through'} ${changed ? 'font-bold' : ''}`}>
-      <span className="font-mono text-2xs text-fg-secondary tabular-nums">{n}.</span>
+      <span className="text-2xs text-fg-secondary tabular-nums">{n}.</span>
       <span className="shrink-0">{providerName(s.provider)}</span>
       <span className="min-w-0 truncate font-mono">{modelShort(s.model)}</span>
       {!s.enabled && <span className="text-2xs no-underline">(off)</span>}
@@ -357,7 +357,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
               data-enabled={s.enabled ? 'true' : 'false'}
             >
               <div className="flex items-center gap-1.5">
-                <span className="font-mono text-xs font-extrabold text-fg-secondary tabular-nums">{i + 1}</span>
+                <span className="text-xs font-extrabold text-fg-secondary tabular-nums">{i + 1}</span>
                 {h && <StatusMark status={healthStatus(h)} label={h.word} />}
                 <span className="text-xs font-bold text-fg">{providerName(s.provider)}</span>
                 {h?.killed && <Chip tone="danger">switched off</Chip>}

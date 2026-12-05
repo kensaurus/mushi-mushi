@@ -93,7 +93,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
                       <span className="max-w-96 truncate font-semibold text-fg" title={r.fullTitle}>
                         {r.title}
                       </span>
-                      <span className={`shrink-0 font-mono text-2xs font-bold tabular-nums ${STATUS_INK[sev.status]}`} title={`${r.projectIds.length} apps`}>
+                      <span className={`shrink-0 text-2xs font-bold tabular-nums ${STATUS_INK[sev.status]}`} title={`${r.projectIds.length} apps`}>
                         {r.projectIds.length}
                         <span className="sr-only"> apps</span>
                       </span>

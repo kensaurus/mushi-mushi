@@ -10,6 +10,7 @@
 import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
+import { checkCursorKeyRef } from './cursor-key-check.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -333,19 +334,12 @@ export async function keyDispatchesToday(
 }
 
 /**
- * The apps a key pays for (spendDownProjectIds). Candidate apps: the key's own
- * app, its organization's apps, or, for a universal key (ADR 0031), the apps
- * of every organization where its owner has role owner.
- */
-const LEGACY_ALIVE_TTL_MS = 15 * 60_000
-const legacyAliveCache = new Map<string, { alive: boolean; at: number }>()
-
-/**
  * Whether Cursor still takes an app's Integrations key
  * (`project_settings.cursor_api_key_ref`): false when the ref holds no key or
  * Cursor refuses it (401/403 from /v1/me), the two cases where a dispatch
  * goes on the pool without it (cursor-keys.ts). Any other answer, or none,
- * counts as alive. Read again after 15 minutes.
+ * counts as alive. Read again after 15 minutes (cursor-key-check.ts, which
+ * also gives the console the four answers behind this yes/no).
  * @internal Exported for tests.
  */
 export async function cursorLegacyKeyAlive(
@@ -353,32 +347,15 @@ export async function cursorLegacyKeyAlive(
   ref: string,
   o: { fetchFn?: typeof fetch; nowMs?: number } = {},
 ): Promise<boolean> {
-  const nowMs = o.nowMs ?? Date.now()
-  const hit = legacyAliveCache.get(ref)
-  if (hit && nowMs - hit.at < LEGACY_ALIVE_TTL_MS) return hit.alive
-  let key: string | null = ref
-  if (ref.startsWith('vault://')) {
-    const { data, error } = await db.rpc('vault_get_secret', { secret_id: ref.slice('vault://'.length) })
-    // Not read: keep counting the key, as before this check (not cached).
-    if (error) return true
-    key = typeof data === 'string' && data.length > 0 ? data : null
-  }
-  let alive = !!key
-  if (key) {
-    try {
-      const res = await (o.fetchFn ?? fetch)('https://api.cursor.com/v1/me', {
-        headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'mushi-mushi-spend-down/1.0' },
-        signal: AbortSignal.timeout(3_000),
-      })
-      alive = !(res.status === 401 || res.status === 403)
-    } catch {
-      alive = true
-    }
-  }
-  legacyAliveCache.set(ref, { alive, at: nowMs })
-  return alive
+  const answer = await checkCursorKeyRef(db, ref, o)
+  return answer !== 'refused' && answer !== 'empty'
 }
 
+/**
+ * The apps a key pays for (spendDownProjectIds). Candidate apps: the key's own
+ * app, its organization's apps, or, for a universal key (ADR 0031), the apps
+ * of every organization where its owner has role owner.
+ */
 export async function keyProjects(
   db: SupabaseClient,
   key: SpendDownKey,

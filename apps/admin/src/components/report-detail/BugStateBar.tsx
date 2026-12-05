@@ -29,6 +29,7 @@ import { Btn, Badge } from '../ui'
 import { IconCopy } from '../icons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
+import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 
@@ -115,6 +116,8 @@ export function BugStateBar(props: Props) {
         {line}
       </p>
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
+      {!live && !verdict && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
       {verdict ? (
         // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
         // with the agent's reason quoted when the line above does not already quote it.
@@ -124,7 +127,7 @@ export function BugStateBar(props: Props) {
               The coding agent: “{reason}”
             </blockquote>
           ) : null}
-          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} />
+          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit />
         </div>
       ) : null}
     </section>

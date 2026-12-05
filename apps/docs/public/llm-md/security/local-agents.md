@@ -111,6 +111,16 @@ The Claude Code token is kept in `~/.cache/mushi/sandbox/claude.token` (mode
 runs only when you opt in with `"cursorApiKey": true` (or
 `--cursor-api-key`). Claude Code runs never get it.
 
+On a worker with several Cursor accounts (`cursorAccounts`), each run gets only
+the key of the account it runs on, as `CURSOR_API_KEY`. The other accounts'
+keys never reach it. Repo code gets none of them, and `sandboxPassEnv` refuses
+every `CURSOR_API_KEY*` name. To read an account's usage, the worker sends its
+key only to Cursor (`api2.cursor.sh`), and only from the worker process. Cursor
+does not document this usage call. If a reading fails, the account's usage
+counts as unknown. The reading is off unless an account sets `"meter": true`.
+The heartbeat sends only each account's id, its masked e-mail and its
+percentages.
+
 ## How the fix is pushed
 
 The repo's pre-push hook runs in the sandbox, with no credentials. Then your

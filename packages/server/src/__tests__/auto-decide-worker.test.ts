@@ -110,6 +110,39 @@ describe('runAutoDecide', () => {
     expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ queue: 1 })
   })
 
+  // ADR 0102: "Decide for me" queues only what the quality gate lets ship.
+  it('holds an approved PR the quality gate stops: neither queued nor closed, one event', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }])
+    const seen: string[] = []
+    s.deps.quality = async (_db, a, _t, _r, head) => {
+      seen.push(`${a.id}@${head}`)
+      return { gateOn: true, row: { verdict: 'hold', reasons: ['/ scored 8 before and 6 with this change.'], approvedAt: null } }
+    }
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(seen).toEqual(['f1@h1'])
+    expect(out.tally).toEqual({ hold_quality: 1 })
+    expect(out.decisions[0].reason).toContain('quality gate holds it: / scored 8 before and 6')
+    expect(findQueries(s.queries, 'fix_merge_queue', 'upsert')).toEqual([])
+    expect(s.closed).toEqual([])
+    const ev = findQueries(s.queries, 'fix_events', 'insert')
+    expect(ev).toHaveLength(1)
+    expect(ev[0].payload).toMatchObject({ label: 'Held by the quality gate', dedupe_key: 'auto-decide:f1:hold_quality:h1' })
+  })
+
+  it('queues a needs-you PR once a person approved that head, and waits while the gate has no verdict', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }])
+    s.deps.quality = async () => ({ gateOn: true, row: null })
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ wait: 1 })
+    s.deps.quality = async () => ({ gateOn: true, row: { verdict: 'needs_you', reasons: ['composer-2.5 changed a screen'], approvedAt: '2026-10-30T11:00:00Z' } })
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ queue: 1 })
+  })
+
+  it('with the gate off for the app, decides as before', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }])
+    s.deps.quality = async () => ({ gateOn: false, row: null })
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ queue: 1 })
+  })
+
   it('leaves a PR the queue already knows (queued, merged or removed by a person)', async () => {
     const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }], { queueRows: [{ fix_attempt_id: 'f1', state: 'removed' }] })
     const out = await runAutoDecide(s.db, s.deps)

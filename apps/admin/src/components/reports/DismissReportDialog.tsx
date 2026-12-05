@@ -4,13 +4,17 @@
  *          sits next to "Copy link" and "Open in new tab", and dismissing
  *          tells the reporter their report was closed, a message that cannot
  *          be taken back (2026-10-04 console audit, group B #18).
+ *          It names a fix running on the report before the click, and its
+ *          button says that dismissing stops it, as the report page does
+ *          (ADR 0104).
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { CloseReasonSelect } from './CloseReasonSelect'
+import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '../../lib/closeResult'
 
 interface Props {
   report: { id: string; source?: string | null }
@@ -23,17 +27,30 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
+  const [run, setRun] = useState<{ lane: string | null } | null>(null)
+
+  // A read only: whether a fix is running on it. If it fails, the result line after the close still says.
+  useEffect(() => {
+    let live = true
+    void apiFetch<{ active_run?: { lane: string | null } | null }>(`/v1/admin/reports/${report.id}`).then((res) => {
+      if (live && res.ok) setRun(res.data?.active_run ?? null)
+    })
+    return () => {
+      live = false
+    }
+  }, [report.id])
 
   const dismiss = async () => {
     setBusy(true)
-    const res = await apiFetch(`/v1/admin/reports/${report.id}`, {
+    const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${report.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'dismissed', ...(reason ? { closed_reason: reason } : {}) }),
     })
     setBusy(false)
     onClose()
     if (res.ok) {
-      toast.success('Report dismissed', 'To undo it, open the report and change its status.')
+      // The server says what closing stopped, e.g. a fix running on a worker (ADR 0104).
+      toast.success('Report dismissed', closeResultLine('To undo it, open the report and change its status.', res.data))
       onDismissed()
     } else {
       toast.error('Could not dismiss the report', 'Nothing was changed. Try again in a moment.')
@@ -44,7 +61,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
     <ConfirmDialog
       title="Dismiss this report?"
       body="The reporter gets the message below, and it cannot be taken back."
-      confirmLabel="Dismiss"
+      confirmLabel={closeLabel('Dismiss', run)}
       tone="danger"
       loading={busy}
       onCancel={() => {
@@ -52,7 +69,12 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       }}
       onConfirm={dismiss}
     >
-      <CloseReasonSelect value={reason} onChange={setReason} source={report.source} />
+      {run && (
+        <p className="text-xs text-warn-foreground" data-testid="dismiss-running-fix">
+          {runningFixLine(run)}
+        </p>
+      )}
+      <CloseReasonSelect value={reason} onChange={setReason} />
     </ConfirmDialog>
   )
 }

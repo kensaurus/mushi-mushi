@@ -495,7 +495,7 @@ async function dismissReports(fixIds: string[], reportIds: Array<string | null>,
       method: 'PATCH',
       scope: 'enumeration',
       // `via: 'bulk'`: a group button closes many; Progress counts it apart from a person's one-at-a-time dismiss.
-      body: JSON.stringify(status === 'fixed' ? { status } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}) }),
+      body: JSON.stringify(status === 'fixed' ? { status, ...(reason ? { fixed_how: reason } : {}) } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}) }),
     })
     out.push(res.ok ? { id: fixIds[i], ok: true, message: 'Report closed; its reporter is told.' } : { id: fixIds[i], ok: false, message: res.error?.message ?? 'The report was not closed.' })
   }
@@ -525,7 +525,8 @@ export function sharedBlockReason(items: readonly Pick<PipelineItem, 'blocked'>[
 export async function runPipelineAction(action: PipelineAction, fixIds: string[], reason?: string, reportIds: Array<string | null> = []): Promise<ActionOutcome[]> {
   if (fixIds.length === 0) return []
   if (action === 'dismiss') return dismissReports(fixIds, reportIds, reason)
-  if (action === 'mark_fixed') return dismissReports(fixIds, reportIds, undefined, 'fixed')
+  // `reason` here is "How was it fixed?", kept as a team note with each close (ADR 0104).
+  if (action === 'mark_fixed') return dismissReports(fixIds, reportIds, reason, 'fixed')
   if (action === 're_review' || action === 'rerun_ci') return perFix(fixIds, action)
   if (action === 'queue_merge') {
     const res = await apiFetch<{ queued: number; skipped: Array<{ fixId: string; reason: string }> }>('/v1/admin/merge-queue', {

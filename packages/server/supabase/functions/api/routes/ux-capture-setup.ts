@@ -110,7 +110,7 @@ import {
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { expireQueuedCaptures, failQueuedCapture, readCaptureRunner, settleStaleCapture, workerCaptureRuns } from '../../_shared/screens-capture-io.ts'
 import { queueWorkerCapture } from '../../_shared/screens-capture-plan.ts'
-import { captureRunnerLine, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
+import { captureBuildFailure, captureRunnerLine, readWorkerCaptureProgress, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-capture-setup')
@@ -279,14 +279,23 @@ async function lastWorkflowCapture(db: Db, projectId: string): Promise<{ at: str
   return { at: row.started_at, platform: row.platform, status: row.status }
 }
 
-/** The capture workflow's newest run on GitHub (what "Capture now" started). */
-async function lastWorkflowRun(r: RepoAccess & { token: string }): Promise<CaptureRunSummary | null> {
+/** The capture workflow's newest run on GitHub (what "Capture now" started), with what ending a waiting capture needs. */
+async function lastWorkflowRun(r: RepoAccess & { token: string }): Promise<(CaptureRunSummary & { id: number | null; event: string | null; ghStatus: string | null; conclusion: string | null }) | null> {
   const res = await gh(`https://api.github.com/repos/${r.owner}/${r.repo}/actions/workflows/mushi-screens.yml/runs?per_page=1`, r.token)
   if (!res?.ok) return null
-  const j = (await res.json().catch(() => null)) as { workflow_runs?: Array<{ status?: string; conclusion?: string | null; html_url?: string; created_at?: string }> } | null
+  const j = (await res.json().catch(() => null)) as { workflow_runs?: Array<{ id?: number; event?: string; status?: string; conclusion?: string | null; html_url?: string; created_at?: string }> } | null
   const run = j?.workflow_runs?.[0]
   if (!run?.html_url || !run.created_at) return null
-  return { status: captureRunStatus(run), url: run.html_url, startedAt: run.created_at }
+  return { status: captureRunStatus(run), url: run.html_url, startedAt: run.created_at, id: typeof run.id === 'number' ? run.id : null, event: run.event ?? null, ghStatus: run.status ?? null, conclusion: run.conclusion ?? null }
+}
+
+/** The name of the first failed step of a workflow run, or null (best effort). */
+async function failedStepOf(r: RepoAccess & { token: string }, runId: number): Promise<string | null> {
+  const res = await gh(`https://api.github.com/repos/${r.owner}/${r.repo}/actions/runs/${runId}/jobs?per_page=10`, r.token)
+  if (!res?.ok) return null
+  const j = (await res.json().catch(() => null)) as { jobs?: Array<{ steps?: Array<{ name?: string; conclusion?: string | null }> }> } | null
+  for (const job of j?.jobs ?? []) for (const s of job.steps ?? []) if (s.conclusion === 'failure' && s.name) return s.name
+  return null
 }
 
 /** Open the setup pull request and remember it in the audit log (the GET reads it back). */
@@ -368,6 +377,18 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       state.installed === true ? Promise.resolve([] as FoundAppId[]) : findAppIds(withToken, state.branch).catch(() => [] as FoundAppId[]),
       state.installed === true ? lastWorkflowRun(withToken).catch(() => null) : Promise.resolve(null),
     ])
+    // A capture still waiting for a build that already failed on GitHub ends now, naming the failed step (re-capture 2026-12-04).
+    let workerNow = workers
+    const waiting = workers.workerRun && workers.workerRun.status === 'queued' && lastRun?.ghStatus === 'completed' && lastRun.conclusion !== 'success'
+    if (waiting && lastRun) {
+      const open = (await workerCaptureRuns(db, projectId, 5).catch(() => [])).find((x) => x.status === 'queued') ?? null
+      const step = lastRun.id != null ? await failedStepOf(withToken, lastRun.id).catch(() => null) : null
+      const why = open ? captureBuildFailure(readWorkerCaptureProgress(open.current_progress), open, { event: lastRun.event, status: lastRun.ghStatus, conclusion: lastRun.conclusion, createdAt: lastRun.startedAt }, step) : null
+      if (open && why) {
+        await failQueuedCapture(db, open.id, why, new Date()).catch(() => undefined)
+        workerNow = await workerState(db, projectId, new Date())
+      }
+    }
     const prChecks = pr && prNow === 'open' ? await prChecksFor(withToken, pr.number).catch(() => null) : null
     return c.json({
       ok: true,
@@ -378,7 +399,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         workflowPath: CAPTURE_WORKFLOW_PATH,
         actionsUrl,
         workflowVersion: state.version,
-        ...workers,
+        ...workerNow,
         pr: pr ? { url: pr.url, number: pr.number, appId: pr.appId, state: prNow } : null,
         prChecks,
         keyPresent: secret ? secret.present : null,
@@ -386,7 +407,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         keyState: screensKeyState(secret, flowKey),
         variableState: screensVariableState(variable, projectId),
         keySetAt: flowKey?.is_active ? flowKey.created_at : null,
-        lastRun,
+        lastRun: lastRun ? { status: lastRun.status, url: lastRun.url, startedAt: lastRun.startedAt } : null,
         lastCapture,
         secretsUrl: `https://github.com/${repo}/settings/secrets/actions`,
         projectId,

@@ -44,7 +44,7 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank }: { group: Grou
   const name = title(r)
   return (
     <span className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:flex-nowrap" data-testid={`reports-fix-first-${r.id}`}>
-      {rank > 1 ? <span className="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-fg-faint">{rank}</span> : null}
+      {rank > 1 ? <span className="w-4 shrink-0 text-right text-2xs tabular-nums text-fg-faint">{rank}</span> : null}
       <SeverityPill severity={r.severity} className="w-20 shrink-0" />
       <Link to={`/reports/${r.id}`} title={name} className="min-w-0 flex-1 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline max-sm:order-last max-sm:basis-full sm:line-clamp-1">
         {name}

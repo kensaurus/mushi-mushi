@@ -44,7 +44,7 @@ The bucket must already exist. Mushi Mushi never creates buckets.
 
 ## Health check
 
-The BYO storage page has a health check (`POST /v1/admin/storage/:projectId/health`) that uploads a small `_mushi_health_.txt` object and deletes it again. The result is stored as `healthy` or `failing` with the last error, and the page shows it. If an upload to your bucket fails, the report is still saved, without its screenshot, and the error is logged; run the health check after any credential change.
+The BYO storage page has a health check (`POST /v1/admin/storage/:projectId/health`) that uploads a small `_mushi_health_<timestamp>.txt` object and deletes it again. The result is stored as `healthy` or `failing` with the last error, and the page shows it. If an upload to your bucket fails, the report is still saved, without its screenshot, and the error is logged; run the health check after any credential change.
 
 ## Permissions required
 

@@ -25,6 +25,9 @@ import {
   newSiteCheckProgress,
   nextSiteCheckStep,
   rankSitePages,
+  isRoutePattern,
+  isBrowserUserAgent,
+  browserPageVisits,
   readSiteCheckProgress,
   SITE_CHECK_DRIVE_MS,
   SITE_CHECK_NOT_LOADED_NOTE,
@@ -33,6 +36,8 @@ import {
   messageKeysShown,
   siteCheckFacts,
   siteCheckLeased,
+  siteNotFound,
+  SITE_CHECK_NOT_FOUND_NOTE,
   siteCheckStale,
   siteCheckStatus,
   siteCheckVersionLabel,
@@ -73,6 +78,16 @@ describe('the pages a check takes', () => {
     expect(allowedSiteUrl('https://app.example.com', [null, undefined])).toBe(false)
     expect(SiteCheckStart.safeParse({ url: 'ftp://x.example' }).success).toBe(false)
     expect(SiteCheckStart.parse({ url: 'https://x.example' }).viewport).toBe('phone')
+  })
+
+  it('never takes sign-in details: the website check opens pages signed out (ADR 0110)', () => {
+    const inAddress = SiteCheckStart.safeParse({ url: 'https://owner:secret@x.example/app' })
+    expect(inAddress.success).toBe(false)
+    expect(JSON.stringify(inAddress.error?.issues)).toContain('Check signed-in pages')
+    expect(SiteCheckStart.safeParse({ url: 'https://owner@x.example' }).success).toBe(false)
+    for (const extra of [{ account: { email: 'a@x.example', password: 'p' } }, { password: 'p' }, { cookies: 'sid=1' }, { headers: { Authorization: 'Bearer t' } }]) {
+      expect(SiteCheckStart.safeParse({ url: 'https://x.example', ...extra }).success).toBe(false)
+    }
   })
 })
 
@@ -148,6 +163,34 @@ describe('the most visited pages first', () => {
     expect(r.pages).toEqual(['https://example.com/app', 'https://example.com/app/ja/page-12', 'https://example.com/app/en/start'])
     expect(r.known).toBe(4)
     expect(sitePages('https://example.com/app', ['https://example.com/app/about'])).toEqual(['https://example.com/app', 'https://example.com/app/about'])
+  })
+})
+
+describe('route patterns and app screens are not web pages', () => {
+  it('drops :id, [id], [...slug] and (group) routes, keeps plain ones', () => {
+    for (const r of ['/users/:id', '/transaction/[id]', '/blog/[...slug]', '/(tabs)', '/(tabs)/plan', '/(app)/x']) expect(isRoutePattern(r)).toBe(true)
+    for (const r of ['/goals', '/ja/page-12', '/pricing?plan=pro', '/help(old)']) expect(isRoutePattern(r)).toBe(false)
+    const r = rankSitePages('https://example.com/app', { visits: [{ route: '/(tabs)/plan', visits: 9 }, { route: '/transaction/[id]', visits: 8 }] })
+    expect(r.pages).toEqual(['https://example.com/app'])
+  })
+
+  it('counts visits from browser sessions only', () => {
+    expect(isBrowserUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe(true)
+    for (const ua of ['okhttp/4.12.0', 'yen-yen/1.22 CFNetwork/1568 Darwin/24.0', 'Dart/3.5 (dart:io)', '', null]) expect(isBrowserUserAgent(ua)).toBe(false)
+    const out = browserPageVisits(
+      [
+        { route: '/help', session_id: 'w' },
+        { route: '/help', session_id: 'w' },
+        { route: '/goals', session_id: 'n' },
+        { route: '/x', session_id: null },
+        { route: null, session_id: 'w' },
+      ],
+      [
+        { session_id: 'w', user_agent: 'Mozilla/5.0 (X11)' },
+        { session_id: 'n', user_agent: 'okhttp/4.12.0' },
+      ],
+    )
+    expect(out).toEqual({ visits: [{ route: '/help', visits: 2 }], leftOut: 2 })
   })
 })
 
@@ -257,6 +300,7 @@ function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown
       ux_runs: opts.runs ?? [],
       ux_surfaces: [],
       session_page_views: [],
+      end_user_sessions: [],
       reports: [],
       ...(opts.tables ?? {}),
     },
@@ -304,9 +348,13 @@ describe('POST …/ux-site-check', () => {
     const { db, call } = setup({
       tables: {
         session_page_views: [
-          { project_id: P, route: '/help', ts },
-          { project_id: P, route: '/help', ts },
-          { project_id: P, route: '/blog', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+          { project_id: P, session_id: 'w2', route: '/blog', ts },
+        ],
+        end_user_sessions: [
+          { project_id: P, session_id: 'w1', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', last_seen_at: ts },
+          { project_id: P, session_id: 'w2', user_agent: 'Mozilla/5.0 (X11; Linux x86_64)', last_seen_at: ts },
         ],
         reports: [{ project_id: P, created_at: ts, app_version: '3.18.0+29934175', sentry_release: null }],
       },
@@ -319,6 +367,31 @@ describe('POST …/ux-site-check', () => {
     expect(row.app_version).toBe('3.18.0+29934175')
     expect((row.current_progress as { pages: string[] }).pages).toEqual(['https://app.example.com/', 'https://app.example.com/help', 'https://app.example.com/blog', 'https://app.example.com/pricing'])
     expect(row.current_progress).toMatchObject({ address: 'https://app.example.com/', known: 4 })
+  })
+
+  it("leaves out a mobile app's screens: on the web address they are 404 pages (2026-12-04)", async () => {
+    const ts = new Date().toISOString()
+    const { db, call } = setup({
+      tables: {
+        session_page_views: [
+          { project_id: P, session_id: 'n1', route: '/(tabs)/transactions', ts },
+          { project_id: P, session_id: 'n1', route: '/goals', ts },
+          { project_id: P, session_id: 'n1', route: '/settings/data', ts },
+          { project_id: P, session_id: 'w1', route: '/help', ts },
+        ],
+        end_user_sessions: [
+          { project_id: P, session_id: 'n1', user_agent: 'okhttp/4.12.0', last_seen_at: ts },
+          { project_id: P, session_id: 'w1', user_agent: 'Mozilla/5.0 (Linux; Android 15)', last_seen_at: ts },
+        ],
+      },
+    })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.status).toBe(201)
+    expect((db.tables.ux_runs![0]!.current_progress as { pages: string[] }).pages).toEqual([
+      'https://app.example.com/',
+      'https://app.example.com/help',
+      'https://app.example.com/pricing',
+    ])
   })
 
   it('starts the server loop at once on the edge runtime', async () => {
@@ -557,7 +630,7 @@ describe('the server runs the check by itself', () => {
     state.internalOk = true
     const r = await call('POST /v1/internal/ux-site-check/tick')
     expect(r.status).toBe(202)
-    expect(r.body.data).toEqual({ picked: 1, stopped: 1 })
+    expect(r.body.data).toEqual({ picked: 1, stopped: 1, rechecked: 0 })
     expect(db.tables.ux_runs!.find((x) => x.id === 'stale')).toMatchObject({ status: 'failed', error: expect.stringMatching(/more than 3 hours/) })
     expect(loops).toHaveLength(1)
     await Promise.all(loops)
@@ -574,5 +647,45 @@ describe('the server runs the check by itself', () => {
     expect(again.body.data).toMatchObject({ status: 'stopped' })
     state.role = 'viewer'
     expect((await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel', {}, { runId: '20261130-100000-abcd' })).status).toBe(403)
+  })
+})
+
+describe("an address that shows the site's not-found page (live re-score 2026-12-04, yen-yen)", () => {
+  it('is a not-found page by its status, or by its title or first heading', () => {
+    expect(siteNotFound({ statusCode: 404, title: 'Home' })).toBe(true)
+    expect(siteNotFound({ statusCode: '410' })).toBe(true)
+    expect(siteNotFound({ statusCode: 200, title: '404 · yen-yen' })).toBe(true)
+    expect(siteNotFound({ title: 'Oops', headings: ['Page not found'] })).toBe(true)
+    expect(siteNotFound({ title: 'Error 404: this page does not exist' })).toBe(true)
+    expect(siteNotFound({ title: "That page doesn't exist" })).toBe(true)
+  })
+
+  it('is not a page that only mentions a number or the words', () => {
+    expect(siteNotFound({ statusCode: 200, title: 'yen-yen — Where did the money go?' })).toBe(false)
+    expect(siteNotFound({ title: 'We fixed 404 bugs this year', headings: ['Changelog'] })).toBe(false)
+    expect(siteNotFound({ title: 'Pricing', headings: ['Plans for 410 teams'] })).toBe(false)
+  })
+
+  it('stays a not-found failure through a read-back, and the status counts it apart from slow pages', () => {
+    const p = newSiteCheckProgress(['https://x.example/', 'https://x.example/a', 'https://x.example/b'], 'phone')
+    p.captured = 3
+    p.failed = [
+      { page: 'https://x.example/a', why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found' },
+      { page: 'https://x.example/b', why: 'Did not finish loading, so it was not scored.', code: 'not_loaded' },
+    ]
+    const back = readSiteCheckProgress(JSON.parse(JSON.stringify(p)))!
+    expect(back.failed.map((f) => f.code)).toEqual(['not_found', 'not_loaded'])
+    expect(siteCheckStatus(back)).toMatchObject({ notFound: 1, notLoaded: 1 })
+  })
+})
+
+describe('which pages a check takes when visits are thin', () => {
+  const links = ['https://x.example/app/pricing', 'https://x.example/app/docs']
+  it('fills the pages after the few visited ones from the site map', () => {
+    const r = rankSitePages('https://x.example/app', { visits: [{ route: '/app/inbox', visits: 3 }], links })
+    expect(r.pages).toEqual(['https://x.example/app', 'https://x.example/app/inbox', 'https://x.example/app/pricing', 'https://x.example/app/docs'])
+  })
+  it('takes the site map alone when no browser visit is left', () => {
+    expect(rankSitePages('https://x.example/app', { visits: [], links }).pages).toEqual(['https://x.example/app', 'https://x.example/app/pricing', 'https://x.example/app/docs'])
   })
 })

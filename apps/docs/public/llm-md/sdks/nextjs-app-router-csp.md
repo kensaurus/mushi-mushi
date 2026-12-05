@@ -12,7 +12,7 @@ description: Mount Mushi Mushi in a Next.js App Router client component and allo
   **Coming from the Pages Router?** See the
   [Next.js Pages → App Router migration guide](/migrations/nextjs-pages-to-app-router)
   for the full incremental porting plan, including where to put
-  `` once you're on the App Router.
+  `<MushiProvider>` once you're on the App Router.
 
 Mount Mushi Mushi inside a client component:
 

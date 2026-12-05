@@ -506,6 +506,8 @@ export interface PullRequestSnapshot {
   baseRepoFullName?: string | null
   /** The branch the PR merges into (`base.ref`); the merge gate reads its required checks. */
   baseRef?: string | null
+  /** PR title (agent-written for agent PRs: untrusted; the quality gate only matches words in it). */
+  title?: string | null
 }
 
 export interface PullRequestDetails extends PullRequestSnapshot {
@@ -573,6 +575,7 @@ export async function fetchPullRequest(
     node_id?: string
     closed_at?: string | null
     merged_at?: string | null
+    title?: string | null
     head?: { sha?: string }
     base?: BaseRepoBody
     mergeable_state?: string | null
@@ -583,6 +586,7 @@ export async function fetchPullRequest(
     state: body.state ?? 'open',
     merged: body.merged === true,
     nodeId: body.node_id ?? null,
+    title: typeof body.title === 'string' ? body.title : null,
     closedAt: body.closed_at ?? null,
     mergedAt: body.merged_at ?? null,
     headSha: body.head?.sha ?? null,

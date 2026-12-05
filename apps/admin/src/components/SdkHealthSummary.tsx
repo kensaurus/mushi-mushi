@@ -401,9 +401,15 @@ function SdkKeyHumanRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <IconKey className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />
-            <code className="truncate font-mono text-xs font-medium text-fg" title={k.label ?? k.key_prefix}>
-              {k.label?.trim() || `${k.key_prefix}…`}
-            </code>
+            {/* A key's name is words ("self-funnel-web (docs + admin builds)"), not code: sans.
+                Only the bare prefix, when it has no name, is an id. */}
+            {k.label?.trim() ? (
+              <span className="truncate text-xs font-medium text-fg" title={k.key_prefix}>
+                {k.label.trim()}
+              </span>
+            ) : (
+              <code className="truncate text-xs font-medium text-fg">{k.key_prefix}…</code>
+            )}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-secondary">{summary}</p>
           {showMismatch ? (
@@ -825,11 +831,11 @@ export function SdkHealthSummary({
             <table className="w-full min-w-[40rem] text-2xs">
               <thead>
                 <tr className="text-fg-faint text-left">
-                  <th className="px-2 py-1.5 font-medium font-mono uppercase tracking-wide">Key</th>
-                  <th className="px-2 py-1.5 font-medium font-mono uppercase tracking-wide">Status</th>
-                  <th className="px-2 py-1.5 font-medium font-mono uppercase tracking-wide">Last seen</th>
-                  <th className="px-2 py-1.5 font-medium font-mono uppercase tracking-wide">Endpoint</th>
-                  <th className="px-2 py-1.5 font-medium font-mono uppercase tracking-wide">Origin</th>
+                  <th className="px-2 py-1.5 font-medium">Key</th>
+                  <th className="px-2 py-1.5 font-medium">Status</th>
+                  <th className="px-2 py-1.5 font-medium">Last seen</th>
+                  <th className="px-2 py-1.5 font-medium">Endpoint</th>
+                  <th className="px-2 py-1.5 font-medium">Origin</th>
                 </tr>
               </thead>
               <tbody>
@@ -903,7 +909,7 @@ export function SdkHealthSummary({
           <ol className="space-y-1.5 text-xs text-fg-muted">
             {playbook.checks.map((check, i) => (
               <li key={check} className="flex items-start gap-2">
-                <span aria-hidden="true" className="font-mono text-fg-faint shrink-0 mt-0.5">
+                <span aria-hidden="true" className="tabular-nums text-fg-faint shrink-0 mt-0.5">
                   {i + 1}.
                 </span>
                 <span className="leading-relaxed">{check}</span>
@@ -1024,7 +1030,7 @@ export function SdkConnectivityEmptyState({
 
   return (
     <Card className="p-5 space-y-4 border-dashed">
-      <div className="flex items-center gap-2 text-2xs font-mono text-fg-secondary font-semibold">
+      <div className="flex items-center gap-2 text-2xs text-fg-secondary font-semibold">
         <Badge tone="info">Connectivity check</Badge>
         <span>{headline}</span>
       </div>

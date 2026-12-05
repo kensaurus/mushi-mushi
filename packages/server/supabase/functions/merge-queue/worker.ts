@@ -27,6 +27,7 @@ import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { conflictRowAfterRun, conflictSlotBack } from '../_shared/work-modes.ts'
 import { OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { dbReadFailure, retryTransientRead } from '../_shared/error-codes.ts'
+import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
 
 const log = rootLog.child('merge-queue')
 const LEASE_MS = 4 * 60_000
@@ -494,11 +495,16 @@ export async function runMergeQueue(db: SupabaseClient, deps: MergeQueueDeps, pr
     return q.order('queued_at', { ascending: true }).limit(500)
   })
   if (error) throw dbReadFailure('merge-queue read failed', error)
-  const all = (data ?? []) as Array<QueueRow & { claimed_until: string | null; queued_at: string; updated_at: string | null; train_id: string | null }>
+  const tally: Record<string, number> = {}
+  const read = (data ?? []) as Array<QueueRow & { claimed_until: string | null; queued_at: string; updated_at: string | null; train_id: string | null }>
+  // A PR already closed or merged leaves the queue first, whatever holds its
+  // repo's train (a health pause, no token, a PR GitHub no longer returns).
+  const settled = await settleClosedQueueRows(db, read, nowIso)
+  if (settled.size) tally.settled = settled.size
+  const all = read.filter((r) => !settled.has(r.id))
   // A row leased by a tick still running holds its repo.
   const repos = new Set<string>(all.filter((r) => r.claimed_until && r.claimed_until >= nowIso).map((r) => r.repo))
   let rows = all.filter((r) => !r.claimed_until || r.claimed_until < nowIso).sort(queueOrder)
-  const tally: Record<string, number> = {}
   let conflictRows: typeof rows = []
 
   // Release trains (ADR 0044): apps in train mode batch their approved PRs;

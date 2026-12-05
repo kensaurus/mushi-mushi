@@ -62,7 +62,7 @@ without the scope gets `403 INSUFFICIENT_SCOPE` naming the switch.
   checks the answer with `get_approval`. On the hosted MCP server, a client that
   supports MCP elicitation asks you in the client instead, and the action runs
   when you say yes.
-- **CLI:** `mushi fix ` and `mushi fixes merge ` print the link
+- **CLI:** `mushi fix <reportId>` and `mushi fixes merge <fixId>` print the link
   and exit with status 4 ("waiting, nothing ran"). Add `--wait` to wait up to
   30 minutes for the answer.
 - **API:** `POST /v1/admin/fixes/:id/merge` and `POST /v1/admin/fixes/dispatch`

@@ -50,7 +50,12 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: async () => 'ghs_token',
+  installationIdForRepo: async () => null,
   parseGithubRepoUrl: (url: string | null) => (url ? { owner: OWNER, repo: REPO } : null),
+}))
+// No network in tests: the "What changed" section is sdk-changelog.test.ts's job.
+vi.mock('../../supabase/functions/_shared/sdk-changelog.ts', () => ({
+  fetchChangesSection: async () => '### What changed (stub)',
 }))
 vi.mock('../../supabase/functions/_shared/sdk-observation.ts', () => ({
   upsertProjectSdkObservationAsync: () => undefined,
@@ -152,6 +157,8 @@ describe('runSdkUpgradeJob — lockfile helper', () => {
     // until the lockfile is updated on the branch: say so before merge, with
     // lockfile-only commands (BL-170, 2026-10-29).
     expect(body).toContain('Before merging: update the lockfile on this branch')
+    // P11: the "What changed" section from the changelogs sits in the body.
+    expect(body).toContain('### What changed (stub)')
     expect(body).not.toContain('After merging')
     expect(body).toContain('npm install --package-lock-only --ignore-scripts')
     expect(body).toContain('pnpm install --lockfile-only --ignore-scripts')
@@ -274,6 +281,7 @@ describe('syncAwaitingLockfileJobs', () => {
     })
     expect(String(opts.body)).toContain('- `apps/web/package.json`')
     expect(String(opts.body)).toContain('refreshed on this branch')
+    expect(String(opts.body)).toContain('### What changed (stub)')
     expect(String(opts.body)).not.toContain('Lockfile not refreshed')
 
     const update = findQueries(queries, 'sdk_upgrade_jobs', 'update')[0]

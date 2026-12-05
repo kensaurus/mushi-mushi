@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readScreens, uploadCaptures } from './upload.js'
+import { readScreens, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -132,5 +132,44 @@ describe('uploadCaptures', () => {
     const dir = captures({ welcome: { 'settled.png': png() } })
     const fetchImpl = (async () => new Response(JSON.stringify({ ok: false, error: { code: 'RUN_BUDGET_RESERVED', message: 'This run needs up to $0.13 of AI budget' } }), { status: 402 })) as unknown as typeof fetch
     await expect(uploadCaptures(cfg, { dir, platform: 'ios', fetchImpl })).rejects.toThrow(/402.*AI budget/)
+  })
+})
+
+describe('a check sent in parts (the console sends the same parts, 2026-12-04)', () => {
+  const many = (n: number) => captures(Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${String(i).padStart(3, '0')}`, { 'settled.png': png() }])))
+
+  it('splits into parts of 60, and one check takes at most 200 screens', () => {
+    expect(uploadParts([...Array(130).keys()]).map((p) => p.length)).toEqual([60, 60, 10])
+    expect(readScreens(many(130))).toHaveLength(130)
+    expect(() => readScreens(many(201))).toThrow(/at most 200/)
+  })
+
+  it('sends 130 screens as one check: the first part holds every screen, the rest add to the same run, and it closes from the saved pages', async () => {
+    const dir = many(130)
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null
+      calls.push({ url, method: init.method ?? 'GET', body })
+      const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
+      if (url === 'https://api.test/v1/ux/captures') {
+        const pages = (body as { pages: Array<{ facts: { key: string } }> }).pages
+        const uploads = pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key.slice(1)}/settled.png`, signedUrl: `https://storage.test/${p.facts.key.slice(1)}` }))
+        return ok({ runId: '20261204-130000-abcd', reservedUsd: body?.runId ? null : 6.5, uploads }, body?.runId ? 200 : 201)
+      }
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) return ok({ score: { overall: 7 } })
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'web', source: 'playwright', score: true, fetchImpl })
+    const posts = calls.filter((c) => c.url === 'https://api.test/v1/ux/captures')
+    expect(posts.map((c) => (c.body!.pages as unknown[]).length)).toEqual([60, 60, 10])
+    expect(posts[0]!.body).toMatchObject({ totalPages: 130 })
+    expect(posts[0]!.body!.runId).toBeUndefined()
+    expect(posts.slice(1).every((c) => c.body!.runId === '20261204-130000-abcd' && c.body!.totalPages === undefined)).toBe(true)
+    expect(calls.filter((c) => c.url.startsWith('https://storage.test/'))).toHaveLength(130)
+    const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261204-130000-abcd'))!
+    expect(closed.body).toMatchObject({ status: 'done', fromSaved: true, pages: [] })
+    expect(r).toMatchObject({ runId: '20261204-130000-abcd', pages: 130, uploaded: 130, scored: 130, reservedUsd: 6.5, errors: [] })
   })
 })

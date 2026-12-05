@@ -140,7 +140,7 @@ function HeroSnapshotMeta({ metric, kicker }: { metric?: string; kicker?: string
       {chips.map((chip) => (
         <span
           key={chip}
-          className="inline-flex shrink-0 items-center rounded bg-surface-overlay px-1.5 py-px text-3xs font-mono tabular-nums leading-none text-fg-secondary"
+          className="inline-flex shrink-0 items-center rounded bg-surface-overlay px-1.5 py-px text-3xs tabular-nums leading-none text-fg-secondary"
         >
           {chip}
         </span>

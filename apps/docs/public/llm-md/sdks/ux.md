@@ -47,7 +47,7 @@ with `--login-url`.
 
 1. Checks the agent can start and read a file (about a minute), so a
    signed-out agent fails before anything slow.
-2. Creates a git worktree on a new branch, `mushi-ux/`, and starts
+2. Creates a git worktree on a new branch, `mushi-ux/<run>`, and starts
    your dev server there. Your own checkout is never touched.
 3. Maps the app: every page, plus the tabs, dialogs and menus each one
    opens.
@@ -65,7 +65,7 @@ with `--login-url`.
 With `--steps` (on by default in the studio) the agent first plans 2–5
 small changes per screen, then makes one per attempt. A stopped run (closed
 laptop, Stop, crash) shows **Resume** in the studio, or continue it from
-the first unfinished screen with `mushi-ux run --resume `.
+the first unfinished screen with `mushi-ux run --resume <runId>`.
 
 ## Safety
 
@@ -82,7 +82,7 @@ the first unfinished screen with `mushi-ux run --resume `.
   worktree.
 - **What reaches the console:** phase, screens, scores, problem counts,
   screenshots, and the names of files read or edited. The agent's words,
-  its commands and their output stay in `.mushi/ux//agent/`.
+  its commands and their output stay in `.mushi/ux/<run>/agent/`.
 - Use a test account if your dev server talks to production data.
 
 ## Agents
@@ -94,7 +94,7 @@ the first unfinished screen with `mushi-ux run --resume `.
 | `codex` | `codex` on PATH | Unverified |
 | `cursor-cloud` | `CURSOR_API_KEY` and an `origin` on GitHub | Unverified |
 
-`mushi-ux models --agent ` lists the models your account can use.
+`mushi-ux models --agent <name>` lists the models your account can use.
 `--skill` takes a skill name (`mushi-ux skills` lists them; they come from
 `npm:@kensaurus/skills` unless you pass `--skills-repo`), several names
 comma-separated to chain them, or a path to a skill folder. Without one,
@@ -109,28 +109,28 @@ start-up check says so.
 | Command | What it does |
 | --- | --- |
 | `mushi-ux ui` | The studio: start runs and watch them |
-| `mushi-ux run --dev ""` | Run the loop from the terminal |
-| `mushi-ux discover --url ` | List the screens, change nothing |
-| `mushi-ux audit --url  --profile-dir ` | Find UX bugs on signed-in screens and file them as Mushi Mushi reports |
-| `mushi-ux explore --url  --profile-dir ` | Let a model use the signed-in app like a careless user; file the errors a replay confirms |
-| `mushi-ux login --url ` | Sign in once, in a visible browser |
+| `mushi-ux run --dev "<command with {port}>"` | Run the loop from the terminal |
+| `mushi-ux discover --url <url>` | List the screens, change nothing |
+| `mushi-ux audit --url <live url> --profile-dir <dir>` | Find UX bugs on signed-in screens and file them as Mushi Mushi reports |
+| `mushi-ux explore --url <live url> --profile-dir <dir>` | Let a model use the signed-in app like a careless user; file the errors a replay confirms |
+| `mushi-ux login --url <url>` | Sign in once, in a visible browser |
 | `mushi-ux models` / `mushi-ux skills` | What `--model` and `--skill` accept |
-| `mushi-ux open ` | The local dashboard for a past run |
+| `mushi-ux open <runId>` | The local dashboard for a past run |
 
 Common `run` options:
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--max-surfaces` / `--iterations` / `--timeout` | 10 / 2 / 10 min | Screens, attempts per screen, minutes per attempt |
-| `--base ` | `HEAD` | Branch from this ref, e.g. `origin/main` |
-| `--path ` | — | Work only on these pages (repeatable) |
-| `--ignore ` | — | Not your UI (a dev badge): hidden and skipped. Or mark it `data-mushi-ux-ignore` |
-| `--install ` | from the lockfile | Install command for the worktree; `none` skips it |
+| `--base <ref>` | `HEAD` | Branch from this ref, e.g. `origin/main` |
+| `--path <path>` | — | Work only on these pages (repeatable) |
+| `--ignore <selector>` | — | Not your UI (a dev badge): hidden and skipped. Or mark it `data-mushi-ux-ignore` |
+| `--install <cmd>` | from the lockfile | Install command for the worktree; `none` skips it |
 | `--sync` | off | Mirror the run to the console (`mushi ux` passes your login) |
 | `--no-judge` / `--no-preflight` / `--no-dashboard` | — | Skip the review, the agent check, or the local dashboard |
 
 `mushi-ux run --help` lists the rest. Run state and screenshots live in
-`.mushi/ux//`. The run adds its folders to `.git/info/exclude`, so
+`.mushi/ux/<runId>/`. The run adds its folders to `.git/info/exclude`, so
 `git status` stays clean. `--sync` refuses a run whose app reports to a
 different Mushi Mushi project than your login.
 

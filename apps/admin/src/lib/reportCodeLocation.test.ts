@@ -212,3 +212,29 @@ describe('reportHasCodeLocation: file and line anywhere in the report', () => {
     expect(reportHasCodeLocation(report({ fix_attempts: [{ ...attempt, files_changed: [] }] }))).toBe(false)
   })
 })
+
+// Live walk 2026-12-04 (P4): report 049cd260, a UX scorecard cause, named the page and the fix
+// and still read "no stack trace or file to change". An agent finds the page from the route.
+describe('reportHasCodeLocation: a page and a fix in the report', () => {
+  const SCORECARD = [
+    'What happens: Trash icons in the Actions column have no visible name.',
+    '',
+    'Page:',
+    '- Team members (/team?view=members), page score 7/10: Trash controls at the right edge of two rows',
+    '',
+    'Fix: Use visibly labelled Remove buttons with larger click targets.',
+    'Done when: the next UX scorecard run lists none of these pages under this cause.',
+  ].join('\n')
+
+  it('a scorecard cause with a route and a Fix: line counts', () => {
+    expect(reportHasCodeLocation(report({ description: SCORECARD, component: '/team?view=members' }))).toBe(true)
+    // The Page: block alone names the route.
+    expect(reportHasCodeLocation(report({ description: SCORECARD }))).toBe(true)
+  })
+
+  it('a page with no fix, or a fix with no page, still does not', () => {
+    expect(reportHasCodeLocation(report({ description: SCORECARD.replace(/\nFix:.*\n/, '\n') , component: '/team' }))).toBe(false)
+    expect(reportHasCodeLocation(report({ description: 'Fix: make the buttons bigger please' }))).toBe(false)
+    expect(reportHasCodeLocation(report({ description: 'Fix: it', component: '/team' }))).toBe(false)
+  })
+})

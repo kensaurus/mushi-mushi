@@ -282,7 +282,7 @@ export function ConnectorsCard({
                   <li key={`kind:${g.kind}`} className="flex items-center gap-2 py-1.5" data-testid={`connector-group-${g.kind}`}>
                     <BrandIcon brand={connectorBrand(g.items[0]!.instance)} size={14} decorative />
                     <span className="text-xs font-semibold text-fg">{g.title}</span>
-                    <span className="font-mono text-2xs font-bold tabular-nums text-fg-secondary">{g.items.length}</span>
+                    <span className="text-2xs font-bold tabular-nums text-fg-secondary">{g.items.length}</span>
                   </li>,
                   ...g.items.map((x) => one(x.instance, x.name, true)),
                 ]

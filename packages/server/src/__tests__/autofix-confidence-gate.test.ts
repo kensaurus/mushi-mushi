@@ -102,6 +102,16 @@ describe('decideAutomaticFixGate', () => {
     expect(decideAutomaticFixGate({ mode: 'confident', report: later, attempts: [], now: new Date('2027-01-15T00:00:00Z') })).toEqual({ allowed: true })
   })
 
+  it("a 'made outside your migrations' finding is never fixed on its own: keep or remove is the person's call (ADR 0095)", () => {
+    const drift = { source: 'security_check', confidence: 1, custom_metadata: { security_check: { person_only: true } } }
+    const v = decideAutomaticFixGate({ mode: 'confident', report: drift, attempts: [] })
+    expect(v).toMatchObject({ allowed: false, brake: 'autonomy' })
+    if (!v.allowed) expect(v.reason).toContain('Choose on Security, then Fix it')
+    // Even after a choice: the person starts that fix.
+    const chosen = { ...drift, custom_metadata: { security_check: { person_only: true, remove: { objects: ['public.execute_sql'] } } } }
+    expect(decideAutomaticFixGate({ mode: 'confident', report: chosen, attempts: [] }).allowed).toBe(false)
+  })
+
   it('a failed try on a confident bug does not stop the retry (the other brakes still apply)', () => {
     const failed = [{ status: 'failed', failure_category: 'no_relevant_code' }]
     expect(decideAutomaticFixGate({ mode: 'confident', report: personReport, attempts: failed })).toEqual({ allowed: true })

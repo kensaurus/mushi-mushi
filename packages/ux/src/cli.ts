@@ -33,6 +33,8 @@ import { chromium } from 'playwright'
 import { AGENTS, type AgentName } from './agents.js'
 import { AUDIT_FILE_CAP, auditHome, fileFindings, runAudit, writePending, type ReviewVia } from './audit.js'
 import { openSession } from './capture.js'
+import { parseCaptureRequest } from './capture-request.js'
+import { runCaptureRequest } from './capture-signed-in.js'
 import { CLIP_LIMITS, DEFAULT_CLIP_VIEWPORT, effectiveClipCaps, fetchClipCaps, parseFlow, recordClips, uploadClips, type ClipFlow } from './clips.js'
 import { startDashboard, startStudio, type LaunchInput } from './dashboard.js'
 import { discover } from './discover.js'
@@ -70,6 +72,7 @@ import { loadState, runDir, saveState } from './state.js'
 import { openRunPullRequest } from './pr.js'
 import { run } from './proc.js'
 import { consoleBaseUrl, startSync, syncConfigFromEnv, syncProjectMismatch } from './sync.js'
+import { SignInError } from './sign-in.js'
 import { repoRootOf } from './worktree.js'
 
 /** Open a URL in the default browser, best effort. */
@@ -655,6 +658,37 @@ program
       if (r.errors.length && r.scored === 0 && o.score) process.exitCode = 1
     },
   )
+
+program
+  .command('capture')
+  .description("Take each page a local worker's request names, signed in with the app's test account when it has one, into a folder `mushi-ux upload` sends. The request comes on stdin: it can hold a password, so it is never an argument.")
+  .option('--request-stdin', 'Read the capture as JSON on stdin (address, viewport, pages, test account): how a local worker runs a Screens check the console queued')
+  .requiredOption('--out <dir>', 'Folder to write <dir>/pages/<page>/ and <dir>/build.json into')
+  .action(async (o: { requestStdin?: boolean; out: string }) => {
+    if (!o.requestStdin) throw new Error('capture reads its request on stdin: pass --request-stdin.')
+    let req
+    try {
+      req = parseCaptureRequest(JSON.parse(await readStdin()))
+    } catch (err) {
+      console.error(`The capture request is not usable: ${(err as Error).message}`)
+      process.exitCode = 1
+      return
+    }
+    try {
+      const r = await runCaptureRequest(req, o.out, (m) => process.stderr.write(`  ${m}
+`))
+      for (const f of r.failed) console.warn(`  Not captured ${f.path}: ${f.reason}`)
+      console.log(`Captured ${r.taken} of ${r.total} page(s) to ${o.out}`)
+      if (r.taken === 0) process.exitCode = 1
+    } catch (err) {
+      if (err instanceof SignInError) {
+        console.error(`Could not sign in: ${err.message}`)
+        process.exitCode = 2
+        return
+      }
+      throw err
+    }
+  })
 
 program
   .command('explore')

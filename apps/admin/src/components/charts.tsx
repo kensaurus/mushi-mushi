@@ -666,7 +666,7 @@ export function BarSparkline({
           >
             {label && !isHovered && (
               <span
-                className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs font-mono tabular-nums shadow-sm ${
+                className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
                   isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
                 }`}
                 aria-hidden="true"
@@ -785,7 +785,7 @@ export function Histogram({
           <div key={i} className="group relative flex h-full flex-1 flex-col justify-end">
             {v > 0 && showAxes && (
               <span
-                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 text-3xs font-mono text-fg-faint tabular-nums"
+                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 text-3xs text-fg-faint tabular-nums"
                 aria-hidden="true"
               >
                 {formatChartValue(v, valueFormat)}
@@ -821,7 +821,7 @@ export function Histogram({
       <div>
         <div style={{ height: `${height}px` }}>{bars}</div>
         {labels && (
-          <div className="mt-1 flex justify-between text-3xs font-mono text-fg-faint">
+          <div className="mt-1 flex justify-between text-3xs tabular-nums text-fg-faint">
             {labels.map((l, i) => (
               <span key={i}>{l}</span>
             ))}

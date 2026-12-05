@@ -189,7 +189,7 @@ function Steps({ d }: { d: CiJobDebug }) {
               <span className="min-w-0 truncate text-fg" title={s.name}>
                 {s.name}
               </span>
-              {s.seconds != null && <span className="ml-auto shrink-0 font-mono text-3xs text-fg-secondary tabular-nums">{formatSeconds(s.seconds)}</span>}
+              {s.seconds != null && <span className="ml-auto shrink-0 text-3xs text-fg-secondary tabular-nums">{formatSeconds(s.seconds)}</span>}
             </li>
           )
         })}
@@ -346,7 +346,7 @@ function DebugBody({ state, dispatch, onChanged }: { state: CiPanelState; dispat
         ) : (
           <span className="text-fg">{status === 'passed' ? 'Passed' : 'Did not finish'}</span>
         )}
-        {d.job.durationSeconds != null && <span className="ml-auto font-mono text-2xs text-fg-secondary tabular-nums">{formatSeconds(d.job.durationSeconds)}</span>}
+        {d.job.durationSeconds != null && <span className="ml-auto text-2xs text-fg-secondary tabular-nums">{formatSeconds(d.job.durationSeconds)}</span>}
       </p>
       <Explanation state={state} dispatch={dispatch} />
       <Actions state={state} dispatch={dispatch} onChanged={onChanged} />

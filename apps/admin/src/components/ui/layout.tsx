@@ -23,6 +23,7 @@ import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
 import { RelativeTime, formatRelative } from './metrics';
+import { noteUserInput, useIdleState } from '../../lib/userIdle';
 
 
 /* ── LabelHelp ──────────────────────────────────────────────────────────────
@@ -610,6 +611,25 @@ export function WorkbenchSplit({
 }
 
 export function FreshnessPill({ at, isValidating, channel, className = '' }: FreshnessPillProps) {
+  // Nobody has used the console for 15 minutes: live updates are paused (lib/userIdle.ts). Say so,
+  // quietly, with one way back; any click or key also resumes and refreshes.
+  const idle = useIdleState()
+  if (idle === 'paused') {
+    return (
+      <span
+        role="status"
+        aria-live="polite"
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap py-px text-3xs leading-tight text-fg-muted ${className}`}
+        data-testid="freshness-paused"
+      >
+        <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-fg-faint" />
+        Paused while idle ·{' '}
+        <button type="button" onClick={noteUserInput} className="font-medium text-fg-secondary underline-offset-2 hover:text-fg hover:underline">
+          Resume
+        </button>
+      </span>
+    )
+  }
   const dropped = channel === 'dropped'
   const dotClass = dropped
     ? 'bg-danger'

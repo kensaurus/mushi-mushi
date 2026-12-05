@@ -172,7 +172,7 @@ console.log(report.warnings)
 With `debug: true` (or `data-debug="true"`) the same warning is printed to
 the browser console.
 
-An accent taken from your page (`accent-color` or ``)
+An accent taken from your page (`accent-color` or `<meta name="theme-color">`)
 is only used when it reaches 3:1 against the panel background; otherwise the
 widget keeps the text colour as its accent.
 

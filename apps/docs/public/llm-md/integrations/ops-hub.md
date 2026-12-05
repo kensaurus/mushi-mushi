@@ -50,7 +50,7 @@ and the Ops page keeps everything.
 | `/kensaurus bugs` | The newest open bug reports per app, linked to the console. |
 | `/kensaurus ci` | Today's CI jobs per app: passed, failed, stopped by the test machine. |
 | `/kensaurus apps` | Every app and when it last sent each kind of event. |
-| `/kensaurus mute  <2h\|1d>` / `unmute ` | Pause an app's messages in Slack (at most 7 days). Its events are still kept. |
+| `/kensaurus mute <app> <2h\|1d>` / `unmute <app>` | Pause an app's messages in Slack (at most 7 days). Its events are still kept. |
 | `/kensaurus help` | This list. |
 
 Every answer is visible only to the person who typed the command.
@@ -74,7 +74,7 @@ copy buttons:
 
 Slack calls from the United States and gives a command 3 seconds to answer. If your
 database is elsewhere, set the edge secret `MUSHI_FUNCTION_REGION` to its region (for
-example `ap-northeast-1`). The URLs then end in `?forceFunctionRegion=`, so the
+example `ap-northeast-1`). The URLs then end in `?forceFunctionRegion=<region>`, so the
 function runs next to the database: about 0.2 s instead of 4 s from the US. Without it,
 commands fail in Slack with `operation_timeout`.
 
@@ -147,7 +147,7 @@ curl -X POST "$MUSHI_API_URL/v1/ops/events" \
 | `facts` | no | Up to 8 `{ label, value }` pairs |
 | `url` | no | `https://` only: the **Open** button |
 | `amount_minor`, `currency` | together | The amount in the currency's smallest unit (yen, cents) and its ISO code. A `kind` with `refund` in it counts as money out. |
-| `thread_key` | no | Groups an incident with its follow-ups within this app, for example `invoice:in_123` or `deploy::production` |
+| `thread_key` | no | Groups an incident with its follow-ups within this app, for example `invoice:in_123` or `deploy:<repo>:production` |
 | `dedupe_key` | no | A retried request with the same key from the same app stores and posts once (answers `200` with `status: duplicate`). Two apps may use the same key |
 | `occurred_at` | no | ISO time, within the last 30 days |
 | `sandbox` | no | `true` for a store sandbox or test purchase: answered `202` with `status: dropped` and never stored or posted, so it never reaches `#payments` or the sales totals |
@@ -168,7 +168,7 @@ recovered one, or a failed deploy followed by a good one, reads as one story. A 
 always its own message.
 
 **Mute this alert for 24 h** silences that alert only: its `kind` and thread. The app's other
-alerts, its releases and its payments still post. `/kensaurus mute ` pauses the whole
+alerts, its releases and its payments still post. `/kensaurus mute <app>` pauses the whole
 app.
 
 ## Mushi Mushi's own sources
@@ -177,7 +177,7 @@ For teams with the Slack bot on, Mushi Mushi adds these with no app code:
 
 | Source | Becomes | Needs |
 | --- | --- | --- |
-| A GitHub production deployment (`deployment_status`) | `releases` "`` is live in production" with the commit subject; a failure is an urgent `alerts` event, resolved by the next good deploy. When the app posts its own release for the same commit (a `Commit` fact) within 30 minutes, only the app's post stays | The repo connected through the Mushi Mushi GitHub App (a personal token does not receive deployment events) |
+| A GitHub production deployment (`deployment_status`) | `releases` "`<sha>` is live in production" with the commit subject; a failure is an urgent `alerts` event, resolved by the next good deploy. When the app posts its own release for the same commit (a `Commit` fact) within 30 minutes, only the app's post stays | The repo connected through the Mushi Mushi GitHub App (a personal token does not receive deployment events) |
 | A new Sentry issue at level error or fatal, or a regression ("Regressed: …", with the first-seen date) | `alerts`, threaded per issue; resolving it in Sentry posts the resolve. The title is the error's first line, at most 120 characters, with any JSON moved into the body | Sentry connected (webhook or auto-import). Events from another environment than production are skipped; an event with no environment shows "Environment: not set", never production. |
 | An edge canary going down (second failed run in a row) and back up | urgent `alerts`, then `resolved` in the same thread | Edge canaries set up for the app |
 

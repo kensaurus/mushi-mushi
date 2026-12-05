@@ -30,7 +30,7 @@ import { provideMushi, MushiService } from 'mushi-mushi/angular'
 | `provideMushiAngular(config)` | The same providers as a plain `Provider[]`, for spreading |
 | `MushiService` | `report({ description, category, metadata })`, `identify(userId, traits)` and `captureError(error, context)` |
 | `MushiErrorHandler` | An `ErrorHandler` that forwards uncaught errors to `MushiService.captureError`, then logs them like Angular's default handler |
-| `MUSHI_CONFIG` | `InjectionToken` holding your project ID and public API key |
+| `MUSHI_CONFIG` | `InjectionToken<MushiConfig>` holding your project ID and public API key |
 
 ## Setup (standalone bootstrap)
 

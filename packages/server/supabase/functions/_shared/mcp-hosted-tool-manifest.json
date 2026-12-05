@@ -477,6 +477,22 @@
     "body": {},
     "hints": { "destructive": false, "idempotent": false }
   },
+  "run_ai_probes": {
+    "scope": "mcp:write",
+    "description": "Send the fixed prompt-injection probes to the app's own model endpoint (after a person proved the host and agreed; at most 30 an hour). Poll get_ai_probes.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/ai-probes/run",
+    "body": {},
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "get_ai_probes": {
+    "scope": "mcp:read",
+    "description": "The endpoint probes: endpoint, proof, consent, hourly budget, and the latest run's outcome per probe with reasons and short excerpts.",
+    "method": "GET",
+    "path": "/v1/admin/projects/{projectId}/ai-probes",
+    "requiresProject": true,
+    "hints": { "destructive": false, "idempotent": true }
+  },
   "list_ai_scan_findings": {
     "scope": "mcp:read",
     "description": "The AI and agents scan's findings: filed reports with state, file and line, OWASP ids; the latest run's unfiled guesses and what did not run.",

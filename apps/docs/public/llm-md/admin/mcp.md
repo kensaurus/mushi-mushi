@@ -16,7 +16,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab lists every tool the server has (**156 tools**, 8 resources, 6 prompts).
+**Catalog** tab lists every tool the server has (**158 tools**, 8 resources, 6 prompts).
 An editor gets twelve of them by default (the `core` set) and turns on the rest when it
 asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
@@ -60,7 +60,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
 }
 ```
 
-  There is no `--project-id` CLI flag on `@mushi-mushi/mcp`. Pass the project via **`MUSHI_PROJECT_ID`** in `env`. Server names use `mushi-` (admin deeplink) or bare `mushi` for legacy single-project configs.
+  There is no `--project-id` CLI flag on `@mushi-mushi/mcp`. Pass the project via **`MUSHI_PROJECT_ID`** in `env`. Server names use `mushi-<slug>` (admin deeplink) or bare `mushi` for legacy single-project configs.
 
 When the app has a connected repo, the console's stdio and `.env.local` snippets leave
 `MUSHI_PROJECT_ID` out: the server picks the app connected to the folder's git remote (or the

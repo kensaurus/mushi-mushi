@@ -25,7 +25,7 @@ and the developers who touched them.
 
 pgvector covers the 95% case (semantic dedup, "show me reports like this
 one") with no operational extra cost. AGE handles the 5% that requires true
-graph traversal — "every report on `` from the last release that
+graph traversal — "every report on `<Checkout/>` from the last release that
 also touched the same Stripe webhook." AGE is opt-in via the
 `graph_backend` project setting; the parallel write keeps both in sync and
 an `age_drift_audit` table snapshots any divergence so we can repair it.

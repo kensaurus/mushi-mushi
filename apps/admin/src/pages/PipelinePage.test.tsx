@@ -241,6 +241,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-stage-ci-count')!.textContent).toBe('2')
     expect(q('pipeline-stage-ci-stuck')!.textContent).toContain('2 stuck')
     expect(q('pipeline-stage-ci')!.textContent).toContain('oldest 3 d')
+    // The stage number is a step marker, not a count beside the label (2026-12-04).
+    expect(q('pipeline-stage-ci-step')!.getAttribute('aria-label')).toMatch(/^Step \d$/)
     expect(q('pipeline-stage-train-stuck')).toBeNull()
     expect(q('pipeline-stage-train')!.textContent).toContain('flowing')
   })
@@ -795,6 +797,8 @@ describe('PipelinePage console polish (2026-11-22)', () => {
     })
     await render()
     expect(q('pipeline-top-action')!.textContent).toBe('Send to CI repair (3)')
+    // The line says the button covers another group, so its count and the button's add up (2026-12-04).
+    expect(q('pipeline-top-scope')!.textContent).toBe(' Send to CI repair covers 1 more group with it (3 in all).')
     expect(q('pipeline-action-section-ci_repair-run')).toBeNull()
     expect(q('pipeline-action-section-ci_repair-above')).not.toBeNull()
     expect(document.body.textContent?.match(/Send to CI repair \(\d+\)/g)).toEqual(['Send to CI repair (3)'])

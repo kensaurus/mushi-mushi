@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   closeComment,
   decideFix,
+  gateQueue,
   HOLD_GRACE_MS,
   MAX_PR_ATTEMPTS_PER_REPORT,
   ownCi,
@@ -129,5 +130,24 @@ describe('prRepoRef', () => {
     expect(prRepoRef('https://github.com/kensaurus/glot.it/issues/585')).toBeNull()
     expect(prRepoRef('https://evil.example/kensaurus/x/pull/1')).toBeNull()
     expect(prRepoRef(null)).toBeNull()
+  })
+})
+
+// ADR 0102: the quality gate sits on "queue" only.
+describe('gateQueue', () => {
+  const queue = { do: 'queue' as const, reason: 'The AI review says merge on its current commit.' }
+  it('queues a ship, or a head a person approved', () => {
+    expect(gateQueue(queue, { verdict: 'ship', reasons: [], approvedAt: null }, true)).toEqual(queue)
+    expect(gateQueue(queue, { verdict: 'hold', reasons: ['x'], approvedAt: '2026-10-30T11:00:00Z' }, true)).toEqual(queue)
+  })
+  it('holds a hold or a needs-you with its first reason, and waits when the head was never checked', () => {
+    expect(gateQueue(queue, { verdict: 'hold', reasons: ['A colour written as a hex code.'], approvedAt: null }, true)).toEqual({ do: 'hold_quality', reason: 'The AI review says merge, but the quality gate holds it: A colour written as a hex code.' })
+    expect(gateQueue(queue, { verdict: 'needs_you', reasons: ['composer-2.5 may not ship screens.'], approvedAt: null }, true).reason).toBe('The AI review says merge, but a person looks first: composer-2.5 may not ship screens.')
+    expect(gateQueue(queue, null, true).do).toBe('wait')
+  })
+  it('changes nothing with the gate off, or for any decision but queue', () => {
+    expect(gateQueue(queue, { verdict: 'hold', reasons: ['x'], approvedAt: null }, false)).toEqual(queue)
+    const close = { do: 'close_redo' as const, reason: 'r' }
+    expect(gateQueue(close, { verdict: 'hold', reasons: ['x'], approvedAt: null }, true)).toEqual(close)
   })
 })

@@ -81,7 +81,7 @@ export function Root() {
 
 ### Next.js App Router
 
-`` uses React context, so it goes in a client component, not
+`<MushiProvider>` uses React context, so it goes in a client component, not
 straight into `app/layout.tsx`:
 
 ```tsx filename="app/providers.tsx"
@@ -152,7 +152,7 @@ export function CrashFallback({ error }: { error: Error }) {
 `const { report } = useMushi()` and call `report()`.
 
 Or rely on the built-in widget, with no extra code. The launcher mounts as
-soon as `` initialises.
+soon as `<MushiProvider>` initialises.
 
 ## 4. Verify
 

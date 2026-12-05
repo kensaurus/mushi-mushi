@@ -90,7 +90,7 @@ it cannot load a subpath. Move to flat config to use it.
 allowlist comment written as JSX text (it would show up on the page).
 
 The other 16 rules check the Mushi Mushi console's own design system (tokens,
-``, ``, page posture, the widget theme). They are in
+`<Card>`, `<PageHeaderBar>`, page posture, the widget theme). They are in
 `configs.internal` and are not meant for other apps.
 
 ### `mushi-mushi/no-dead-handler`: buttons that do nothing

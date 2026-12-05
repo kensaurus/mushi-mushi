@@ -2,7 +2,8 @@
  * FILE: packages/server/supabase/functions/_shared/security-check/decide.ts
  * PURPOSE: A person's choice on one or more security findings, in one step
  *          (ADR 0095): accept as meant to be this way, fix later (until a
- *          date), or reopen. The app's overrides and each finding's report
+ *          date), reopen, or (on a "made outside your migrations" finding)
+ *          which live-only objects to remove rather than write down. The app's overrides and each finding's report
  *          change in the same request, so a finding is never accepted while
  *          its report stays open, or reopened while it stays accepted.
  *
@@ -10,12 +11,13 @@
  */
 
 import type { getServiceClient } from '../db.ts'
-import { parseOverrides, type SecurityOverrides } from './check.ts'
+import { compactDriftDraft, parseOverrides, type SecurityOverrides } from './check.ts'
 import { laterActive, laterOf, SEC_OPEN_STATUSES } from './read.ts'
+import { driftChoices, setDriftChoices, withDraft } from './drift.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-export type SecDecision = 'accept' | 'later' | 'reopen'
+export type SecDecision = 'accept' | 'later' | 'reopen' | 'remove'
 
 export interface SecDecideInput {
   action: SecDecision
@@ -24,14 +26,23 @@ export interface SecDecideInput {
   reason: string | null
   /** For "later": the day it comes back open (YYYY-MM-DD), at most a year ahead. */
   until: string | null
+  /** For "remove": the live-only objects to drop; every other one in the draft is kept. Empty keeps all. */
+  objects?: string[] | null
 }
 
 export interface SecDecideResult {
   reportId: string
   title: string
-  outcome: 'accepted' | 'later' | 'reopened' | 'skipped'
+  outcome: 'accepted' | 'later' | 'reopened' | 'chosen' | 'skipped'
   /** One plain sentence: what happened, or why nothing did. */
   detail: string
+}
+
+/** What a saved keep/remove choice did to one live-only object, for one audit row each. */
+export interface SecObjectChoice {
+  reportId: string
+  object: string
+  choice: 'keep' | 'remove'
 }
 
 /** Longest "fix later": a year. Past that it is an acceptance, and should say so. */
@@ -52,6 +63,7 @@ export interface SecTransition {
 interface Row {
   id: string
   summary: string | null
+  description?: string | null
   status: string
   closed_reason: string | null
   environment: Record<string, unknown> | null
@@ -60,7 +72,7 @@ interface Row {
   reporter_token_hash: string | null
 }
 
-const TARGET_RE = /^(table|view|bucket|site|advisor):.{1,200}$/
+const TARGET_RE = /^(table|view|bucket|site|advisor|drift):.{1,200}$/
 const RUNNING = ['fixing', 'in_progress']
 
 function targetOf(r: Row): { key: string; kind: string; name: string; ruleId: string | null; table: string | null } | null {
@@ -105,7 +117,7 @@ function isDay(d: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d
 }
 
-export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null; transitions: SecTransition[] } | { error: string; conflict?: boolean }> {
+export async function decideFindings(db: Db, projectId: string, userId: string, input: SecDecideInput, now: Date): Promise<{ results: SecDecideResult[]; settings: Record<string, unknown> | null; transitions: SecTransition[]; objectChoices: SecObjectChoice[] } | { error: string; conflict?: boolean }> {
   const today = now.toISOString().slice(0, 10)
   if (input.action === 'later') {
     if (!input.until || !isDay(input.until)) return { error: 'Pick a real day for "fix later".' }
@@ -113,9 +125,13 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
     if (input.until > addDays(today, MAX_LATER_DAYS)) return { error: 'Fix later can be at most a year ahead. Accept it instead if it is meant to stay.' }
   }
   const ids = [...new Set(input.reportIds)]
+  if (input.action === 'remove') {
+    if (ids.length !== 1) return { error: 'Choose what to remove on one finding at a time.' }
+    if (!Array.isArray(input.objects)) return { error: 'Name the objects to remove (none keeps them all).' }
+  }
   const { data: rowsData, error: rowsErr } = await db
     .from('reports')
-    .select('id, summary, status, closed_reason, environment, custom_metadata, source, updated_at, reporter_token_hash')
+    .select('id, summary, description, status, closed_reason, environment, custom_metadata, source, updated_at, reporter_token_hash')
     .eq('project_id', projectId)
     .eq('source', 'security_check')
     .in('id', ids)
@@ -132,7 +148,7 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
   let runFindings: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> | null = null
 
   const results: SecDecideResult[] = []
-  const moves: Array<{ row: Row; patch: Record<string, unknown>; outcome: SecDecideResult['outcome']; done: string }> = []
+  const moves: Array<{ row: Row; patch: Record<string, unknown>; outcome: SecDecideResult['outcome']; done: string; choices?: SecObjectChoice[] }> = []
   for (const id of ids) {
     const row = rows.get(id)
     if (!row) {
@@ -149,11 +165,12 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       if (why) { skip(why); continue }
       if (!target) { skip('Mushi cannot tell what to accept for this finding. Dismiss it on its report instead.'); continue }
       let only: string[] | undefined
-      if (target.kind === 'advisor') {
-        // An advisor lint is accepted for the objects it names now; one that shows up later opens it again.
+      if (target.kind === 'advisor' || target.kind === 'drift') {
+        // An advisor lint (or a list of live-only objects) is accepted for the objects it names now;
+        // one that shows up later opens it again.
         // The latest run that finished: a running or failed run has no full list.
         runFindings ??= await latestFinishedFindings(db, projectId)
-        const f = runFindings!.find((x) => x.target?.kind === 'advisor' && x.target.name === target.name)
+        const f = runFindings!.find((x) => x.target?.kind === target.kind && x.target.name === target.name)
         if (!f || !Array.isArray(f.targets) || f.targets.length === 0) { skip('The latest scan does not list what this finding names. Scan again, then accept it.'); continue }
         only = f.targets.slice(0, 500)
       }
@@ -174,6 +191,41 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       if (why) { skip(why); continue }
       sc.later = { until: input.until, reason: input.reason, at: today, by: userId }
       moves.push({ row, outcome: 'later', done: `Set for later. It stays on the page and comes back open on ${input.until}.`, patch: { custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc } } })
+      continue
+    }
+
+    if (input.action === 'remove') {
+      const why = notOpenReason(row)
+      if (why) { skip(why); continue }
+      if (!target || target.kind !== 'drift') { skip('Only a "made outside your migrations" finding has objects to remove.'); continue }
+      const env = (row.environment ?? {}) as { securityCheck?: Record<string, unknown> }
+      const migration = env.securityCheck?.migration
+      if (typeof migration !== 'string') { skip('This finding has no draft to change. Scan again, then choose.'); continue }
+      // Only objects the latest finished scan names, and that are in this finding's draft.
+      runFindings ??= await latestFinishedFindings(db, projectId)
+      const f = runFindings!.find((x) => x.target?.kind === 'drift' && x.target.name === target.name)
+      const named = new Set(Array.isArray(f?.targets) ? f!.targets! : [])
+      const inDraft = new Set(driftChoices(migration).map((c) => c.target))
+      const objects = [...new Set(input.objects ?? [])]
+      const outside = objects.filter((o) => !named.has(o) || !inDraft.has(o))
+      if (outside.length) { skip(`Not on this finding's draft in the latest scan: ${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ` and ${outside.length - 3} more` : ''}. Scan again, then choose.`); continue }
+      const next = setDriftChoices(migration, new Set(objects))
+      if (objects.length) sc.remove = { objects, reason: input.reason, at: today, by: userId }
+      else delete sc.remove
+      const kept = inDraft.size - objects.length
+      moves.push({
+        row,
+        outcome: 'chosen',
+        choices: [...inDraft].map((object) => ({ reportId: row.id, object, choice: objects.includes(object) ? 'remove' as const : 'keep' as const })),
+        done: objects.length
+          ? `Set to remove ${objects.length} (${objects.slice(0, 3).join(', ')}${objects.length > 3 ? ', ...' : ''}); ${kept} kept. Its draft now drops ${objects.length === 1 ? 'it' : 'them'}. Nothing changes live until you merge the fix and apply it.`
+          : `All ${kept} kept: its draft writes each one down as it is live.`,
+        patch: {
+          description: withDraft(row.description ?? '', compactDriftDraft(next)),
+          environment: { ...(row.environment ?? {}), securityCheck: { ...(env.securityCheck ?? {}), migration: next } },
+          custom_metadata: { ...(row.custom_metadata ?? {}), security_check: sc },
+        },
+      })
       continue
     }
 
@@ -220,6 +272,7 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
     settings = (saved as Record<string, unknown> | null) ?? null
   }
   const transitions: SecTransition[] = []
+  const objectChoices: SecObjectChoice[] = []
 
   for (const m of moves) {
     const from = m.row.status
@@ -248,13 +301,14 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       continue
     }
     results.push({ reportId: m.row.id, title, outcome: m.outcome, detail: m.done })
+    if (m.choices) objectChoices.push(...m.choices)
     const to = typeof m.patch.status === 'string' ? m.patch.status : from
     if (to !== from) transitions.push({ reportId: m.row.id, from, to, reporterTokenHash, closedReason: (m.patch.closed_reason as string | null | undefined) ?? null })
   }
   // Keep the order the person picked them in.
   const order = new Map(ids.map((id, i) => [id, i]))
   results.sort((a, b) => (order.get(a.reportId) ?? 0) - (order.get(b.reportId) ?? 0))
-  return { results, settings, transitions }
+  return { results, settings, transitions, objectChoices }
 }
 
 async function latestFinishedFindings(db: Db, projectId: string): Promise<Array<{ target?: { kind?: string; name?: string }; targets?: string[] }>> {

@@ -27,7 +27,7 @@ description: How Mushi Mushi launches now. One public post per release (Show HN,
 |---|---|---|
 | Mon | **Open-source relicense** — the server moved to AGPLv3 ([the post](/blog/agplv3-relicense)) | shipped |
 | Tue | **One-click MCP install** — `mushi setup` wires Cursor, Claude Code, Continue and Zed | shipped |
-| Wed | **Zero-config SDK init** — `` reads its env vars, no props | shipped |
+| Wed | **Zero-config SDK init** — `<MushiProvider>` reads its env vars, no props | shipped |
 | Thu | **GitHub OAuth + onboarding** — built; the provider stayed switched off in production until September | shipped, mis-configured |
 | Fri | **`mushi login`** — browser-guided credential setup, no UUID paste | shipped |
 

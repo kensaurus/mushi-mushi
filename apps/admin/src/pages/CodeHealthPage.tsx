@@ -332,7 +332,7 @@ function GodFileList({ findings }: { findings: GodFileFinding[] }) {
               )}
             </div>
             {f.line != null && (
-              <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
+              <span className="shrink-0 text-xs tabular-nums text-fg-muted">
                 {f.line.toLocaleString()} LOC
               </span>
             )}

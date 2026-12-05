@@ -44,7 +44,9 @@ import {
   formatSeconds,
   freshEyesGoalForMode,
   freshEyesStatus,
+  goalNeedsAccount,
   isStartUrl,
+  PRE_SIGNUP_FRESH_EYES_GOAL,
   runHeadline,
   runMark,
   runnerFix,
@@ -287,8 +289,10 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
   const status = runnerMessage(data.runner)
   const urlOk = isStartUrl(url)
   const goalOk = goal.trim().length > 0 && goal.trim().length <= 300
-  const canRun = status.canRun && urlOk && goalOk && !busy
-  const blocker = runNowBlocker({ runnerCanRun: status.canRun, runnerSetup: status.setup, url, goal })
+  // A goal that needs an account cannot be reached by a mode that stops at the sign-up page.
+  const goalMismatch = mode !== 'account' && goalNeedsAccount(goal)
+  const canRun = status.canRun && urlOk && goalOk && !goalMismatch && !busy
+  const blocker = runNowBlocker({ runnerCanRun: status.canRun, runnerSetup: status.setup, url, goal, mode })
   const accounts = data.testAccounts ?? null
 
   function pickPersona(id: string | null) {
@@ -413,6 +417,21 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         )}
       </div>
 
+      {goalMismatch && status.canRun ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-fg" role="status" data-testid="fresh-eyes-goal-mismatch">
+          <span className="min-w-0 flex-1">This goal needs an account, and this mode stops at the sign-up page, so the test could not reach it.</span>
+          <Btn
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setGoalTouched(true)
+              setGoal(PRE_SIGNUP_FRESH_EYES_GOAL)
+            }}
+          >
+            Use a signed-out goal
+          </Btn>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <Btn onClick={runNow} disabled={!canRun} loading={busy} data-testid="fresh-eyes-run-button">
           Run now
@@ -570,7 +589,7 @@ function StepTimeBar({ step: st, maxMs }: { step: FreshEyesStep; maxMs: number }
         <span className={`ci-grow-x h-full ${st.capped ? 'bg-st-slow' : 'ci-heat-5'}`} style={{ width: `${pct(st.app_ms)}%` }} />
         <span className="ci-grow-x h-full ci-heat-2" style={{ width: `${pct(st.read_ms)}%` }} />
       </span>
-      <span className="truncate font-mono text-3xs font-bold text-fg tabular-nums">{label}</span>
+      <span className="truncate text-3xs font-bold text-fg tabular-nums">{label}</span>
     </span>
   )
 }
@@ -588,11 +607,11 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-fg-secondary">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-5" aria-hidden="true" />
-          App wait <span className="font-mono font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>
+          App wait <span className="font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-2" aria-hidden="true" />
-          Reading <span className="font-mono font-bold text-fg tabular-nums">{formatSeconds(session.read_seconds)}</span>
+          Reading <span className="font-bold text-fg tabular-nums">{formatSeconds(session.read_seconds)}</span>
         </span>
         {session.backtracks > 0 && <span>Went back {session.backtracks}×</span>}
         <span className="text-fg-muted">The model&apos;s own think time ({formatSeconds(session.model_seconds)}) is not counted</span>

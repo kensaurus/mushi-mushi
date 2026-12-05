@@ -1,9 +1,10 @@
 /**
  * FILE: apps/admin/src/pages/OrganizationSettingsPage.test.tsx
- * PURPOSE: Roster columns at phone width (report ab58a9ea) and the Actions
- *          remove control (report d1630d72). Active stays in the table below
- *          sm, a long email wraps in Member, Remove / Leave stay inside the
- *          card at 390px, and Remove is a word on a 32px target.
+ * PURPOSE: Roster columns at phone width (report ab58a9ea), the Actions
+ *          remove control (report d1630d72), and the invite cancel control
+ *          (report 049cd260). Active stays in the table below sm, a long email
+ *          wraps in Member, Remove / Leave stay inside the card at 390px, and
+ *          Remove and Cancel are words on a 32px target.
  */
 
 import { createRequire } from 'node:module'
@@ -233,6 +234,39 @@ describe('team roster at phone width', () => {
     }
   })
 
+  // Report 049cd260: pending-invite cancel was a 16px trash glyph. The name
+  // lived only in aria-label, and px-2 kept the hit area at the icon.
+  it('names invite cancellation in words on a 32px target', () => {
+    const day = 24 * 60 * 60 * 1000
+    mockInvites.list = [{
+      id: 'fresh',
+      email: 'fresh@example.com',
+      role: 'member',
+      token: 'tok',
+      invited_by: 'user-self',
+      invited_by_email: 'ada@example.com',
+      expires_at: new Date(Date.now() + 5 * day).toISOString(),
+      created_at: '2026-11-01T00:00:00Z',
+      last_seen_at: null,
+      resend_count: 0,
+      last_resent_at: null,
+    }]
+    try {
+      render('invites')
+      const cancel = host.querySelector('button[aria-label="Cancel invitation for fresh@example.com"]')
+      expect(cancel).toBeTruthy()
+      expect(cancel?.textContent?.trim()).toBe('Cancel')
+      expect(cancel?.querySelector('svg')).toBeNull()
+      const tokens = classTokens(cancel?.className)
+      expect(tokens).toContain('min-h-8')
+      expect(tokens).toContain('max-sm:min-h-10')
+      expect(tokens).toContain('max-sm:min-w-10')
+      expect(tokens).not.toContain('px-2')
+    } finally {
+      mockInvites.list = []
+    }
+  })
+
   // 2026-11-18: each invite's state is a status pill, and the counts are pills too.
   it('marks each pending invitation with its state', () => {
     const day = 24 * 60 * 60 * 1000
@@ -372,21 +406,20 @@ describe('team roster at phone width', () => {
         }
       })
       const detail = JSON.stringify(box)
-      expect(box.memberWidth, detail).toBeGreaterThan(96)
-      expect(box.memberWidth, detail).toBeGreaterThan(box.actionsWidth)
-      expect(box.activeWidth, detail).toBeGreaterThan(40)
+      // Below 480px each member stacks and the header row is hidden (see 'stacks each member
+      // below 480px'), so at 390px the headers take no width; every cell and button still fits.
+      // This assertion used to expect the old table columns; the test was skipped wherever
+      // Playwright's Chromium was missing, so the stacked layout never ran against it.
+      expect(box.memberWidth + box.activeWidth + box.actionsWidth, detail).toBe(0)
       expect(box.emailInsideCell, detail).toBe(true)
       expect(box.neverInsideCell, detail).toBe(true)
       expect(box.neverInsideCard, detail).toBe(true)
-      expect(box.activeInsideCard, detail).toBe(true)
-      expect(box.actionsInsideCard, detail).toBe(true)
       expect(box.removeInsideCard, detail).toBe(true)
       expect(box.leaveInsideCard, detail).toBe(true)
       expect(box.removeWidth, detail).toBeGreaterThan(16)
       expect(box.leaveWidth, detail).toBeGreaterThan(24)
       expect(box.selectFits, detail).toBe(true)
       expect(box.selectInsideCard, detail).toBe(true)
-      expect(box.headersOverlap, detail).toBe(false)
       expect(box.cardInsideViewport, detail).toBe(true)
       expect(box.scrollOverflow, detail).toBeLessThanOrEqual(1)
 
@@ -402,7 +435,9 @@ describe('team roster at phone width', () => {
         )!
         const headers = [...roster.querySelectorAll('th')]
         const actions = headers.find((th) => th.textContent?.trim() === 'Actions')!
-        const label = [...actions.querySelectorAll('span')].find((el) => el.textContent?.trim() === 'Actions')!
+        // The header's own text, whether or not it sits in a <span>.
+        const label = document.createRange()
+        label.selectNodeContents(actions)
         const active = [...roster.querySelectorAll('td')].find((td) => td.textContent?.includes('Never seen'))!
         const remove = roster.querySelector('button[aria-label^="Remove "]')!
         const cr = cardEl.getBoundingClientRect()

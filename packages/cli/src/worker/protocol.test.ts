@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
+import { parseAccountRouting, parseClaim, parseHeartbeatAnswer, parseHostGuards, parseLaneVerbs, validateWorkerConfig } from './protocol.js'
 import { hostGate, memAvailableGb, pastStop } from './guards.js'
-import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs } from './install.js'
+import { parseLanesConf, systemdUnit, windowsStartupScript, windowsTaskArgs, workerKeyStore, installEndpoint } from './install.js'
 import { stopHint } from './daemon.js'
 
 const P1 = '67a6453c-375d-41d7-833a-b33471159442'
@@ -253,5 +253,60 @@ describe('a first-time user test the console queued (ADR 0053 amendment)', () =>
     expect('answer' in r && r.answer.wake).toEqual([LANE])
     const older = parseHeartbeatAnswer({ guards: GUARDS, lanes: [] })
     expect('answer' in older && older.answer.wake).toEqual([])
+  })
+})
+
+// Host k (2026-12-04): installed from a WSL shell, the key went to a keychain the systemd user
+// service could not reach, and the daemon stopped with "No worker key".
+describe('workerKeyStore', () => {
+  it('keeps the worker key in the 0600 file on Linux, where the service runs without a keychain', () => {
+    expect(workerKeyStore('linux', true)).toBe('file')
+    expect(workerKeyStore('linux', false)).toBe('file')
+  })
+  it('keeps the OS keychain on macOS and Windows when it works, else the file', () => {
+    expect(workerKeyStore('darwin', true)).toBe('keychain')
+    expect(workerKeyStore('win32', true)).toBe('keychain')
+    expect(workerKeyStore('win32', false)).toBe('file')
+  })
+})
+
+// Host k (2026-12-04): a console-made key installed with --key-stdin, no `mushi login`, left no
+// endpoint in the config and the daemon stopped with "No API endpoint".
+describe('installEndpoint', () => {
+  const cloud = 'https://cloud.example/functions/v1/api'
+  it('falls back to Mushi Cloud when nothing else names one', () => {
+    expect(installEndpoint({ cloud })).toBe(cloud)
+    expect(installEndpoint({ flag: '', env: '', login: null, cloud })).toBe(cloud)
+  })
+  it('prefers the flag, then MUSHI_API_ENDPOINT, then the CLI login', () => {
+    expect(installEndpoint({ flag: 'https://a', env: 'https://b', login: 'https://c', cloud })).toBe('https://a')
+    expect(installEndpoint({ env: 'https://b', login: 'https://c', cloud })).toBe('https://b')
+    expect(installEndpoint({ login: 'https://c', cloud })).toBe('https://c')
+  })
+})
+
+describe('Cursor accounts in the worker config and the heartbeat (ADR 0109)', () => {
+  const lanes = [{ name: 'glot', projectId: P1, repoDir: '/home/u/glot' }]
+
+  it('worker.json lists accounts by the variable that holds each key', () => {
+    const cfg = validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN' }, { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com' }] })
+    expect(cfg.cursorAccounts).toEqual([
+      { id: 'main', keyEnv: 'CURSOR_API_KEY_MAIN', meter: false },
+      { id: 'spare', keyEnv: 'CURSOR_API_KEY_SPARE', email: 'b@example.com', meter: false },
+    ])
+    expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccounts: [{ id: 'main', keyEnv: 'sk-live-123' }] })).toThrow(/never the key/)
+    expect(() => validateWorkerConfig({ version: 1, lanes, cursorAccount: 'a@example.com', cursorAccounts: [{ id: 'main', keyEnv: 'CURSOR_API_KEY' }] })).toThrow(/not both/)
+  })
+
+  it('takes the console order, caps and stops, and drops anything off-shape', () => {
+    const routing = { paused: false, allowUnmetered: true, accounts: [{ id: 'main', priority: 1, enabled: true, capFirst: 95, capOther: 90 }] }
+    expect(parseAccountRouting(routing)).toEqual(routing)
+    const answer = parseHeartbeatAnswer({ hostId: 'h', guards: GUARDS, lanes: [], accountRouting: routing })
+    expect('answer' in answer && answer.answer.accountRouting).toEqual(routing)
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], capFirst: 120 }] })).toBeNull()
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], id: 'Main Account' }] })).toBeNull()
+    expect(parseAccountRouting({ ...routing, accounts: [{ ...routing.accounts[0], command: 'rm -rf' }] })).toEqual(routing)
+    expect(parseAccountRouting({ accounts: [] })).toBeNull()
+    expect(parseAccountRouting(undefined)).toBeNull()
   })
 })

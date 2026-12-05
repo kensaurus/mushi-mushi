@@ -53,9 +53,9 @@ Two Shortcuts: one to speak, one to confirm.
   
     1. **Dictate Text** — language: your choice, *Stop listening: After pause*.
     2. **Get Contents of URL**
-       - URL: `https://.supabase.co/functions/v1/api/v1/intake/voice`
+       - URL: `https://<ref>.supabase.co/functions/v1/api/v1/intake/voice`
        - Method: `POST` · Request body: **JSON**
-       - Headers: `X-Mushi-Api-Key: mushi_…` (the `voice:write` key), `Idempotency-Key: ` (Shortcuts: *Get UUID* action)
+       - Headers: `X-Mushi-Api-Key: mushi_…` (the `voice:write` key), `Idempotency-Key: <UUID>` (Shortcuts: *Get UUID* action)
        - Body: `source` = `ios_shortcut`, `transcript` = *Dictated Text*
     3. **Get Dictionary Value** — key `session.message`
     4. **Show Result** — Siri reads the message aloud. (*Speak Text* is unreliable inside Siri-invoked runs; *Show Result* is what gets spoken.)
@@ -64,7 +64,7 @@ Two Shortcuts: one to speak, one to confirm.
   
   
     1. **Get Contents of URL**
-       - URL: `https://.supabase.co/functions/v1/api/v1/intake/voice//confirm`
+       - URL: `https://<ref>.supabase.co/functions/v1/api/v1/intake/voice/<session id>/confirm`
        - Method: `POST` · Body: JSON with `token` = the saved `confirm_token`
        - Header: `X-Mushi-Api-Key: mushi_…`
     2. **Show Result** — `session.message` says *"Draft PR requested"*; the PR link arrives as a push notification, or on the console's **Voice reports** page, once the agent opens it.
@@ -111,7 +111,7 @@ Console → **Settings** → **Voice reports** tab → **Telegram** → paste th
 
 ### Bind your chat
 
-On the same row, click **Make link code** (valid 10 minutes, single use). Open your bot in Telegram and send `/start `. The bot greets you with the project name.
+On the same row, click **Make link code** (valid 10 minutes, single use). Open your bot in Telegram and send `/start <code>`. The bot greets you with the project name.
 
 ### Talk
 

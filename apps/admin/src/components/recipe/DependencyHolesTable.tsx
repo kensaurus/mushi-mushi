@@ -60,7 +60,7 @@ export function DependencyHolesTable({ rows }: { rows: readonly HoleRow[] }) {
                       {r.dev && <span className="shrink-0 text-3xs text-fg-muted">dev only</span>}
                     </span>
                   </th>
-                  <td className="border-t border-edge-subtle py-1 pr-2 font-mono whitespace-nowrap tabular-nums">
+                  <td className="border-t border-edge-subtle py-1 pr-2 whitespace-nowrap tabular-nums">
                     <span className="text-fg-secondary">{r.installed}</span>
                     <span className="px-1 text-fg-muted" aria-hidden="true">→</span>
                     <span className="sr-only"> fixed in </span>

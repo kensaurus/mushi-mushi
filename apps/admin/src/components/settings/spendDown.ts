@@ -74,6 +74,8 @@ export interface SpendDownKeyStatus {
   lastRunAt: string | null
   lastSummary: {
     dispatched?: number
+    /** ADR 0109: why the last tick dispatched nothing although the window is open (the account at its cap, or ahead of pace). */
+    pace?: { state: 'at_cap' | 'ahead'; why: string }
     projects?: Array<{ projectId: string; dispatched: number; stopped?: string; paused?: boolean }>
   } | null
 }
@@ -116,6 +118,9 @@ export function spendDownLine(k: SpendDownKeyStatus): { text: string; tone: 'mut
           tone: 'warn',
         }
       }
+      // ADR 0109: the account's meter held the last tick back; say why instead of a bare "0 of N".
+      const pace = k.lastSummary?.pace
+      if (pace) return { text: `Waiting: ${pace.why}`, tone: pace.state === 'at_cap' ? 'warn' : 'muted' }
       const names = k.projects.map((p) => p.name)
       if (others > 0) names.push(`${others} other app${others === 1 ? '' : 's'}`)
       return {

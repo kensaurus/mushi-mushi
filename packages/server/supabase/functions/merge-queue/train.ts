@@ -73,6 +73,16 @@ export interface TrainDeps {
   /** 'squash' when the base branch must stay linear or merge commits are off; else 'merge'. */
   mergeMethod: (token: string, ref: GithubRepoRef, base: string) => Promise<TrainMergeMethod>
   trainMerge: typeof gatedTrainMerge
+  /**
+   * ADR 0102: why no train may open on this repo now (a rollback froze it), or
+   * null. Absent → never frozen.
+   */
+  frozen?: (db: SupabaseClient, projectId: string, repo: string, token: string) => Promise<string | null>
+  /**
+   * ADR 0102: the quality gate on a member's head before it rides. A head with
+   * no verdict is checked now; one the gate stops does not ride. Absent → no gate.
+   */
+  quality?: (db: SupabaseClient, m: { fixAttemptId: string; prNumber: number; headSha: string; title: string | null }, token: string, ref: GithubRepoRef) => Promise<{ allowed: boolean; reason: string | null }>
   finalize: typeof finalizeFixMerge
   requeueReview: typeof requeueReviewForNewHead
 }
@@ -326,8 +336,9 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
   })
   if (!outcome.ok) {
     if (outcome.code === 'REVIEW_UNAVAILABLE') return 'testing'
-    // Nothing tested the train head, or its checks could not be read: wait, never rebuild.
-    if (outcome.code === 'NO_CI' || outcome.code === 'GITHUB_READ_FAILED') {
+    // Nothing tested the train head, its checks could not be read, a rollback froze the repo,
+    // or the quality gate could not run (ADR 0102): wait, never rebuild.
+    if (outcome.code === 'NO_CI' || outcome.code === 'GITHUB_READ_FAILED' || outcome.code === 'RELEASE_FROZEN' || outcome.code === 'QUALITY_UNAVAILABLE') {
       await db.from('release_trains').update({ updated_at: now, detail: outcome.message }).eq('id', train.id)
       return 'testing'
     }
@@ -469,11 +480,13 @@ export async function runTrainTick(
     return { ci: 'red', failed: head.failed }
   }
   let readied = 0
+  const titles = new Map<string, string | null>()
 
   for (const r of args.rows) {
     const pull = await deps.pull(args.token, ref, r.pr_number)
     if (!pull) continue
     baseRef ??= pull.baseRef ?? null
+    titles.set(r.id, (pull as { title?: string | null }).title ?? null)
     // The latest completed review decides; a queued or running one means a re-review is on its way.
     const mine = ((reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string | null; head_sha: string | null; status: string; completed_at: string | null; created_at: string }>).filter((x) => x.fix_attempt_id === r.fix_attempt_id)
     const rev = mine.filter((x) => x.status === 'completed').sort((a, b) => (b.completed_at ?? b.created_at).localeCompare(a.completed_at ?? a.created_at))[0]
@@ -567,7 +580,28 @@ export async function runTrainTick(
     }
     candidates.push(c)
   }
-  const members = pickTrainMembers(candidates, args.settings.maxMembers)
+  let members = pickTrainMembers(candidates, args.settings.maxMembers)
+  // The quality gate (ADR 0102) on each member's head: a held or needs-you head waits for a person.
+  if (deps.quality && members.length) {
+    const kept: TrainCandidate[] = []
+    for (const m of members) {
+      const q = await deps.quality(db, { fixAttemptId: m.fixAttemptId, prNumber: m.prNumber, headSha: m.headSha!, title: titles.get(m.rowId) ?? null }, args.token, ref)
+        .catch((err: unknown) => ({ allowed: false, reason: `the quality gate could not run (${(err instanceof Error ? err.message : String(err)).slice(0, 120)})` }))
+      if (q.allowed) kept.push(m)
+      else notes.set(m.rowId, { state: 'blocked', detail: `Approved by the AI review, but ${q.reason ?? 'the quality gate stopped it'}. Approve it on the fix to let it ride.`.slice(0, 500) })
+    }
+    members = kept
+  }
+  // A rolled-back release froze this repo (ADR 0102): no train opens until its revert merges or a person lifts it.
+  let frozen = false
+  if (deps.frozen && members.length) {
+    const why = await deps.frozen(db, args.projectId, args.repo, args.token)
+    if (why) {
+      frozen = true
+      for (const m of members) notes.set(m.rowId, { state: 'queued', detail: why })
+      members = []
+    }
+  }
   const { data: last } = await db.from('release_trains').select('created_at').eq('repo', args.repo).order('created_at', { ascending: false }).limit(1).maybeSingle()
   const due = trainDue({
     activeTrain: false,
@@ -587,6 +621,7 @@ export async function runTrainTick(
   }
   const rowsNow = args.rows as unknown as Array<Record<string, unknown> & { id: string }>
   for (const { patch, ids: rowIds } of byNote.values()) await setRows(db, rowsToRewrite(rowsNow, rowIds, patch), patch)
+  if (frozen) return 'frozen'
   if (!due || !baseRef) {
     const waiting = { state: 'queued', detail: 'Approved; waits for the next release train.' }
     if (members.length) await setRows(db, rowsToRewrite(rowsNow, members.map((m) => m.rowId), waiting), waiting)

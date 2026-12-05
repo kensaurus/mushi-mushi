@@ -39,7 +39,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
 }))
 
 import { FreshEyesPanel } from './FreshEyesPanel'
-import { DEFAULT_FRESH_EYES_GOAL, formatSeconds, freshEyesGoalForMode, freshEyesStatus, isStartUrl, PRE_SIGNUP_FRESH_EYES_GOAL, runHeadline, runMark, runNowBlocker, runnerFix, runnerMessage, stepNotes, ttfvTrend, type FreshEyesStep } from '../../lib/freshEyes'
+import { DEFAULT_FRESH_EYES_GOAL, formatSeconds, freshEyesGoalForMode, freshEyesStatus, goalNeedsAccount, isStartUrl, PRE_SIGNUP_FRESH_EYES_GOAL, runHeadline, runMark, runNowBlocker, runnerFix, runnerMessage, stepNotes, ttfvTrend, type FreshEyesStep } from '../../lib/freshEyes'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -456,6 +456,18 @@ describe('freshEyes helpers', () => {
     expect(runNowBlocker({ ...ok, url: '' })).toBe('Add a start page.')
     expect(runNowBlocker({ ...ok, url: 'ftp://x' })).toContain('https://')
     expect(runNowBlocker({ ...ok, goal: '  ' })).toContain('came to do')
+  })
+
+  it('will not run a goal that needs an account in a mode that stops at the sign-up page (Screens check 2026-12-04)', () => {
+    const ok = { runnerCanRun: true, runnerSetup: null, url: 'https://glot.it' } as const
+    const goal = 'sign up for Mushi Mushi and get to the first plain-English diagnosis of a bug report'
+    expect(runNowBlocker({ ...ok, goal, mode: 'look' })).toContain('needs an account')
+    expect(runNowBlocker({ ...ok, goal, mode: 'file' })).toContain('needs an account')
+    expect(runNowBlocker({ ...ok, goal, mode: 'account' })).toBeNull()
+    expect(runNowBlocker({ ...ok, goal: PRE_SIGNUP_FRESH_EYES_GOAL, mode: 'look' })).toBeNull()
+    expect(goalNeedsAccount('Log in and open the dashboard')).toBe(true)
+    expect(goalNeedsAccount('find the pricing page')).toBe(false)
+    expect(goalNeedsAccount('read the sign-up terms')).toBe(true)
   })
 
   it('take only http(s) start pages and keep the trend to time', () => {

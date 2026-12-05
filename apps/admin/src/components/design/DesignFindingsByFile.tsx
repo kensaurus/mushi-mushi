@@ -82,7 +82,7 @@ function FileRow({ g, max }: { g: FileGroup; max: number }) {
         <ul className="mt-1 mb-1 flex flex-col gap-0.5 border-l-2 border-edge-subtle pl-2.5">
           {g.findings.map((f, i) => (
             <li key={f.id ?? `${f.rule_id}:${f.line}:${i}`} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-              <span className="w-12 shrink-0 font-mono text-2xs text-fg-muted tabular-nums">{f.line != null ? `:${f.line}` : '—'}</span>
+              <span className="w-12 shrink-0 text-2xs text-fg-muted tabular-nums">{f.line != null ? `:${f.line}` : '—'}</span>
               <span className="text-fg-secondary">{ruleLabel(f.rule_id)}</span>
               {f.value && <span className="font-mono font-bold text-fg">{f.value}</span>}
               {f.suggestion && (

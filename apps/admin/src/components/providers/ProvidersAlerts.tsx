@@ -37,7 +37,7 @@ export function ProvidersAlerts({ alerts, onOpen }: { alerts: readonly Providers
             </button>
             <span className="truncate text-xs leading-snug text-fg-secondary">{a.detail}</span>
             <span className="leading-none">
-              <span className="font-mono text-lg font-bold text-fg tabular-nums">{a.metric.value}</span>
+              <span className="text-lg font-bold text-fg tabular-nums">{a.metric.value}</span>
               <span className="ml-0.5 text-2xs font-semibold text-fg-secondary">{a.metric.unit}</span>
             </span>
           </li>

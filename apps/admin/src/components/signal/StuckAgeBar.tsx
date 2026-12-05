@@ -31,7 +31,7 @@ function Row({ label, buckets, unaged, unlisted, ramp, testId }: { label: string
     <li className="grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1 @lg:grid-cols-[9rem_1fr]" data-testid={testId}>
       <span className="flex items-baseline gap-1.5 text-xs">
         <span className="font-semibold text-fg">{label}</span>
-        <span className="font-mono font-extrabold tabular-nums text-fg" data-testid={`${testId}-total`}>
+        <span className="font-extrabold tabular-nums text-fg" data-testid={`${testId}-total`}>
           {total}
         </span>
       </span>
@@ -56,17 +56,17 @@ function Row({ label, buckets, unaged, unlisted, ramp, testId }: { label: string
             <span key={i} className="inline-flex items-center gap-1">
               <span className={`${ramp[i]} inline-block h-2 w-2 rounded-xs`} />
               {AGE_BUCKET_LABELS[i]}
-              <span className={`font-mono font-bold tabular-nums ${n === 0 ? 'text-fg-faint' : 'text-fg'}`}>{n}</span>
+              <span className={`font-bold tabular-nums ${n === 0 ? 'text-fg-faint' : 'text-fg'}`}>{n}</span>
             </span>
           ))}
           {unlisted > 0 && (
             <span className="inline-flex items-center gap-1" data-testid={`${testId}-unlisted`}>
-              +<span className="font-mono font-bold tabular-nums text-fg">{unlisted}</span> newer, not listed
+              +<span className="font-bold tabular-nums text-fg">{unlisted}</span> newer, not listed
             </span>
           )}
           {unaged > 0 && (
             <span className="inline-flex items-center gap-1" data-testid={`${testId}-unaged`}>
-              +<span className="font-mono font-bold tabular-nums text-fg">{unaged}</span> with no time in a stage (e.g. rejected at intake)
+              +<span className="font-bold tabular-nums text-fg">{unaged}</span> with no time in a stage (e.g. rejected at intake)
             </span>
           )}
         </span>

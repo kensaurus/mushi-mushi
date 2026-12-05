@@ -10,13 +10,40 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as MergeQueueLib from '../../lib/mergeQueue'
+import type * as QualityGateLib from '../../lib/qualityGate'
 
 const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
   saved: [] as unknown[],
+  rolledBack: [] as string[],
+  removed: [] as string[],
+  restored: [] as string[],
+  success: vi.fn(),
 }))
+vi.mock('../../lib/qualityGate', async (importOriginal) => {
+  const actual = await importOriginal<typeof QualityGateLib>()
+  return {
+    ...actual,
+    rollbackRelease: async (id: string) => {
+      mocks.rolledBack.push(id)
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          headline: 'Revert pull request opened. Merge it on GitHub to roll the release back.',
+          steps: [
+            { label: 'Open the revert pull request', status: 'done', detail: '#99 on mushi/revert-fedcba9.', url: 'https://github.com/acme/app/pull/99' },
+            { label: 'Redeploy the version before', status: 'skipped', detail: 'No deploy workflow is set for this app.' },
+          ],
+          revertPrUrl: 'https://github.com/acme/app/pull/99',
+          deployRunUrl: null,
+        },
+      }
+    },
+  }
+})
 
-vi.mock('../../lib/toast', () => ({ useToast: () => ({ push: vi.fn() }) }))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ push: vi.fn(), success: mocks.success }) }))
 vi.mock('../../lib/mergeQueue', async (importOriginal) => {
   const actual = await importOriginal<typeof MergeQueueLib>()
   return {
@@ -26,8 +53,19 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
       mocks.saved.push(patch)
       return { ok: true, data: {} }
     },
+    removeFromMergeQueue: async (id: string) => {
+      mocks.removed.push(id)
+      return { ok: true, data: { id, state: 'removed', restoreWithinMinutes: 15 } }
+    },
+    restoreToMergeQueue: async (id: string) => {
+      mocks.restored.push(id)
+      return { ok: true, data: { id, state: 'queued' } }
+    },
   }
 })
+
+// Its own reads are covered by FixQualityPanel.test.tsx (ADR 0102).
+vi.mock('./QualityGateSettings', () => ({ QualityGateSettings: () => null }))
 
 import { MergeQueuePanel } from './MergeQueuePanel'
 
@@ -127,9 +165,13 @@ describe('MergeQueuePanel', () => {
     const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge approved fixes and close held ones"]') as HTMLButtonElement
     expect(sw.getAttribute('aria-checked')).toBe('false')
     expect(host.querySelector('[data-testid="auto-decide-note"]')).toBeNull()
+    // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([{ autoDecide: true }])
     expect(host.querySelector('[data-testid="auto-decide-note"]')?.textContent).toContain('up to 3 tries per bug')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')).toBeNull()
   })
 
   it('"Merge without CI" is off by default and saves as one switch (ADR 0083)', async () => {
@@ -191,6 +233,42 @@ describe('MergeQueuePanel', () => {
     expect(remove.className).toContain('pointer-coarse:min-h-11')
   })
 
+  // 2026-12-04: four rows were removed from the live console with no confirm and no way back.
+  it('Remove asks first, then offers an Undo that puts the PR back', async () => {
+    mocks.removed.length = 0
+    mocks.restored.length = 0
+    mocks.success.mockReset()
+    await render()
+    await answer([row()])
+    const remove = host.querySelector('button[aria-label="Remove #7 from the queue"]') as HTMLButtonElement
+    await act(async () => remove.click())
+    expect(mocks.removed).toEqual([])
+    expect(document.body.textContent).toContain('Take #7 out of the queue?')
+    const confirm = document.body.querySelector('button[data-primary]') as HTMLButtonElement
+    expect(confirm.textContent).toContain('Remove')
+    await act(async () => confirm.click())
+    expect(mocks.removed).toEqual(['q1'])
+    expect(document.body.textContent).not.toContain('Take #7 out of the queue?')
+    expect(mocks.success).toHaveBeenCalledTimes(1)
+    const [title, description, action] = mocks.success.mock.calls[0] as [string, string, { label: string; onClick: () => void }]
+    expect(title).toBe('#7 taken out of the queue')
+    expect(description).toContain('15 minutes')
+    expect(action.label).toBe('Undo')
+    await act(async () => action.onClick())
+    expect(mocks.restored).toEqual(['q1'])
+  })
+
+  it('Cancel in the confirm keeps the PR in the queue', async () => {
+    mocks.removed.length = 0
+    await render()
+    await answer([row()])
+    await act(async () => (host.querySelector('button[aria-label="Remove #7 from the queue"]') as HTMLButtonElement).click())
+    const cancel = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Cancel') as HTMLButtonElement
+    await act(async () => cancel.click())
+    expect(mocks.removed).toEqual([])
+    expect(document.body.textContent).not.toContain('Take #7 out of the queue?')
+  })
+
   it('renders nothing without an active app', async () => {
     await render(null)
     expect(host.innerHTML).toBe('')
@@ -208,7 +286,8 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
         row({ id: 'b', state: 'queued', pr_number: 8 }),
         row({ id: 'c', state: 'resolving', pr_number: 9 }),
         row({ id: 'd', state: 'blocked', pr_number: 10, detail: 'The follow-up Cursor key cannot be used here (key_used_up).' }),
-        row({ id: 'e', state: 'merged', pr_number: 11, merged_at: '2026-10-24T01:00:00Z' }),
+        // Merged an hour ago: "Merged today" counts merges of the last 24 h (2026-12-04).
+        row({ id: 'e', state: 'merged', pr_number: 11, merged_at: new Date(Date.now() - 3600_000).toISOString() }),
       ],
       [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }],
       [{ id: 't1', project_id: 'p1', repo: 'o/r', pr_number: 99, state: 'testing', members: [1, 2, 3], attempt: 1, detail: null, created_at: '2026-10-24T00:00:00Z', updated_at: '2026-10-24T00:00:00Z', merged_at: null }],
@@ -241,5 +320,27 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     await answer([row({ id: 'a' })])
     expect(host.querySelector('[data-testid="merge-queue-row-a-why"]')).toBeNull()
     expect(host.querySelector('[data-testid="merge-queue-row-a"] [data-testid="status-pill"]')?.getAttribute('data-status')).toBe('waiting')
+  })
+
+  // ADR 0102: a release that merged today can be rolled back from here, with a confirm and a result screen.
+  it('rolls back a merged release after a confirm, and lists every step', async () => {
+    mocks.rolledBack = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }], [
+      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11, 12], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z' },
+      { id: 't2', project_id: 'p1', repo: 'acme/app', pr_number: 51, state: 'testing', members: [13], attempt: 1, detail: null, created_at: '2026-12-04T02:00:00Z', updated_at: '2026-12-04T02:00:00Z', merged_at: null },
+    ])
+    expect(host.querySelector('[data-testid="release-t2"]')).toBeNull()
+    const start = host.querySelector('[data-testid="release-t1-rollback"]') as HTMLButtonElement
+    await act(async () => start.click())
+    expect(host.querySelector('[data-testid="release-t1-confirm"]')?.textContent).toContain("reverts this release's 2 fixes")
+    expect(mocks.rolledBack).toEqual([])
+    await act(async () => (host.querySelector('[data-testid="release-t1-rollback-go"]') as HTMLButtonElement).click())
+    expect(mocks.rolledBack).toEqual(['t1'])
+    const result = host.querySelector('[data-testid="release-t1-result"]')!
+    expect(result.querySelector('[data-testid="release-t1-result-headline"]')!.textContent).toContain('Revert pull request opened')
+    expect([...result.querySelectorAll('[data-testid="release-t1-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'skipped'])
+    // Done once: the button does not offer a second rollback.
+    expect(host.querySelector('[data-testid="release-t1-rollback"]')).toBeNull()
   })
 })

@@ -41,7 +41,7 @@ function Stage({ stage, index }: { stage: TrainStage; index: number }) {
         {stage.tone && <StatusGlyph tone={stage.tone} className="h-2.5 w-2.5" />}
         <span className={`truncate text-3xs font-bold tracking-wider uppercase ${stage.tone ? TONE_INK[stage.tone] : 'text-fg-secondary'}`}>{stage.label}</span>
       </span>
-      <span className={`font-mono text-lg leading-none font-extrabold tabular-nums ${stage.count === 0 ? 'text-fg-faint' : 'text-fg'}`}>{stage.count}</span>
+      <span className={`text-lg leading-none font-extrabold tabular-nums ${stage.count === 0 ? 'text-fg-faint' : 'text-fg'}`}>{stage.count}</span>
       {stage.note && <span className="truncate text-3xs text-fg-secondary">{stage.note}</span>}
     </>
   )

@@ -65,6 +65,7 @@ const NOT_AI_WRITTEN: Record<string, string> = {
   '_shared/sdk-upgrade-runner.ts': 'a version bump written from a template, no model involved',
   '_shared/ci-cost-fix-runner.ts': 'workflow edits written by rules, no model involved',
   'api/routes/ux-capture-setup.ts': 'a setup file written from a template, no model involved',
+  '_shared/sdk-lockfile-helper-pr.ts': 'the lockfile workflow written from its template (ADR 0108), no model involved',
 }
 
 const FUNCTIONS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'supabase', 'functions')

@@ -116,7 +116,7 @@ export function FlowsSection({ flows, totalSessions }: { flows: Array<{ pages: s
               style={{ animationDelay: `${i * 40}ms` }}
             >
               <span className="sr-only">{`${f.pages.join(' then ')}: ${f.sessions} visits${f.share != null ? `, ${percent(f.share)} of all visits` : ''}`}</span>
-              <span className="pt-0.5 text-right font-mono text-2xs font-bold text-fg-secondary tabular-nums" aria-hidden="true">
+              <span className="pt-0.5 text-right text-2xs font-bold text-fg-secondary tabular-nums" aria-hidden="true">
                 {i + 1}
               </span>
               <span className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-2xs text-fg" aria-hidden="true">

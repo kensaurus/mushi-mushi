@@ -11,7 +11,10 @@
  *            - the worker can ask for a new address while it holds the claim;
  *            - the run says why a capture failed or its computer left, and an
  *              uploaded capture keeps what it synced;
- *            - `ran` ends a capture claim.
+ *            - `ran` ends a capture claim;
+ *            - a website's signed-in pages (ADR 0110) go only to a daemon that
+ *              takes them, with one test account made at the claim for the
+ *              computer of the person who asked, never stored.
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -103,7 +106,12 @@ const queued = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, apkUrl: string | null = APK) {
+function setup(
+  seed: Record<string, Array<Record<string, unknown>>> = {},
+  apkUrl: string | null = APK,
+  fe?: ReturnType<typeof work.defaultWorkRouteDeps.freshEyes>,
+  safety?: typeof work.defaultWorkRouteDeps.safety,
+) {
   const db: FakeDb = makeFakeDb(
     { projects: [{ id: GLOT, name: 'glot.it' }], ux_runs: [], ...seed },
     {
@@ -123,8 +131,9 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, apkUrl
     projectIds: async () => [GLOT],
     claimRateLimit: async () => ({ allowed: true }),
     logAudit: (async () => {}) as never,
-    freshEyes: () => ({ mint: (async () => ({ ok: false })) as never, isOperator: () => false, hookAccount: (async () => ({ ok: false, message: 'x' })) as never }),
+    freshEyes: () => fe ?? { mint: (async () => ({ ok: false })) as never, isOperator: () => false, hookAccount: (async () => ({ ok: false, message: 'x' })) as never },
     capture: { apkUrl: apk },
+    ...(safety ? { safety } : {}),
     now: () => NOW,
   })
   return { db, app, apk }
@@ -154,6 +163,24 @@ describe('heartbeat', () => {
     expect((await register(setup({ ux_runs: [queued()] }).app)).answer.wake).toEqual([])
     // Still building: nothing to take yet.
     expect((await register(setup({ ux_runs: [queued({ current_progress: progress({ artifactId: null }) })] }).app, ['screens_capture'])).answer.wake).toEqual([])
+  })
+})
+
+// A capture-only machine (2026-12-04): Android re-captures from a host with no sandbox ("sandbox": "off").
+// Its lanes carry a lane safety stop, so they take captures and never code work.
+describe('a lane under a safety stop', () => {
+  const stopped = async () => ({ allowed: false as const, reason: 'Lane stopped by its owner (capture only).', code: 'SAFETY_STOP' })
+
+  it('still takes a queued capture, then gets no code work and says why', async () => {
+    const s = setup({ ux_runs: [queued()] }, APK, undefined, stopped as never)
+    const { laneId } = await register(s.app, ['screens_capture'])
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(first.body.data.claim).toMatchObject({ kind: 'capture' })
+    await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: first.body.data.claim.id }, body: { outcome: 'failed', failureKind: 'infra', detail: 'test' } })
+
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(next.body.data).toMatchObject({ claim: null, safety: 'SAFETY_STOP' })
+    expect(s.db.tables.work_claims!.map((c) => c.kind)).toEqual(['capture'])
   })
 })
 
@@ -217,5 +244,75 @@ describe('the end of a capture', () => {
     expect(db.tables.work_claims![0]).toMatchObject({ status: 'expired', outcome: 'lease_expired' })
     expect(db.tables.ux_runs![0]!.status).toBe('failed')
     expect(String(db.tables.ux_runs![0]!.error)).toContain('stopped answering')
+  })
+})
+
+// ── A website's signed-in pages (ADR 0110) ──────────────────────────────────
+
+const PASSWORD = 'pw-only-in-the-claim-answer'
+const webProgress = () => ({
+  kind: 'worker_capture',
+  platform: 'web',
+  pages: [{ key: '/', path: null, label: 'Start page' }, { key: '/settings', path: '/settings', label: 'Settings' }],
+  appId: null,
+  repo: null,
+  url: 'https://app.example.com/',
+  viewport: { width: 1440, height: 900 },
+  hostname: 'k',
+  githubRunId: null,
+  artifactId: null,
+  buildReadyAt: null,
+  known: 2,
+})
+const webQueued = (over: Record<string, unknown> = {}) =>
+  queued({ platform: 'web', current_progress: webProgress(), account_granted_by: OWNER, account_grant_until: '2026-12-01T11:00:00Z', ...over })
+const minting = () => {
+  const mint = vi.fn(async () => ({ ok: true, account: { email: 'visitor-1@test.example', password: PASSWORD, name: 'Visitor', userId: 'u-1' } }))
+  return { mint, fe: { mint: mint as never, isOperator: () => true, hookAccount: (async () => ({ ok: false, message: 'x' })) as never } }
+}
+const accountsOn = { project_settings: [{ project_id: GLOT, fresh_eyes_accounts: 'mushi' }] }
+
+describe('signed-in pages of a website', () => {
+  it('wakes the lane only for a daemon whose mushi-ux takes signed-in pages', async () => {
+    const yes = await register(setup({ ux_runs: [webQueued()] }).app, ['screens_web'])
+    expect(yes.answer.wake).toEqual([yes.laneId])
+    expect((await register(setup({ ux_runs: [webQueued()] }).app, ['screens_capture'])).answer.wake).toEqual([])
+  })
+
+  it('hands the pages and one test account to the computer of the person who asked, once, and stores no password', async () => {
+    const { mint, fe } = minting()
+    const s = setup({ ux_runs: [webQueued()], ...accountsOn }, APK, fe)
+    const { laneId } = await register(s.app, ['screens_web'])
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(res.body.data.claim).toMatchObject({
+      kind: 'capture',
+      capture: { runId: RUN, platform: 'web', url: 'https://app.example.com/', viewport: { width: 1440, height: 900 }, pages: [{ key: '/', path: '/' }, { key: '/settings', path: '/settings' }], account: { email: 'visitor-1@test.example', password: PASSWORD } },
+    })
+    expect(res.headers['Cache-Control']).toBe('no-store')
+    expect(mint).toHaveBeenCalledTimes(1)
+    expect(s.db.tables.ux_runs![0]).toMatchObject({ status: 'running', detail: 'Signed-in pages on k', account_granted_by: null, account_grant_until: null, has_account: true })
+    expect(JSON.stringify(s.db.tables)).not.toContain(PASSWORD)
+    // The grant was spent: no second account for this run.
+    expect(s.apk).not.toHaveBeenCalled()
+  })
+
+  it('never hands a website check to a daemon that cannot take it', async () => {
+    for (const takes of [undefined, ['fresh_eyes'], ['screens_capture']]) {
+      const s = setup({ ux_runs: [webQueued()], ...accountsOn })
+      const { laneId } = await register(s.app, takes)
+      expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })).body.data.claim).toBeNull()
+      expect(s.db.tables.ux_runs![0]!.status).toBe('queued')
+    }
+  })
+
+  it("takes the pages signed out, and says why, when the grant is not this computer owner's", async () => {
+    const { mint, fe } = minting()
+    const s = setup({ ux_runs: [webQueued({ account_granted_by: '0f000000-0000-4000-8000-0000000000bb' })], ...accountsOn }, APK, fe)
+    const { laneId } = await register(s.app, ['screens_web'])
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(res.body.data.claim.capture).toMatchObject({ platform: 'web', account: null })
+    expect(mint).not.toHaveBeenCalled()
+    expect(String(s.db.tables.ux_runs![0]!.detail)).toContain('taken signed out')
+    expect(s.db.tables.ux_runs![0]!.has_account).toBe(false)
   })
 })

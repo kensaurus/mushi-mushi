@@ -72,8 +72,19 @@ export const HEALTH_BADGE_TONE: Record<HealthTone, BadgeTone> = {
   ok: 'ok',
 }
 
-/** `null` = no badge (the stats row says it). */
-export function healthBadgeLabel(card: Pick<OverviewCardCounts, 'critical_reports' | 'open_reports'>, tone: HealthTone): string | null {
+/**
+ * `null` = no badge (the stats row says it). `recipe`: the app's worst recipe
+ * state. "Healthy" is never said beside a recipe that needs attention or has
+ * an error (Screens check 2026-12-04: a green "Healthy" sat above "Recipe ·
+ * Needs attention" on the same card): the card then shows no health word and
+ * the recipe line says what is wrong.
+ */
+export function healthBadgeLabel(
+  card: Pick<OverviewCardCounts, 'critical_reports' | 'open_reports'>,
+  tone: HealthTone,
+  recipe: 'ok' | 'drift' | 'unknown' | 'not_connected' | 'error' | null = null,
+): string | null {
+  if (tone === 'ok' && (recipe === 'drift' || recipe === 'error')) return null
   switch (tone) {
     case 'critical':
       return `${card.critical_reports} critical`

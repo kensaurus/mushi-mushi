@@ -129,7 +129,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
                   <ol className="mt-2 space-y-2">
                     {flow.steps.map((step, si) => (
                       <li key={step.id} className="flex gap-2 items-start">
-                        <span className="text-2xs font-mono text-brand tabular-nums shrink-0 pt-0.5">
+                        <span className="text-2xs text-brand tabular-nums shrink-0 pt-0.5">
                           {si + 1}
                         </span>
                         <div className="min-w-0 flex-1">

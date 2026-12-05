@@ -13,6 +13,7 @@ import {
   extractSetupValues,
   fillValue,
   freshEyesPrompt,
+  goalVerdict,
   hasData,
   isAuthWall,
   isBacktrack,
@@ -277,5 +278,46 @@ describe('summarize', () => {
     ])
     expect(out).toEqual({ ttfvSeconds: 400, steps: 10, reached: 2, stalledAt: { screen: '/admin/login', reason: 'signup_wall', sessions: 1 } })
     expect(summarize([session(1, [], { stall: { step: 2, screen: '/', reason: 'captcha', detail: '' }, steps: steps(2) })]).ttfvSeconds).toBeNull()
+  })
+})
+
+describe('the goal counts as reached only with proof (Screens check 2026-12-04)', () => {
+  const start = { bodyText: 'Mushi Mushi: Likely root cause in plain English. Sign up', selectorVisible: false }
+  const now = (over: Partial<{ url: string; mainText: string; bodyText: string; selectorVisible: boolean; apiHasData: boolean }> = {}) => ({
+    url: 'https://app.example.com/reports/abc',
+    mainText: 'Your report: Likely root cause: the button handler throws',
+    bodyText: 'Menu · Your report: Likely root cause: the button handler throws',
+    ...over,
+  })
+
+  it('a match in the main content that was not on the start page is proof, and says what it was', () => {
+    const g = goalVerdict({ text: 'root cause: the button' }, now(), start)
+    expect(g).toEqual({ verdict: 'pass', detail: `"root cause: the button" appeared in the page's main content` })
+  })
+
+  it('words already on the start page prove nothing about the visit: not verified, never reached', () => {
+    // The live run: "Likely root cause" is the landing page's own copy.
+    const g = goalVerdict({ text: 'Likely root cause' }, now(), start)
+    expect(g.verdict).toBe('weak')
+    expect(g.verdict === 'weak' && g.detail).toContain('already on the start page')
+  })
+
+  it('words only in a menu or footer prove nothing', () => {
+    const g = goalVerdict({ text: 'Diagnosis' }, now({ mainText: 'Send a test report', bodyText: 'Diagnosis · Send a test report' }), start)
+    expect(g.verdict === 'weak' && g.detail).toContain('outside the page')
+  })
+
+  it('an address or an API answer is proof on its own; a part that fails fails the check', () => {
+    expect(goalVerdict({ url: '/reports/*' }, now(), start).verdict).toBe('pass')
+    expect(goalVerdict({ url: '/reports/*', text: 'Likely root cause' }, now(), start).verdict).toBe('pass')
+    expect(goalVerdict({ api: '/api/reports' }, now({ apiHasData: true }), start).verdict).toBe('pass')
+    expect(goalVerdict({ url: '/settings' }, now(), start).verdict).toBe('no')
+    expect(goalVerdict({ text: 'nowhere to be seen' }, now(), start).verdict).toBe('no')
+    expect(goalVerdict({}, now(), start).verdict).toBe('no')
+  })
+
+  it('a selector that was already showing at the start proves nothing; one that appeared does', () => {
+    expect(goalVerdict({ selector: '#done' }, now({ selectorVisible: true }), { ...start, selectorVisible: true }).verdict).toBe('weak')
+    expect(goalVerdict({ selector: '#done' }, now({ selectorVisible: true }), start).verdict).toBe('pass')
   })
 })

@@ -31,19 +31,25 @@ export function ShippedInForm({
   const toast = useToast()
   const [pr, setPr] = useState('')
   const [busy, setBusy] = useState(false)
+  // The answer stays on the page as well as in the toast: checking a big batch PR takes seconds, and
+  // a toast that came and went left only a spinner behind (console walk 2026-12-04, gap C).
+  const [result, setResult] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const n = Number(pr.replace(/^#/, '').trim())
   const valid = Number.isSafeInteger(n) && n > 0
   const link = async () => {
     if (!valid || busy) return
     setBusy(true)
+    setResult(null)
     try {
       const res = await apiFetch<CiRefreshResult>(`/v1/admin/fixes/${fixId}/refresh-ci`, { method: 'POST', body: JSON.stringify({ shippedIn: n }) })
       const out = describeShippedIn(n, res)
       if (out.tone === 'success') toast.success(out.title, out.description)
       else toast.error(out.title, out.description)
+      setResult({ tone: out.tone, text: out.description ? `${out.title}. ${out.description}` : out.title })
       if (res.ok && res.data?.shipped?.linked) onLinked?.()
     } catch {
       toast.error(`Not linked to #${n}`, 'Check your connection and try again.')
+      setResult({ tone: 'error', text: `Not linked to #${n}. Check your connection and try again.` })
     } finally {
       setBusy(false)
     }
@@ -65,6 +71,15 @@ export function ShippedInForm({
       <Btn size="sm" variant={variant} type="submit" disabled={!valid} loading={busy} data-testid={`${testIdPrefix}-shipped-in-link`}>
         Link
       </Btn>
+      {busy ? (
+        <p role="status" className="w-full text-fg-muted" data-testid={`${testIdPrefix}-shipped-in-checking`}>
+          Checking PR #{n}: reading its changed files and comparing them with this fix. A big batch can take a minute.
+        </p>
+      ) : result ? (
+        <p role="status" className={`w-full ${result.tone === 'success' ? 'text-ok' : 'text-danger-foreground'}`} data-testid={`${testIdPrefix}-shipped-in-result`}>
+          {result.text}
+        </p>
+      ) : null}
     </form>
   )
 }

@@ -395,6 +395,10 @@ describe('ProvidersPage tabs', () => {
     // glot-it's three features share one line; yen-yen's chat has its own order.
     expect(q('[data-testid="chain-glot-it-*"]')?.getAttribute('data-features')).toBe('3')
     expect(q('[data-testid="chain-glot-it-*"] [data-testid="chain-features"]')?.textContent).toBe('default, story, translate')
+    // The disclosure sits 4px under the row button. A 12px line fails axe target-size (report a8fd4aca).
+    const showFeatures = q('[data-testid="chain-glot-it-*"] summary')
+    expect(showFeatures?.textContent).toBe('Show features')
+    expect(showFeatures?.className).toContain('min-h-6')
     expect(q('[data-testid="chain-yen-yen-chat"]')).not.toBeNull()
   })
 

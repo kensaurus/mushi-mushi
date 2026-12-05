@@ -335,7 +335,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         </p>
       )}
 
-      {hasGithubReady && <LockfileHelperDisclosure />}
+      {hasGithubReady && <LockfileHelperDisclosure projectId={project.id} />}
     </div>
   )
 }

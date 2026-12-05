@@ -275,7 +275,10 @@ leaves the others in that repo behind; the queue does the clicks for you:
    merge does.
 
 The **Merge when ready** panel on `/fixes` shows each queued PR, what it is
-waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out. You can leave
+waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out
+after you confirm; the PR stays open on GitHub. **Undo** in the message that follows puts it back within 15
+minutes. Both are in the audit log. A PR closed or merged on GitHub leaves the queue on its own, so the
+queue and its "next train leaves" line count only PRs that can still merge. You can leave
 the page; the queue runs every 5 minutes.
 
 #### Release trains
@@ -323,6 +326,65 @@ it**, and the bug's page shows the same form, whatever the bug's status
 **Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
 PR is merged and names the fix. The row and the bug's page then say
 **Shipped in PR #N**, linked to that PR.
+
+#### Quality gate and rollback
+
+Every fix names who made it: **Made by Cursor · composer-2.5 · lane
+solo-boss** in the fix's details, and a `Mushi-Model` line in the commits a
+local worker makes (ADR 0102). Mushi Mushi records the model the lane ran when
+it took the report, so a lane that changes model later does not rewrite
+history.
+
+Before Mushi Mushi merges an agent's PR on its own (**Decide for me**, a
+verified merge, the merge queue or a release train), the quality gate checks
+its latest commit and gives one verdict:
+
+| Verdict | When | What happens |
+| ------- | ---- | ------------ |
+| **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
+| **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), a first-time user test stalled, the AI review said do not merge, or the PR title says nothing ("fix: fix the reported bug"). | Not merged and not closed. Push a better commit (or rename the PR), or approve it. |
+| **Needs you** | It changes the database, CI, dependencies, sign-in, payments or agent instructions; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
+
+Checks Mushi Mushi could not run (no screen score yet, no user test) are
+listed as **Not checked** with every verdict; they never count as a pass. A
+screen change that neither a screen score nor a user test checked is
+**Needs you**.
+
+A model loses your app's trust when two of its fixes were reverted, or when
+three or more of its fixes (30% or more) were held or reverted, in the last 30
+days. Until its record improves, a person looks at every fix it makes. The
+panel lists each model's record.
+
+The gate has three modes: **Block** (the default), **Warn** (shows each
+verdict but stops nothing) and **Off**. Changing the mode asks why; the reason
+goes to the audit log.
+
+Next to **Decide for me**, **Quality gate → Change** sets which models may ship
+screen changes without you (by default `claude-opus-*`, `claude-fable-*`,
+`grok-4.7-*` and `gpt-6*`), how big a score drop holds a fix, whether a screen
+change needs a score, and an optional deploy workflow.
+
+To undo something that shipped:
+
+- **Revert this fix** (a merged fix's details) opens a pull request that puts
+  the fix's files back as they were before it merged. It refuses when a later
+  commit touched the same files, and says which.
+- **Roll back** (under **Released in the last day**) opens one revert pull
+  request for the whole release. If you set a deploy workflow (a
+  `workflow_dispatch` workflow such as `.github/workflows/deploy.yml`), it also
+  runs it on a `mushi/rollback-…` branch at the commit before the release, so
+  the old version goes live at once.
+
+Both show every step they ran, what failed and why. Mushi Mushi never merges a
+revert on its own.
+
+A rolled-back release **freezes** its repository: no release train opens and
+no agent's fix merges there until the revert pull request merges. The panel
+shows **Frozen** with the reason; an owner or admin can **Lift** it with a
+reason (audited).
+
+With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
+closes nothing on its own, and only fixes a person queues can merge.
 
 ### Prerequisites
 

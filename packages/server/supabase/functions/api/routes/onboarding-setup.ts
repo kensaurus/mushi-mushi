@@ -225,10 +225,13 @@ export function registerOnboardingSetupRoutes(app: Hono<{ Variables: Variables }
   app.get('/v1/admin/setup', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
+    // Server-Timing: access + build (p90 3.1 s under load, 2026-12-04).
+    const t0 = performance.now();
 
     // Setup wizard + ProjectSwitcher must list every accessible project.
     // callerProjectIds would collapse to the pinned X-Mushi-Project-Id.
     const accessibleIds = await enumerateAccessibleProjectIds(c, db, userId);
+    const tAccess = performance.now();
     const adminHost = (() => {
       try {
         return new URL(c.req.url).host || null;
@@ -241,6 +244,12 @@ export function registerOnboardingSetupRoutes(app: Hono<{ Variables: Variables }
     // one step list in _shared/setup-steps.ts: the two used to carry their own
     // copies and disagreed on whether the SDK step is required.
     const data = await buildSetupResponse(db, userId, adminHost, accessibleIds);
+    const tEnd = performance.now();
+    c.header(
+      'Server-Timing',
+      `access;dur=${Math.round(tAccess - t0)}, build;dur=${Math.round(tEnd - tAccess)}, total;dur=${Math.round(tEnd - t0)}`,
+    );
+    c.header('Timing-Allow-Origin', '*');
     return c.json({ ok: true, data });
   });
 }

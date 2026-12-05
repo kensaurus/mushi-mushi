@@ -556,7 +556,7 @@ function WorstFirstChips({ status, faviconFor }: { status: ReturnType<typeof ran
             </span>
           )
         })}
-        {status.more > 0 && <span className="font-mono text-2xs font-bold text-fg-secondary tabular-nums">+{status.more} more</span>}
+        {status.more > 0 && <span className="text-2xs font-bold text-fg-secondary tabular-nums">+{status.more} more</span>}
       </span>
     </span>
   )

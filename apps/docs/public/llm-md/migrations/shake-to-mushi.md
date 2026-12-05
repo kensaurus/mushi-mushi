@@ -38,7 +38,7 @@ Mushi Mushi calls are on the SDK instance: `useMushi()` in React Native, or
 
 | Shake | Mushi Mushi |
 |-------|-------|
-| `Shake.start(apiKey)` | `` (RN) / `Mushi.init({ projectId, apiKey })` (web) |
+| `Shake.start(apiKey)` | `<MushiProvider projectId apiKey>` (RN) / `Mushi.init({ projectId, apiKey })` (web) |
 | `Shake.show()` | `mushi.open()` |
 | `Shake.registerUser(id)` + `Shake.updateUserMetadata({ email, name })` | `mushi.setUser({ id, email, name })` |
 | `Shake.setMetadata(key, value)` | `mushi.setMetadata(key, value)` |
