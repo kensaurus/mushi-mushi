@@ -190,14 +190,27 @@ override in their own UI with the reason recorded.
    Making the check *required* stays a GitHub ruleset setting: the console
    links to the repo's ruleset page and reads the required checks back to say
    whether "Mushi check" is required. Mushi asks for no Administration
-   permission for this. **Order:** (1) the owner grants Checks: write and
-   accepts it on the installation; (2) the check posts successfully on one
-   pull request; (3) block mode in Mushi for a week with no false hold;
-   (4) only then "Mushi check" becomes a required context in the repo's
-   ruleset (before/after JSON recorded). For mushi-mushi that is **not before
-   2026-12-13**; each app repo follows the same week from its own first
-   successful post. Requiring it earlier blocks every PR forever if posting
-   fails.
+   permission for this. **Order (amended 2026-12-05, below):** (1) the owner
+   grants Checks: write and accepts it on the installation; (2) the app runs
+   **Report only** and the check posts successfully on one real pull request;
+   (3) "Mushi check" becomes a required context in the repo's ruleset, pinned
+   to the Mushi App's `integration_id` so nothing else can satisfy it
+   (before/after JSON recorded). In Report only, Hold and Not checked post
+   `neutral`, so the required context proves the check posted and blocks
+   nothing on its verdict; (4) the app switches to **Block** once **both**
+   hold: the check posted on at least 10 consecutive pull requests, and no
+   hold in that window was judged false by a person. At least 72 hours after
+   step 3, and no later than 2026-12-13 for mushi-mushi; each app repo
+   follows the same rule from its own first successful post.
+
+   *Amendment 2026-12-05 (team-lead, superseding the earlier order "a week in
+   Block, then required, not before 2026-12-13").* Reason: the owner's "why
+   are we allowing mushi to regress apps and websites?" A week with the check
+   unrequired let a PR merge on GitHub without it ever posting. Requiring it
+   first in Report only closes that gap without the risk the old order
+   guarded against (a check that blocks on a wrong verdict), and an
+   evidence count replaces the fixed week. Until Block, Kensaurus' own agents
+   treat any Hold as binding by hand in their release rule.
 8. **The GitHub App needs `checks: write`.** A new job scope `pr_check`:
    contents:read, pull_requests:read; checks:write optional (amends ADR
    0088's per-job token table: `pr_check | contents:read, pull_requests:read |
@@ -212,7 +225,8 @@ override in their own UI with the reason recorded.
 ## Consequences
 
 - Every connected repo's PRs get one more check when its app turns it on;
-  Mushi's own repo first (block), then each app.
+  Mushi's own repo first (Report only and required, then Block on evidence),
+  then each app.
 - Until a worker on CLI 0.46.0 with `screens_branch` and a serve command
   exist for an app, its screen changes come back Not checked, and in block
   mode a person overrides them with a reason. That is the honest state: the

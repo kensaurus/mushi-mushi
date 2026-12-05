@@ -473,6 +473,11 @@ The switch has three settings, and a change asks why (audited):
 - **Report only:** every pull request is checked and shown; nothing waits.
 - **Off** (the default).
 
+The safe order: turn on **Report only**, wait for the check to show on one real pull
+request, then make **Mushi check** a required check in the repository's ruleset (Report only
+never fails it, so nothing waits on a verdict yet). Switch to **Block** once the check has shown on
+10 pull requests in a row and none of its holds was wrong.
+
 A pull request that was open before you turned it on shows **Check this pull
 request now**. The panel lists what the check still needs, with the place to
 fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
