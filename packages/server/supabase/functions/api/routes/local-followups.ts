@@ -365,7 +365,9 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const { attempt } = found;
     const noCode = await followupRefusal(c, db, attempt.project_id);
     if (noCode && 'error' in noCode) return c.json({ ok: false, error: { code: 'DB_ERROR', message: noCode.error } }, 500);
-    if (noCode) return c.json({ ok: false, error: { code: noCode.kind === 'captures_only' ? 'LANE_MODE' : 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
+    // The claim's order: "Captures only" first, then (a safety stop, then) no sandbox.
+    if (noCode?.kind === 'captures_only') return c.json({ ok: false, error: { code: 'LANE_MODE', message: noCode.reason } }, 409);
+    if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
 
     const review = await loadFixReviewRow(db, attempt.id);
     if (review.error) return c.json({ ok: false, error: { code: 'REVIEW_UNAVAILABLE', message: 'Could not read the review. Try again in a minute.' } }, 503);

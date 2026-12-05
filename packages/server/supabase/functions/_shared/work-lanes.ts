@@ -240,18 +240,20 @@ export function codeWorkRefusal(
 
 /**
  * Pure: whether a worker key may run review follow-ups for one app. The follow-up calls name no
- * lane or machine, so every live machine of the key is held to codeWorkRefusal: any machine
- * without the sandbox refuses, and so does a key whose lanes for the app all refuse (or that has
- * none). A caller with no worker machine (a person, a plain CLI key) is not a worker: null.
+ * lane or machine, so every live machine of the key is held to codeWorkRefusal, in the claim's
+ * order: lanes for the app that all take "Captures only" (or none) refuse first, then any machine
+ * without the sandbox. A caller with no worker machine (a person, a plain CLI key) is not a
+ * worker: null.
  */
 export function workerFollowupRefusal(
   hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
 ): CodeWorkRefusal | null {
   if (hosts.length === 0) return null
-  for (const h of hosts) if (!hostRunsSandboxed(h.status)) return codeWorkRefusal({}, h)
-  const lanes = hosts.flatMap((h) => h.lanes.map((l) => codeWorkRefusal(l, h)))
-  if (lanes.some((r) => r === null)) return null
-  return lanes.find((r) => r !== null) ?? { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
+  const lanes = hosts.flatMap((h) => h.lanes)
+  if (lanes.length === 0) return { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
+  if (lanes.every((l) => takesCapturesOnly(l.min_severity))) return codeWorkRefusal(lanes[0]!, null)
+  const unsandboxed = hosts.find((h) => !hostRunsSandboxed(h.status))
+  return unsandboxed ? codeWorkRefusal({}, unsandboxed) : null
 }
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */

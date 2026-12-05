@@ -143,6 +143,8 @@ describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [] }])?.kind).toBe('captures_only')
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
     expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
+    // The claim's order: a lane that takes captures only says so before the missing sandbox.
+    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
     // Two machines on one key: the call names neither, so the one without the sandbox refuses both.
     expect(
       workerFollowupRefusal([
@@ -161,7 +163,7 @@ describe('review follow-ups follow the rule for code work', () => {
     expect(res.body.data).toEqual({ fixes: [] })
     const refused = await claim()
     expect(refused.status).toBe(409)
-    expect(REFUSALS).toContain(refused.body.error?.code)
+    expect(refused.body.error?.code).toBe('LANE_MODE')
     expect(db.table('fix_events')).toHaveLength(0)
     expect(db.table('fix_review_followups')).toHaveLength(0)
   })
