@@ -285,6 +285,10 @@ describe('the line under the Bugs title', () => {
     expect(bugsPurpose(live)).toContain('0 reported by people')
     expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('Of the 3 bugs listed: 1 reported by people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
+    // An empty list says no zeros (new developer, live walk 2026-12-05).
+    expect(bugsSourceLine({})).toBeNull()
+    expect(bugsSourceLine({ user: 0, sentry: 0 })).toBeNull()
+    expect(bugsPurpose({})).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
     expect(bugsPurpose(undefined)).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
   })
 

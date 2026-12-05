@@ -52,6 +52,9 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
   if (other > 0) parts.push(`${other} from alarms and setup tasks`)
   if (n('test') > 0) parts.push(`${n('test')} test`)
   const total = Object.values(bySourceKind).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+  // Nothing listed: "Of the 0 bugs listed: 0 ... 0 ... 0" was all a new developer read above
+  // "No open bugs" (live walk 2026-12-05). The subtitle's plain sentence stands in.
+  if (total === 0) return null
   return `Of the ${total} ${total === 1 ? 'bug' : 'bugs'} listed: ${parts.join(' · ')}`
 }
 
