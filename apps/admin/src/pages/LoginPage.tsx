@@ -30,7 +30,7 @@ import { LOGIN_HERO } from '../lib/public-copy-shared'
 import { canUsePasskeys } from '../lib/passkeys'
 import { startSsoSignIn } from '../lib/ssoSignIn'
 import { useEnabledAuthProviders } from '../lib/authProviders'
-import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
+import { CHIP_TONE } from '../lib/chipTone'
 import {
   SIGNUP_SOURCE_OPTIONS,
   readSignupMetaFromSearch,
@@ -310,10 +310,10 @@ export function LoginPage() {
               Didn't receive it? Check your spam folder or{' '}
               <Btn
                 type="button"
-                variant="ghost"
+                variant="link"
                 size="sm"
                 onClick={() => { switchMode('signup'); setEmail(email) }}
-                className={`inline !px-0 !py-0 text-2xs ${LINK_ACCENT}`}
+                className="text-2xs"
               >
                 try again
               </Btn>.
@@ -539,10 +539,10 @@ export function LoginPage() {
                   </div>
                   <Btn
                     type="button"
-                    variant="ghost"
+                    variant="link"
                     size="sm"
                     onClick={clearRememberedEmail}
-                    className={`shrink-0 !px-0 !py-0 text-2xs ${LINK_ACCENT}`}
+                    className="shrink-0 text-2xs"
                   >
                     Not you?
                   </Btn>
@@ -683,58 +683,60 @@ export function LoginPage() {
               </p>
             )}
 
+            {/* Secondary ways in are links under the one solid button (ADR 0099), not two more boxes. */}
             {mode === 'login' && (
-              <Btn
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => switchMode('forgot')}
-                className="block w-full justify-center !px-0 !py-0 text-xs text-fg-muted hover:text-brand"
-              >
-                Forgot your password?
-              </Btn>
-            )}
-
-            {mode === 'login' && track !== 'tester' && (
-              <Btn
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleSsoSignIn()}
-                disabled={loading}
-                className="block w-full justify-center !px-0 !py-0 text-xs text-fg-muted hover:text-brand"
-                data-testid="login-sso"
-              >
-                Sign in with SSO
-              </Btn>
+              <div className="flex flex-wrap items-center justify-center gap-x-4">
+                <Btn
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => switchMode('forgot')}
+                  className="text-xs"
+                >
+                  Forgot your password?
+                </Btn>
+                {track !== 'tester' && (
+                  <Btn
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={() => void handleSsoSignIn()}
+                    disabled={loading}
+                    className="text-xs"
+                    data-testid="login-sso"
+                  >
+                    Sign in with SSO
+                  </Btn>
+                )}
+              </div>
             )}
 
             <p className="text-center text-2xs text-fg-faint">
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
-                  <Btn type="button" variant="ghost" size="sm" onClick={() => switchMode('login')} className={`inline !px-0 !py-0 text-2xs ${LINK_ACCENT}`}>
+                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>
               ) : mode === 'magic' ? (
                 <>
                   Prefer a password?{' '}
-                  <Btn type="button" variant="ghost" size="sm" onClick={() => switchMode('login')} className={`inline !px-0 !py-0 text-2xs ${LINK_ACCENT}`}>
+                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Use password
                   </Btn>
                 </>
               ) : mode === 'login' ? (
                 <>
                   Don't have an account?{' '}
-                  <Btn type="button" variant="ghost" size="sm" onClick={() => switchMode('signup')} className={`inline !px-0 !py-0 text-2xs ${LINK_ACCENT}`}>
+                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('signup')} className="text-2xs">
                     Sign up
                   </Btn>
                 </>
               ) : (
                 <>
                   Already have an account?{' '}
-                  <Btn type="button" variant="ghost" size="sm" onClick={() => switchMode('login')} className={`inline !px-0 !py-0 text-2xs ${LINK_ACCENT}`}>
+                  <Btn type="button" variant="link" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>
