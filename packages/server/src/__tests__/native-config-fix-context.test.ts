@@ -121,7 +121,8 @@ describe('fix-worker wiring', () => {
     expect(repoMap).toBeGreaterThan(0)
     expect(pin).toBeGreaterThan(repoMap)
     expect(build).toBeGreaterThan(pin)
-    // Only into the target repo: another linked repo's path is never read.
-    expect(src).toContain("if (configPath && attribute(configPath) !== 'other')")
+    // Only into the target repo: another linked repo's path is never read, except the file an
+    // AI and agents scan read from this repo itself (ADR 0101).
+    expect(src).toContain("if (configPath && (configPath === scanPath || attribute(configPath) !== 'other'))")
   })
 })

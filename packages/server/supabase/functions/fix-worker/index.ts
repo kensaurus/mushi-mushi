@@ -3013,7 +3013,7 @@ function validateFixProposal(fix: FixOutput, pathGlobs: readonly string[] | null
   for (const f of fix.files) {
     // fixPathInScope (fix-context.ts): the repo's globs; an AI and agents scan finding's own file also passes.
     if (!fixPathInScope(f.path, pathGlobs, scanPath)) {
-      errors.push(`${f.path}: outside scope ${pathGlobs.join(', ')}.`);
+      errors.push(`${f.path}: outside scope ${(pathGlobs ?? []).join(', ')}.`);
     }
     if (containsObviousSecret(introducedText(f))) {
       errors.push(`${f.path}: contains a token-shaped string. Refusing to commit.`);
