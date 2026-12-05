@@ -41,7 +41,9 @@ describe('pairVerdict', () => {
 
   it('uses the median: one wild judgment of three does not move it', () => {
     const r = pairVerdict([page('/a', side([7, 7, 7], { shotHash: 'a' }), side([7, 2, 7], { shotHash: 'b' }))], { scoreDrop: 2 })
-    expect(r.verdict).not.toBe('hold')
+    // The median is still 7: no drop, so it ships. The mean (5.3) would read a drop on a swinging page: not conclusive.
+    expect(r.verdict).toBe('ship')
+    expect(r.notChecked).toEqual([])
   })
 
   it("a noisy page (glot '/' went 6, 3, 8 with no change): a drop of 2 inside its measured spread of 3 is not conclusive", () => {
