@@ -39,7 +39,8 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'pairwise_screen_hold',
     description: 'When a fix seems to make a screen worse, Mushi also compares the old and new screen side by side 3 times, swapping their order, before it says the fix is worse.',
-    stage: 'ring0',
+    // Off until the side-by-side check is built (ADR 0122 decision 7): no app is told about a check that does not run.
+    stage: 'off',
     added: '2026-12-06',
     removeBy: '2026-12-31',
   },

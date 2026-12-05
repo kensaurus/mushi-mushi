@@ -108,6 +108,8 @@ What we followed:
    with the order swapped. The judgments are tied to the head commit.
    - It holds when the comparison agrees the old screen was better.
    - When the comparison disagrees, the page is "Not conclusive", which is never a pass.
+   - Not built yet (2026-12-06): the flag ships with stage `off`, so no app is told about it.
+     It moves to `ring0` in the PR that builds the comparison.
 
 ## Rejected
 
