@@ -31021,8 +31021,9 @@ of them is a high finding. For the team: push a run with `--list-tools
 ### Bugs, guesses and "closed"
 
 - A fact at medium or above becomes a bug with **Fix it**, like any other
-  finding. **Fix all** starts one fix per open finding and lists any that could
-  not start, with the reason. Guesses (injection wording, the server combination, request text in
+  finding. **Fix all** sends them as one request ([fixed together](/admin/fix-together)),
+  so findings in one file share one pull request, and lists each one as going in,
+  left out or not started, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
   findings are listed under **Worth a look** and never filed on their own.
   Each has **Fix it**, which files it under **To fix** and starts the fix, and

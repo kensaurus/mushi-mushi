@@ -39,6 +39,7 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
 10. **Console: one main action, then the result.**
     - Bugs: "Fix selected together" is the bulk bar's main button. It asks one thing: your worker lane, or Mushi cloud.
     - Security: the bulk bar's "Fix N together" and "Fix all" each make one request.
+      The "AI and agents" part's "Fix all" does too (2026-12-05). It had sent one fix per finding, so three findings in one settings file opened three clashing pull requests.
     - The result says how many pull requests for how many findings, and where they run. It lists each finding: going in (which PR), skipped and why (already being fixed, closed, not fixable, no repo, another repo), or not started and why. Then it says what happens next.
     - The route is console-session only. A key asks for one fix at a time through approvals (ADR 0088). Each report that goes in writes one `fix.together_requested` audit row.
 

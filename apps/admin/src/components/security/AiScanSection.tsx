@@ -14,7 +14,8 @@
  *       POST /v1/admin/projects/:id/ai-scan/scan        { reportId? } (202, 6/h; Re-scan here, Scan now on the page)
  *       PUT  /v1/admin/projects/:id/ai-scan/settings    (console session only, audited)
  *       GET  /v1/admin/projects/:id/ai-scan/tokens      (when "Token use" is opened)
- *       POST /v1/admin/fixes/dispatch                   { reportId, projectId }
+ *       POST /v1/admin/fixes/dispatch                   { reportId, projectId } (Fix it)
+ *       POST /v1/admin/projects/:id/fixes/together      (Fix all: one pull request, ADR 0111)
  */
 
 import { useState } from 'react'
@@ -25,6 +26,7 @@ import { CommandText } from './CommandText'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
+import { fixTogetherHeadline, fixTogetherNext, fixTogetherRows, startFixTogether, type FixTogetherRow } from '../../lib/fixTogether'
 import {
   acceptExample,
   activeAiFindings,
@@ -63,7 +65,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [showTokens, setShowTokens] = useState(false)
-  const [fixAllResult, setFixAllResult] = useState<{ started: number; failed: string[] } | null>(null)
+  const [fixAllResult, setFixAllResult] = useState<{ headline: string; rows: FixTogetherRow[]; next: string | null; failed: boolean } | null>(null)
 
   if (!projectId || !data) return null
 
@@ -153,20 +155,28 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     reload()
   }
 
-  // Fix all: one fix per open finding, then one result that says what started and what did not, and why.
+  // Fix all: ONE request (ADR 0111). Findings in the same repo go into one pull request, so
+  // three findings in one settings file no longer race as three PRs. The result says which
+  // went in, which stayed out and why, and what happens next.
   const fixAll = async (list: AiFindingView[]) => {
+    if (!projectId) return
     setBusy('fix-all')
-    const failed: string[] = []
-    let started = 0
-    for (const f of list) {
-      const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId: f.reportId, projectId }) })
-      if (res.ok) started++
-      else failed.push(`${f.title}${f.file ? ` (${f.file})` : ''}: ${res.error?.message ?? 'could not start'}`)
+    const titleOf = (id: string) => {
+      const f = list.find((x) => x.reportId === id)
+      return f ? `${f.title}${f.file ? ` (${f.file})` : ''}` : id.slice(0, 8)
     }
+    const res = await startFixTogether(projectId, list.map((f) => f.reportId))
     setBusy(null)
-    setFixAllResult({ started, failed })
-    if (started) toast.success(`Started ${started} fix${started === 1 ? '' : 'es'}`, 'Pull requests open on Fixes.')
-    if (failed.length) toast.error(`${failed.length} could not start. See the list under To fix.`)
+    if (!res.ok) {
+      setFixAllResult({ headline: 'Nothing started.', rows: list.map((f) => ({ reportId: f.reportId, title: titleOf(f.reportId), outcome: 'failed', detail: res.message })), next: null, failed: true })
+      toast.error('Fix all did not start', res.message)
+    } else {
+      const rows = fixTogetherRows(res.data, titleOf)
+      const headline = fixTogetherHeadline(res.data)
+      setFixAllResult({ headline, rows, next: fixTogetherNext(res.data), failed: rows.some((r) => r.outcome !== 'started') })
+      if (res.data.groups.length) toast.success(headline, 'Pull requests open on Fixes.')
+      else toast.error(headline)
+    }
     reload()
   }
 
@@ -230,15 +240,16 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
         >
           {fixAllResult && (
             <div className="mb-2" data-testid="ai-scan-fix-all-result">
-              <Callout tone={fixAllResult.failed.length ? 'warn' : 'info'} label="Fix all">
-                Started {fixAllResult.started}. {fixAllResult.failed.length ? `${fixAllResult.failed.length} could not start:` : 'Pull requests open on Fixes.'}
-                {fixAllResult.failed.length > 0 && (
-                  <ul className="mt-1 list-disc pl-5">
-                    {fixAllResult.failed.map((f) => (
-                      <li key={f}>{f}</li>
-                    ))}
-                  </ul>
-                )}
+              <Callout tone={fixAllResult.failed ? 'warn' : 'info'} label="Fix all">
+                {fixAllResult.headline}
+                <ul className="mt-1 list-disc pl-5">
+                  {fixAllResult.rows.map((r) => (
+                    <li key={r.reportId}>
+                      {r.outcome === 'started' ? 'Going in' : r.outcome === 'skipped' ? 'Left out' : 'Not started'}: {r.title}. {r.detail}
+                    </li>
+                  ))}
+                </ul>
+                {fixAllResult.next && <p className="mt-1">{fixAllResult.next}</p>}
               </Callout>
             </div>
           )}
