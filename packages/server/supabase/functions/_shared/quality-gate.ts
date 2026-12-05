@@ -310,7 +310,7 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
     re: /(^|\/)(CLAUDE|AGENTS|GEMINI|COPILOT)\.md$|(^|\/)(\.cursor|\.claude|\.windsurf|\.mushi)\/|(^|\/)(\.cursorrules|\.windsurfrules|copilot-instructions\.md)$/i,
     what: 'instructions for coding agents',
   },
-  { test: (p) => pathWords(p).some((w) => SENSITIVE_WORDS.has(w)), what: 'sign-in, permissions or payments' },
+  { test: (p) => pathWords(p).some((w) => SENSITIVE_WORDS.has(w)), what: 'code for sign-in, permissions or payments' },
   {
     re: /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]+\.tf|config\.toml|vercel\.json|netlify\.toml|wrangler\.toml|firebase\.json|capacitor\.config\.[cm]?[jt]s(on)?|AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|app\.json|eas\.json)$|(^|\/)\.env[^/]*$/i,
     what: 'deploy and app configuration',
@@ -342,6 +342,13 @@ export function changeRisk(files: readonly ChangedFile[], complete: boolean): { 
   return { tier, high }
 }
 
+/** "a", "a and b", "a, b and c": one area holds its own "x, y or z", so the list joins with "and". */
+function areaList(areas: readonly string[]): string {
+  // The area with its own commas goes last, so the list's commas never run into it.
+  const a = [...areas.filter((x) => !x.includes(',')), ...areas.filter((x) => x.includes(','))]
+  return a.length <= 1 ? (a[0] ?? '') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`
+}
+
 export function riskCheck(files: readonly ChangedFile[], complete: boolean): QualityCheck {
   const { tier, high } = changeRisk(files, complete)
   if (!complete) {
@@ -353,7 +360,7 @@ export function riskCheck(files: readonly ChangedFile[], complete: boolean): Qua
       id: 'risk',
       status: 'needs_person',
       label: 'Risk: high',
-      detail: `It changes ${areas.join(', ')} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
+      detail: `It changes ${areaList(areas)} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
       evidence: { tier, high: high.slice(0, 20) },
     }
   }
