@@ -103,7 +103,29 @@ export async function accessibleProjectIds(
   return limitToKeyProjects(userId, [...ids])
 }
 
+/**
+ * One round trip (migration 20261206130000): the database returns the owned, project-member
+ * and organization projects together, from live rows, so nothing here can outlive a removed
+ * membership. 2026-12-05: the four reads below were ~10k of 80k REST calls in the 23 minutes
+ * before the database ran out of memory. They still answer whenever the function cannot:
+ * before its migration (PGRST202), on any error from it (so a failure surfaces with today's
+ * table name and strict/lenient behaviour), or when the client has no rpc.
+ */
 async function readAccessibleProjectIds(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  opts: AccessReadOptions,
+): Promise<string[]> {
+  try {
+    const { data, error } = await db.rpc('mushi_accessible_project_ids', { p_user: userId })
+    if (!error && Array.isArray(data)) return data.filter((id): id is string => typeof id === 'string')
+  } catch {
+    /* no rpc on this client: read the tables */
+  }
+  return readAccessibleProjectIdsByTable(db, userId, opts)
+}
+
+async function readAccessibleProjectIdsByTable(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
   opts: AccessReadOptions,
