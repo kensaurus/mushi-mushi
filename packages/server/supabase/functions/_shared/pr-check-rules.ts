@@ -32,6 +32,7 @@
 
 
 import type { PrRuleHit, PrRuleId } from './pr-check-types.ts'
+import { RAW_ID_PATTERNS, sentenceKey, STATUS_SYNONYMS } from './comprehension-rules.ts'
 export type { PrRuleHit, PrRuleId }
 
 export type PrRuleGroup = 'comprehension' | 'destructive'
@@ -420,19 +421,7 @@ function visible(t: ScanText): boolean {
   return t.kind === 'string' && t.stack.length > 0 && SHOWN_AFTER.has(t.before ?? '')
 }
 
-const WORD = /^[A-Za-z][A-Za-z'’-]*[A-Za-z]?[.,;:!?)"”]*$|^\(?[A-Za-z]+[.,;:!?)]*$|^…$|^\d+[.,;:%]?$/
-const CLASSY = /^[a-z0-9]+(-[a-z0-9[\]./#%]+)+$|:/
 
-/** A sentence a person reads: 6 words or more, mostly words (not a class list or a path). */
-export function asSentence(value: string): string | null {
-  const v = value.replace(/\s+/g, ' ').trim()
-  const words = v.split(' ')
-  if (words.length < 6) return null
-  const wordy = words.filter((w) => WORD.test(w) && !CLASSY.test(w)).length
-  if (wordy / words.length < 0.8) return null
-  if (!/[a-z]/.test(v)) return null
-  return v.toLowerCase().replace(/[.!?…:;,]+$/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
-}
 
 /** A top-level declaration (`function X`, `const X = …`) starts at column 0: line → the declaration's first line. */
 export function declarationOf(lines: readonly string[]): (line: number) => number {
@@ -457,7 +446,7 @@ function duplicateSentences(file: string, scan: ScanResult, added: Set<number>, 
     // A hover title repeating a disabled reason is not a second sentence on the page.
     // Field labels repeat across separate forms by design.
     if (!visible(t) || inSrOnly(t.stack) || (t.kind === 'attr' && /^(title|tooltip|label|placeholder)$/.test(t.attr ?? ''))) continue
-    const s = asSentence(t.value)
+    const s = sentenceKey(t.value)
     if (!s) continue
     const at = seen.get(s) ?? []
     at.push({ line: t.line, decl: declOf(t.line), root: t.stack[0]?.line ?? t.line })
@@ -483,13 +472,6 @@ function duplicateSentences(file: string, scan: ScanResult, added: Set<number>, 
   return hits
 }
 
-const RAW_IN_TEXT: ReadonlyArray<{ re: RegExp; what: string }> = [
-  { re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i, what: 'an id' },
-  { re: /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,40}\b/, what: 'a commit hash' },
-  { re: /(?:^|[\s(])\/v\d+\/[a-z][\w/:-]*/, what: 'an API path' },
-  { re: /\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b/, what: 'a snake_case key' },
-  { re: /\b[A-Z][A-Z0-9]{1,}(?:_[A-Z0-9]+){1,}\b/, what: 'an error code' },
-]
 /** `{row.id}`, `{f.ruleId}`, `{run.headSha.slice(0, 7)}`: a raw id rendered as a child. */
 const RAW_EXPR_TAIL = /(?:^|\.)(id|uuid|sha|hash|ruleId|rule_id|\w+Id|\w+_id|\w+Sha|\w+Uuid|\w+Key|\w+_key)$/
 
@@ -499,7 +481,7 @@ function rawIdentifiers(file: string, scan: ScanResult, added: Set<number>, line
     if (!added.has(t.line) || inTechContainer(t.stack) || inSrOnly(t.stack)) continue
     let what: string | null = null
     if (t.kind === 'text') {
-      what = RAW_IN_TEXT.find((r) => r.re.test(t.value))?.what ?? null
+      what = RAW_ID_PATTERNS.find((r) => r.re.test(t.value))?.what ?? null
     } else if (t.kind === 'expr') {
       const bare = t.value.replace(/\.(slice|substring|substr)\([^)]*\)$/, '').replace(/\?\./g, '.').replace(/!$/, '')
       // A whole literal shown as a child (`{'live_only'}`); a key passed to a function (`{t('a_b')}`) is not shown.
@@ -519,12 +501,6 @@ function rawIdentifiers(file: string, scan: ScanResult, added: Set<number>, line
   return hits
 }
 
-/** Words for one status. Two of the same row in one file are two vocabularies (DESIGN-SYSTEM.md "One status language"). */
-export const STATUS_SYNONYMS: ReadonlyArray<{ state: string; words: readonly string[] }> = [
-  { state: 'working', words: ['Working', 'Healthy', 'Passing', 'Operational', 'All good', 'Up and running'] },
-  { state: 'needs attention', words: ['Needs attention', 'Broken', 'Unhealthy', 'Failing', 'Needs action'] },
-  { state: 'not checked yet', words: ['Not checked yet', 'Unknown', 'Unverified', 'Not verified', 'Unchecked'] },
-]
 
 function statusVocabulary(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
   const hits: PrRuleHit[] = []

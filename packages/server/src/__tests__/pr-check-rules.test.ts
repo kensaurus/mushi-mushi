@@ -13,13 +13,13 @@ import {
   addedLines,
   factChanges,
   factsIn,
-  asSentence,
   isBox,
   prRuleHits,
   scanMarkup,
   startsChosen,
   type PrCheckFile,
 } from '../../supabase/functions/_shared/pr-check-rules.ts'
+import { rawIdentifiersIn, sentenceKey as asSentence, splitSentences } from '../../supabase/functions/_shared/comprehension-rules.ts'
 
 /** A file added whole by the PR: every line is new. */
 function newFile(filename: string, src: string): PrCheckFile {
@@ -369,5 +369,17 @@ describe('content facts (ADR 0116)', () => {
   it('never reads tests or code comments as facts', () => {
     expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
     expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
+  })
+})
+
+describe('the shared comprehension rules (one module for this check and the console guard)', () => {
+  it('splits running text into sentences and keys them the same way', () => {
+    expect(splitSentences('Fix it. Nothing in this list needs you right now! Done')).toEqual(['Fix it.', 'Nothing in this list needs you right now!', 'Done'])
+    expect(asSentence('Nothing in this list needs you right now!')).toBe(asSentence('nothing in this list needs you right now'))
+  })
+
+  it('names each raw identifier: SQL names, ids, commands, hashes, API paths, keys, error codes', () => {
+    expect(rawIdentifiersIn('Drop public.reports.owner_read with npx supabase on /v1/admin/fixes').map((r) => r.id)).toEqual(['sql-name', 'cli', 'api-path', 'snake-key'])
+    expect(rawIdentifiersIn('Every app can be fixed now.')).toEqual([])
   })
 })
