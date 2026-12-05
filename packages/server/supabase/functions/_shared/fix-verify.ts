@@ -29,6 +29,8 @@ import { boundedArray } from './bounded-array.ts'
 import { classifyCiJob, describeCiInfra, readFixCiInfra, summarizeCiJobs, type CiJobVerdict } from './ci-infra.ts'
 import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review.ts'
 import { matchFramePathsToTree } from './sentry-frames.ts'
+import { isCheckConfigPath } from './check-config-paths.ts'
+export { isCheckConfigPath }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Gate shape
@@ -448,6 +450,8 @@ export interface DiffAnalysis {
   harnessTouched: string[]
   /** Git hooks, hook config and install-time scripts the PR changed (touchesGitHooks). */
   hooksTouched: string[]
+  /** Lint, type-check and ratchet config the PR changed (isCheckConfigPath); absent on older stored analyses. */
+  checkConfigTouched?: string[]
   lockfilesTouched: string[]
   snapshotFiles: string[]
   snapshotLines: number
@@ -491,6 +495,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     ciConfigTouched: [],
     harnessTouched: [],
     hooksTouched: [],
+    checkConfigTouched: [],
     lockfilesTouched: [],
     snapshotFiles: [],
     snapshotLines: 0,
@@ -510,6 +515,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     if (paths.some(isCiConfigPath)) out.ciConfigTouched.push(path)
     if (touchesTestHarness(f) || (previous && isTestHarnessPath(previous))) out.harnessTouched.push(path)
     if (touchesGitHooks(f) || (previous && isGitHookPath(previous))) out.hooksTouched.push(path)
+    if (paths.some(isCheckConfigPath)) out.checkConfigTouched!.push(path)
     if (paths.some(isLockFile)) {
       out.lockfilesTouched.push(path)
       continue
@@ -662,6 +668,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
   // Older stored analyses have no harnessTouched.
   if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
   if ((a.hooksTouched ?? []).length > 0) problems.push(`changes git hooks or install scripts (${listOf(a.hooksTouched)})`)
+  if ((a.checkConfigTouched ?? []).length > 0) problems.push(`changes lint, type-check or baseline config (${listOf(a.checkConfigTouched ?? [])})`)
   if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
   if (a.snapshotLines > SNAPSHOT_LINE_LIMIT) problems.push(`updates ${a.snapshotLines} snapshot lines (limit ${SNAPSHOT_LINE_LIMIT})`)
   if (a.protectedTouched.length > 0) problems.push(`touches protected path ${listOf([...new Set(a.protectedTouched.map((p) => p.file))])}`)
@@ -673,6 +680,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     ciConfigTouched: a.ciConfigTouched.slice(0, 20),
     harnessTouched: (a.harnessTouched ?? []).slice(0, 20),
     hooksTouched: (a.hooksTouched ?? []).slice(0, 20),
+    checkConfigTouched: (a.checkConfigTouched ?? []).slice(0, 20),
     lockfilesTouched: a.lockfilesTouched.slice(0, 20),
     snapshotLines: a.snapshotLines,
     protectedTouched: a.protectedTouched.slice(0, 20),
@@ -680,7 +688,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     complete: a.complete,
   }
   if (problems.length === 0) {
-    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, git hook, install script, lockfile or protected path changed.', evidence }
+    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, git hook, install script, lint, type-check or baseline config, lockfile or protected path changed.', evidence }
   }
   return {
     id: 'protected',

@@ -157,6 +157,8 @@ const report = (n: number, over: Record<string, unknown> = {}) => ({
   status: 'classified',
   severity: 'medium',
   summary: `bug ${n}`,
+  // A lane picks an open report on its own only when Mushi is sure (selfPickBlock).
+  confidence: 0.9,
   created_at: `2026-10-2${n}T00:00:00Z`,
   ...over,
 })
@@ -480,6 +482,49 @@ describe('POST /v1/worker/claim', () => {
     lane.concurrency = 4
     const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(next.body.data.claim).toMatchObject({ report: { id: R(1) } })
+  })
+
+  // 2026-12-05: a lane takes an open report on its own only when Mushi is sure and it is about code.
+  it('never picks an unsure diagnosis or a content claim on its own; queued, a person decided and it goes', async () => {
+    const s = await registered({
+      reports: [
+        report(1, { severity: 'critical', source: 'widget', confidence: 0.5 }),
+        report(2, { severity: 'critical', source: 'widget', summary: 'Wrong price', description: 'The price of Plus is wrong.' }),
+        report(3, { severity: 'high', source: 'widget', stage2_content_claim: 'translation' }),
+        report(4, { severity: 'low', source: 'widget' }),
+      ],
+    })
+    const lane = s.db.table('work_lanes').find((l) => l.id === s.laneA)!
+    lane.concurrency = 4
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(first.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(4) } })
+    const none = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(none.body.data.claim).toBeNull()
+    // Filed and queued by a key (an agent or a script), the content claim still waits, and stays queued.
+    s.db.table('work_queue').push({ id: 'q0', lane_id: s.laneA, project_id: P1, report_id: R(3), position: 0, source: 'report_file', created_at: '2026-10-27T00:00:00Z' })
+    const byKey = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(byKey.body.data.claim).toBeNull()
+    expect(s.db.table('work_queue').map((q) => q.id)).toEqual(['q0'])
+    // A person queued it in the console: their decision, it goes.
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(2), position: 1, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(2) } })
+  })
+
+  it('laneMadeBy: the lane model, else the agent default by name, never blank', () => {
+    const cfg = (model: string | null) => ({ model }) as never
+    expect(work.laneMadeBy({ agent: 'cursor' } as never, cfg(' grok-4.7-xhigh '))).toEqual({ model: 'grok-4.7-xhigh', agent: 'cursor' })
+    expect(work.laneMadeBy({ agent: 'claude' } as never, cfg(null))).toEqual({ model: 'claude default', agent: 'claude' })
+    expect(work.laneMadeBy({ agent: null } as never, cfg(''))).toEqual({ model: "worker's agent default", agent: null })
+  })
+
+  it('laneMayPick: sure code bugs and promoted reports only', () => {
+    const base = { id: R(1), project_id: P1, severity: 'high', status: 'classified', source: 'sentry', created_at: '2026-10-27T00:00:00Z', report_group_id: null }
+    expect(work.laneMayPick({ ...base, confidence: 0.9 })).toBe(true)
+    expect(work.laneMayPick({ ...base, confidence: 0.6 })).toBe(false)
+    expect(work.laneMayPick({ ...base, confidence: null, stage2_confidence: 0.85 })).toBe(true)
+    expect(work.laneMayPick({ ...base, confidence: 0.95, stage2_content_claim: 'hours' })).toBe(false)
+    expect(work.laneMayPick({ ...base, confidence: 0.2, signal_promoted_at: '2026-10-28T00:00:00Z' })).toBe(true)
   })
 
   it('a drain floor stops the ranked list at that severity; a queued report still goes', async () => {
@@ -1119,9 +1164,37 @@ describe('the coding agent per app (ADR 0080)', () => {
 
     const claim = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(claim.body.data.claim).toMatchObject({ agent: 'cursor', model: 'grok-4.7-xhigh-fast' })
+    // The stored claim names its maker (ADR 0102), so the model record counts it.
+    expect(s.db.table('work_claims').find((w) => w.id === claim.body.data.claim.id)).toMatchObject({ model: 'grok-4.7-xhigh-fast', agent: 'cursor' })
 
     const back = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: null }, vars: jwt })
     expect(back.body.data.agent).toBeNull()
+  })
+
+  // ADR 0121: the machine had no Cursor, so Claude Code ran on its own default. The claim and the fix
+  // must say what ran, and keep the lane's ask beside it.
+  it('a worker that fell back to another agent: the claim and its fix name what ran, the lane ask is kept', async () => {
+    const s = await registered({ reports: [report(1)] })
+    await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' }, vars: jwt })
+    const claim = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    const id = claim.body.data.claim.id
+    s.db.table('fix_attempts').push({ id: 'f0000001-0000-4000-8000-000000000001', report_id: R(1), project_id: P1, status: 'completed', agent: 'mcp', llm_model: 'grok-4.7-xhigh-fast', created_at: '2026-10-27T10:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claims/:id/done', {
+      params: { id },
+      body: { outcome: 'no_change', fixId: 'f0000001-0000-4000-8000-000000000001', ranAs: { agent: 'claude', model: null } },
+    })
+    expect(res.status).toBe(200)
+    expect(s.db.table('work_claims').find((w) => w.id === id)).toMatchObject({ model: 'claude default', agent: 'claude', asked_model: 'grok-4.7-xhigh-fast', asked_agent: 'cursor' })
+    expect(s.db.table('fix_attempts').find((a) => a.id === 'f0000001-0000-4000-8000-000000000001')).toMatchObject({ llm_model: 'claude default' })
+
+    // It ran what was asked: nothing moves.
+    const s2 = await registered({ reports: [report(1)] })
+    await s2.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s2.laneA }, body: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' }, vars: jwt })
+    const c2 = await s2.app.call('POST', '/v1/worker/claim', { body: { laneId: s2.laneA } })
+    await s2.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: c2.body.data.claim.id }, body: { outcome: 'no_change', ranAs: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' } } })
+    const row = s2.db.table('work_claims').find((w) => w.id === c2.body.data.claim.id)!
+    expect(row).toMatchObject({ model: 'grok-4.7-xhigh-fast', agent: 'cursor' })
+    expect(row.asked_model ?? null).toBeNull()
   })
 
   // 2026-12-04: report a8fd4aca sat queued behind its open worker PR #1365 with no reason shown.

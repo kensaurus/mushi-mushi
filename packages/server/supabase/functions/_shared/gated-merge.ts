@@ -174,6 +174,9 @@ async function ciRefusal(
   if (view.failed.length > 0) {
     return { code: 'CI_FAILED', message: `CI failed on this commit: ${checkNameList(view.failed)}. Fix it, or have an owner or admin merge anyway with a reason.`, overridable: true }
   }
+  if (view.stopped?.length) {
+    return { code: 'CI_PENDING', message: `CI did not finish on this commit: ${checkNameList(view.stopped)} stopped without a result (cancelled, stale or skipped). Re-run it; it merges once it passes.`, overridable: true }
+  }
   if (view.pending > 0) {
     return { code: 'CI_PENDING', message: `CI is still running on this commit (${view.pending} check${view.pending === 1 ? '' : 's'} left). Merge once it passes.`, overridable: true }
   }

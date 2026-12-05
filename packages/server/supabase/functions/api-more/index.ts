@@ -12,6 +12,8 @@
  *          Also groups moved for the same budgets: the quality gate (ADR 0102,
  *          from api-ext), lessons and clusters and content quality (from api),
  *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
+ *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
+ *          2026-12-05).
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -44,6 +46,9 @@ import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-underst
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
+import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
+import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
+import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 
 ensureSentry('api-more')
 
@@ -85,6 +90,13 @@ registerCostsRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)
+
+// The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
+registerRecipeIngestRoutes(app)
+
+// Moved from api at its upload budget (2026-12-05): MCP usage and org keys, the in-app assistant.
+registerMcpAdminRoutes(app)
+registerSdkAssistantRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -31,6 +31,7 @@
  */
 
 import { DEFAULT_SCREEN_DROP, DEFAULT_SCREEN_FLOOR, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
+import { isCheckConfigPath } from './check-config-paths.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
@@ -349,6 +350,16 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
   { test: hasWord(PERMISSION_WORDS), what: 'permissions' },
   { test: hasWord(SECRET_WORDS), what: 'secrets' },
   { test: hasWord(PAYMENT_WORDS), what: 'payments' },
+  // 2026-12-05: config that can silence a check, or carries security headers,
+  // access rules or server code, ships only with a person's eye on it.
+  {
+    test: (p) => isCheckConfigPath(p),
+    what: 'checks and build config',
+  },
+  { re: /(^|\/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.c?js|bunfig\.toml)$/i, what: 'dependencies' },
+  { re: /(^|\/)(next\.config\.[cm]?[jt]s|middleware\.[cm]?[jt]s|_headers|_redirects)$|^(?:[^/]+\/){0,2}(?:src\/)?proxy\.[cm]?[jt]s$/i, what: 'security headers' },
+  { re: /(^|\/)(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json)$/i, what: 'access rules' },
+  { re: /(^|\/)supabase\/functions\//i, what: 'server functions' },
   {
     re: /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]+\.tf|config\.toml|vercel\.json|netlify\.toml|wrangler\.toml|firebase\.json|capacitor\.config\.[cm]?[jt]s(on)?|AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|app\.json|eas\.json)$|(^|\/)\.env[^/]*$/i,
     what: 'deploy and app configuration',

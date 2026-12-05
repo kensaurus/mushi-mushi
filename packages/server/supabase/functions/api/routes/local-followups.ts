@@ -59,7 +59,9 @@ import {
   localFollowupSkipDedupe,
 } from '../../_shared/local-followup.ts';
 import { dbError, callerCanAccessProject, parseUuidParam } from '../shared.ts';
-import { workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
+import { codeWorkRefusal, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
+import { isWorkerOnlyKey } from '../../_shared/work-claims.ts';
+import { safetyCheck } from '../../_shared/safety-stops.ts';
 
 const llog = log.child('local-followups');
 
@@ -69,7 +71,8 @@ type Ctx = Context<{ Variables: Variables }>;
  * Whether the calling worker may run a review follow-up (a coding agent on the repo) for this
  * app: codeWorkRefusal over every live machine of its key and their lanes for the app
  * (workerFollowupRefusal). 2026-12-05: a "Captures only" lane on a machine without the sandbox
- * started one. A person, or a key with no worker machine, is not refused.
+ * started one. A worker-only key with no live machine (revoked, or never reported) has no sandbox
+ * on record: refused. A person, or an MCP key, is not refused.
  */
 async function followupRefusal(c: Ctx, db: ReturnType<typeof getServiceClient>, projectId: string): Promise<CodeWorkRefusal | null | { error: string }> {
   const keyId = c.get('apiKeyId') as string | undefined;
@@ -77,7 +80,7 @@ async function followupRefusal(c: Ctx, db: ReturnType<typeof getServiceClient>, 
   const hosts = await db.from('work_hosts').select('id, hostname, status').eq('api_key_id', keyId).is('revoked_at', null);
   if (hosts.error) return { error: hosts.error.message };
   const rows = (hosts.data ?? []) as Array<{ id: string; hostname: string | null; status: unknown }>;
-  if (rows.length === 0) return null;
+  if (rows.length === 0) return isWorkerOnlyKey(c) ? codeWorkRefusal({}, null) : null;
   const lanes = await db.from('work_lanes').select('host_id, min_severity').in('host_id', rows.map((h) => h.id)).eq('project_id', projectId);
   if (lanes.error) return { error: lanes.error.message };
   const laneRows = (lanes.data ?? []) as Array<{ host_id: string; min_severity: string | null }>;
@@ -367,6 +370,11 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (noCode && 'error' in noCode) return c.json({ ok: false, error: { code: 'DB_ERROR', message: noCode.error } }, 500);
     // The claim's order: "Captures only" first, then (a safety stop, then) no sandbox.
     if (noCode?.kind === 'captures_only') return c.json({ ok: false, error: { code: 'LANE_MODE', message: noCode.reason } }, 409);
+    // "Pause: Coding agents" and the app's safety stops (ADR 0092): a round
+    // pushes to the PR branch, as a fix does. No fix_events row is written, so
+    // the same round runs once the pause is lifted.
+    const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
+    if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
 
     const review = await loadFixReviewRow(db, attempt.id);

@@ -78,20 +78,22 @@ export async function loadQualityPolicy(db: SupabaseClient, projectId: string): 
 }
 
 /** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */
-export async function fixMadeBy(db: SupabaseClient, attempt: QualityAttempt): Promise<{ model: string | null; agent: string | null; lane: string | null }> {
-  const { data } = await db
-    .from('work_claims')
-    .select('model, agent, lane_id, claimed_at')
-    .eq('fix_attempt_id', attempt.id)
-    .order('claimed_at', { ascending: true })
-    .limit(1)
-  const claim = ((data ?? []) as Array<{ model?: string | null; agent?: string | null; lane_id?: string | null }>)[0] ?? null
+export async function fixMadeBy(
+  db: SupabaseClient,
+  attempt: QualityAttempt,
+): Promise<{ model: string | null; agent: string | null; lane: string | null; asked?: { model: string | null; agent: string | null } | null }> {
+  const read = (cols: string) => db.from('work_claims').select(cols).eq('fix_attempt_id', attempt.id).order('claimed_at', { ascending: true }).limit(1)
+  // ADR 0121: asked_* is the lane's ask when the worker ran something else (missing before migration 20261205815200).
+  let { data, error } = await read('model, agent, lane_id, claimed_at, asked_model, asked_agent')
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ data } = await read('model, agent, lane_id, claimed_at'))
+  const claim = ((data ?? []) as Array<{ model?: string | null; agent?: string | null; lane_id?: string | null; asked_model?: string | null; asked_agent?: string | null }>)[0] ?? null
   let lane: string | null = null
   if (claim?.lane_id) {
     const { data: l } = await db.from('work_lanes').select('name').eq('id', claim.lane_id).maybeSingle()
     lane = (l as { name?: string } | null)?.name ?? null
   }
-  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane }
+  const asked = claim && (claim.asked_model || claim.asked_agent) ? { model: claim.asked_model ?? null, agent: claim.asked_agent ?? null } : null
+  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
 }
 
 async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' | 'fresh_eyes', headSha: string, branch: string | null) {

@@ -2372,6 +2372,13 @@ async function dispatchToCloudAgent(
 ): Promise<Response> {
   const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, trace } = ctx;
   const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
+  // Never Cursor's account default: it may be a cheaper model than anyone chose,
+  // and the fix would carry no model record (ADR 0102). Refused before any call.
+  if (requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
+    throw new Error(
+      'No Cursor model is chosen for this app, and Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
+    );
+  }
   const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
   const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
   if (!repo) {
@@ -2519,7 +2526,9 @@ async function dispatchToCloudAgent(
   };
   // The model the agent was asked to run (Cursor model id plus params), so
   // the Fix card says what ran instead of leaving it blank.
+  // GitHub's agent picks its own model: name the agent, so the record never reads as blank.
   if (model) attemptUpdate.llm_model = model.slice(0, 200);
+  else if (requestedAgent === 'github_cloud_agent') attemptUpdate.llm_model = 'github-copilot-agent';
   if (requestedAgent === 'cursor_cloud') {
     attemptUpdate.cursor_agent_id = result.externalAgentId;
     if (result.externalRunId) attemptUpdate.cursor_run_id = result.externalRunId;
@@ -2783,7 +2792,7 @@ async function automaticFixGateVerdict(
 
   const { data: reportRow, error: reportErr } = await db
     .from('reports')
-    .select('source, proactive_trigger, confidence, custom_metadata, stage2_confidence:stage2_analysis->confidence, env_platform:environment->>platform')
+    .select('source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
     .eq('id', reportId)
     .eq('project_id', projectId)
     .maybeSingle();
@@ -2795,7 +2804,10 @@ async function automaticFixGateVerdict(
     proactive_trigger: (r.proactive_trigger as string | null) ?? null,
     confidence: typeof r.confidence === 'number' ? r.confidence : null,
     custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
-    stage2_analysis: { confidence: r.stage2_confidence },
+    stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
+    summary: (r.summary as string | null) ?? null,
+    title: (r.title as string | null) ?? null,
+    description: (r.description as string | null) ?? null,
   };
 
   const { data: attempts, error: attemptsErr } = await db

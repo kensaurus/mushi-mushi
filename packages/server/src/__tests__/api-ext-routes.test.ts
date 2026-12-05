@@ -24,7 +24,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'pipeline', register: 'registerPipelineRoutes', count: 3 },
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
-  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
@@ -116,6 +115,11 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'ops', register: 'registerOpsRoutes', count: 11 },
   // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
   { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
+  // 2026-12-05 api-ext at its budget -> api-more: the design CI push, portfolio resources, recipe drift.
+  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
+  // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
+  { file: 'mcp-admin', register: 'registerMcpAdminRoutes', count: 8 },
+  { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {

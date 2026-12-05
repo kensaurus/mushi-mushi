@@ -144,7 +144,8 @@ async function createCursorAgentRun(opts: {
     method: 'POST',
     body: JSON.stringify({
       prompt: { text: opts.prompt },
-      model: opts.model || 'default',
+      // Never 'default' (Cursor picks): the caller names the model (orchestrator.ts refuses none).
+      model: opts.model,
       source: {
         repository: opts.repoUrl,
         ref: 'main',

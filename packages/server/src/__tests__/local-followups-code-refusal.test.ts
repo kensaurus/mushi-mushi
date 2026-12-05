@@ -64,12 +64,14 @@ type Handler = (c: unknown, next?: () => Promise<void>) => Promise<unknown> | un
 class FakeApp {
   routes: Array<{ method: string; path: string; handlers: Handler[] }> = []
   apiKeyId: string | undefined
+  /** How the caller signed in: a person (default) or a key with these scopes. */
+  auth: { authMethod?: string; apiKeyScopes?: string[] } = {}
   get(path: string, ...h: Handler[]) { this.routes.push({ method: 'GET', path, handlers: h }) }
   post(path: string, ...h: Handler[]) { this.routes.push({ method: 'POST', path, handlers: h }) }
   async call(method: string, path: string, params: Record<string, string>): Promise<Res> {
     const route = this.routes.find((r) => r.method === method && r.path === path)
     if (!route) throw new Error(`no route ${method} ${path}`)
-    const vars: Record<string, unknown> = { userId: 'u1', apiKeyId: this.apiKeyId }
+    const vars: Record<string, unknown> = { userId: 'u1', apiKeyId: this.apiKeyId, ...this.auth }
     const c = {
       req: { json: async () => ({}), param: (k: string) => params[k], header: () => undefined, query: () => undefined },
       get: (k: string) => vars[k],
@@ -199,6 +201,18 @@ describe('review follow-ups follow the rule for code work', () => {
     app.apiKeyId = undefined
     expect(await offered()).toBe(1)
     app.apiKeyId = 'some-cli-key'
+    expect(await offered()).toBe(1)
+  })
+
+  it('a worker-only key with no live machine (revoked, never reported) is refused; an MCP key is not', async () => {
+    seed([host(HOST, SANDBOXED, { revoked_at: '2026-12-05T00:00:00Z' })], [lane('l1', HOST, null)])
+    app.auth = { authMethod: 'apiKey', apiKeyScopes: ['worker:run'] }
+    expect(await offered()).toBe(0)
+    const refused = await claim()
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.code).toBe('SANDBOX_REQUIRED')
+    expect(db.table('fix_events')).toHaveLength(0)
+    app.auth = { authMethod: 'apiKey', apiKeyScopes: ['worker:run', 'mcp:write'] }
     expect(await offered()).toBe(1)
   })
 

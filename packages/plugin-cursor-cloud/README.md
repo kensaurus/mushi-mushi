@@ -86,8 +86,8 @@ const handler = createCursorCloudPlugin({
   severityThreshold: 'critical',
   // Optional: branch/ref the agent starts from (repos[].startingRef).
   startingRef: 'main',
-  // Optional: default is composer-2.5 (sent as model.id).
-  model: 'composer-2.5',
+  // Required: the Cursor model id (sent as model.id). There is no default.
+  model: 'grok-4.7',
   // Optional: default is true (top-level autoCreatePR; Cursor opens drafts).
   autoCreatePR: true,
 })
@@ -112,7 +112,7 @@ can check the step back in. Without `MUSHI_API_KEY` the step stays `running`.
 | `repoUrl` | string | recommended | — | Target repo URL (`https://github.com/org/repo`, sent as `repos[].url`). If omitted, the plugin does nothing. |
 | `startingRef` | string | no | repo default branch | Branch/ref the agent starts from (`repos[].startingRef`). |
 | `severityThreshold` | `'low' \| 'medium' \| 'high' \| 'critical'` | no | `'critical'` | Minimum severity that triggers a run. |
-| `model` | string | no | `'composer-2.5'` | Cursor model id (`model.id`). |
+| `model` | string | yes | none | Cursor model id (`model.id`). The plugin refuses to start without one. |
 | `autoCreatePR` | boolean | no | `true` | Whether Cursor should open a (draft) PR. Sent as top-level `autoCreatePR` in v1. |
 | `apiBase` | string | no | `https://api.cursor.com` | Override for proxies / tests. |
 | `fetchImpl` | `typeof fetch` | no | global `fetch` | Override for tests. |
@@ -171,7 +171,7 @@ server its events (the value set when that plugin is installed).
 Every dispatch writes one line to your server's log:
 
 ```
-[cursor-cloud] dispatched {"agentId":"agent_…","reportId":"…","model":"composer-2.5"}
+[cursor-cloud] dispatched {"agentId":"agent_…","reportId":"…","model":"grok-4.7"}
 ```
 
 Mushi Mushi does not see these dispatches; check spend on your Cursor dashboard.
@@ -199,4 +199,4 @@ MIT. See [LICENSE](./LICENSE).
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 82 edge functions · 653 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 82 edge functions · 662 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

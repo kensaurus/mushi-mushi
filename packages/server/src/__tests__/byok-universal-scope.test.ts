@@ -431,7 +431,7 @@ describe('spend-down first pick with a universal Cursor key (ADR 0028, ADR 0031)
     const fake = makeFakeDb({
       projects,
       organization_members: members,
-      project_settings: projects.map((p) => ({ project_id: p.id, autofix_enabled: true, cursor_api_key_ref: null })),
+      project_settings: projects.map((p) => ({ project_id: p.id, autofix_enabled: true, autofix_mode: 'confident', cursor_api_key_ref: null })),
       project_repos: projects.map((p) => ({ project_id: p.id })),
       byok_keys: [
         { ...cursor(UNIVERSAL, { owner_user_id: OWNER }), provider_slug: 'cursor' },
@@ -513,7 +513,7 @@ describe('a database without owner_user_id yet (deploy before db push)', () => {
       makeFakeDb({
         projects,
         organization_members: members,
-        project_settings: projects.map((p) => ({ project_id: p.id, autofix_enabled: true, cursor_api_key_ref: null })),
+        project_settings: projects.map((p) => ({ project_id: p.id, autofix_enabled: true, autofix_mode: 'confident', cursor_api_key_ref: null })),
         project_repos: projects.map((p) => ({ project_id: p.id })),
         byok_keys: [{ id: ORG_KEY, provider_slug: 'cursor', project_id: null, organization_id: ORG_MUSHI, priority: 100, status: 'active', test_status: 'ok' }],
       }),

@@ -62,6 +62,7 @@ import { createHealthGate } from '../_shared/health-gate.ts'
 import { runAutoDecide } from './auto-decide.ts'
 import { runAutoExpire } from '../_shared/report-expiry.ts'
 import { log } from '../_shared/logger.ts'
+import { safetyCheck } from '../_shared/safety-stops.ts'
 
 const GH_HEADERS = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
 
@@ -164,13 +165,19 @@ async function followupCursorKey(db: SupabaseClient, projectId: string) {
     cacheKey = r.keyId ? `key:${r.keyId}` : `${r.source}:${projectId}`
     keyId = r.keyId
   }
-  let model: string | null = null
-  if (settings.model) {
-    const check = validateCursorModel(settings.model, await cursorModelsCached(cacheKey, apiKey, new Date()))
-    if (!check.ok) return { ok: false as const, reason: `The follow-up model cannot run (${check.detail ?? check.reason}).` }
-    model = check.model
+  // The follow-up model, else the app's own Cursor model; never Cursor's account default.
+  let spec = settings.model
+  if (!spec) {
+    const { data: ps } = await db.from('project_settings').select('cursor_default_model').eq('project_id', projectId).maybeSingle()
+    const appModel = (ps as { cursor_default_model?: string | null } | null)?.cursor_default_model
+    spec = typeof appModel === 'string' && appModel.trim() ? appModel.trim() : null
   }
-  return { ok: true as const, apiKey, model, keyId }
+  if (!spec) {
+    return { ok: false as const, reason: 'No model is chosen for review changes or for this app, so no agent starts. Choose one in Settings > AI keys.' }
+  }
+  const check = validateCursorModel(spec, await cursorModelsCached(cacheKey, apiKey, new Date()))
+  if (!check.ok) return { ok: false as const, reason: `The follow-up model cannot run (${check.detail ?? check.reason}).` }
+  return { ok: true as const, apiKey, model: check.model, keyId }
 }
 
 async function githubBehindBy(token: string, ref: GithubRepoRef, base: string, head: string): Promise<number> {
@@ -313,6 +320,7 @@ const liveDeps: MergeQueueDeps = {
   markKeyUsedUp: markCursorKeyExhausted,
   train: trainDeps,
   cursorKey: followupCursorKey,
+  safety: (db, projectId) => safetyCheck(db as never, projectId, 'fix', { log }),
   createAgent: async (apiKey, input) => ({ agentId: (await createCursorAgentV1({ apiKey }, input)).agent.id }),
   agentDone: async (apiKey, agentId) => {
     const agent = await getCursorAgent({ apiKey }, agentId)

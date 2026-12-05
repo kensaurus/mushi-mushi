@@ -363,6 +363,13 @@ describe('spend_down_idle', () => {
     expect(r.findings[0].message).not.toContain('no app uses this key')
     expect(r.findings[0].fix).toMatch(/runs out or is removed/)
   })
+  it('says the apps draft fixes only when asked, and how to change it, when the dial holds the key back', () => {
+    const idleNote = 'The app this key would pay for drafts a fix only when you ask, so the key spends nothing on its own.'
+    const r = evaluateSpendDownIdle([row({ idleNote, idleKind: 'dial' })], NOW)
+    expect(r.findings[0].message).toContain('drafts a fix only when you ask')
+    expect(r.findings[0].fix).toMatch(/Draft fixes for confident diagnoses/)
+    expect(r.findings[0].fix).not.toMatch(/Nothing to change|Turn auto-fix on/)
+  })
   it('finds a key whose last tick settled every open report', () => {
     const r = evaluateSpendDownIdle([row({
       servedProjectIds: ['p1'],

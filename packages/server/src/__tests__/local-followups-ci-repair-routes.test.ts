@@ -14,7 +14,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
-const state = vi.hoisted(() => ({ db: null as unknown, liveHead: '' }))
+const ALLOWED = { allowed: true, tripped: [] }
+const state = vi.hoisted(() => ({ db: null as unknown, liveHead: '', safety: { allowed: true, tripped: [] } as Record<string, unknown>, safetyAsked: [] as string[] }))
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -39,6 +40,12 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: async () => 'gh-token',
   fetchPullRequestDetails: async () => ({ state: 'open', merged: false, headSha: state.liveHead, headRef: 'mushi/fix-1', headRepoId: 7, baseRepoId: 7 }),
   fetchPullRequestFiles: async () => ({ files: [], complete: true }),
+}))
+vi.mock('../../supabase/functions/_shared/safety-stops.ts', () => ({
+  safetyCheck: async (_db: unknown, projectId: string, action: string) => {
+    state.safetyAsked.push(`${projectId}:${action}`)
+    return state.safety
+  },
 }))
 vi.mock('../../supabase/functions/_shared/ci-jobs.ts', () => ({
   ciGithub: () => ({}),
@@ -124,6 +131,8 @@ beforeEach(() => {
   state.db = db
   app = new FakeApp()
   routes.registerLocalFollowupRoutes(app as never)
+  state.safety = ALLOWED
+  state.safetyAsked = []
 })
 
 const request = () =>
@@ -160,6 +169,19 @@ describe('local CI repair, handed over from the console', () => {
     expect(claim).toMatchObject({ label: 'Local CI repair started', status: 'pending' })
     const again = await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
     expect(again.body.error?.code).toBe('ALREADY_FOLLOWED_UP')
+  })
+
+  it('"Pause: Coding agents" refuses the round before anything is claimed; lifted, it runs', async () => {
+    request()
+    state.safety = { allowed: false, code: 'PROJECT_PAUSED', reason: 'Coding agents are paused for this app.', stopId: null, tripped: [] }
+    const paused = await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
+    expect(paused.status).toBe(409)
+    expect(paused.body.error).toEqual({ code: 'PROJECT_PAUSED', message: 'Coding agents are paused for this app.' })
+    expect(state.safetyAsked).toEqual([`${P}:fix`])
+    expect(db.table('fix_events').some((e) => e.dedupe_key === `local-followup:${F}:${HEAD}`)).toBe(false)
+    state.safety = ALLOWED
+    const res = await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
+    expect(res.status).toBe(200)
   })
 
   it('without a request, a merge review is still nothing to follow up', async () => {

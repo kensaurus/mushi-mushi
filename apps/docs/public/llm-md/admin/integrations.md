@@ -58,7 +58,7 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 | Field | Description |
 |-------|-------------|
 | **API Key** | Your Cursor API key (`crsr_…`), stored encrypted in Supabase Vault; never shown again in the UI |
-| **Default model** | Optional Cursor model id (for example `composer-2.5`); blank uses your Cursor account default |
+| **Default model** | The Cursor model id every Cursor agent runs (for example `grok-4.7`). Required: with none, no Cursor agent starts and the fix says why |
 | **Auto-create PRs** | On by default: Cursor opens a signed draft PR when the agent finishes. Turn off to review the branch first. |
 
 With a key saved, Mushi Mushi can dispatch a Cursor Cloud agent to fix a classified

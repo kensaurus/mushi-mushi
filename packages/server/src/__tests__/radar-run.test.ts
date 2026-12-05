@@ -463,7 +463,7 @@ describe('operator detectors in the scheduled run (Plan 020 Phase 2)', () => {
         { id: P_B, name: 'other', owner_id: 'user-b', organization_id: ORG_B },
         { id: P_C, name: 'served', owner_id: 'user-a', organization_id: ORG_A },
       ],
-      project_settings: [{ project_id: P_C, autofix_enabled: true }],
+      project_settings: [{ project_id: P_C, autofix_enabled: true, autofix_mode: 'confident' }],
       project_repos: [{ project_id: P_C }],
       byok_keys: [{
         id: 'cur-org', project_id: null, organization_id: ORG_A, provider_slug: 'cursor', label: 'org expiring', key_hint: 'crsr',

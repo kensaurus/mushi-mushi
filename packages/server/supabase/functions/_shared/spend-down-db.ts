@@ -367,8 +367,10 @@ export async function keyProjects(
 ): Promise<{
   ids: string[]
   settings: Map<string, Record<string, unknown>>
-  /** Set when this key pays for nothing because another key of the same scope is first. */
+  /** Why this key pays for nothing, when Mushi can say: another key of the same scope is first, its
+   *  Cursor account cannot reach the repo, or the apps it would pay for draft fixes only when asked. */
   idleNote: string | null
+  idleKind?: SpendDownIdleKind | null
 }> {
   let projectQuery
   if (key.project_id) {
@@ -451,6 +453,7 @@ export async function keyProjects(
   const legacy = (id: string) => liveLegacy.has(id)
 
   const pool = (keysRes.data ?? []) as unknown as Array<CursorPoolKey & { label?: string | null }>
+  const askOnly = new Set(projects.filter((p) => effectiveAutofixMode(settings.get(p.id)) === 'on_request').map((p) => p.id))
   const candidates = projects.map((p) => ({
     id: p.id,
     organization_id: p.organization_id,
@@ -478,5 +481,23 @@ export async function keyProjects(
   const reachNote = ids.length === 0 && blockedRepos.length > 0
     ? `This key's Cursor account cannot reach ${blockedRepos[0]}${blockedRepos.length > 1 ? ` and ${blockedRepos.length - 1} more` : ''}. Connect GitHub in Cursor.`
     : null
-  return { ids, settings, idleNote: ids.length === 0 ? (reachNote ?? spendDownOutrankNote(key.id, candidates, pool)) : null }
+  if (ids.length > 0) return { ids, settings, idleNote: null, idleKind: null }
+  if (reachNote) return { ids, settings, idleNote: reachNote, idleKind: 'reach' }
+  // Since 2026-12-05 an app whose dial nobody set drafts fixes only when asked, so a key that
+  // would pay for it spends nothing. Say so, instead of an empty list.
+  const askedOnly = askOnly.size === 0
+    ? []
+    : spendDownProjectIds(key, candidates.map((p) => (askOnly.has(p.id) ? { ...p, autofix_enabled: true } : p)), pool, reaches)
+  if (askedOnly.length > 0) return { ids, settings, idleNote: spendDownDialNote(askedOnly.length), idleKind: 'dial' }
+  const outrank = spendDownOutrankNote(key.id, candidates, pool)
+  return { ids, settings, idleNote: outrank, idleKind: outrank ? 'outranked' : null }
+}
+
+export type SpendDownIdleKind = 'outranked' | 'reach' | 'dial'
+
+/** The idle line for a key whose apps draft fixes only when someone asks. */
+export function spendDownDialNote(apps: number): string {
+  const which = apps === 1 ? 'The app this key would pay for drafts' : `The ${apps} apps this key would pay for draft`
+  const where = apps === 1 ? 'that app' : 'each app it should spend on'
+  return `${which} a fix only when you ask, so the key spends nothing on its own. To let it, set Settings > General > Fixes to "Draft fixes for confident diagnoses" on ${where}.`
 }

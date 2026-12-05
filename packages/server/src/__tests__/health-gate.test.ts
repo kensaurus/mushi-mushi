@@ -231,12 +231,13 @@ async function tick(gate: HealthGate | undefined): Promise<Recorded> {
     finalize: (async () => {
       calls.push('finalize')
     }) as never,
-    cursorKey: async () => ({ ok: true, apiKey: 'k', model: null }),
+    cursorKey: async () => ({ ok: true, apiKey: 'k', model: 'grok-4.7' }),
     createAgent: async (_k, input) => {
       calls.push(`agent ${input.prUrl}`)
       return { agentId: 'bc-1' }
     },
     agentDone: async () => ({ done: false, result: null }),
+    safety: async () => ({ allowed: true, tripped: [] }),
     requeueReview: (async () => {}) as never,
     ...(gate ? { healthGate: gate } : {}),
   }

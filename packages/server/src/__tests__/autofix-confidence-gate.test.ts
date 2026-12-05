@@ -12,19 +12,24 @@ import {
 } from '../../supabase/functions/_shared/autofix-brakes.ts'
 
 const personReport = { source: null, proactive_trigger: null, confidence: 0.4 }
+const surePersonReport = { source: 'widget', proactive_trigger: null, confidence: 0.9 }
 const rageTapGuess = { source: 'sentry', proactive_trigger: null, confidence: 0.55 }
 const confidentCheck = { source: 'code_audit', confidence: 0.92 }
 
-describe('isLowConfidenceReport (mirrors apps/admin/src/lib/fixOffer.ts)', () => {
+describe('isLowConfidenceReport (the console Fix button, fixOffer.ts, still leads for a person: a person pressing it decides)', () => {
   it('uses the console number', () => {
     expect(CONFIDENT_DIAGNOSIS_MIN).toBe(0.8)
   })
 
-  it('a person-sent report is never low confidence, whatever the score', () => {
+  // 2026-12-05: anyone can send a widget report, so a person's report gets no pass on the score.
+  it('a person-sent report needs the same confidence as any other; only the owner test sample is exempt', () => {
     expect(reportFromPerson(personReport)).toBe(true)
-    expect(isLowConfidenceReport(personReport)).toBe(false)
-    // A rage-click prompt opens the widget; the person still sends it.
-    expect(isLowConfidenceReport({ proactive_trigger: 'rage-click', confidence: 0.1 })).toBe(false)
+    expect(isLowConfidenceReport(personReport)).toBe(true)
+    expect(isLowConfidenceReport({ source: 'widget', confidence: 0.5 })).toBe(true)
+    expect(isLowConfidenceReport(surePersonReport)).toBe(false)
+    // A rage-click prompt opens the widget; the person sends it, and the score still decides.
+    expect(reportFromPerson({ proactive_trigger: 'rage-click', confidence: 0.1 })).toBe(true)
+    expect(isLowConfidenceReport({ proactive_trigger: 'rage-click', confidence: 0.1 })).toBe(true)
     // The owner's own test sample.
     expect(isLowConfidenceReport({ source: 'sentry', custom_metadata: { source: 'admin_test_report' }, confidence: 0 })).toBe(false)
   })
@@ -42,7 +47,8 @@ describe('isLowConfidenceReport (mirrors apps/admin/src/lib/fixOffer.ts)', () =>
   it('an audit-loop finding filed through the widget is a machine finding, not a person', () => {
     expect(isLowConfidenceReport({ source: 'widget', custom_metadata: { source: 'audit-loop-2026-10-26' }, confidence: 0.5 })).toBe(true)
     expect(isLowConfidenceReport({ source: 'widget', platform: 'audit', confidence: 0.5 })).toBe(true)
-    expect(isLowConfidenceReport({ source: 'widget', platform: 'web', confidence: 0.1 })).toBe(false)
+    expect(reportFromPerson({ source: 'widget', platform: 'web', confidence: 0.1 })).toBe(true)
+    expect(reportFromPerson({ source: 'widget', platform: 'audit', confidence: 0.5 })).toBe(false)
   })
 
   it('a machine finding at or over the bar is confident; Stage 2 fills an empty column', () => {
@@ -78,9 +84,32 @@ describe('decideAutomaticFixGate', () => {
     }
   })
 
-  it('"confident" starts on a person report and a confident finding', () => {
-    expect(decideAutomaticFixGate({ mode: 'confident', report: personReport, attempts: [] })).toEqual({ allowed: true })
+  it('"confident" starts on a confident person report and a confident finding', () => {
+    expect(decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts: [] })).toEqual({ allowed: true })
     expect(decideAutomaticFixGate({ mode: 'confident', report: confidentCheck, attempts: [] })).toEqual({ allowed: true })
+  })
+
+  it('"confident" does not start on an anonymous widget report Mushi is unsure of', () => {
+    const v = decideAutomaticFixGate({ mode: 'confident', report: { source: 'widget', confidence: 0.5 }, attempts: [] })
+    expect(v).toMatchObject({ allowed: false, brake: 'low_confidence' })
+    if (!v.allowed) expect(v.reason).toBe('Skipped: a person reported it, but Mushi is only 50% sure of the cause, so Mushi drafts a fix only when you ask.')
+  })
+
+  it('a content claim (a price, a translation…) is never started on its own, in any position, however sure', () => {
+    const price = { source: 'widget', confidence: 0.99, summary: 'Plus price is wrong', description: 'The price of Plus is wrong, it should be 500 yen.' }
+    const labelled = { source: 'widget', confidence: 0.95, summary: 'Lesson 3 wording', stage2_analysis: { contentClaim: 'translation' } }
+    for (const mode of ['confident'] as const) {
+      const v = decideAutomaticFixGate({ mode, report: price, attempts: [] })
+      expect(v).toMatchObject({ allowed: false, brake: 'content_claim' })
+      if (!v.allowed) expect(v.reason).toContain('a price is wrong')
+      expect(decideAutomaticFixGate({ mode, report: labelled, attempts: [] })).toMatchObject({ allowed: false, brake: 'content_claim' })
+    }
+    for (const mode of ['diagnose_only', 'on_request'] as const) {
+      expect(decideAutomaticFixGate({ mode, report: price, attempts: [] }).allowed).toBe(false)
+    }
+    // Stage 2 saying "none" and code words keep a real bug fixable.
+    const bug = { source: 'widget', confidence: 0.95, summary: 'Checkout button does nothing', stage2_analysis: { contentClaim: 'none' } }
+    expect(decideAutomaticFixGate({ mode: 'confident', report: bug, attempts: [] })).toEqual({ allowed: true })
   })
 
   it('"confident" does not start on a machine guess', () => {
@@ -116,6 +145,6 @@ describe('decideAutomaticFixGate', () => {
 
   it('a failed try on a confident bug does not stop the retry (the other brakes still apply)', () => {
     const failed = [{ status: 'failed', failure_category: 'no_relevant_code' }]
-    expect(decideAutomaticFixGate({ mode: 'confident', report: personReport, attempts: failed })).toEqual({ allowed: true })
+    expect(decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts: failed })).toEqual({ allowed: true })
   })
 })

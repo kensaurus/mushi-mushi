@@ -95,6 +95,7 @@ import {
   onePerGroup,
   parseClaimDone,
   missingColumn,
+  ranModelLabel,
   selectWithFallback,
   accountRoutingFrom,
   parseHostGuards,
@@ -117,6 +118,8 @@ import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-lo
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
+import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
+import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 
@@ -372,11 +375,46 @@ interface CandidateReport {
   lane?: string | null
   description?: string | null
   signal_promoted_at?: string | null
+  /** Read for selfPickBlock: how sure the diagnosis is, and whether it is content, not code. */
+  summary?: string | null
+  title?: string | null
+  confidence?: number | null
+  proactive_trigger?: string | null
+  custom_metadata?: Record<string, unknown> | null
+  stage2_confidence?: unknown
+  stage2_content_claim?: string | null
+  env_platform?: string | null
   /** A queued combined fix (ADR 0111): the other reports fixed with this one, in one PR. */
   combined?: string[]
 }
 
-const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at'
+const CANDIDATE_COLUMNS =
+  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+
+/**
+ * A lane picks an open report on its own only when the diagnosis is sure and
+ * the report is about code, not content (autofix-brakes.ts selfPickBlock). A
+ * person who promoted it, or queued it, already decided.
+ * @internal Exported for tests.
+ */
+export function laneMayPick(r: CandidateReport): boolean {
+  if (r.signal_promoted_at) return true
+  return selfPickBlock(candidateDiagnosis(r)) == null
+}
+
+function candidateDiagnosis(r: CandidateReport) {
+  return {
+    source: r.source,
+    platform: r.env_platform ?? null,
+    proactive_trigger: r.proactive_trigger ?? null,
+    confidence: r.confidence ?? null,
+    custom_metadata: r.custom_metadata ?? null,
+    stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
+    summary: r.summary ?? null,
+    title: r.title ?? null,
+    description: r.description ?? null,
+  }
+}
 
 /**
  * The reports a lane may claim now, in order: its queue (a person's order;
@@ -403,10 +441,13 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       .order('position', { ascending: true })
       .order('created_at', { ascending: true })
       .limit(QUEUE_HEAD)
-  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null }
-  let read = await readQueue('report_id, position, created_at, combined_report_ids')
+  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null; source?: string | null }
+  let read = await readQueue('report_id, position, created_at, combined_report_ids, source')
   // Before migration 20261204700000: no combined fixes yet.
   if (read.error?.code === '42703') read = await readQueue('report_id, position, created_at')
+  // Queued by a person in the console: their decision. Filed and queued by a key
+  // (an agent or a script), or put back after a failed run: not a person's.
+  const queuedByPerson = new Set(((read.data ?? []) as unknown as QueueRow[]).filter((r) => r.source === 'console').map((r) => r.report_id))
   if (read.error) throw new Error(`work queue read failed: ${read.error.message}`)
   const queueRows = (read.data ?? []) as unknown as QueueRow[]
   // A combined fix (ADR 0111) waits in the queue for a daemon that takes it.
@@ -439,6 +480,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[]))
     .filter((r) => meetsSeverityFloor(r.severity, floor))
     .filter((r) => signalDispatchBlock(r) == null)
+    .filter(laneMayPick)
 
   let queuedReports: CandidateReport[] = []
   if (queued.length) {
@@ -451,6 +493,9 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       // A guess no person promoted leaves the queue too: no claim may take it, and it
       // would hold a place under QUEUE_MAX. Promoted, it can be queued again.
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
+      // Content, not code (a price, a translation…): only a person in the console may send it to an agent.
+      // It stays queued, so the console shows it waiting; a person re-queues it from there to run it.
+      else if (!queuedByPerson.has(id) && contentClaimOf(candidateDiagnosis(r))) continue
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(combinedOf.has(id) ? { ...r, combined: combinedOf.get(id) } : r)
     }
@@ -555,7 +600,7 @@ async function busyReportGroups(db: Db, ranked: readonly CandidateReport[], queu
  */
 async function claimCombinedChildren(
   db: Db,
-  lead: { claimId: string; reportId: string; laneId: string; hostId: string; projectId: string; leaseUntil: string; now: Date },
+  lead: { claimId: string; reportId: string; laneId: string; hostId: string; projectId: string; leaseUntil: string; now: Date; madeBy: { model: string | null; agent: string | null } },
   ids: readonly string[],
 ): Promise<string[]> {
   const want = [...new Set(ids)].filter((id) => id !== lead.reportId).slice(0, TOGETHER_MAX_PER_PR - 1)
@@ -576,11 +621,10 @@ async function claimCombinedChildren(
   const went: string[] = []
   for (const id of want) {
     if (togetherSkip(byId.get(id), id, facts)) continue
-    const { error } = await db
-      .from('work_claims')
-      .insert({ kind: 'fix', lane_id: lead.laneId, host_id: lead.hostId, project_id: lead.projectId, report_id: id, status: 'active', from_queue: true, lease_until: lead.leaseUntil, claimed_at: lead.now.toISOString(), combined_into: lead.claimId })
-      .select('id')
-      .single()
+    // Each child names the lead's model too (ADR 0102): the same run wrote all of them.
+    const base = { kind: 'fix', lane_id: lead.laneId, host_id: lead.hostId, project_id: lead.projectId, report_id: id, status: 'active', from_queue: true, lease_until: lead.leaseUntil, claimed_at: lead.now.toISOString(), combined_into: lead.claimId }
+    let { error } = await db.from('work_claims').insert({ ...base, ...lead.madeBy }).select('id').single()
+    if (error?.code === '42703' || error?.code === 'PGRST204') ({ error } = await db.from('work_claims').insert(base).select('id').single())
     // 23505: another lane or worker holds it now; it drops out of this fix.
     if (!error) went.push(id)
     else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: error.message })
@@ -746,8 +790,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // code work: an agent on the code would have this machine's files and keys in reach. A safety
   // stop says so first.
   if (noCode) return c.json({ ok: true, data: { claim: null, reason: noCode.reason, sandbox: 'required' } })
-  if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
-  if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
+  // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
+  const madeBy = laneMadeBy(lane, cfg)
+  if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg, madeBy)
+  if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg, madeBy)
 
   let candidates
   try {
@@ -759,8 +805,6 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
   if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
-  // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
-  const madeBy = { model: typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null, agent: laneAgentOf(lane) ?? null }
   const won = await claimFirstFree(candidates, async (r) => {
     const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() }
     let { data, error } = await db.from('work_claims').insert({ ...base, ...madeBy }).select('id').single()
@@ -784,7 +828,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
   const combined = won.candidate.combined?.length
-    ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now }, won.candidate.combined)
+    ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now, madeBy }, won.candidate.combined)
     : []
 
   let payload
@@ -805,11 +849,25 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   })
 }
 
+type MadeBy = { model: string | null; agent: string | null }
+
+/**
+ * What a claim records as its maker (ADR 0102). A lane with no model runs its
+ * coding agent's own default: the claim says so ("<agent> default") instead
+ * of leaving the record blank, so the model record still counts it.
+ * @internal Exported for tests.
+ */
+export function laneMadeBy(lane: LaneRow, cfg: LaneConfig): MadeBy {
+  const agent = laneAgentOf(lane) ?? null
+  const model = typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null
+  return { model: model ?? (agent ? `${agent} default` : "worker's agent default"), agent }
+}
+
 /** A `conflicts` lane (ADR 0049): one merge-queue conflict of its clone's repository, under the cap of 2 agents per PR. */
-async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, leaseUntil: string, cfg: LaneConfig): Promise<Response> {
+async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, leaseUntil: string, cfg: LaneConfig, madeBy: MadeBy): Promise<Response> {
   let res
   try {
-    res = await claimConflict(db, lane, now, leaseUntil)
+    res = await claimConflict(db, lane, now, leaseUntil, madeBy)
   } catch (e) {
     wlog.warn('conflict claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read the merge queue. Try again in a minute.', 503)
@@ -834,7 +892,7 @@ async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, lease
 }
 
 /** An `audit` lane (ADR 0050): one audit pass, while the app's hourly audit cap has room. The worker picks the screen itself. */
-async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now: Date, leaseUntil: string, cfg: LaneConfig): Promise<Response> {
+async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now: Date, leaseUntil: string, cfg: LaneConfig, madeBy: MadeBy): Promise<Response> {
   // One pass per lane at a time, whatever its concurrency: a pass owns the
   // lane's audit worktree and its list of screens done on the machine.
   const { data: running, error: runErr } = await db
@@ -861,11 +919,9 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
   if (filed >= AUDIT_FINDINGS_PER_HOUR && !recheck) {
     return c.json({ ok: true, data: { claim: null, reason: `This app already filed ${AUDIT_FINDINGS_PER_HOUR} code-audit findings in the last hour.` } })
   }
-  const { data, error } = await db
-    .from('work_claims')
-    .insert({ kind: 'audit', report_id: null, lane_id: lane.id, host_id: host.id, project_id: lane.project_id, status: 'active', lease_until: leaseUntil, claimed_at: now.toISOString() })
-    .select('id')
-    .single()
+  const auditBase = { kind: 'audit', report_id: null, lane_id: lane.id, host_id: host.id, project_id: lane.project_id, status: 'active', lease_until: leaseUntil, claimed_at: now.toISOString() }
+  let { data, error } = await db.from('work_claims').insert({ ...auditBase, ...madeBy }).select('id').single()
+  if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(auditBase).select('id').single())
   if (error || !data) return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   // The recheck is handed out once per 20 h, done or not: a worker older than
   // ADR 0063 never posts it, and would otherwise get a model pass on every claim
@@ -950,12 +1006,23 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const { data: fix } = await db.from('fix_attempts').select('id, report_id').eq('id', d.fixId).maybeSingle()
     if ((fix as { report_id?: string } | null)?.report_id === own.report_id) fixId = d.fixId
   }
-  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
-  if (fixId) {
-    const { data: claimModel } = await db.from('work_claims').select('model').eq('id', own.id).maybeSingle()
-    const model = (claimModel as { model?: string | null } | null)?.model
-    if (model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
+  // What actually ran (ADR 0121): a worker that fell back to another agent or model says so,
+  // and the claim then names what ran, keeping the lane's ask beside it.
+  const { data: claimModel } = await db.from('work_claims').select('model, agent').eq('id', own.id).maybeSingle()
+  const asked = (claimModel as { model?: string | null; agent?: string | null } | null) ?? null
+  let model = asked?.model ?? null
+  if (d.ranAs) {
+    const ran = ranModelLabel(d.ranAs).slice(0, 120)
+    if (ran !== model || d.ranAs.agent !== (asked?.agent ?? null)) {
+      const moved = await db.from('work_claims').update({ model: ran, agent: d.ranAs.agent, asked_model: model, asked_agent: asked?.agent ?? null }).eq('id', own.id)
+      if (missingColumn(moved.error)) await db.from('work_claims').update({ model: ran, agent: d.ranAs.agent }).eq('id', own.id)
+      // A fix that already took the lane's model (the quality gate copies it) gets what ran.
+      if (fixId && model) await db.from('fix_attempts').update({ llm_model: ran }).eq('id', fixId).eq('llm_model', model)
+      model = ran
+    }
   }
+  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
+  if (fixId && model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
   const endFields = {
     status: 'done',
     outcome: d.outcome,
