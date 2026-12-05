@@ -316,6 +316,11 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               <Btn size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
                 Send test message
               </Btn>
+            ) : !(slackInput.botSet || slackCanPost) ? (
+              // A direct way to connect it (Screens check 2026-12-05: "Disconnected Slack setup has no direct route").
+              <Btn size="sm" variant="ghost" to="/integrations/config#slack">
+                Connect the Slack app
+              </Btn>
             ) : null
           }
         >
@@ -334,19 +339,9 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           <p className="text-xs text-fg-muted">
             {slackInput.botSet || slackCanPost
               ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app, or the older webhook. The team Slack bot further down posts payments, releases and ops alerts only.'}
+              : 'Bug alerts need the Mushi Mushi Slack app, or the older webhook under Advanced. The team Slack bot further down posts payments, releases and ops alerts only.'}
           </p>
-          {/* A direct way to each (Screens check 2026-12-05: "Disconnected Slack setup has no direct route"). */}
-          {!(slackInput.botSet || slackCanPost) ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Btn size="sm" variant="ghost" to="/integrations/config#slack">
-                Connect the Slack app
-              </Btn>
-              <Btn size="sm" variant="ghost" to="#slack-webhook">
-                Use the older webhook
-              </Btn>
-            </div>
-          ) : null}
+
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
           {slackTest && (
             <ResultChip tone={slackTest.ok ? 'success' : 'error'} at={slackTest.at}>

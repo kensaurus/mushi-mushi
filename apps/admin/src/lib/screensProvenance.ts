@@ -124,7 +124,7 @@ export function checkAgain(
   startDay.setHours(0, 0, 0, 0)
   nowDay.setHours(0, 0, 0, 0)
   const calendarDays = Math.max(0, Math.round((nowDay.getTime() - startDay.getTime()) / 86_400_000))
-  const age = calendarDays === 0 ? 'from today' : calendarDays === 1 ? 'from yesterday' : `${calendarDays} days old`
+  const age = calendarDays === 0 ? 'from today' : calendarDays === 1 ? 'from yesterday' : `${Math.max(days, 2)} days old`
   const when = day(startedAt)
   const line = !old
     ? `Your last check is ${age}, and ${fixed === 1 ? '1 of its problems was' : `${fixed} of its problems were`} fixed since.`
