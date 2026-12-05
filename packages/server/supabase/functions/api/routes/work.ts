@@ -104,6 +104,7 @@ import {
   type LaneConfig,
   type MinSeverity,
   CAPTURES_ONLY_QUEUE_REFUSAL,
+  codeWorkRefusal,
   hostRunsSandboxed,
   laneTakesCodeWork,
   sandboxRequiredRefusal,
@@ -728,10 +729,12 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
-  // Takes "Captures only": captures and first-time user tests above, never
-  // code work, whatever the lane's mode. The work_claims insert trigger
-  // refuses a code claim on such a lane too (migration 20261204720000).
-  if (takesCapturesOnly(lane.min_severity)) {
+  // Code work below (a fix, a conflict, an audit) only where codeWorkRefusal allows it: the same
+  // rule as review follow-ups and the heartbeat's capturesOnly (2026-12-05). Captures and
+  // first-time user tests above run no code. The work_claims insert trigger refuses a code claim
+  // on a "Captures only" lane too (migration 20261204720000).
+  const noCode = codeWorkRefusal(lane, host)
+  if (noCode?.kind === 'captures_only') {
     return c.json({ ok: true, data: { claim: null, reason: 'Nothing to work on: this lane takes captures and first-time user tests only, and none is waiting.' } })
   }
   // Safety stops and kill switches (ADR 0092): no code work while the app,
@@ -739,12 +742,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // no code, so they still run. The work_claims insert trigger refuses it too.
   const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
   if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
-  // A machine whose coding agents do not run in the sandbox takes captures and first-time user
-  // tests only (above; a safety stop says so first), never code work: a fix, a conflict or an audit runs an agent on the code
-  // with this machine's files and keys in reach. Missing or unknown status counts as off.
-  if (!hostRunsSandboxed(host.status)) {
-    return c.json({ ok: true, data: { claim: null, reason: sandboxRequiredRefusal(host.hostname, host.status), sandbox: 'required' } })
-  }
+  // A machine whose coding agents do not run in the sandbox (off, missing, unreported) takes no
+  // code work: an agent on the code would have this machine's files and keys in reach. A safety
+  // stop says so first.
+  if (noCode) return c.json({ ok: true, data: { claim: null, reason: noCode.reason, sandbox: 'required' } })
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 
