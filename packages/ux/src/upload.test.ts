@@ -97,7 +97,8 @@ describe('readScreens', () => {
       launch: { 'settled.png': frame(0), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
       camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
     })
-    expect(readScreens(dir, { phone: true }).map((x) => x.notChecked ?? null)).toEqual([null, samePictureReason('Launch screen')])
+    // Folders read in name order (camera, launch); the kept screen is the first by key (/).
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([['/camera', samePictureReason('Launch screen')], ['/', null]])
     // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
     expect(readScreens(dir).map((x) => x.notChecked ?? null)).toEqual([null, null])
   })
