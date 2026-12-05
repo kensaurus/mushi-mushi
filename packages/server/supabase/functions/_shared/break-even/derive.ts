@@ -113,6 +113,9 @@ const num = (v: unknown): number | null => {
  * `<vendor>:<item>` (the cost importer writes `github:actions_linux`); a
  * service without a prefix stays "other".
  */
+/** Shown when the cost importer has posted lines but none from GitHub billing. */
+export const GITHUB_BILLING_FOLLOW_UP = 'GitHub billing: not imported. The cost importer reads it with gh api, which needs the user scope: run gh auth refresh -h github.com -s user, then run the importer again'
+
 export function billLineVendor(vendor: string, service: string): string {
   if (vendor !== 'other') return vendor
   const m = /^([a-z0-9_-]{2,40}):/i.exec(service.trim())
@@ -597,6 +600,11 @@ export async function buildBreakEven(
   }
   // A target on the assumed price is shown on its row, marked, but never added into the team's target or gap.
   // An app marked not sold has no target, so it is never in the team's target or gap either.
+  // The importer ran but posted nothing from GitHub: its billing read needs the user scope on the
+  // gh login, and without it that source is skipped. Say so, with the one command, never a silent gap.
+  const githubBilled = [...billSum.values()].some((b) => b.vendor === 'github') || storedLines.rows.some((r) => String(r.vendor) === 'github')
+  if (storedLines.rows.length > 0 && !githubBilled) followUps.push(GITHUB_BILLING_FOLLOW_UP)
+
   const counted = apps.filter((a) => a.inputs.price.source !== 'assumed' && !a.inputs.notSold)
   const withTarget = counted.filter((a) => a.result.target !== null)
   const gaps = counted.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)

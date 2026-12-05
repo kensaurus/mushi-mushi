@@ -395,6 +395,17 @@ describe('the break-even view of a team', () => {
     expect(big.followUps).toEqual([])
   })
 
+  it('when the importer posted lines but none from GitHub billing, says so with the one command; a GitHub bill clears it', async () => {
+    const imported = { organization_id: ORG, project_id: P1, component: 'sentry.plan', vendor: 'sentry', label: 'Sentry plan', monthly_usd: 3, formula: 'f', inputs: {}, source: 'list_price', confidence: 'medium', as_of: '2026-11-14T00:00:00Z' }
+    const projects = [{ id: P1, name: 'Alpha', slug: 'alpha' }]
+    const none = await derive.buildBreakEven(seed() as never, { organizationId: ORG, projects, canEdit: true, now: NOW })
+    expect(none.followUps).not.toContain(derive.GITHUB_BILLING_FOLLOW_UP)
+    const noGithub = await derive.buildBreakEven(seed({ cost_model_lines: [imported] }) as never, { organizationId: ORG, projects, canEdit: true, now: NOW })
+    expect(noGithub.followUps).toContain('GitHub billing: not imported. The cost importer reads it with gh api, which needs the user scope: run gh auth refresh -h github.com -s user, then run the importer again')
+    const billed = await derive.buildBreakEven(seed({ cost_model_lines: [imported], spend_ledger_entries: [{ organization_id: ORG, project_id: P1, vendor: 'other', service: 'github:actions_linux', unit: 'min', day: '2026-11-10', amount_usd: 2, quantity: 333 }] }) as never, { organizationId: ORG, projects, canEdit: true, now: NOW })
+    expect(billed.followUps).not.toContain(derive.GITHUB_BILLING_FOLLOW_UP)
+  })
+
   it("a GitHub bill imported as 'other' with a github: service replaces the CI estimate", async () => {
     const db = seed({
       ci_workflow_runs: [{ project_id: P1, est_billable_minutes: 1000, started_at: '2026-11-10T00:00:00Z' }],
