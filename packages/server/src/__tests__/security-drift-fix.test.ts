@@ -147,11 +147,9 @@ describe('a kept function keeps its own grants', () => {
 
   it('grants EXECUTE to each role, never to the characters of a list', () => {
     const sql = definerSql({ schema: 'public', name: 'execute_sql', args: 'sql text', oid: '1', def: 'create function public.execute_sql(sql text) returns void language sql as $$ select 1 $$', grantees: '{postgres,service_role}' as unknown as string[] } as never)!
-    const grants = sql.split('
-').filter((l) => l.startsWith('grant '))
+    const grants = sql.split(/\r?\n/).filter((l) => l.startsWith('grant '))
     expect(grants).toHaveLength(2)
-    expect(grants.join('
-')).toContain('service_role;')
+    expect(grants.join(' ')).toContain('service_role;')
     expect(sql).not.toContain('to "{"')
   })
 })
