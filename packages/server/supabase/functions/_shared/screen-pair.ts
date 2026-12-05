@@ -30,8 +30,16 @@
  *              sign-in or secrets the sandbox does not have) is Not checked,
  *              which is never a pass.
  *
+ *          - behind the release flag pairwise_screen_hold (ADR 0122), a
+ *            confirmed drop past the hold line holds only when the judge,
+ *            shown both screens side by side 3 times with the order
+ *            swapped, prefers the old one at least twice; else it is Not
+ *            conclusive (screen-pairwise.ts).
+ *
  * Pure: no I/O. Vitest imports it directly.
  */
+
+import { pairwiseOutcome, type PairwiseRecord } from './screen-pairwise.ts'
 
 /** Mean |Δ| when the same build is judged twice (0.48 and 0.61 on live data, 2026-12-04). Shown beside a result. */
 export const JUDGE_NOISE = 0.5
@@ -78,9 +86,11 @@ export interface PairPage {
   head: PairSide | null
   /** The page's own judge spread measured before (max gap between two judgments of one picture); null when never measured. */
   spread?: number | null
+  /** The side-by-side judgments of this head (ADR 0122); null or absent when none were asked. */
+  pairwise?: PairwiseRecord | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy'
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees'
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -93,6 +103,8 @@ export interface PairResult {
   notChecked: Array<{ path: string; why: NotCheckedWhy; spread?: number }>
   /** Pages that fell past the threshold on one judgment: the worker asks the judge once more on both sides. */
   needsConfirm: string[]
+  /** With `pairwise`: confirmed drops still waiting for their side-by-side look (screen-pairwise-db.ts asks it). */
+  needsPairwise: string[]
   /** The fix row's line. */
   line: string
   /** The panel's sentence: the drop against the noise, and what was not checked and why. */
@@ -136,6 +148,9 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   sign_in: (one) => (one ? 'needs a sign-in' : 'need a sign-in'),
   confirming: (one) => (one ? 'drop waits for a second look' : 'drops wait for a second look'),
   noisy: (one) => (one ? 'is not conclusive (its score varies too much)' : 'are not conclusive (their scores vary too much)'),
+  comparing: (one) => (one ? 'drop waits for a side-by-side look' : 'drops wait for a side-by-side look'),
+  side_by_side_failed: (one) => (one ? 'could not be compared side by side' : 'could not be compared side by side'),
+  side_by_side_disagrees: (one) => (one ? 'is not conclusive (side by side, the old screen did not win)' : 'are not conclusive (side by side, the old screen did not win)'),
 }
 
 /** "2 need a sign-in, 1 did not load without secrets": the not-checked pages by reason, biggest first. */
@@ -145,12 +160,13 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
   return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${WHY_WORDS[why](n === 1)}`).join(', ')
 }
 
-export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: number; floor?: number } = {}): PairResult {
+export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: number; floor?: number; pairwise?: boolean } = {}): PairResult {
   const threshold = opts.scoreDrop ?? DEFAULT_SCREEN_DROP
   // 0 or unset: no floor (a fix's gate before ADR 0116 passed none).
   const floor = opts.floor ?? 0
   const notChecked: PairResult['notChecked'] = []
   const needsConfirm: string[] = []
+  const needsPairwise: string[] = []
   const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
   const stopped: string[] = []
   const flagged: Array<{ path: string; signals: string[] }> = []
@@ -191,6 +207,17 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       continue
     }
     if (!pastLine) continue
+    if (confirmed && opts.pairwise) {
+      // ADR 0122: a judge drop holds only when the side-by-side look agrees; never a pass otherwise.
+      const outcome = pairwiseOutcome(p.pairwise)
+      if (outcome !== 'base') {
+        compared--
+        changed--
+        if (outcome === 'pending') needsPairwise.push(p.path)
+        notChecked.push({ path: p.path, why: outcome === 'pending' ? 'comparing' : outcome === 'failed' ? 'side_by_side_failed' : 'side_by_side_disagrees' })
+        continue
+      }
+    }
     if (confirmed) drops.push({ path: p.path, before, after, drop, belowFloor: belowFloor && drop < threshold })
     else {
       // One judgment can be noise: ask again before holding anyone's fix.
@@ -223,7 +250,7 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
         ? `On ${worst.path}, measured without the judge: ${worst.signals.join('; ')}.`
         : worst.belowFloor
         ? `${worst.path} fell from ${fmtScore(worst.before!)} to ${fmtScore(worst.after!)}, below this app's floor of ${floor}, on two judgments of each side (noise ±${JUDGE_NOISE}).`
-        : `${worst.path} fell ${fmtScore(worst.drop!)} on two judgments of each side (noise ±${JUDGE_NOISE}; the hold line is ${threshold}).`
+        : `${worst.path} fell ${fmtScore(worst.drop!)} on two judgments of each side (noise ±${JUDGE_NOISE}; the hold line is ${threshold})${opts.pairwise ? ', and side by side the old screen won' : ''}.`
     return {
       verdict: 'hold',
       compared,
@@ -231,6 +258,7 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       worst,
       notChecked,
       needsConfirm,
+      needsPairwise,
       line,
       detail: [lead, worse > 1 ? `${worse - 1} more ${worse === 2 ? 'page' : 'pages'} got worse.` : '', notCheckedText].filter(Boolean).join(' '),
     }
@@ -241,6 +269,8 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       ? 'Screens: not checked (no page was captured)'
       : needsConfirm.length > 0 && needsConfirm.length === notChecked.length
         ? `Screens: a drop on ${needsConfirm[0]} waits for a second look`
+        : needsPairwise.length > 0 && needsPairwise.length === notChecked.length
+        ? `Screens: a drop on ${needsPairwise[0]} waits for a side-by-side look`
         : notChecked.every((n) => n.why === 'noisy')
           ? `Screens: not conclusive on ${notChecked[0]!.path} (the score varies by ±${fmtScore(notChecked[0]!.spread ?? 0)} there)`
           : `Screens: not checked on ${notChecked.length} of ${total} ${total === 1 ? 'page' : 'pages'}`
@@ -251,6 +281,7 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       worst: null,
       notChecked,
       needsConfirm,
+      needsPairwise,
       line,
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
@@ -265,6 +296,7 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
     worst: null,
     notChecked,
     needsConfirm,
+    needsPairwise,
     line: `Screens: ${compared} ${compared === 1 ? 'page' : 'pages'}, none worse`,
     detail: changed === 0
       ? 'No captured page changed its picture.'

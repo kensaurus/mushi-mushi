@@ -27,6 +27,8 @@ import {
   type QualityVerdict,
 } from './quality-gate.ts'
 import { screenPairFor } from './screen-pair-db.ts'
+import { pagesAwaitingLook } from './screen-pairwise.ts'
+import { releaseFlagOn } from './rollout.ts'
 import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
@@ -260,7 +262,8 @@ export async function evaluateFixQuality(
   const policy = await loadQualityPolicy(db, attempt.project_id)
   if (!policy) return null
   const existing = await readQuality(db, attempt.id, headSha)
-  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
+  // ADR 0122: a verdict still waiting for a side-by-side look is asked again, so the look counts once it lands.
+  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && pagesAwaitingLook(existing.checks).length === 0 && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
     return { policy, quality: existing }
   }
 
@@ -283,6 +286,8 @@ export async function evaluateFixQuality(
     title: input.title,
     modelRecord,
     aiReview,
+    // ADR 0122: a judge drop holds only when the side-by-side look agrees (ring 0 first).
+    pairwise: await releaseFlagOn(db, attempt.project_id, 'pairwise_screen_hold'),
   })
   // A screen change with no capture of this head: queue one for a worker of the app (ADR 0112), and say
   // on the fix what happens next, or why it cannot (no serve command, no pull request).

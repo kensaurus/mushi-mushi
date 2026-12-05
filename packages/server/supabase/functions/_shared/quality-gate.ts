@@ -628,7 +628,7 @@ export function designRulesCheck(files: readonly ChangedFile[], ui: boolean, pol
  * merge-base and its head, served and captured on one worker and scored by
  * one judge (screen-pair.ts). Null: no branch capture of this head exists.
  */
-export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, policy: QualityPolicy): QualityCheck {
+export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, policy: QualityPolicy, opts: { pairwise?: boolean } = {}): QualityCheck {
   if (!ui) return { id: 'screens', status: 'not_needed', label: 'Screens: no screen change', detail: 'No screen or copy file changed.' }
   if (pair === null) {
     return {
@@ -640,8 +640,8 @@ export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, poli
         : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
     }
   }
-  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor })
-  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE }
+  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: opts.pairwise })
+  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, ...(opts.pairwise ? { needsPairwise: r.needsPairwise } : {}), scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE }
   // Not compared is never a pass: a page Mushi could not compare asks a person (lead, 2026-12-04).
   const status = r.verdict === 'hold' ? 'fail' : r.verdict === 'ship' ? 'pass' : 'needs_person'
   return { id: 'screens', status, label: r.line, detail: r.detail, evidence }
@@ -690,6 +690,8 @@ export interface QualityInput {
   modelRecord?: ModelRecord | null
   /** The latest finished AI review verdict on this head; it can only add a hold or a person. */
   aiReview?: string | null
+  /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
+  pairwise?: boolean
 }
 
 export interface QualityResult {
@@ -713,7 +715,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   const { policy } = input
   // An incomplete file list may hide a screen file: treat it as a screen change.
   const ui = uiFiles(input.files).length > 0 || !input.filesComplete
-  const screens = screensCheck(input.screenPair, ui, policy)
+  const screens = screensCheck(input.screenPair, ui, policy, { pairwise: input.pairwise })
   const journey = journeyCheck(input.journeys, ui)
   const checks: QualityCheck[] = [
     modelCheck(input.model, ui, policy, input.modelRecord ?? null),

@@ -33,6 +33,10 @@
         },
         {
           "tone": "feature",
+          "text": "In early access: when a fix or pull request seems to make a screen worse, Mushi also shows the old and new screen side by side 3 times, swapping their order. It holds only when the old screen wins at least twice; otherwise the page says Not conclusive, never a pass."
+        },
+        {
+          "tone": "feature",
           "text": "Health > Safety now shows, per model and per kind of report, how many fixes shipped in the last 30 days broke something within a week: CI failed on the merge, the report came back, or a new report named a file the fix changed."
         },
         {

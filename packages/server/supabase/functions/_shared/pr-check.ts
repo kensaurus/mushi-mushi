@@ -61,6 +61,8 @@ export interface PrCheckInput {
    * Absent, the check has no Policies item (today's behaviour).
    */
   policyScan?: { scan: PolicyScan | null }
+  /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
+  pairwise?: boolean
   now?: Date
 }
 
@@ -167,7 +169,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   if (!uiTouched) {
     screens = { id: 'screens', status: 'not_needed', label: 'Screens: no screen changed', detail: 'No screen, style or copy file changed.' }
   } else if (input.screens.state === 'pair') {
-    const q = screensCheck(input.screens.pair, true, policy)
+    const q = screensCheck(input.screens.pair, true, policy, { pairwise: input.pairwise })
     // A page Mushi could not compare asks a person: here that is Not checked, never a pass.
     screens = { id: 'screens', status: q.status === 'needs_person' ? 'not_checked' : q.status === 'fail' ? 'fail' : 'pass', label: q.label, detail: q.detail, evidence: q.evidence }
   } else if (input.screens.state === 'waiting') {
@@ -269,6 +271,9 @@ export function checkRunOutput(
 }
 
 /** The in-progress check while a worker captures the screens. */
-export function waitingOutput(note: string): { title: string; summary: string } {
-  return { title: cut(`Checking: ${note}`, 120), summary: `${note}\n\nThe result replaces this when both sides are scored. If no worker takes it within 3 hours, it says Not checked and why.` }
+export function waitingOutput(
+  note: string,
+  after = 'The result replaces this when both sides are scored. If no worker takes it within 3 hours, it says Not checked and why.',
+): { title: string; summary: string } {
+  return { title: cut(`Checking: ${note}`, 120), summary: `${note}\n\n${after}` }
 }
