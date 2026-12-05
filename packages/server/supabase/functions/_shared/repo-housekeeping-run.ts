@@ -478,7 +478,9 @@ async function runCloses(ctx: RunCtx, gh: Gh, token: string, repo: string, p: Cl
     const reason = `${item.reason} (Repo clean-up)`.slice(0, 1000)
     const closed = await closeFixPullRequest(
       ctx.db,
-      { fix: { ...fix, pr_number: fix.pr_number ?? item.prNumber }, prNumber: item.prNumber, reason, author: 'Mushi repo clean-up', now: ctx.deps.now(), source: 'console' },
+      { fix: { ...fix, pr_number: fix.pr_number ?? item.prNumber }, prNumber: item.prNumber, reason, author: 'Mushi repo clean-up', now: ctx.deps.now(), source: 'console',
+        // A clean-up closes from an approved list, not a review of each PR (ADR 0124).
+        decider: { kind: 'mushi_policy', evidence: 'mushi_app' } },
       () => ctx.deps.closePull(token, repo, item.prNumber),
     )
     await finish({ ...base, outcome: closed.ok ? 'done' : 'failed', detail: closed.message, sha: item.headSha })

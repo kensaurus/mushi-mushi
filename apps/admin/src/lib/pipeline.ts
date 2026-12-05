@@ -13,6 +13,7 @@
 
 import { apiFetch } from './supabase'
 import { closeNoteField } from './closeReasons'
+import { automationField } from './automatedBrowser'
 
 type PipelineStageId = 'reported' | 'triaged' | 'pr' | 'review' | 'ci' | 'train' | 'merged' | 'deployed'
 type GroupTone = 'stuck' | 'moving' | 'done'
@@ -489,7 +490,7 @@ async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: 
       method: 'POST',
       scope: 'enumeration',
       // Requeue items are local worker runs, not fixes.
-      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason }),
+      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason, ...automationField() }),
     })
     if (!res.ok || !res.data) {
       const message = res.error?.message ?? 'The request failed.'

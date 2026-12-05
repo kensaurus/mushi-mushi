@@ -69,6 +69,7 @@ import { ciHeadState, FOLLOWUP_REASONS, type CiJobForRepair, type PriorFollowup 
 import { postTeamNote } from '../../_shared/reporter-comms.ts';
 import { RERUN_REFUSED_DEDUPE_PREFIX } from '../../_shared/ci-jobs.ts';
 import { closeFixPullRequest, closePullRequest } from '../../_shared/fix-close.ts';
+import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   buildDispatchers,
   buildPipeline,
@@ -1029,6 +1030,8 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
     const author = 'Mushi console';
+    // Who closes (ADR 0124): this person, unless the console runs under browser automation.
+    const decider = deciderFromConsole(userId, (body as { automated?: unknown }).automated === true);
     for (const id of fixIds) {
       const a = ((attempts ?? []) as AttemptForAction[]).find((x) => x.id === id);
       if (!a) {
@@ -1045,7 +1048,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         continue;
       }
       try {
-        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache));
+        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache, decider));
       } catch (err) {
         plog.warn('pipeline action failed', { action, fixId: id, err: err instanceof Error ? err.message : String(err) });
         results.push({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' });
@@ -1216,6 +1219,7 @@ async function runAction(
   author: string,
   now: Date,
   cloudCache: CloudReadyCache = new Map(),
+  decider: Decider | null = null,
 ): Promise<ActionResult> {
   const pr = prRef(a);
   const url = a.pr_url;
@@ -1296,6 +1300,6 @@ async function runAction(
     return { id: a.id, ok: true, message: res.alreadyReady ? 'It was already ready for review.' : 'Ready for review; CI runs now.', url };
   }
   // close (the repo clean-up's close_prs runs the same helper, ADR 0051)
-  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console' }, () => deps.closePull(token, pr.ref, pr.n));
+  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console', decider }, () => deps.closePull(token, pr.ref, pr.n));
   return { id: a.id, ...closed, url };
 }

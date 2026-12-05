@@ -14,6 +14,7 @@ import { finalizeFixClosedUnmerged } from './fix-merge.ts'
 import { postTeamNote } from './reporter-comms.ts'
 import { log } from './logger.ts'
 import type { GithubRepoRef } from './github.ts'
+import type { Decider } from './fix-decisions.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -55,7 +56,7 @@ export async function reopenPullRequest(token: string, ref: GithubRepoRef, n: nu
  */
 export async function closeFixPullRequest(
   db: Db,
-  input: { fix: ClosableFix; prNumber: number; reason: string; author: string; now: Date; source: 'console' },
+  input: { fix: ClosableFix; prNumber: number; reason: string; author: string; now: Date; source: 'console'; decider?: Decider | null },
   closePull: () => Promise<boolean>,
 ): Promise<{ ok: boolean; message: string }> {
   const { fix, prNumber, reason, author, now } = input
@@ -70,7 +71,7 @@ export async function closeFixPullRequest(
     await finalizeFixClosedUnmerged(
       db,
       { id: fix.id, project_id: fix.project_id, report_id: fix.report_id, agent: fix.agent, branch: fix.branch, commit_sha: fix.commit_sha, pr_url: fix.pr_url, pr_number: fix.pr_number },
-      { prNumber, closedAt: now.toISOString(), source: input.source },
+      { prNumber, closedAt: now.toISOString(), source: input.source, decider: input.decider ?? null },
     ).catch((err) => log.child('fix-close').warn('finalize after a console close failed', { fixId: fix.id, err: String(err).slice(0, 200) }))
   }
   let noteErr: string | null = 'No report to keep the note on.'
