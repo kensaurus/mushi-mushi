@@ -96,3 +96,81 @@ export function prCheckBlocksMerge(row: Pick<PrCheckRow, 'outcome' | 'status' | 
   if (row.outcome === 'not_checked') return 'Mushi check could not check this head. Look yourself, then override it with a reason.'
   return null
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CI and workflow configuration (ADR 0116): a change to it always waits for a person
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Files that decide what CI runs, who must review and what ships: a change to
+ * one always holds for a person, whoever opened the pull request (the Mushi
+ * App included), and Mushi never merges it on its own. The merge audit found
+ * the App changing 8 workflows (release-mobile.yml among them) on a repo
+ * whose ruleset required only `gate`, then merging its own PR.
+ */
+const CI_CONFIG = [
+  /^\.github\/(workflows|actions)\//i,
+  /^\.github\/(dependabot\.ya?ml|CODEOWNERS)$/i,
+  /^(docs\/)?CODEOWNERS$/,
+  /(^|\/)\.gitlab-ci\.ya?ml$/i,
+  /^\.circleci\//i,
+  /^\.buildkite\//i,
+  /(^|\/)azure-pipelines[^/]*\.ya?ml$/i,
+  /(^|\/)bitbucket-pipelines\.ya?ml$/i,
+  /(^|\/)\.travis\.ya?ml$/i,
+  /(^|\/)Jenkinsfile$/,
+  /(^|\/)codemagic\.ya?ml$/i,
+  /^\.husky\//,
+  /(^|\/)lefthook(-local)?\.ya?ml$/i,
+]
+
+export function isCiConfigPath(path: string): boolean {
+  return CI_CONFIG.some((re) => re.test(path))
+}
+
+/** One gate that refused a merge (gated-merge.ts GateFailure). */
+interface MushiGateFailure {
+  code: 'CI_CONFIG_NEEDS_PERSON' | 'MUSHI_CHECK_HOLD' | 'MUSHI_CHECK_NOT_RUN'
+  message: string
+  overridable: boolean
+}
+
+/**
+ * What "Mushi check" says about merging this head (ADR 0116), for every merge
+ * path (gated-merge.ts: the console, the merge queue, verified merges, trains).
+ *   - Mushi merging on its own never merges a CI or workflow change.
+ *   - In block mode a Hold, a Not checked or a check still running stops
+ *     every merge; the one way past is an owner's override on the check
+ *     itself (audited, shown on GitHub), not a second override at merge time.
+ *   - Mushi merging on its own also waits for a check of this exact head.
+ */
+export async function mushiCheckMergeRefusals(
+  db: SupabaseClient,
+  input: { projectId: string; repo: string; number: number; headSha: string; service: boolean; files: () => Promise<readonly string[] | null> },
+): Promise<MushiGateFailure[]> {
+  const out: MushiGateFailure[] = []
+  if (input.service) {
+    const files = await input.files()
+    if (files === null) out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: 'Mushi could not list this pull request\'s files, so it cannot tell whether it changes CI; a person merges it.', overridable: true })
+    else if (files.some(isCiConfigPath)) {
+      out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: `It changes CI or workflow files (${files.filter(isCiConfigPath).slice(0, 3).join(', ')}): a person reviews and merges it, never Mushi on its own.`, overridable: true })
+    }
+  }
+  const { data: s } = await db.from('project_settings').select('pr_check_mode').eq('project_id', input.projectId).maybeSingle()
+  if ((s as { pr_check_mode?: string } | null)?.pr_check_mode !== 'block') return out
+  const { data: row } = await db
+    .from('pr_checks')
+    .select('outcome, status, override_reason')
+    .eq('project_id', input.projectId)
+    .eq('repo', input.repo.toLowerCase())
+    .eq('pr_number', input.number)
+    .eq('head_sha', input.headSha)
+    .maybeSingle()
+  if (!row) {
+    if (input.service) out.push({ code: 'MUSHI_CHECK_NOT_RUN', message: 'Mushi check has not checked this commit yet, so Mushi does not merge it on its own.', overridable: true })
+    return out
+  }
+  const why = prCheckBlocksMerge(row as Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'>, 'block')
+  if (why) out.push({ code: 'MUSHI_CHECK_HOLD', message: `${why} The override is on the pull request's Mushi check line (Fixes, Pull requests).`, overridable: false })
+  return out
+}

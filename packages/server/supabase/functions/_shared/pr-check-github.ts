@@ -51,7 +51,7 @@ export function liveGithub(): PrCheckGithub {
       const res = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { headers: headers(token) })
       if (!res.ok) return null
       const p = (await res.json().catch(() => null)) as {
-        state?: string; draft?: boolean; title?: string; user?: { login?: string }
+        state?: string; draft?: boolean; title?: string; body?: string | null; user?: { login?: string }
         head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null }; base?: { ref?: string; repo?: { full_name?: string } }
       } | null
       if (!p?.head?.sha) return null
@@ -62,6 +62,7 @@ export function liveGithub(): PrCheckGithub {
         headRef: p.head.ref ?? null,
         baseRef: p.base?.ref ?? null,
         title: p.title ?? null,
+        body: typeof p.body === 'string' ? p.body : null,
         author: p.user?.login ?? null,
         fromFork: (p.head.repo?.full_name ?? '').toLowerCase() !== (p.base?.repo?.full_name ?? repo).toLowerCase(),
       }

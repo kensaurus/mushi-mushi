@@ -136,7 +136,10 @@ describe('MushiCheckLine', () => {
 
   it('says when GitHub does not show the check, and has no override on a pass', () => {
     render(view({ outcome: 'pass', reasons: [], checks: [], postError: 'The Mushi GitHub App needs "Checks: Read and write".' }))
-    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Checks: Read and write')
+    // A pass GitHub never saw is not an OK.
+    expect(host.textContent).toContain('Mushi check: Not checked')
+    expect(host.textContent).toContain("Not checked on GitHub: the app can't post checks yet.")
+    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Accept the new permission on GitHub so Mushi can post checks')
     expect(button('Override…')).toBeUndefined()
   })
 

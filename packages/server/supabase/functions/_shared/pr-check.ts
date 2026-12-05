@@ -19,7 +19,8 @@
  */
 
 import { designRulesCheck, isUiPath, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
-import { prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import { factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import { isCiConfigPath } from './pr-check-read.ts'
 import type { PrCheckItem, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 import type { PairPage } from './screen-pair.ts'
@@ -36,7 +37,18 @@ export type PrScreens =
   /** No capture will come: the reason (no serve command, no worker, capture failed). */
   | { state: 'none'; why: string }
 
+/** A fix this pull request folds in ("Mushi report: <id>" lines), with its latest AI review. */
+export interface FoldedFix {
+  reportId: string
+  /** The latest finished AI review of the report's fix; null when it was never reviewed. */
+  verdict: 'merge' | 'hold' | 'fix_first' | null
+  /** The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). */
+  explained: boolean
+}
+
 export interface PrCheckInput {
+  /** Fixes this pull request folds in; empty for a PR that lists none. */
+  folded?: readonly FoldedFix[]
   files: readonly PrCheckFile[]
   /** False when GitHub had more files than Mushi read. */
   filesComplete: boolean
@@ -85,6 +97,53 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
   return { id: group, status: 'pass', label: `${w.name}: kept`, detail: w.pass }
 }
 
+/** CI and workflow files always wait for a person, whoever opened the PR (ADR 0116). */
+function ciConfigItem(files: readonly PrCheckFile[]): PrCheckItem {
+  const ci = files.map((f) => f.filename).filter(isCiConfigPath)
+  if (ci.length === 0) return { id: 'ci_config', status: 'not_needed', label: 'CI and workflows: not changed', detail: 'No CI or workflow file changed.' }
+  return {
+    id: 'ci_config',
+    status: 'fail',
+    label: `CI and workflows: ${ci.length} ${ci.length === 1 ? 'file' : 'files'} changed`,
+    detail: `It changes ${ci.slice(0, 3).join(', ')}${ci.length > 3 ? ` and ${ci.length - 3} more` : ''}: CI and workflow changes always wait for a person, whoever opened the pull request.`,
+  }
+}
+
+/** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
+function factsItem(files: readonly PrCheckFile[]): PrCheckItem {
+  const changes = factChanges(files)
+  if (changes.length === 0) return { id: 'facts', status: 'not_needed', label: 'Content facts: none changed', detail: 'No price, date, opening hours, legal text or plan limit changed.' }
+  const first = changes[0]!
+  const kind = (c: typeof first) => (c.why === 'legal' ? 'legal or tax text' : c.why === 'plan' ? 'a plan, price or limit' : 'a fact in the copy')
+  return {
+    id: 'facts',
+    status: 'fail',
+    label: `Content facts: ${changes.length} changed`,
+    detail: `It changes ${kind(first)} (${first.file}:${first.line}): "${first.before}" → "${first.after}". The owner checks facts before they ship.${changes.length > 1 ? ` And ${changes.length - 1} more.` : ''}`,
+    facts: changes.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
+  }
+}
+
+/** Fixes folded into this PR: a review that said hold or fix first holds the PR until the PR says how it was resolved. */
+function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
+  if (folded.length === 0) return { id: 'folded_fixes', status: 'not_needed', label: 'Folded fixes: none listed', detail: 'This pull request lists no Mushi report.' }
+  const open = folded.filter((f) => (f.verdict === 'hold' || f.verdict === 'fix_first') && !f.explained)
+  const unread = folded.filter((f) => f.verdict === null)
+  const short = (id: string) => id.slice(0, 8)
+  if (open.length > 0) {
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${open.length} of ${folded.length} the AI review held`,
+      detail: `The AI review said ${open[0]!.verdict === 'hold' ? 'hold' : 'fix first'} on report ${short(open[0]!.reportId)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}, and this pull request does not say how that was resolved. Add a line "Resolved ${short(open[0]!.reportId)}: <what changed>" to its description.`,
+    }
+  }
+  if (unread.length > 0) {
+    return { id: 'folded_fixes', status: 'not_checked', label: `Folded fixes: ${unread.length} never reviewed`, detail: `The AI review never finished on report ${short(unread[0]!.reportId)}${unread.length > 1 ? ` and ${unread.length - 1} more` : ''}, so nobody checked ${unread.length === 1 ? 'it' : 'them'}.` }
+  }
+  return { id: 'folded_fixes', status: 'pass', label: `Folded fixes: ${folded.length} reviewed`, detail: "Every folded fix's latest AI review said merge, or the pull request says how its concern was resolved." }
+}
+
 const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
 const SERVER_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
 
@@ -123,6 +182,9 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     designItem,
     ruleItem('comprehension', rules.hits, screenCode, rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
+    ciConfigItem(files),
+    factsItem(files),
+    foldedItem(input.folded ?? []),
   ]
 
   const reasons: string[] = []
@@ -186,9 +248,13 @@ export function checkRunOutput(
   for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
   lines.push('', `See it, check again or override with a reason in Mushi: ${opts.detailsUrl}`)
   const hits = r.checks.flatMap((c) => c.hits ?? [])
-  const text = hits.length
-    ? ['Every problem, by file and line:', '', ...hits.slice(0, 60).map((h) => `- \`${cell(h.file)}:${h.line}\` ${cell(h.message)}`)].join('\n')
-    : ''
+  const facts = r.checks.flatMap((c) => c.facts ?? [])
+  const parts: string[] = []
+  if (facts.length) {
+    parts.push('Content facts changed, side by side:', '', '| Where | Before | After |', '| --- | --- | --- |', ...facts.slice(0, 30).map((f) => `| \`${cell(f.file)}:${f.line}\` | ${cell(f.before)} | ${cell(f.after)} |`), '')
+  }
+  if (hits.length) parts.push('Every problem, by file and line:', '', ...hits.slice(0, 60).map((h) => `- \`${cell(h.file)}:${h.line}\` ${cell(h.message)}`))
+  const text = parts.join('\n')
   return { conclusion, title, summary: cut(lines.join('\n'), 60000), text: cut(text, 60000) }
 }
 

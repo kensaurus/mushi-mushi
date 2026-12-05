@@ -728,3 +728,112 @@ export function prRuleHits(files: readonly PrCheckFile[]): PrRulesResult {
   }
   return { hits, unread, unbalanced }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Content facts (ADR 0116): a confident wrong fact passes every layout check
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Legal, terms, privacy and tax text: any change of it waits for the owner. */
+const LEGAL_PATH = /(^|\/)(legal|terms|tos|privacy|cookies?|eula|dpa|imprint|impressum|refunds?|subprocessors?|gdpr|tokushoho|tax|vat|gst)([-_./][^/]*)?(\/|$)/i
+/** Plans, prices, entitlements and limits as configuration: a changed number there waits for the owner. */
+const PLAN_PATH = /(^|\/)(plans?|pricing|prices?|entitlements?|tiers?|billing|subscriptions?|quotas?|limits?|skus?)([-_.][^/]*)?\.(json|ya?ml|toml|[cm]?[jt]s)$|(^|\/)(pricing|plans|entitlements)\//i
+/** Copy people read: locale and message files, and the app's own content files. */
+const COPY_PATH = /(^|\/)(locales?|i18n|translations|messages|lang|content|copy)\/(?:[^/]+\/)*[^/]+\.(json|ya?ml|po|[cm]?[jt]s|md|mdx)$|(^|\/)(copy|strings)[^/]*\.(json|[cm]?[jt]s|xml)$/i
+
+const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
+/** Facts written in text: money, percentages, dates, times of day, durations and amounts with a unit. */
+const FACT_RES: ReadonlyArray<RegExp> = [
+  /(?:[$€£¥₹฿₩]\s?\d[\d,.]*|\d[\d,.]*\s?(?:usd|eur|gbp|jpy|thb|cny|krw|円|元|บาท|dollars?|euros?|yen|baht))(?:\s?\/\s?(?:mo(?:nth)?|yr|year|月|年))?/gi,
+  /\d+(?:[.,]\d+)?\s?%/g,
+  /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
+  new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
+  /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
+  /\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+]
+
+/** Pure: the facts written in one line, normalised ("$ 9" and "$9" are one fact). */
+export function factsIn(line: string): string[] {
+  const out: string[] = []
+  for (const re of FACT_RES) for (const m of line.matchAll(re)) out.push(m[0].replace(/\s+/g, '').toLowerCase())
+  return out
+}
+
+/** One changed fact: what the line said before and after, side by side. */
+export interface FactChange {
+  file: string
+  line: number
+  before: string
+  after: string
+  facts: { removed: string[]; added: string[] }
+  why: 'legal' | 'plan' | 'copy'
+}
+
+const SHOWN = (l: string) => cut(l).slice(0, 140)
+
+/**
+ * The content facts a change rewrites, file by file and hunk by hunk: a fact
+ * removed from a hunk and not written back the same, or (in legal, plan and
+ * copy files) a fact added. Legal text holds on any change. Code comments and
+ * test files never count.
+ */
+export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
+  const out: FactChange[] = []
+  for (const f of files) {
+    if (!f.patch || TEST_PATH.test(f.filename)) continue
+    const legal = LEGAL_PATH.test(f.filename)
+    const plan = !legal && PLAN_PATH.test(f.filename)
+    const copy = !legal && !plan && COPY_PATH.test(f.filename)
+    const screen = !legal && !plan && !copy && isScreenCode(f.filename)
+    if (!legal && !plan && !copy && !screen) continue
+    // Walk hunk by hunk: removed and added lines of one hunk are one edit.
+    let n = 0
+    let removed: string[] = []
+    let added: Array<{ n: number; text: string }> = []
+    const flush = () => {
+      if (removed.length === 0 && added.length === 0) return
+      const code = (l: string) => /^\s*(\/\/|\*|\/\*|#)/.test(l)
+      const before = removed.filter((l) => !code(l))
+      const after = added.filter((a) => !code(a.text))
+      // In plan and limit configuration every number is a fact (`reports: 50`).
+      const read = (l: string) => (plan ? [...factsIn(l), ...(l.match(/\b\d[\d,._]*\b/g) ?? [])] : factsIn(l))
+      const factsBefore = before.flatMap(read)
+      const factsAfter = after.flatMap((a) => read(a.text))
+      const gone = factsBefore.filter((x) => !factsAfter.includes(x))
+      const fresh = factsAfter.filter((x) => !factsBefore.includes(x))
+      const textChanged = before.join('\n').trim() !== after.map((a) => a.text).join('\n').trim()
+      const holds = legal
+        ? textChanged
+        : plan || copy
+          ? gone.length > 0 || fresh.length > 0
+          : copy
+            ? gone.length > 0 || fresh.length > 0
+            // Screen code: only a fact that was there and is now different.
+            : gone.length > 0
+      if (holds) {
+        const firstAdded = after[0]?.n ?? n
+        out.push({
+          file: f.filename,
+          line: firstAdded,
+          before: SHOWN(before.find((l) => read(l).length > 0) ?? before[0] ?? '(nothing)'),
+          after: SHOWN(after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text ?? '(removed)'),
+          facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
+          why: legal ? 'legal' : plan ? 'plan' : 'copy',
+        })
+      }
+      removed = []
+      added = []
+    }
+    for (const raw of f.patch.split('\n')) {
+      const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
+      if (h) { flush(); n = Number(h[1]); continue }
+      if (raw.startsWith('\\')) continue
+      if (raw.startsWith('-')) { removed.push(raw.slice(1)); continue }
+      if (raw.startsWith('+')) { added.push({ n, text: raw.slice(1) }); n++; continue }
+      // A context line ends one edit.
+      flush()
+      n++
+    }
+    flush()
+  }
+  return out.slice(0, 40)
+}

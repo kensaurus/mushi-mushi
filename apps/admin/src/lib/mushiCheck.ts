@@ -16,11 +16,13 @@ type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
 export type MushiCheckMode = 'off' | 'warn' | 'block'
 
 interface MushiCheckItem {
-  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive'
+  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes'
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
   detail: string
   hits?: Array<{ rule: string; file: string; line: number; message: string }>
+  /** Changed content facts, before and after (ADR 0116). */
+  facts?: Array<{ file: string; line: number; before: string; after: string }>
 }
 
 /** The check of one PR head, as GET /pull-requests and GET /pr-checks send it. */
@@ -67,7 +69,7 @@ type MushiCheckWord = 'OK' | 'Needs you' | 'Not checked' | 'Running'
 
 /** Pure: the one word, its tone, and the sentence under it. A hold is red only where it blocks. */
 export function mushiCheckState(
-  v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'>,
+  v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'> & { postError?: string | null },
   mode: MushiCheckMode | null = 'block',
 ): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
   if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi checks it when GitHub says so, or press Check again.' }
@@ -76,6 +78,8 @@ export function mushiCheckState(
     const screens = v.checks.find((c) => c.id === 'screens')
     return { word: 'Running', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
   }
+  // GitHub never saw a pass Mushi could not post: on GitHub this commit is not checked (never a silent OK).
+  if (v.outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
   if (v.outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
   if (v.outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
   return { word: 'Not checked', tone: mode === 'block' ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }

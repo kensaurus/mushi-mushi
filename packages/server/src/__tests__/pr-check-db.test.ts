@@ -45,7 +45,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string } } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> } } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_repos') {
@@ -65,6 +65,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
       if (q.modifiers.includes('maybeSingle')) return { data: row }
       return { data: row && row.status !== 'done' ? [row] : [] }
     }
+    if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'report_id')) return { data: opts.folded?.attempts ?? [] }
+    if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
     if (q.table === 'work_lanes') return { data: [] }
     if (q.table === 'work_hosts') return { data: [] }
@@ -158,6 +160,70 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
     expect(String(row!.post_error)).toContain('Checks: Read and write')
     expect(calls).toEqual([])
+  })
+})
+
+describe('a fold or release PR (ADR 0116)', () => {
+  const R1 = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+  const R2 = 'aaaaaaaa-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+  const folded = { attempts: [{ id: 'fa-1', report_id: R1 }, { id: 'fa-2', report_id: R2 }], reviews: [{ fix_attempt_id: 'fa-1', verdict: 'hold' }, { fix_attempt_id: 'fa-2', verdict: 'merge' }] }
+
+  it("holds when a folded fix's latest AI review said hold and the description does not say how it was resolved", async () => {
+    const d = fakeDb({ folded })
+    const { gh } = fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body: `Release batch
+
+Mushi report: ${R1}
+Mushi report: ${R2}
+` } })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'hold' })
+    expect((row!.reasons as string[])[0]).toContain('Resolved 3f2c1a9e')
+  })
+
+  it('passes once the description says how it was resolved', async () => {
+    const d = fakeDb({ folded })
+    const { gh } = fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}
+Mushi report: ${R2}
+Resolved 3f2c1a9e: the hold was about the copy; reworded and re-tested.` } })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
+  })
+})
+
+describe('mushiCheckMergeRefusals (every merge path)', () => {
+  const merge = async (o: { mode?: string; row?: Record<string, unknown> | null; service?: boolean; files?: string[] | null }) => {
+    const { mushiCheckMergeRefusals } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+    const { db } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'project_settings') return { data: { pr_check_mode: o.mode ?? 'block' } }
+      if (q.table === 'pr_checks') return { data: o.row ?? null }
+      return { data: null }
+    })
+    return mushiCheckMergeRefusals(db, { projectId: 'p1', repo: 'Kensaurus/Hhtp', number: 397, headSha: HEAD, service: o.service ?? false, files: async () => (o.files === undefined ? ['src/a.ts'] : o.files) })
+  }
+
+  it('Mushi never merges a CI or workflow change on its own, in any mode', async () => {
+    const r = await merge({ service: true, mode: 'off', files: ['.github/workflows/release-mobile.yml', 'src/a.ts'] })
+    expect(r).toEqual([expect.objectContaining({ code: 'CI_CONFIG_NEEDS_PERSON' })])
+    expect(r[0]!.message).toContain('.github/workflows/release-mobile.yml')
+    // It cannot list the files: it does not guess.
+    expect((await merge({ service: true, mode: 'off', files: null }))[0]).toMatchObject({ code: 'CI_CONFIG_NEEDS_PERSON' })
+    // A person merging is held by the check itself, not by this rule.
+    expect(await merge({ service: false, mode: 'off', files: ['.github/workflows/x.yml'] })).toEqual([])
+  })
+
+  it('in block mode a held, unchecked or running head stops every merge, and only the check override lifts it', async () => {
+    const hold = await merge({ row: { outcome: 'hold', status: 'done', override_reason: null } })
+    expect(hold).toEqual([expect.objectContaining({ code: 'MUSHI_CHECK_HOLD', overridable: false })])
+    expect((await merge({ row: { outcome: 'not_checked', status: 'done', override_reason: null } }))[0]).toMatchObject({ code: 'MUSHI_CHECK_HOLD' })
+    expect((await merge({ row: { outcome: 'pass', status: 'waiting', override_reason: null } }))[0]).toMatchObject({ code: 'MUSHI_CHECK_HOLD' })
+    expect(await merge({ row: { outcome: 'hold', status: 'done', override_reason: 'looked myself' } })).toEqual([])
+    expect(await merge({ row: { outcome: 'pass', status: 'done', override_reason: null } })).toEqual([])
+    expect(await merge({ mode: 'warn', row: { outcome: 'hold', status: 'done', override_reason: null } })).toEqual([])
+  })
+
+  it('Mushi merging on its own waits for a check of this exact head; a person does not', async () => {
+    expect((await merge({ service: true, row: null }))[0]).toMatchObject({ code: 'MUSHI_CHECK_NOT_RUN' })
+    expect(await merge({ service: false, row: null })).toEqual([])
   })
 })
 

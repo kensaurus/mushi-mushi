@@ -11,6 +11,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addedLines,
+  factChanges,
+  factsIn,
   asSentence,
   isBox,
   prRuleHits,
@@ -328,5 +330,44 @@ describe('the Security page that shipped pre-ticked drops (2026-12-05)', () => {
   it('passes once the selection starts empty', () => {
     const fixed = SECURITY_ROW.replace('() => new Set(objects.filter((o) => o.remove).map((o) => o.target))', '() => new Set<string>()')
     expect(rules([newFile('apps/admin/src/pages/SecurityPage.tsx', fixed)])).toEqual([])
+  })
+})
+
+describe('content facts (ADR 0116)', () => {
+  const edit = (filename: string, minus: string[], plus: string[]) => ({
+    filename,
+    head: null,
+    patch: [`@@ -1,${minus.length} +1,${plus.length} @@`, ...minus.map((l) => `-${l}`), ...plus.map((l) => `+${l}`)].join('\n'),
+  })
+
+  it('reads money, percentages, dates, hours and amounts with a unit', () => {
+    expect(factsIn('Pro is $9/month, 20% off, open 9:00 to 17:00 on Dec 24, 30 days trial, 3 seats, 月額980円')).toEqual(['$9/month', '980円', '20%', 'dec24', '9:00', '17:00', '30days', '3seats'])
+    expect(factsIn('Save your changes')).toEqual([])
+  })
+
+  it('holds a changed price in copy, with the line before and after', () => {
+    const [c] = factChanges([edit('locales/en/common.json', ['  "pro": "Pro, $9 a month"'], ['  "pro": "Pro, $12 a month"'])])
+    expect(c).toMatchObject({ file: 'locales/en/common.json', line: 1, before: '"pro": "Pro, $9 a month"', after: '"pro": "Pro, $12 a month"', facts: { removed: ['$9'], added: ['$12'] }, why: 'copy' })
+  })
+
+  it('holds a changed duration or hours in screen code, but not new copy or wording', () => {
+    expect(factChanges([edit('src/Refund.tsx', ['<p>Cancel within 14 days for a refund</p>'], ['<p>Cancel within 30 days for a refund</p>'])])).toHaveLength(1)
+    expect(factChanges([edit('src/Shop.tsx', ['<p>Open 9:00 to 17:00</p>'], ['<p>Open 10:00 to 17:00</p>'])])).toHaveLength(1)
+    expect(factChanges([edit('src/Hello.tsx', ['<p>Hello there</p>'], ['<p>Hello friend</p>'])])).toEqual([])
+    // A fact added where there was none in screen code is new copy, not a changed fact.
+    expect(factChanges([edit('src/Hint.tsx', ['<p>Keep going</p>'], ['<p>Keep going for 3 days</p>'])])).toEqual([])
+    // The same fact written back is no change.
+    expect(factChanges([edit('src/Price.tsx', ['<p>Only $9</p>'], ['<p className="x">Only $9</p>'])])).toEqual([])
+  })
+
+  it('holds any change of legal or tax text, and any changed number in plan or limit configuration', () => {
+    expect(factChanges([edit('app/legal/terms.mdx', ['We may change these terms.'], ['We may change these terms at any time.'])])[0]).toMatchObject({ why: 'legal' })
+    expect(factChanges([edit('src/config/plans.ts', ['  free: { reports: 50 },'], ['  free: { reports: 500 },'])])[0]).toMatchObject({ why: 'plan', facts: { removed: ['50'], added: ['500'] } })
+    expect(factChanges([edit('src/config/plans.ts', ['  free: { label: "Free" },'], ['  free: { label: "Starter" },'])])).toEqual([])
+  })
+
+  it('never reads tests or code comments as facts', () => {
+    expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
+    expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
   })
 })

@@ -66,15 +66,16 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
 
   const s = mushiCheckState(check, mode)
   const hits = check.checks.flatMap((c) => c.hits ?? [])
+  const facts = check.checks.flatMap((c) => c.facts ?? [])
   const canOverride = !check.override && !check.stale && check.outcome !== 'pass'
   return (
     <div id={`mushi-check-${check.id}`} className="flex flex-col gap-1 text-2xs" data-testid="mushi-check">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={s.tone}>Mushi check: {s.word}</Badge>
         <span className="min-w-0 flex-1 text-fg-secondary wrap-break-word" data-testid="mushi-check-line">{s.line}</span>
-        {hits.length > 0 && (
+        {hits.length + facts.length > 0 && (
           <Btn size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
-            {showHits ? 'Hide the problems' : `Show the problems (${hits.length})`}
+            {showHits ? 'Hide the problems' : `Show the problems (${hits.length + facts.length})`}
           </Btn>
         )}
         <Btn size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
@@ -86,7 +87,24 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
           </Btn>
         )}
       </div>
-      {showHits && (
+      {showHits && facts.length > 0 && (
+        <table className="w-full text-left text-fg-secondary" data-testid="mushi-check-facts">
+          <caption className="text-left font-medium text-fg">Facts this change rewrites: check each before it ships</caption>
+          <thead>
+            <tr><th className="pr-2 font-medium">Where</th><th className="pr-2 font-medium">Before</th><th className="font-medium">After</th></tr>
+          </thead>
+          <tbody className="divide-y divide-rule-subtle">
+            {facts.slice(0, 30).map((f, i) => (
+              <tr key={`${f.file}:${f.line}:${i}`}>
+                <td className="pr-2 align-top"><code className="text-fg">{f.file}:{f.line}</code></td>
+                <td className="pr-2 align-top wrap-break-word">{f.before}</td>
+                <td className="align-top wrap-break-word text-fg">{f.after}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {showHits && hits.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-4 text-fg-secondary" data-testid="mushi-check-hits">
           {hits.slice(0, 40).map((h, i) => (
             <li key={`${h.file}:${h.line}:${i}`}>
@@ -95,7 +113,12 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
           ))}
         </ul>
       )}
-      {check.postError && <p className="text-warn" data-testid="mushi-check-post-error">Not shown on GitHub: {check.postError}</p>}
+      {check.postError && (
+        <p className="text-warn" data-testid="mushi-check-post-error">
+          Not on GitHub yet: Mushi can't post this check there. Accept the new permission on GitHub so Mushi can post checks{' '}
+          (<a className="underline" href="https://github.com/settings/installations" target="_blank" rel="noreferrer">GitHub, Applications, Mushi Mushi</a>), then press Check again.
+        </p>
+      )}
       {overriding && (
         <div className="flex flex-wrap items-end gap-2" data-testid="mushi-check-override-form">
           <div className="min-w-0 flex-1">

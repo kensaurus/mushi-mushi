@@ -27,7 +27,7 @@ export interface PrRuleHit {
 }
 
 export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive'
+export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes'
 export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
 
 export interface PrCheckItem {
@@ -39,6 +39,8 @@ export interface PrCheckItem {
   detail: string
   /** Rule hits with file and line (static checks). */
   hits?: PrRuleHit[]
+  /** Changed content facts, before and after, side by side. */
+  facts?: Array<{ file: string; line: number; before: string; after: string }>
   evidence?: Record<string, unknown>
 }
 

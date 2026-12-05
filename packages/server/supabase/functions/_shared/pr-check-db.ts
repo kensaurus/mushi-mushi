@@ -18,7 +18,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
-import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { mushiReportIds } from './release-ship.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
 import { queueBranchCapture, queuePrBranchCapture } from './branch-capture-queue.ts'
@@ -42,7 +43,7 @@ export interface PrCheckGithub {
   listFiles(token: string, repo: string, prNumber: number): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
   /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
-  readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean } | null>
+  readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean; body: string | null } | null>
   createCheck(token: string, repo: string, body: Record<string, unknown>): Promise<{ id: number } | { error: string }>
   updateCheck(token: string, repo: string, id: number, body: Record<string, unknown>): Promise<{ ok: true } | { error: string }>
 }
@@ -152,6 +153,41 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
   return [(await readRow(db, { id: row.id })) ?? row]
 }
 
+/**
+ * The fixes a fold or release PR carries ("Mushi report: <id>" lines in its description), each with its
+ * report's latest finished AI review, and whether the PR says how a held review was resolved
+ * (a line naming the report, or its first 8 characters, with "resolved" / "resolution" / "addressed").
+ * A PR that GitHub cannot read lists none (its own rules still run).
+ */
+async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string, row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>): Promise<FoldedFix[]> {
+  const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
+  const body = pull?.body ?? ''
+  const ids = mushiReportIds(body).slice(0, 60)
+  if (ids.length === 0) return []
+  const { data: attempts } = await db
+    .from('fix_attempts')
+    .select('id, report_id, created_at')
+    .eq('project_id', row.project_id)
+    .in('report_id', ids)
+    .order('created_at', { ascending: false })
+    .limit(300)
+  const attemptsOf = new Map<string, string[]>()
+  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string }>) attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), a.id])
+  const allAttempts = [...attemptsOf.values()].flat()
+  const { data: reviews } = allAttempts.length
+    ? await db.from('fix_reviews').select('fix_attempt_id, verdict, completed_at').in('fix_attempt_id', allAttempts).eq('status', 'completed').not('verdict', 'is', null).order('completed_at', { ascending: false }).limit(600)
+    : { data: [] }
+  const latest = new Map<string, string>()
+  for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
+  const lines = body.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l) && !/^\s*(?:[-*+]\s+)?`?\s*Mushi report:/i.test(l))
+  return ids.map((id) => {
+    // The report's newest attempt that was reviewed: the fix the batch carries.
+    const verdict = (attemptsOf.get(id) ?? []).map((a) => latest.get(a)).find((v) => v != null) ?? null
+    const explained = lines.some((l) => l.toLowerCase().includes(id) || l.toLowerCase().includes(id.slice(0, 8)))
+    return { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
+  })
+}
+
 /** The Mushi fix whose pull request this is (the lead of a combined fix), or null. */
 async function fixOfPr(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>): Promise<{ id: string; branch: string | null; pr_url: string | null } | null> {
   const url = `https://github.com/${row.repo}/pull/${row.pr_number}`
@@ -209,6 +245,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     return
   }
   const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
+  const folded = await foldedFixes(db, gh, access.token, row)
   let screens: PrScreens = { state: 'none', why: '' }
   if (uiTouched && files.complete && row.from_fork) {
     screens = { state: 'none', why: FORK_SCREENS_WHY }
@@ -232,7 +269,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       const note = online
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -243,7 +280,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     }
     screens = { state: 'none', why: q.message }
   }
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded })
   await finish(db, deps, row, policy, access, result)
 }
 
@@ -460,7 +497,8 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
         continue
       }
-      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy }))
+      const folded = await foldedFixes(db, deps.gh, access.token, row)
+      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded }))
       finished++
     } catch (err) {
       plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })

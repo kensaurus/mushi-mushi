@@ -53,6 +53,7 @@ import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
 import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
+import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -415,6 +416,15 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     if (ci) failures.push(ci)
     const weakened = await weakenedTestsRefusal(db, input.token, ref, input.projectId, input.number, input.fixAttemptId)
     if (weakened) failures.push({ ...weakened, overridable: weakened.code === 'TESTS_WEAKENED' })
+    // "Mushi check" on every PR (ADR 0116): its hold in block mode, and no CI change merged by Mushi on its own.
+    failures.push(...(await mushiCheckMergeRefusals(db, {
+      projectId: input.projectId,
+      repo: `${owner}/${repo}`,
+      number: input.number,
+      headSha: currentHead,
+      service,
+      files: async () => (await fetchPullRequestFiles(input.token, ref, input.number, { maxPages: 30 }).catch(() => null))?.files.map((f) => f.filename) ?? null,
+    }).catch((err) => [{ code: 'MUSHI_CHECK_HOLD' as const, message: `Mushi check could not be read (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); it tries again.`, overridable: false }])))
     // The quality gate (ADR 0102) for code Mushi's agents wrote; a person's own PR has none.
     if (agentPr) {
       failures.push(...(await qualityGateRefusals(db, {
@@ -497,7 +507,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -569,6 +579,16 @@ export async function gatedTrainMerge(
   }
   const untested = await untestedRefusal(db, input.token, input.ref, input.projectId, input.trainHeadSha)
   if (untested) return { ok: false, code: untested.code, message: untested.message, refused: [] }
+  // ADR 0116: the train PR itself: no CI or workflow change merged on its own, and its Mushi check in block mode.
+  const mushi = await mushiCheckMergeRefusals(db, {
+    projectId: input.projectId,
+    repo: `${input.ref.owner}/${input.ref.repo}`,
+    number: input.trainPr,
+    headSha: input.trainHeadSha,
+    service: true,
+    files: async () => (await fetchPullRequestFiles(input.token, input.ref, input.trainPr, { maxPages: 30 }).catch(() => null))?.files.map((f) => f.filename) ?? null,
+  }).catch(() => [{ code: 'MUSHI_CHECK_HOLD' as const, message: 'Mushi check could not be read; the train waits.', overridable: false }])
+  if (mushi[0]) return { ok: false, code: 'MUSHI_CHECK', message: mushi[0].message, refused: [] }
   const result = await mergeGithubPullRequest(input.token, input.ref, input.trainPr, {
     // A merge commit lets GitHub mark every member merged; a linear-history repo takes a squash (the caller closes the members).
     mergeMethod: input.mergeMethod ?? 'merge',
