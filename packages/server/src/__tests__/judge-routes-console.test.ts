@@ -148,9 +148,9 @@ describe('64c2b3df "recent" disagreement share is really recent', () => {
   it('labels the share with its window and returns the weekly agreement trend', async () => {
     // Old history: 10 disagreements 60 days ago. Last 14 days: 1 of 10.
     const rows: Row[] = [
-      ...Array.from({ length: 10 }, (_, i) => evaluation(100 + i, { classification_agreed: false, created_at: ago(60) })),
+      ...Array.from({ length: 10 }, (_, i) => evaluation(100 + i, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(60) })),
       ...Array.from({ length: 9 }, (_, i) => evaluation(200 + i, { created_at: ago(2) })),
-      evaluation(300, { classification_agreed: false, created_at: ago(1) }),
+      evaluation(300, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(1) }),
     ]
     db = makeFakeDb(
       { classification_evaluations: rows, reports: [], prompt_versions: [] },
@@ -158,8 +158,8 @@ describe('64c2b3df "recent" disagreement share is really recent', () => {
     )
     const res = await get('/v1/admin/judge/stats')
     const d = res.json.data
-    // All-time stays all-time…
-    expect(d.disagreementCount).toBe(11)
+    // The all-time share stays all-time; the badge counts the last 14 days only (r7.2).
+    expect(d.disagreementCount).toBe(1)
     expect(d.disagreementRatePct).toBe(55)
     // …and the recent window is its own number, so a 10% recent share is not flagged.
     expect(d.recentWindowDays).toBe(14)
@@ -174,7 +174,7 @@ describe('64c2b3df "recent" disagreement share is really recent', () => {
 
   it('says "in the last 14 days" when the recent share is high', async () => {
     const rows: Row[] = Array.from({ length: 6 }, (_, i) =>
-      evaluation(400 + i, { classification_agreed: i >= 3, created_at: ago(3) }),
+      evaluation(400 + i, { classification_agreed: i >= 3, disagreement_reason: i >= 3 ? null : 'wrong_category', created_at: ago(3) }),
     )
     db = makeFakeDb(
       { classification_evaluations: rows, reports: [], prompt_versions: [] },
@@ -201,5 +201,44 @@ describe('agreement trend reads past the 1,000-row page', () => {
     const graded = d.agreementWeeks.reduce((n: number, w: { graded: number }) => n + w.graded, 0)
     expect(graded).toBe(1500)
     expect(d.agreementCapped).toBe(false)
+  })
+})
+
+describe('r7.2: the badge and Checks count only what asks a person, in 14 days', () => {
+  const day = 86_400_000
+  const ago = (days: number) => new Date(Date.now() - days * day).toISOString()
+  const stats = async (rows: Row[], reports: Row[] = []) => {
+    db = makeFakeDb(
+      { classification_evaluations: rows, reports, prompt_versions: [] },
+      { rpc: () => [{ week_start: '2026-10-19', avg_score: 0.9, eval_count: rows.length }] },
+    )
+    return (await get('/v1/admin/judge/stats')).json.data
+  }
+
+  it('a 20-day-old disagreement is not counted; a wrong_category one is', async () => {
+    const d = await stats([
+      evaluation(1, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(20) }),
+      evaluation(2, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(2) }),
+    ])
+    expect(d.disagreementCount).toBe(1)
+  })
+
+  it('a vague_repro grade with accuracy 0.98 is a nit: not counted, not to review', async () => {
+    const d = await stats([evaluation(3, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.98, created_at: ago(1) })])
+    expect(d.disagreementCount).toBe(0)
+    expect(d.recentToReview).toBe(0)
+    // It still counts in the grade itself.
+    expect(d.recentDisagreements).toBe(1)
+  })
+
+  it('wrong_severity counts only when it moves severity 2 or more ranks', async () => {
+    const d = await stats(
+      [
+        evaluation(4, { classification_agreed: false, disagreement_reason: 'wrong_severity', suggested_correction: { severity: 'high' }, created_at: ago(1) }),
+        evaluation(5, { classification_agreed: false, disagreement_reason: 'wrong_severity', suggested_correction: { severity: 'medium' }, created_at: ago(1) }),
+      ],
+      [{ id: 'r4', project_id: P, severity: 'low' }, { id: 'r5', project_id: P, severity: 'low' }],
+    )
+    expect(d.disagreementCount).toBe(1)
   })
 })

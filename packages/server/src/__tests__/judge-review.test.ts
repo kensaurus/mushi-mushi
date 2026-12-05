@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { graderPatch, reviewedAfterGrade } from '../../supabase/functions/_shared/judge-review.ts'
+import { graderPatch, isSubstantiveDisagreement, reviewedAfterGrade } from '../../supabase/functions/_shared/judge-review.ts'
 
 const now = { category: 'bug', severity: 'low', component: 'Checkout' }
 
@@ -55,5 +55,25 @@ describe('judge routes use the review helper', () => {
   })
   it('counts the recent disagreements nobody reviewed for the stats', () => {
     expect(src).toContain('recentToReview,')
+  })
+})
+
+describe('isSubstantiveDisagreement (r7.2): only what asks a person counts', () => {
+  const d = (reason: string | null, severity?: string) => ({ classification_agreed: false, disagreement_reason: reason, suggested_correction: severity ? { severity } : null })
+  it('counts a wrong category, overconfidence and noise; not nits or agreements', () => {
+    expect(isSubstantiveDisagreement(d('wrong_category'), 'high')).toBe(true)
+    expect(isSubstantiveDisagreement(d('overconfident'), 'high')).toBe(true)
+    expect(isSubstantiveDisagreement(d('noise'), null)).toBe(true)
+    for (const r of ['vague_repro', 'wrong_component', 'missing_component', 'underconfident', 'other', null]) {
+      expect(isSubstantiveDisagreement(d(r), 'high')).toBe(false)
+    }
+    expect(isSubstantiveDisagreement({ ...d('wrong_category'), classification_agreed: true }, 'high')).toBe(false)
+  })
+  it('wrong_severity counts at 2+ ranks either way, never when a side is unknown', () => {
+    expect(isSubstantiveDisagreement(d('wrong_severity', 'critical'), 'medium')).toBe(true)
+    expect(isSubstantiveDisagreement(d('wrong_severity', 'low'), 'high')).toBe(true)
+    expect(isSubstantiveDisagreement(d('wrong_severity', 'high'), 'medium')).toBe(false)
+    expect(isSubstantiveDisagreement(d('wrong_severity', 'urgent'), 'low')).toBe(false)
+    expect(isSubstantiveDisagreement(d('wrong_severity', 'high'), null)).toBe(false)
   })
 })

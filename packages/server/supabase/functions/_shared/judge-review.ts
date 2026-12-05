@@ -61,3 +61,82 @@ export function reviewedAfterGrade(categoryConfirmedAt: string | null | undefine
   const g = Date.parse(gradedAt)
   return Number.isFinite(c) && Number.isFinite(g) && c >= g
 }
+
+/**
+ * Disagreements that ask a person (r7.2 signal audit): the grader says the category is wrong, the
+ * diagnosis is overconfident, or the report is noise. Every other reason (vague repro, a wrong or
+ * missing component, small severity moves) is a nit: it stays in the weekly grade, not the badge.
+ */
+export const SUBSTANTIVE_DISAGREEMENT_REASONS = ['wrong_category', 'overconfident', 'noise'] as const
+/** Days the badge and the Checks count look back. */
+export const SUBSTANTIVE_DISAGREEMENT_DAYS = 14
+
+/** Severity rank, low 1 to critical 4 (REPORT_SEVERITIES reversed). */
+function severityRank(v: unknown): number | null {
+  if (typeof v !== 'string') return null
+  const i = (REPORT_SEVERITIES as readonly string[]).indexOf(v.trim().toLowerCase())
+  return i < 0 ? null : REPORT_SEVERITIES.length - i
+}
+
+export interface GradedDisagreement {
+  classification_agreed: boolean | null
+  disagreement_reason: string | null
+  suggested_correction: unknown
+}
+
+/**
+ * Does this grade count on the badge and in Checks? A wrong_severity counts only when the grader's
+ * suggested severity is 2 or more ranks from the report's (low → high, medium → critical).
+ */
+export function isSubstantiveDisagreement(row: GradedDisagreement, reportSeverity: string | null | undefined): boolean {
+  if (row.classification_agreed !== false) return false
+  const reason = row.disagreement_reason
+  if (reason && (SUBSTANTIVE_DISAGREEMENT_REASONS as readonly string[]).includes(reason)) return true
+  if (reason !== 'wrong_severity') return false
+  const to = severityRank((row.suggested_correction as { severity?: unknown } | null)?.severity)
+  const from = severityRank(reportSeverity)
+  return to !== null && from !== null && Math.abs(to - from) >= 2
+}
+
+type Read<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+/** The few query methods the reader uses (structural, so this file keeps no database import). */
+interface DisagreementDb {
+  from(table: string): {
+    select(cols: string): {
+      in(col: string, vals: readonly string[]): any
+    }
+  }
+}
+
+/**
+ * The substantive disagreements of these apps since `sinceIso`, newest first (at most 1,000 grades
+ * read), with each one's report and grade time. Null when a read fails.
+ */
+export async function readSubstantiveDisagreements(
+  db: DisagreementDb,
+  projectIds: readonly string[],
+  sinceIso: string,
+): Promise<Array<{ reportId: string | null; gradedAt: string }> | null> {
+  if (projectIds.length === 0) return []
+  const graded = await (db
+    .from('classification_evaluations')
+    .select('report_id, created_at, classification_agreed, disagreement_reason, suggested_correction')
+    .in('project_id', projectIds)
+    .gte('created_at', sinceIso)
+    .eq('classification_agreed', false)
+    .in('disagreement_reason', [...SUBSTANTIVE_DISAGREEMENT_REASONS, 'wrong_severity'])
+    .order('created_at', { ascending: false })
+    .limit(1000) as Read<GradedDisagreement & { report_id: string | null; created_at: string }>)
+  if (graded.error) return null
+  const rows = graded.data ?? []
+  const ids = [...new Set(rows.filter((r) => r.disagreement_reason === 'wrong_severity' && r.report_id).map((r) => r.report_id!))]
+  const severity = new Map<string, string | null>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await (db.from('reports').select('id, severity').in('id', ids.slice(i, i + 100)) as Read<{ id: string; severity: string | null }>)
+    if (res.error) return null
+    for (const r of res.data ?? []) severity.set(r.id, r.severity)
+  }
+  return rows
+    .filter((r) => isSubstantiveDisagreement(r, r.report_id ? severity.get(r.report_id) : null))
+    .map((r) => ({ reportId: r.report_id, gradedAt: r.created_at }))
+}
