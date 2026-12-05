@@ -65,7 +65,6 @@ import {
   driftGroups,
   driftObjects,
   sharedDatabaseLine,
-  driftObjectPlain,
   evidenceLine,
   findingAction,
   fixAllPlan,

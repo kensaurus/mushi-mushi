@@ -299,7 +299,7 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
 
 /**
  * The drift objects grouped for reading (2026-12-05): a policy under its table, a function under
- * "Functions", each with its own name and no schema. The live walk found 100 rows of
+ * "Database functions", each with its own name and no schema; a group says what it holds in words. The live walk found 100 rows of
  * `public.table.policy` in one column; a person scans by table. `target` stays the full name the
  * server takes.
  */
@@ -308,7 +308,8 @@ export function driftGroups(objects: ReadonlyArray<{ target: string }>): Array<{
   for (const o of objects) {
     const [schema, second, ...rest] = o.target.split('.')
     const plain = (x: string) => (schema === 'public' ? x : `${schema}.${x}`)
-    const label = rest.length ? plain(second!) : 'Functions'
+    // Named in words (Screens check 2026-12-05: "Removal decisions rely on raw identifiers").
+    const label = rest.length ? `Access rules on the ${plain(second!)} table` : 'Database functions'
     const name = rest.length ? rest.join('.') : second ? plain(second) : o.target
     groups.set(label, [...(groups.get(label) ?? []), { target: o.target, name }])
   }
@@ -318,20 +319,6 @@ export function driftGroups(objects: ReadonlyArray<{ target: string }>): Array<{
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
   if (!migration) return []
   return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))
-}
-
-/**
- * What a drifted object is, in words, from its name alone (Screens check 2026-12-05: "Removal decisions rely on
- * raw identifiers"): `public.<table>.<policy>` is an access rule on a table, `public.<name>(<args>)` a database
- * function. Says only what the name proves; the identifier stays beside it.
- */
-export function driftObjectPlain(target: string): string {
-  const fn = target.match(/^([a-z_][\w]*)\.([\w]+)\((.*)\)$/i)
-  if (fn) return `Database function ${fn[2]}(${fn[3]})`
-  const parts = target.split('.')
-  if (parts.length === 3) return `Access rule "${parts[2]}" on the ${parts[1]} table`
-  if (parts.length === 2) return `Database object ${parts[1]}`
-  return target
 }
 
 export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindingView[]; skip: Array<{ f: SecFindingView; why: string }> } {

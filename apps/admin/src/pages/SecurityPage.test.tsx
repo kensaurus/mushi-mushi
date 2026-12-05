@@ -715,7 +715,7 @@ describe('made outside your migrations', () => {
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
     // Grouped and named for reading: functions together, no schema (2026-12-05); the full name is the title.
-    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('Functionsgrant_adminexecute_sql')
+    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('Database functionsgrant_adminexecute_sql')
     expect(row.querySelector('[data-testid="security-drift-shared"] [title="public.execute_sql"]')!.textContent).toBe('execute_sql')
     // Accepting it as it is stays possible.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
@@ -781,7 +781,7 @@ describe('made outside your migrations', () => {
     expect(folded.open).toBe(false)
     expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
     const labels = [...row.querySelectorAll('[data-testid="security-drift-objects"] p')].map((p) => p.textContent)
-    expect(labels).toEqual(['Functions', 'notes'])
+    expect(labels).toEqual(['Database functions', 'Access rules on the notes table'])
     await tick(row, 'public.notes.Service role only')
     expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects (1 to remove)')
     // The page reads: the SQL names sit only inside the closed list.
