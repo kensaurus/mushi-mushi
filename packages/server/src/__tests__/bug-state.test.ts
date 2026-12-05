@@ -428,6 +428,13 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(agentReasonHead(reason)).toBe('The root .mcp.json launches mushi-stdio with @mushi-mushi/mcp@latest.')
   })
 
+  it('the quote keeps globs, snake_case and "#" in the text; only emphasis marks go (live 2026-12-05)', () => {
+    // Read "ETAXPAYSTEPS / ETAXUNVERIFIE" and "Bash()" before.
+    const reason = `${NEEDS}Replace \`Bash(*)\` and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a **narrow** _one-line_ change.`
+    expect(agentReasonHead(reason)).toBe('Replace Bash(*) and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a narrow one-line change.')
+    expect(agentReasonHead(`${NEEDS}## Decide\n> The **tier** is yours.`)).toBe('Decide The tier is yours.')
+  })
+
   it('the other verdicts keep their lines', () => {
     expect(verdictLine('already_fixed', 'whatever')).toMatch(/already fixed/)
     expect(verdictLine('wrong_repo', null)).toMatch(/another repository/)

@@ -57,19 +57,35 @@ function sentence(text: string): string {
  * plainTitle.ts reads it for one-line PR titles.
  */
 export function plainText(md: string): string {
-  return md
+  const blocks = md
     .replace(/```[\s\S]*?```/g, ' ')
     // A fence the stored text cut open runs to the end.
     .replace(/```[\s\S]*$/, ' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/`/g, '')
-    .replace(/\*+/g, '')
     .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
     .replace(/(^|\n)\s*>\s?/g, '$1')
     // A list marker at a line start or after a sentence or colon ("passes. - npx …", "missing: 1. …").
-    .replace(/(^|\n|[.!?:]\s)\s*(?:[-+•]|\d{1,2}[.)])\s+/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim()
+    .replace(/(^|\n|[.!?:]\s)\s*(?:[-+•*]|\d{1,2}[.)])\s+/g, '$1')
+  return inlinePlain(blocks).replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Inline markdown to plain text, keeping what the agent quoted: a code span's
+ * text stays as written (`Bash(*)`, `ETAX_PAY_STEPS`), and only emphasis
+ * pairs at word edges lose their marks, so snake_case and globs survive.
+ * Fixes read "through Bash()" and "ETAXPAYSTEPS" (live 2026-12-05).
+ * bug-state.ts (server) keeps the same rules for the "Your decision" quote.
+ */
+function inlinePlain(s: string): string {
+  const spans: string[] = []
+  const held = s.replace(/\u0000/g, ' ').replace(/`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
+  const plain = held
+    .replace(/(^|[^\w*])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\2(?![\w*])/g, '$1$3')
+    .replace(/(^|[^\w*])\*(?=[^\s*).,;:])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
+    // A bold mark the stored text cut open ("1. **script").
+    .replace(/\*{2,}/g, '')
+  return plain.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? '')
 }
 
 /** Indexes just past each sentence end ("x. ", "y!"), never a list number such as "1.". */
