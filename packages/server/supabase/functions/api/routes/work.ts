@@ -120,6 +120,7 @@ import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, regis
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
+import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
@@ -403,9 +404,9 @@ const CANDIDATE_COLUMNS =
  * person who promoted it, or queued it, already decided.
  * @internal Exported for tests.
  */
-export function laneMayPick(r: CandidateReport): boolean {
+export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean } = {}): boolean {
   if (r.signal_promoted_at) return true
-  return selfPickBlock(candidateDiagnosis(r)) == null
+  return selfPickBlock(candidateDiagnosis(r), opts) == null
 }
 
 function candidateDiagnosis(r: CandidateReport) {
@@ -474,6 +475,8 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
     .filter((id) => opts.together || !combinedOf.has(id))
     .filter((id) => opts.answers || !answerOf.has(id))
 
+  // ADR 0075 amendment (2026-12-06): a lane leaves public reports for the team, ring 0 first (ADR 0122).
+  const publicReportsWait = skillOnly || queueOnly ? false : await releaseFlagOn(db, lane.project_id, 'public_reports_wait')
   const lists = await Promise.all(
     (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
       db
@@ -494,7 +497,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[]))
     .filter((r) => meetsSeverityFloor(r.severity, floor))
     .filter((r) => signalDispatchBlock(r) == null)
-    .filter(laneMayPick)
+    .filter((r) => laneMayPick(r, { publicReportsWait }))
 
   let queuedReports: CandidateReport[] = []
   if (queued.length) {

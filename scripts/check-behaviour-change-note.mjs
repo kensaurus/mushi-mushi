@@ -37,7 +37,7 @@ export const CHANGELOG = 'apps/admin/public/changelog.json'
 const FN = 'packages/server/supabase/functions/'
 /** Hosted behaviour that acts on customers' apps and repos, or reaches their sites. */
 export const BEHAVIOUR_PATHS = [
-  new RegExp(`^${FN}_shared/(auto-decide|gated-merge|autofix-[^/]+|quality-gate[^/]*|quality-rollback|fix-verif[^/]+|merge-queue[^/]*|safety-stops|sdk-config|rollout|screen-pair|dispatch|pr-check)\\.ts$`),
+  new RegExp(`^${FN}_shared/(auto-decide|gated-merge|autofix-[^/]+|quality-gate[^/]*|quality-rollback|fix-verif[^/]+|merge-queue[^/]*|safety-stops|sdk-config|rollout|rollout-flags|screen-pair|dispatch|pr-check)\\.ts$`),
   new RegExp(`^${FN}(merge-queue|fix-verifier|review-followup)/`),
 ]
 const TEST = /(\.test\.|\.spec\.|__tests__\/|__mocks__\/)/

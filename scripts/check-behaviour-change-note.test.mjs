@@ -17,11 +17,12 @@ describe('behaviourFiles', () => {
         { path: `${FN}_shared/autofix-brakes.ts`, added: '' },
         { path: `${FN}_shared/sdk-config.ts`, added: '' },
         { path: `${FN}merge-queue/worker.ts`, added: '' },
+        { path: `${FN}_shared/rollout-flags.ts`, added: '' },
         { path: `${FN}_shared/gated-merge.test.ts`, added: '' },
         { path: `${FN}_shared/logger.ts`, added: '' },
         { path: 'apps/admin/src/pages/HealthPage.tsx', added: '' },
       ]),
-      [`${FN}_shared/gated-merge.ts`, `${FN}_shared/autofix-brakes.ts`, `${FN}_shared/sdk-config.ts`, `${FN}merge-queue/worker.ts`],
+      [`${FN}_shared/gated-merge.ts`, `${FN}_shared/autofix-brakes.ts`, `${FN}_shared/sdk-config.ts`, `${FN}merge-queue/worker.ts`, `${FN}_shared/rollout-flags.ts`],
     )
   })
 

@@ -30,8 +30,15 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'public_reports_wait',
+    description: "A report sent through your app's public widget goes to a coding agent only when someone on your team clicks Fix it or queues it.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2026-12-31',
+  },
+  {
     name: 'pairwise_screen_hold',
-    description: 'A fix whose screens scored lower is held only when a side-by-side comparison, asked 3 times with the order swapped, agrees the old screen was better.',
+    description: 'When a fix seems to make a screen worse, Mushi also compares the old and new screen side by side 3 times, swapping their order, before it says the fix is worse.',
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2026-12-31',

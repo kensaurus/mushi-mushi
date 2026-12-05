@@ -218,6 +218,7 @@ import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
 import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
+import { releaseFlagOn } from '../_shared/rollout.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
@@ -2828,7 +2829,9 @@ async function automaticFixGateVerdict(
     .limit(50);
   if (attemptsErr) return unread("the report's earlier fixes", attemptsErr.message);
 
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[] });
+  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
+  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */

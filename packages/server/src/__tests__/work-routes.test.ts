@@ -525,6 +525,20 @@ describe('POST /v1/worker/claim', () => {
     expect(work.laneMadeBy({ agent: null } as never, cfg(''))).toEqual({ model: "worker's agent default", agent: null })
   })
 
+  // ADR 0075 amendment (2026-12-06), release flag public_reports_wait (ADR 0122).
+  it('in ring 0 a lane leaves a public widget report for the team; a person queueing it still sends it', async () => {
+    const s = await registered({
+      reports: [report(1, { severity: 'critical', source: 'widget' }), report(2, { severity: 'low', source: 'sentry' })],
+      project_settings: [{ project_id: P1, release_ring: 0 }],
+    })
+    s.db.table('work_lanes').find((l) => l.id === s.laneA)!.concurrency = 4
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(first.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   it('laneMayPick: sure code bugs and promoted reports only', () => {
     const base = { id: R(1), project_id: P1, severity: 'high', status: 'classified', source: 'sentry', created_at: '2026-10-27T00:00:00Z', report_group_id: null }
     expect(work.laneMayPick({ ...base, confidence: 0.9 })).toBe(true)

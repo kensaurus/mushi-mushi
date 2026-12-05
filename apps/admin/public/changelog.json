@@ -24,6 +24,10 @@
           "text": "Get Mushi changes first: changes to how Mushi holds, merges or reverts fixes now reach apps that chose early access at least a day before everyone else, and the page lists which changes are in early access. Off by default."
         },
         {
+          "tone": "feature",
+          "text": "In early access: a report sent through your app's public widget, which anyone can use, goes to a coding agent only when someone on your team clicks Fix it or queues it. Reports from Sentry, your checks and your team are unchanged."
+        },
+        {
           "tone": "fix",
           "text": "A Mushi deploy whose API does not answer now fails instead of passing with a warning, and Mushi can redeploy the previous version in one step."
         }
