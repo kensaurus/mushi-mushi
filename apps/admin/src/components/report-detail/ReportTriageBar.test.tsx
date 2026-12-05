@@ -371,6 +371,21 @@ describe('ReportTriageBar Not a code bug', () => {
       ?.querySelector('select') as HTMLSelectElement
   }
 
+  // Live walk 2026-12-05: saying why took a separate team note after the close.
+  it('"Anything to add?" goes with the close as closed_note', async () => {
+    const onTriage = vi.fn(async () => {})
+    await openClosePicker('widget', onTriage)
+    const field = container.querySelector('[data-testid="close-note"]') as HTMLInputElement
+    expect(field).not.toBeNull()
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(field, 'fine on the new layout')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => buttonByText('Close report')!.click())
+    expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'working_as_intended', closed_note: 'fine on the new layout' })
+  })
+
   // Pentest re-test 2026-12-04: a tester's own SDK report had no fitting reason (ADR 0104).
   it('offers "Test or false alarm" on a widget report too', async () => {
     const reason = await openClosePicker('site_audit')

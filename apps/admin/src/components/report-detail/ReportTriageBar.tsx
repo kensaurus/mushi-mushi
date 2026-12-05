@@ -21,7 +21,8 @@ import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
-import { CLOSE_REASONS, closeReasonSentryNotice } from '../../lib/closeReasons'
+import { CLOSE_REASONS, closeNoteField, closeReasonSentryNotice } from '../../lib/closeReasons'
+import { CloseNoteField } from '../reports/CloseReasonSelect'
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
@@ -106,6 +107,7 @@ export function ReportTriageBar({
   const [syncing, setSyncing] = useState(false)
   const [closing, setClosing] = useState(false)
   const [closeReason, setCloseReason] = useState('')
+  const [closeNote, setCloseNote] = useState('')
   const toast = useToast()
   const { data: integrationsData } = usePageData<{ integrations: RoutingIntegration[]; syncDestinations?: string[] }>(
     '/v1/admin/integrations',
@@ -195,6 +197,7 @@ export function ReportTriageBar({
           // Closing asks why first: the reason decides what the reporter is told.
           if (next === 'dismissed' && report.status !== 'dismissed') {
             setCloseReason('')
+            setCloseNote('')
             setClosing(true)
             return
           }
@@ -223,6 +226,9 @@ export function ReportTriageBar({
               </option>
             ))}
           </SelectField>
+          <div className="w-64 max-w-full">
+            <CloseNoteField value={closeNote} onChange={setCloseNote} disabled={saving} />
+          </div>
           <Btn
             size="sm"
             onClick={() => {
@@ -230,9 +236,11 @@ export function ReportTriageBar({
               trackAdHoc('report_closed', {
                 report_id: report.id,
                 reason: closeReason || 'none',
+                // Whether a note went with it; never its words.
+                has_note: Boolean(closeNote.trim()),
                 sentry_linked: report.sentry_links?.some((l) => !l.resolved_at) ?? false,
               })
-              void onTriage(closeReason ? { status: 'dismissed', closed_reason: closeReason } : { status: 'dismissed' })
+              void onTriage({ status: 'dismissed', ...(closeReason ? { closed_reason: closeReason } : {}), ...closeNoteField(closeNote) })
             }}
             disabled={saving}
             data-testid="triage-close-report"
@@ -349,6 +357,7 @@ export function ReportTriageBar({
             size={hasCodeLocation || reasonInHeader ? 'sm' : 'md'}
             onClick={() => {
               setCloseReason('working_as_intended')
+              setCloseNote('')
               setClosing(true)
             }}
             disabled={saving}

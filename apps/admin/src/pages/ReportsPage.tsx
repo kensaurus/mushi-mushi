@@ -375,7 +375,7 @@ export function ReportsPage() {
   const [pendingBulk, setPendingBulk] = useState<{ action: 'set_status' | 'dismiss' | 'close_fixed'; value?: string } | null>(null)
   // Why the selected reports are closed; the reporter message follows it.
   const [bulkReason, setBulkReason] = useState('')
-  // "Close as fixed": how they were fixed, one team note on each (ADR 0104).
+  // "Close as fixed": how they were fixed; a dismiss: anything to add. One team note on each (ADR 0104).
   const [bulkNote, setBulkNote] = useState('')
 
   const runBulk = useCallback(
@@ -701,6 +701,7 @@ export function ReportsPage() {
     (action: 'set_status' | 'set_severity' | 'dismiss', value?: string) => {
       if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed'))) {
         setBulkReason('')
+        setBulkNote('')
         setPendingBulk({ action, value })
       } else {
         void runBulk(action, value)
@@ -1198,12 +1199,12 @@ export function ReportsPage() {
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' ? bulkNote.trim() : undefined)
+            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined)
             setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (
-            <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} />
+            <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} note={bulkNote} onNoteChange={setBulkNote} />
           )}
           {pendingBulk.action === 'close_fixed' && (
             <FixedHowField value={bulkNote} onChange={setBulkNote} count={selected.size} />
