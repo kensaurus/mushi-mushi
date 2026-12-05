@@ -365,6 +365,38 @@ describe('ai scan routes', () => {
     expect(body.data.lastRun.summary.sentence).toBe('1 to fix, 1 worth a look.')
   })
 
+  // Live 2026-12-05: right after Fix all every row still read "Open" with a live Fix it,
+  // because a report turns 'fixing' only when its PR opens.
+  it('GET reads a finding with a fix on the way (no PR yet) as fixing: its own dispatch, or inside a combined one', async () => {
+    const getState = async (db: FakeDb) => {
+      const { a } = app(db)
+      const body = (await (await a.request(`/v1/admin/projects/${P}/ai-scan`)).json()) as { data: { findings: Array<{ state: string }> } }
+      return body.data.findings[0]?.state
+    }
+    const own = seed()
+    await rec.recordAiScan(own as never, P, input(scanAiFiles([UNPINNED]).findings), deps)
+    const id = String(own.table('reports')[0].id)
+    own.table('fix_dispatch_jobs').push({ id: 'j1', project_id: P, report_id: id, status: 'queued', dispatch_metadata: { trigger: 'manual' } })
+    expect(await getState(own)).toBe('fixing')
+    // A finished or failed dispatch is not on the way.
+    own.table('fix_dispatch_jobs')[0].status = 'failed'
+    expect(await getState(own)).toBe('open')
+    // Inside a combined fix led by another report (ADR 0111).
+    own.table('fix_dispatch_jobs').push({ id: 'j2', project_id: P, report_id: 'lead-report', status: 'running', dispatch_metadata: { together: { report_ids: ['lead-report', id] } } })
+    expect(await getState(own)).toBe('fixing')
+    // Another app's dispatch never counts.
+    own.table('fix_dispatch_jobs')[1].project_id = 'other-project'
+    expect(await getState(own)).toBe('open')
+  })
+
+  it('a fix on the way turns only an open finding into fixing', () => {
+    expect(routes.reportState('classified', null, {}, true)).toBe('fixing')
+    expect(routes.reportState('reopened', null, {}, true)).toBe('fixing')
+    expect(routes.reportState('classified', null, {}, false)).toBe('open')
+    expect(routes.reportState('fixed', null, {}, true)).toBe('merged_rescan_pending')
+    expect(routes.reportState('dismissed', null, {}, true)).toBe('dismissed')
+  })
+
   it('settings are a person\'s, audited; approving tools takes the latest CLI run\'s hashes', async () => {
     const db = seed()
     const { a, audits } = app(db)
