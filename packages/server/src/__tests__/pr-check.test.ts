@@ -1,0 +1,125 @@
+/**
+ * FILE: packages/server/src/__tests__/pr-check.test.ts
+ * PURPOSE: The outcome of "Mushi check" on one pull request head (ADR 0116)
+ *          and what GitHub shows: Pass, Hold or Not checked; a screen change
+ *          Mushi could not compare is never a pass; block mode turns Hold into
+ *          failure and Not checked into action_required, report-only mode
+ *          into neutral; an owner's override reads success with who and why.
+ *          Also the floor: a page that falls below it holds (screen-pair).
+ */
+
+import { describe, expect, it } from 'vitest'
+import { checkRunOutput, conclusionFor, evaluatePrCheck, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
+import { pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
+import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
+
+const policy = { ...QUALITY_POLICY_DEFAULTS, prCheckMode: 'block' as const }
+const added = (filename: string, lines: string[]): PrCheckFile => ({
+  filename,
+  patch: [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n'),
+  head: lines.join('\n'),
+})
+const side = (score: number, hash: string, second?: number) => ({ judgments: second === undefined ? [score] : [score, second], shotHash: hash, broken: false, signInNeeded: false })
+const page = (path: string, before: number, after: number, twice = true): PairPage => ({
+  path,
+  base: side(before, `b${path}`, twice ? before : undefined),
+  head: side(after, `h${path}`, twice ? after : undefined),
+})
+const run = (files: PrCheckFile[], screens: PrScreens, complete = true) => evaluatePrCheck({ files, filesComplete: complete, screens, policy })
+
+describe('evaluatePrCheck', () => {
+  it('passes a server-only change with nothing to compare, saying no screen changed', () => {
+    const r = run([added('supabase/functions/api/x.ts', ['export const a = 1'])], { state: 'none', why: 'unused' })
+    expect(r.outcome).toBe('pass')
+    expect(r.uiTouched).toBe(false)
+    expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('not_needed')
+    const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/x' })
+    expect(out.conclusion).toBe('success')
+    expect(out.title).toBe('Pass: No screen changed, and nothing Mushi checked got worse.')
+  })
+
+  it('a screen change with no capture is Not checked, never a pass, with the reason', () => {
+    const r = run([added('src/Page.tsx', ['export const P = () => <p>Hello there</p>'])], { state: 'none', why: 'Set how your app is served locally (Settings, Quality gate).' })
+    expect(r.outcome).toBe('not_checked')
+    expect(r.reasons).toContain('Set how your app is served locally (Settings, Quality gate).')
+    expect(checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('action_required')
+    expect(checkRunOutput(r, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
+  })
+
+  it('holds on a confirmed drop of 2, and on a page falling below the floor', () => {
+    const files = [added('src/Page.tsx', ['export const P = () => <p>Hello there</p>'])]
+    const drop = run(files, { state: 'pair', pair: [page('/settings', 7, 5)] })
+    expect(drop.outcome).toBe('hold')
+    expect(drop.checks[0]!.label).toBe('Screens: 7 → 5 on /settings (held)')
+    const floor = run(files, { state: 'pair', pair: [page('/home', 6.5, 5)] })
+    expect(floor.outcome).toBe('hold')
+    expect(floor.checks[0]!.label).toBe('Screens: 6.5 → 5 on /home, below the floor of 6 (held)')
+    // Wobbling across the floor by the noise is not a fall.
+    expect(run(files, { state: 'pair', pair: [page('/home', 6, 5.5)] }).outcome).toBe('pass')
+    // A page that was already under the floor and stayed level does not hold.
+    expect(run(files, { state: 'pair', pair: [page('/home', 5, 5)] }).outcome).toBe('pass')
+    expect(checkRunOutput(drop, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+  })
+
+  it('holds on a comprehension or destructive rule, listing file and line in the check text', () => {
+    const r = run(
+      [added('src/D.tsx', ['export function Row() {', '  const [remove, setRemove] = useState(() => new Set(all))', '  return <button onClick={() => setConfirm(true)}>Remove selected</button>', '}'])],
+      { state: 'pair', pair: [page('/', 7, 7)] },
+    )
+    expect(r.outcome).toBe('hold')
+    expect(r.checks.find((c) => c.id === 'destructive')!.status).toBe('fail')
+    const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'u' })
+    expect(out.text).toContain('`src/D.tsx:2`')
+  })
+
+  it('a file list Mushi could not read in full is Not checked', () => {
+    const r = run([added('README.md', ['hi'])], { state: 'none', why: 'n/a' }, false)
+    expect(r.outcome).toBe('not_checked')
+    expect(r.reasons.join(' ')).toContain('3,000')
+  })
+
+  it('waiting for screens is Not checked until they come back', () => {
+    const r = run([added('src/Page.tsx', ['<p>x</p>'])], { state: 'waiting', note: 'A worker of this app is capturing.' })
+    expect(r.outcome).toBe('not_checked')
+    expect(r.checks[0]!.label).toBe('Screens: being captured')
+  })
+})
+
+describe('conclusionFor and the override', () => {
+  it('maps every outcome per mode, and an override to success with who and why', () => {
+    expect(conclusionFor('pass', 'block', null)).toBe('success')
+    expect(conclusionFor('hold', 'block', null)).toBe('failure')
+    expect(conclusionFor('not_checked', 'block', null)).toBe('action_required')
+    expect(conclusionFor('hold', 'warn', null)).toBe('neutral')
+    expect(conclusionFor('hold', 'block', { by: 'kenji', reason: 'copy only' })).toBe('success')
+    const out = checkRunOutput({ outcome: 'hold', checks: [], reasons: ['x'] }, { mode: 'block', override: { by: 'kenji', reason: 'reviewed the screens myself' }, detailsUrl: 'u' })
+    expect(out.title).toBe('Overridden by kenji: reviewed the screens myself')
+    expect(out.summary).toContain('Without the override this head is **Hold**')
+  })
+
+  it('keeps text from the pull request inside its table cell', () => {
+    const out = checkRunOutput({ outcome: 'hold', checks: [{ id: 'comprehension', status: 'fail', label: 'a | b', detail: 'line\nbreak `tick`' }], reasons: ['r'] }, { mode: 'block', override: null, detailsUrl: 'u' })
+    expect(out.summary).toContain('| a \\| b | Hold | line break \'tick\' |')
+  })
+})
+
+describe('the policy fields of Mushi check', () => {
+  it('defaults to off with a floor of 6, and reads and validates the columns', () => {
+    expect(QUALITY_POLICY_DEFAULTS.prCheckMode).toBe('off')
+    expect(QUALITY_POLICY_DEFAULTS.screensFloor).toBe(6)
+    expect(qualityPolicyFromRow({ pr_check_mode: 'block', screens_floor: 0 })).toMatchObject({ prCheckMode: 'block', screensFloor: 0 })
+    expect(qualityPolicyFromRow({ pr_check_mode: 'nope', screens_floor: 12 })).toMatchObject({ prCheckMode: 'off', screensFloor: 6 })
+    expect(parseQualityPolicyPatch({ prCheckMode: 'block' })).toEqual({ ok: false, message: "Say why you change the gate's mode (a few words). It goes to the audit log." })
+    expect(parseQualityPolicyPatch({ prCheckMode: 'block', reason: 'dogfood on our own PRs' })).toEqual({ ok: true, patch: { pr_check_mode: 'block' } })
+    expect(parseQualityPolicyPatch({ screensFloor: 10 })).toEqual({ ok: false, message: 'screensFloor is 0 (no floor) to 9.' })
+    expect(parseQualityPolicyPatch({ screensFloor: 7 })).toEqual({ ok: true, patch: { screens_floor: 7 } })
+  })
+
+  it('a fix gate without a floor (0) keeps ADR 0112 behaviour', () => {
+    expect(pairVerdict([page('/home', 6.5, 5)], { scoreDrop: 2, floor: 0 }).verdict).toBe('ship')
+    expect(pairVerdict([page('/home', 6.5, 5)], { scoreDrop: 2, floor: 6 }).verdict).toBe('hold')
+    // One judgment under the floor waits for a second look, like a drop.
+    expect(pairVerdict([page('/home', 6.5, 5, false)], { scoreDrop: 2, floor: 6 }).needsConfirm).toEqual(['/home'])
+  })
+})

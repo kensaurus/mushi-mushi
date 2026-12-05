@@ -1,0 +1,415 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/pr-check-db.ts
+ * PURPOSE: "Mushi check" on every pull request (ADR 0116), the database and
+ *          GitHub side:
+ *            startPrCheck     a PR opened / got a commit / left draft (webhook),
+ *                             or a person or GitHub asked to check again
+ *            sweepPrChecks    ci-sync: finish checks whose screens came back,
+ *                             end the ones no worker took in 3 hours
+ *            overridePrCheck  an owner or admin lets one head merge, with a reason
+ *          Each reads the PR's files (and the head's screen files), runs the
+ *          pure rules (pr-check.ts), stores one row per head in pr_checks and
+ *          posts the GitHub check run "Mushi check".
+ *
+ * GitHub is injected (PrCheckGithub), so tests run without a token. Never
+ * throws to the webhook: a failure is stored on the row and said in words.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { loadQualityPolicy } from './quality-gate-db.ts'
+import { isUiPath, type QualityPolicy } from './quality-gate.ts'
+import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
+import { prScreenPairFor } from './screen-pair-db.ts'
+import { queuePrBranchCapture } from './branch-capture-queue.ts'
+import { BRANCH_CAPTURE_QUEUED_MS, BRANCH_CAPTURE_TAKE } from './branch-capture.ts'
+import { releaseRunBudget } from './llm-reservations.ts'
+import { log } from './logger.ts'
+import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
+
+const plog = log.child('pr-check')
+
+/** At most this many screen files are read whole at the head (the rest use the patch's new side). */
+export const PR_CHECK_HEAD_FILES = 40
+/** A file larger than this is not read whole. */
+const PR_CHECK_HEAD_BYTES = 300_000
+/** A check still "running" after this (the function died mid-way) is started again by the sweep. */
+const RUNNING_STALE_MS = 15 * 60_000
+
+export interface PrCheckGithub {
+  /** A token for this repo, and whether it may post check runs (the App's Checks: write). */
+  access(installationId: number, repo: string): Promise<{ token: string; canPostChecks: boolean }>
+  listFiles(token: string, repo: string, prNumber: number): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
+  readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
+  createCheck(token: string, repo: string, body: Record<string, unknown>): Promise<{ id: number } | { error: string }>
+  updateCheck(token: string, repo: string, id: number, body: Record<string, unknown>): Promise<{ ok: true } | { error: string }>
+}
+
+export interface PrEvent {
+  installationId: number
+  /** owner/name as GitHub sends it; stored lower-case. */
+  repo: string
+  prNumber: number
+  headSha: string
+  headRef: string | null
+  baseRef: string | null
+  title: string | null
+  author: string | null
+  draft: boolean
+}
+
+const SHA_RE = /^[0-9a-f]{40}$/
+const REPO_RE = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/
+
+/** The console page that shows this check (GitHub's "Details"). */
+export type DetailsUrlFn = (projectId: string, checkId: string) => string
+
+export interface PrCheckDeps {
+  gh: PrCheckGithub
+  detailsUrl: DetailsUrlFn
+  now: Date
+}
+
+/** The apps that bind this repo to this installation and have Mushi check on, first by when the repo was connected. */
+export async function prCheckProjects(db: SupabaseClient, repo: string, installationId: number): Promise<Array<{ projectId: string; policy: QualityPolicy }>> {
+  const { data, error } = await db
+    .from('project_repos')
+    .select('project_id, created_at')
+    .ilike('repo_url', `https://github.com/${repo.replace(/[%_\\]/g, (c) => `\\${c}`)}`)
+    .eq('github_app_installation_id', installationId)
+    .order('created_at', { ascending: true })
+    .limit(10)
+  if (error) throw new Error(`pr check: project_repos read failed: ${error.message}`)
+  const out: Array<{ projectId: string; policy: QualityPolicy }> = []
+  for (const id of [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]) {
+    const policy = await loadQualityPolicy(db, id)
+    if (policy && policy.prCheckMode !== 'off') out.push({ projectId: id, policy })
+  }
+  return out
+}
+
+async function readRow(db: SupabaseClient, filter: { id: string } | { projectId: string; repo: string; prNumber: number; headSha: string }): Promise<PrCheckRow | null> {
+  let q = db.from('pr_checks').select(PR_CHECK_COLUMNS)
+  q = 'id' in filter
+    ? q.eq('id', filter.id)
+    : q.eq('project_id', filter.projectId).eq('repo', filter.repo).eq('pr_number', filter.prNumber).eq('head_sha', filter.headSha)
+  const { data, error } = await q.maybeSingle()
+  if (error) throw new Error(`pr check read failed: ${error.message}`)
+  return (data ?? null) as PrCheckRow | null
+}
+
+async function patchRow(db: SupabaseClient, id: string, patch: Record<string, unknown>, now: Date): Promise<void> {
+  const { error } = await db.from('pr_checks').update({ ...patch, updated_at: now.toISOString() }).eq('id', id)
+  if (error) throw new Error(`pr check write failed: ${error.message}`)
+}
+
+/** Words for a GitHub refusal to post a check run. */
+function postErrorWords(status: string): string {
+  return `GitHub refused to post the check (${status}). The Mushi GitHub App needs "Checks: Read and write": accept the new permission on GitHub (Settings, Applications, Mushi Mushi), then press Check again.`
+}
+
+/**
+ * Start (or restart) the check of one PR head for each app that has it on.
+ * Returns the rows it touched. Drafts are not checked (ADR 0047).
+ */
+export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: PrEvent, opts: { force?: boolean } = {}): Promise<PrCheckRow[]> {
+  if (ev.draft) return []
+  const repo = ev.repo.toLowerCase()
+  if (!REPO_RE.test(repo) || !SHA_RE.test(ev.headSha) || !Number.isInteger(ev.prNumber) || ev.prNumber <= 0) return []
+  const projects = await prCheckProjects(db, repo, ev.installationId)
+  // Several apps on one repo would post several runs with one name: the first app that connected it checks.
+  const first = projects[0]
+  if (!first) return []
+  const at = deps.now.toISOString()
+  const { error: insErr } = await db.from('pr_checks').upsert(
+    {
+      project_id: first.projectId,
+      repo,
+      pr_number: ev.prNumber,
+      head_sha: ev.headSha,
+      base_ref: ev.baseRef?.slice(0, 200) ?? null,
+      title: ev.title?.slice(0, 300) ?? null,
+      author: ev.author?.slice(0, 100) ?? null,
+      status: 'running',
+      outcome: 'not_checked',
+      created_at: at,
+      updated_at: at,
+    },
+    { onConflict: 'project_id,repo,pr_number,head_sha', ignoreDuplicates: true },
+  )
+  if (insErr) throw new Error(`pr check insert failed: ${insErr.message}`)
+  const row = await readRow(db, { projectId: first.projectId, repo, prNumber: ev.prNumber, headSha: ev.headSha })
+  if (!row) return []
+  // A redelivered webhook for a head already checked changes nothing; "Check again" forces.
+  if (row.status !== 'running' && !opts.force) return [row]
+  if (opts.force) await patchRow(db, row.id, { status: 'running' }, deps.now)
+  await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef)
+  return [(await readRow(db, { id: row.id })) ?? row]
+}
+
+/** Is a worker of this app online that serves branches in its sandbox? */
+async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
+  const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
+  const hostIds = [...new Set(((lanes ?? []) as Array<{ host_id: string }>).map((l) => l.host_id))]
+  if (hostIds.length === 0) return false
+  const since = new Date(now.getTime() - 10 * 60_000).toISOString()
+  const { data: hosts } = await db.from('work_hosts').select('id, takes').in('id', hostIds).is('revoked_at', null).gte('last_heartbeat_at', since)
+  return ((hosts ?? []) as Array<{ takes: string[] | null }>).some((h) => (h.takes ?? []).includes(BRANCH_CAPTURE_TAKE))
+}
+
+/** Read the change, decide what the screens need, store and post. */
+async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null): Promise<void> {
+  const { gh, now } = deps
+  let access: { token: string; canPostChecks: boolean }
+  try {
+    access = await gh.access(installationId, row.repo)
+  } catch (err) {
+    const why = `Mushi could not read this repo with its GitHub App: ${String((err as Error)?.message ?? err).slice(0, 200)}`
+    await finish(db, deps, row, policy, null, { outcome: 'not_checked', checks: [], reasons: [why], uiTouched: false })
+    return
+  }
+  const detailsUrl = deps.detailsUrl(row.project_id, row.id)
+  let checkRunId = row.check_run_id
+  let postError: string | null = access.canPostChecks ? null : postErrorWords('the installation has no Checks: write')
+  if (access.canPostChecks) {
+    const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'in_progress', details_url: detailsUrl, external_id: row.id, output: { title: 'Checking this pull request', summary: 'Mushi is reading the change.' } }
+    const r = checkRunId ? await gh.updateCheck(access.token, row.repo, checkRunId, body) : await gh.createCheck(access.token, row.repo, body)
+    if ('error' in r) postError = postErrorWords(r.error)
+    else if ('id' in r) checkRunId = r.id
+  }
+  await patchRow(db, row.id, { check_run_id: checkRunId, post_error: postError }, now)
+  row = { ...row, check_run_id: checkRunId, post_error: postError }
+
+  const files = await readFiles(gh, access.token, row)
+  if (!files) {
+    await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: [], reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: false })
+    return
+  }
+  const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
+  let screens: PrScreens = { state: 'none', why: '' }
+  if (uiTouched && files.complete) {
+    const q = await queuePrBranchCapture(db as never, {
+      projectId: row.project_id,
+      prCheckId: row.id,
+      repo: row.repo,
+      branch: headRef,
+      headSha: row.head_sha,
+      baseRef: row.base_ref,
+      files: files.files.map((f) => f.filename),
+      requestedBy: null,
+      now,
+    })
+    if (q.ok || q.code === 'ALREADY_CAPTURED') {
+      const online = await branchWorkerOnline(db, row.project_id, now)
+      const note = online
+        ? 'A worker of this app is capturing the screens of its base and head to compare them.'
+        : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy })
+      await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
+      if (access.canPostChecks && checkRunId) {
+        const out = waitingOutput(note)
+        const r = await gh.updateCheck(access.token, row.repo, checkRunId, { status: 'in_progress', details_url: detailsUrl, output: out })
+        if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
+      }
+      return
+    }
+    screens = { state: 'none', why: q.message }
+  }
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy })
+  await finish(db, deps, row, policy, access, result)
+}
+
+async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean } | null> {
+  const listed = await gh.listFiles(token, row.repo, row.pr_number)
+  if (!listed) return null
+  let read = 0
+  const files: PrCheckFile[] = []
+  for (const f of listed.files) {
+    let head: string | null = null
+    if (f.patch !== null && f.status !== 'removed' && isScreenCode(f.filename) && read < PR_CHECK_HEAD_FILES) {
+      read++
+      head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
+      if (head !== null && head.length > PR_CHECK_HEAD_BYTES) head = null
+    }
+    files.push({ filename: f.filename, patch: f.patch, head })
+  }
+  return { files, complete: listed.complete }
+}
+
+/** Store the outcome and complete the check run. */
+async function finish(
+  db: SupabaseClient,
+  deps: PrCheckDeps,
+  row: PrCheckRow,
+  policy: QualityPolicy,
+  access: { token: string; canPostChecks: boolean } | null,
+  result: { outcome: PrCheckOutcome; checks: PrCheckItem[]; reasons: string[]; uiTouched: boolean },
+): Promise<void> {
+  const now = deps.now
+  await patchRow(db, row.id, {
+    status: 'done',
+    outcome: result.outcome,
+    checks: result.checks.slice(0, 10),
+    reasons: result.reasons.slice(0, 30),
+    ui_touched: result.uiTouched,
+    completed_at: now.toISOString(),
+  }, now)
+  if (!access?.canPostChecks) return
+  const override = row.override_reason ? { by: await overriderName(db, row.override_by), reason: row.override_reason } : null
+  const out = checkRunOutput(result, { mode: policy.prCheckMode, override, detailsUrl: deps.detailsUrl(row.project_id, row.id) })
+  const body = {
+    name: PR_CHECK_NAME,
+    head_sha: row.head_sha,
+    status: 'completed',
+    conclusion: out.conclusion,
+    completed_at: now.toISOString(),
+    details_url: deps.detailsUrl(row.project_id, row.id),
+    external_id: row.id,
+    output: { title: out.title, summary: out.summary, ...(out.text ? { text: out.text } : {}) },
+  }
+  const r = row.check_run_id ? await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, body) : await deps.gh.createCheck(access.token, row.repo, body)
+  if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
+  else if ('id' in r) await patchRow(db, row.id, { check_run_id: r.id, post_error: null }, now)
+  else if (row.post_error) await patchRow(db, row.id, { post_error: null }, now)
+}
+
+/** The overrider's name as GitHub will show it: their account name, or the part of their email before the @. */
+async function overriderName(db: SupabaseClient, userId: string | null): Promise<string> {
+  if (!userId) return 'an owner'
+  try {
+    const { data } = await db.auth.admin.getUserById(userId)
+    const u = data?.user
+    const meta = (u?.user_metadata ?? {}) as { full_name?: unknown; name?: unknown; user_name?: unknown }
+    const name = [meta.full_name, meta.name, meta.user_name].find((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    return (name ?? u?.email?.split('@')[0] ?? 'an owner').slice(0, 60)
+  } catch {
+    return 'an owner'
+  }
+}
+
+/** The installation that binds this app to this repo. */
+async function installationFor(db: SupabaseClient, projectId: string, repo: string): Promise<number | null> {
+  const { data } = await db
+    .from('project_repos')
+    .select('github_app_installation_id')
+    .eq('project_id', projectId)
+    .ilike('repo_url', `https://github.com/${repo.replace(/[%_\\]/g, (c) => `\\${c}`)}`)
+    .not('github_app_installation_id', 'is', null)
+    .limit(1)
+    .maybeSingle()
+  const id = (data as { github_app_installation_id?: number | null } | null)?.github_app_installation_id
+  return typeof id === 'number' ? id : null
+}
+
+/** "Check again" (console) or GitHub's Re-run: the same head, from the start. */
+export async function recheckPrCheck(db: SupabaseClient, deps: PrCheckDeps, checkId: string): Promise<PrCheckRow | null> {
+  const row = await readRow(db, { id: checkId })
+  if (!row) return null
+  const installationId = await installationFor(db, row.project_id, row.repo)
+  const policy = await loadQualityPolicy(db, row.project_id)
+  if (!installationId || !policy) return row
+  await patchRow(db, row.id, { status: 'running' }, deps.now)
+  await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null)
+  return readRow(db, { id: row.id })
+}
+
+/**
+ * An owner or admin lets this one head merge, with a reason (3-500 characters).
+ * The check run reads success with who and why; a new commit is checked again.
+ */
+export async function overridePrCheck(
+  db: SupabaseClient,
+  deps: PrCheckDeps,
+  input: { checkId: string; userId: string; reason: string },
+): Promise<{ ok: true; row: PrCheckRow } | { ok: false; code: 'NOT_FOUND' | 'NOTHING_TO_OVERRIDE' | 'VALIDATION_ERROR'; message: string }> {
+  const reason = input.reason.trim()
+  if (reason.length < 3 || reason.length > 500) return { ok: false, code: 'VALIDATION_ERROR', message: 'Say why this head may merge (3 to 500 characters). It goes to the audit log and onto the check.' }
+  const row = await readRow(db, { id: input.checkId })
+  if (!row) return { ok: false, code: 'NOT_FOUND', message: 'No such check.' }
+  if (row.outcome === 'pass' && row.status === 'done') return { ok: false, code: 'NOTHING_TO_OVERRIDE', message: 'This head passed: there is nothing to override.' }
+  const at = deps.now.toISOString()
+  await patchRow(db, row.id, { override_by: input.userId, override_reason: reason, overridden_at: at }, deps.now)
+  const next = { ...row, override_by: input.userId, override_reason: reason, overridden_at: at }
+  const installationId = await installationFor(db, row.project_id, row.repo)
+  const policy = await loadQualityPolicy(db, row.project_id)
+  if (installationId && policy) {
+    try {
+      const access = await deps.gh.access(installationId, row.repo)
+      if (access.canPostChecks) {
+        const by = await overriderName(db, input.userId)
+        const out = checkRunOutput({ outcome: row.outcome, checks: row.checks, reasons: row.reasons }, { mode: policy.prCheckMode, override: { by, reason }, detailsUrl: deps.detailsUrl(row.project_id, row.id) })
+        const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'completed', conclusion: out.conclusion, completed_at: at, details_url: deps.detailsUrl(row.project_id, row.id), external_id: row.id, output: { title: out.title, summary: out.summary } }
+        const r = row.check_run_id ? await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, body) : await deps.gh.createCheck(access.token, row.repo, body)
+        if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, deps.now)
+        else if ('id' in r) await patchRow(db, row.id, { check_run_id: r.id, post_error: null }, deps.now)
+      }
+    } catch (err) {
+      plog.warn('override not posted', { checkId: row.id, err: String(err) })
+    }
+  }
+  return { ok: true, row: (await readRow(db, { id: row.id })) ?? next }
+}
+
+/**
+ * ci-sync's tick: finish checks whose screens came back (or failed), end the
+ * ones no worker took within 3 hours, restart the ones that died running.
+ */
+export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts: { limit?: number } = {}): Promise<{ finished: number; expired: number; restarted: number }> {
+  const now = deps.now
+  const { data, error } = await db
+    .from('pr_checks')
+    .select(PR_CHECK_COLUMNS)
+    .neq('status', 'done')
+    .lt('updated_at', new Date(now.getTime() - 60_000).toISOString())
+    .order('updated_at', { ascending: true })
+    .limit(opts.limit ?? 15)
+  if (error) throw new Error(`pr check sweep read failed: ${error.message}`)
+  let finished = 0
+  let expired = 0
+  let restarted = 0
+  for (const row of (data ?? []) as PrCheckRow[]) {
+    try {
+      const installationId = await installationFor(db, row.project_id, row.repo)
+      const policy = await loadQualityPolicy(db, row.project_id)
+      if (!installationId || !policy) {
+        await patchRow(db, row.id, { status: 'done', outcome: 'not_checked', reasons: ['This repo is no longer connected through the Mushi GitHub App.'], completed_at: now.toISOString() }, now)
+        continue
+      }
+      if (row.status === 'running') {
+        if (now.getTime() - Date.parse(row.updated_at) < RUNNING_STALE_MS) continue
+        await runCheck(db, deps, row, policy, installationId, null)
+        restarted++
+        continue
+      }
+      // waiting: what happened to the capture?
+      const run = row.screens_run_id
+        ? ((await db.from('ux_runs').select('id, status, started_at, detail').eq('id', row.screens_run_id).maybeSingle()).data as { id: string; status: string; started_at: string; detail: string | null } | null)
+        : null
+      let screens: PrScreens | null = null
+      if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
+      else if (run.status === 'failed' || run.status === 'stopped') screens = { state: 'none', why: run.detail ?? 'The screen capture failed.' }
+      else if (run.status === 'done') {
+        const pair = await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
+        screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
+      } else if (now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS && run.status === 'queued') {
+        const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'
+        await db.from('ux_runs').update({ status: 'failed', detail: why, finished_at: now.toISOString(), updated_at: now.toISOString() }).eq('id', run.id).eq('status', 'queued')
+        await releaseRunBudget(db, run.id).catch(() => null)
+        screens = { state: 'none', why }
+        expired++
+      }
+      if (!screens) continue
+      const access = await deps.gh.access(installationId, row.repo)
+      const files = await readFiles(deps.gh, access.token, row)
+      if (!files) {
+        await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
+        continue
+      }
+      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy }))
+      finished++
+    } catch (err) {
+      plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })
+    }
+  }
+  return { finished, expired, restarted }
+}

@@ -26,6 +26,10 @@
 export const JUDGE_NOISE = 0.5
 /** A changed page must fall at least this far, on two judgments, to hold the fix. Above the noise's p90 (1.7). */
 export const DEFAULT_SCREEN_DROP = 2
+/** ADR 0116: a changed page that falls below this score (from at or above it) holds, if it fell by more than FLOOR_MARGIN. */
+export const DEFAULT_SCREEN_FLOOR = 6
+/** Twice the judge's mean noise: a page sitting on the floor does not hold by wobbling across it. */
+export const FLOOR_MARGIN = 1
 
 export interface PairSide {
   /** The judge's scores for this page (0-10, higher is better); a second one confirms a drop. */
@@ -55,7 +59,7 @@ export interface PairResult {
   /** Compared pages whose picture changed. */
   changed: number
   /** The largest confirmed drop, or the page that stopped loading. */
-  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean } | null
+  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean } | null
   notChecked: Array<{ path: string; why: NotCheckedWhy }>
   /** Pages that fell past the threshold on one judgment: the worker asks the judge once more on both sides. */
   needsConfirm: string[]
@@ -89,11 +93,13 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
   return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${WHY_WORDS[why](n === 1)}`).join(', ')
 }
 
-export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: number } = {}): PairResult {
+export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: number; floor?: number } = {}): PairResult {
   const threshold = opts.scoreDrop ?? DEFAULT_SCREEN_DROP
+  // 0 or unset: no floor (a fix's gate before ADR 0116 passed none).
+  const floor = opts.floor ?? 0
   const notChecked: PairResult['notChecked'] = []
   const needsConfirm: string[] = []
-  const drops: Array<{ path: string; before: number; after: number; drop: number }> = []
+  const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
   const stopped: string[] = []
   let compared = 0
   let changed = 0
@@ -114,8 +120,9 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
     const before = mean(p.base.judgments)
     const after = mean(p.head.judgments)
     const drop = before - after
-    if (drop < threshold) continue
-    if (p.base.judgments.length >= 2 && p.head.judgments.length >= 2) drops.push({ path: p.path, before, after, drop })
+    const belowFloor = floor > 0 && before >= floor && after < floor && drop > FLOOR_MARGIN
+    if (drop < threshold && !belowFloor) continue
+    if (p.base.judgments.length >= 2 && p.head.judgments.length >= 2) drops.push({ path: p.path, before, after, drop, belowFloor: belowFloor && drop < threshold })
     else {
       // One judgment can be noise: ask again before holding anyone's fix.
       compared--
@@ -132,14 +139,16 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
   if (stopped.length > 0 || drops.length > 0) {
     const worst = stopped.length > 0
       ? { path: stopped[0]!, before: null, after: null, drop: null, stoppedLoading: true }
-      : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false }
+      : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false, belowFloor: drops[0]!.belowFloor }
     const line = worst.stoppedLoading
       ? `Screens: ${worst.path} no longer loads (held)`
-      : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path} (held)`
+      : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
     const worse = stopped.length + drops.length
     const lead = worst.stoppedLoading
-      ? `${worst.path} loaded before this fix and does not load with it.`
-      : `${worst.path} fell ${fmtScore(worst.drop!)} on two judgments of each side (noise ±${JUDGE_NOISE}; the hold line is ${threshold}).`
+      ? `${worst.path} loaded before this change and does not load with it.`
+      : worst.belowFloor
+        ? `${worst.path} fell from ${fmtScore(worst.before!)} to ${fmtScore(worst.after!)}, below this app's floor of ${floor}, on two judgments of each side (noise ±${JUDGE_NOISE}).`
+        : `${worst.path} fell ${fmtScore(worst.drop!)} on two judgments of each side (noise ±${JUDGE_NOISE}; the hold line is ${threshold}).`
     return {
       verdict: 'hold',
       compared,

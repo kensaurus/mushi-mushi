@@ -1,0 +1,188 @@
+/**
+ * FILE: packages/server/src/__tests__/pr-check-db.test.ts
+ * PURPOSE: "Mushi check" end to end against a fake database and a fake GitHub
+ *          (ADR 0116): off and drafts do nothing; any PR (not only a fix) gets
+ *          a row and a check run; a screen change queues a capture of base and
+ *          head and waits; no serve command is Not checked with the reason; an
+ *          App without Checks: write still stores the outcome and says how to
+ *          fix it; an override is per head and re-posts success; the sweep
+ *          finishes a check whose screens came back and ends one no worker took.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+
+const queued = vi.hoisted(() => ({ result: { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true } as Record<string, unknown>, calls: [] as unknown[] }))
+vi.mock('../../supabase/functions/_shared/branch-capture-queue.ts', () => ({
+  queuePrBranchCapture: async (_db: unknown, input: unknown) => {
+    queued.calls.push(input)
+    return queued.result
+  },
+}))
+
+const { overridePrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
+type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
+
+const NOW = new Date('2026-12-05T08:00:00Z')
+const HEAD = 'a'.repeat(40)
+const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false }
+
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }> } = {}) {
+  const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
+  const gh: Github = {
+    access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
+    listFiles: async () => ({ files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }),
+    readFile: async () => null,
+    createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
+    updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
+  }
+  return { gh, calls }
+}
+
+/** pr_checks as one in-memory row; everything else scripted. */
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; detail?: string } | null; row?: Record<string, unknown> } = {}) {
+  let row: Record<string, unknown> | null = opts.row ?? null
+  const fake = createFakeDb((q: FakeQuery) => {
+    if (q.table === 'project_repos') {
+      if (q.modifiers.includes('maybeSingle')) return { data: { github_app_installation_id: 7 } }
+      return { data: [{ project_id: 'p1', created_at: '2026-01-01' }] }
+    }
+    if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null } }
+    if (q.table === 'pr_checks') {
+      if (q.op === 'upsert') {
+        if (!row) row = { id: 'chk-1', check_run_id: null, post_error: null, override_by: null, override_reason: null, overridden_at: null, screens_run_id: null, checks: [], reasons: [], ui_touched: false, completed_at: null, ...(q.payload as Record<string, unknown>) }
+        return { data: null }
+      }
+      if (q.op === 'update') {
+        row = { ...row!, ...(q.payload as Record<string, unknown>) }
+        return { data: null }
+      }
+      if (q.modifiers.includes('maybeSingle')) return { data: row }
+      return { data: row && row.status !== 'done' ? [row] : [] }
+    }
+    if (q.table === 'work_lanes') return { data: [] }
+    if (q.table === 'work_hosts') return { data: [] }
+    if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
+    if (q.table === 'ux_runs') return { data: [] }
+    return { data: null }
+  })
+  return { ...fake, row: () => row }
+}
+
+const deps = (gh: Github) => ({ gh, detailsUrl: (p: string, c: string) => `https://mushi.example/fixes?view=prs&project=${p}#mushi-check-${c}`, now: NOW })
+
+beforeEach(() => {
+  queued.result = { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true }
+  queued.calls = []
+})
+
+describe('startPrCheck', () => {
+  it('does nothing when the app has Mushi check off, or for a draft', async () => {
+    const off = fakeDb({ mode: 'off' })
+    const { gh, calls } = fakeGithub()
+    expect(await startPrCheck(off.db, deps(gh), ev)).toEqual([])
+    expect(await startPrCheck(fakeDb().db, deps(gh), { ...ev, draft: true })).toEqual([])
+    expect(calls).toEqual([])
+    expect(findQueries(off.queries, 'pr_checks')).toEqual([])
+  })
+
+  it('checks a PR that is not a Mushi fix: one row per head, a check run, Pass for a server-only change', async () => {
+    const d = fakeDb()
+    const { gh, calls } = fakeGithub()
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(findQueries(d.queries, 'pr_checks', 'upsert')[0]!.payload).toMatchObject({ project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD })
+    expect(row).toMatchObject({ status: 'done', outcome: 'pass', check_run_id: 555 })
+    expect(calls.map((c) => c.op)).toEqual(['create', 'update'])
+    expect(calls[0]!.body).toMatchObject({ name: 'Mushi check', status: 'in_progress', head_sha: HEAD, external_id: 'chk-1' })
+    expect(calls[1]!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
+    expect(String(calls[1]!.body!.details_url)).toContain('#mushi-check-chk-1')
+  })
+
+  it('a redelivered webhook for a checked head changes nothing', async () => {
+    const d = fakeDb({ row: { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'done', outcome: 'pass' } })
+    const { gh, calls } = fakeGithub()
+    await startPrCheck(d.db, deps(gh), ev)
+    expect(calls).toEqual([])
+  })
+
+  it('a screen change queues a capture of base and head for this PR and waits', async () => {
+    const d = fakeDb({ serve: 'npm run dev -- --port {port}' })
+    const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(queued.calls[0]).toMatchObject({ projectId: 'p1', prCheckId: 'chk-1', repo: 'kensaurus/mushi-mushi', headSha: HEAD, baseRef: 'master', branch: 'release/r5' })
+    expect(row).toMatchObject({ status: 'waiting', outcome: 'not_checked', screens_run_id: 'run-1', ui_touched: true })
+    expect(calls.at(-1)!.body).toMatchObject({ status: 'in_progress' })
+    expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Waiting for a worker of this app that serves branches')
+  })
+
+  it('a screen change that cannot be served is Not checked, with the setting to fill, and blocks', async () => {
+    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
+    const d = fakeDb()
+    const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect((row!.reasons as string[])[0]).toContain('Set how your app is served locally')
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+  })
+
+  it('without Checks: write it still stores the outcome and says how to fix it, posting nothing', async () => {
+    const d = fakeDb()
+    const { gh, calls } = fakeGithub({ canPost: false })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
+    expect(String(row!.post_error)).toContain('Checks: Read and write')
+    expect(calls).toEqual([])
+  })
+})
+
+describe('overridePrCheck', () => {
+  const held = { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'done', outcome: 'hold', checks: [], reasons: ['A framed box inside another framed box.'], check_run_id: 555, override_reason: null, overridden_at: null }
+
+  it('lets this one head merge with a reason, and re-posts the check as success', async () => {
+    const d = fakeDb({ row: held })
+    const { gh, calls } = fakeGithub()
+    const out = await overridePrCheck(d.db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'The nested box is a code well' })
+    expect(out.ok).toBe(true)
+    expect(d.row()).toMatchObject({ override_by: 'u1', override_reason: 'The nested box is a code well', overridden_at: NOW.toISOString() })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+    expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toBe('Overridden by an owner: The nested box is a code well')
+  })
+
+  it('needs a reason, and there is nothing to override on a pass', async () => {
+    const { gh } = fakeGithub()
+    expect(await overridePrCheck(fakeDb({ row: held }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'ok' })).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' })
+    expect(await overridePrCheck(fakeDb({ row: { ...held, outcome: 'pass' } }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'because' })).toMatchObject({ ok: false, code: 'NOTHING_TO_OVERRIDE' })
+  })
+})
+
+describe('sweepPrChecks', () => {
+  const waiting = { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'waiting', outcome: 'not_checked', checks: [], reasons: [], ui_touched: true, screens_run_id: 'run-1', check_run_id: 555, updated_at: '2026-12-05T07:00:00Z', override_reason: null }
+  const uiFiles = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
+
+  it('ends a capture no worker took in 3 hours: the run fails, the check is Not checked and says what to start', async () => {
+    const d = fakeDb({ row: waiting, capture: { status: 'queued', started_at: '2026-12-05T04:00:00Z' } })
+    const { gh, calls } = fakeGithub({ files: uiFiles })
+    const r = await sweepPrChecks(d.db, deps(gh))
+    expect(r).toMatchObject({ expired: 1, finished: 1 })
+    expect(findQueries(d.queries, 'ux_runs', 'update')[0]!.payload).toMatchObject({ status: 'failed' })
+    expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect((d.row()!.reasons as string[]).join(' ')).toContain('No worker of this app took the screen capture within 3 hours')
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+  })
+
+  it('leaves a capture that is still running alone', async () => {
+    const d = fakeDb({ row: waiting, capture: { status: 'running', started_at: '2026-12-05T07:30:00Z' } })
+    const { gh, calls } = fakeGithub({ files: uiFiles })
+    expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 0, expired: 0 })
+    expect(calls).toEqual([])
+    expect(d.row()).toMatchObject({ status: 'waiting' })
+  })
+
+  it('finishes a check whose capture failed, with the capture\'s reason', async () => {
+    const d = fakeDb({ row: waiting, capture: { status: 'failed', started_at: '2026-12-05T07:00:00Z', detail: 'The app did not start with its serve command.' } })
+    const { gh } = fakeGithub({ files: uiFiles })
+    await sweepPrChecks(d.db, deps(gh))
+    expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect((d.row()!.reasons as string[])[0]).toContain('did not start with its serve command')
+  })
+})

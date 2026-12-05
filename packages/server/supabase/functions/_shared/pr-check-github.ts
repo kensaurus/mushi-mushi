@@ -1,0 +1,68 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/pr-check-github.ts
+ * PURPOSE: The live GitHub calls of "Mushi check" (ADR 0116): a token scoped
+ *          to one repo and the `pr_check` job (contents and pull requests read,
+ *          Checks write when the installation grants it), the PR's files, a
+ *          screen file at the head, and the check run. pr-check-db.ts takes
+ *          this as PrCheckGithub, so its tests need no token.
+ */
+
+import { fetchPullRequestFiles, mintInstallationAccess } from './github.ts'
+import { githubJobScope } from './github-job-scope.ts'
+import { fetchWithTimeout } from './http.ts'
+import { consolePageUrl } from './console-page-url.ts'
+import type { DetailsUrlFn, PrCheckGithub } from './pr-check-db.ts'
+
+const API = 'https://api.github.com'
+
+function headers(token: string, accept = 'application/vnd.github+json'): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' }
+}
+
+function splitRepo(repo: string): { owner: string; repo: string } {
+  const [owner, name] = repo.split('/')
+  return { owner: owner!, repo: name! }
+}
+
+/** GitHub's answer in a few words, for the row's post_error. */
+async function why(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { message?: string } | null
+  return `HTTP ${res.status}${body?.message ? `: ${body.message.slice(0, 160)}` : ''}`
+}
+
+export function liveGithub(): PrCheckGithub {
+  return {
+    async access(installationId, repo) {
+      const a = await mintInstallationAccess(installationId, githubJobScope('pr_check', repo))
+      return { token: a.token, canPostChecks: a.permissions?.checks === 'write' }
+    },
+    async listFiles(token, repo, prNumber) {
+      // 30 pages = GitHub's own cap of 3,000 files on this list.
+      const r = await fetchPullRequestFiles(token, splitRepo(repo), prNumber, { maxPages: 30 })
+      return r ? { files: r.files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })), complete: r.complete } : null
+    },
+    async readFile(token, repo, path, sha) {
+      const url = `${API}/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`
+      const res = await fetchWithTimeout(url, { headers: headers(token, 'application/vnd.github.raw') })
+      if (!res.ok) return null
+      return await res.text()
+    },
+    async createCheck(token, repo, body) {
+      const res = await fetchWithTimeout(`${API}/repos/${repo}/check-runs`, { method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      if (!res.ok) return { error: await why(res) }
+      const j = (await res.json().catch(() => null)) as { id?: number } | null
+      return typeof j?.id === 'number' ? { id: j.id } : { error: 'GitHub returned no check run id' }
+    },
+    async updateCheck(token, repo, id, body) {
+      // PATCH never takes head_sha.
+      const { head_sha: _sha, ...rest } = body as Record<string, unknown> & { head_sha?: unknown }
+      const res = await fetchWithTimeout(`${API}/repos/${repo}/check-runs/${id}`, { method: 'PATCH', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify(rest) })
+      if (!res.ok) return { error: await why(res) }
+      return { ok: true }
+    },
+  }
+}
+
+/** GitHub's "Details" link: the app's Pull requests view, opened at this check. */
+export const liveDetailsUrl: DetailsUrlFn = (projectId, checkId) =>
+  consolePageUrl(`fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check-${checkId}`)

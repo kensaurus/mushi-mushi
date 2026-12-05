@@ -83,13 +83,22 @@ export function splitSidePageKey(key: string): { side: PairSideName; path: strin
  * the caller treats it as not captured).
  */
 export async function screenPairFor(db: SupabaseClient, projectId: string, fixAttemptId: string, headSha: string): Promise<PairPage[] | null> {
+  return screenPairOf(db, projectId, { key: 'fix_attempt_id', id: fixAttemptId }, headSha)
+}
+
+/** A pull request's pair for its Mushi check (ADR 0116), read the same way as a fix's. */
+export async function prScreenPairFor(db: SupabaseClient, projectId: string, prCheckId: string, headSha: string): Promise<PairPage[] | null> {
+  return screenPairOf(db, projectId, { key: 'pr_check_id', id: prCheckId }, headSha)
+}
+
+async function screenPairOf(db: SupabaseClient, projectId: string, subject: { key: 'fix_attempt_id' | 'pr_check_id'; id: string }, headSha: string): Promise<PairPage[] | null> {
   const { data: runs, error } = await db
     .from('ux_runs')
     .select('id, status, started_at, current_progress')
     .eq('project_id', projectId)
     .eq('kind', 'scorecard')
     .eq('current_progress->>kind', BRANCH_CAPTURE_KIND)
-    .eq('current_progress->>fix_attempt_id', fixAttemptId)
+    .eq(`current_progress->>${subject.key}`, subject.id)
     .eq('current_progress->>head_sha', headSha)
     .order('started_at', { ascending: false })
     .limit(1)

@@ -51,13 +51,24 @@ describe('pages a diff touches', () => {
 
 describe('the queued plan', () => {
   it('reads a well-formed plan and refuses a malformed one (never claimed)', () => {
-    const p = newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/', '/settings'], serveCommand: 'npm run dev -- --port {port}', signIn: null })
+    const p = newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/', '/settings'], serveCommand: 'npm run dev -- --port {port}', signIn: null })
     expect(readBranchCaptureProgress(p)).toMatchObject({ head_sha: HEAD, pages: [{ path: '/' }, { path: '/settings' }] })
     expect(readBranchCaptureProgress({ ...p, head_sha: 'nope' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, repo: 'acme/app; rm -rf' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, serve_command: '' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, kind: 'worker_capture' })).toBeNull()
     expect(branchCaptureClaimTarget({ local_run_id: 'r1' }, p, null)).toMatchObject({ runId: 'r1', platform: 'branch', repo: 'acme/app', headSha: HEAD, serveCommand: 'npm run dev -- --port {port}', account: null })
+  })
+
+  it("a pull request's Mushi check is a subject too (ADR 0116): exactly one subject, never both or none", () => {
+    const pr = newBranchCaptureProgress({ subject: { prCheckId: 'chk-1' }, headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'feature', paths: ['/'], serveCommand: 'npm run dev', signIn: null })
+    expect(pr).toMatchObject({ fix_attempt_id: null, pr_check_id: 'chk-1' })
+    expect(readBranchCaptureProgress(pr)).toMatchObject({ fix_attempt_id: null, pr_check_id: 'chk-1', head_sha: HEAD })
+    expect(readBranchCaptureProgress({ ...pr, fix_attempt_id: 'fix-1' })).toBeNull()
+    expect(readBranchCaptureProgress({ ...pr, pr_check_id: null })).toBeNull()
+    // A plan written before ADR 0116 has no pr_check_id: still a fix's capture.
+    const { pr_check_id: _drop, ...old } = newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: null })
+    expect(readBranchCaptureProgress(old)).toMatchObject({ fix_attempt_id: 'fix-1', pr_check_id: null })
   })
 
   it('a standing grant counts only while it lasts; a PR address names the repo', () => {
@@ -119,7 +130,7 @@ describe('claiming a branch capture', () => {
     claim_id: null,
     account_granted_by: null,
     account_grant_until: null,
-    current_progress: newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: 'standing' }),
+    current_progress: newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: 'standing' }),
     ...over,
   })
   const lane = { id: 'lane-1', project_id: P }
