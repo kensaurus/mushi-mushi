@@ -60,13 +60,47 @@ export function payerSourceText(s: PayerSource): string {
   return `${sourceName(s)}: ${s.state === 'not_connected' ? 'not connected' : 'could not read'} (${s.reason})`
 }
 
+/** Where payments sources are connected (Portfolio → Spend → Connected sources). */
+export const CONNECT_PAYMENTS_PATH = '/portfolio?tab=spend#portfolio-connectors'
+
+/**
+ * How to make "Paying now" count, or null when it already does: which rail to
+ * connect for this app (RevenueCat for store sales, Stripe for web sales) and
+ * what the connector needs. Store vs web comes from the app's channel mix.
+ */
+export function payersConnectHint(a: BreakEvenApp): string | null {
+  const p = a.result.payers
+  if (p.state === 'known' || p.sources.some((s) => s.state === 'shared_unsplit' || s.state === 'error')) return null
+  const { appStore, play, stripe } = a.inputs.mix
+  const store = appStore + play > 0
+  const web = stripe > 0 || !store
+  const rails = [
+    store ? 'RevenueCat for App Store and Google Play sales (its v2 secret key, then this app’s RevenueCat project id)' : null,
+    web ? 'Stripe for web sales (a restricted read-only key, then the app key in the `app` metadata of its Stripe prices)' : null,
+  ].filter(Boolean)
+  return `To count paying customers, connect ${rails.join(', and ')} under Spend → Connected sources.`
+}
+
 export function payersCell(a: BreakEvenApp): Cell {
   const p = a.result.payers
   const detail = p.sources.map(payerSourceText).join(' · ')
   if (p.state === 'known') return { text: p.count.toLocaleString('en-US'), title: detail || undefined }
   const shared = p.sources.some((s) => s.state === 'shared_unsplit')
   if (shared) return { text: 'Shared', title: `${p.reason} ${detail}`, tone: 'neutral' }
-  return { text: p.reason === 'Not connected' ? 'Not connected' : 'Could not read', title: detail || p.reason, muted: p.reason === 'Not connected', tone: p.reason === 'Not connected' ? undefined : 'danger' }
+  const how = payersConnectHint(a)
+  return { text: p.reason === 'Not connected' ? 'Not connected' : 'Could not read', title: [detail || p.reason, how].filter(Boolean).join(' '), muted: p.reason === 'Not connected', tone: p.reason === 'Not connected' ? undefined : 'danger' }
+}
+
+/**
+ * The command that runs the cost importer for this team. The key goes in the
+ * environment, never in the command's arguments or a file in the repository.
+ */
+export function costImporterCommand(orgId: string): string {
+  return [
+    'git clone --depth 1 https://github.com/kensaurus/mushi-mushi && cd mushi-mushi',
+    `MUSHI_API_KEY=<your importer key> node scripts/cost-import.mjs --org ${orgId} --config ~/mushi-cost-import.json --dry-run --out ~/mushi-cost-dry.json`,
+    `MUSHI_API_KEY=<your importer key> node scripts/cost-import.mjs --org ${orgId} --config ~/mushi-cost-import.json`,
+  ].join('\n')
 }
 
 export function targetCell(a: BreakEvenApp): Cell {

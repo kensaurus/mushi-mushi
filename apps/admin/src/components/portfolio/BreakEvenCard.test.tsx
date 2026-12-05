@@ -290,6 +290,48 @@ describe('BreakEvenCard', () => {
     })
   })
 
+  it('says how to connect payers: which rail for this app, with a link to Connected sources, also on the total', async () => {
+    await render()
+    expect(cell('Beta', 'break-even-payers').getAttribute('title')).toContain('connect RevenueCat for App Store and Google Play sales')
+    await act(async () => {
+      button('How?', rowOf('Beta'))!.click()
+      await flush()
+    })
+    const how = container.querySelector('[data-testid="break-even-payers-connect"]')!
+    expect(how.textContent).toContain('To count paying customers, connect RevenueCat')
+    expect(how.textContent).not.toContain('Stripe')
+    expect(how.querySelector('a')!.getAttribute('href')).toBe('/portfolio?tab=spend#portfolio-connectors')
+    // A web-only app is pointed at Stripe instead.
+    mocks.data.value = { ...DATA, apps: [{ ...BETA, inputs: { ...BETA.inputs, mix: { appStore: 0, play: 0, stripe: 1 } } }], totals: { ...DATA.totals, payersNow: null } }
+    await render()
+    expect(cell('Beta', 'break-even-payers').getAttribute('title')).toMatch(/connect Stripe for web sales.*under Spend/)
+    const total = container.querySelector('[data-testid="break-even-total"]')!
+    expect(total.querySelector('a[href="/portfolio?tab=spend#portfolio-connectors"]')!.textContent).toBe('Not connected: connect')
+  })
+
+  it('runs the importer from the card: creates a write key shown once, and the commands carry the team id', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { key: 'mushi_testkey000' } })
+    await render()
+    const panel = container.querySelector('[data-testid="break-even-importer"]')!
+    expect(panel.textContent).toContain('Run the cost importer')
+    expect(panel.textContent).toContain(`--org ${ORG}`)
+    expect(panel.textContent).toContain('MUSHI_API_KEY=<your importer key>')
+    expect(panel.querySelector('[data-testid="break-even-importer-key"]')).toBeNull()
+    await act(async () => {
+      button('Create an importer key', panel)!.click()
+      await flush()
+    })
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/mcp/mint-org-key', { method: 'POST', body: JSON.stringify({ scopes: ['mcp:write'], label: 'cost-importer' }) })
+    expect(panel.querySelector('[data-testid="break-even-importer-key"]')!.textContent).toContain('mushi_testkey000')
+    expect(button('Create an importer key', panel)).toBeUndefined()
+  })
+
+  it('members get no importer key button', async () => {
+    mocks.data.value = { ...DATA, canEdit: false }
+    await render()
+    expect(container.querySelector('[data-testid="break-even-importer"]')).toBeNull()
+  })
+
   it('asks for a bill or the estimator when there is no cost at all', async () => {
     mocks.data.value = { ...DATA, apps: [{ ...BETA, cost: null, lines: [], result: { ...BETA.result, state: 'no_cost' } }], unattributed: { lines: [], usd: 0 }, totals: { ...DATA.totals, appsWithCost: 0, monthlyCostUsd: 0 } }
     await render()

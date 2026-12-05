@@ -20,7 +20,7 @@
 
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, EmptyState, Section } from '../ui'
+import { Badge, Btn, Callout, CodeValue, EmptyState, Section } from '../ui'
 import { TimedLoading } from './TimedLoading'
 import { PageLoadError } from '../PageLoadError'
 import { BarCell } from '../signal/BarCell'
@@ -28,10 +28,11 @@ import { ProjectFavicon } from '../ProjectFavicon'
 import type { IconFor } from './AppIconChips'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { docsUrl } from '../../lib/docsUrl'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { BENCHMARK_CATEGORIES, CURRENCIES, PRICE_PERIODS, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine, type Currency, type PricePeriod } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
-import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
+import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
 const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
 const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
@@ -193,7 +194,7 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           </thead>
           <tbody>
             {app.lines.length === 0 && (
-              <tr><td colSpan={7} className="px-2 py-2 text-sm text-fg-muted">No cost line yet. Import a bill on the Spend tab, or run the cost importer.</td></tr>
+              <tr><td colSpan={7} className="px-2 py-2 text-sm text-fg-muted">No cost line yet. Import a bill on the Spend tab, or run the cost importer (below the table).</td></tr>
             )}
             {app.lines.map((l) => <LineRow key={`${l.kind}|${l.component}`} line={l} canEdit={canEdit} onOverride={onOverride} />)}
           </tbody>
@@ -221,6 +222,11 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
       <div className="flex flex-col gap-0.5 text-xs text-fg-muted">
         <p data-testid="break-even-price-source">Price: {priceSourceText(app)}</p>
         <p>Payers: {r.payers.sources.length ? r.payers.sources.map(payerSourceText).join(' · ') : 'no payments source connected'}.</p>
+        {payersConnectHint(app) && (
+          <p data-testid="break-even-payers-connect">
+            {payersConnectHint(app)} <Link className="text-link hover:underline" to={CONNECT_PAYMENTS_PATH}>Open Connected sources</Link>
+          </p>
+        )}
         {r.installs && <p>Installs: {r.installs.conversion.label}{r.installs.conversion.url ? <> (<a className="underline" href={r.installs.conversion.url} target="_blank" rel="noreferrer">source</a>)</> : null}</p>}
         <p>
           Fees: App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)} (<a className="underline" href={fees.appleSmallBusinessCommission?.url} target="_blank" rel="noreferrer">Small Business Program</a>),
@@ -241,6 +247,49 @@ function KnownTotalForm({ current, onSave }: { current: number | null; onSave: (
       <input aria-label="Your estimate of what the team pays a month, USD" className={INPUT} inputMode="decimal" placeholder="USD a month" value={v} onChange={(e) => setV(e.target.value)} />
       <Btn size="sm" variant="ghost" onClick={() => onSave(v.trim() === '' ? null : Number(v))}>Save</Btn>
     </span>
+  )
+}
+
+/**
+ * The cost importer runs on the owner's machine with their own vendor keys
+ * (ADR 0098); Mushi only needs a key it accepts. This mints that key (an
+ * account key with write access, shown once, revocable under MCP → Setup →
+ * Account keys) and shows the command with this team's id filled in.
+ */
+function CostImporterPanel({ orgId }: { orgId: string }) {
+  const [key, setKey] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mint = async () => {
+    setBusy(true)
+    setError(null)
+    const res = await apiFetchMutate<{ key: string }>('/v1/admin/mcp/mint-org-key', { method: 'POST', body: JSON.stringify({ scopes: ['mcp:write'], label: 'cost-importer' }) })
+    setBusy(false)
+    if (res.ok && res.data?.key) setKey(res.data.key)
+    else setError(actionErrorText(res.ok ? null : res.error, 'The key could not be created.'))
+  }
+  return (
+    <details className="text-sm text-fg-secondary" data-testid="break-even-importer">
+      <summary className="cursor-pointer font-medium text-fg">Run the cost importer</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <p>It reads what your apps use from Supabase, GitHub, Sentry and AWS with your own keys, on your computer, and posts measured cost lines here. Mushi Mushi never holds those keys.</p>
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>
+            <span>Create a key for it. It is shown once; revoke it under MCP → Setup → Account keys.</span>{' '}
+            {!key && <Btn size="sm" variant="ghost" loading={busy} onClick={() => void mint()}>Create an importer key</Btn>}
+            {key && <span className="mt-1 block" data-testid="break-even-importer-key"><CodeValue value={key} /></span>}
+            {error && <span className="mt-1 block text-danger" role="alert">{error}</span>}
+          </li>
+          <li>
+            <span>Write your app mapping (repositories, Sentry projects, Supabase table prefixes, buckets) to <code>~/mushi-cost-import.json</code>, as in <a className="text-link hover:underline" href={docsUrl('/operating/cost-importer')} target="_blank" rel="noreferrer">the importer guide</a>.</span>
+          </li>
+          <li>
+            <span>Run it: first a dry run, then for real.</span>
+            <span className="mt-1 block"><CodeValue value={costImporterCommand(orgId)} multiline /></span>
+          </li>
+        </ol>
+      </div>
+    </details>
   )
 }
 
@@ -284,7 +333,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
           {!hasAnyCost(data) ? (
             <EmptyState
               title="Import a bill or run the estimator to set a target"
-              description="A target needs a monthly cost. Import a Vercel, AWS or Supabase bill on the Spend tab, or run the cost importer (scripts/cost-import.mjs), which reads your usage and posts measured cost lines here."
+              description="A target needs a monthly cost. Import a Vercel, AWS or Supabase bill on the Spend tab, or run the cost importer (below), which reads your usage and posts measured cost lines here."
             />
           ) : (
             <div className="relative min-w-0 overflow-x-auto">
@@ -372,7 +421,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                   <tr className="border-t border-edge font-semibold text-fg" data-testid="break-even-total">
                     <td className="px-2 py-1.5" title="Every app, plus the team costs not tied to one app. Targets cover the app rows only.">Total</td>
                     <td className={TD}>{formatUsd(data.totals.monthlyCostUsd)}</td>
-                    <td className={TD}>{data.totals.payersNow === null ? <span className="font-sans font-normal text-fg-muted">Not connected</span> : data.totals.payersNow}</td>
+                    <td className={TD}>{data.totals.payersNow === null ? <Link className="font-sans font-normal text-link hover:underline" to={CONNECT_PAYMENTS_PATH} title="Connect RevenueCat or Stripe so paying customers count">Not connected: connect</Link> : data.totals.payersNow}</td>
                     <td className={TD}>{data.totals.target ?? '—'}</td>
                     <td className="px-2 py-1.5" />
                     <td className={TD}>{data.totals.gapUsd === null ? '—' : `${formatUsd(data.totals.gapUsd)}/mo`}</td>
@@ -395,6 +444,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
             )}
             {canEdit && <KnownTotalForm current={data.calibration?.knownMonthlyUsd ?? null} onSave={onKnownTotal} />}
           </div>
+          {canEdit && <CostImporterPanel orgId={orgId} />}
           {data.followUps.length > 0 && (
             <div className="text-xs text-fg-secondary" data-testid="break-even-followups">
               <p className="font-medium text-fg">To make the figures exact</p>

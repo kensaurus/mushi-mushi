@@ -21532,12 +21532,19 @@ its confidence, the date, and how a shared cost was split.
 
 ## Run it
 
-1. In Mushi Mushi, create an account-level API key with the `mcp:write` scope
-   (**Settings → API keys**). Its owner must be a team owner or admin.
-2. Copy `scripts/cost-import.example.json` to a private place outside the
-   repository and fill in your mapping: which app uses which tables, buckets,
-   repositories, Sentry projects and AWS tag values.
-3. Dry-run it and read the result:
+1. Open **Portfolio → Break-even → Run the cost importer** and choose **Create an
+   importer key**. It is an account key with write access, shown once, and its
+   owner must be a team owner or admin. Revoke it under **MCP → Setup → Account
+   keys**. The panel also shows the commands below with your team id filled in.
+2. Clone the repository (`git clone --depth 1 https://github.com/kensaurus/mushi-mushi`;
+   the script needs Node 20 or later and no install). Copy
+   `scripts/cost-import.example.json` to a private place outside the repository
+   and fill in your mapping: which app uses which tables, buckets, repositories,
+   Sentry projects and AWS tag values.
+3. The GitHub source reads Actions billing with `gh api`, so your `gh` login needs
+   the `user` scope (`gh auth refresh -h github.com -s user`). Without it the
+   GitHub lines are skipped and the run says so.
+4. Dry-run it and read the result:
 
    ```bash
    MUSHI_API_KEY=mushi_… node scripts/cost-import.mjs \
@@ -21545,7 +21552,7 @@ its confidence, the date, and how a shared cost was split.
      --dry-run --out ~/private/cost-lines.json
    ```
 
-4. Run it without `--dry-run` to post. Re-running replaces the lines it posted
+5. Run it without `--dry-run` to post. Re-running replaces the lines it posted
    before. A source that fails keeps its older lines and says why. Bills
    replace the days they cover.
 
