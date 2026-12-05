@@ -23,7 +23,7 @@ beforeAll(async () => {
 describe('headCommitDate', () => {
   const commit = (date: string) => ({ commit: { committer: { date } } })
 
-  it('is the last listed commit's date when the answer lists every commit', () => {
+  it("is the last listed commit's date when the answer lists every commit", () => {
     const body = { total_commits: 2, commits: [commit('2026-12-04T10:00:00Z'), commit('2026-12-05T09:12:00Z')], files: [] }
     expect(headCommitDate(body)).toBe('2026-12-05T09:12:00Z')
     expect(filesFromCompare(body)).toEqual({ files: [], complete: true, headDate: '2026-12-05T09:12:00Z' })

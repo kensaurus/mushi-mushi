@@ -406,7 +406,7 @@ describe('content facts (ADR 0116)', () => {
     const manifest = 'src/content/public-docs/manifest.ts'
     const head = '2026-12-05T09:12:00Z'
 
-    it('a lastUpdated key moved to the head commit's day is a routine bump, never a hold', () => {
+    it("a lastUpdated key moved to the head commit's day is a routine bump, never a hold", () => {
       const [c, ...rest] = factChanges([edit(manifest, ['    lastUpdated: "2026-11-10",'], ['    lastUpdated: "2026-12-05",'])], { headDate: head })
       expect(rest).toEqual([])
       expect(c).toMatchObject({ auto: true, facts: { removed: ['2026-11-10'], added: ['2026-12-05'] } })
@@ -425,7 +425,7 @@ describe('content facts (ADR 0116)', () => {
       expect(c!.facts.added).toContain('¥980')
     })
 
-    it('without the head commit's date, every date change holds as before', () => {
+    it("without the head commit's date, every date change holds as before", () => {
       const [c] = factChanges([edit(manifest, ['    lastUpdated: "2026-11-10",'], ['    lastUpdated: "2026-12-05",'])])
       expect(c).toBeDefined()
       expect(c!.auto).toBeUndefined()
