@@ -30523,11 +30523,12 @@ use **Check signed-in pages** for pages behind a sign-in.
 ### Check again after each deploy
 
 On the **Check my site** card, an owner or admin can turn on **Check again after each deploy**.
-About 10 minutes after each production deploy Mushi sees, it repeats your last check:
+About 10 minutes after each production deploy Mushi sees, it repeats your last website check:
 a website check as a website check, signed-in pages on your computer as signed-in pages.
-It runs at most once a day, never while a check is open, and costs what a check you start
-costs. A folder upload or a phone capture is not repeated; the card says why. The check
-line says which deploy a check followed ("after deploy 1.4.2").
+It runs at most once a day, never while a website check is open, and costs what a check you
+start costs. A phone capture is another kind: it neither replaces your last website check nor
+holds it back. A folder upload is not repeated; the card says why. The check line says which
+deploy a check followed ("after deploy 1.4.2").
 
 ### A smaller check beside a fuller one
 
