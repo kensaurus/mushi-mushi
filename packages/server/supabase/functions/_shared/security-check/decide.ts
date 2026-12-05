@@ -28,6 +28,11 @@ export interface SecDecideInput {
   until: string | null
   /** For "remove": the live-only objects to drop; every other one in the draft is kept. Empty keeps all. */
   objects?: string[] | null
+  /**
+   * Set when other apps use this app's Supabase project (the line the page shows). Then only the
+   * objects the latest scan found to be this app's own (facts.owned, drift-owner.ts) can be removed.
+   */
+  sharedLine?: string | null
 }
 
 export interface SecDecideResult {
@@ -209,6 +214,13 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       const objects = [...new Set(input.objects ?? [])]
       const outside = objects.filter((o) => !named.has(o) || !inDraft.has(o))
       if (outside.length) { skip(`Not on this finding's draft in the latest scan: ${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ` and ${outside.length - 3} more` : ''}. Scan again, then choose.`); continue }
+      if (input.sharedLine && objects.length) {
+        // A draft from before attribution has no owned list: nothing on it can be removed.
+        const facts = (env.securityCheck?.facts ?? {}) as { owned?: unknown }
+        const owned = new Set(Array.isArray(facts.owned) ? (facts.owned as unknown[]).filter((t): t is string => typeof t === 'string') : [])
+        const notOwn = objects.filter((o) => !owned.has(o))
+        if (notOwn.length) { skip(`${input.sharedLine} Not this app's own: ${notOwn.slice(0, 3).join(', ')}${notOwn.length > 3 ? ` and ${notOwn.length - 3} more` : ''}.`); continue }
+      }
       const next = setDriftChoices(migration, new Set(objects))
       if (objects.length) sc.remove = { objects, reason: input.reason, at: today, by: userId }
       else delete sc.remove

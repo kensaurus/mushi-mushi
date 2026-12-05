@@ -186,3 +186,23 @@ answers: is it open, fix it, and is it closed now.
 - **Not compared: grants.** Supabase's default privileges make every live grant
   look intended.
 - Accepting a drift finding names its objects (`only`), like an advisor lint.
+
+## Amendment 2026-12-05 (ai-sec): drift on a database other apps share
+
+Hotfix #1387 made the drift list read-only whenever another app is connected to the same Supabase
+project. Release 4 sorts the live-only objects by owner instead (`_shared/security-check/drift-owner.ts`),
+failing closed:
+
+- **excluded:** another app on the project creates it in its migrations. It is that app's and is left
+  out of this app's finding (counted only).
+- **owned:** every other app's migrations were read (apps in another workspace are never read and count as
+  unreadable), none creates it, and its name (a function's, or a policy's table) starts with this app's
+  own prefix (the `word_` or `word_word_` most of its declared names carry: at least 3 names, 60%) and with
+  no other app's. Only owned objects get a block in the draft, so only they can be kept or removed.
+- **unclaimed:** everything else, including objects of tools that are not Mushi apps. Listed on the finding
+  (`facts.unclaimed`), never in the draft: no drop line and no write-down line, because a written-down
+  object would make this repo claim another app's object on the next scan.
+
+`decide` refuses to remove an object that is not in the report's `facts.owned` on a shared database (a
+draft from before release 4 has none, so nothing on it can be removed). A saved removal is shown on the
+page in one line, and no removal box ever starts ticked.

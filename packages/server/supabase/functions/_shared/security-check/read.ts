@@ -9,6 +9,7 @@
 import type { getServiceClient } from '../db.ts'
 import { advisorRemediationUrl, severityRank, type SecSeverity } from './check.ts'
 import { laterActive, laterOf, type SecLater } from './later.ts'
+import { driftRemoveOf } from './drift.ts'
 
 export { laterActive, laterOf, type SecLater }
 
@@ -83,6 +84,14 @@ export interface SecFindingView {
   accepted: { reason: string | null; at: string | null } | null
   /** An acceptance for named objects that no longer covers what the scan finds: the objects new since then. */
   newSinceAccepted: string[] | null
+  /**
+   * A drift finding on a database other apps share (drift-owner.ts): which objects are this app's own
+   * (the only ones its draft holds), which no connected app claims (listed, never removable), how
+   * many belong to another app (left out), and why nothing could be owned, if so. Null when not shared.
+   */
+  drift: { sharedWith: string[]; owned: string[]; unclaimed: string[]; unclaimedCount: number; excludedCount: number; ownerNote: string | null } | null
+  /** The objects a person saved earlier to remove on this drift finding (its draft drops them). */
+  savedRemove: string[]
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -111,9 +120,25 @@ export function findingView(r: SecReportRow, now: Date = new Date()): SecFinding
     later: findingState(r, now) === 'later' ? laterOf(r.custom_metadata) : null,
     accepted: acceptedOf(r),
     newSinceAccepted: facts.acceptanceLapsed === true && Array.isArray(facts.newSinceAccepted) ? (facts.newSinceAccepted as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 20) : null,
+    drift: driftOf(facts),
+    savedRemove: driftRemoveOf(r.custom_metadata as Record<string, unknown> | null),
     fixPrUrl: r.fix_pr_url,
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,
+  }
+}
+
+const strs = (v: unknown, max = 500): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string').slice(0, max) : [])
+
+function driftOf(facts: Record<string, unknown>): SecFindingView['drift'] {
+  if (!Array.isArray(facts.sharedWith)) return null
+  return {
+    sharedWith: strs(facts.sharedWith, 20),
+    owned: strs(facts.owned),
+    unclaimed: strs(facts.unclaimed),
+    unclaimedCount: typeof facts.unclaimedCount === 'number' ? facts.unclaimedCount : strs(facts.unclaimed).length,
+    excludedCount: typeof facts.excludedCount === 'number' ? facts.excludedCount : 0,
+    ownerNote: typeof facts.ownerNote === 'string' ? facts.ownerNote : null,
   }
 }
 

@@ -686,6 +686,38 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
 
+  it('a shared database the scan sorted by owner: only this app\'s own get tick boxes; the unclaimed are listed read-only', async () => {
+    const drift = { sharedWith: ['yen-yen'], owned: ['public.grant_admin'], unclaimed: ['public.hear_hear_x', 'public.kenji_y'], unclaimedCount: 25, excludedCount: 4, ownerNote: null }
+    // The draft holds only the owned object.
+    const owned = DRIFT.split('\n\n-- object: public.execute_sql')[0]!
+    state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'] }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    const boxes = [...row.querySelectorAll('[data-testid="security-drift-remove"]')] as HTMLInputElement[]
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Remove public.grant_admin'])
+    expect(boxes[0]!.checked).toBe(false)
+    expect(button(row, 'Fix it')).toBeDefined()
+    const un = row.querySelector('[data-testid="security-drift-unclaimed"]')!
+    expect(un.querySelectorAll('input')).toHaveLength(0)
+    expect(un.textContent).toContain("This database is shared by yen-yen. Only objects Mushi can tell are this app's own can be removed.")
+    expect(un.textContent).toContain("Not in any connected app's migrations (25): listed, never removed")
+    expect(un.textContent).toContain('public.hear_hear_x')
+    expect(un.textContent).toContain('and 5 more')
+    expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
+    // A choice saved earlier is named, so a Keep badge never hides a saved drop.
+    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toContain('Saved earlier to remove: public.grant_admin. Tick it again to keep that choice')
+  })
+
+  it('a shared database where nothing is this app\'s: no tick boxes, no Fix it, the reason on the line', async () => {
+    const drift = { sharedWith: ['app-b'], owned: [], unclaimed: ['public.x'], unclaimedCount: 1, excludedCount: 0, ownerNote: 'Mushi could not read the migrations of app-b, which uses this database too.' }
+    state.data = response({ findings: [{ ...driftFinding(), migration: null, drift }], sharedDatabase: { apps: ['app-b'], elsewhere: 0 } })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.querySelectorAll('input[data-testid="security-drift-remove"]')).toHaveLength(0)
+    expect(button(row, 'Fix it')).toBeUndefined()
+    expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toContain('Mushi could not read the migrations of app-b')
+  })
+
   it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
     const plan = fixAllPlan([finding({}), driftFinding()])
     expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])

@@ -579,12 +579,17 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
 }
 
 function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
-  // A database other apps share: the drift list is read-only, with no Fix it (Mushi cannot tell who owns each object).
-  const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null
-  const action = driftReadOnly ? null : findingAction(f)
+  // A database other apps share. A scan that sorted the objects by owner (f.drift) offers only this app's
+  // own for removal and lists the unclaimed ones read-only; an older report stays read-only as a whole.
+  const attributed = f.ruleId === 'live_only' && f.drift != null
+  const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null && !attributed
+  const ownedOnly = attributed ? new Set(f.drift!.owned) : null
+  const action = driftReadOnly || (attributed && !f.migration) ? null : findingAction(f)
   const [reason, setReason] = useState('')
   // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
-  const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration) : []
+  const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration).filter((o) => !ownedOnly || ownedOnly.has(o.target)) : []
+  const unclaimed = attributed && f.state === 'open' ? f.drift!.unclaimed : []
+  const saved = f.ruleId === 'live_only' && f.state === 'open' ? (f.savedRemove ?? []) : []
   // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
   const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
   const [confirmFix, setConfirmFix] = useState(false)
@@ -640,9 +645,14 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           </ul>
         </div>
       )}
+      {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
+        <p className="mt-2 text-sm text-fg" data-testid="security-drift-saved">
+          Saved earlier to remove: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''}. Tick {saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps {saved.length === 1 ? 'it' : 'them'} and asks why.
+        </p>
+      )}
       {objects.length > 0 && !driftReadOnly && (
         <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
-          <legend className="text-fg-secondary">Tick any that should not exist. Fix it drops those and writes the rest down as they are live.</legend>
+          <legend className="text-fg-secondary">{attributed ? "This app's own (only its migrations and name prefix match them): tick any that should not exist. Fix it drops those and writes the rest down as they are live." : 'Tick any that should not exist. Fix it drops those and writes the rest down as they are live.'}</legend>
           <ul className="mt-1 flex flex-col">
             {objects.map((o) => (
               <li key={o.target}>
@@ -668,6 +678,21 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
             ))}
           </ul>
         </fieldset>
+      )}
+      {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (
+        <div className="mt-2 text-sm" data-testid="security-drift-unclaimed">
+          <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine({ apps: f.drift!.sharedWith, elsewhere: 0 }, true)}{f.drift!.ownerNote ? ` ${f.drift!.ownerNote}` : ''}</p>
+          {unclaimed.length > 0 && (
+            <>
+              <p className="mt-1 font-medium text-fg-secondary">Not in any connected app's migrations ({f.drift!.unclaimedCount}): listed, never removed</p>
+              <ul className="mt-1 flex flex-col gap-0.5">
+                {unclaimed.slice(0, 20).map((t) => <li key={t}><code className="text-xs">{t}</code></li>)}
+              </ul>
+              {f.drift!.unclaimedCount > 20 && <p className="text-xs text-fg-muted">and {f.drift!.unclaimedCount - 20} more</p>}
+            </>
+          )}
+          {f.drift!.excludedCount > 0 && <p className="mt-1 text-xs text-fg-muted">{f.drift!.excludedCount} more are in {f.drift!.sharedWith.length === 1 ? `${f.drift!.sharedWith[0]}'s` : "the other apps'"} migrations, so they are theirs and left out here.</p>}
+        </div>
       )}
       {action && (
         <div className="mt-2">
