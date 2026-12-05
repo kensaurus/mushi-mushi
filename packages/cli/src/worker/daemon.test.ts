@@ -202,6 +202,26 @@ describe('lane modes (P3)', () => {
     expect(done.body).toEqual({ outcome: 'pushed', failureKind: null, detail: 'merged main', headAfter: 'd'.repeat(40) })
   })
 
+  // 2026-12-05: k's cap-hhtp lane (Takes "Captures only", mode fix) started a review follow-up.
+  it('a "Captures only" lane takes no review follow-ups in any mode; the same lane without it does', async () => {
+    const beat = (config: Record<string, unknown>, capturesOnly?: boolean) =>
+      ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: { ...CFG, ...config }, ...(capturesOnly === undefined ? {} : { capturesOnly }) }], refused: [], renewed: [], lost: [] })
+    const lists = (calls: Array<{ path: string }>) => calls.filter((c) => c.path.endsWith('/local-followups')).length
+    for (const mode of ['fix', 'followups', 'skill']) {
+      const capOnly = harness({ heartbeat: beat({ mode }, true) })
+      await capOnly.daemon.tick()
+      await capOnly.daemon.settle()
+      expect(lists(capOnly.calls)).toBe(0)
+    }
+    const coding = harness({ heartbeat: beat({}, false) })
+    await coding.daemon.tick()
+    expect(lists(coding.calls)).toBe(1)
+    // A server that predates the field sends nothing: unchanged behaviour.
+    const older = harness({ heartbeat: beat({}) })
+    await older.daemon.tick()
+    expect(lists(older.calls)).toBe(1)
+  })
+
   it('an audit lane passes the veto model and reports what it filed', async () => {
     const seen: unknown[] = []
     const { daemon, calls } = harness({
