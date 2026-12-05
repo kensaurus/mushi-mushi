@@ -37,7 +37,11 @@
 export const JUDGE_NOISE = 0.5
 /** A changed page must fall at least this far, on two judgments, to hold the fix. Above the noise's p90 (1.7). */
 export const DEFAULT_SCREEN_DROP = 2
-/** ADR 0116: a changed page that falls below this score (from at or above it) holds, if it fell by more than FLOOR_MARGIN. */
+/**
+ * ADR 0116: a changed page that falls below this score (from at or above it) holds, if it fell by more than FLOOR_MARGIN.
+ * The column default for apps created from 2026-12-05 (apps that existed then keep 0, no floor).
+ * @internal read by the migration test; the database holds the value.
+ */
 export const DEFAULT_SCREEN_FLOOR = 6
 /** Twice the judge's mean noise: a page sitting on the floor does not hold by wobbling across it. */
 export const FLOOR_MARGIN = 1

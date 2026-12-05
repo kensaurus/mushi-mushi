@@ -9,7 +9,8 @@
 --
 --   pr_checks                      one row per (app, repo, PR, head)
 --   project_settings.pr_check_mode off (default) / warn / block, audited
---   project_settings.screens_floor a page falling below it holds (0 = none)
+--   project_settings.screens_floor a page falling below it holds (0 = none):
+--                                  0 for apps that exist now, 6 for new apps
 --   uq_ux_runs_open_branch_capture_pr  one open branch capture per PR head
 --                                  (a capture's subject is a fix or a PR now)
 --
@@ -17,6 +18,7 @@
 --   select column_name from information_schema.columns where table_name = 'pr_checks';                 -- 23 rows
 --   select column_name from information_schema.columns where table_name = 'project_settings'
 --     and column_name in ('pr_check_mode', 'screens_floor');                                            -- 2 rows
+--   select count(*) from project_settings where screens_floor <> 0;  -- 0 right after the apply
 --   select indexname from pg_indexes where indexname = 'uq_ux_runs_open_branch_capture_pr';             -- 1 row
 --   select polname from pg_policy where polrelid = 'public.pr_checks'::regclass;                        -- 2 rows
 -- =============================================================================
@@ -74,8 +76,13 @@ GRANT SELECT ON TABLE public.pr_checks TO authenticated;
 ALTER TABLE public.project_settings
   ADD COLUMN IF NOT EXISTS pr_check_mode text NOT NULL DEFAULT 'off'
     CHECK (pr_check_mode IN ('off', 'warn', 'block')),
-  ADD COLUMN IF NOT EXISTS screens_floor smallint NOT NULL DEFAULT 6
+  ADD COLUMN IF NOT EXISTS screens_floor smallint NOT NULL DEFAULT 0
     CHECK (screens_floor BETWEEN 0 AND 9);
+
+-- Upgrade (public OSS rule, 2026-12-05): apps that exist now keep their old
+-- behaviour, no floor (the ADD COLUMN above fills them with 0). Apps created
+-- from now on get the floor 6. An owner changes it under Fixes > Mushi check.
+ALTER TABLE public.project_settings ALTER COLUMN screens_floor SET DEFAULT 6;
 
 COMMENT ON COLUMN public.project_settings.pr_check_mode IS
   'ADR 0116: "Mushi check" on every pull request of this app''s repos. off (default): none; warn: posted, a hold reads neutral; block: hold = failure, not checked = action_required. Every change audited with a reason.';

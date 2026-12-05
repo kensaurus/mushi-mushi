@@ -30,7 +30,7 @@
  * No Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
-import { DEFAULT_SCREEN_DROP, DEFAULT_SCREEN_FLOOR, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
+import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
@@ -80,7 +80,10 @@ export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
   scoreDrop: DEFAULT_SCREEN_DROP,
   requireScreens: false,
   bannedPatterns: [],
-  screensFloor: DEFAULT_SCREEN_FLOOR,
+  // An app whose row has no floor (the column not there yet, or no settings row) is an app that
+  // existed before ADR 0116: no floor, its old behaviour. New apps get DEFAULT_SCREEN_FLOOR from the
+  // column default (migration 20261205300000), and an owner sets it under Fixes > Mushi check.
+  screensFloor: 0,
   // Off until the app's owner turns it on: no repo gets a new failing check unasked (ADR 0116).
   prCheckMode: 'off',
 }

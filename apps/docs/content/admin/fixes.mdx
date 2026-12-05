@@ -444,7 +444,8 @@ It checks:
   when it fell 2 points or more **and** more than its score usually varies
   (each side's score is the middle of its judgments); a fall inside that
   variation reads **Not conclusive**, never OK. A page that fell below the
-  app's floor (6 of 10 by default; set it next to the switch) holds too.
+  app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
+  (set it next to the switch).
 - **Design rules:** the same rules as the quality gate.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two

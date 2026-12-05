@@ -77,7 +77,8 @@ describe('evaluateFixQuality', () => {
     const { db: d } = db({ prCheckColumnsMissing: true })
     const out = await evaluateFixQuality(d, { attempt, headSha: HEAD, files: uiFiles, now: NOW })
     expect(out).not.toBeNull()
-    expect(out!.policy).toMatchObject({ mode: 'block', prCheckMode: 'off', screensFloor: 6 })
+    // Columns not there yet = an app from before ADR 0116: no floor (upgrade rule 2026-12-05; was 6).
+    expect(out!.policy).toMatchObject({ mode: 'block', prCheckMode: 'off', screensFloor: 0 })
   })
 
   it('names the model from the claim, stores the verdict for the head, and backfills the fix model', async () => {

@@ -8,13 +8,16 @@
  *          Also the floor: a page that falls below it holds (screen-pair).
  */
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { checkRunOutput, conclusionFor, evaluatePrCheck, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
-import { pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
+import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
 
-const policy = { ...QUALITY_POLICY_DEFAULTS, prCheckMode: 'block' as const }
+// A new app's row: the column default floor (apps from before 2026-12-05 keep 0).
+const policy = { ...QUALITY_POLICY_DEFAULTS, prCheckMode: 'block' as const, screensFloor: DEFAULT_SCREEN_FLOOR }
 const added = (filename: string, lines: string[]): PrCheckFile => ({
   filename,
   patch: [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n'),
@@ -107,11 +110,14 @@ describe('conclusionFor and the override', () => {
 })
 
 describe('the policy fields of Mushi check', () => {
-  it('defaults to off with a floor of 6, and reads and validates the columns', () => {
+  // Upgrade rule (2026-12-05): an app with no floor stored keeps its old behaviour (no floor);
+  // new apps get 6 from the column default. This test asserted a code default of 6 before.
+  it('defaults to off with no floor when none is stored, and reads and validates the columns', () => {
     expect(QUALITY_POLICY_DEFAULTS.prCheckMode).toBe('off')
-    expect(QUALITY_POLICY_DEFAULTS.screensFloor).toBe(6)
+    expect(QUALITY_POLICY_DEFAULTS.screensFloor).toBe(0)
     expect(qualityPolicyFromRow({ pr_check_mode: 'block', screens_floor: 0 })).toMatchObject({ prCheckMode: 'block', screensFloor: 0 })
-    expect(qualityPolicyFromRow({ pr_check_mode: 'nope', screens_floor: 12 })).toMatchObject({ prCheckMode: 'off', screensFloor: 6 })
+    expect(qualityPolicyFromRow({ pr_check_mode: 'block', screens_floor: 6 })).toMatchObject({ screensFloor: 6 })
+    expect(qualityPolicyFromRow({ pr_check_mode: 'nope', screens_floor: 12 })).toMatchObject({ prCheckMode: 'off', screensFloor: 0 })
     expect(parseQualityPolicyPatch({ prCheckMode: 'block' })).toEqual({ ok: false, message: "Say why you change the gate's mode (a few words). It goes to the audit log." })
     expect(parseQualityPolicyPatch({ prCheckMode: 'block', reason: 'dogfood on our own PRs' })).toEqual({ ok: true, patch: { pr_check_mode: 'block' } })
     expect(parseQualityPolicyPatch({ screensFloor: 10 })).toEqual({ ok: false, message: 'screensFloor is 0 (no floor) to 9.' })
@@ -165,5 +171,14 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'fix_first', explained: false }]).outcome).toBe('hold')
     // Never reviewed: nobody checked it, so not a pass.
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: null, explained: false }]).outcome).toBe('not_checked')
+  })
+})
+
+describe('the screens floor on upgrade (migration 20261205300000)', () => {
+  const sql = readFileSync(fileURLToPath(new URL('../../supabase/migrations/20261205300000_pr_checks.sql', import.meta.url)), 'utf8')
+  it('fills apps that exist with 0 (no floor) and gives new apps the default floor', () => {
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS screens_floor smallint NOT NULL DEFAULT 0$/m)
+    expect(sql).toContain(`ALTER TABLE public.project_settings ALTER COLUMN screens_floor SET DEFAULT ${DEFAULT_SCREEN_FLOOR};`)
+    expect(sql.indexOf('SET DEFAULT')).toBeGreaterThan(sql.indexOf('ADD COLUMN IF NOT EXISTS screens_floor'))
   })
 })
