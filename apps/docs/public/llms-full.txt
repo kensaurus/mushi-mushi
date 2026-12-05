@@ -15869,8 +15869,8 @@ the same dispatch from your own server.
 ## Setup
 
 1. On the **Integrations** page, open the **Cursor Cloud** card and paste
-   your Cursor API key (`crsr_…`). Optionally set a default model (default
-   `composer-2.5`) and whether Cursor opens PRs (default on). **Test
+   your Cursor API key (`crsr_…`). Choose the default model (required: no
+   Cursor agent starts without one) and whether Cursor opens PRs (default on). **Test
    connection** checks the key.
 2. That is enough to send a report to Cursor by hand:
    `mushi fix <reportId> --agent cursor_cloud`, MCP `dispatch_fix` with
@@ -26094,7 +26094,7 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 | Field | Description |
 |-------|-------------|
 | **API Key** | Your Cursor API key (`crsr_…`), stored encrypted in Supabase Vault; never shown again in the UI |
-| **Default model** | Optional Cursor model id (for example `composer-2.5`); blank uses your Cursor account default |
+| **Default model** | The Cursor model id every Cursor agent runs (for example `grok-4.7`). Required: with none, no Cursor agent starts and the fix says why |
 | **Auto-create PRs** | On by default: Cursor opens a signed draft PR when the agent finishes. Turn off to review the branch first. |
 
 With a key saved, Mushi Mushi can dispatch a Cursor Cloud agent to fix a classified
@@ -27181,7 +27181,7 @@ already sent to Cursor does not start a second agent.
 |-------|-------------|
 | **API Key** | Your Cursor API key |
 | **Workspace ID** | Asked for by the install form; the current dispatch code does not read it |
-| **Model** | `composer-2.5` (default) or `composer-latest` |
+| **Model** | The Cursor model id (for example `grok-4.7`). Required: there is no default |
 | **Auto-create PRs** | Toggle — enabled by default |
 
 Unlike standard webhook plugins, the Cursor Cloud Agent plugin calls **the Cursor REST API directly**, so there is no outbound webhook URL to configure. If the plugin has no API key, Mushi Mushi falls back to the project's Cursor key; with no key at all, or no GitHub repo URL on the project, the dispatch is skipped.
