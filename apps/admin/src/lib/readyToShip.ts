@@ -204,7 +204,6 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
     proofRow(inputs.proof),
     qualityRow(inputs.qualityFixes, inputs.qualityPolicy),
   ]
-  const n = (s: ShipRowState) => rows.filter((r) => r.state === s).length
   const next = nextStep(rows)
   // The headline counts the words the rows show (shipRowWord), so its numbers always match the card
   // (2026-12-05, ADR 0118: "1 check found something" sat above two "Needs you" rows). The verdict's
