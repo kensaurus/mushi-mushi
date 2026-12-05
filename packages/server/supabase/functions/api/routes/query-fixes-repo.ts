@@ -1694,14 +1694,17 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
-      const { data: stored, error: storedErr } = await db
+      const storedResult = await db
         .from('fix_events')
         .select('fix_attempt_id, kind, status, label, detail, at')
         .eq('project_id', projectId)
         .in('fix_attempt_id', fixIds)
         .order('at', { ascending: false })
         .limit(2000);
-      if (storedErr) return dbError(c, storedErr);
+      // A gateway 525 with an empty body is `{ message: '' }` plus the HTTP status on the result:
+      // pass the result so dbError answers 503, not a reported 500 DbError.
+      if (storedResult.error) return dbError(c, storedResult.error, storedResult);
+      const stored = storedResult.data;
       for (const e of stored ?? []) {
         const list = storedByFix.get(e.fix_attempt_id) ?? [];
         list.push({
