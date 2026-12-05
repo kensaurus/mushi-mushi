@@ -39,7 +39,7 @@ type Close = 'fixed' | 'dismissed'
 /** Verdicts where the agent waits on a fact or a choice from a person, so an answer can move it on. */
 const ANSWERABLE: ReadonlySet<string> = new Set(['needs_human', 'not_actionable'])
 /** The server's PERSON_ANSWER_MAX (person-answer.ts). */
-export const ANSWER_MAX = 1500
+const ANSWER_MAX = 1500
 
 const ASK: Record<Close, { title: string; body: string; label: string }> = {
   fixed: {
