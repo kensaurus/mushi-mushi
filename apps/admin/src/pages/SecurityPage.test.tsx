@@ -740,12 +740,17 @@ describe('made outside your migrations', () => {
     expect(un.textContent).toContain('and 5 more')
     expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
     // A plan saved before this page asked again is named as waiting, and its box is not ticked.
-    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: public.grant_admin was saved to remove before this page asked again. Nothing drops it until you tick it here and press Fix it.')
+    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: 1 object was saved to remove before this page asked again, marked in the list below. Nothing drops it until you tick it there and press Fix it.')
+    // The name is marked in the folded list, not printed in the sentence (2026-12-05: no raw names in view).
+    const marked = row.querySelector('[data-testid="security-drift-saved-mark"]')!
+    expect(marked.closest('label')!.querySelector('[title="public.grant_admin"]')).not.toBeNull()
+    expect(comprehensionProblems(host)).toEqual([])
     act(() => root.unmount())
     root = createRoot(host)
     state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'], savedRemoveConfirmed: true }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
     render()
-    expect(host.querySelector('[data-testid="security-drift-saved"]')!.textContent).toContain('Saved to remove: public.grant_admin. Tick it again to keep that choice')
+    expect(host.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Saved to remove earlier: 1 object, marked in the list below. Tick it again to keep that choice; otherwise Fix it keeps it and asks why.')
+    expect(comprehensionProblems(host)).toEqual([])
   })
 
   it('a shared database where nothing is this app\'s: no tick boxes, no Fix it, the reason on the line', async () => {

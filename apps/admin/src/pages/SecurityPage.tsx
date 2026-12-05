@@ -691,8 +691,8 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
         <p className="mt-2 text-sm text-fg" data-testid="security-drift-saved">
           {f.savedRemoveConfirmed
-            ? <>Saved to remove: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''}. Tick {saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps {saved.length === 1 ? 'it' : 'them'} and asks why.</>
-            : <>Waiting for your confirmation: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''} {saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again. Nothing drops {saved.length === 1 ? 'it' : 'them'} until you tick {saved.length === 1 ? 'it' : 'them'} here and press Fix it.</>}
+            ? `Saved to remove earlier: ${objectsWord(saved.length)}, marked in the list below. Tick ${saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps ${saved.length === 1 ? 'it' : 'them'} and asks why.`
+            : `Waiting for your confirmation: ${objectsWord(saved.length)} ${saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again, marked in the list below. Nothing drops ${saved.length === 1 ? 'it' : 'them'} until you tick ${saved.length === 1 ? 'it' : 'them'} there and press Fix it.`}
         </p>
       )}
       {objects.length > 0 && !driftReadOnly && (
@@ -708,6 +708,7 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
               <legend className="sr-only">Tick the ones to remove</legend>
               <DriftList
                 objects={objects}
+                saved={saved}
                 tick={(target) => (
                   <input
                     type="checkbox"
@@ -800,7 +801,7 @@ function objectsWord(n: number, exist = false): string {
 }
 
 /** The drift objects grouped by table (functions together), each name on its own line, wrapping. */
-function DriftList({ objects, tick }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode }) {
+function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode; saved?: readonly string[] }) {
   return (
     <div className="flex flex-col gap-2">
       {driftGroups(objects).map((g) => (
@@ -813,6 +814,7 @@ function DriftList({ objects, tick }: { objects: ReadonlyArray<{ target: string 
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-8">
                     {tick(o.target)}
                     <span className="min-w-0 wrap-break-word" title={o.target}>{o.name}</span>
+                    {saved.includes(o.target) && <span className="shrink-0 text-2xs text-fg-muted" data-testid="security-drift-saved-mark">saved to remove</span>}
                   </label>
                 ) : (
                   <span className="block min-w-0 wrap-break-word py-0.5" title={o.target}>{o.name}</span>
