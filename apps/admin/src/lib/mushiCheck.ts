@@ -5,8 +5,9 @@
  *          the app's setting (Block / Report only / Off, a screens floor), what
  *          the check still needs on each repo, and the actions: Check again,
  *          Check this pull request now, Override with a reason.
- *          One vocabulary everywhere: Pass, Hold, Not checked, Checking,
- *          Overridden.
+ *          One vocabulary, the console's status words: OK, Needs you, Not
+ *          checked, Running. A held commit is "Needs you" (red in block mode);
+ *          one an owner let through is OK, with who and why.
  */
 
 import { apiFetch } from './supabase'
@@ -61,19 +62,23 @@ export interface MushiCheckList {
   setup: MushiCheckSetup | null
 }
 
-export type MushiCheckWord = 'Pass' | 'Hold' | 'Not checked' | 'Checking' | 'Overridden'
+/** The console's status words (docs/DESIGN-SYSTEM.md "One status language"). */
+export type MushiCheckWord = 'OK' | 'Needs you' | 'Not checked' | 'Running'
 
-/** Pure: the one word, its tone, and the sentence under it. */
-export function mushiCheckState(v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'>): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
+/** Pure: the one word, its tone, and the sentence under it. A hold is red only where it blocks. */
+export function mushiCheckState(
+  v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'>,
+  mode: MushiCheckMode | null = 'block',
+): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
   if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi checks it when GitHub says so, or press Check again.' }
-  if (v.override) return { word: 'Overridden', tone: 'neutral', line: `Let through: ${v.override.reason}` }
+  if (v.override) return { word: 'OK', tone: 'ok', line: `Let through: ${v.override.reason}` }
   if (v.status !== 'done') {
     const screens = v.checks.find((c) => c.id === 'screens')
-    return { word: 'Checking', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
+    return { word: 'Running', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
   }
-  if (v.outcome === 'pass') return { word: 'Pass', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
-  if (v.outcome === 'hold') return { word: 'Hold', tone: 'danger', line: v.reasons[0] ?? 'Something got worse.' }
-  return { word: 'Not checked', tone: 'warn', line: v.reasons[0] ?? 'Mushi could not check this head.' }
+  if (v.outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
+  if (v.outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
+  return { word: 'Not checked', tone: mode === 'block' ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
 }
 
 /** Pure: does this check stop the console's Merge in this mode (ADR 0116)? The words for the row, or null. */

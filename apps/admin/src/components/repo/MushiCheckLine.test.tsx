@@ -5,7 +5,7 @@
 /**
  * FILE: apps/admin/src/components/repo/MushiCheckLine.test.tsx
  * PURPOSE: "Mushi check" on a pull request row (ADR 0116): one word per state
- *          (Pass, Hold, Not checked, Checking, Overridden) and why; a PR open
+ *          (OK, Needs you, Not checked, Running: the console's status words) and why; a PR open
  *          before the check was on gets "Check this pull request now"; an
  *          override needs a reason and says so when the server refuses; Merge
  *          stays off for a held commit in block mode only, and never for an
@@ -67,11 +67,14 @@ async function type(el: HTMLInputElement, value: string) {
 
 describe('mushiCheckState', () => {
   it('says one word per state, and why', () => {
-    expect(mushiCheckState(view({ outcome: 'pass', reasons: [] }))).toMatchObject({ word: 'Pass', tone: 'ok' })
-    expect(mushiCheckState(view())).toMatchObject({ word: 'Hold', tone: 'danger' })
+    expect(mushiCheckState(view({ outcome: 'pass', reasons: [] }))).toMatchObject({ word: 'OK', tone: 'ok' })
+    expect(mushiCheckState(view())).toMatchObject({ word: 'Needs you', tone: 'danger' })
+    expect(mushiCheckState(view()).line.startsWith('Held: ')).toBe(true)
+    // Red only where it blocks: report-only mode is amber.
+    expect(mushiCheckState(view(), 'warn')).toMatchObject({ word: 'Needs you', tone: 'warn' })
     expect(mushiCheckState(view({ outcome: 'not_checked', reasons: ['No worker of this app took the screen capture within 3 hours.'] }))).toEqual({ word: 'Not checked', tone: 'warn', line: 'No worker of this app took the screen capture within 3 hours.' })
-    expect(mushiCheckState(view({ status: 'waiting', checks: [{ id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: 'A worker of this app is capturing.' }] }))).toEqual({ word: 'Checking', tone: 'info', line: 'A worker of this app is capturing.' })
-    expect(mushiCheckState(view({ override: { reason: 'copy only', at: 'x' } }))).toMatchObject({ word: 'Overridden', line: 'Let through: copy only' })
+    expect(mushiCheckState(view({ status: 'waiting', checks: [{ id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: 'A worker of this app is capturing.' }] }))).toEqual({ word: 'Running', tone: 'info', line: 'A worker of this app is capturing.' })
+    expect(mushiCheckState(view({ override: { reason: 'copy only', at: 'x' } }))).toMatchObject({ word: 'OK', line: 'Let through: copy only' })
     expect(mushiCheckState(view({ stale: true }))).toMatchObject({ word: 'Not checked' })
   })
 })

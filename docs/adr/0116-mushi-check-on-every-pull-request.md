@@ -107,12 +107,16 @@ override in their own UI with the reason recorded.
    changed no screen passes with "No screen changed"). Missing evidence is
    never a pass (ADR 0102).
 
-   | Mushi | Block mode | Report-only mode |
+   | Outcome (console word) | Block mode | Report-only mode |
    | --- | --- | --- |
-   | Pass | `success` | `success` |
-   | Hold | `failure` | `neutral` |
-   | Not checked | `action_required` | `neutral` |
-   | Overridden | `success`, "Overridden by … : reason" | same |
+   | Pass (OK) | `success` | `success` |
+   | Hold (Needs you, "Held: …") | `failure` | `neutral` |
+   | Not checked (Not checked) | `action_required` | `neutral` |
+   | Overridden (OK, "Let through: …") | `success`, "Overridden by … : reason" | same |
+
+   The console and the check run say the console's status words (OK, Needs
+   you, Not checked, Running), never a fifth vocabulary; the outcome ids stay
+   `pass` / `hold` / `not_checked` in the data.
 
    In block mode, Hold and Not checked stop a merge wherever "Mushi check" is
    a required check, and the console's own Merge button (ADR 0088) refuses

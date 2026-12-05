@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/repo/MushiCheckLine.tsx
  * PURPOSE: One open pull request's "Mushi check" (ADR 0116) on Fixes → Pull
- *          requests: the word (Pass, Hold, Not checked, Checking, Overridden),
+ *          requests: the word (OK, Needs you, Not checked, Running),
  *          the one sentence that says why, every problem by file and line
  *          behind "Show the problems", and the next step: Check again, Check
  *          this pull request now (open before the check was on), or Override
@@ -64,9 +64,9 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
     )
   }
 
-  const s = mushiCheckState(check)
+  const s = mushiCheckState(check, mode)
   const hits = check.checks.flatMap((c) => c.hits ?? [])
-  const canOverride = !check.override && !check.stale && (s.word === 'Hold' || s.word === 'Not checked' || s.word === 'Checking')
+  const canOverride = !check.override && !check.stale && check.outcome !== 'pass'
   return (
     <div id={`mushi-check-${check.id}`} className="flex flex-col gap-1 text-2xs" data-testid="mushi-check">
       <div className="flex flex-wrap items-center gap-2">

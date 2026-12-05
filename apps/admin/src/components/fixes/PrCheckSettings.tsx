@@ -155,13 +155,13 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
           <p className="font-medium text-fg">Last pull requests checked</p>
           <ul className="divide-y divide-rule-subtle">
             {data.checks.slice(0, RECENT).map((c) => {
-              const s = mushiCheckState({ ...c, stale: false })
+              const s = mushiCheckState({ ...c, stale: false }, data.mode)
               return (
                 <li key={c.id} className="flex flex-wrap items-center gap-2 py-1">
                   <Badge tone={s.tone}>{s.word}</Badge>
                   <span className="min-w-0 flex-1 wrap-break-word text-fg-secondary">
                     #{c.prNumber} {c.title ?? ''}
-                    {c.override ? ` · let through by ${c.overrideBy ?? 'a member'}: ${c.override.reason}` : s.word !== 'Pass' ? ` · ${s.line}` : ''}
+                    {c.override ? ` · let through by ${c.overrideBy ?? 'a member'}: ${c.override.reason}` : c.outcome !== 'pass' || c.status !== 'done' ? ` · ${s.line}` : ''}
                   </span>
                 </li>
               )

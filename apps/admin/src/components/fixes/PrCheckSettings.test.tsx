@@ -103,7 +103,7 @@ describe('PrCheckSettings', () => {
       ],
     }))
     const recent = host.querySelector('[data-testid="pr-check-recent"]')!.textContent!
-    expect(recent).toContain('Overridden#1390 release 5 · let through by kenji: a code well')
-    expect(recent).toContain('Pass#1391 docs')
+    expect(recent).toContain('OK#1390 release 5 · let through by kenji: a code well')
+    expect(recent).toContain('OK#1391 docs')
   })
 })

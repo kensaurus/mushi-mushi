@@ -2,7 +2,7 @@
  * FILE: packages/server/src/__tests__/pr-check.test.ts
  * PURPOSE: The outcome of "Mushi check" on one pull request head (ADR 0116)
  *          and what GitHub shows: Pass, Hold or Not checked; a screen change
- *          Mushi could not compare is never a pass; block mode turns Hold into
+ *          Mushi could not compare is never a pass (words: OK, Needs you, Not checked); block mode turns Hold into
  *          failure and Not checked into action_required, report-only mode
  *          into neutral; an owner's override reads success with who and why.
  *          Also the floor: a page that falls below it holds (screen-pair).
@@ -36,7 +36,7 @@ describe('evaluatePrCheck', () => {
     expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('not_needed')
     const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/x' })
     expect(out.conclusion).toBe('success')
-    expect(out.title).toBe('Pass: No screen changed, and nothing Mushi checked got worse.')
+    expect(out.title).toBe('OK: No screen changed, and nothing Mushi checked got worse.')
   })
 
   it('a screen change with no capture is Not checked, never a pass, with the reason', () => {
@@ -59,7 +59,9 @@ describe('evaluatePrCheck', () => {
     expect(run(files, { state: 'pair', pair: [page('/home', 6, 5.5)] }).outcome).toBe('pass')
     // A page that was already under the floor and stayed level does not hold.
     expect(run(files, { state: 'pair', pair: [page('/home', 5, 5)] }).outcome).toBe('pass')
-    expect(checkRunOutput(drop, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+    const held = checkRunOutput(drop, { mode: 'block', override: null, detailsUrl: 'u' })
+    expect(held.conclusion).toBe('failure')
+    expect(held.title).toBe('Needs you: held. /settings fell 2 on two judgments of each side (noise ±0.5; the hold line is 2).')
   })
 
   it('holds on a comprehension or destructive rule, listing file and line in the check text', () => {
@@ -95,12 +97,12 @@ describe('conclusionFor and the override', () => {
     expect(conclusionFor('hold', 'block', { by: 'kenji', reason: 'copy only' })).toBe('success')
     const out = checkRunOutput({ outcome: 'hold', checks: [], reasons: ['x'] }, { mode: 'block', override: { by: 'kenji', reason: 'reviewed the screens myself' }, detailsUrl: 'u' })
     expect(out.title).toBe('Overridden by kenji: reviewed the screens myself')
-    expect(out.summary).toContain('Without the override this head is **Hold**')
+    expect(out.summary).toContain('Without the override this head is **Needs you**')
   })
 
   it('keeps text from the pull request inside its table cell', () => {
     const out = checkRunOutput({ outcome: 'hold', checks: [{ id: 'comprehension', status: 'fail', label: 'a | b', detail: 'line\nbreak `tick`' }], reasons: ['r'] }, { mode: 'block', override: null, detailsUrl: 'u' })
-    expect(out.summary).toContain('| a \\| b | Hold | line break \'tick\' |')
+    expect(out.summary).toContain('| a \\| b | Needs you | line break \'tick\' |')
   })
 })
 

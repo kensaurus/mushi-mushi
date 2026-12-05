@@ -170,8 +170,9 @@ export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, overri
   return outcome === 'hold' ? 'failure' : 'action_required'
 }
 
-export const OUTCOME_WORD: Record<PrCheckOutcome, string> = { pass: 'Pass', hold: 'Hold', not_checked: 'Not checked' }
-const STATUS_WORD: Record<PrCheckItemStatus, string> = { pass: 'Pass', fail: 'Hold', not_checked: 'Not checked', not_needed: 'Not needed' }
+/** The console's status words (docs/DESIGN-SYSTEM.md): a hold is "Needs you", its reason says "Held". */
+export const OUTCOME_WORD: Record<PrCheckOutcome, string> = { pass: 'OK', hold: 'Needs you', not_checked: 'Not checked' }
+const STATUS_WORD: Record<PrCheckItemStatus, string> = { pass: 'OK', fail: 'Needs you', not_checked: 'Not checked', not_needed: 'OK' }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 /** Text from the PR (file names, lines) never breaks out of the table or a code span. */
@@ -187,7 +188,7 @@ export function checkRunOutput(
   const lead = r.reasons[0] ?? (screensNotNeeded ? 'No screen changed, and nothing Mushi checked got worse.' : 'Nothing Mushi checked got worse.')
   const title = opts.override
     ? cut(`Overridden by ${opts.override.by}: ${opts.override.reason}`, 120)
-    : cut(`${OUTCOME_WORD[r.outcome]}: ${lead}`, 120)
+    : cut(`${OUTCOME_WORD[r.outcome]}: ${r.outcome === 'hold' ? 'held. ' : ''}${lead}`, 120)
   const lines: string[] = []
   if (opts.override) {
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
