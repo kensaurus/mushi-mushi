@@ -214,20 +214,29 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
     const disk = used === null ? '' : ` Run folders use ${used} GB${cap !== null ? ` of ${cap} GB` : ''} on its disk.`
     return { status: 'passed', label: 'on', text: `Coding agents run in a sandbox: they cannot read your files or keys, and reach only allowed hosts.${disk}` }
   }
-  // Mushi refuses code work to a machine without the sandbox (claim, lane settings): it takes captures only.
-  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `${SANDBOX_CAPTURES_ONLY}. Its coding agents would run with no sandbox and could read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
+  // "off" is the owner's choice and still takes code work (release 5, back-compat): a warning, not a refusal.
+  if (sb?.state === 'off') return { status: 'slow', label: 'off', text: `${SANDBOX_OFF_WARNING} Its agents can read this machine's files.` }
+  // Mushi refuses code work to a machine with no working sandbox or none reported (claim, lane settings): it takes captures only.
   if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `${SANDBOX_CAPTURES_ONLY}: no sandbox is installed.${detail ? ` ${detail}` : ''}` }
   return { status: 'idle', label: 'not reported', text: `${SANDBOX_CAPTURES_ONLY} until its CLI says where its agents run. Update it there.`, update: true }
 }
 
-/** What a machine without the sandbox may do (server: work.ts claim refusal, ADR 0087). */
+/** The one warning for a machine whose worker config says "sandbox": "off": it still takes code work. */
+const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".'
+
+/** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
 const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
 
-/** The one line on a machine's lanes when it has no sandbox; null when it runs one. @internal Exported for tests. */
+/**
+ * The one line on a machine's lanes when it has no sandbox: a warning when its owner turned it off
+ * (its lanes still take code work), else that it takes captures only; null when it runs one.
+ * @internal Exported for tests.
+ */
 export function lanesSandboxLine(status: unknown): string | null {
   const state = (status as { sandbox?: { state?: unknown } } | null)?.sandbox?.state
   if (state === 'bwrap') return null
-  return `Sandbox ${state === 'off' ? 'off' : state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review changes.`
+  if (state === 'off') return `Sandbox off: ${SANDBOX_OFF_WARNING}`
+  return `Sandbox ${state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review changes.`
 }
 
 /** Seconds since the machine's last heartbeat. */

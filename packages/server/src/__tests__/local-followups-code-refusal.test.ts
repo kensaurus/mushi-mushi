@@ -1,9 +1,11 @@
 /**
  * FILE: local-followups-code-refusal.test.ts
  * PURPOSE: A review follow-up runs a coding agent on the repo, so it follows the one rule for code
- *          work (codeWorkRefusal): never on a "Captures only" lane, never on a machine that does not
- *          report its sandbox on (2026-12-05: worker k's cap-hhtp lane, Takes "Captures only", sandbox
- *          off, started a follow-up on a Mushi PR). Through the real local-followups handlers on an
+ *          work (codeWorkRefusal): never on a "Captures only" lane, never on a machine that reports no
+ *          known sandbox state (2026-12-05: worker k's cap-hhtp lane, Takes "Captures only", started a
+ *          follow-up on a Mushi PR). Release 5 (back-compat): an explicit "sandbox": "off" may run code
+ *          again, and the rule is per machine: a CLI names its machine and lane, and a key whose call
+ *          names none may when any live machine may. Through the real local-followups handlers on an
  *          in-memory database:
  *            - GET …/local-followups offers such a worker nothing;
  *            - POST …/local-followup refuses its claim (409) and records nothing;
@@ -14,7 +16,7 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { codeWorkRefusal, workerFollowupRefusal } from '../../supabase/functions/_shared/work-lanes.ts'
+import { codeWorkRefusal, hostFollowupRefusal, workerFollowupRefusal } from '../../supabase/functions/_shared/work-lanes.ts'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 
@@ -57,6 +59,14 @@ const HOST = '5000000a-0000-4000-8000-000000000000'
 const HOST2 = '5000000b-0000-4000-8000-000000000000'
 const SANDBOXED = { sandbox: { state: 'bwrap' } }
 const SANDBOX_OFF = { sandbox: { state: 'off' } }
+const SANDBOX_NONE = { sandbox: { state: 'none' } }
+/** What each machine's worker sends as its id (work_hosts.host_id), never work_hosts.id. */
+const HASH = 'a'.repeat(64)
+const HASH2 = 'b'.repeat(64)
+/** Lane ids as the server stores them (uuids), for calls that name a lane. */
+const L1 = '7000000a-0000-4000-8000-000000000000'
+const L2 = '7000000b-0000-4000-8000-000000000000'
+const L3 = '7000000c-0000-4000-8000-000000000000'
 
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string } } }
 type Handler = (c: unknown, next?: () => Promise<void>) => Promise<unknown> | unknown
@@ -68,12 +78,12 @@ class FakeApp {
   auth: { authMethod?: string; apiKeyScopes?: string[] } = {}
   get(path: string, ...h: Handler[]) { this.routes.push({ method: 'GET', path, handlers: h }) }
   post(path: string, ...h: Handler[]) { this.routes.push({ method: 'POST', path, handlers: h }) }
-  async call(method: string, path: string, params: Record<string, string>): Promise<Res> {
+  async call(method: string, path: string, params: Record<string, string>, opts: { query?: Record<string, string>; body?: unknown } = {}): Promise<Res> {
     const route = this.routes.find((r) => r.method === method && r.path === path)
     if (!route) throw new Error(`no route ${method} ${path}`)
     const vars: Record<string, unknown> = { userId: 'u1', apiKeyId: this.apiKeyId, ...this.auth }
     const c = {
-      req: { json: async () => ({}), param: (k: string) => params[k], header: () => undefined, query: () => undefined },
+      req: { json: async () => opts.body ?? {}, param: (k: string) => params[k], header: () => undefined, query: (k: string) => opts.query?.[k] },
       get: (k: string) => vars[k],
       set: (k: string, v: unknown) => { vars[k] = v },
       json: (b: unknown, status = 200) => ({ body: b, status }),
@@ -85,9 +95,11 @@ class FakeApp {
 let db: FakeDb
 let app: FakeApp
 
-const list = () => app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
-const claim = () => app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
-const offered = async () => ((await list()).body.data as { fixes: unknown[] }).fixes.length
+/** The machine (and lane) a release-5 CLI names: query on the list, body on the claim. */
+type Who = { hostId?: string; laneId?: string }
+const list = (who?: Who) => app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P }, who ? { query: who as Record<string, string> } : {})
+const claim = (who?: Who) => app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F }, who ? { body: who } : {})
+const offered = async (who?: Who) => ((await list(who)).body.data as { fixes: unknown[] }).fixes.length
 const REFUSALS = ['LANE_MODE', 'SANDBOX_REQUIRED']
 
 function seed(hosts: Array<Record<string, unknown>>, lanes: Array<Record<string, unknown>>) {
@@ -123,20 +135,34 @@ function seed(hosts: Array<Record<string, unknown>>, lanes: Array<Record<string,
   routes.registerLocalFollowupRoutes(app as never)
 }
 
-const host = (id: string, status: unknown, extra: Record<string, unknown> = {}) => ({ id, api_key_id: KEY, hostname: 'k', status, revoked_at: null, ...extra })
+const host = (id: string, status: unknown, extra: Record<string, unknown> = {}) => ({ id, host_id: id === HOST2 ? HASH2 : HASH, api_key_id: KEY, hostname: 'k', status, revoked_at: null, ...extra })
 const lane = (id: string, hostId: string, minSeverity: string | null, projectId = P) => ({ id, host_id: hostId, project_id: projectId, min_severity: minSeverity })
 
 beforeEach(() => seed([host(HOST, SANDBOXED)], [lane('l1', HOST, null), lane('l2', HOST, 'captures_only', OTHER_APP)]))
 
 describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
-  it('refuses a captures-only lane, then a machine without the sandbox, and allows a sandboxed code lane', () => {
+  it('refuses a captures-only lane, then a machine with no known sandbox state; allows bwrap and an explicit off', () => {
     expect(codeWorkRefusal({ min_severity: 'captures_only' }, { status: SANDBOXED })?.kind).toBe('captures_only')
     expect(codeWorkRefusal({ min_severity: 'captures_only' }, { status: SANDBOX_OFF })?.kind).toBe('captures_only')
-    for (const status of [SANDBOX_OFF, { sandbox: { state: 'none' } }, {}, null, undefined]) {
+    // none (no working sandbox under "auto"), missing (an older CLI), and a word this server does not know.
+    for (const status of [SANDBOX_NONE, {}, null, undefined, { sandbox: {} }, { sandbox: { state: 'firejail' } }, { sandbox: 'bwrap' }]) {
       expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status })?.kind).toBe('sandbox_required')
     }
+    expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status: {} })?.reason).toMatch(/Update the Mushi Mushi CLI on that machine/)
+    expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status: { sandbox: { state: 'firejail' } } })?.reason).toMatch(/Update the Mushi Mushi CLI on that machine/)
+    expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status: SANDBOX_NONE })?.reason).toMatch(/Install bubblewrap/)
     expect(codeWorkRefusal({ min_severity: 'major' }, { status: SANDBOXED })).toBeNull()
     expect(codeWorkRefusal({ min_severity: 'queue_only' }, { status: SANDBOXED })).toBeNull()
+    // Back-compat (release 5): the owner's explicit "sandbox": "off" keeps working.
+    expect(codeWorkRefusal({ min_severity: null }, { status: SANDBOX_OFF })).toBeNull()
+  })
+
+  it('judges one machine by its lanes for the app (hostFollowupRefusal)', () => {
+    expect(hostFollowupRefusal({ status: SANDBOXED, lanes: [{ min_severity: null }] })).toBeNull()
+    expect(hostFollowupRefusal({ status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }, { min_severity: null }] })).toBeNull()
+    expect(hostFollowupRefusal({ status: SANDBOXED, lanes: [] })?.kind).toBe('captures_only')
+    expect(hostFollowupRefusal({ status: {}, lanes: [{ min_severity: 'captures_only' }] })?.kind).toBe('captures_only')
+    expect(hostFollowupRefusal({ status: {}, lanes: [{ min_severity: null }] })?.kind).toBe('sandbox_required')
   })
 
   it('holds every live machine of a worker key to it; no machine = not a worker', () => {
@@ -144,14 +170,25 @@ describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [{ min_severity: null }] }])).toBeNull()
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [] }])?.kind).toBe('captures_only')
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
-    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
+    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: null }] }])).toBeNull()
+    expect(workerFollowupRefusal([{ status: SANDBOX_NONE, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
+    expect(workerFollowupRefusal([{ status: {}, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
     // The claim's order: a lane that takes captures only says so before the missing sandbox.
-    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
-    // Two machines on one key: the call names neither, so the one without the sandbox refuses both.
+    expect(workerFollowupRefusal([{ status: SANDBOX_NONE, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
+    // Two machines on one key, the call names neither: per machine, not per key. One machine with
+    // no known sandbox state no longer blocks the other, which may run code.
     expect(
       workerFollowupRefusal([
         { status: SANDBOXED, lanes: [{ min_severity: null }] },
-        { status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }] },
+        { status: {}, lanes: [{ min_severity: null }] },
+      ]),
+    ).toBeNull()
+    // Never a mix of two machines: a captures-only lane on a sandboxed machine plus a code lane on
+    // one without may not run code anywhere, and the sandbox reason says why.
+    expect(
+      workerFollowupRefusal([
+        { status: SANDBOXED, lanes: [{ min_severity: 'captures_only' }] },
+        { status: SANDBOX_NONE, lanes: [{ min_severity: null }] },
       ])?.kind,
     ).toBe('sandbox_required')
   })
@@ -170,8 +207,8 @@ describe('review follow-ups follow the rule for code work', () => {
     expect(db.table('fix_review_followups')).toHaveLength(0)
   })
 
-  it('a code lane on a machine whose sandbox is off, missing or unreported gets none either', async () => {
-    for (const status of [SANDBOX_OFF, { sandbox: { state: 'none' } }, null]) {
+  it('a code lane on a machine whose sandbox is missing, unreported or unknown gets none either', async () => {
+    for (const status of [SANDBOX_NONE, null, {}, { sandbox: { state: 'firejail' } }]) {
       seed([host(HOST, status)], [lane('l1', HOST, null)])
       expect(await offered()).toBe(0)
       const refused = await claim()
@@ -180,6 +217,13 @@ describe('review follow-ups follow the rule for code work', () => {
       expect(refused.body.error?.message).toContain('sandbox')
       expect(db.table('fix_events')).toHaveLength(0)
     }
+  })
+
+  it('a code lane on a machine whose owner set "sandbox": "off" is offered it and may claim it (back-compat)', async () => {
+    seed([host(HOST, SANDBOX_OFF)], [lane(L1, HOST, null)])
+    expect(await offered()).toBe(1)
+    expect(await offered({ hostId: HASH, laneId: L1 })).toBe(1)
+    expect(REFUSALS).not.toContain((await claim()).body.error?.code)
   })
 
   it('a "Captures only" lane on a sandboxed machine gets none (LANE_MODE)', async () => {
@@ -216,10 +260,63 @@ describe('review follow-ups follow the rule for code work', () => {
     expect(await offered()).toBe(1)
   })
 
-  it('a revoked machine of the same key does not count; a second live one without the sandbox does', async () => {
-    seed([host(HOST, SANDBOXED), host(HOST2, SANDBOX_OFF, { revoked_at: '2026-12-05T00:00:00Z' })], [lane('l1', HOST, null), lane('l3', HOST2, 'captures_only')])
+  it('naming no machine (an older CLI): a revoked machine does not count, and a second live one that may run no code no longer blocks the key', async () => {
+    seed([host(HOST, SANDBOXED), host(HOST2, {}, { revoked_at: '2026-12-05T00:00:00Z' })], [lane('l1', HOST, null), lane('l3', HOST2, null)])
     expect(await offered()).toBe(1)
     db.table('work_hosts')[1]!.revoked_at = null
+    expect(await offered()).toBe(1)
+    expect(REFUSALS).not.toContain((await claim()).body.error?.code)
+    // Refused only when no live machine of the key may run code.
+    db.table('work_hosts')[0]!.status = SANDBOX_NONE
     expect(await offered()).toBe(0)
+    expect((await claim()).body.error?.code).toBe('SANDBOX_REQUIRED')
+  })
+})
+
+describe('a release-5 worker names its machine and lane: the rule is per machine', () => {
+  const twoMachines = () =>
+    seed([host(HOST, SANDBOXED), host(HOST2, {})], [lane(L1, HOST, null), lane(L2, HOST, 'captures_only'), lane(L3, HOST2, null)])
+
+  it('the sandboxed machine is offered follow-ups and may claim one, whatever the other machine reports', async () => {
+    twoMachines()
+    expect(await offered({ hostId: HASH })).toBe(1)
+    expect(await offered({ hostId: HASH, laneId: L1 })).toBe(1)
+    expect(REFUSALS).not.toContain((await claim({ hostId: HASH, laneId: L1 })).body.error?.code)
+  })
+
+  it('the machine with no known sandbox state is refused, though the key has a sandboxed one', async () => {
+    twoMachines()
+    expect(await offered({ hostId: HASH2 })).toBe(0)
+    const refused = await claim({ hostId: HASH2, laneId: L3 })
+    expect([refused.status, refused.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(refused.body.error?.message).toMatch(/Update the Mushi Mushi CLI on that machine/)
+    expect(db.table('fix_events')).toHaveLength(0)
+  })
+
+  it('the named lane is judged: a "Captures only" lane of a sandboxed machine is refused first (LANE_MODE)', async () => {
+    twoMachines()
+    expect(await offered({ hostId: HASH, laneId: L2 })).toBe(0)
+    const refused = await claim({ hostId: HASH, laneId: L2 })
+    expect([refused.status, refused.body.error?.code]).toEqual([409, 'LANE_MODE'])
+    // A lane of another machine is not this machine's lane.
+    expect(await offered({ hostId: HASH, laneId: L3 })).toBe(0)
+  })
+
+  it('a machine that is revoked, or not one of this key, is refused', async () => {
+    twoMachines()
+    db.table('work_hosts')[0]!.revoked_at = '2026-12-05T00:00:00Z'
+    expect(await offered({ hostId: HASH })).toBe(0)
+    const refused = await claim({ hostId: HASH })
+    expect([refused.status, refused.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(refused.body.error?.message).toMatch(/not a live worker of this key/)
+    expect(await offered({ hostId: 'c'.repeat(64) })).toBe(0)
+    db.table('work_hosts')[0]!.revoked_at = null
+    db.table('work_hosts')[0]!.api_key_id = 'another-key'
+    expect(await offered({ hostId: HASH })).toBe(0)
+  })
+
+  it('a host id that is not one (not 64 hex) is ignored: the per-key rule decides', async () => {
+    twoMachines()
+    expect(await offered({ hostId: HOST })).toBe(1)
   })
 })

@@ -786,11 +786,13 @@ describe('Workers round-3 review (2026-11-19)', () => {
 
   it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
-    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/^This machine can only take captures and first-time user tests, never code fixes or review changes. .*no sandbox and could read this machine's files.*remove "sandbox": "off"/) })
+    // Back-compat (release 5): "off" still takes code work, so it warns instead of saying "captures only".
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files.` })
     expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: no sandbox is installed. bubblewrap (bwrap) is not installed' })
     expect(sandboxLine({}).text).toMatch(/^This machine can only take captures .* until its CLI says where its agents run/)
     // On the machine's lanes: one line, none when it runs the sandbox.
-    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: this machine can only take captures. Its lanes take no code fixes or review changes.')
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".')
+    expect(lanesSandboxLine({ sandbox: { state: 'none' } })).toBe('Sandbox missing: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({})).toBe('Sandbox not reported: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({ sandbox: { state: 'bwrap' } })).toBeNull()
     // An older CLI sends nothing: never shown as safe.

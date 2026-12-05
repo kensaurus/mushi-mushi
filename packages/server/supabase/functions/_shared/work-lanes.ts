@@ -47,6 +47,8 @@ export const LANE_CONCURRENCY_MAX = 4
 export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 export const LANE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/
 const HOST_ID_RE = /^[0-9a-f]{64}$/
+/** A machine's id as its worker sends it (work_hosts.host_id: 64 hex characters), never work_hosts.id. */
+export const isHostIdHash = (v: unknown): v is string => typeof v === 'string' && HOST_ID_RE.test(v)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
@@ -181,14 +183,35 @@ export function takesCapturesOnly(minSeverity: string | null | undefined): boole
 }
 
 /**
- * True when the machine's last heartbeat says its coding agents run in the
- * bubblewrap sandbox (status.sandbox.state, ADR 0087). "off", "none", a
- * missing field and an older worker that never sends one are all false.
+ * The sandbox state a machine's last heartbeat reported (status.sandbox.state, ADR 0087), or null
+ * when it reported none (an older CLI) or a word this server does not know.
+ */
+function hostSandboxState(status: unknown): 'bwrap' | 'off' | 'none' | null {
+  if (!status || typeof status !== 'object' || Array.isArray(status)) return null
+  const sandbox = (status as Record<string, unknown>).sandbox
+  const state = sandbox && typeof sandbox === 'object' ? (sandbox as Record<string, unknown>).state : undefined
+  return state === 'bwrap' || state === 'off' || state === 'none' ? state : null
+}
+
+/**
+ * True when the machine's last heartbeat says its coding agents really run in the bubblewrap
+ * sandbox. Only for what needs the sandbox itself (a branch capture serves code in it); whether a
+ * machine may run code at all is hostMayRunCode.
  */
 export function hostRunsSandboxed(status: unknown): boolean {
-  if (!status || typeof status !== 'object' || Array.isArray(status)) return false
-  const sandbox = (status as Record<string, unknown>).sandbox
-  return Boolean(sandbox && typeof sandbox === 'object' && (sandbox as Record<string, unknown>).state === 'bwrap')
+  return hostSandboxState(status) === 'bwrap'
+}
+
+/**
+ * THE rule for whether a machine may run coding agents (release 5, back-compat): its heartbeat
+ * reports a known sandbox state that runs agents. "bwrap" runs them in the sandbox; "off" is the
+ * owner's explicit `"sandbox": "off"` and keeps working, with a warning in the console. "none"
+ * (no working sandbox under "auto") is refused: that daemon keeps every lane out itself. A
+ * missing state (an older CLI) and any word this server does not know are refused too.
+ */
+export function hostMayRunCode(status: unknown): boolean {
+  const state = hostSandboxState(status)
+  return state === 'bwrap' || state === 'off'
 }
 
 /**
@@ -200,17 +223,13 @@ export function laneTakesCodeWork(lane: { paused?: boolean | null; drain?: boole
   return !(lane.stop_at && Date.parse(lane.stop_at) <= now.getTime())
 }
 
-/** Why a lane on a machine without the sandbox may not start taking code work, with the step that fits the machine. */
+/** Why a lane on a machine that may run no code (hostMayRunCode) may not start taking code work, with the step that fits the machine. */
 export function sandboxRequiredRefusal(hostname: string | null | undefined, status: unknown): string {
   const name = hostname || 'That machine'
-  const sandbox = status && typeof status === 'object' ? (status as Record<string, unknown>).sandbox : undefined
-  const state = sandbox && typeof sandbox === 'object' ? (sandbox as Record<string, unknown>).state : undefined
   const step =
-    state === 'off'
-      ? 'Turn the sandbox on for that worker (worker setting "sandbox": "auto")'
-      : state === 'none'
-        ? 'Install bubblewrap on that machine so the worker can sandbox its agents'
-        : 'Update the Mushi Mushi CLI on that machine so it reports its sandbox'
+    hostSandboxState(status) === 'none'
+      ? 'Install bubblewrap on that machine so the worker can sandbox its agents'
+      : 'Update the Mushi Mushi CLI on that machine so it reports its sandbox'
   return `${name} does not run its coding agents in the sandbox, so its lanes take captures only. ${step}, or keep the lane on Captures only.`
 }
 
@@ -234,26 +253,39 @@ export function codeWorkRefusal(
   if (takesCapturesOnly(lane.min_severity)) {
     return { kind: 'captures_only', reason: 'This lane takes captures and first-time user tests only, never code work: no fix, conflict, audit or review follow-up.' }
   }
-  if (!hostRunsSandboxed(host?.status)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
+  if (!hostMayRunCode(host?.status)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
   return null
 }
 
+const NO_CODE_LANE_REFUSAL: CodeWorkRefusal = { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
+
 /**
- * Pure: whether a worker key may run review follow-ups for one app. The follow-up calls name no
- * lane or machine, so every live machine of the key is held to codeWorkRefusal, in the claim's
- * order: lanes for the app that all take "Captures only" (or none) refuse first, then any machine
- * without the sandbox. A caller with no worker machine (a person, a plain CLI key) is not a
- * worker: null.
+ * Pure: whether ONE machine may run review follow-ups for one app, judged by codeWorkRefusal on
+ * its lanes for that app (the one lane it named, when it named one). In the claim's order: no lane,
+ * or only "Captures only" lanes, refuse first; then a machine that may run no code.
+ */
+export function hostFollowupRefusal(host: { hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }): CodeWorkRefusal | null {
+  if (host.lanes.length === 0) return NO_CODE_LANE_REFUSAL
+  const codeLane = host.lanes.find((l) => !takesCapturesOnly(l.min_severity))
+  return codeWorkRefusal(codeLane ?? host.lanes[0]!, host)
+}
+
+/**
+ * Pure: whether a worker key may run review follow-ups for one app when the call names no machine
+ * (a CLI from before release 5). Per machine, not per key: the key may when ANY of its live
+ * machines may (hostFollowupRefusal), so one machine that may run no code no longer blocks the
+ * others. When none may, a machine's sandbox reason wins over "Captures only", as before. A caller
+ * with no worker machine (a person, a plain CLI key) is not a worker: null.
  */
 export function workerFollowupRefusal(
   hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
 ): CodeWorkRefusal | null {
   if (hosts.length === 0) return null
-  const lanes = hosts.flatMap((h) => h.lanes)
-  if (lanes.length === 0) return { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
-  if (lanes.every((l) => takesCapturesOnly(l.min_severity))) return codeWorkRefusal(lanes[0]!, null)
-  const unsandboxed = hosts.find((h) => !hostRunsSandboxed(h.status))
-  return unsandboxed ? codeWorkRefusal({}, unsandboxed) : null
+  const refusals = hosts.map(hostFollowupRefusal)
+  if (refusals.some((r) => r === null)) return null
+  const sandbox = refusals.find((r) => r?.kind === 'sandbox_required')
+  if (sandbox) return sandbox
+  return hosts.some((h) => h.lanes.length > 0) ? codeWorkRefusal({ min_severity: 'captures_only' }, null) : NO_CODE_LANE_REFUSAL
 }
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */

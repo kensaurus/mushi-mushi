@@ -215,9 +215,11 @@ describe('POST /v1/worker/heartbeat', () => {
     expect(await lanesOf(s, SANDBOXED)).toEqual({ 'glot-a': false, 'glot-b': false })
     s.db.table('work_lanes').find((l) => l.name === 'glot-b')!.min_severity = 'captures_only'
     expect(await lanesOf(s, SANDBOXED)).toEqual({ 'glot-a': false, 'glot-b': true })
-    // The same machine reporting its sandbox off (or nothing): every lane, whatever its Takes.
-    expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': true, 'glot-b': true })
+    // The same machine with no working sandbox, or reporting nothing: every lane, whatever its Takes.
+    expect(await lanesOf(s, { sandbox: { state: 'none' } })).toEqual({ 'glot-a': true, 'glot-b': true })
     expect(await lanesOf(s, {})).toEqual({ 'glot-a': true, 'glot-b': true })
+    // Back-compat (release 5): its owner's explicit "sandbox": "off" runs code again; only Takes decides.
+    expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': false, 'glot-b': true })
   })
 
   it('checks every app of a beat in one access call and reads work_hosts only through its own update (2026-11-30)', async () => {
@@ -311,9 +313,9 @@ describe('POST /v1/worker/heartbeat', () => {
   })
 })
 
-// A machine whose coding agents do not run in the sandbox takes captures only, never code work.
+// A machine with no working sandbox and no explicit "off" takes captures only, never code work.
 describe('POST /v1/worker/claim on a machine without the sandbox', () => {
-  for (const [what, status] of [['sandbox off', { sandbox: { state: 'off' } }], ['no sandbox installed', { sandbox: { state: 'none' } }], ['an old CLI that reports none', {}]] as const) {
+  for (const [what, status] of [['no sandbox installed', { sandbox: { state: 'none' } }], ['an old CLI that reports none', {}]] as const) {
     it(`${what}: even a critical report is refused, with the step to fix it; nothing is leased`, async () => {
       const s = await registered({ reports: [report(1, { severity: 'critical' })] }, status)
       const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
@@ -325,6 +327,11 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
 
   it('the same report goes to a sandboxed machine', async () => {
     const s = await registered({ reports: [report(1, { severity: 'critical' })] })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
+  })
+
+  it('back-compat (release 5): a machine whose owner set "sandbox": "off" takes it too', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' })] }, { sandbox: { state: 'off', detail: 'off on purpose' } })
     expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
   })
 })
@@ -1045,7 +1052,7 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
   })
 
   it('on a machine without the sandbox a lane cannot start taking code work; the safe direction always works', async () => {
-    const m = await machine({ sandbox: { state: 'off', detail: 'off on purpose' } })
+    const m = await machine({ sandbox: { state: 'none', detail: 'no bubblewrap' } })
     m.row('glot-a').min_severity = 'captures_only'
     m.row('glot-b').paused = true
     for (const [lane, body] of [['glot-a', { min_severity: 'critical' }], ['glot-a', { min_severity: null }], ['glot-b', { paused: false }]] as const) {
@@ -1074,9 +1081,13 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     const stop = await m.patch('glot-b', { stop_at: null })
     expect(stop.status).toBe(409)
     expect([m.row('glot-a').drain, m.row('glot-b').stop_at]).toEqual([true, '2026-10-26T00:00:00Z'])
+    // Back-compat (release 5): an explicit "sandbox": "off" may start code work again.
     const off = await machine({ sandbox: { state: 'off', detail: '' } })
     off.row('glot-a').paused = true
-    expect((await off.patch('glot-a', { paused: false })).body.error?.message).toMatch(/Turn the sandbox on for that worker/)
+    off.row('glot-b').min_severity = 'captures_only'
+    expect((await off.patch('glot-a', { paused: false })).status).toBe(200)
+    expect((await off.patch('glot-b', { min_severity: 'high' })).status).toBe(200)
+    expect([off.row('glot-a').paused, off.row('glot-b').min_severity]).toEqual([false, 'high'])
   })
 
   it('a machine that says nothing about its sandbox counts as without it; with the sandbox on, the change goes through', async () => {
@@ -1115,6 +1126,14 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     expect([res.status, res.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
     expect(m.db.table('work_queue').map((q) => q.lane_id)).toEqual([m.id('glot-a')])
   })
+
+  it('Move all takes a target lane on a machine whose owner set "sandbox": "off" (back-compat)', async () => {
+    const m = await machine({ sandbox: { state: 'off', detail: '' } })
+    m.db.table('work_queue').push({ id: 'q1', lane_id: m.id('glot-a'), project_id: P1, report_id: R(1), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:00Z' })
+    const res = await m.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: m.id('glot-a') }, body: { toLaneId: m.id('glot-b') }, vars: jwt() })
+    expect(res.status).toBe(200)
+    expect(res.body.data.moved).toBe(1)
+  })
 })
 
 describe('pause or resume all: whose lanes and the sandbox', () => {
@@ -1132,7 +1151,7 @@ describe('pause or resume all: whose lanes and the sandbox', () => {
 
   it('resume all leaves a code lane paused on a machine without the sandbox, and resumes a captures-only one', async () => {
     const s = setup({}, { [P1]: 'member' })
-    await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'cap', projectId: P1, status: {} }, { name: 'code', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'cap', projectId: P1, status: {} }, { name: 'code', projectId: P1, status: {} }], [], { sandbox: { state: 'none', detail: 'no bubblewrap' } }) })
     const lane = (n: string) => s.db.table('work_lanes').find((l) => l.name === n)!
     lane('cap').min_severity = 'captures_only'
     for (const n of ['cap', 'code']) lane(n).paused = true
@@ -1141,6 +1160,16 @@ describe('pause or resume all: whose lanes and the sandbox', () => {
     expect(res.body.data.changed.map((l: { name: string }) => l.name)).toEqual(['cap'])
     expect(res.body.data.skipped).toEqual([expect.objectContaining({ name: 'code', reason: expect.stringMatching(/does not run its coding agents in the sandbox/) })])
     expect([lane('cap').paused, lane('code').paused]).toEqual([false, true])
+  })
+
+  it('resume all resumes a code lane on a machine whose owner set "sandbox": "off" (back-compat)', async () => {
+    const s = setup({}, { [P1]: 'member' })
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'code', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
+    s.db.table('work_lanes')[0]!.paused = true
+    const hostId = s.db.table('work_hosts')[0]!.id as string
+    const res = await s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused: false }, vars: { authMethod: 'jwt' } })
+    expect(res.body.data.changed.map((l: { name: string }) => l.name)).toEqual(['code'])
+    expect(res.body.data.skipped).toEqual([])
   })
 })
 

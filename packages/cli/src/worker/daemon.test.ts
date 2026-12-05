@@ -41,7 +41,7 @@ function harness(opts: { heartbeat?: Reply | ((n: number) => Reply | undefined);
         const custom = typeof opts.heartbeat === 'function' ? opts.heartbeat(calls.filter((c) => c.path === path).length) : opts.heartbeat
         return custom ?? ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: { ...CFG, ...opts.lane } }], refused: [], renewed: [], lost: [] })
       }
-      if (path.endsWith('/local-followups')) return ok({ fixes: [] })
+      if (path.includes('/local-followups')) return ok({ fixes: [] })
       if (path === '/v1/worker/claim') return claims.shift() ?? ok({ claim: null })
       if (path.startsWith('/v1/worker/claims/')) return ok({ requeued: true })
       return { ok: false, error: { code: 'NOT_FOUND', message: path } }
@@ -197,7 +197,7 @@ describe('lane modes (P3)', () => {
     await daemon.tick()
     await daemon.settle()
     expect(seen).toEqual([[7, '/home/u/glot', 'grok-4.7-xhigh-fast']])
-    expect(calls.some((c) => c.path.endsWith('/local-followups'))).toBe(false)
+    expect(calls.some((c) => c.path.includes('/local-followups'))).toBe(false)
     const done = calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)!
     expect(done.body).toEqual({ outcome: 'pushed', failureKind: null, detail: 'merged main', headAfter: 'd'.repeat(40), ranAs: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' } })
   })
@@ -206,7 +206,7 @@ describe('lane modes (P3)', () => {
   it('a "Captures only" lane takes no review follow-ups in any mode; the same lane without it does', async () => {
     const beat = (config: Record<string, unknown>, capturesOnly?: boolean) =>
       ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: { ...CFG, ...config }, ...(capturesOnly === undefined ? {} : { capturesOnly }) }], refused: [], renewed: [], lost: [] })
-    const lists = (calls: Array<{ path: string }>) => calls.filter((c) => c.path.endsWith('/local-followups')).length
+    const lists = (calls: Array<{ path: string }>) => calls.filter((c) => c.path.includes('/local-followups')).length
     for (const mode of ['fix', 'followups', 'skill']) {
       const capOnly = harness({ heartbeat: beat({ mode }, true) })
       await capOnly.daemon.tick()
@@ -220,6 +220,13 @@ describe('lane modes (P3)', () => {
     const older = harness({ heartbeat: beat({}) })
     await older.daemon.tick()
     expect(lists(older.calls)).toBe(1)
+  })
+
+  // Release 5: the server judges this machine and lane, not every machine of the key.
+  it('lists follow-ups with its host id and lane id', async () => {
+    const { daemon, calls } = harness({ lane: { mode: 'followups' } })
+    await daemon.tick()
+    expect(calls.filter((c) => c.path.includes('/local-followups')).map((c) => c.path)).toEqual([`/v1/admin/projects/${P1}/local-followups?hostId=${'a'.repeat(64)}&laneId=${LANE}`])
   })
 
   it('an audit lane passes the veto model and reports what it filed', async () => {
@@ -271,7 +278,7 @@ describe('follow-up lists of one app (2026-11-30)', () => {
   it('lists once per idle wait for all lanes of the app when the list is empty', async () => {
     let now = Date.parse('2026-10-27T12:00:00Z')
     const { daemon, calls } = harness({ config: twoLanes, heartbeat: beat, extra: { now: () => now } })
-    const lists = () => calls.filter((c) => c.path === `/v1/admin/projects/${P1}/local-followups`).length
+    const lists = () => calls.filter((c) => c.path.startsWith(`/v1/admin/projects/${P1}/local-followups?`)).length
     await daemon.tick()
     expect(lists()).toBe(1)
     now += 5 * 60_000
