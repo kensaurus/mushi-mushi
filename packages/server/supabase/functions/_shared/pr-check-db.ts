@@ -292,7 +292,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: files.headDate, screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -304,7 +304,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     screens = { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
 }
 
@@ -346,6 +346,15 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
     files.push({ filename: f.filename, patch: f.patch, head })
   }
   return { files, complete: listed.complete, headDate: listed.headDate ?? null }
+}
+
+/**
+ * The head commit's date for Content facts, only for an app in the date_stamp_autopass ring
+ * (ADR 0122). Without it every date change holds, as before the flag.
+ */
+async function stampDate(db: SupabaseClient, projectId: string, headDate: string | null): Promise<string | null> {
+  if (!headDate) return null
+  return (await releaseFlagOn(db, projectId, 'date_stamp_autopass')) ? headDate : null
 }
 
 /** Store the outcome and complete the check run. */
@@ -620,7 +629,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

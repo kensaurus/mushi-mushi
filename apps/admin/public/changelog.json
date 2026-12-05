@@ -4,16 +4,16 @@
       "id": "2026-12-08-content-facts-date-stamps",
       "date": "2026-12-08",
       "title": "Mushi check lets a routine \"last updated\" date through",
-      "summary": "A \"last updated\" date moved to the day of the pull request's latest commit is no longer held as a changed fact, and import lines in content files are no longer read as copy.",
+      "summary": "Import lines in content files are no longer read as copy. For early-access apps, a \"last updated\" date moved to the day of the pull request's latest commit is no longer held as a changed fact.",
       "upgrade": {
-        "change": "Content facts passes, and still lists, a change whose only fact is a lastUpdated, updatedAt or modified date moved to within a day of the latest commit, with nothing else on that line changed. Any other date, price or limit change holds as before, and so does a stamp when GitHub does not report the latest commit's date.",
-        "default": "unchanged",
-        "turnOff": "Nothing to turn off: a stamp set to any other day still holds."
+        "change": "Early-access apps only (release flag date_stamp_autopass, \"Get Mushi changes first\"): Content facts passes, and still lists, a change whose only fact is a lastUpdated, updatedAt or modified date moved to within a day of the latest commit, with nothing else on that line changed. Every other app holds it as before until the flag reaches everyone. Any other date, price or limit change holds everywhere, and so does a stamp when GitHub does not report the latest commit's date.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: the date stamp holds again on the next check."
       },
       "highlights": [
         {
-          "tone": "fix",
-          "text": "Mushi check: a \"last updated\" date bumped to the day of the latest commit shows as a passed Content facts item with the change listed, instead of a hold."
+          "tone": "feature",
+          "text": "Mushi check (early access): a \"last updated\" date bumped to the day of the latest commit shows as a passed Content facts item with the change listed, instead of a hold."
         },
         {
           "tone": "fix",

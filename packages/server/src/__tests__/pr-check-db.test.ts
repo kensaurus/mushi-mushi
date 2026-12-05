@@ -38,14 +38,14 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
     listFiles: async (_t, _r, _n, range) => {
       ranges.push(range)
-      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }
+      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
     readFile: async () => null,
     readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
@@ -142,6 +142,16 @@ describe('startPrCheck', () => {
     expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
     const [ring1] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
     expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
+  })
+
+  it('a routine date stamp passes Content facts only in the date_stamp_autopass ring; ring 1 holds it as before', async () => {
+    const files = [{ filename: 'src/content/docs/manifest.ts', status: 'modified', patch: ['@@ -603,1 +603,1 @@', '-    lastUpdated: "2026-11-10",', '+    lastUpdated: "2026-12-05",'].join('\n') }]
+    const { gh } = fakeGithub({ files, headDate: '2026-12-05T09:12:00Z' })
+    const facts = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'facts')
+    const [ring0] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gh), ev)
+    expect(facts(ring0)).toMatchObject({ status: 'pass' })
+    const [ring1] = await startPrCheck(fakeDb({ ring: 1 }).db, deps(gh), ev)
+    expect(facts(ring1)).toMatchObject({ status: 'fail' })
   })
 
   it('a redelivered webhook for a checked head changes nothing', async () => {
