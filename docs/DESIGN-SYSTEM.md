@@ -235,6 +235,39 @@ Don't invent "healthy", "active", "validation needed" or other synonyms.
 | `not_connected` | Not connected | Nothing is set up; the action connects it |
 | `checking` | Not checked yet | Saved, but Mushi has no proof it works. Never shown as working |
 
+#### Checks, verdicts and stages: four words (2026-12-05)
+
+A connection says the words above. Anything else with a state (a check on Security, a
+health row on Home, a worker, a stage) says one of these, through `StatusWord`
+(`components/ui/StatusWord.tsx`, words in `lib/statusWords.ts`), with its reason after it:
+
+| Word | Mark | Means |
+| --- | --- | --- |
+| OK | ✓ | Checked recently; nothing needs you. Never without a check behind it |
+| Needs you | ◷ amber, ✕ red when it blocks | A person must look. The count and reason follow |
+| Not checked | ○ | No proof either way: never ran, older than 7 days, ran only in part, or not set up |
+| Running | ● | A check is running now |
+
+"Partly checked", "To fix", "Blocks", "Healthy" and "Go there" are retired. Severity is the
+mark's colour and the count's words ("2 serious"), never a fifth word. A link says where it
+goes ("Set it up", "Open Fixes").
+
+#### A page must read: the comprehension guard (2026-12-05)
+
+The owner, 2026-12-05: "many uiux is not making any sense". Function tests passed while one
+card said the same sentence twice, printed a CLI command in a status line and showed 100 raw
+`schema.table.policy` names. `lib/comprehension.ts` reads a rendered page the way a person
+sees it (a closed `<details>` shows only its summary) and lists:
+
+- a sentence of 6+ words said twice;
+- a schema-qualified SQL name, a UUID or a CLI command outside a closed `<details>`;
+- a status word outside the four above.
+
+A page's test asserts `comprehensionProblems(container)` is `[]`;
+`design-system/comprehension.test.tsx` keeps the list of covered pages, which only grows.
+Raw values a person may want go behind `Details` (`components/ui/Details.tsx`) inside a row,
+or `DeveloperDetails` at the bottom of a page.
+
 - Work statuses out in a pure function with tests (`keyStatus.ts`, or
   `connectionStateFrom`), and have every place that counts them (banner, tab
   badge, row) read that same function on the same data, so two places can't

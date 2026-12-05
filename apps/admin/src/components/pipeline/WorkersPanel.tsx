@@ -29,7 +29,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
-import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section } from '../ui'
+import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
+import { Details } from '../ui/Details'
 import { IconServer } from '../icons'
 import { BarCell } from '../signal/BarCell'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
@@ -266,7 +267,8 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
         {gh ? <StatusPill status={stale ? 'idle' : signInRunStatus(gh.result)} label={gh.result.replace('_', ' ')} /> : <StatusPill status="idle" label="not checked yet" />}
       </p>
       <SandboxRow status={host.status} stale={stale} testId={testId} platform={host.platform} />
-      {!stale && t.waitWhy && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
+      {/* A full agent-spaces bar below already says the cap is reached: no "Waiting" line repeating it. */}
+      {!stale && t.waitWhy && !(t.slots && t.slots.length >= host.guards.max_agents) && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
       {t.slots &&
         (stale ? (
           t.slots.length > 0 && (
@@ -305,8 +307,6 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
   const changed = (Object.keys(guards) as Array<keyof HostGuards>).filter((k) => guards[k] !== host.guards[k])
   const s = host.status
   const testId = `worker-host-${host.id}`
-  // An offline machine's "working · 2 of 2 agents" is its last word, not now (round-3 review, 2026-11-19).
-  const live = host.online && !host.revoked
 
   const saveGuards = async () => {
     setBusy(true)
@@ -331,20 +331,21 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
         <Badge tone="neutral">{host.platform}</Badge>
         <StatusPill status={hostRunStatus(host)} label={host.revoked ? 'revoked' : host.online ? 'online' : 'offline'} />
         <span className="text-2xs text-fg-muted" data-testid={`${testId}-heartbeat`}>
+          {/* The agents in use are the "Agent spaces" bar below; the raw state word ("slot-wait") said
+              nothing to a person (live walk 2026-12-05). */}
           last heartbeat {sinceLabel(host.lastHeartbeatAt, now)}
-          {live && s.state ? ` · ${String(s.state)}` : ''}
-          {live && s.agents != null ? ` · ${String(s.agents)} of ${host.guards.max_agents} agents` : ''}
         </span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <HostChecks host={host} now={now} />
+      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
+      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
+      <Details summary={host.mine && !host.revoked ? 'Machine details, limits and revoke' : 'Machine details'} testId={`${testId}-details`}>
+      <p className="mb-2 text-2xs text-fg-muted" data-testid={`${testId}-telemetry`}>
         {s.memAvailableGb != null ? `${String(s.memAvailableGb)} GB free` : 'free memory not reported'}
         {s.load1 != null && s.cpus ? ` · load ${String(s.load1)} on ${String(s.cpus)} cores` : ''}
         {s.ghRemaining != null ? ` · ${String(s.ghRemaining)} GitHub API calls left` : ''}
         {host.version ? ` · mushi ${host.version}` : ''}
       </p>
-      <HostChecks host={host} now={now} />
-      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
-      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       {host.mine && !host.revoked ? (
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-28">
@@ -370,6 +371,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           {!host.mine && ' Only its owner changes them.'}
         </p>
       )}
+      </Details>
       {asking && (
         <ConfirmDialog
           title={`Revoke ${host.hostname}`}
@@ -644,12 +646,18 @@ export function WorkersPanel({ projectId, now }: Props) {
         ariaLabel="Workers on your computer"
         sentence={flags.length ? flagsSentence(flags) : sum.sentence}
         tone={flags.some((f) => flagTone(f) === 'danger') ? 'danger' : flags.length ? 'warn' : sum.tone}
-        metrics={[
-          { label: 'Workers online', value: sum.online },
-          { label: 'Lanes taking reports', value: sum.taking },
+        metrics={toMetrics([
+          // Without problems the sentence already says how many workers are online and lanes take
+          // reports: no tiles repeat it (live walk 2026-12-05).
+          ...(flags.length
+            ? [
+                { label: 'Workers online', value: sum.online },
+                { label: 'Lanes taking reports', value: sum.taking },
+              ]
+            : []),
           // Distinct reports: one queued on two lanes is one report waiting (119 vs a lane's 117).
           { label: 'Reports queued, all lanes', value: sum.queued, hint: 'Each report once, even when it sits in more than one lane’s queue.' },
-        ]}
+        ])}
         action={
           <span className="flex flex-wrap items-center gap-2">
             {help}
