@@ -88,6 +88,8 @@ export interface ReleaseSettings {
   maxMembers: number
   /** "Decide for me" (ADR 0055): Mushi queues approved fix PRs and closes held ones. Absent on older API responses. */
   autoDecide?: boolean
+  /** The latest Decide-for-me change: on or off, who (masked), when, why. Absent on older API responses. */
+  autoDecideChange?: { on: boolean; by: string | null; at: string; reason: string | null } | null
   /** "Merge without CI" (ADR 0083): merge a fix no CI tested. Off by default; absent on older API responses. */
   mergeWithoutCi?: boolean
   /** A "merge" review marks a local worker's draft ready (so trains can merge it). Off by default; absent on older API responses. */
@@ -137,7 +139,7 @@ export async function loadMergeQueue(projectId: string | null) {
   return apiFetch<{ rows: MergeQueueRow[]; trains?: ReleaseTrain[]; release?: ReleaseSettings[] }>(`/v1/admin/merge-queue${qs}`, { cache: 'no-store' })
 }
 
-export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi' | 'readyLocalDrafts'>>) {
+export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi' | 'readyLocalDrafts'>> & { reason?: string }) {
   return apiFetch<Record<string, unknown>>(`/v1/admin/projects/${encodeURIComponent(projectId)}/release-settings`, {
     method: 'PUT',
     body: JSON.stringify(patch),

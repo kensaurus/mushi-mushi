@@ -69,6 +69,12 @@ vi.mock('./QualityGateSettings', () => ({ QualityGateSettings: () => null }))
 
 import { MergeQueuePanel } from './MergeQueuePanel'
 
+function typeIn(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  setter.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
@@ -168,10 +174,39 @@ describe('MergeQueuePanel', () => {
     // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
+    // Turning it on asks why first (owner 2026-12-05): nothing is saved until a reason is given.
     await act(async () => sw.click())
-    expect(mocks.saved).toEqual([{ autoDecide: true }])
+    expect(mocks.saved).toEqual([])
+    const save = host.querySelector('[data-testid="auto-decide-why-save"]') as HTMLButtonElement
+    expect(save.textContent).toBe('Turn on')
+    expect(save.disabled).toBe(true)
+    await act(async () => typeIn(host.querySelector('#auto-decide-why-input') as HTMLInputElement, 'owner 2026-12-05: audit done'))
+    expect(save.disabled).toBe(false)
+    await act(async () => save.click())
+    expect(mocks.saved).toEqual([{ autoDecide: true, reason: 'owner 2026-12-05: audit done' }])
     expect(host.querySelector('[data-testid="auto-decide-note"]')?.textContent).toContain('up to 3 tries per bug')
     expect(host.querySelector('[data-testid="auto-decide-paused"]')).toBeNull()
+  })
+
+  it('pausing takes an optional reason, and the panel says who paused it, when and why', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true, autoDecideChange: { on: true, by: 'ke***@example.com', at: '2026-12-05T01:40:00Z', reason: 'trusted reviews' } }])
+    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain('Turned on by ke***@example.com')
+    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain(': trusted reviews.')
+    const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge approved fixes and close held ones"]') as HTMLButtonElement
+    await act(async () => sw.click())
+    const save = host.querySelector('[data-testid="auto-decide-why-save"]') as HTMLButtonElement
+    expect(save.textContent).toBe('Pause')
+    expect(save.disabled).toBe(false)
+    await act(async () => save.click())
+    expect(mocks.saved).toEqual([{ autoDecide: false }])
+
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false, autoDecideChange: { on: false, by: 'ke***@example.com', at: '2026-12-05T05:43:00Z', reason: 'owner 2026-12-05: pause auto-merge during the full pipeline audit' } }])
+    const by = host.querySelector('[data-testid="auto-decide-paused-by"]')!
+    expect(by.textContent).toContain('Paused by ke***@example.com on 5 Dec')
+    expect(by.textContent).toContain(': owner 2026-12-05: pause auto-merge during the full pipeline audit.')
   })
 
   it('"Merge without CI" is off by default and saves as one switch (ADR 0083)', async () => {

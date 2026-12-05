@@ -7,7 +7,7 @@
  *   GET    /v1/admin/merge-queue        ?projectId= the queue (active rows, and merges of the last 24 h)
  *   DELETE /v1/admin/merge-queue/:id    take a PR out of the queue
  *   POST   /v1/admin/merge-queue/:id/restore  put it back (Undo), within 15 minutes of taking it out
- *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers?, autoDecide?, mergeWithoutCi? } (ADR 0044, 0055, 0083)
+ *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers?, autoDecide?, mergeWithoutCi?, reason? } (ADR 0044, 0055, 0083; reason required to turn autoDecide on)
  *
  * The worker is `merge-queue` (cron every 5 minutes, and right after a
  * queue). It merges only what the review gate lets a service caller merge:
@@ -28,6 +28,7 @@ import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '..
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
+import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
 
 const qlog = log.child('merge-queue-routes');
 
@@ -221,6 +222,16 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         .limit(100),
       releaseSettings(db, projectIds),
     ]);
+    // Who turned Decide for me on or off last, when, and why (shown on the panel).
+    const { data: changeRows } = await db
+      .from('audit_logs')
+      .select('project_id, actor_email, created_at, metadata')
+      .in('project_id', projectIds)
+      .eq('resource_type', 'release_settings')
+      .not('metadata->>auto_decide_enabled', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(200);
+    const changes = latestAutoDecideChanges((changeRows ?? []) as Array<{ project_id: string | null; actor_email: string | null; created_at: string; metadata: unknown }>);
     const proofs = await rowProofs(db, current);
     return c.json({
       ok: true,
@@ -236,6 +247,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
           intervalMinutes: s.train_interval_minutes ?? 360,
           maxMembers: s.train_max_members ?? 15,
           autoDecide: s.auto_decide_enabled === true,
+          autoDecideChange: changes.get(s.project_id) ?? null,
           mergeWithoutCi: s.merge_without_ci === true,
           readyLocalDrafts: s.ready_local_worker_drafts === true,
         })),
@@ -252,7 +264,8 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
     const denied = denyViewerWrite(c, access.role, 'change how fixes are released');
     if (denied) return denied;
-    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown; mergeWithoutCi?: unknown; readyLocalDrafts?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown; mergeWithoutCi?: unknown; readyLocalDrafts?: unknown; reason?: unknown };
+    let reason: string | null = null;
     const patch: Record<string, unknown> = {};
     if (body.mode !== undefined) {
       if (body.mode !== 'train' && body.mode !== 'each') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'mode is train or each.' } }, 400);
@@ -274,6 +287,10 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (access.role !== 'owner' && access.role !== 'admin') {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi decide for this app.' } }, 403);
       }
+      // Why: required to turn it on (Mushi then merges without a person), optional to turn it off.
+      const why = autoDecideReason(body.reason, body.autoDecide);
+      if (!why.ok) return c.json({ ok: false, error: { code: 'REASON_REQUIRED', message: why.message } }, 400);
+      reason = why.reason;
       patch.auto_decide_enabled = body.autoDecide;
     }
     if (body.mergeWithoutCi !== undefined) {
@@ -295,7 +312,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (!Object.keys(patch).length) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } }, 400);
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId);
     if (error) return dbError(c, error);
-    await logAudit(db, projectId, userId, 'settings.updated', 'release_settings', undefined, patch).catch(() => {});
+    await logAudit(db, projectId, userId, 'settings.updated', 'release_settings', undefined, reason ? { ...patch, reason } : patch).catch(() => {});
     return c.json({ ok: true, data: { projectId, ...patch } });
   });
 
