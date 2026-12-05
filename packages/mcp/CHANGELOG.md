@@ -1,5 +1,14 @@
 # @mushi-mushi/mcp
 
+## 0.35.1
+
+### Patch Changes
+
+- c06a552: The docs index the MCP server searches lists the newer console pages: Fix selected together, a lane that takes captures only, and the QA mailbox for endpoint probes.
+- Updated dependencies [0aa4edc]
+- Updated dependencies [ea0bea3]
+  - @mushi-mushi/core@1.42.0
+
 ## 0.35.0
 
 ### Minor Changes

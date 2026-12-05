@@ -1,5 +1,24 @@
 # @mushi-mushi/cli
 
+## 0.47.0
+
+### Minor Changes
+
+- ea0bea3: `mushi work` passes a person's "Ask for changes" text to its agent. When someone presses **Ask for changes** on a fix's open pull request in the console, Mushi closes that PR and queues the same fix again on the worker that made it, with what they want changed. The daemon now says it takes such fixes (`takes: person_answer`) and puts the text in the agent's prompt as its own section, after the bug report and outside its fence, with fence tags neutralised and hidden characters shown. An older CLI is never given one: the console asks to update the worker or to use Mushi cloud instead. Nothing changes for other fixes.
+
+### Patch Changes
+
+- ea0bea3: A phone capture whose emulator stopped answering while the app was being opened now says so, as a problem with the computer ("the emulator stopped answering while opening <app>"). Before, any adb error at that step read "<app> has no launcher screen" and was counted as a problem with the app. Only monkey's "No activities found" still means the app has no launcher screen.
+- 0aa4edc: A phone capture whose emulator did not finish starting in 5 minutes now stops that emulator. Before, it kept running `offline`, so the next capture started a second copy of the same emulator and failed the same way. The emulator now has 10 minutes to start instead of 5: on a busy computer a cold start took just over 5.
+- 0aa4edc: A phone capture no longer photographs Android's system dialogs as the app's screens. Before each picture it looks for an "isn't responding" or "keeps stopping" dialog, presses Wait (or Close app, or Back) and looks again, up to three times. A screen the dialog stays over is left out, and a capture where it stayed over every screen fails with a message that says the emulator was too busy.
+- 0aa4edc: A worker lane whose Takes is "Captures only (no code)" no longer takes review follow-ups. Before, a captures-only lane in fix mode still finished other pull requests' review findings, which runs code. The worker now reads `capturesOnly` on each lane from the heartbeat and skips follow-ups there; a server that does not send it leaves the worker as before.
+- 0aa4edc: `mushi fixes verify <fixId>` says when Mushi held a revert for a person (the failing checks were not the fix's, or it is a security fix) instead of showing no revert line.
+- 0aa4edc: `mushi ux` and a worker's branch capture run `@mushi-mushi/ux@^0.7.0`. The range was `^0.5.0`, which on 0.x never reaches 0.6 or 0.7, so a branch capture failed with "unknown command 'capture'".
+- 0aa4edc: `mushi work --daemon` sends the coding agent and model that actually ran with each fix, conflict and audit outcome (`ranAs`). When a lane's agent cannot run and the worker falls back to the machine's own agent, the console says "ran on <agent · model> (lane asked for <agent · model>)" and the model record counts the model that did the work.
+- ea0bea3: `mushi work`'s red-green check runs each test the agent wrote with the runner the repo uses for it: the package.json script that names the file (or its folder), `node --test` for a file that imports `node:test`, else the package's vitest or jest. When a runner reports that it found no test files (the file is outside its include), the check is skipped instead of reporting "the test the agent wrote fails with the fix". Before, a `node --test` guard test in a vitest repo was run through vitest and the PR carried that false warning.
+- 0aa4edc: The local worker now names its machine and lane when it lists and claims review follow-ups (`hostId` and `laneId`). The server then checks the sandbox of that machine only, so one machine without the sandbox no longer stops review follow-ups on the other machines that share its key. A server that does not read them works as before.
+- c06a552: `mushi worker install` writes `SuccessExitStatus=143` into the Linux service, so stopping or restarting the worker is a clean stop instead of "Failed with result 'exit-code'". Crashes still restart. The CLI docs gain "Updating a worker": update the copy the service runs (`npm i -g --prefix <its prefix>`), then restart.
+
 ## 0.46.0
 
 ### Minor Changes
