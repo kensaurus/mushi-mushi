@@ -495,7 +495,12 @@ The switch has three settings, and a change asks why (audited):
 - **Block:** a held or unchecked commit cannot merge from the console, and on
   GitHub wherever **Mushi check** is a required check. An owner or admin can
   **Override…** one commit with a reason; the reason is kept in the audit log
-  and shown on GitHub. A new commit is checked again.
+  and shown on GitHub. A new commit is checked again. For early-access apps
+  (release flag `override_carry_forward`), the override carries to a new commit
+  only when every line the check flagged is exactly the same as before (a
+  rebase or a refresh from main); the check then says "Carried from" and the
+  earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
+  for a person again.
 - **Report only:** every pull request is checked and shown; nothing waits.
 - **Off** (the default).
 

@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -71,6 +71,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'release_flags') return { data: [] }
     if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
     if (q.table === 'pr_checks') {
+      // An earlier head of the same PR that a person overrode (the carry-forward lookup).
+      if (q.op === 'select' && q.filters.some((f) => f.method === 'neq' && f.args[0] === 'head_sha')) return { data: opts.prior ?? null }
       if (q.op === 'upsert') {
         if (!row) row = { id: 'chk-1', check_run_id: null, post_error: null, override_by: null, override_reason: null, overridden_at: null, screens_run_id: null, checks: [], reasons: [], ui_touched: false, completed_at: null, ...(q.payload as Record<string, unknown>) }
         return { data: null }
@@ -323,6 +325,49 @@ describe('overridePrCheck', () => {
     const { gh } = fakeGithub()
     expect(await overridePrCheck(fakeDb({ row: held }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'ok' })).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' })
     expect(await overridePrCheck(fakeDb({ row: { ...held, outcome: 'pass' } }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'because' })).toMatchObject({ ok: false, code: 'NOTHING_TO_OVERRIDE' })
+  })
+})
+
+describe('an override carries to a new head with the same flagged lines', () => {
+  const OLD = 'b'.repeat(40)
+  const ddl = (pad: number, stmt: string) => [{
+    filename: 'supabase/functions/_shared/drift-fix.ts',
+    status: 'added',
+    patch: [`@@ -0,0 +1,${3 + pad} @@`, ...Array.from({ length: pad }, () => '+// note'), '+export function sql(o: string) {', `+  return \`${stmt}\``, '+}'].join('\n'),
+  }]
+  /** The overridden earlier head: checked as the PR first looked, then a person's override. */
+  async function overriddenHead(stmt: string) {
+    const d = fakeDb()
+    const [row] = await startPrCheck(d.db, deps(fakeGithub({ files: ddl(0, stmt) }).gh), { ...ev, headSha: OLD })
+    expect(row).toMatchObject({ outcome: 'hold' })
+    return { head_sha: OLD, checks: row!.checks, override_by: 'u1', override_reason: 'Scoped to this app, checked by hand', overridden_at: '2026-12-05T07:00:00Z' }
+  }
+
+  it('same rule, file and line text after a main refresh (line moved): carried, with the reason shown', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+    const out = calls.at(-1)!.body!.output as { title: string; summary: string }
+    expect(out.title).toContain('Scoped to this app, checked by hand')
+    expect(out.summary).toContain('carried from an earlier head')
+  })
+
+  it('outside the override_carry_forward ring the same lines are checked afresh, as before', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const [row] = await startPrCheck(fakeDb({ prior, ring: 1 }).db, deps(fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') }).gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
+  })
+
+  it('one changed flagged line: held again', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(0, 'drop table if exists ${o};') })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'failure' })
   })
 })
 

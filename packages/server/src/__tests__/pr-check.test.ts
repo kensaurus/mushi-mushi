@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { checkRunOutput, conclusionFor, evaluatePrCheck, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, overrideCarries, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
 import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
@@ -226,5 +226,21 @@ describe('content facts item: a routine date stamp passes, with the rows shown',
 
   it("holds the same change when the head commit's date is unknown", () => {
     expect(facts([bump('2026-11-10', '2026-12-05')])).toMatchObject({ status: 'fail' })
+  })
+})
+
+describe('overrideCarries: only line-level holds with byte-identical lines carry', () => {
+  const fact = (after: string) => ({ id: 'facts' as const, status: 'fail' as const, label: 'Content facts: 1 changed', facts: [{ file: 'src/content/plans.ts', line: 12, before: '$9', after }] })
+  it('the same fact on another line carries; a changed one or a new item does not', () => {
+    expect(overrideCarries([fact('$12')], [{ ...fact('$12'), facts: [{ file: 'src/content/plans.ts', line: 40, before: '$9', after: '$12' }] }])).toBe(true)
+    expect(overrideCarries([fact('$12')], [fact('$15')])).toBe(false)
+    expect(overrideCarries([fact('$12')], [fact('$12'), { id: 'ci_config', status: 'fail', label: 'CI and workflows: 1 file changed' }])).toBe(false)
+  })
+  it('a screen hold has no lines to compare, so it never carries', () => {
+    const screens = { id: 'screens' as const, status: 'fail' as const, label: 'Screens: 7 → 5 on /settings (held)' }
+    expect(overrideCarries([screens], [screens])).toBe(false)
+  })
+  it('the stored reason names the head once, however often it carries', () => {
+    expect(carriedOverrideReason('c'.repeat(40), carriedOverrideReason('b'.repeat(40), 'checked'))).toBe('Carried from ccccccc: checked')
   })
 })

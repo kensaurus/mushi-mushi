@@ -18,7 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
-import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
@@ -369,6 +369,8 @@ async function finish(
   files: { files: PrCheckFile[]; complete: boolean } | null = null,
 ): Promise<void> {
   const now = deps.now
+  const carried = await carriedOverride(db, row, result, files)
+  if (carried) row = { ...row, ...carried }
   await patchRow(db, row.id, {
     status: 'done',
     outcome: result.outcome,
@@ -376,7 +378,9 @@ async function finish(
     reasons: result.reasons.slice(0, 30),
     ui_touched: result.uiTouched,
     completed_at: now.toISOString(),
+    ...(carried ?? {}),
   }, now)
+  if (carried) plog.info('override carried to a new head', { checkId: row.id, from: carried.override_reason.slice(13, 20) })
   const expectation = files ? await recordExpectation(db, row, files, result) : null
   // On GitHub (the PR body and the check summary) only where the release flag is on (ADR 0122/0124);
   // the console shows the stored contract to everyone.
@@ -399,6 +403,37 @@ async function finish(
   if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
   else if ('id' in r) await patchRow(db, row.id, { check_run_id: r.id, post_error: null }, now)
   else if (row.post_error) await patchRow(db, row.id, { post_error: null }, now)
+}
+
+/**
+ * An override of an earlier head of this PR whose flagged lines this head repeats byte for byte
+ * (overrideCarries): the columns to store, or null, for an app in the override_carry_forward ring.
+ * Only a hold or Not checked computed from a full file list carries; a row that already has its own override keeps it. Never throws.
+ */
+async function carriedOverride(
+  db: SupabaseClient,
+  row: PrCheckRow,
+  result: { outcome: PrCheckOutcome; checks: PrCheckItem[] },
+  files: { complete: boolean } | null,
+): Promise<{ override_by: string | null; override_reason: string; overridden_at: string } | null> {
+  if (row.override_reason || result.outcome === 'pass' || !files?.complete) return null
+  // Release flag override_carry_forward (ADR 0122): off, every new head is checked afresh, as before.
+  if (!(await releaseFlagOn(db, row.project_id, 'override_carry_forward').catch(() => false))) return null
+  const { data, error } = await db
+    .from('pr_checks')
+    .select('head_sha, checks, override_by, override_reason, overridden_at')
+    .eq('project_id', row.project_id)
+    .eq('repo', row.repo)
+    .eq('pr_number', row.pr_number)
+    .neq('head_sha', row.head_sha)
+    .not('override_reason', 'is', null)
+    .order('overridden_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const prior = (error ? null : data) as Pick<PrCheckRow, 'head_sha' | 'checks' | 'override_by' | 'override_reason' | 'overridden_at'> | null
+  if (!prior?.override_reason || prior.head_sha === row.head_sha) return null
+  if (!overrideCarries(prior.checks ?? [], result.checks)) return null
+  return { override_by: prior.override_by, override_reason: carriedOverrideReason(prior.head_sha, prior.override_reason), overridden_at: prior.overridden_at ?? new Date().toISOString() }
 }
 
 /** Release flag fix_pr_expectation_contract: is the contract shown on GitHub for this app? Never throws. */

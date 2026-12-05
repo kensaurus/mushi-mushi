@@ -256,6 +256,43 @@ export interface PrCheckOverride {
   reason: string
 }
 
+/**
+ * An owner's override of an earlier head carries to this head only when every item that holds or
+ * was not checked here is one Mushi can compare line by line (rule hits or content facts) and each
+ * of its flagged lines is byte-identical to a line the override covered (rule, file and line text;
+ * line numbers may move). A screen, CI, folded-fix or policy item has no such lines, so it never
+ * carries: a person looks again. Case: a main refresh that left the flagged lines alone.
+ */
+export function overrideCarries(
+  overridden: ReadonlyArray<Pick<PrCheckItem, 'id' | 'status' | 'label' | 'hits' | 'facts'>>,
+  next: ReadonlyArray<Pick<PrCheckItem, 'id' | 'status' | 'label' | 'hits' | 'facts'>>,
+): boolean {
+  const prints = (items: typeof next): Set<string> | null => {
+    const out = new Set<string>()
+    for (const c of items) {
+      if (c.status !== 'fail' && c.status !== 'not_checked') continue
+      if (!c.hits?.length && !c.facts?.length) return null
+      // The label carries the count ("2 problems"), so a hit beyond the stored 40 still changes it.
+      out.add(`${c.id}\u0000label\u0000${c.label}`)
+      for (const h of c.hits ?? []) out.add(`${c.id}\u0000hit\u0000${h.rule}\u0000${h.file}\u0000${h.text}`)
+      for (const f of c.facts ?? []) out.add(`${c.id}\u0000fact\u0000${f.file}\u0000${f.before}\u0000${f.after}`)
+    }
+    return out
+  }
+  const now = prints(next)
+  const then = prints(overridden)
+  if (!now || !then || now.size === 0) return false
+  for (const p of now) if (!then.has(p)) return false
+  return true
+}
+
+const CARRIED_PREFIX = /^Carried from [0-9a-f]{7}: /
+
+/** The stored reason of a carried override: the head it came from, then the person's own words. */
+export function carriedOverrideReason(fromHeadSha: string, reason: string): string {
+  return `Carried from ${fromHeadSha.slice(0, 7)}: ${reason.replace(CARRIED_PREFIX, '')}`.slice(0, 500)
+}
+
 /** What the outcome means on GitHub in this mode. */
 export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, override: PrCheckOverride | null, advisoryOnly = false): CheckConclusion {
   if (override) return 'success'
@@ -296,6 +333,7 @@ export function checkRunOutput(
   if (opts.expectation) lines.push(expectationMarkdown(opts.expectation), '', '### What Mushi checked', '')
   if (opts.override) {
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
+    if (CARRIED_PREFIX.test(opts.override.reason)) lines.push('The override was carried from an earlier head: every flagged line is the same as the lines it covered.', '')
   } else if (r.outcome !== 'pass' && opts.mode !== 'block') {
     lines.push(`Report only: this app's Mushi check does not block merges.`, '')
   }
