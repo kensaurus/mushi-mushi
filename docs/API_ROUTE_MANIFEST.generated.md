@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **980** routes.
+> Generated: 2026-12-05 · **981** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 507 |
+| `jwtAuth` | 508 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -650,6 +650,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/published-apps/:projectId/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | GET | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | PUT | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
+| GET | `/v1/admin/quality/fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/graph-query.ts` |
 | GET | `/v1/admin/query/history` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | DELETE | `/v1/admin/query/history/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
