@@ -609,5 +609,6 @@ jobs:
         run: node scripts/check-cursor-plugin.mjs
 
   # The Playwright console suite (examples/e2e-dogfood) runs in nightly-prod-pdca.yml, against the
-  # live console on the owner's runner. The e2e job that sat here needed a local Supabase stack
-  # (Docker), read env names the specs never used, and never ran (vars.ENABLE_E2E_CI was unset).
+  # live console, after each push to master and once a day. The e2e job that sat here needed a
+  # local Supabase stack (Docker), read env names the specs never used, and never ran
+  # (vars.ENABLE_E2E_CI was unset).

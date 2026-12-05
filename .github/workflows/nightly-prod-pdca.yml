@@ -1,55 +1,68 @@
 # FILE: .github/workflows/nightly-prod-pdca.yml
-# PURPOSE: Run the Playwright console suite (examples/e2e-dogfood) every night
-#          against the LIVE console, https://mushi.kensaur.us, signed in as the
-#          dedicated QA account. It catches what unit tests can't: a deploy that
-#          broke a page, a retired route that stopped redirecting, a sign-in
-#          regression, an edge function that 500s.
+# PURPOSE: Run the Playwright console suite (examples/e2e-dogfood) against the
+#          LIVE console, https://mushi.kensaur.us: after every push to master
+#          (once that commit's deploys finish), once a day, and on demand. It
+#          catches what unit tests can't: a deploy that broke a page, a retired
+#          route that stopped redirecting, a sign-in regression, an edge
+#          function that 500s.
 #
 # This is the suite's only CI home. ci.yml's old "E2E (full-PDCA dogfood)" job
 # needed a local Supabase stack (Docker) and never ran; a live-console run on a
-# pull request would test production, not the PR's code.
+# pull request would test production, not the PR's code, so there is no
+# pull_request trigger.
 #
-# Runner and cost (owner, 2026-12-05: no paid Actions minutes):
-#   - runs on the owner's own runner: vars.E2E_RUNNER = kensaurus-local (kci).
-#     Not vars.LINUX_RUNNER: on this repo that variable would also move
-#     publish-selfhost-images.yml's Docker job onto kci, whose image has no
-#     Docker. The job is skipped while E2E_RUNNER is unset;
-#   - only `schedule` and `workflow_dispatch` reach the job. There is no
-#     pull_request trigger, so a fork PR can never run code on the self-hosted
-#     runner, and the repository guard stops a fork's copy of this workflow;
-#   - once a day; no artifacts (see "No artifacts" below).
-#   - no step-security/harden-runner here: its action targets GitHub-hosted
-#     runners, and no kci repo uses it.
+# Runner and cost (lead, 2026-12-05): ubuntu-latest. The repo is public, so
+# GitHub-hosted minutes cost nothing; kci is for the private repos. Docs-only
+# pushes are skipped (paths-ignore).
 #
-# Read-only against production, enforced: tests/fixtures.ts aborts every
-# browser write to the backend that a spec did not stub, and fails the test if
-# it was a console API or table write. Specs that write through direct API
-# calls (full-pdca, user-story-triage, teams, pipeline-closed-loop, the Cursor
-# live tier) skip unless E2E_ALLOW_WRITES=1, which is never set here.
+# Push runs wait for the same commit's "Deploy Admin Console" and "Deploy Edge
+# Functions" runs (if any) so they test what that push shipped, not the
+# previous deploy.
+#
+# Two accounts:
+#   - TEST_USER_*: the QA account. Read-only, enforced: tests/fixtures.ts
+#     aborts every browser write to the backend that a spec did not stub, and
+#     fails the test if it was a console API or table write.
+#   - E2E_WRITER_*: the e2e writer, a member of the writer project only. The
+#     specs that write (full-pdca, user-story-triage, pipeline-closed-loop)
+#     run as this account, and only after tests/writer.ts has signed it in and
+#     seen exactly that one project; anything else aborts them. Unset = they
+#     skip.
+#   - TEST_OUTSIDER_* (optional): an account in another team, for the
+#     cross-team checks.
 #
 # The log is public too: CI uses ci-reporter.ts, which prints results and the
 # spec side of a failure, never what the page showed.
 #
 # Secrets: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (already used by the
-# admin deploy), TEST_USER_EMAIL, TEST_USER_PASSWORD (the QA account).
-# Variables: ENABLE_E2E_CI=true turns it on; E2E_RUNNER picks the runner;
-# MUSHI_E2E_PROJECT_ID (optional) picks the project the specs open.
+# admin deploy), TEST_USER_EMAIL/PASSWORD, and optionally E2E_WRITER_EMAIL/
+# PASSWORD, E2E_WRITER_API_KEY (the writer project's SDK key) and
+# TEST_OUTSIDER_EMAIL/PASSWORD.
+# Variables: ENABLE_E2E_CI=true turns it on; MUSHI_E2E_PROJECT_ID (optional)
+# picks the project the read-only specs open.
 #
 # No artifacts: the repo is public, and a Playwright report shows real project
 # names and holds the sign-in request. playwright.config.ts keeps no trace,
 # video or screenshot when CI is set, and nothing is uploaded.
 
-name: Nightly e2e (live console)
+name: E2E (live console)
 
 on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.changeset/**'
   schedule:
     # 07:00 UTC, once a day.
     - cron: '0 7 * * *'
   workflow_dispatch: {}
 
 concurrency:
-  group: nightly-e2e-live-console
-  cancel-in-progress: false
+  group: e2e-live-console
+  # A newer push supersedes an older push run; nothing here deploys.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -57,11 +70,12 @@ permissions:
 jobs:
   e2e:
     name: E2E (live console)
-    if: ${{ vars.ENABLE_E2E_CI == 'true' && vars.E2E_RUNNER != '' && github.repository == 'kensaurus/mushi-mushi' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ${{ vars.E2E_RUNNER }}
-    timeout-minutes: 45
+    if: ${{ vars.ENABLE_E2E_CI == 'true' && github.repository == 'kensaurus/mushi-mushi' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
       issues: write
     env:
       CI: 'true'
@@ -71,8 +85,33 @@ jobs:
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
       TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      E2E_WRITER_EMAIL: ${{ secrets.E2E_WRITER_EMAIL }}
+      E2E_WRITER_PASSWORD: ${{ secrets.E2E_WRITER_PASSWORD }}
+      E2E_WRITER_API_KEY: ${{ secrets.E2E_WRITER_API_KEY }}
+      TEST_OUTSIDER_EMAIL: ${{ secrets.TEST_OUTSIDER_EMAIL }}
+      TEST_OUTSIDER_PASSWORD: ${{ secrets.TEST_OUTSIDER_PASSWORD }}
       MUSHI_E2E_PROJECT_ID: ${{ vars.MUSHI_E2E_PROJECT_ID }}
     steps:
+      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
+        with:
+          egress-policy: audit
+
+      - name: Wait for this commit's deploys
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Up to 30 min. A deploy that fails or never started is not this job's
+          # verdict: it then tests whatever is live.
+          for i in $(seq 1 60); do
+            busy=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$SHA" --limit 50               --json workflowName,status               --jq '[.[] | select((.workflowName == "Deploy Admin Console" or .workflowName == "Deploy Edge Functions") and .status != "completed")] | length')
+            if [ "$busy" = "0" ]; then echo "deploys for $SHA: none running"; exit 0; fi
+            echo "waiting for $busy deploy run(s) of $SHA"
+            sleep 30
+          done
+          echo "::warning::deploys for $SHA still running after 30 min; testing what is live"
+
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
 
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0
