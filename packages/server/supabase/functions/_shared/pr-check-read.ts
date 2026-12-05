@@ -7,8 +7,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { QualityMode } from './quality-gate.ts'
-import type { PrCheckItem, PrCheckOutcome } from './pr-check.ts'
+import type { PrCheckItem, PrCheckMode, PrCheckOutcome } from './pr-check-types.ts'
 
 export interface PrCheckRow {
   id: string
@@ -89,7 +88,7 @@ export function mushiCheckView(row: PrCheckRow, currentHead: string | null): Mus
 }
 
 /** May the console merge this head without a person's override? (The console's Merge button, ADR 0088.) */
-export function prCheckBlocksMerge(row: Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'> | null, mode: QualityMode): string | null {
+export function prCheckBlocksMerge(row: Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason'> | null, mode: PrCheckMode): string | null {
   if (mode !== 'block' || !row) return null
   if (row.override_reason) return null
   if (row.status !== 'done') return 'Mushi check is still running on this head. Wait for it, or override it with a reason.'

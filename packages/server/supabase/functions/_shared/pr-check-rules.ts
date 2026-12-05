@@ -30,14 +30,9 @@
  * globals, so vitest and scripts/mushi-check-diff.mjs import it directly.
  */
 
-export type PrRuleId =
-  | 'duplicate-sentence'
-  | 'raw-identifier'
-  | 'status-vocabulary'
-  | 'box-in-box'
-  | 'destructive-preselected'
-  | 'destructive-no-confirm'
-  | 'cross-app-ddl'
+
+import type { PrRuleHit, PrRuleId } from './pr-check-types.ts'
+export type { PrRuleHit, PrRuleId }
 
 export type PrRuleGroup = 'comprehension' | 'destructive'
 
@@ -51,16 +46,6 @@ export const RULE_GROUP: Readonly<Record<PrRuleId, PrRuleGroup>> = {
   'cross-app-ddl': 'destructive',
 }
 
-export interface PrRuleHit {
-  rule: PrRuleId
-  file: string
-  /** 1-based line in the head file (or in the patch's new side when the file was not read). */
-  line: number
-  /** The line, cut to 160 characters. */
-  text: string
-  /** One plain sentence: what is wrong and what to do. */
-  message: string
-}
 
 export interface PrCheckFile {
   filename: string

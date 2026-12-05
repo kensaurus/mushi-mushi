@@ -20,26 +20,13 @@
 
 import { designRulesCheck, isUiPath, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
 import { prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import type { PrCheckItem, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
+export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
 import type { PairPage } from './screen-pair.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
 
-export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive'
-export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
-
-export interface PrCheckItem {
-  id: PrCheckItemId
-  status: PrCheckItemStatus
-  /** "Screens: 7 → 5 on /settings (held)", "Easy to understand: 2 problems". */
-  label: string
-  /** One sentence: what is wrong, or why it was not checked. */
-  detail: string
-  /** Rule hits with file and line (static checks). */
-  hits?: PrRuleHit[]
-  evidence?: Record<string, unknown>
-}
 
 /** What Mushi knows about the screens of this head. */
 export type PrScreens =
