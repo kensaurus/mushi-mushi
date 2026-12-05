@@ -18,7 +18,6 @@ const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
-  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
   { file: 'modernization-health-super', register: 'registerModernizationHealthSuperRoutes', count: 9 },
   { file: 'qa-coverage', register: 'registerQaCoverageRoutes', count: 9 },
   { file: 'fullstack-audit', register: 'registerFullstackAuditRoutes', count: 2 },
@@ -109,6 +108,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
+  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
 ]
 
 describe('route groups that run in api-more', () => {

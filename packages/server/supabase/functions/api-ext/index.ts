@@ -57,7 +57,6 @@ import { registerCiCostFixBundleRoutes } from '../api/routes/ci-cost-fix-bundle.
 import { registerInventoryRoutes } from '../api/routes/inventory.ts'
 import { registerAskMushiRoutes } from '../api/routes/ask-mushi.ts'
 import { registerVerifyRoutes } from '../api/routes/verify.ts'
-import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
 import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
@@ -115,7 +114,6 @@ registerCiBillRoutes(app)
 registerCiCostFixRoutes(app)
 registerCiCostFixBundleRoutes(app)
 registerVerifyRoutes(app)
-registerCodebaseUnderstandRoutes(app)
 registerModernizationHealthSuperRoutes(app)
 registerSkillsRoutes(app)
 registerAnthropicModelRoutes(app)

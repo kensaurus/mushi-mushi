@@ -544,8 +544,9 @@ registerFixDispatchRoutes(app);
 
 registerCodebaseRoutes(app);
 
-forwardToApiExt([
-  // Codebase Atlas (codebase-understand.ts); deploy size limit, 2026-10-22.
+// Codebase Atlas (codebase-understand.ts): api's deploy size limit 2026-10-22 -> api-ext; api-ext at its
+// upload budget (2026-12-05) -> api-more, beside the codebase diagram.
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/analyze',
   '/v1/admin/projects/:id/codebase/analyze/:jobId',
   '/v1/admin/projects/:id/codebase/chat',
