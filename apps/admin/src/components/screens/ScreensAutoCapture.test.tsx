@@ -121,16 +121,17 @@ describe('Automatic captures', () => {
       expect(workerRunLine({ worker: k, workerRun: run('done') })).toBeNull()
     })
 
-    // hhtp 2026-12-05: "✓ Last capture Dec 5" while it was still building, and a Capture now beside it.
-    it('ticks only a capture that landed, and offers no second capture while one is on its way', () => {
-      const building = screensCard({ ...ready, worker: k, workerRun: run('building'), lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'running' } })
-      expect(building.ticks[2]).toMatchObject({ done: false, fix: null })
-      expect(building.ticks[2]!.detail).toMatch(/, on its way\.$/)
-      const failed = screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'failed' } })
-      expect(failed.ticks[2]).toMatchObject({ done: false, fix: 'capture' })
-      expect(failed.ticks[2]!.detail).toMatch(/, did not finish\.$/)
-      expect(screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'done' } }).ticks[2]!.done).toBe(true)
-      expect(screensCard({ ...ready, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: null } }).ticks[2]!.done).toBe(true)
+    // hhtp 2026-12-05: a Capture now (and iPhone) beside "Building your app"; the server now sends
+    // only a capture that landed as lastCapture, so a failed one never reads as "Working".
+    it('offers no second capture while one is on its way, and a failed one after the last landed is the problem', () => {
+      const landed = { at: '2026-11-30T10:00:00Z', platform: 'android', status: 'done' }
+      const building = screensCard({ ...ready, worker: k, workerRun: run('building'), lastCapture: landed })
+      expect(building).toMatchObject({ state: 'running', primary: null })
+      expect(building.ticks[2]).toMatchObject({ done: true, fix: null })
+      expect(screensCard({ ...ready, worker: k, lastCapture: landed }).ticks[2]!.fix).toBe('capture')
+      const failed = screensCard({ ...ready, worker: k, workerRun: run('failed', 'The capture failed while starting the emulator.'), lastCapture: landed })
+      expect(failed).toMatchObject({ state: 'problem', primary: { action: 'capture', label: 'Capture again' } })
+      expect(failed.line).toBe('The last capture on k did not finish: The capture failed while starting the emulator.')
     })
 
     it('a capture that did not finish is the problem, with its reason and Capture again', () => {

@@ -87,6 +87,7 @@ import {
   githubRefusal,
   SCREENS_KEY_LABEL,
   SCREENS_KEY_SCOPES,
+  SCREENS_LANDED_STATUSES,
   SCREENS_SECRET_NAME,
   SCREENS_VARIABLE_NAME,
   SCREENS_WORKFLOW_SOURCES,
@@ -266,13 +267,14 @@ async function prChecksFor(r: RepoAccess & { token: string }, number: number): P
   }
 }
 
-/** The newest capture the workflow sent (Maestro, adb or the iOS simulator); null when none. */
+/** The newest capture the workflow sent (Maestro, adb or the iOS simulator) whose screens landed; null when none. */
 async function lastWorkflowCapture(db: Db, projectId: string): Promise<{ at: string; platform: string | null; status: string | null } | null> {
   const { data, error } = await db
     .from('ux_runs')
     .select('started_at, platform, status')
     .eq('project_id', projectId)
     .in('capture_source', [...SCREENS_WORKFLOW_SOURCES])
+    .in('status', [...SCREENS_LANDED_STATUSES])
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle()

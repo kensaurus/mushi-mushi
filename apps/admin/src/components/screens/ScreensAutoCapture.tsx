@@ -195,17 +195,14 @@ export function screensCard(a: Automation): CardView {
         : 'Checks still running.'
       : ''
   const workflowDetail = merged ? 'Merged.' : pr?.state === 'open' ? `Pull request #${pr.number}. ${prWhere}` : 'Not added yet.'
+  // The newest capture whose screens landed: the server leaves out queued, failed and stopped ones.
   const last = a.lastCapture ?? null
-  // Only a capture that landed is ticked (hhtp 2026-12-05: "✓ Last capture Dec 5" while it was still
-  // building, and "✓ Dec 4" for one that failed).
-  const landed = !!last && (last.status == null || last.status === 'done')
-  const lastDetail = !last ? 'None yet.' : landed ? day(last.at) : last.status === 'running' ? `${day(last.at)}, on its way.` : `${day(last.at)}, did not finish.`
   // Ticks follow their order: a later step is never ✓ while an earlier one is not done
   // (re-check 2026-12-01, R14: "✓ Last capture" under a failed "Workflow merged").
   const ticks: Tick[] = inOrder([
     { id: 'key', label: 'Key set', done: keyDone, detail: keyDetail, fix: keyDone ? null : 'setup' },
     { id: 'workflow', label: 'Workflow merged', done: merged, detail: workflowDetail, fix: merged ? null : canMerge ? 'merge' : pr?.state === 'open' ? 'open_pr' : 'setup' },
-    { id: 'capture', label: 'Last capture', done: landed, detail: lastDetail, fix: keyDone && merged ? 'capture' : null },
+    { id: 'capture', label: 'Last capture', done: !!last, detail: last ? day(last.at) : 'None yet.', fix: keyDone && merged ? 'capture' : null },
   ])
   if (!keyDone && !merged && !pr) return { state: 'problem', line: 'Not set up yet: one press adds the key and the workflow.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
   if (!keyDone) return { state: 'problem', line: 'The capture workflow has no key, so captures cannot upload.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }

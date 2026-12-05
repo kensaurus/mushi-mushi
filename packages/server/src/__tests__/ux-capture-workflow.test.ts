@@ -603,6 +603,25 @@ describe('Capture now on your computer', () => {
     expect((none.body.data!.worker as { line: string }).line).toContain('No worker for this app')
   })
 
+  // hhtp 2026-12-05: "Last capture" read the newest capture of any state: a build still running
+  // showed as today's capture, and one that failed as a capture.
+  it('Last capture is the newest capture whose screens landed, never a queued or failed one', async () => {
+    const row = (id: string, status: string, startedAt: string, source = 'adb') => ({ id, project_id: P, kind: 'scorecard', platform: 'android', capture_source: source, status, started_at: startedAt })
+    const call = setup({
+      runs: [
+        row('r1', 'done', '2026-12-01T10:00:00Z'),
+        row('r2', 'failed', '2026-12-04T10:56:00Z'),
+        row('r3', 'stopped', '2026-12-04T11:30:00Z'),
+        row('r4', 'queued', '2026-12-05T00:39:00Z'),
+        row('r5', 'done', '2026-12-05T01:00:00Z', 'upload'),
+      ],
+    })
+    const data = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(data.lastCapture).toMatchObject({ at: '2026-12-01T10:00:00Z', status: 'done' })
+    const none = setup({ runs: [row('r2', 'failed', '2026-12-04T10:56:00Z')] })
+    expect((await none('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!.lastCapture).toBeNull()
+  })
+
   it('a capture whose build never arrived stops with a reason and gives its budget back', async () => {
     state.gh = v2
     const started = new Date(Date.now() - 2 * 3_600_000).toISOString()
