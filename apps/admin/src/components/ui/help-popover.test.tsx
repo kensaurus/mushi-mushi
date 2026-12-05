@@ -93,3 +93,16 @@ describe('PageHelpPopover', () => {
     expect(trigger().querySelector('.bg-brand')).toBeNull()
   })
 })
+
+// 2026-12-05: a page header shows "How this page works" on phones too; other help buttons keep the compact "?".
+describe('the help label on phones', () => {
+  const label = (text: string) => [...trigger().querySelectorAll('span')].find((s) => s.textContent === text)!
+  it('a page header shows its label at every width', async () => {
+    await render(createElement(PageHelpPopover, { title: 'T', whatIsIt: 'W', useCases: [], howToUse: 'H' }))
+    expect(label('How this page works').className.split(/\s+/)).not.toContain('hidden')
+  })
+  it('any other help button hides its label below sm', async () => {
+    await render(createElement(HelpPopover, { label: 'How workers work', title: 'T', children: 'B' }))
+    expect(label('How workers work').className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'sm:inline']))
+  })
+})

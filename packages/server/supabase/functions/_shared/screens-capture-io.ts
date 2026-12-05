@@ -52,7 +52,7 @@ export async function readCaptureRunner(db: Db, projectId: string, now: Date, ta
   const hostIds = [...new Set(laneRows.map((l) => l.host_id))]
   if (hostIds.length === 0) return none
   const [hosts, claims] = await Promise.all([
-    db.from('work_hosts').select('id, hostname, last_heartbeat_at, revoked_at, takes, mushi_version').in('id', hostIds),
+    db.from('work_hosts').select('id, hostname, platform, last_heartbeat_at, revoked_at, takes, mushi_version').in('id', hostIds),
     db.from('work_claims').select('host_id').in('host_id', hostIds).eq('status', 'active').gt('lease_until', now.toISOString()),
   ])
   if (hosts.error) return { error: hosts.error }

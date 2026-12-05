@@ -502,7 +502,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         {/* A revoked machine never comes back: "Takes reports once <name> is back" promised a run that
             could not happen, beside a live machine of the same name (2026-12-04). */}
         <Toggle
-          label={c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes reports once ${host?.hostname ?? 'its machine'} is back` : 'Taking reports'}
+          label={c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes ${capturesOnly ? 'captures' : 'reports'} once ${host?.hostname ?? 'its machine'} is back` : capturesOnly ? 'Taking captures' : 'Taking reports'}
           checked={!c.paused}
           disabled={busy === 'paused' || !!host?.revoked}
           onChange={(on) => void save('paused', { paused: !on })}
@@ -582,7 +582,11 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         {askMove && moveTarget && (
           <ConfirmDialog
             title={`Move ${lane.queue.length === 1 ? 'the report' : `all ${lane.queue.length} reports`} to ${moveTarget.name}?`}
-            body={`${host?.revoked ? 'This machine was revoked' : 'This lane takes captures only'}, so they never run here. They go to the end of ${moveTarget.name}'s queue, and each one there says where it came from.`}
+            body={
+              lane.queue.length === 1
+                ? `${host?.revoked ? 'This machine was revoked' : 'This lane takes captures only'}, so it never runs here. It goes to the end of ${moveTarget.name}'s queue and says there where it came from.`
+                : `${host?.revoked ? 'This machine was revoked' : 'This lane takes captures only'}, so they never run here. They go to the end of ${moveTarget.name}'s queue, and each one there says where it came from.`
+            }
             confirmLabel="Move them"
             loading={busy === 'move-all'}
             onCancel={() => setAskMove(false)}

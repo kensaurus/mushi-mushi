@@ -20,6 +20,8 @@ import { useState } from 'react'
 import { Btn, Input, SelectField } from '../ui'
 import { MODEL_RE, workerAgentLabel, type LaneAgent, type LaneSettings, type WorkerHost, type WorkerLane } from '../../lib/workers'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
+import { workerUpdate } from '../../lib/workerUpdate'
+import { WorkerUpdateHint } from './WorkerUpdateHint'
 
 const LABEL: Record<LaneAgent, string> = { claude: 'Claude Code', cursor: 'Cursor' }
 /** Claude Code takes these aliases (worker/work-agents.ts isClaudeModel); a full claude-… id goes in "Other". */
@@ -41,6 +43,8 @@ interface HostAgentStatus {
 export interface AgentStep {
   kind: 'update_cli' | 'install' | 'sign_in' | 'waiting' | 'resting'
   text: string
+  /** update_cli: the command for this machine (lib/workerUpdate.ts), shown as a code block under the text. */
+  command?: string
   link?: { href: string; label: string }
 }
 
@@ -55,7 +59,7 @@ function machineAgent(host: Pick<WorkerHost, 'status'> | undefined): LaneAgent {
  */
 export function laneAgentView(
   lane: Pick<WorkerLane, 'agent' | 'status'>,
-  host: Pick<WorkerHost, 'hostname' | 'status' | 'canLaneAgent' | 'online'> | undefined,
+  host: Pick<WorkerHost, 'hostname' | 'status' | 'canLaneAgent' | 'online' | 'platform'> | undefined,
 ): { machine: LaneAgent; chosen: LaneAgent | null; runsOn: LaneAgent; steps: AgentStep[] } {
   const machine = machineAgent(host)
   const chosen = lane.agent ?? null
@@ -64,7 +68,12 @@ export function laneAgentView(
   const until = `Until then this app runs on ${LABEL[machine]}.`
   const st = (host?.status ?? {}) as HostAgentStatus
   if (!host?.canLaneAgent) {
-    const steps: AgentStep[] = [{ kind: 'update_cli', text: `Update the Mushi Mushi CLI on ${name} (npm i -g @mushi-mushi/cli), then restart the worker. Its version runs ${LABEL[machine]} for every app. ${until}` }]
+    const u = workerUpdate(host?.platform)
+    const steps: AgentStep[] = [{
+      kind: 'update_cli',
+      text: `The Mushi Mushi CLI on ${name} runs ${LABEL[machine]} for every app. ${until} Update it there.`,
+      command: u.command,
+    }]
     if (chosen === 'cursor') steps.push({ kind: 'install', text: `If Cursor's command-line tool is not on ${name} yet, install it too.`, link: { href: CURSOR_CLI_URL, label: 'Install the Cursor CLI' } })
     return { machine, chosen, runsOn: machine, steps }
   }
@@ -200,6 +209,7 @@ export function LaneAgentPicker({ lane, host, testId, busy, save, onChanged }: P
           {view.steps.map((s) => (
             <li key={s.kind} data-step={s.kind}>
               {s.text}{' '}
+              {s.command && <WorkerUpdateHint platform={host?.platform} testId={`${testId}-update-cli`} />}
               {s.link && (
                 <a href={s.link.href} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                   {s.link.label}
@@ -214,7 +224,7 @@ export function LaneAgentPicker({ lane, host, testId, busy, save, onChanged }: P
           ))}
         </ol>
       )}
-      {signIn && host && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} onClose={() => setSignIn(false)} onChanged={() => onChanged?.()} />}
+      {signIn && host && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} platform={host.platform} onClose={() => setSignIn(false)} onChanged={() => onChanged?.()} />}
     </div>
   )
 }

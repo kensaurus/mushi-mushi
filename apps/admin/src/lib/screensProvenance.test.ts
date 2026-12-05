@@ -82,6 +82,7 @@ describe('stoppedEarly (live re-score 2026-12-04)', () => {
     expect(stoppedEarly({ status: 'done', error: budget }, 5)).toEqual({
       line: 'This check stopped early: the AI budget held for it ran out. 5 pages were not reviewed, and its problems were not grouped, so Fix these first is missing.',
       detail: budget,
+      ungrouped: true,
     })
   })
 
