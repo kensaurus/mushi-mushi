@@ -60,6 +60,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
 import { FixedHowField } from '../components/reports/FixedHowField'
+import { toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
@@ -359,13 +360,7 @@ export function ReportsPage() {
   // restores any open groups. Empty list = clean URL.
   const toggleGroup = useCallback(
     (groupId: string) => {
-      const next = new URLSearchParams(searchParams)
-      const current = new Set((next.get('expand') ?? '').split(',').filter(Boolean))
-      if (current.has(groupId)) current.delete(groupId)
-      else current.add(groupId)
-      if (current.size === 0) next.delete('expand')
-      else next.set('expand', [...current].join(','))
-      setSearchParams(next, { replace: true })
+      setSearchParams(toggleExpandParam(searchParams, groupId), { replace: true })
     },
     [searchParams, setSearchParams],
   )
