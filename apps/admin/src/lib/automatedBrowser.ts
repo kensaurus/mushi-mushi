@@ -9,7 +9,7 @@
  *          fails every request's preflight).
  */
 
-export function isAutomatedBrowser(): boolean {
+function isAutomatedBrowser(): boolean {
   try {
     return typeof navigator !== 'undefined' && navigator.webdriver === true
   } catch {

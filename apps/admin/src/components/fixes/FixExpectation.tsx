@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { automationField } from '../../lib/automatedBrowser'
 
-export interface ExpectationView {
+interface ExpectationView {
   bucket: 'le2' | 'le10' | 'le30' | 'gt30'
   notChecked: string[]
   held: string[]
