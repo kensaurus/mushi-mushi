@@ -201,6 +201,8 @@ async function loadMergeOutcomeFailures(
     .eq('project_id', projectId)
     .eq('pr_state', 'closed')
     .is('merged_at', null)
+    // Its change shipped inside another PR: used, not rejected (2026-12-05).
+    .is('shipped_at', null)
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(cap * 2) // over-fetch so we can dedupe and still hit `cap`

@@ -1110,17 +1110,18 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     readMergedAttempts: async (since, recheckBefore, limit) => {
       const { data, error } = await db
         .from('fix_attempts')
-        .select('id, project_id, pr_url, merged_at, merged_via_pr_number, merge_commit_sha')
-        .not('merged_at', 'is', null)
+        // Live is what the customer got: a fix that shipped, through its own PR or a batch (shipped_at).
+        .select('id, project_id, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha')
+        .not('shipped_at', 'is', null)
         .is('live_at', null)
         // A combined fix's children take "live" from the lead (ADR 0111).
         .is('combined_into', null)
-        .gte('merged_at', since)
+        .gte('shipped_at', since)
         .or(`live_checked_at.is.null,live_checked_at.lt.${recheckBefore}`)
         // Least recently checked first, so every merged fix of the 30 days gets its turn:
         // newest-first starved everything below the first two batches.
         .order('live_checked_at', { ascending: true, nullsFirst: true })
-        .order('merged_at', { ascending: false })
+        .order('shipped_at', { ascending: false })
         .limit(limit)
       if (error) throw new Error(error.message)
       return (data ?? []) as MergedAttemptRow[]

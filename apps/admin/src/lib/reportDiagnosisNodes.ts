@@ -471,6 +471,10 @@ function attemptNode(attempts: ReportFixAttempt[]): DiagnosisNode {
   const who = [latest.agent, modelName(latest.llm_model)].filter(Boolean).join(' · ') || 'fix agent'
   const more = attempts.length > 1 ? ` · ${plural(attempts.length, 'attempt', 'attempts')}` : ''
   const base = { id: 'attempt', lane: 'fix' as const, confidence: null, source: 'fix_attempts', detail: `${who}${more}` }
+  // Its own PR closed, its change shipped inside a batch PR (2026-12-05): done, named by the batch.
+  if (!latest.merged_at && latest.shipped_at && latest.merged_via_pr_number) {
+    return { ...base, title: `Fix shipped in PR #${latest.merged_via_pr_number}`, state: 'done', needsLook: false, why: 'Its own pull request was closed; the change landed inside that merged pull request.', href: latest.merged_via_pr_url ?? undefined }
+  }
   if (latest.pr_state === 'merged' || latest.merged_at) {
     return { ...base, title: `Fix merged${latest.pr_number ? ` (PR #${latest.pr_number})` : ''}`, state: 'done', needsLook: false, why: `The fix landed${latest.files_changed?.length ? ` and changed ${plural(latest.files_changed.length, 'file', 'files')}` : ''}.`, href: latest.pr_url ?? undefined }
   }

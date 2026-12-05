@@ -17,7 +17,8 @@
  *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
  *
  * A match runs finalizeFixMerge with source 'release_train': the attempt is
- * merged (merged_at = the release's merge time, merged_via_pr_*), the bug
+ * shipped (shipped_at = the release's merge time, merged_via_pr_*; its own
+ * closed PR stays closed, merged_at null, since 2026-12-05), the bug
  * goes to Fixed, fixes_succeeded is metered once. Content-only evidence never
  * promotes a second attempt of a report that already has a merged one.
  */
@@ -53,10 +54,11 @@ const MAX_RELEASES_READ = 6
 /** Closed fixes the merged-PR scan reads from GitHub. */
 const MAX_FIX_READS = 20
 
-export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state, repo_id, created_at, updated_at'
+export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, shipped_at, pr_state, repo_id, created_at, updated_at'
 
 export interface ShipAttemptRow extends FixAttemptMergeRow {
   pr_state?: string | null
+  shipped_at?: string | null
   repo_id?: string | null
   created_at?: string | null
   updated_at?: string | null
@@ -148,7 +150,7 @@ export async function linkShippedIn(
   const repo = repoOfPrUrl(attempt.pr_url)
   const fixNumber = prNumberOfAttempt(attempt)
   if (!repo || !fixNumber) return { linked: false, reason: 'unreadable' }
-  if (attempt.merged_at) return { linked: false, reason: 'already_merged' }
+  if (attempt.merged_at || attempt.shipped_at) return { linked: false, reason: 'already_merged' }
   if (n === fixNumber) return { linked: false, reason: 'same_pr' }
   const [pull, base] = await Promise.all([gh.pull(repo, n), gh.defaultBranch(repo)])
   if (!pull || !base) return { linked: false, reason: 'unreadable' }
@@ -226,7 +228,7 @@ export async function promoteShippedFix(
       .select('id', { count: 'exact', head: true })
       .eq('report_id', attempt.report_id)
       .neq('id', attempt.id)
-      .not('merged_at', 'is', null)
+      .not('shipped_at', 'is', null)
     if (error || (count ?? 0) > 0) return { promoted: false, reason: error ? 'sibling_read_failed' : 'sibling_merged' }
   }
   const res = await finalizeFixMerge(db, attempt, {
@@ -263,7 +265,7 @@ export async function shipCheckClosedFix(
   try {
     const repo = repoOfPrUrl(attempt.pr_url)
     const n = prNumberOfAttempt(attempt)
-    if (!repo || !n || attempt.merged_at) return { match: null, promoted: false }
+    if (!repo || !n || attempt.merged_at || attempt.shipped_at) return { match: null, promoted: false }
     const pull = opts.pull ?? (await gh.pull(repo, n))
     if (!pull || pull.merged || pull.state !== 'closed') return { match: null, promoted: false }
     const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays)
@@ -317,6 +319,7 @@ export async function reconcileReleaseShips(
       .select(SHIP_ATTEMPT_COLUMNS)
       .eq('pr_state', 'closed')
       .is('merged_at', null)
+      .is('shipped_at', null)
       .not('pr_url', 'is', null)
       // A combined fix's children ship with its lead (ADR 0111).
       .is('combined_into', null)
@@ -383,6 +386,7 @@ export async function shipScanMergedPr(
       .in('project_id', input.projectIds)
       .eq('pr_state', 'closed')
       .is('merged_at', null)
+      .is('shipped_at', null)
       .not('pr_url', 'is', null)
       .is('combined_into', null)
       .gte('created_at', new Date(input.now.getTime() - BACKFILL_WINDOW_DAYS * DAY_MS).toISOString())

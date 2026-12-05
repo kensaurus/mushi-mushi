@@ -33,7 +33,8 @@ function stateOf(report: BugStateReport, attempts: TruthAttempt[], deployLive: {
   return deriveBugState({ report, truth, attempts, deployLive })
 }
 
-const LINKED = attempt({ pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339 })
+// Since 2026-12-05 a batch-shipped attempt keeps its own closed PR: shipped_at, never merged_at.
+const LINKED = attempt({ pr_state: 'closed', merged_at: null, shipped_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339 })
 
 describe('the bug status names the PR a fix shipped in (F1)', () => {
   it('a fix linked to a batch says it shipped in the batch, not that its closed PR merged', () => {

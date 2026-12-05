@@ -415,7 +415,7 @@ export function buildStoryNodes(
     state: actState,
     headline: actHeadline,
     // When it landed, not when the last (perhaps failed) attempt ended.
-    at: status === 'fixed' ? fix?.merged_at ?? report.fixed_at ?? null : null,
+    at: status === 'fixed' ? fix?.shipped_at ?? fix?.merged_at ?? report.fixed_at ?? null : null,
     link: actLink,
   }
 

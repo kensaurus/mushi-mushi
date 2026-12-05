@@ -64,6 +64,8 @@ export interface FixQueueAttempt {
   pr_url?: string | null
   pr_number?: number | null
   merged_at?: string | null
+  /** Its change reached the default branch (own merge or a batch). */
+  shipped_at?: string | null
   created_at?: string | null
 }
 
@@ -107,13 +109,13 @@ export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; li
     const section = fixQueueSectionOf(row.bug_state.state)
     if (section === 'needs_you') needsYou.push(row)
     else if (section === 'working') working.push(row)
-    else if (section === 'done' && time(row.attempt?.merged_at ?? row.at) >= since) done.push(row)
+    else if (section === 'done' && time((row.attempt?.shipped_at ?? row.attempt?.merged_at) ?? row.at) >= since) done.push(row)
   }
   needsYou.sort(
     (a, b) => (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) || time(b.at) - time(a.at),
   )
   working.sort((a, b) => time(b.at) - time(a.at))
-  done.sort((a, b) => time(b.attempt?.merged_at ?? b.at) - time(a.attempt?.merged_at ?? a.at))
+  done.sort((a, b) => time((b.attempt?.shipped_at ?? b.attempt?.merged_at) ?? b.at) - time((a.attempt?.shipped_at ?? a.attempt?.merged_at) ?? a.at))
   const cap = opts.limit ?? Number.POSITIVE_INFINITY
   return {
     needs_you: needsYou.slice(0, cap),

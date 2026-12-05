@@ -88,6 +88,8 @@ export interface DeployObservationRow {
 /** A report's fix attempt, as the detail route selects it. */
 export interface MergedFixRow {
   merged_at?: string | null
+  /** Its change reached the default branch: own merge or a batch (2026-12-05). */
+  shipped_at?: string | null
   pr_url?: string | null
 }
 
@@ -97,7 +99,8 @@ const RUN_WINDOW = 120
 const OBSERVATION_WINDOW = 300
 
 function parsedMergeTime(f: MergedFixRow): number {
-  return f.merged_at ? Date.parse(f.merged_at) : NaN
+  const at = f.shipped_at ?? f.merged_at
+  return at ? Date.parse(at) : NaN
 }
 
 function newestMerge(fixes: ReadonlyArray<MergedFixRow>): string | null {
@@ -107,7 +110,7 @@ function newestMerge(fixes: ReadonlyArray<MergedFixRow>): string | null {
     const t = parsedMergeTime(f)
     if (!Number.isNaN(t) && t > bestT) {
       bestT = t
-      best = f.merged_at as string
+      best = (f.shipped_at ?? f.merged_at) as string
     }
   }
   return best

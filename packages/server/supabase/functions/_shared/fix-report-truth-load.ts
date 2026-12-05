@@ -21,7 +21,7 @@ import { bugTitle, plainTitle } from './plain-title.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
-  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, live_at, updated_at'
+  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, live_at, updated_at'
 
 const ID_CHUNK = 100
 
@@ -108,7 +108,7 @@ export interface LoadedFixTruths {
 
 /** Attempts whose PR is still open: the only ones a review verdict changes the status of. */
 function openPrAttemptIds(attempts: TruthAttempt[]): string[] {
-  return attempts.filter((a) => a.pr_url && !a.merged_at && a.pr_state !== 'merged' && a.pr_state !== 'closed').map((a) => a.id)
+  return attempts.filter((a) => a.pr_url && !a.merged_at && !a.shipped_at && a.pr_state !== 'merged' && a.pr_state !== 'closed').map((a) => a.id)
 }
 
 /**

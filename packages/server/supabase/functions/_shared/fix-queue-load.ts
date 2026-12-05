@@ -14,7 +14,7 @@ import { fixTruthWindowStart, loadRecentFixTruths, reportTitle } from './fix-rep
 import { buildFixQueue, type FixQueue, type FixQueueAttempt, type FixQueueRow } from './fix-queue.ts'
 
 const ID_CHUNK = 100
-const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, created_at'
+const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, shipped_at, created_at'
 
 function chunk<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -80,7 +80,7 @@ export async function loadFixQueue(
     const rid = r.id as string
     // Counts only: Done still needs the merge time, which the truth rows carry.
     const truthPick = loaded.attemptsByReport.get(rid)?.find((a) => a.id === pick.get(rid)) ?? null
-    const attempt = attemptRows.get(pick.get(rid) ?? '') ?? (truthPick ? { id: truthPick.id, merged_at: truthPick.merged_at ?? null, created_at: truthPick.created_at ?? null } : null)
+    const attempt = attemptRows.get(pick.get(rid) ?? '') ?? (truthPick ? { id: truthPick.id, merged_at: truthPick.merged_at ?? truthPick.shipped_at ?? null, created_at: truthPick.created_at ?? null } : null)
     const bug_state = deriveBugState({
       report: bugStateReportInput(r),
       truth: loaded.truths.get(rid) ?? null,
