@@ -19,6 +19,7 @@ import {
 import { getActiveOrgIdSnapshot, isValidOrgId } from './activeOrg'
 import { coerceApiResult, errorFromBody, type ApiResult } from './apiEnvelope'
 import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGoodCache'
+import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import type * as CrossTeamProject from './crossTeamProject'
 
@@ -44,6 +45,8 @@ const API_BASE = RESOLVED_API_URL
 
 let _cachedToken: string | null = null
 let _tokenExpiresAt = 0
+/** The signed-in user, for keying the shell reads kept across page loads (shellReadStore.ts). */
+let _cachedUserId: string | null = null
 
 async function getAccessToken(forceRefresh = false): Promise<string | null> {
   const now = Date.now() / 1000
@@ -53,8 +56,10 @@ async function getAccessToken(forceRefresh = false): Promise<string | null> {
   let session = data.session
   if (!session) {
     _cachedToken = null
+    _cachedUserId = null
     return null
   }
+  _cachedUserId = session.user?.id ?? null
 
   const expiresAt = session.expires_at ?? 0
   if (forceRefresh || expiresAt <= now + 30) {
@@ -75,6 +80,7 @@ async function getAccessToken(forceRefresh = false): Promise<string | null> {
 supabase.auth.onAuthStateChange((event, session) => {
   _cachedToken = session?.access_token ?? null
   _tokenExpiresAt = session?.expires_at ?? 0
+  _cachedUserId = session?.user?.id ?? null
   debugLog('auth', `State changed: ${event}`, {
     email: session?.user?.email,
     expiresAt: session?.expires_at,
@@ -128,6 +134,28 @@ const SHELL_READ_PATHS = new Set([
 ])
 const inFlight = new Map<string, Promise<ApiResult<unknown>>>()
 const recent = new Map<string, { value: ApiResult<unknown>; expiresAt: number }>()
+
+/**
+ * Shell reads kept across page loads (shellReadStore.ts) and for how long. A reload, a deep link
+ * or a new tab re-read every one of them (2026-12-05: about 10 calls per page load, half of the
+ * console's API calls during the database outage). The sidebar counts' `fresh` reads and every
+ * `reload()` use `cache: 'no-store'` and still go out.
+ */
+const PERSISTED_SHELL_MAX_AGE_MS: ReadonlyMap<string, number> = new Map<string, number>([
+  ...[...SHELL_READ_PATHS].map((p): [string, number] => [p, SHELL_READ_TTL_MS]),
+  ['/v1/admin/workspace/nav-meta', SHELL_READ_TTL_MS],
+  ['/v1/sdk/latest-version', 5 * 60_000],
+])
+
+function persistedMaxAge(path: string): number | null {
+  return PERSISTED_SHELL_MAX_AGE_MS.get(path.split('?')[0] ?? path) ?? null
+}
+
+async function shellReadUserId(): Promise<string | null> {
+  if (_cachedUserId) return _cachedUserId
+  await getAccessToken()
+  return _cachedUserId
+}
 
 function ttlForPath(path: string): number {
   return SHELL_READ_PATHS.has(path.split('?')[0] ?? path) ? SHELL_READ_TTL_MS : COALESCE_TTL_MS
@@ -225,6 +253,7 @@ async function waitForTenant(scope: 'enumeration' | 'project' | 'none'): Promise
 }
 
 export function invalidateApiCache(pathPrefix?: string): void {
+  clearShellReads(pathPrefix)
   if (!pathPrefix) {
     inFlight.clear()
     recent.clear()
@@ -267,9 +296,16 @@ export async function apiFetch<T>(
   await waitForTenant(scope)
   const cacheKey =
     options?.cache === 'no-store' ? null : coalesceKey(method, path, options?.body, scope)
+  // Shell reads kept across page loads belong to the user signed in when the request starts;
+  // an answer is kept only if that user is still the one signed in when it arrives.
+  const persistMaxAge = method === 'GET' && options?.body == null ? persistedMaxAge(path) : null
+  const requestUser = persistMaxAge == null ? null : await shellReadUserId()
   // A write may change any cached read (a new project, a saved setting), so
   // drop the held answers before it goes out.
-  if (method !== 'GET' && method !== 'HEAD') recent.clear()
+  if (method !== 'GET' && method !== 'HEAD') {
+    recent.clear()
+    clearShellReads()
+  }
 
   if (cacheKey) {
     const cached = recent.get(cacheKey)
@@ -283,6 +319,18 @@ export async function apiFetch<T>(
     }
     const pending = inFlight.get(cacheKey) as Promise<ApiResult<T>> | undefined
     if (pending) return pending
+    // A shell read kept from an earlier page load (shellReadStore.ts) answers without a call.
+    if (persistMaxAge != null && requestUser) {
+      const stored = readShellRead(requestUser, cacheKey, persistMaxAge)
+      if (stored) {
+        const value = stored.value as ApiResult<T>
+        recent.set(cacheKey, { value, expiresAt: stored.at + Math.min(persistMaxAge, ttlForPath(path)) })
+        if (value.ok) rememberLastGood(cacheKey, value.data)
+        return value
+      }
+      const raced = inFlight.get(cacheKey) as Promise<ApiResult<T>> | undefined
+      if (raced) return raced
+    }
   }
 
   const promise = doFetch<T>(path, options, method)
@@ -303,7 +351,13 @@ export async function apiFetch<T>(
   if (lastGoodKey) {
     promise
       .then((value) => {
-        if (value.ok) rememberLastGood(lastGoodKey, value.data)
+        if (!value.ok) return
+        rememberLastGood(lastGoodKey, value.data)
+        if (persistMaxAge != null && requestUser && requestUser === _cachedUserId) {
+          // A `no-store` refresh replaces the held and kept answers too, so the next read is not older.
+          if (!cacheKey) rememberRecent(lastGoodKey, path, value as ApiResult<unknown>)
+          writeShellRead(requestUser, lastGoodKey, value)
+        }
       })
       .catch(() => {})
   }
@@ -319,6 +373,7 @@ supabase.auth.onAuthStateChange((event, session) => {
   const userId = session?.user?.id ?? null
   if (event === 'SIGNED_OUT' || (lastGoodUserId && userId && userId !== lastGoodUserId)) {
     clearLastGood()
+    clearShellReads()
     forgetHasAnyProject()
     forgetProjectNames()
   }
