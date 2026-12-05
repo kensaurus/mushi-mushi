@@ -132,6 +132,7 @@ describe('freshEyesRunner', () => {
 
   it('says outdated when the daemon never said it runs first-time user tests', () => {
     expect(freshEyesRunner([lane()], [host({ takes: [] })], none, NOW).state).toBe('outdated')
+    expect(freshEyesRunner([lane()], [host({ takes: [], platform: 'wsl2' })], none, NOW).platform).toBe('wsl2')
     expect(freshEyesRunner([lane()], [host({ takes: null })], none, NOW).state).toBe('outdated')
   })
 
@@ -150,6 +151,10 @@ describe('freshEyesRunner', () => {
     expect(runnerRefusal({ state: 'none', hostname: null, lastSeenAt: null })).toContain('Pipeline → Workers')
     expect(runnerRefusal({ state: 'offline', hostname: 'alienware', lastSeenAt: null })).toContain('alienware is not online')
     expect(runnerRefusal({ state: 'outdated', hostname: 'alienware', lastSeenAt: null })).toContain('npm i -g @mushi-mushi/cli@latest')
+    // A text-only answer (CLI, MCP): the command for the machine's platform on its own line, then the docs.
+    const wsl = runnerRefusal({ state: 'outdated', hostname: 'alienware', lastSeenAt: null, platform: 'wsl2' })!
+    expect(wsl.split('\n')[2]).toMatch(/^P=\$\(systemctl --user show -p ExecStart --value mushi-worker .*systemctl --user restart mushi-worker$/)
+    expect(wsl).toMatch(/How to update a worker: https:\/\/kensaur\.us\/mushi-mushi\/docs\/sdks\/cli#updating-a-worker$/)
   })
 })
 

@@ -87,6 +87,9 @@ ExecStart=${exec}
 Environment=${systemdQuote(`PATH=${o.path}`)}
 Restart=on-failure
 RestartSec=300
+# The worker exits 143 (128 + SIGTERM) after a stop finishes its cleanup. A stop or a restart is
+# not a failure: without this, every systemctl stop logged "Failed with result 'exit-code'".
+SuccessExitStatus=143
 # Exit 2: the key was revoked or is missing. Restarting would not help.
 RestartPreventExitStatus=2
 # The worker key comes from the keychain or ~/.config/mushi/worker.key (0600), never from this file.

@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/components/SearchButton.tsx
- * PURPOSE: Compact header trigger for the command palette. Shows the
- *          Cmd/Ctrl+K affordance so the shortcut is discoverable —
- *          palettes that hide behind an undocumented hotkey never get
- *          used, no matter how good they are.
+ * PURPOSE: Compact header trigger for the command palette. The visible
+ *          word is "Search" (from xl, where the header has room) and the
+ *          accessible name is the same word, so a voice command for the
+ *          label on screen hits this button. Cmd/Ctrl+K stays beside it.
  */
 
 import { useEffect, useState } from 'react'
@@ -30,7 +30,7 @@ export function SearchButton() {
     <button
       type="button"
       onClick={open}
-      aria-label="Open command palette"
+      aria-label="Search"
       // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01); desktop unchanged.
       className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 xl:w-auto xl:min-w-36 rounded-sm border border-edge-subtle bg-surface-raised/50 px-0 xl:px-2 text-xs text-fg-muted hover:text-fg hover:border-edge motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
     >

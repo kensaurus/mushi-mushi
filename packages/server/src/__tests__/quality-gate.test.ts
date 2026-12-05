@@ -24,6 +24,7 @@ import {
   qualityAllows,
   qualityPolicyFromRow,
   QUALITY_POLICY_DEFAULTS,
+  riskCheck,
   type ChangedFile,
   type QualityInput,
 } from '../../supabase/functions/_shared/quality-gate.ts'
@@ -270,6 +271,17 @@ describe('risk by path', () => {
     expect(r.verdict).toBe('needs_you')
     expect(r.riskTier).toBe('high')
     expect(r.reasons[0]).toContain('the database')
+  })
+
+  it('names each area a high-risk change touches once, joined in plain words', () => {
+    expect(pathRisk('src/lib/auth/session.ts').what).toBe('sign-in')
+    expect(pathRisk('packages/server/src/__tests__/rls-policies.test.ts').what).toBe('permissions')
+    expect(pathRisk('src/lib/secrets.ts').what).toBe('secrets')
+    expect(pathRisk('src/features/billing/Plan.tsx').what).toBe('payments')
+    const two = riskCheck([f('supabase/migrations/1_grants.sql'), f('packages/server/src/__tests__/rls-policies.test.ts')], true)
+    expect(two.detail).toBe('It changes the database and permissions (supabase/migrations/1_grants.sql and 1 more), so a person looks first, whichever model wrote it.')
+    const three = riskCheck([f('.github/workflows/ci.yml'), f('src/hooks/useAuth.ts'), f('src/features/billing/Plan.tsx')], true)
+    expect(three.detail.startsWith('It changes CI, sign-in and payments (')).toBe(true)
   })
 })
 

@@ -234,3 +234,35 @@ export function togetherReportView(lead: Record<string, unknown>, others: Readon
     },
   }
 }
+
+/**
+ * A combined fix's code search (ADR 0111, 2026-12-05): each report searches with its own words and
+ * page, and the files take turns, so every report's best files are in. One search with the combined
+ * summary and the lead's page found the files of neither design finding ("the supplied files do not
+ * contain the components").
+ */
+export function interleaveTogetherFiles<T extends { filePath: string }>(perReport: ReadonlyArray<ReadonlyArray<T>>): T[] {
+  const out: T[] = []
+  const seen = new Set<string>()
+  const longest = Math.max(0, ...perReport.map((l) => l.length))
+  for (let i = 0; i < longest; i++) {
+    for (const list of perReport) {
+      const f = list[i]
+      if (!f || seen.has(f.filePath)) continue
+      seen.add(f.filePath)
+      out.push(f)
+    }
+  }
+  return out
+}
+
+/** The code search query of one report: what went wrong, what the person did, and where. */
+export function togetherRagQuery(r: Record<string, unknown>): { symptom: string; action: string; component: string } {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  return { symptom: text(r.summary) || text(r.description).slice(0, 200), action: text(r.user_intent), component: text(r.component) }
+}
+
+/** Files a combined fix may read: four more per extra report, at most 16; the byte budget stays the same. */
+export function togetherMaxFiles(reportCount: number, base = 8): number {
+  return Math.min(16, base + 4 * Math.max(0, reportCount - 1))
+}

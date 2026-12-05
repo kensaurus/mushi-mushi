@@ -23,6 +23,36 @@ interface Props {
   fix: ReportFixAttempt
   traceUrl?: string | null
   className?: string
+  /** The batch PR the fix's own PR was folded into (reports.custom_metadata.folded_into), if any. */
+  foldedInto?: { number: number; url: string | null } | null
+}
+
+/**
+ * Whether the fix's own PR closed, and the PR that matters instead. Same read as the Fix progress
+ * card (FixProgressStream): a fix folded into a batch keeps pr_state 'merged' and merged_at from
+ * the batch merge, so "merged" on the attempt means the fix shipped, not that its own PR did.
+ * @internal Exported for tests only.
+ */
+export function readOwnPr(fix: ReportFixAttempt): {
+  ownPrClosed: boolean
+  shippedVia: { number: number; url: string | null } | null
+} {
+  const shippedVia = fix.merged_via_pr_number
+    ? { number: fix.merged_via_pr_number, url: fix.merged_via_pr_url ?? null }
+    : null
+  return { ownPrClosed: shippedVia != null || (fix.pr_state === 'closed' && !fix.merged_at), shippedVia }
+}
+
+/**
+ * Once the fix's own PR is closed, its state changes are history: "PR closed without merge" is no
+ * failure when the fix shipped in another PR, and "draft" or "folded, waiting" is no longer pending.
+ * @internal Exported for tests only.
+ */
+export function closedPrHistory(events: FixTimelineEvent[], ownPrClosed: boolean): FixTimelineEvent[] {
+  if (!ownPrClosed) return events
+  return events.map((e) =>
+    e.kind === 'pr_state_changed' && (e.status === 'fail' || e.status === 'pending') ? { ...e, status: null } : e,
+  )
 }
 
 const OPEN_KEY_PREFIX = 'mushi.report-branchgraph.open:'
@@ -94,7 +124,7 @@ function badgeToneClass(
 
 const POLL_INTERVAL_MS = 15000
 
-export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
+export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = null }: Props) {
   const [open, setOpen] = useState(() => readOpen(fix.id, true))
   const [events, setEvents] = useState<FixTimelineEvent[] | null>(null)
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
@@ -115,14 +145,19 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
     setSecondsToNextPoll(POLL_INTERVAL_MS / 1000)
   }
 
+  // A closed PR's CI result is history: no CI chip, no CI row, no polling for it.
+  const { ownPrClosed, shippedVia } = readOwnPr(fix)
+  const folded = ownPrClosed && !shippedVia ? foldedInto : null
   const isLive = fix.status === 'queued' || fix.status === 'running'
   const isCiPending = (() => {
+    if (ownPrClosed) return false
     const c = fix.check_run_conclusion?.toLowerCase()
     if (c) return false
     const s = fix.check_run_status?.toLowerCase()
     return s === 'in_progress' || s === 'queued' || s === 'pending'
   })()
   const shouldPoll = isLive || isCiPending
+  const prLabel = fix.pr_number ? `PR #${fix.pr_number}` : 'PR'
 
   useEffect(() => {
     cancelledRef.current = false
@@ -189,22 +224,24 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
       : null,
     // No PR, no checks: a fix that failed before its PR has no CI row at all
     // (it read "CI not started" beside "Fix failed", the live page, 2026-11-30).
-    fix.pr_url
+    fix.pr_url && !ownPrClosed
       ? {
           label: 'CI status',
           value: <Badge className={badgeToneClass(tone)}>{ciLabel(fix)}</Badge>,
         }
       : null,
-    fix.pr_state
-      ? {
-          label: 'PR state',
-          value: (
-            <Badge tone={prStateTone(fix.pr_state)}>
-              {fix.pr_state}
-            </Badge>
-          ),
-        }
-      : null,
+    ownPrClosed
+      ? { label: 'PR state', value: <Badge tone="neutral">closed</Badge> }
+      : fix.pr_state
+        ? {
+            label: 'PR state',
+            value: (
+              <Badge tone={prStateTone(fix.pr_state)}>
+                {fix.pr_state}
+              </Badge>
+            ),
+          }
+        : null,
     fix.commit_sha
       ? {
           label: 'Commit',
@@ -260,12 +297,14 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
           <span className="text-xs font-semibold tracking-wide text-fg-secondary">
             Branch & PR timeline
           </span>
+          {shippedVia && <SignalChip tone="brand">Shipped in PR #{shippedVia.number}</SignalChip>}
+          {folded && <SignalChip tone="neutral">Folded into PR #{folded.number}</SignalChip>}
           {fix.pr_number && (
-            <SignalChip tone="brand" className="font-mono">
-              PR #{fix.pr_number}
+            <SignalChip tone={ownPrClosed ? 'neutral' : 'brand'} className="font-mono">
+              PR #{fix.pr_number}{ownPrClosed ? ' (closed)' : ''}
             </SignalChip>
           )}
-          {hasCiSignal(fix) ? (
+          {hasCiSignal(fix) && !ownPrClosed ? (
             <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'} className="uppercase tracking-wide">
               CI · {ciLabel(fix)}
             </SignalChip>
@@ -288,9 +327,19 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
             {metaRows.length > 0 && <DetailRows dense items={metaRows} />}
 
             <ActionPillRow>
+              {shippedVia && (
+                <ActionPill href={shippedVia.url ?? undefined} tone="brand">
+                  Shipped in PR #{shippedVia.number}{shippedVia.url ? ' ↗' : ''}
+                </ActionPill>
+              )}
+              {folded && (
+                <ActionPill href={folded.url ?? undefined} tone="neutral">
+                  Folded into PR #{folded.number}{folded.url ? ' ↗' : ''}
+                </ActionPill>
+              )}
               {fix.pr_url && (
-                <ActionPill href={fix.pr_url} tone="brand">
-                  View PR{fix.pr_number ? ` #${fix.pr_number}` : ''} ↗
+                <ActionPill href={fix.pr_url} tone={ownPrClosed ? 'neutral' : 'brand'}>
+                  {ownPrClosed ? `${prLabel} (closed)` : `View ${prLabel}`} ↗
                 </ActionPill>
               )}
               {traceUrl && (
@@ -317,10 +366,11 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
                   />
                 ) : (
                   <FixGitGraph
-                    events={events}
+                    events={closedPrHistory(events, ownPrClosed)}
                     prUrl={fix.pr_url}
                     prNumber={fix.pr_number}
-                    prState={fix.pr_state}
+                    // The branch line names its own PR's state; a closed PR's "merged" would be the batch's.
+                    prState={ownPrClosed ? null : fix.pr_state}
                     branchName={fix.branch}
                     baseBranch={baseBranch}
                     commitSha={fix.commit_sha}

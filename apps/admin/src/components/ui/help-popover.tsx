@@ -29,8 +29,13 @@ const HELP_POPOVER_WIDTH = 400
 
 /** @public Shared with Home's "How Mushi works" (wave 2, feat/project-home). */
 export interface HelpPopoverProps {
-  /** Visible trigger text; hidden below `sm`, where the "?" glyph stays. */
+  /** Visible trigger text next to the "?" glyph; hidden below `sm` unless `labelOnPhone`. */
   label?: string
+  /**
+   * Show the label on phones too. A page header has the room and says what the "?" does
+   * (PageHelpPopover); other callers keep the compact "?" on phones.
+   */
+  labelOnPhone?: boolean
   /** Heading inside the popover. */
   title: string
   children: ReactNode
@@ -49,6 +54,7 @@ export function HelpPopover({
   unread = false,
   onOpenChange,
   align = 'end',
+  labelOnPhone = false,
 }: HelpPopoverProps) {
   const popover = useAnchoredPopover({ width: HELP_POPOVER_WIDTH, align, onOpenChange })
   const { open, setOpen, close, triggerRef, popoverId, titleId } = popover
@@ -71,7 +77,7 @@ export function HelpPopover({
         >
           ?
         </span>
-        <span className="hidden sm:inline">{label}</span>
+        <span className={labelOnPhone ? 'whitespace-nowrap' : 'hidden whitespace-nowrap sm:inline'}>{label}</span>
         {unread ? (
           <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" />
         ) : null}
@@ -147,6 +153,7 @@ export function PageHelpPopover({ flowPath, ...content }: PageHelpContent & { fl
   return (
     <HelpPopover
       title={content.title}
+      labelOnPhone
       unread={!read}
       onOpenChange={(open) => {
         if (open && !read) markPageHelpRead(routeKey)

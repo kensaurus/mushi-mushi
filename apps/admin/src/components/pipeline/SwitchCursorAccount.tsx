@@ -17,14 +17,17 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../Modal'
-import { Btn, CodeValue, Input } from '../ui'
+import { Btn, Input } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '../../lib/workers'
 import { maskEmail } from '../../lib/maskEmail'
+import { WorkerUpdateHint } from './WorkerUpdateHint'
 
 interface Props {
   hostId: string
   hostname: string
+  /** The machine's platform from its heartbeat ('linux' | 'wsl2' | 'macos' | 'windows'): picks the update command. */
+  platform?: string | null
   onClose: () => void
   /** The Workers tab reloads after a switch starts or ends. */
   onChanged?: () => void
@@ -34,9 +37,8 @@ interface Props {
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/
 const OPEN: ReadonlySet<string> = new Set(['requested', 'waiting_for_runs', 'link_ready'])
-const UPDATE_COMMAND = 'npm i -g @mushi-mushi/cli@latest'
 
-export function SwitchCursorAccountDialog({ hostId, hostname, onClose, onChanged, pollMs = 3000 }: Props) {
+export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose, onChanged, pollMs = 3000 }: Props) {
   const [status, setStatus] = useState<CursorSwitchStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [account, setAccount] = useState('')
@@ -104,10 +106,8 @@ export function SwitchCursorAccountDialog({ hostId, hostname, onClose, onChanged
 
         {status && !status.canSwitch && (
           <div className="space-y-2" data-testid="cursor-switch-too-old">
-            <p>
-              This machine's Mushi Mushi CLI is too old to switch accounts from here. Update it there, then restart the worker:
-            </p>
-            <CodeValue value={UPDATE_COMMAND} />
+            <p>This machine's Mushi Mushi CLI is too old to switch accounts from here. Update it there.</p>
+            <WorkerUpdateHint platform={platform} testId="cursor-switch-update" />
             <p>Or sign in on the machine itself: <code>cursor-agent login</code>.</p>
           </div>
         )}

@@ -1067,6 +1067,11 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap">
             <div
               // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
+              // Words (Activity, Shortcuts, Ask Mushi) show from 1400px. Below that each
+              // control stays 32px: at 1280px a long breadcrumb ("Checks › Mushi Mushi
+              // health") wrapped the header to two rows, and at 768px the open sidebar
+              // leaves about 528px for the team and app names. The unread count sits
+              // after the word once the word shows, so it never covers it.
               className="flex shrink-0 items-center gap-0.5 rounded-md border border-edge/50 bg-surface-raised/35 p-0.5"
               aria-label="Toolbar"
             >
@@ -1076,14 +1081,15 @@ export function Layout({ children }: { children: ReactNode }) {
                   variant="ghost"
                   size="sm"
                   onClick={() => setActivityOpen(true)}
-                  aria-label={activityUnread > 0 ? `Live activity, ${activityUnread} unread` : 'Live activity'}
-                  className="relative h-8 w-8 p-0 border-0"
+                  aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
+                  className="relative h-8 w-8 min-[1400px]:w-auto min-[1400px]:gap-1 min-[1400px]:px-2 whitespace-nowrap p-0 border-0"
                 >
-                  <IconBell className="h-3.5 w-3.5" />
+                  <IconBell className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden min-[1400px]:inline text-xs font-medium">Activity</span>
                   {activityUnread > 0 && (
                     <span
                       aria-hidden
-                      className="absolute -right-0.5 -top-0.5 inline-flex min-w-[0.9rem] h-[0.9rem] items-center justify-center px-1 rounded-full bg-brand text-brand-fg text-3xs font-semibold leading-none motion-safe:animate-pulse"
+                      className="absolute -right-0.5 -top-0.5 min-[1400px]:static inline-flex min-w-[0.9rem] h-[0.9rem] items-center justify-center px-1 rounded-full bg-brand text-brand-fg text-3xs font-semibold leading-none motion-safe:animate-pulse"
                     >
                       {activityUnread > 9 ? '9+' : activityUnread}
                     </span>
@@ -1096,10 +1102,11 @@ export function Layout({ children }: { children: ReactNode }) {
                   variant="ghost"
                   size="sm"
                   onClick={() => setHotkeysOpen(true)}
-                  aria-label="Open keyboard shortcuts"
-                  className="h-8 w-8 p-0 border-0"
+                  aria-label="Shortcuts"
+                  className="h-8 w-8 min-[1400px]:w-auto min-[1400px]:gap-1 min-[1400px]:px-2 whitespace-nowrap p-0 border-0"
                 >
                   <span aria-hidden className="text-xs font-semibold leading-none">?</span>
+                  <span className="hidden min-[1400px]:inline text-xs font-medium">Shortcuts</span>
                 </Btn>
               </Tooltip>
               <AskMushiLauncherButton

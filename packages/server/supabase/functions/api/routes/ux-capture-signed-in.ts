@@ -36,7 +36,7 @@ import { isOperatorUser } from '../../_shared/operator-gate.ts'
 import { testAccountMode, testAccountUnavailable } from '../../_shared/fresh-eyes-queue.ts'
 import { expireQueuedCaptures, readCaptureRunner, settleStaleCapture, workerCaptureRuns } from '../../_shared/screens-capture-io.ts'
 import { queueWebCapture, savedWebAddress } from '../../_shared/screens-capture-plan.ts'
-import { CAPTURE_WEB_TAKE, webCaptureRunnerLine, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
+import { CAPTURE_WEB_TAKE, captureRunnerUpdate, webCaptureRunnerLine, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const RUNS_PER_HOUR = 6
@@ -69,7 +69,7 @@ export function registerUxCaptureSignedInRoutes(app: Hono<{ Variables: Variables
       readCaptureRunner(db, projectId, now, CAPTURE_WEB_TAKE).catch(() => null),
       accountState(db, projectId, userId, access.role, c.get('authMethod') as string | undefined),
     ])
-    const runner = read && 'runner' in read ? { state: read.runner.state, hostname: read.runner.hostname, line: webCaptureRunnerLine(read.runner) } : null
+    const runner = read && 'runner' in read ? { state: read.runner.state, hostname: read.runner.hostname, line: webCaptureRunnerLine(read.runner), update: captureRunnerUpdate(read.runner, null, true) } : null
     await expireQueuedCaptures(db, projectId, now).catch(() => 0)
     let runs = await workerCaptureRuns(db, projectId, 5, ['web']).catch(() => [])
     if (runs[0] && (await settleStaleCapture(db, runs[0], now).catch(() => false))) runs = await workerCaptureRuns(db, projectId, 5, ['web']).catch(() => [])

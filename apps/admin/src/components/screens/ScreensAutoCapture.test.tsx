@@ -106,9 +106,12 @@ describe('Automatic captures', () => {
     const run = (step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped', why: string | null = null) => ({ runId: '20261201-100000-ab12', status: 'x', step, startedAt: '2026-12-01T10:00:00Z', pages: 5, why })
 
     it('says where captures run, or the one thing missing', () => {
-      expect(screensCard({ ...ready, worker: k }).computer).toEqual({ on: true, line: 'Captures run on your computer k.' })
+      expect(screensCard({ ...ready, worker: k }).computer).toEqual({ on: true, line: 'Captures run on your computer k.', update: null })
       const missing = screensCard({ ...ready, worker: { state: 'outdated', hostname: 'k', line: "Your worker k needs Android Studio's emulator. Install it, then restart the worker." } })
-      expect(missing.computer).toEqual({ on: false, line: "Your worker k needs Android Studio's emulator. Install it, then restart the worker." })
+      expect(missing.computer).toEqual({ on: false, line: "Your worker k needs Android Studio's emulator. Install it, then restart the worker.", update: null })
+      // An old CLI: the server sends the platform, and the card draws the update command for it.
+      const old = screensCard({ ...ready, worker: { state: 'outdated', hostname: 'k', line: 'The Mushi CLI on k is too old to take captures. Update it there.', update: { platform: 'wsl2' } } })
+      expect(old.computer).toEqual({ on: false, line: 'The Mushi CLI on k is too old to take captures. Update it there.', update: { platform: 'wsl2' } })
       expect(missing.primary).toEqual({ action: 'capture', label: 'Capture now' })
       expect(capturesOnComputer({ worker: { state: 'busy', hostname: 'k', line: '' } })).toBe(true)
       expect(capturesOnComputer({ worker: null })).toBe(false)

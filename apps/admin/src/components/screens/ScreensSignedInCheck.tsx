@@ -17,13 +17,14 @@ import { useEffect, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
+import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
 /** @internal Exported for tests only. What GET /ux-captures/signed-in answers. */
 export interface SignedInState {
   address: string | null
-  runner: { state: RunnerState; hostname: string | null; line: string } | null
+  runner: { state: RunnerState; hostname: string | null; line: string; update?: { platform: string | null } | null } | null
   account: { signsIn: boolean; why: string | null }
   newest: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null } | null
 }
@@ -34,6 +35,8 @@ interface SignedInView {
   /** The newest check in one line, or null when there has been none. */
   status: { tone: 'busy' | 'ok' | 'bad'; text: string; open: string | null } | null
   running: boolean
+  /** The computer that takes the check, as a fact; null when the blocker already says what is wrong with it. */
+  computer: string | null
 }
 
 const host = (address: string) => {
@@ -48,11 +51,14 @@ const host = (address: string) => {
 /** @internal Exported for tests only. Pure: what the card says and whether its button works. */
 export function signedInView(s: SignedInState, projectId: string): SignedInView {
   const q = encodeURIComponent(projectId)
+  const takes = !!s.runner && (s.runner.state === 'ready' || s.runner.state === 'busy')
   const blocker = !s.address
     ? { text: "Save your app's web address first.", fixLabel: 'Open Settings', fixTo: `/settings?tab=general&project=${q}` }
-    : !s.runner || (s.runner.state !== 'ready' && s.runner.state !== 'busy')
+    : !takes
       ? { text: s.runner?.line ?? 'Could not read your workers.', fixLabel: 'Open Workers', fixTo: `/pipeline?tab=workers&project=${q}` }
       : null
+  // Said once (yen-yen 2026-12-05: "No worker for this app..." twice, as a fact and as the blocker).
+  const computer = s.runner && (takes || !blocker || blocker.text !== s.runner.line) ? s.runner.line : null
   const n = s.newest
   const running = !!n && (n.step === 'waiting' || n.step === 'capturing')
   const status: SignedInView['status'] = !n
@@ -64,7 +70,7 @@ export function signedInView(s: SignedInState, projectId: string): SignedInView 
         : n.step === 'done'
           ? { tone: 'ok', text: 'The last check finished.', open: n.runId }
           : { tone: 'bad', text: n.why ?? (n.step === 'stopped' ? 'The last check was stopped.' : 'The last check failed.'), open: null }
-  return { blocker, status, running }
+  return { blocker, status, running, computer }
 }
 
 const SIZES = [
@@ -115,14 +121,15 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
         <>
           <ul className="flex flex-col gap-1.5 text-sm text-fg" data-testid="screens-signed-in-facts">
             {s.address ? <li>Address: <span className="font-medium">{host(s.address)}</span></li> : null}
-            {s.runner ? (
+            {s.runner && view.computer ? (
               <li className="flex items-center gap-1.5">
                 <span aria-hidden="true" className={`size-2 rounded-full ${s.runner.state === 'ready' || s.runner.state === 'busy' ? 'bg-ok' : 'bg-warn'}`} />
-                {s.runner.line}
+                {view.computer}
               </li>
             ) : null}
             <li className="text-fg-secondary">{s.account.signsIn ? 'Signs in with a test account made for this check. Its password stays on your computer for the check only.' : s.account.why}</li>
           </ul>
+          {s.runner?.update ? <WorkerUpdateHint platform={s.runner.update.platform} testId="screens-signed-in-update" /> : null}
           {view.status ? (
             <p className="flex flex-wrap items-center gap-2 text-sm text-fg" role="status" data-testid="screens-signed-in-status">
               <span aria-hidden="true" className={`size-2 rounded-full ${view.status.tone === 'ok' ? 'bg-ok' : view.status.tone === 'bad' ? 'bg-danger' : 'bg-info motion-safe:animate-pulse'}`} />

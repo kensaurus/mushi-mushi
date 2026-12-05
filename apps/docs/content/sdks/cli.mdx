@@ -463,6 +463,30 @@ work and the console says why. Sign each agent in for the sandbox once with
 (more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
 may see). See [How local agents are isolated](/security/local-agents).
 
+#### Updating a worker
+
+The service runs the copy of the CLI that `install` found. On Linux and WSL2,
+`systemctl --user cat mushi-worker` shows its path in `ExecStart`. Update that
+copy, then restart the service:
+
+```bash
+# The service runs ~/.npm-global/lib/node_modules/@mushi-mushi/cli here, so update that prefix
+npm i -g --prefix ~/.npm-global @mushi-mushi/cli@latest
+systemctl --user restart mushi-worker
+mushi --version
+```
+
+A plain `npm i -g` installs into npm's current prefix. With nvm, or a Node
+unpacked in your home folder, that can be another folder: the new version lands
+there, the service keeps running the old one, and the Workers tab still shows
+the old version. Use the prefix from `ExecStart`. On Windows, run `npm i -g`,
+then stop the worker and start it again.
+
+A stop or restart is a clean stop. Units written by older CLIs report each one
+as "Failed with result 'exit-code'" (status 143); that is harmless. To silence
+it, add `SuccessExitStatus=143` under `[Service]` with
+`systemctl --user edit mushi-worker`.
+
 #### Several Cursor accounts on one worker
 
 When one Cursor account runs out of included usage, the worker can send new

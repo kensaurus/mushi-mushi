@@ -228,7 +228,7 @@ describe('fix-worker wiring', () => {
     expect(src).toMatch(/attribute,\n/)
     expect(src).toMatch(/searchRepoCode\(ghToken, repo\.owner, repo\.repo, term\)/)
     expect(src).toMatch(/fetchBaseFileState\(ghToken, repo\.owner, repo\.repo, baseSha, path\)/)
-    expect(src.match(/validateFixProposal\(fix, repo\.pathGlobs\)/g)).toHaveLength(2)
+    expect(src.match(/validateFixProposal\(fix, repo\.pathGlobs, scanFlaggedPath\(report\)\)/g)).toHaveLength(2)
   })
 
   it('stores review_passed from the same helper the gate uses', () => {

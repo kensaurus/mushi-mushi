@@ -92,3 +92,8 @@ paths = [
   '''packages/server/src/__tests__/voice-intent\.test\.ts''',
   '''packages/server/src/__tests__/voice-confirm-listing\.test\.ts''',
 ]
+# One release-branch commit whose test held a made-up 'key_01…' string, to check that a pasted
+# key is refused. The file now builds it from a repeat; the commit never lands on master (squash).
+commits = [
+  "72f2e8621ee6c7aa1581b3ed7f6cce33ea543aa3",
+]

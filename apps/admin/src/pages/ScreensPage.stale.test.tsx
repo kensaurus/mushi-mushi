@@ -194,3 +194,22 @@ describe('Screens with a phone capture that opened screens by their links (ADR 0
     expect(byTest('screen-not-ready')!.textContent).toBe(`Not checked: ${why} It has no score and is not counted in the numbers above.`)
   })
 })
+
+// hhtp 2026-12-05: a check that stopped before grouping said "Serious problems 0" above pages marked "2 serious".
+describe('a check whose problems were never grouped', () => {
+  it('says the problem counts are not known, never 0', () => {
+    const r = { ...run(new Date(Date.now() - DAY).toISOString()), error: 'Grouping did not finish: This check used all the AI budget held for it when it started. Check again to review what it left out.' }
+    state.data = scorecard({ run: r, runs: [r], fixesSince: { count: 0, latestAt: null } })
+    mount()
+    const summary = byTest('screens-summary')!.textContent!
+    expect(summary).toContain('Not grouped: this check stopped early')
+    expect(summary).not.toContain('High impact, seen on the screen')
+    expect(summary).not.toContain('Show the serious problems')
+    // Once the problems are grouped, the tiles count them again.
+    act(() => root.unmount())
+    root = createRoot(host)
+    state.data = scorecard({ run: { ...r, error: null }, runs: [{ ...r, error: null }], fixesSince: { count: 0, latestAt: null } })
+    mount()
+    expect(byTest('screens-summary')!.textContent).toContain('High impact, seen on the screen')
+  })
+})

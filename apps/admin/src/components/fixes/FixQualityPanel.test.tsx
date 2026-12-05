@@ -97,6 +97,20 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-revert')).toBeNull()
   })
 
+  it('shows a check that did not apply as plain text, not a bordered chip', async () => {
+    const quality = { ...HELD, checks: [...HELD.checks, { id: 'journey_rules', status: 'not_needed', label: 'Journey rules: no screen changed', detail: 'Q-detail' }] }
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })
+    await render()
+    const row = q('fix-quality-check-journey_rules')!
+    expect(q('fix-quality-check-journey_rules-word')!.textContent).toBe('Not needed:')
+    expect(q('fix-quality-check-journey_rules-word')!.tagName).toBe('SPAN')
+    expect(row.querySelector('[data-badge]')).toBeNull()
+    expect(row.textContent).not.toContain('Q-detail')
+    // A check that ran keeps its chip.
+    expect(q('fix-quality-check-model')!.querySelector('[data-badge]')).not.toBeNull()
+    expect(q('fix-quality-check-model-word')).toBeNull()
+  })
+
   it('says a reason or a not-checked note once: in its check, or in the list when no check carries it', async () => {
     const detail = '/settings fell 2.5 on two judgments of each side (noise ±0.5; the hold line is 2).'
     const quality = {

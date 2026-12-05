@@ -16,6 +16,7 @@
 
 import { hostOnline } from './work-lanes.ts'
 import { isPersonaId, type ClaimPersona } from './personas.ts'
+import { WORKER_UPDATE_DOCS_LABEL, WORKER_UPDATE_DOCS_URL, workerUpdateText } from './worker-update.ts'
 
 /** A first-time visitor's goal when the app has none set; the console lets the person change it. */
 export const DEFAULT_FRESH_EYES_GOAL = 'sign up and start using the app'
@@ -192,6 +193,8 @@ export interface RunnerHost {
   last_heartbeat_at: string | null
   revoked_at: string | null
   takes: string[] | null
+  /** From the heartbeat ('linux' | 'wsl2' | 'macos' | 'windows'): picks the update command (worker-update.ts). */
+  platform?: string | null
 }
 
 export interface RunnerLane {
@@ -208,6 +211,8 @@ export interface Runner {
   /** The computer that will (or would) take it. */
   hostname: string | null
   lastSeenAt: string | null
+  /** Set when the computer is outdated: its platform, so the console shows the update that works there. */
+  platform?: string | null
 }
 
 /**
@@ -231,7 +236,7 @@ export function freshEyesRunner(lanes: readonly RunnerLane[], hosts: readonly Ru
   }
   const capable = online.filter((l) => (byId.get(l.host_id)?.takes ?? []).includes(take))
   const first = byId.get(online[0]!.host_id)!
-  if (capable.length === 0) return { state: 'outdated', hostname: first.hostname, lastSeenAt: first.last_heartbeat_at }
+  if (capable.length === 0) return { state: 'outdated', hostname: first.hostname, lastSeenAt: first.last_heartbeat_at, platform: first.platform ?? null }
   const claiming = capable.filter((l) => l.mode !== 'followups' && !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))
   const host = (l: RunnerLane) => byId.get(l.host_id)!
   if (claiming.length === 0) return { state: 'paused', hostname: host(capable[0]!).hostname, lastSeenAt: host(capable[0]!).last_heartbeat_at }
@@ -251,7 +256,8 @@ export function runnerRefusal(r: Runner): string | null {
     case 'offline':
       return `Your computer${r.hostname ? ` ${r.hostname}` : ''} is not online, so nothing can run the test. Turn it on, or start the worker on it (mushi work --daemon), then press Run now again.`
     case 'outdated':
-      return `The Mushi on ${r.hostname ?? 'your computer'} is too old to run this test. Update it (npm i -g @mushi-mushi/cli@latest) and restart it.`
+      return `The Mushi on ${r.hostname ?? 'your computer'} is too old to run this test. Update it there.
+${workerUpdateText(r.platform)}`
     case 'paused':
       return `Every lane for this app on ${r.hostname ?? 'your computer'} is paused, draining or only fixes review findings. Turn one back on on Pipeline → Workers.`
   }
@@ -328,7 +334,7 @@ export function freshEyesClaimTarget(row: QueuedFreshEyesRow, accounts: Readonly
 }
 
 /** The run row's note when the computer could not play the persona. */
-export const PERSONA_NOT_FORWARDED = 'It ran as a plain first-time visitor: the Mushi on this computer is too old to play a persona. Update it (npm i -g @mushi-mushi/cli@latest).'
+export const PERSONA_NOT_FORWARDED = `It ran as a plain first-time visitor: the Mushi on this computer is too old to play a persona. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}).`
 
 /**
  * The ux_runs patch when a fresh-eyes claim ends, or null when the run row

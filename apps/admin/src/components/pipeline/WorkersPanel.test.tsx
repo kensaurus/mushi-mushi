@@ -960,6 +960,31 @@ describe('Move all: a queue that never runs here goes to another lane', () => {
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move-all', method: 'POST', body: { toLaneId: 'l2' } }])
   })
 
+  it('one report: the confirm talks about it, not "they"', async () => {
+    const data = withTarget()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    data.lanes[0]!.queue = data.lanes[0]!.queue.slice(0, 1)
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    await act(async () => {
+      ;(q('worker-lane-l1-move-all') as HTMLButtonElement).click()
+    })
+    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    expect(dialog?.textContent).toContain('Move the report to glot-b?')
+    expect(dialog?.textContent).toContain('so it never runs here. It goes to the end of glot-b')
+    expect(dialog?.textContent).not.toContain('they never run')
+  })
+
+  it('a captures-only lane says it is taking captures, not reports', async () => {
+    const data = withTarget()
+    data.lanes[0]!.minSeverity = 'captures_only'
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const lane = q('worker-lane-l1')!
+    expect(lane.textContent).toContain('Taking captures')
+    expect(lane.textContent).not.toContain('Taking reports')
+  })
+
   it('a report moved here says from which lane and why', async () => {
     const data = withTarget()
     data.lanes[1]!.queue = [{ reportId: 'r9', title: 'z', severity: null, status: 'classified', source: 'moved', position: 0, movedFrom: { lane: 'glot-a', reason: 'machine_revoked' } }]

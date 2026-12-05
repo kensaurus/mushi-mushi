@@ -325,6 +325,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
   // A phone capture with only its launch screen says why, and what to do (live re-score 2026-12-04).
   const launch = launchOnly(run)
+  // Not grouped, nothing to count: the problem tiles say so instead of 0 (hhtp 2026-12-05: "Serious
+  // problems 0" above pages marked "2 serious").
+  const notGrouped = !!early?.ungrouped && data!.causes.length === 0
   const checkThere = (to: string) => set({ view: 'add', site: to })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
@@ -487,19 +490,19 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 {
                   key: 'serious',
                   label: 'Serious problems',
-                  value: liveCount(seriousCauses),
-                  dot: liveCount(seriousCauses) > 0 ? 'danger' : undefined,
-                  detail: 'High impact, seen on the screen',
-                  to: filterLink('serious'),
-                  linkText: 'Show the serious problems',
+                  value: notGrouped ? '—' : liveCount(seriousCauses),
+                  dot: !notGrouped && liveCount(seriousCauses) > 0 ? 'danger' : undefined,
+                  detail: notGrouped ? 'Not grouped: this check stopped early' : 'High impact, seen on the screen',
+                  to: notGrouped ? undefined : filterLink('serious'),
+                  linkText: notGrouped ? undefined : 'Show the serious problems',
                 },
                 {
                   key: 'many',
                   label: 'On many screens',
-                  value: liveCount(manyCauses),
-                  detail: contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens',
-                  to: filterLink('many'),
-                  linkText: 'Show the problems on many screens',
+                  value: notGrouped ? '—' : liveCount(manyCauses),
+                  detail: notGrouped ? 'Not grouped: this check stopped early' : contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens',
+                  to: notGrouped ? undefined : filterLink('many'),
+                  linkText: notGrouped ? undefined : 'Show the problems on many screens',
                 },
               ]}
             />

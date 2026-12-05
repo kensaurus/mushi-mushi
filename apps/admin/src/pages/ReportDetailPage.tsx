@@ -524,6 +524,13 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
   )
 }
 
+/** The batch PR the report's fix PR was folded into (reports.custom_metadata.folded_into, F8), if any. */
+function readFoldedInto(report: ReportDetail): { number: number; url: string | null } | null {
+  const meta = report.custom_metadata?.folded_into as { pr_number?: unknown; pr_url?: unknown } | undefined
+  if (typeof meta?.pr_number !== 'number') return null
+  return { number: meta.pr_number, url: typeof meta.pr_url === 'string' ? meta.pr_url : null }
+}
+
 function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
   const toast = useToast()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
@@ -877,7 +884,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         dispatchState={dispatchState}
         hasFixHistory={(report.fix_attempts?.length ?? 0) > 0}
         // The batch its fix PR was folded into (F8): the Fix progress card names it instead of the closed PR's CI.
-        foldedInto={((n) => (typeof n === 'number' ? n : null))((report.custom_metadata?.folded_into as { pr_number?: unknown } | undefined)?.pr_number)}
+        foldedInto={readFoldedInto(report)?.number ?? null}
         // The Details fold above already carries the raw error (U9: it showed three times).
         attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />
@@ -909,6 +916,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <ReportBranchGraph
           fix={latestFix}
           traceUrl={platform.traceUrl(latestFix.langfuse_trace_id)}
+          foldedInto={readFoldedInto(report)}
           className="mb-3"
         />
       )}

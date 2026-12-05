@@ -166,7 +166,7 @@ describe('fix-worker wiring', () => {
   const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
 
   it('seeds the map with the config path and still pins it after the map', () => {
-    const rank = src.indexOf('pinnedPaths: configPath ? [{ path: configPath, why: configWhy }] : []')
+    const rank = src.indexOf('pinnedPaths: configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : []')
     const map = src.indexOf('candidates = withRepoMapNeighbours(evidence, ranking)')
     const pin = src.indexOf('candidates = pinContextCandidate(candidates, configPath, configWhy)')
     expect(rank).toBeGreaterThan(0)

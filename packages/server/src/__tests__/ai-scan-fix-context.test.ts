@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { pinContextCandidate, scanFlaggedPath, unpinnedPackage } from '../../supabase/functions/_shared/fix-context.ts'
+import { fixPathInScope, pinContextCandidate, rankContextCandidates, scanFlaggedPath, unpinnedPackage } from '../../supabase/functions/_shared/fix-context.ts'
 
 const report = (aiScan: Record<string, unknown>, source = 'ai_scan') => ({ source, environment: { aiScan } })
 
@@ -33,9 +33,33 @@ describe('AI and agents scan fix context', () => {
     expect(unpinnedPackage(report({ ruleId: 'mcp_unpinned', subject: 'x:https://evil.example/pkg' }))).toBeNull()
   })
 
+  it('a repo whose globs name only source folders still gets the scan’s own root file, and only that one', () => {
+    // A two-repo app: the docs repo's globs, as Solo Boss has them.
+    const globs = ['apps/**', 'src/**', 'public/**', 'docs/**']
+    const other = (p: string) => (/^(apps|src|public|docs)\//.test(p) ? 'target' as const : 'other' as const)
+    const kept = rankContextCandidates({ literalHits: new Map(), framePaths: [], rag: [], attribute: other, pinnedPaths: [{ path: '.claude/settings.json', why: 'the file the AI and agents scan flagged', anyScope: true }] })
+    expect(kept.map((c) => c.path)).toEqual(['.claude/settings.json'])
+    // Without the scan's word the path is another repo's and dropped, as before.
+    expect(rankContextCandidates({ literalHits: new Map(), framePaths: [], rag: [], attribute: other, pinnedPaths: [{ path: '.claude/settings.json', why: 'x' }] })).toEqual([])
+    // Writing: the flagged file passes; any other path outside the globs is still refused.
+    expect(fixPathInScope('.claude/settings.json', globs)).toBe(false)
+    expect(fixPathInScope('.claude/settings.json', globs, '.claude/settings.json')).toBe(true)
+    expect(fixPathInScope('./.claude/settings.json', globs, '.claude/settings.json')).toBe(true)
+    expect(fixPathInScope('.github/workflows/ci.yml', globs, '.claude/settings.json')).toBe(false)
+    expect(fixPathInScope('.claude/hooks/pre.sh', globs, '.claude/settings.json')).toBe(false)
+    expect(fixPathInScope('src/app/page.tsx', globs, '.claude/settings.json')).toBe(true)
+    expect(fixPathInScope('scripts/x.test.ts', globs)).toBe(true)
+    expect(fixPathInScope('anything/at/all.ts', null)).toBe(true)
+  })
+
   it('the fix worker pins the flagged file and gives the model the version to pin', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
-    expect(src).toMatch(/const configPath = nativeConfigPath\(report\) \?\? scanFlaggedPath\(report\)/)
+    expect(src).toMatch(/const scanPath = scanFlaggedPath\(report\);\n\s*const configPath = nativeConfigPath\(report\) \?\? scanPath;/)
+    // The scan's own file is pinned and kept even outside the repo's globs, and its fix may write it.
+    expect(src).toMatch(/pinnedPaths: configPath \? \[\{ path: configPath, why: configWhy, anyScope: configPath === scanPath \}\] : \[\]/)
+    expect(src).toMatch(/if \(configPath && \(configPath === scanPath \|\| attribute\(configPath\) !== 'other'\)\)/)
+    expect(src.match(/validateFixProposal\(fix, repo\.pathGlobs, scanFlaggedPath\(report\)\)/g)).toHaveLength(2)
+    expect(src).toMatch(/if \(!fixPathInScope\(f\.path, pathGlobs, scanPath\)\)/)
     expect(src).toMatch(/const pinTo = pinPkg \? await npmLatestVersion\(pinPkg\) : null/)
     expect(src).toMatch(/buildUserPrompt\(\s*promptReport,/)
   })

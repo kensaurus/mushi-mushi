@@ -595,7 +595,7 @@ describe('Capture now on your computer', () => {
     state.gh = v2
     const old = await setup({ worker: { takes: ['fresh_eyes'], version: '0.43.1' } })('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
     expect(old.status).toBe(202)
-    expect(old.body.data!.reason).toContain('Update the Mushi CLI on k')
+    expect(old.body.data!.reason).toBe('The Mushi CLI on k is too old to take captures. Update it there.')
     expect(JSON.parse(dispatched[0]!)).toEqual({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: 'android' } })
     const noEmu = await setup({ worker: { takes: ['fresh_eyes'], version: '0.44.0' } })('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
     expect(noEmu.body.data!.reason).toBe("Your worker k needs Android Studio's emulator. Install it, then restart the worker.")
