@@ -67,7 +67,14 @@ override in their own UI with the reason recorded.
    result as a GitHub check run named **Mushi check** through the Mushi
    GitHub App. Fix PRs get it too. Drafts are not checked (ADR 0047). The work
    runs in Mushi's own functions, so it costs no Actions minutes on any repo.
-   GitHub's "Re-run" on the check runs it again.
+   GitHub's "Re-run" on the check runs it again; "Check again" in the console
+   does too and never waits on a capture that already failed. A PR that was
+   open before the check was turned on is checked with "Check this pull
+   request now". **A PR from a fork** (its head in another repository) gets
+   every static rule, but its screens are never captured on the app's worker:
+   that would run a stranger's code (install and serve) on the owner's
+   computer and spend the owner's AI budget. Its screens read Not checked,
+   "a person looks".
 2. **What it checks** (each Pass, Hold, Not checked or Not needed):
    - **Screens** (ADR 0112, any PR): a worker of the app serves the PR's
      merge-base and head in its sandbox and captures the same pages; a page
@@ -164,3 +171,8 @@ Rejected:
 - Overrides by re-running or by a GitHub comment: no reason, no audit.
 - Default On for every app: customer repos would get a failing check they
   did not ask for.
+- Capturing a fork's screens in the sandbox: the sandbox was built for code
+  Mushi's own agents wrote (ADR 0112); a public repo would let anyone start
+  installs and AI spend on the owner's worker.
+- Reading the new policy columns with the gate's own: a function deployed
+  before their migration would read none and turn the fix gate off.
