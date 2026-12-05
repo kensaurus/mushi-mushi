@@ -139,4 +139,15 @@ describe('MushiCheckLine', () => {
     expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Checks: Read and write')
     expect(button('Override…')).toBeUndefined()
   })
+
+  it('Check again on an older commit checks the pull request as it is now, not the old commit', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { check: view({ outcome: 'pass' }) } })
+    render(view({ stale: true }))
+    await act(async () => button('Check again')!.click())
+    expect(mocks.apiFetch).toHaveBeenCalledWith(`/v1/admin/projects/${P}/pr-checks/run`, { method: 'POST', body: JSON.stringify({ repo: 'kensaurus/mushi-mushi', number: 1390 }) })
+    mocks.apiFetch.mockClear()
+    render(view())
+    await act(async () => button('Check again')!.click())
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/pr-checks/c1/recheck', { method: 'POST' })
+  })
 })

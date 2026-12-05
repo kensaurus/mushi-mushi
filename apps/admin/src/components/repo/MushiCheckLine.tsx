@@ -77,7 +77,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
             {showHits ? 'Hide the problems' : `Show the problems (${hits.length})`}
           </Btn>
         )}
-        <Btn size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => recheckMushiCheck(check.id))} data-testid="mushi-check-again">
+        <Btn size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
           Check again
         </Btn>
         {canOverride && !overriding && (
