@@ -67,6 +67,8 @@ import { PromptDriftCard } from '../components/prompt-lab/PromptDriftCard'
 import {
   canDrawTrend,
   groupJudgePrompts,
+  judgeChartEventsPath,
+  judgeTrendWindow,
   promptGradesLinked,
   type JudgePromptRow,
 } from '../components/judge/judgePrompts'
@@ -372,12 +374,12 @@ export function JudgePage() {
   const wide = useMediaQuery('(min-width: 640px)', true)
 
   const weeksQuery = usePageData<{ weeks: WeekData[] }>('/v1/admin/judge-scores')
-  // Wave T.5.8b: fetch chart events (deploys, cron anomalies, BYOK
-  // rotations) to overlay on the weekly score trend. Failures are silent
-  // — annotations are a garnish, not a load-blocking dependency. We scope
-  // to ~12 weeks so the pill overlay stays readable on 12 weeks of data.
+  // Wave T.5.8b: deploys and AI-key changes over the weekly score trend, fetched for the chart's
+  // own window and app once the weeks are known. Failures are silent: annotations are a garnish,
+  // not a load-blocking dependency.
+  const trendWindow = judgeTrendWindow(weeksQuery.data?.weeks ?? [])
   const chartEventsQuery = usePageData<{ events: ChartEvent[] }>(
-    '/v1/admin/chart-events?kinds=deploy,cron,byok',
+    trendWindow ? judgeChartEventsPath(trendWindow, activeProjectId) : null,
   )
   const chartEvents = chartEventsQuery.data?.events ?? []
   const evalFilterKey = [sort, disagreementOnly, promptFilter?.version, promptFilter?.stage, rangeFrom, rangeTo].join('|')
@@ -628,11 +630,12 @@ export function JudgePage() {
                     showPeakLabel
                     ariaLabel="Weekly judge score trend"
                   />
-                  {trendTimestamps.every(Boolean) && chartEvents.length > 0 && (
+                  {trendWindow && chartEvents.length > 0 && (
                     <ChartAnnotations
                       events={chartEvents}
-                      fromIso={trendTimestamps[0]}
-                      toIso={trendTimestamps[trendTimestamps.length - 1]}
+                      fromIso={trendWindow.fromIso}
+                      toIso={trendWindow.lastPointIso}
+                      lastBucketEndIso={trendWindow.toIso}
                       ariaLabel="Judge score annotations"
                     />
                   )}

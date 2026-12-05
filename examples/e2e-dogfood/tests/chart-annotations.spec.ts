@@ -7,8 +7,12 @@
  * `/v1/admin/judge-scores` in the server's own shape (`week_start`,
  * routes/judge.ts) and `/v1/admin/chart-events` with a known event set, and
  * assert:
- *   - the overlay renders a dot per event within the window
- *   - the page asked for `kinds=deploy,cron,byok`
+ *   - the overlay renders a dot per event within the window, including the
+ *     events of the week that is still running (the newest week_start is a
+ *     Monday before NOW, as live; on 2026-12-05 every event fell after it and
+ *     nothing drew)
+ *   - the page asked for deploys and key changes, bounded by the chart's
+ *     window (from/to)
  */
 
 import { test, expect } from './fixtures'
@@ -54,7 +58,9 @@ test.describe('ChartAnnotations overlay', () => {
       })
     })
 
-    // Twelve weeks of grades, newest first, as GET /v1/admin/judge-scores returns them.
+    // Twelve weeks of grades, newest first, as GET /v1/admin/judge-scores returns them: each
+    // week_start is a Monday, the newest 3 days before NOW (a Thursday), so iso(1) and iso(2)
+    // land inside the running week.
     await page.route(/\/v1\/admin\/judge-scores(\?.*)?$/, async (route) => {
       if (await handlePreflight(route)) return
       await route.fulfill({
@@ -64,7 +70,7 @@ test.describe('ChartAnnotations overlay', () => {
           ok: true,
           data: {
             weeks: Array.from({ length: 12 }, (_, i) => ({
-              week_start: iso(i * 7).slice(0, 10),
+              week_start: iso(3 + i * 7).slice(0, 10),
               avg_score: 0.6 + (i % 4) * 0.05,
               avg_accuracy: 0.7,
               avg_severity: 0.6,
@@ -89,7 +95,10 @@ test.describe('ChartAnnotations overlay', () => {
     const dots = page.locator('[data-testid="chart-annotations"] [data-kind]')
     expect(await dots.count()).toBeGreaterThanOrEqual(3)
 
-    // Request spy: `kinds=deploy,cron,byok` was sent.
-    expect(requests.some((u) => u.includes('kinds=deploy') && u.includes('byok'))).toBe(true)
+    // Request spy: deploys and key changes, inside the chart's window.
+    const asked = requests.map((u) => new URL(u).searchParams)
+    expect(
+      asked.some((q) => q.get('kinds') === 'deploy,byok' && q.get('from') !== null && q.get('to') !== null),
+    ).toBe(true)
   })
 })

@@ -88,3 +88,44 @@ export function promptGradesLinked(prompts: readonly JudgePromptRow[], totalEval
 export function canDrawTrend(weekCount: number): boolean {
   return weekCount >= 2
 }
+
+/** The trend's time axis: first point, last point, and where the last point's week ends. */
+export interface JudgeTrendWindow {
+  fromIso: string
+  lastPointIso: string
+  toIso: string
+}
+
+const WEEK_MS = 7 * 86_400_000
+
+/**
+ * The weekly trend's window, or null when it can't be drawn. Each point is a week that starts on
+ * `week_start`; the last one runs a further 7 days. The annotations used to stop at the last
+ * week's START, so everything that happened this week fell off the chart (live, 2026-12-05).
+ */
+export function judgeTrendWindow(weeks: readonly { week_start?: string | null }[]): JudgeTrendWindow | null {
+  if (!canDrawTrend(weeks.length)) return null
+  const starts = weeks.map((w) => w.week_start ?? '')
+  if (!starts.every(Boolean)) return null
+  const times = starts.map((s) => new Date(s).getTime())
+  if (!times.every(Number.isFinite)) return null
+  const first = Math.min(...times)
+  const last = Math.max(...times)
+  return {
+    fromIso: new Date(first).toISOString(),
+    lastPointIso: new Date(last).toISOString(),
+    toIso: new Date(last + WEEK_MS).toISOString(),
+  }
+}
+
+/**
+ * The trend's annotations: deploys and AI-key changes, in the chart's window, for this app.
+ * The feed returns the newest 200 events; unbounded, platform cron ticks (about 100 a day)
+ * filled all 200 with the last 2 days and nothing landed on a 12-week chart. Cron health has
+ * its own page.
+ */
+export function judgeChartEventsPath(window: JudgeTrendWindow, projectId: string | null): string {
+  const q = new URLSearchParams({ kinds: 'deploy,byok', from: window.fromIso, to: window.toIso })
+  if (projectId) q.set('project_id', projectId)
+  return `/v1/admin/chart-events?${q.toString()}`
+}
