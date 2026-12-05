@@ -21,6 +21,7 @@ describe('screensCoverageLine', () => {
 
   it('names a failed look, a look that did not agree, and a noisy page', () => {
     expect(line(['side_by_side_failed'])).toContain('1 could not be compared side by side')
+    expect(line(['side_by_side_timed_out'])).toContain('1 was not compared side by side in time')
     expect(line(['side_by_side_disagrees', 'side_by_side_disagrees'])).toContain('2 are not conclusive (side by side, the old screen did not win)')
     expect(line(['noisy'])).toContain('1 is not conclusive (its score varies too much)')
   })

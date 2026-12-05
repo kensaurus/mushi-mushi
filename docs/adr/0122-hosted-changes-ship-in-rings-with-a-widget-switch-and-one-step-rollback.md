@@ -117,6 +117,10 @@ What we followed:
    - Past 3 hours with no look, the check finishes neutral: "Screens not compared (timed out)".
      That is an advisory Not checked: never a pass, never a hold, and it never stops a merge
      (lead, 2026-12-05). Any other Not checked page keeps its weight.
+   - A Mushi fix has no such timeout: it always waits for a person (lead, 2026-12-05). Past 3 hours
+     its row says "Screens not compared — check the screens yourself before approving"; a look
+     that failed or did not agree says so in the same plain words. It stays in Needs you until
+     someone decides; the sweep's 48 hour window does not take it out of the queue.
 
 8. **A permission change names the tables it reaches.** Behind `rls_blast_radius`, the Mushi
    check on a pull request (ADR 0116) reads its SQL files for grants, revokes, policies, row

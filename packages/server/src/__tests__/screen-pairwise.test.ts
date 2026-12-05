@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 import { baseFirst, pagesAwaitingLook, pairwiseOutcome, parsePairwiseAnswer, parsePairwiseRecord, voteOf, type PairVote } from '../../supabase/functions/_shared/screen-pairwise.ts'
 import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
+import { QUALITY_POLICY_DEFAULTS, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
 const record = (votes: PairVote[], failed?: string) => ({ votes, model: 'judge-1', at: '2026-12-06T00:00:00Z', ...(failed ? { failed } : {}) })
@@ -96,5 +97,37 @@ describe('pairVerdict with the side-by-side check', () => {
     )
     expect(r.verdict).toBe('hold')
     expect(r.needsPairwise).toEqual([])
+  })
+})
+
+// ADR 0122 (lead 2026-12-05): a Mushi fix never times out to a pass or to neutral; it waits for a
+// person, and its row says why in plain words.
+describe('the fix row when the side-by-side look cannot settle it', () => {
+  const policy = { ...QUALITY_POLICY_DEFAULTS, scoreDrop: 2 }
+  const check = (p: PairPage, timedOut = false) => screensCheck([p], true, policy, { pairwise: true, pairwiseTimedOut: timedOut })
+
+  it('a look on its way: the row says it waits, and the verdict is asked again', () => {
+    const c = check(dropped())
+    expect(c).toMatchObject({ status: 'needs_person', label: 'Screens: a drop on /settings waits for a side-by-side look' })
+    expect(c.evidence?.needsPairwise).toEqual(['/settings'])
+  })
+
+  it('no look within 3 hours: still a person, "Screens not compared — check the screens yourself before approving"', () => {
+    const c = check(dropped(), true)
+    expect(c.status).toBe('needs_person')
+    expect(c.label).toBe('Screens not compared — check the screens yourself before approving')
+    expect(c.detail).toContain('did not come within 3 hours of the capture. Check the screens yourself before approving.')
+    expect(c.detail).not.toContain('waits for a side-by-side look')
+    // No longer awaited: the stored verdict is reused again instead of being re-asked on every merge path.
+    expect(c.evidence?.needsPairwise).toEqual([])
+    expect((c.evidence?.notChecked as Array<{ why: string }>)[0]!.why).toBe('side_by_side_timed_out')
+  })
+
+  it('a look that could not be asked, or did not agree, says what to do too', () => {
+    const failed = check(dropped(record([], 'The judge gave no clear answer.')))
+    expect(failed).toMatchObject({ status: 'needs_person', label: 'Screens not compared — check the screens yourself before approving' })
+    expect(failed.detail).toContain('could not be asked')
+    const split = check(dropped(record(['base', 'head', 'tie'])))
+    expect(split).toMatchObject({ status: 'needs_person', label: 'Screens: not conclusive on /settings — check the screens yourself before approving' })
   })
 })

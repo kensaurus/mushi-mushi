@@ -628,7 +628,13 @@ export function designRulesCheck(files: readonly ChangedFile[], ui: boolean, pol
  * merge-base and its head, served and captured on one worker and scored by
  * one judge (screen-pair.ts). Null: no branch capture of this head exists.
  */
-export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, policy: QualityPolicy, opts: { pairwise?: boolean } = {}): QualityCheck {
+export function screensCheck(
+  pair: readonly PairPage[] | null,
+  ui: boolean,
+  policy: QualityPolicy,
+  /** pairwiseTimedOut: the capture ended over PAIRWISE_WAIT_MS ago and a look is still missing (ADR 0122). */
+  opts: { pairwise?: boolean; pairwiseTimedOut?: boolean } = {},
+): QualityCheck {
   if (!ui) return { id: 'screens', status: 'not_needed', label: 'Screens: no screen change', detail: 'No screen or copy file changed.' }
   if (pair === null) {
     return {
@@ -640,11 +646,42 @@ export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, poli
         : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
     }
   }
-  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: opts.pairwise })
+  // A look that timed out is no longer awaited (side_by_side_timed_out): needsPairwise stays empty, so the
+  // stored verdict is reused again instead of being asked on every merge path.
+  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: opts.pairwise, pairwiseTimedOut: opts.pairwiseTimedOut })
   const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, ...(opts.pairwise ? { needsPairwise: r.needsPairwise } : {}), scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE }
   // Not compared is never a pass: a page Mushi could not compare asks a person (lead, 2026-12-04).
   const status = r.verdict === 'hold' ? 'fail' : r.verdict === 'ship' ? 'pass' : 'needs_person'
+  const words = status === 'needs_person' && opts.pairwise ? sideBySideWords(r.notChecked) : null
+  if (words) return { id: 'screens', status, label: words.label, detail: `${words.why} ${r.detail}`, evidence }
   return { id: 'screens', status, label: r.line, detail: r.detail, evidence }
+}
+
+const CHECK_YOURSELF = 'check the screens yourself before approving'
+
+/**
+ * ADR 0122 (lead 2026-12-05): a fix the side-by-side look could not settle waits for a person, and its
+ * row says why in plain words. Null while a look is still on its way (that line says it waits).
+ */
+function sideBySideWords(notChecked: ReadonlyArray<{ path: string; why: string }>): { label: string; why: string } | null {
+  const paths = (whys: string[]) => notChecked.filter((n) => whys.includes(n.why)).map((n) => n.path)
+  const late = paths(['side_by_side_timed_out'])
+  const notCompared = [...late, ...paths(['side_by_side_failed'])]
+  const split = paths(['side_by_side_disagrees'])
+  if (notCompared.length > 0) {
+    const how = late.length > 0 ? 'did not come within 3 hours of the capture' : 'could not be asked'
+    return {
+      label: `Screens not compared — ${CHECK_YOURSELF}`,
+      why: `Screens not compared: the side-by-side look at ${notCompared.slice(0, 3).join(', ')} ${how}. Check the screens yourself before approving.`,
+    }
+  }
+  if (split.length > 0) {
+    return {
+      label: `Screens: not conclusive on ${split[0]} — ${CHECK_YOURSELF}`,
+      why: `Side by side, the old screen of ${split.slice(0, 3).join(', ')} did not win, so Mushi cannot say it got worse. Check the screens yourself before approving.`,
+    }
+  }
+  return null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -692,6 +729,8 @@ export interface QualityInput {
   aiReview?: string | null
   /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
+  /** The head's capture ended over PAIRWISE_WAIT_MS ago: a missing look is no longer awaited (still a person). */
+  pairwiseTimedOut?: boolean
 }
 
 export interface QualityResult {
@@ -715,7 +754,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   const { policy } = input
   // An incomplete file list may hide a screen file: treat it as a screen change.
   const ui = uiFiles(input.files).length > 0 || !input.filesComplete
-  const screens = screensCheck(input.screenPair, ui, policy, { pairwise: input.pairwise })
+  const screens = screensCheck(input.screenPair, ui, policy, { pairwise: input.pairwise, pairwiseTimedOut: input.pairwiseTimedOut })
   const journey = journeyCheck(input.journeys, ui)
   const checks: QualityCheck[] = [
     modelCheck(input.model, ui, policy, input.modelRecord ?? null),

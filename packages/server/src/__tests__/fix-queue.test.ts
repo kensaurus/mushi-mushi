@@ -59,6 +59,13 @@ describe('buildFixQueue', () => {
     expect(q.counts.needs_you).toBe(3)
   })
 
+  // ADR 0122 (lead 2026-12-05): a fix the side-by-side look could not settle waits for a person, however
+  // long: the side-by-side sweep stops after 48 h, the queue does not.
+  it('keeps a fix waiting on a person in Needs you days later; only Done has a window', () => {
+    const q = buildFixQueue([row('old', 'ready_to_review', '2026-11-02T00:00:00Z')], { doneSince: '2026-11-25T00:00:00Z' })
+    expect(q.needs_you.map((r) => r.report_id)).toEqual(['old'])
+  })
+
   it('keeps Done to fixes merged since the window start', () => {
     const q = buildFixQueue(
       [

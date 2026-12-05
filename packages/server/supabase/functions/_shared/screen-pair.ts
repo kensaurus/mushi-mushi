@@ -90,7 +90,7 @@ export interface PairPage {
   pairwise?: PairwiseRecord | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees'
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -150,6 +150,7 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   noisy: (one) => (one ? 'is not conclusive (its score varies too much)' : 'are not conclusive (their scores vary too much)'),
   comparing: (one) => (one ? 'drop waits for a side-by-side look' : 'drops wait for a side-by-side look'),
   side_by_side_failed: (one) => (one ? 'could not be compared side by side' : 'could not be compared side by side'),
+  side_by_side_timed_out: (one) => (one ? 'was not compared side by side in time' : 'were not compared side by side in time'),
   side_by_side_disagrees: (one) => (one ? 'is not conclusive (side by side, the old screen did not win)' : 'are not conclusive (side by side, the old screen did not win)'),
 }
 
@@ -160,7 +161,11 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
   return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${WHY_WORDS[why](n === 1)}`).join(', ')
 }
 
-export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: number; floor?: number; pairwise?: boolean } = {}): PairResult {
+export function pairVerdict(
+  pages: readonly PairPage[],
+  /** pairwiseTimedOut: a look still missing is no longer awaited (side_by_side_timed_out, a person decides). */
+  opts: { scoreDrop?: number; floor?: number; pairwise?: boolean; pairwiseTimedOut?: boolean } = {},
+): PairResult {
   const threshold = opts.scoreDrop ?? DEFAULT_SCREEN_DROP
   // 0 or unset: no floor (a fix's gate before ADR 0116 passed none).
   const floor = opts.floor ?? 0
@@ -213,8 +218,9 @@ export function pairVerdict(pages: readonly PairPage[], opts: { scoreDrop?: numb
       if (outcome !== 'base') {
         compared--
         changed--
-        if (outcome === 'pending') needsPairwise.push(p.path)
-        notChecked.push({ path: p.path, why: outcome === 'pending' ? 'comparing' : outcome === 'failed' ? 'side_by_side_failed' : 'side_by_side_disagrees' })
+        const late = outcome === 'pending' && !!opts.pairwiseTimedOut
+        if (outcome === 'pending' && !late) needsPairwise.push(p.path)
+        notChecked.push({ path: p.path, why: late ? 'side_by_side_timed_out' : outcome === 'pending' ? 'comparing' : outcome === 'failed' ? 'side_by_side_failed' : 'side_by_side_disagrees' })
         continue
       }
     }
