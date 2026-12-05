@@ -18,6 +18,7 @@
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { enqueueReports } from '../../supabase/functions/_shared/work-claims.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
@@ -625,6 +626,21 @@ describe('console routes', () => {
     expect(bad.status).toBe(400)
     const ok = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { paused: true }, vars: { authMethod: 'jwt' } })
     expect(ok.body.data.config.paused).toBe(true)
+  })
+
+  it('a drift finding whose saved removals wait for a person on Security is never queued for, nor handed to, a worker', async () => {
+    const s = await registered({ reports: [report(1, { environment: { securityCheck: { ruleId: 'live_only', target: { kind: 'drift', name: 'objects' } } }, custom_metadata: { security_check: { remove: { objects: ['public.f'], reason: 'old plan', at: '2026-12-04', by: 'u' } } } }), report(2)] })
+    const put = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body: { reportIds: [R(1)], append: true }, vars: { authMethod: 'jwt' } })
+    expect(put.status).toBe(409)
+    expect(put.body.error.code).toBe('DRIFT_CONFIRM_FIRST')
+    // enqueueReports (report file, requeue, fix together on a lane) refuses it too.
+    const q = await enqueueReports(s.db as never, { id: s.laneA, projectId: P1, hostId: 'h' }, [R(1)], { source: 'report_file' })
+    expect(q).toEqual({ error: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
+    expect(s.db.table('work_queue')).toHaveLength(0)
+    // Queued before this guard: the claim passes over it and takes the next report.
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim?.report?.id ?? null).not.toBe(R(1))
   })
 
   it('PUT queue sets the order and refuses another app\'s report', async () => {

@@ -21,6 +21,7 @@ import {
 } from '../../supabase/functions/_shared/security-check/drift.ts'
 import { finalizeFindings, parseOverrides } from '../../supabase/functions/_shared/security-check/check.ts'
 import { decideFindings } from '../../supabase/functions/_shared/security-check/decide.ts'
+import { driftConfirmBlocks, driftRemovalAwaitingConfirm } from '../../supabase/functions/_shared/security-check/drift-confirm.ts'
 import { MAX_MIGRATION_BYTES, MAX_MIGRATION_FILES, readRepoMigrations, type RepoReaderDeps } from '../../supabase/functions/_shared/security-check/drift-repo.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
@@ -355,7 +356,7 @@ describe('keep or remove, per object', () => {
       expect(r.description).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
     }
     check(db.table('reports')[0]!)
-    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: unknown; person_only: boolean } }).security_check).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'], reason: 'Nothing calls it any more', by: 'user-1' } })
+    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: unknown; person_only: boolean } }).security_check).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'], reason: 'Nothing calls it any more', by: 'user-1', confirmed: true } })
     // The next scan redraws the draft from the live catalog: the choice stays.
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
     check(db.table('reports')[0]!)
@@ -427,6 +428,34 @@ describe('keep or remove, per object', () => {
       expect(sc.facts.owned).toEqual([])
       expect(String(sc.facts.ownerNote)).toContain('an app in another workspace')
     })
+  })
+
+  it('a removal saved before the Security page asked again is not applied, and every dispatch reads it as waiting', async () => {
+    const db = seed()
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
+    const rep = db.table('reports')[0]!
+    // A plan saved before hotfix #1387: no `confirmed`.
+    rep.custom_metadata = { security_check: { person_only: true, remove: { objects: ['public.execute_sql'], reason: 'old plan', at: '2026-12-04', by: 'user-1' } } }
+    rep.environment = { securityCheck: { ...(rep.environment as { securityCheck: Record<string, unknown> }).securityCheck, migration: setDriftChoices((rep.environment as { securityCheck: { migration: string } }).securityCheck.migration, new Set(['public.execute_sql'])) } }
+    expect(driftRemovalAwaitingConfirm(rep)).toEqual(['public.execute_sql'])
+    expect((await driftConfirmBlocks(db as never, [rep.id as string])).get(rep.id as string)).toBe('Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql.')
+    // The next scan redraws the draft without the unconfirmed drop; the plan stays, still waiting.
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    const after = db.table('reports')[0]!
+    expect(driftChoices((after.environment as { securityCheck: { migration: string } }).securityCheck.migration).map((c) => c.choice)).toEqual(['keep', 'keep'])
+    expect(after.description).not.toMatch(/^drop /m)
+    expect(driftRemovalAwaitingConfirm(after)).toEqual(['public.execute_sql'])
+    // Confirmed on the Security page (decide is console-only): no longer waiting, and the drop is back.
+    await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'checked again', until: null, objects: ['public.execute_sql'] }, NOW)
+    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: { confirmed: boolean } } }).security_check.remove.confirmed).toBe(true)
+    expect(driftRemovalAwaitingConfirm(db.table('reports')[0]!)).toBeNull()
+    expect((await driftConfirmBlocks(db as never, [rep.id as string])).size).toBe(0)
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    expect(db.table('reports')[0]!.description).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
+    // Not a drift report, or a read error: never a false pass.
+    expect(driftRemovalAwaitingConfirm({ environment: { securityCheck: { ruleId: 'rls_off_exposed' } }, custom_metadata: rep.custom_metadata })).toBeNull()
+    const broken = makeFakeDb({} as never, { failRead: () => ({ code: 'XX000', message: 'down' }) })
+    expect((await driftConfirmBlocks(broken as never, ['r1'])).get('r1')).toContain('could not check')
   })
 
   it('a scan that closes or notes the report keeps person_only and the choice: an API accept that lapses, a merged fix not applied', async () => {

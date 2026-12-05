@@ -28,7 +28,7 @@ export const TOGETHER_PACKET_MAX = 40_000
 /** Below this a report's section loses its diagnosis: it goes to the next pull request instead. */
 export const TOGETHER_SECTION_MIN = 4_000
 
-export type TogetherSkipCode = 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo'
+export type TogetherSkipCode = 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo' | 'confirm_first'
 
 export interface TogetherSkip {
   reportId: string
@@ -67,6 +67,8 @@ export interface TogetherFacts {
   claimed: ReadonlySet<string>
   /** The app has a GitHub repository to open the pull request in. */
   hasRepo: boolean
+  /** Drift findings whose saved removals wait for a person on Security (drift-confirm.ts): the line to show. */
+  confirmFirst?: ReadonlyMap<string, string>
   /** The repository the pull request opens in (project_repos.id), when the app has several. */
   repoId?: string | null
   /** Its name, for the "different repo" sentence. */
@@ -87,6 +89,8 @@ function prOf(attempts: readonly TogetherAttempt[]): number | null {
 export function togetherSkip(report: TogetherReport | null | undefined, id: string, facts: TogetherFacts): TogetherSkip | null {
   const skip = (code: TogetherSkipCode, reason: string): TogetherSkip => ({ reportId: id, code, reason })
   if (!report || report.project_id !== facts.projectId) return skip('not_found', 'Not a report of this app.')
+  const confirm = facts.confirmFirst?.get(id)
+  if (confirm) return skip('confirm_first', confirm)
   const status = (report.status ?? '').toLowerCase()
   if (CLOSED.has(status)) return skip('closed', `Already closed (${status}).`)
   if (signalDispatchBlock(report as { lane?: string | null })) return skip('not_fixable', 'No person reported it yet. Promote it to a bug first.')

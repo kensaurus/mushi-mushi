@@ -29,6 +29,7 @@ import type { DispatchTrigger } from './autofix-budget.ts'
 import { reportHasActiveWorkClaim } from './work-claims.ts'
 import { emitFirstFixDispatched } from './funnel-steps.ts'
 import { safetyCheck, safetyStopFromDbError } from './safety-stops.ts'
+import { driftConfirmBlocks } from './security-check/drift-confirm.ts'
 
 export interface DispatchResult {
   ok: boolean
@@ -156,6 +157,11 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   const featureBlock = report ? featureRequestDispatchBlock(report) : null
   if (featureBlock) {
     return { ok: false, code: 'FEATURE_REQUEST', message: featureBlock }
+  }
+  // A drift finding's saved removals start a fix only once a person confirmed them on Security.
+  const driftBlock = (await driftConfirmBlocks(db, [input.reportId])).get(input.reportId)
+  if (driftBlock) {
+    return { ok: false, code: 'DRIFT_CONFIRM_FIRST', message: driftBlock }
   }
 
   // Same guard as POST /v1/admin/fixes/dispatch: a report a merged PR fixed,

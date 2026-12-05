@@ -206,3 +206,12 @@ failing closed:
 `decide` refuses to remove an object that is not in the report's `facts.owned` on a shared database (a
 draft from before release 4 has none, so nothing on it can be removed). A saved removal is shown on the
 page in one line, and no removal box ever starts ticked.
+
+A saved removal plan needs a person's confirmation on the Security page after hotfix #1387 (before it,
+saved removals rendered already ticked). `decide` (console only) now stores
+`custom_metadata.security_check.remove.confirmed: true`. A plan without it is not applied by the next
+scan, and every path that starts a fix refuses the report with "Confirm these removals on the Security
+page first" (`_shared/security-check/drift-confirm.ts`): `POST /v1/admin/fixes/dispatch` (the report
+page, the API, and an MCP key's approval, which runs the same checks), `dispatchFixForReport` (Slack,
+Linear, voice, pipelines, design actions), fix together (skip code `confirm_first`), a lane's queue
+(`PUT …/queue`, `enqueueReports`), and the worker claim, which passes over such a report.

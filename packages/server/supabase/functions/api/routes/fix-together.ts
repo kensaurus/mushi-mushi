@@ -31,6 +31,7 @@ import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAt
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-together')
@@ -134,10 +135,11 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   const primary = repos.find((r) => r.is_primary) ?? repos[0] ?? null
   const reports = new Map(((reportsRes.data ?? []) as TogetherReport[]).map((r) => [r.id, r]))
 
-  const [attRes, jobsRes, claimed] = await Promise.all([
+  const [attRes, jobsRes, claimed, confirmFirst] = await Promise.all([
     db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', ids),
     db.from('fix_dispatch_jobs').select('report_id, dispatch_metadata').eq('project_id', projectId).in('status', ['queued', 'running']),
     activeWorkClaims(db as never, ids, deps.now()),
+    driftConfirmBlocks(db as never, ids),
   ])
   if (attRes.error || jobsRes.error || 'error' in claimed) return jsonError(c, 'DB_ERROR', 'Could not read what is already being fixed. Try again.', 500)
   const attempts = new Map<string, TogetherAttempt[]>()
@@ -155,6 +157,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
     inFlight,
     claimed: claimed.ids,
     hasRepo: !!primary || !!settings?.github_repo_url,
+    confirmFirst,
     repoId: primary?.id ?? null,
     repoName: primary?.repo_url?.replace(/^https?:\/\/github\.com\//i, '') ?? null,
   })

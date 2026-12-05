@@ -647,7 +647,9 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       )}
       {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
         <p className="mt-2 text-sm text-fg" data-testid="security-drift-saved">
-          Saved earlier to remove: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''}. Tick {saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps {saved.length === 1 ? 'it' : 'them'} and asks why.
+          {f.savedRemoveConfirmed
+            ? <>Saved to remove: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''}. Tick {saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps {saved.length === 1 ? 'it' : 'them'} and asks why.</>
+            : <>Waiting for your confirmation: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''} {saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again. Nothing drops {saved.length === 1 ? 'it' : 'them'} until you tick {saved.length === 1 ? 'it' : 'them'} here and press Fix it.</>}
         </p>
       )}
       {objects.length > 0 && !driftReadOnly && (

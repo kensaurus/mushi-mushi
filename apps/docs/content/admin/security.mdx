@@ -131,7 +131,7 @@ functions.
     no tick box and never go in the fix: not dropped, and not written into this app's migrations.
   - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
     removal, and the line says why. **Meant to be this way?** still works.
-- **A removal you saved earlier** is named in one line; tick it again to keep that choice.
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one

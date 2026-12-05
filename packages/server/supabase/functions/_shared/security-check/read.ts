@@ -92,6 +92,8 @@ export interface SecFindingView {
   drift: { sharedWith: string[]; owned: string[]; unclaimed: string[]; unclaimedCount: number; excludedCount: number; ownerNote: string | null } | null
   /** The objects a person saved earlier to remove on this drift finding (its draft drops them). */
   savedRemove: string[]
+  /** The saved removals were confirmed on the Security page; false = they wait for a person (drift-confirm.ts). */
+  savedRemoveConfirmed: boolean
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
@@ -122,6 +124,7 @@ export function findingView(r: SecReportRow, now: Date = new Date()): SecFinding
     newSinceAccepted: facts.acceptanceLapsed === true && Array.isArray(facts.newSinceAccepted) ? (facts.newSinceAccepted as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 20) : null,
     drift: driftOf(facts),
     savedRemove: driftRemoveOf(r.custom_metadata as Record<string, unknown> | null),
+    savedRemoveConfirmed: ((r.custom_metadata ?? {}) as { security_check?: { remove?: { confirmed?: unknown } } }).security_check?.remove?.confirmed === true,
     fixPrUrl: r.fix_pr_url,
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,

@@ -222,7 +222,8 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
         if (notOwn.length) { skip(`${input.sharedLine} Not this app's own: ${notOwn.slice(0, 3).join(', ')}${notOwn.length > 3 ? ` and ${notOwn.length - 3} more` : ''}.`); continue }
       }
       const next = setDriftChoices(migration, new Set(objects))
-      if (objects.length) sc.remove = { objects, reason: input.reason, at: today, by: userId }
+      // Chosen on the Security page (decide is console-only): confirmed, so a fix may drop them (drift-confirm.ts).
+      if (objects.length) sc.remove = { objects, reason: input.reason, at: today, by: userId, confirmed: true }
       else delete sc.remove
       const kept = inDraft.size - objects.length
       moves.push({

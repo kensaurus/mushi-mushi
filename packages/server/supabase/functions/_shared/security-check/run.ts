@@ -34,6 +34,7 @@ import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
 import { attributeDrift, type Sibling } from './drift-owner.ts'
+import { driftRemovalAwaitingConfirm } from './drift-confirm.ts'
 import {
   applyAuthSettings,
   baseFinding,
@@ -649,7 +650,9 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     // fresh draft, so a scan never puts back what they chose (and a running fix is not undone).
     // On a shared database the draft holds only this app's own objects (drift-owner.ts), so a
     // saved choice for any other object has no block to apply to.
-    const removed = found.ruleId === 'live_only' && found.migration ? driftRemoveOf(prev?.custom_metadata) : []
+    // A plan saved before a person confirmed it on the Security page (drift-confirm.ts) is not applied:
+    // the draft keeps those objects until they are ticked and confirmed there.
+    const removed = found.ruleId === 'live_only' && found.migration && !driftRemovalAwaitingConfirm(prev ? { environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: prev.custom_metadata } : null) ? driftRemoveOf(prev?.custom_metadata) : []
     const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
     const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     if (f.accepted) {

@@ -704,8 +704,13 @@ describe('made outside your migrations', () => {
     expect(un.textContent).toContain('public.hear_hear_x')
     expect(un.textContent).toContain('and 5 more')
     expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
-    // A choice saved earlier is named, so a Keep badge never hides a saved drop.
-    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toContain('Saved earlier to remove: public.grant_admin. Tick it again to keep that choice')
+    // A plan saved before this page asked again is named as waiting, and its box is not ticked.
+    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: public.grant_admin was saved to remove before this page asked again. Nothing drops it until you tick it here and press Fix it.')
+    act(() => root.unmount())
+    root = createRoot(host)
+    state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'], savedRemoveConfirmed: true }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
+    render()
+    expect(host.querySelector('[data-testid="security-drift-saved"]')!.textContent).toContain('Saved to remove: public.grant_admin. Tick it again to keep that choice')
   })
 
   it('a shared database where nothing is this app\'s: no tick boxes, no Fix it, the reason on the line', async () => {

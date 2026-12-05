@@ -51,6 +51,8 @@ export interface SecFindingView {
   drift?: { sharedWith: string[]; owned: string[]; unclaimed: string[]; unclaimedCount: number; excludedCount: number; ownerNote: string | null } | null
   /** Objects saved earlier to remove on a drift finding (its draft drops them). */
   savedRemove?: string[]
+  /** False: saved before a person confirmed them on this page; no fix drops them until then. */
+  savedRemoveConfirmed?: boolean
   fixPrUrl: string | null
   firstSeenAt: string
   updatedAt: string | null
