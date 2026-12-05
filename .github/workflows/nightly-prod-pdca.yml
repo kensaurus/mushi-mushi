@@ -1,151 +1,119 @@
 # FILE: .github/workflows/nightly-prod-pdca.yml
-# PURPOSE: Run the full PDCA dogfood suite against the *production* Supabase
-#          stack every night so we catch regressions that the PR-time e2e
-#          (which uses a local ephemeral stack) can't see — stale env keys,
-#          expired API tokens, cron jobs silently disabled, schema drift,
-#          and LLM provider outages. The PR-time e2e in ci.yml still
-#          exists and tests the local stack before merge; this runs the
-#          same spec against the live pipeline after deploy has settled.
+# PURPOSE: Run the Playwright console suite (examples/e2e-dogfood) every night
+#          against the LIVE console, https://mushi.kensaur.us, signed in as the
+#          dedicated QA account. It catches what unit tests can't: a deploy that
+#          broke a page, a retired route that stopped redirecting, a sign-in
+#          regression, an edge function that 500s.
 #
-# On failure the workflow also opens / updates a GitHub issue so we see
-# the regression without having to open the Actions tab. Secrets required:
-#   - PROD_SUPABASE_URL            (full https://<ref>.supabase.co URL)
-#   - PROD_SUPABASE_ANON_KEY       (for auth.signInWithPassword)
-#   - PROD_SUPABASE_SERVICE_ROLE_KEY (service-role for DB reads)
-#   - PROD_E2E_TEST_EMAIL          (test@mushimushi.dev or equivalent)
-#   - PROD_E2E_TEST_PASSWORD       (matching password from .env.local)
-#   - PROD_MUSHI_PROJECT_ID        (seeded glot.it project UUID)
-#   - PROD_MUSHI_API_KEY           (mushi_... ingest key)
+# This is the suite's only CI home. ci.yml's old "E2E (full-PDCA dogfood)" job
+# needed a local Supabase stack (Docker) and never ran; a live-console run on a
+# pull request would test production, not the PR's code.
 #
-# Flip `ENABLE_NIGHTLY_PROD_PDCA` repo variable to 'true' to activate.
+# Runner and cost (owner, 2026-12-05: no paid Actions minutes):
+#   - runs on the owner's own runner: vars.E2E_RUNNER = kensaurus-local (kci).
+#     Not vars.LINUX_RUNNER: on this repo that variable would also move
+#     publish-selfhost-images.yml's Docker job onto kci, whose image has no
+#     Docker. The job is skipped while E2E_RUNNER is unset;
+#   - only `schedule` and `workflow_dispatch` reach the job. There is no
+#     pull_request trigger, so a fork PR can never run code on the self-hosted
+#     runner, and the repository guard stops a fork's copy of this workflow;
+#   - once a day; no artifacts (see "No artifacts" below).
+#   - no step-security/harden-runner here: its action targets GitHub-hosted
+#     runners, and no kci repo uses it.
+#
+# Read-only against production, enforced: tests/fixtures.ts aborts every
+# browser write to the backend that a spec did not stub, and fails the test if
+# it was a console API or table write. Specs that write through direct API
+# calls (full-pdca, user-story-triage, teams, pipeline-closed-loop, the Cursor
+# live tier) skip unless E2E_ALLOW_WRITES=1, which is never set here.
+#
+# The log is public too: CI uses ci-reporter.ts, which prints results and the
+# spec side of a failure, never what the page showed.
+#
+# Secrets: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (already used by the
+# admin deploy), TEST_USER_EMAIL, TEST_USER_PASSWORD (the QA account).
+# Variables: ENABLE_E2E_CI=true turns it on; E2E_RUNNER picks the runner;
+# MUSHI_E2E_PROJECT_ID (optional) picks the project the specs open.
+#
+# No artifacts: the repo is public, and a Playwright report shows real project
+# names and holds the sign-in request. playwright.config.ts keeps no trace,
+# video or screenshot when CI is set, and nothing is uploaded.
 
-name: Nightly Prod PDCA
+name: Nightly e2e (live console)
 
 on:
   schedule:
-    # 07:00 UTC nightly — after London dev hours, before SF wake up. Gives
-    # the ops-on-call a clear signal with their morning coffee.
+    # 07:00 UTC, once a day.
     - cron: '0 7 * * *'
   workflow_dispatch: {}
 
 concurrency:
-  group: nightly-prod-pdca
+  group: nightly-e2e-live-console
   cancel-in-progress: false
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
-  # CREDENTIAL ISOLATION: mint-jwt holds E2E auth credentials (email +
-  # password). The pdca job holds the DB service-role key. Splitting these
-  # into separate jobs ensures no single runner context ever holds both —
-  # a compromised action dependency in one job cannot exfiltrate the other.
-  mint-jwt:
-    name: Mint prod admin JWT
-    if: ${{ vars.ENABLE_NIGHTLY_PROD_PDCA == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      jwt: ${{ steps.jwt.outputs.jwt }}
+  e2e:
+    name: E2E (live console)
+    if: ${{ vars.ENABLE_E2E_CI == 'true' && vars.E2E_RUNNER != '' && github.repository == 'kensaurus/mushi-mushi' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ${{ vars.E2E_RUNNER }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      CI: 'true'
+      MUSHI_ADMIN_URL: https://mushi.kensaur.us
+      MUSHI_DOCS_URL: https://kensaur.us/mushi-mushi/docs
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+      TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      MUSHI_E2E_PROJECT_ID: ${{ vars.MUSHI_E2E_PROJECT_ID }}
     steps:
-      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
-        with:
-          egress-policy: audit
-
-      # No checkout required — the auth step is pure HTTP via built-in Node.
-      - name: Mint admin JWT
-        id: jwt
-        env:
-          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
-          ANON_KEY: ${{ secrets.PROD_SUPABASE_ANON_KEY }}
-          EMAIL: ${{ secrets.PROD_E2E_TEST_EMAIL }}
-          PASSWORD: ${{ secrets.PROD_E2E_TEST_PASSWORD }}
-        run: |
-          JWT=$(node -e "
-            const url = process.env.SUPABASE_URL + '/auth/v1/token?grant_type=password';
-            fetch(url, {
-              method: 'POST',
-              headers: { apikey: process.env.ANON_KEY, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email: process.env.EMAIL, password: process.env.PASSWORD }),
-            })
-              .then(r => r.json())
-              .then(j => { if (!j.access_token) { console.error(j); process.exit(1); } process.stdout.write(j.access_token); })
-          ")
-          echo "::add-mask::$JWT"
-          echo "jwt=$JWT" >> "$GITHUB_OUTPUT"
-
-  pdca:
-    name: Full PDCA against prod
-    needs: [mint-jwt]
-    if: ${{ vars.ENABLE_NIGHTLY_PROD_PDCA == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      # SUPPLY-CHAIN HARDENING: this job has access to PROD_SUPABASE_*
-      # secrets, so the runner must be hardened. See release.yml for the
-      # full rationale. NOTE: PROD_E2E_TEST_PASSWORD is NOT in scope here —
-      # it was only used in the mint-jwt job above.
-      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
 
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: 24
+
+      - name: Check the QA account secrets are set
+        run: |
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY TEST_USER_EMAIL TEST_USER_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::secret $v is not set"; exit 1; fi
+          done
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
-        run: pnpm --filter @mushi-mushi/e2e-dogfood install-browsers
+      - name: Build the packages the suite imports (and the CLI it runs)
+        run: pnpm turbo run build --filter=@mushi-mushi/e2e-dogfood^... --filter=@mushi-mushi/cli
 
-      - name: Run full-PDCA against prod
-        env:
-          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
-          MUSHI_API_URL: ${{ secrets.PROD_SUPABASE_URL }}/functions/v1/api
-          MUSHI_ADMIN_URL: ${{ secrets.PROD_SUPABASE_URL }}/functions/v1/api
-          MUSHI_ADMIN_JWT: ${{ needs.mint-jwt.outputs.jwt }}
-          MUSHI_PROJECT_ID: ${{ secrets.PROD_MUSHI_PROJECT_ID }}
-          MUSHI_API_KEY: ${{ secrets.PROD_MUSHI_API_KEY }}
-          # Prod nightly uses mocks for Act to avoid opening a real PR
-          # every night. The PDCA dispatch + check + health stages still
-          # exercise live LLM + DB paths, so any regression there surfaces.
-          E2E_LIVE_GITHUB: ''
+      - name: Install Chromium
+        run: pnpm --filter @mushi-mushi/e2e-dogfood exec playwright install --with-deps chromium
+
+      - name: Run the console suite against the live console
         run: pnpm --filter @mushi-mushi/e2e-dogfood exec playwright test
 
-      - name: Upload Playwright report
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
-        with:
-          name: nightly-prod-pdca-report
-          path: examples/e2e-dogfood/playwright-report/
-          retention-days: 7
-
       - name: Open / update regression issue on failure
-        if: failure()
+        if: failure() && github.event_name == 'schedule'
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
         with:
           script: |
-            const title = '[nightly-pdca] production regression detected'
+            const title = '[nightly-e2e] live console regression detected'
             const body = [
-              `The nightly prod PDCA suite failed at ${new Date().toISOString()}.`,
+              `The nightly live-console e2e suite failed at ${new Date().toISOString()}.`,
               '',
               `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               '',
-              'Stages (Plan / Plan-dedup / Do / Check / Act / Health) exercise the',
-              'live Supabase + Edge Functions + LLM pipeline against the seeded',
-              'dogfood project. See the playwright-report artifact for per-stage',
-              'failure details; rotate credentials or trigger an ops incident as',
-              'appropriate.',
+              'The run log lists each failing spec and its assertion. No report is',
+              'uploaded (public repo); re-run the spec locally against the console',
+              'with the QA account to see the trace.',
               '',
-              'This issue is deduped on title — each failure appends a comment',
-              'so the timeline is obvious without issue noise.',
+              'This issue is deduped on title: each failure adds a comment.',
             ].join('\n')
             const { data: existing } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
@@ -167,6 +135,6 @@ jobs:
                 repo: context.repo.repo,
                 title,
                 body,
-                labels: ['nightly-pdca', 'production', 'pdca-regression'],
+                labels: ['nightly-pdca', 'production'],
               })
             }
