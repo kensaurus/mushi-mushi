@@ -36,7 +36,7 @@ describe('pipeline run statuses', () => {
 })
 
 describe('laneStateWord (live walk 2026-12-05)', () => {
-  it('says a CLI wait state in plain words, and passes the console's own words through', () => {
+  it('says a CLI wait state in plain words, and passes the console words through', () => {
     expect(laneStateWord('slot-wait')).toBe('waiting for a free agent space')
     expect(laneStateWord('gh-quota-wait')).toBe('waiting for GitHub calls')
     expect(laneStateWord('mem-wait')).toBe('waiting for free memory')
