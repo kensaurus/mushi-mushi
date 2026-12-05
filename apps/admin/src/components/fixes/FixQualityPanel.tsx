@@ -229,7 +229,7 @@ export function FixQualityPanel({ fixId }: Props) {
                     )}
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
-                  {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}
+                  {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted wrap-anywhere">{c.detail}</p>}
                   {c.id === 'screens' && screensCoverageLine(c.evidence) ? (
                     <p className="mt-0.5 text-fg-faint" data-testid="fix-quality-screens-coverage">
                       {screensCoverageLine(c.evidence)}
