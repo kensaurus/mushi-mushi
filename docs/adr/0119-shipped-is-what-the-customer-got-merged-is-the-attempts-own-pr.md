@@ -1,4 +1,4 @@
-# 0118. Shipped is what the customer got; merged is the attempt's own PR
+# 0119. Shipped is what the customer got; merged is the attempt's own PR
 
 Status: Accepted (2026-12-05). The lead of the 2026-12-05 run decided it on the owner's
 delegation, after a pipeline audit found closed fix PRs recorded as merged.

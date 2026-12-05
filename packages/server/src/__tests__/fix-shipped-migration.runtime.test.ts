@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/fix-shipped-migration.runtime.test.ts
- * PURPOSE: Migration 20261205300000 on a real Postgres (PGlite): a fix whose
+ * PURPOSE: Migration 20261205300100 on a real Postgres (PGlite): a fix whose
  *          change shipped in a batch PR keeps its own closed PR (merged_at
  *          null) and gets shipped_at; an own merge gets shipped_at from the
  *          trigger; the correction runs once; combined fixes (ADR 0111) carry
@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const dir = resolve(__dirname, '../../supabase/migrations')
 const TOGETHER = readFileSync(resolve(dir, '20261204700000_fix_together.sql'), 'utf8')
-const MIGRATION = readFileSync(resolve(dir, '20261205300000_fix_attempts_shipped_vs_merged.sql'), 'utf8')
+const MIGRATION = readFileSync(resolve(dir, '20261205300100_fix_attempts_shipped_vs_merged.sql'), 'utf8')
 
 const P = '00000000-0000-0000-0000-00000000000a'
 const A = (n: number) => `00000000-0000-0000-0000-0000000002${String(n).padStart(2, '0')}`
@@ -29,7 +29,7 @@ async function attempt(id: string): Promise<Record<string, unknown>> {
 }
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v)
 
-describe('migration 20261205300000_fix_attempts_shipped_vs_merged on Postgres', () => {
+describe('migration 20261205300100_fix_attempts_shipped_vs_merged on Postgres', () => {
   beforeAll(async () => {
     db = new PGlite()
     await db.waitReady
