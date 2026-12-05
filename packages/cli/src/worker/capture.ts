@@ -53,8 +53,8 @@ import {
   type CaptureStage,
   type CaptureTarget,
 } from './capture-protocol.js'
-import { walkLinks } from './capture-links.js'
-import { EXPO_ROUTER_APP_PARENTS, EXPO_ROUTER_DIRS, expoRouterRoutes, parseLinkSchemes, pickLinkScheme, withAppRoutes } from './capture-routes.js'
+import { clearSystemDialogs, walkLinks } from './capture-links.js'
+import { EXPO_ROUTER_APP_PARENTS, EXPO_ROUTER_DIRS, expoRouterRoutes, parseLinkSchemes, pickLinkScheme, systemDialogReason, withAppRoutes } from './capture-routes.js'
 
 /** A whole capture: the emulator's boot, the screens and the scoring. The lease (45 min) is renewed by the heartbeat. */
 const CAPTURE_TIMEOUT_MS = 40 * 60_000
@@ -372,6 +372,19 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       if (g?.shows) o.log("  Mushi's own report sheet stayed open over this screen")
       await shot(file)
     }
+    // A system dialog over the app ("System UI isn't responding" on a busy emulator) is pressed away
+    // and looked for again; one that stays means the screen is never photographed (2026-12-05).
+    const dumpXml = async () => uiautomatorXml((await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).stdout)
+    const clearDialogs = () =>
+      clearSystemDialogs({
+        dump: dumpXml,
+        tap: async (x, y) => void (await adb(['-s', dev, 'shell', 'input', 'tap', String(x), String(y)], 15_000)),
+        back: async () => void (await adb(['-s', dev, 'shell', 'input', 'keyevent', '4'], 15_000)),
+        wait: () => sleep(3000, o.signal),
+        log: o.log,
+      })
+    let blocked = 0
+    let lastDialog: string | null = null
     // The installed app's own facts: its version, and the link scheme it answers (ADR 0113).
     const pkgInfo = (await adb(['-s', dev, 'shell', 'dumpsys', 'package', t.appId], 30_000)).stdout
     const linkScheme = pickLinkScheme(parseLinkSchemes(pkgInfo))
@@ -401,7 +414,8 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         openLink: (url) => adb(['-s', dev, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', url, t.appId], 30_000),
         settle: async (launch) => sleep(launch ? 6000 : LINK_SETTLE_MS, o.signal),
         shoot: (dir) => cleanShot(join(dir, 'settled.png')),
-        dump: async () => uiautomatorXml((await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).stdout),
+        dump: dumpXml,
+        clearDialogs,
         writeFile: (file, body) => writeFileSync(file, body),
         join,
         log: o.log,
@@ -410,6 +424,8 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       if (o.signal.aborted) return captureOutcome(stage, { aborted: true })
       if (timedOut()) return captureOutcome(stage, { timedOut: true })
       taken = walked.taken
+      blocked = walked.blocked
+      lastDialog = walked.dialog
       if (walked.notChecked || walked.skipped) o.log(`  ${walked.notChecked} screen(s) not checked, ${walked.skipped} route(s) left out`)
     } else {
       const pages = cdp ? t.pages : t.pages.filter((p) => p.path === null)
@@ -427,16 +443,24 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
           await sleep(6000, o.signal)
         }
         await settle()
+        const dialog = await clearDialogs()
+        if (dialog) {
+          o.log(`  ${p.label}: a system dialog ("${dialog}") stayed over the app, not photographed`)
+          blocked++
+          lastDialog = dialog
+          continue
+        }
         await cleanShot(join(dir, 'settled.png'))
         const title = cdp ? await cdp.send<{ result?: { value?: unknown } }>('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, 5000).catch(() => null) : null
         const facts = { key: p.key, path: p.path ?? '/', label: p.label, ...(typeof title?.result?.value === 'string' && title.result.value ? { title: String(title.result.value).slice(0, 200) } : {}) }
         writeFileSync(join(dir, 'facts.json'), JSON.stringify(facts))
-        const xml = uiautomatorXml((await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).stdout)
+        const xml = await dumpXml()
         if (xml) writeFileSync(join(dir, 'window.xml'), xml)
         taken++
       }
     }
-    if (!taken) throw new Stop('capture', 'no screen was taken')
+    if (!taken) throw new Stop('capture', lastDialog ? systemDialogReason(lastDialog) : 'no screen was taken')
+    if (blocked) o.log(`  ${blocked} screen(s) left out: a system dialog stayed over the app`)
 
     // 6. Which build these screens show, then the upload and the scores.
     const ver = parseDumpsysVersion(pkgInfo)
