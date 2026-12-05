@@ -1,5 +1,15 @@
 # mushi-mushi
 
+## 1.41.2
+
+### Patch Changes
+
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+  - @mushi-mushi/cli@0.46.0
+
 ## 1.41.1
 
 ### Patch Changes
