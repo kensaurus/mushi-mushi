@@ -20,21 +20,15 @@ is audited.
 | Mushi merges or reverts wrongly | Merges | the app's owner or admin |
 | AI calls run away or misbehave | AI calls | the app's owner or admin |
 | Any of these on every app | the same switches under **Platform** | the Mushi operator only |
-| The SDK widget breaks customers' sites | **Widget on your site** (project) or **Platform > Widget** | owner/admin; operator for platform |
 
-The widget switch (ADR 0122) reaches a site on its next page load, after at
-most about 6 minutes. `/v1/sdk/config` may be cached for 60 s, plus
-stale-while-revalidate for 300 s. It works only in SDK versions that know the
-switch (the `@mushi-mushi/web` release whose CHANGELOG says "widget switch",
-and every later one). Older versions keep running:
-roll the npm tag back instead (step 4).
+There is no switch for the SDK widget on customers' sites yet. If a widget
+release breaks sites, move the npm tag back (step 4).
 
-If the console itself is down, these SQL fallbacks do the same thing. Run them
+If the console itself is down, this SQL fallback does the same thing. Run it
 in the Supabase SQL editor as an operator, and write the reason:
 
 ```sql
-select public.safety_set_switches(null, '<operator user id>', true, true, true, false, '<reason>');  -- platform: dispatch, fix, merge
-select public.safety_set_widget_switch(null, '<operator user id>', true, null, '<reason>');          -- platform: widget off, all versions
+select public.safety_set_switches(null, '<operator user id>', true, true, true, false, '<reason>');  -- platform: fix, dispatch, merge
 ```
 
 ## 2. Edge functions (the API and every worker)
@@ -77,8 +71,11 @@ build's, which is expected. Then merge the revert PR on master, as in step 2.5.
 
 ## 4. npm packages (CLI, SDK, MCP)
 
-Releases go to `next` first and move to `latest` after a soak
-(DEPLOYMENT.md, "Staged npm release"). To undo a promoted version:
+Releases run 48 h as `X.Y.Z-next.<datetime>` builds on `next` and move to
+`latest` after that soak (DEPLOYMENT.md, "Staged npm release"). A bad `-next`
+build needs no rollback: the next soak build replaces it. To undo a promoted
+version, a maintainer logged in to npm runs (CI has no dist-tag access under
+trusted publishing):
 
 ```bash
 npm view @mushi-mushi/<package> dist-tags
@@ -88,6 +85,9 @@ npm dist-tag add @mushi-mushi/<package>@<previous> latest
 The script tag on customers' sites loads `@mushi-mushi/web@1` from jsDelivr,
 which caches for up to 12 hours. After moving the tag, purge that file:
 `curl -s https://purge.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js`.
+Check which version it serves (`curl -sI` the same URL, header `x-jsd-version`).
+If it still serves the bad version (jsDelivr may resolve `@1` to the highest
+stable version, not to `latest`), publish a patch that reverts the change.
 
 ## 5. Database migrations
 
@@ -107,7 +107,8 @@ stops using it. That is what keeps step 2 safe.
 
 - Turn the step 1 switches back off in the console, one at a time, with a
   reason, and watch Health > Safety stops for an hour.
-- Write what happened in the release PR and in `docs/CHANGELOG.md`.
+- Write what happened in the release PR, and in a changeset for each package
+  that changed (`docs/CHANGELOG.md` is generated from them).
 
 ## Rollback note (paste into every release PR)
 
