@@ -36,6 +36,8 @@ export interface AppInputs {
   stripeFxShare: number
   category: BenchmarkCategory
   conversionOverride: number | null
+  /** The owner marked the app as not sold: no price, no target; its cost still counts. */
+  notSold: boolean
   updatedAt: string | null
 }
 
@@ -65,8 +67,10 @@ export interface BreakEvenResponse {
     target: number | null
     appsWithTarget: number
     appsNever: number
-    /** Apps on the assumed price: no connector reads one and none is entered. */
+    /** Apps on the assumed price: no connector reads one and none is entered (apps not sold left out). */
     appsPriceAssumed: number
+    /** Apps the owner marked as not sold. */
+    appsNotSold: number
     gapUsd: number | null
   }
   /** Things to do so a figure stops being overstated, e.g. setting an app's table prefixes. */
@@ -540,6 +544,7 @@ export async function buildBreakEven(
       stripeFxShare: num(r?.stripe_fx_share) ?? 0,
       category: isBenchmarkCategory(r?.category) ? r.category : 'overall',
       conversionOverride: num(r?.conversion_override),
+      notSold: r?.not_sold === true,
       updatedAt: (r?.updated_at as string | undefined) ?? null,
     }
     const lines = resolved.lines.filter((l) => l.projectId === p.id)
@@ -558,6 +563,7 @@ export async function buildBreakEven(
         override: inputs.conversionOverride,
         measured: payers.state === 'known' && newCustomers !== null ? { payers: payers.count, newCustomers, window: '28 days' } : null,
       },
+      notSold: inputs.notSold,
     })
     return { projectId: p.id, name: p.name, inputs, cost, lines, superseded: resolved.superseded.filter((l) => l.projectId === p.id), result }
   })
@@ -590,7 +596,8 @@ export async function buildBreakEven(
     }
   }
   // A target on the assumed price is shown on its row, marked, but never added into the team's target or gap.
-  const counted = apps.filter((a) => a.inputs.price.source !== 'assumed')
+  // An app marked not sold has no target, so it is never in the team's target or gap either.
+  const counted = apps.filter((a) => a.inputs.price.source !== 'assumed' && !a.inputs.notSold)
   const withTarget = counted.filter((a) => a.result.target !== null)
   const gaps = counted.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)
   const org = orgInputs.rows[0]
@@ -609,7 +616,8 @@ export async function buildBreakEven(
       target: withTarget.length ? withTarget.reduce((n, a) => n + (a.result.target ?? 0), 0) : null,
       appsWithTarget: withTarget.length,
       appsNever: apps.filter((a) => a.result.state === 'never').length,
-      appsPriceAssumed: apps.filter((a) => a.inputs.price.source === 'assumed').length,
+      appsPriceAssumed: apps.filter((a) => a.inputs.price.source === 'assumed' && !a.inputs.notSold).length,
+      appsNotSold: apps.filter((a) => a.inputs.notSold).length,
       gapUsd: gaps.length ? round2(gaps.reduce((n, g) => n + g, 0)) : null,
     },
     followUps: [...new Set(followUps)],

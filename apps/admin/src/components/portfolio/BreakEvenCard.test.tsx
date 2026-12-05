@@ -326,6 +326,32 @@ describe('BreakEvenCard', () => {
     expect(button('Create an importer key', panel)).toBeUndefined()
   })
 
+  it('an app marked not sold reads Not sold with no target, the headline counts it, and the form saves the choice', async () => {
+    const gamma: BreakEvenApp = { ...BETA, name: 'Gamma', inputs: { ...BETA.inputs, notSold: true }, result: { ...BETA.result, state: 'not_sold', target: null, caveat: 'Marked not sold: its cost counts in the team total, and it has no paying-customer target.' } }
+    mocks.data.value = { ...DATA, apps: [ALPHA, gamma], totals: { ...DATA.totals, appsNotSold: 1, appsPriceAssumed: 0 } }
+    await render()
+    expect(cell('Gamma', 'break-even-target').textContent).toBe('Not sold')
+    expect(container.querySelector('[data-testid="break-even-headline"]')!.textContent).toContain('1 app not sold')
+    expect(container.querySelector('[data-testid="break-even-headline"]')!.textContent).not.toContain('assumed price')
+    await act(async () => {
+      button('How?', rowOf('Gamma'))!.click()
+      await flush()
+    })
+    expect(container.querySelector('[data-testid="break-even-price-source"]')!.textContent).toBe('Price: none: marked not sold, so this app has no target.')
+    expect(container.querySelector('[data-testid="break-even-payers-connect"]')).toBeNull()
+    const box = container.querySelector<HTMLInputElement>('[data-testid="break-even-not-sold"]')!
+    expect(box.checked).toBe(true)
+    await act(async () => {
+      box.click()
+      await flush()
+    })
+    await act(async () => {
+      button('Save', container.querySelector('[data-testid="break-even-price-form"]')!)!.click()
+      await flush()
+    })
+    expect(JSON.parse(String((mocks.apiFetch.mock.calls.at(-1)![1] as RequestInit).body))).toMatchObject({ notSold: false })
+  })
+
   it('members get no importer key button', async () => {
     mocks.data.value = { ...DATA, canEdit: false }
     await render()

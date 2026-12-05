@@ -309,6 +309,22 @@ function seed(extra: Record<string, unknown[]> = {}): FakeDb {
 const app = (b: Awaited<ReturnType<typeof derive.buildBreakEven>>, id: string) => b.apps.find((a) => a.projectId === id)!
 
 describe('the break-even view of a team', () => {
+  it('an app marked not sold keeps its cost in the team total but has no price, target or gap, and no assumed price', async () => {
+    const row = (pid: string, not_sold: boolean) => ({ organization_id: ORG, project_id: pid, prices: [], table_prefixes: [], mix_app_store: null, mix_play: null, mix_stripe: null, stripe_fx_share: 0, category: 'overall', conversion_override: null, not_sold })
+    const projects = [{ id: P1, name: 'Alpha', slug: 'alpha' }, { id: P3, name: 'Gamma', slug: 'gamma' }]
+    const before = await derive.buildBreakEven(seed() as never, { organizationId: ORG, projects, canEdit: true, now: NOW })
+    const after = await derive.buildBreakEven(seed({ break_even_app_inputs: [row(P3, true)] }) as never, { organizationId: ORG, projects, canEdit: true, now: NOW })
+    expect(app(before, P3).result.target).not.toBeNull()
+    expect(before.totals.appsPriceAssumed).toBe(2)
+    const gamma = app(after, P3)
+    expect(gamma.inputs.notSold).toBe(true)
+    expect(gamma.result).toMatchObject({ state: 'not_sold', target: null, gapUsd: null, installs: null, caveat: expect.stringMatching(/^Marked not sold/) })
+    expect(after.totals).toMatchObject({ appsNotSold: 1, appsPriceAssumed: 1 })
+    // Its cost still counts.
+    expect(after.totals.monthlyCostUsd).toBe(before.totals.monthlyCostUsd)
+    expect(after.totals.target).toBe(before.totals.target === null ? null : before.totals.target)
+  })
+
   it('a RevenueCat project shared by two apps with 0 subscriptions gives each an exact 0; an unbound app is not connected', async () => {
     const b = await derive.buildBreakEven(seed() as never, { organizationId: ORG, projects: [{ id: P1, name: 'Alpha', slug: 'alpha' }, { id: P2, name: 'Beta', slug: 'beta' }, { id: P3, name: 'Gamma', slug: 'gamma' }], canEdit: true, now: NOW })
     expect(app(b, P1).result.payers).toMatchObject({ state: 'known', count: 0 })
@@ -505,6 +521,13 @@ describe('break-even routes', () => {
     // Left out of a later body, the prefixes stay.
     expect((await a.call('PUT', `${base}/apps/${P1}`, { body: { ...put, tablePrefixes: undefined } })).status).toBe(200)
     expect((await a.call('GET', `${base}/sources`)).body.data.apps.find((x: { projectId: string }) => x.projectId === P1).tablePrefixes).toEqual(['al_'])
+    // Marked not sold: saved, read back, and the app has no target. Left out of a later body, it stays.
+    expect((await a.call('PUT', `${base}/apps/${P1}`, { body: { ...put, notSold: true } })).status).toBe(200)
+    expect((await a.call('PUT', `${base}/apps/${P1}`, { body: { ...put, notSold: 'yes' } })).status).toBe(400)
+    expect((await a.call('PUT', `${base}/apps/${P1}`, { body: put })).status).toBe(200)
+    const notSold = (await a.call('GET', base)).body.data.apps.find((x: { projectId: string }) => x.projectId === P1)
+    expect(notSold.inputs.notSold).toBe(true)
+    expect(notSold.result).toMatchObject({ state: 'not_sold', target: null })
   })
 
   it('a connector price wins over an entered one: the RevenueCat current offering for the app whose Play package matches, and Stripe list prices', async () => {

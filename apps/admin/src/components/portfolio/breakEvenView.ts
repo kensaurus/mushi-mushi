@@ -70,7 +70,7 @@ export const CONNECT_PAYMENTS_PATH = '/portfolio?tab=spend#portfolio-connectors'
  */
 export function payersConnectHint(a: BreakEvenApp): string | null {
   const p = a.result.payers
-  if (p.state === 'known' || p.sources.some((s) => s.state === 'shared_unsplit' || s.state === 'error')) return null
+  if (a.inputs.notSold || p.state === 'known' || p.sources.some((s) => s.state === 'shared_unsplit' || s.state === 'error')) return null
   const { appStore, play, stripe } = a.inputs.mix
   const store = appStore + play > 0
   const web = stripe > 0 || !store
@@ -110,6 +110,8 @@ export function targetCell(a: BreakEvenApp): Cell {
       return { text: '—', muted: true, title: 'No cost yet, so no target.' }
     case 'no_price':
       return { text: 'Set a price', tone: 'neutral', title: 'A target needs the price one payer pays.' }
+    case 'not_sold':
+      return { text: 'Not sold', tone: 'neutral', title: 'Marked not sold: its cost counts in the team total, and it has no target. Change it under How?.' }
     case 'never':
       return { text: 'Never at this price', tone: 'danger', title: `Each ${r.unit === 'sale' ? 'sale' : 'payer'} costs more than it brings: margin ${formatUsd(r.marginUsd ?? 0)}.` }
     default: {
@@ -151,12 +153,13 @@ export function headline(d: BreakEvenResponse): string {
   if (t.appsWithCost === 0 && d.unattributed.usd === 0) return 'Import a bill or run the estimator to set a target.'
   const parts = [`${formatUsd(t.monthlyCostUsd)} a month to cover across ${plural(t.appsWithCost, 'app')}`]
   // Apps whose payers are not known are named, so a team total never reads as complete when it is not.
-  const unknown = d.apps.filter((a) => a.result.payers.state === 'unknown').length
+  const unknown = d.apps.filter((a) => !a.inputs.notSold && a.result.payers.state === 'unknown').length
   const partial = unknown > 0 ? ` (${plural(unknown, 'app')} not counted)` : ''
   parts.push(t.payersNow === null ? 'paying customers not connected' : `${plural(t.payersNow, 'paying customer')} now${partial}`)
   if (t.target !== null) parts.push(`target ${t.target.toLocaleString('en-US')} across ${plural(t.appsWithTarget, 'priced app')}`)
   if (t.gapUsd !== null && t.gapUsd > 0) parts.push(`${formatUsd(t.gapUsd)} a month still uncovered${partial}`)
   if (t.appsPriceAssumed > 0) parts.push(`${plural(t.appsPriceAssumed, 'app')} on an assumed price`)
+  if ((t.appsNotSold ?? 0) > 0) parts.push(`${plural(t.appsNotSold ?? 0, 'app')} not sold`)
   return `${parts.join(' · ')}.`
 }
 
@@ -179,6 +182,7 @@ function priceOptionText(o: PriceOption): string {
 
 /** Where an app's prices come from, in words: the source order is connector, entered, assumed. */
 export function priceSourceText(a: BreakEvenApp): string {
+  if (a.inputs.notSold) return 'none: marked not sold, so this app has no target.'
   const p = a.inputs.price
   const others = p.options.filter((o) => o !== p.chosen && !(o.amount === p.chosen.amount && o.period === p.chosen.period && o.currency === p.chosen.currency))
   const also = others.length ? ` Also sold: ${others.map(priceOptionText).join(', ')}.` : ''

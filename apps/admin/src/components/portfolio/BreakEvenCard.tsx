@@ -116,6 +116,7 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
   const [category, setCategory] = useState<BenchmarkCategory>(i.category)
   const [conv, setConv] = useState(i.conversionOverride === null ? '' : String(Math.round(i.conversionOverride * 10000) / 100))
   const [fx, setFx] = useState(String(Math.round(i.stripeFxShare * 100)))
+  const [notSold, setNotSold] = useState(i.notSold === true)
   const n = (s: string) => (s.trim() === '' ? null : Number(s))
   const setRow = (k: number, patch: Partial<PriceRow>) => setRows(rows.map((r, j) => (j === k ? { ...r, ...patch } : r)))
   const save = () => {
@@ -127,12 +128,17 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
       stripeFxShare: Math.min(1, Math.max(0, (n(fx) ?? 0) / 100)),
       category,
       conversionOverride: n(conv) === null ? null : (n(conv) as number) / 100,
+      notSold,
     })
   }
   return (
     <fieldset className="flex flex-col gap-2 border-t border-edge-subtle pt-2 text-sm" data-testid="break-even-price-form">
       <legend className="pr-2 text-sm font-medium text-fg">Prices and channels</legend>
       <p className="text-xs text-fg-muted">Prices a connected RevenueCat offering or Stripe product reports are used first. These count when none is read.</p>
+      <label className="flex items-center gap-2 text-xs text-fg-secondary">
+        <input type="checkbox" checked={notSold} onChange={(e) => setNotSold(e.target.checked)} data-testid="break-even-not-sold" />
+        This app is not sold (a free app or a portal): count its cost, with no price and no target
+      </label>
       {rows.map((r, k) => (
         <div key={k} className="flex flex-wrap items-end gap-2" data-testid="break-even-price-row">
           <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Price<input aria-label={`Price ${k + 1}, amount`} className={INPUT} inputMode="decimal" value={r.amount} onChange={(e) => setRow(k, { amount: e.target.value })} /></label>
