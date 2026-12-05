@@ -146,7 +146,7 @@ export function screenSignature(xml: string, appId: string): string | null {
 }
 
 function attr(attrs: string, name: string): string | null {
-  const m = new RegExp(`(?:^|\\s)${name.replace(/[-]/g, '\\-')}="([^"]*)"`).exec(attrs)
+  const m = new RegExp(`(?:^|\\s)${name.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}="([^"]*)"`).exec(attrs)
   return m ? m[1]!.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : null
 }
 
