@@ -55,7 +55,6 @@ import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
-import { settlePrUrlWrite, type FixPrClaimDb } from '../../_shared/fix-pr-reuse.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
@@ -1905,43 +1904,12 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       }
     }
 
-    const prUrl = typeof updates.pr_url === 'string' ? updates.pr_url : null;
     const { error } = await db
       .from('fix_attempts')
       .update(updates)
       .eq('id', fixId)
       .in('project_id', projectIds);
-    const settled = await settlePrUrlWrite(db as unknown as FixPrClaimDb, {
-      attemptId: fixId,
-      prUrl,
-      patch: updates,
-      error,
-    });
-    if (settled.action === 'drop_pr') {
-      delete updates.pr_url;
-      delete updates.pr_number;
-      const { error: restError } = await db
-        .from('fix_attempts')
-        .update(updates)
-        .eq('id', fixId)
-        .in('project_id', projectIds);
-      if (restError) return dbError(c, restError);
-    } else if (settled.action === 'taken') {
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'PR_URL_TAKEN',
-            message: 'Another bug already has this pull request. This attempt was not linked to it.',
-          },
-        },
-        409,
-      );
-    } else if (settled.action === 'missing') {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Fix attempt not found' } }, 404);
-    } else if (settled.action === 'unhandled') {
-      return dbError(c, settled.error);
-    }
+    if (error) return dbError(c, error);
 
     if (updates.status === 'completed' && updates.pr_url) {
       const { data: fix } = await db

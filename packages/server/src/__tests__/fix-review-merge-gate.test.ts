@@ -41,7 +41,6 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   background: vi.fn(),
   rate: vi.fn(),
-  reportError: vi.fn(),
   head: { sha: 'sha1' as string | null },
   /** `base.repo` of the PR as GitHub answers it (null: GitHub left it out). */
   base: { id: null as number | null, fullName: null as string | null },
@@ -77,10 +76,7 @@ vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOrigina
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, requireFeature: () => async (_c: unknown, next: () => Promise<void>) => next() }
 })
-vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({
-  reportError: (...a: unknown[]) => mocks.reportError(...a),
-  reportMessage: vi.fn(),
-}))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: (...a: unknown[]) => mocks.audit(...a) }))
 vi.mock('../../supabase/functions/_shared/background.ts', () => ({
   runInBackground: (...a: unknown[]) => mocks.background(...a),
@@ -215,7 +211,6 @@ beforeEach(() => {
   mocks.audit.mockReset().mockResolvedValue(undefined)
   mocks.background.mockReset()
   mocks.rate.mockReset().mockResolvedValue({ allowed: true })
-  mocks.reportError.mockReset()
   mocks.head.sha = 'sha1'
   mocks.base.id = null
   mocks.base.fullName = null
@@ -580,114 +575,6 @@ describe('cross-project and URL spelling (final review of #534)', () => {
       expect(res.status).toBe(400)
       expect(res.json.error.code).toBe('INVALID_PR_URL')
     }
-  })
-
-  const HELD = '3000000f-0000-4000-8000-0000000000e1'
-  const RETRY = '3000000f-0000-4000-8000-0000000000e2'
-  const PR = 'https://github.com/acme/app/pull/50'
-  const prUnique = {
-    partialUniques: {
-      fix_attempts: {
-        keys: ['pr_url'],
-        where: (r: { pr_url?: unknown }) => r.pr_url != null,
-        constraint: 'uq_fix_attempts_pr_url',
-      },
-    },
-  }
-
-  it('a newer attempt of the same bug takes a duplicate PR url without a database error', async () => {
-    db = makeDb(
-      {
-        fix_attempts: [
-          attempt({ id: HELD, pr_url: PR, pr_number: 50, created_at: '2026-12-01T00:00:00.000000Z' }),
-          attempt({ id: RETRY, pr_url: null, pr_number: null, commit_sha: null, status: 'running', created_at: '2026-12-04T00:00:00.000000Z' }),
-        ],
-        fix_merge_queue: [{ id: 'q1', fix_attempt_id: HELD, project_id: P, state: 'queued' }],
-        reports: [{ id: 'rep-1', project_id: P, status: 'classified' }],
-      },
-      {
-        ...prUnique,
-        rpc(_fn, args) {
-          const attempts = db.table('fix_attempts')
-          const holder = attempts.find((r) => r.pr_url === args.p_pr_url && r.id !== args.p_attempt_id)
-          const target = attempts.find((r) => r.id === args.p_attempt_id)
-          if (!holder || !target) return { outcome: 'not_found' }
-          holder.pr_url = null
-          holder.superseded_by = target.id
-          Object.assign(target, (args.p_patch as Record<string, unknown>) ?? {})
-          const queued = db.table('fix_merge_queue').find((r) => r.fix_attempt_id === holder.id && r.state === 'queued')
-          if (queued) queued.state = 'removed'
-          return { outcome: 'transferred', from_attempt_id: holder.id }
-        },
-      },
-    )
-    const res = await call('PATCH', `/v1/admin/fixes/${RETRY}`, { status: 'completed', pr_url: PR, summary: 'retry' })
-    expect(res.status).toBe(200)
-    expect(db.rpcCalls.map((c) => c.fn)).toEqual(['claim_fix_attempt_pr'])
-    expect(db.table('fix_attempts').find((r) => r.id === RETRY)).toMatchObject({ pr_url: PR, status: 'completed', summary: 'retry' })
-    expect(db.table('fix_attempts').find((r) => r.id === HELD)).toMatchObject({ pr_url: null, superseded_by: RETRY })
-    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
-    expect(mocks.reportError).not.toHaveBeenCalled()
-  })
-
-  it('an older attempt keeps the PR on its holder and still saves the rest of the row', async () => {
-    db = makeDb(
-      {
-        fix_attempts: [
-          attempt({ id: HELD, pr_url: PR, pr_number: 50, created_at: '2026-12-04T00:00:00.000000Z' }),
-          attempt({ id: RETRY, pr_url: null, pr_number: null, commit_sha: null, status: 'running', created_at: '2026-12-01T00:00:00.000000Z' }),
-        ],
-        fix_merge_queue: [{ id: 'q1', fix_attempt_id: HELD, project_id: P, state: 'queued' }],
-        reports: [{ id: 'rep-1', project_id: P, status: 'classified' }],
-      },
-      { ...prUnique, rpc: () => ({ outcome: 'not_newer' }) },
-    )
-    const res = await call('PATCH', `/v1/admin/fixes/${RETRY}`, { status: 'completed', pr_url: PR, summary: 'late' })
-    expect(res.status).toBe(200)
-    const held = db.table('fix_attempts').find((r) => r.id === HELD)
-    expect(held).toMatchObject({ pr_url: PR })
-    expect(held?.superseded_by).toBeUndefined()
-    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'queued' })
-    expect(db.table('fix_attempts').find((r) => r.id === RETRY)).toMatchObject({ status: 'completed', summary: 'late', pr_url: null })
-    expect(mocks.reportError).not.toHaveBeenCalled()
-  })
-
-  it('another bug\'s PR is refused, and a different unique violation is still a database error', async () => {
-    db = makeDb(
-      {
-        fix_attempts: [
-          attempt({ id: HELD, report_id: 'rep-other', pr_url: PR, pr_number: 50 }),
-          attempt({ id: RETRY, pr_url: null, pr_number: null, commit_sha: null, status: 'running' }),
-        ],
-      },
-      { ...prUnique, rpc: () => ({ outcome: 'other_report' }) },
-    )
-    const taken = await call('PATCH', `/v1/admin/fixes/${RETRY}`, { status: 'completed', pr_url: PR })
-    expect(taken.status).toBe(409)
-    expect(taken.json.error.code).toBe('PR_URL_TAKEN')
-    expect(db.table('fix_attempts').find((r) => r.id === HELD)?.pr_url).toBe(PR)
-    expect(db.table('fix_attempts').find((r) => r.id === RETRY)?.status).toBe('running')
-    expect(mocks.reportError).not.toHaveBeenCalled()
-
-    db = makeDb(
-      { fix_attempts: [attempt({ id: RETRY, pr_url: null, pr_number: null, commit_sha: null })] },
-      { failWrite: () => ({ code: '23505', message: 'duplicate key value violates unique constraint "fix_attempts_pkey"' }) },
-    )
-    const other = await call('PATCH', `/v1/admin/fixes/${RETRY}`, { status: 'completed', pr_url: 'https://github.com/acme/app/pull/51' })
-    expect(other.status).toBe(500)
-    expect(other.json.error.code).toBe('DB_ERROR')
-    expect(db.rpcCalls).toEqual([])
-    expect(mocks.reportError).toHaveBeenCalled()
-
-    mocks.reportError.mockClear()
-    db = makeDb(
-      { fix_attempts: [attempt({ id: RETRY, pr_url: null, pr_number: null, commit_sha: null })] },
-      { failWrite: () => ({ code: 'XX000', message: 'internal error' }) },
-    )
-    const internal = await call('PATCH', `/v1/admin/fixes/${RETRY}`, { status: 'completed', summary: 'no pr' })
-    expect(internal.status).toBe(500)
-    expect(internal.json.error.code).toBe('DB_ERROR')
-    expect(db.rpcCalls).toEqual([])
   })
 
   it('a completed PATCH with a PR moves an open report to fixing, never a fixed one back (mushi work, 2026-10-24)', async () => {

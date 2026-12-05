@@ -44,6 +44,7 @@ const LEAD_ONLY: Array<[file: string, anchor: string, nth?: number]> = [
   ['webhooks-github-indexer/index.ts', ".in('pr_url', prUrlForms)", 2],
   ['webhooks-github-indexer/index.ts', "select('id, project_id, check_run_status, check_run_conclusion, ci_infra')"],
   ['webhooks-github-indexer/index.ts', ".eq('branch', branch)"],
+  ['_shared/agent-adapters.ts', ".neq('id', target.attemptId)"],
   ['_shared/fix-review-db.ts', ".eq('pr_number', input.number)"],
   ['api/routes/ci-job-debug.ts', ".eq('pr_number', row.pr_number)"],
   ['ci-sync/index.ts', '.or(sweepDueFilter(nowMs))'],
@@ -63,13 +64,6 @@ describe('lookups by pull request read lead attempts only', () => {
       expect(chainAt(read(file), anchor, nth)).toContain(".is('combined_into', null)")
     })
   }
-  // A retry's take-over moved into claim_fix_attempt_pr (2026-12-05): its holder is a lead row too.
-  it('claim_fix_attempt_pr: the holder of a PR URL', () => {
-    const sql = read('../migrations/20261205100000_claim_fix_attempt_pr.sql')
-    const at = sql.indexOf('select * into v_holder')
-    expect(at).toBeGreaterThan(-1)
-    expect(sql.slice(at, sql.indexOf(';', at))).toContain('and combined_into is null')
-  })
 })
 
 describe("one report's own fix and a combined PR", () => {
