@@ -156,13 +156,11 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
     return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, signals: pageSignals(s.facts) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
-  return paths.map((path) => ({
-    path,
-    base: sideOf('base', path),
-    head: sideOf('head', path),
-    spread: spreads.get(path) ?? null,
-    pairwise: parsePairwiseRecord(bySide.get(`head ${path}`)?.pairwise),
-  }))
+  return paths.map((path) => {
+    // Only a page that has a side-by-side look carries one (absent = none asked; ADR 0122).
+    const pairwise = parsePairwiseRecord(bySide.get(`head ${path}`)?.pairwise)
+    return { path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null, ...(pairwise ? { pairwise } : {}) }
+  })
 }
 
 /**

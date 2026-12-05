@@ -24,8 +24,10 @@ function world(ring: 0 | 1, over: { headShot?: boolean } = {}) {
     score,
     score_confirm: score,
     capture_hash: side,
-    facts: null,
-    thumbs: shot ? { scorecard: [`${side}-settings.png`] } : null,
+    // A page that loaded (facts: null reads as "did not load", which is never compared).
+    facts: { path: '/settings', title: 'Settings', headings: ['Settings'], text: 'Your account, notifications and billing.', controls: ['Save'] },
+    // Upload names as the scorecard stores them (<page>/settled.png); the side is in the folder.
+    thumbs: shot ? { scorecard: [`${side}-settings/settled.png`] } : null,
     pairwise: null,
     updated_at: '2026-12-05T23:00:00Z',
   })
