@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { clearSystemDialogs, walkLinks, type LinkPage } from './capture-links.js'
+import { ANIMATION_SCALES, clearSystemDialogs, stillDumper, walkLinks, type LinkPage } from './capture-links.js'
 import { BLANK_SCREEN_REASON, deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, systemDialogIn, systemDialogReason, withAppRoutes } from './capture-routes.js'
 import { expoRouterRoutesIn } from './capture.js'
 import { uiautomatorXml } from './capture-protocol.js'
@@ -246,6 +246,14 @@ describe('walking an app by its links', () => {
     expect(f.files.has(`pages/0/${NOT_CHECKED_FILE}`)).toBe(false)
   })
 
+  // 2026-12-05 hhtp: a looping animation made every dump answer "could not get idle state".
+  it('writes noText into a screen whose dump never came because the app never idles', async () => {
+    const f = fake()
+    const res = await walkLinks({ ...f.deps, pages: [pages[0]!], dump: async () => null, noText: () => 'never_idle' })
+    expect(res.taken).toBe(1)
+    expect(JSON.parse(f.files.get('pages/0/facts.json')!)).toEqual({ key: '/', path: '/', label: 'Launch screen', noText: 'never_idle' })
+  })
+
   it('stops when the capture must stop', async () => {
     const f = fake()
     let n = 0
@@ -328,5 +336,57 @@ describe('a system dialog over the app', () => {
     expect(res).toMatchObject({ taken: 1, blocked: 1, dialog: "System UI isn't responding" })
     expect(shots).toEqual(['pages/1'])
     expect(logs).toContain(`  Launch screen: a system dialog ("System UI isn't responding") stayed over the app, not photographed`)
+  })
+})
+
+describe('an app that never goes idle', () => {
+  const IDLE = 'ERROR: could not get idle state.'
+  const fakeDevice = (answers: string[], settings: Record<string, string>) => {
+    const shell: string[][] = []
+    const logs: string[] = []
+    let waits = 0
+    const deps = {
+      dumpRaw: async () => answers.shift() ?? IDLE,
+      shell: async (args: string[]) => {
+        shell.push(args)
+        if (args[0] === 'settings' && args[1] === 'get') return `${settings[args[3]!] ?? 'null'}` + String.fromCharCode(10)
+        if (args[0] === 'settings' && args[1] === 'put') settings[args[3]!] = args[4]!
+        if (args[0] === 'settings' && args[1] === 'delete') delete settings[args[3]!]
+        return ''
+      },
+      wait: async () => void waits++,
+      log: (l: string) => void logs.push(l),
+    }
+    return { deps, shell, logs, settings, waits: () => waits }
+  }
+
+  it('stops the animations once, dumps again, and puts the old speeds back at the end', async () => {
+    const d = fakeDevice([IDLE, xml(node('app.hhtp', 'What are you doing today?')), IDLE, xml(node('app.hhtp', 'Pair'))], { window_animation_scale: '1.0', transition_animation_scale: '0.5' })
+    const s = stillDumper(d.deps)
+    expect(await s.dump()).toContain('What are you doing today?')
+    expect(s.neverIdle()).toBe(false)
+    expect(await s.dump()).toContain('Pair')
+    // Stopped once for the whole capture, not per screen.
+    expect(d.shell.filter((a) => a[1] === 'put' && a[4] === '0')).toHaveLength(3)
+    expect(d.waits()).toBe(2)
+    await s.restore()
+    expect(d.settings).toEqual({ window_animation_scale: '1.0', transition_animation_scale: '0.5' })
+    // A speed that was never set is deleted again, not written.
+    expect(d.shell.at(-1)).toEqual(['settings', 'delete', 'global', 'animator_duration_scale'])
+    expect(ANIMATION_SCALES).toHaveLength(3)
+  })
+
+  it('says the app never idles when the second dump fails too, and never stops animations for another failure', async () => {
+    const d = fakeDevice([IDLE, IDLE], {})
+    const s = stillDumper(d.deps)
+    expect(await s.dump()).toBeNull()
+    expect(s.neverIdle()).toBe(true)
+    const other = fakeDevice(['ERROR: null root node returned by UiTestAutomationBridge.'], {})
+    const t = stillDumper(other.deps)
+    expect(await t.dump()).toBeNull()
+    expect(t.neverIdle()).toBe(false)
+    expect(other.shell).toEqual([])
+    await t.restore()
+    expect(other.shell).toEqual([])
   })
 })

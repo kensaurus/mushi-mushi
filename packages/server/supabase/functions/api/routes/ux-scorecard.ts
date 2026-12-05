@@ -854,6 +854,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         ...issueCounts(issues.filter((i) => !(i as { dismissed?: boolean }).dismissed)),
         sameAs: sameAs.get(r.key) ?? null,
         notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)),
+        // A phone screen whose words could not be read (the app never idles): reviewed from its picture alone.
+        ...(facts?.noText === 'never_idle' ? { noText: true } : {}),
       }
     })
     // A page that never finished loading is shown as such, never scored; so is a phone screen its link did not reach (ADR 0113).

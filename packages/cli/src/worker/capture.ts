@@ -47,14 +47,13 @@ import {
   screenFolder,
   SHEET_GUARD_EXPRESSION,
   showsMessageKeys,
-  uiautomatorXml,
   type CaptureConfig,
   type CaptureOutcome,
   type CaptureSetup,
   type CaptureStage,
   type CaptureTarget,
 } from './capture-protocol.js'
-import { clearSystemDialogs, walkLinks } from './capture-links.js'
+import { clearSystemDialogs, stillDumper, walkLinks } from './capture-links.js'
 import { EXPO_ROUTER_APP_PARENTS, EXPO_ROUTER_DIRS, expoRouterRoutes, parseLinkSchemes, pickLinkScheme, systemDialogReason, withAppRoutes } from './capture-routes.js'
 
 /** A whole capture: the emulator's boot, the screens and the scoring. The lease (45 min) is renewed by the heartbeat. */
@@ -222,6 +221,8 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
   // The emulators adb listed before this capture started one, so a boot that never finishes stops only its own.
   let emulatorsBefore: string[] = []
   let forward: string | null = null
+  /** Puts the emulator's animation speeds back when the capture stopped them (stillDumper). */
+  let restoreAnimations: (() => Promise<void>) | null = null
   let cdp: CdpSession | null = null
   const timedOut = () => Date.now() > deadline
   try {
@@ -378,7 +379,19 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     }
     // A system dialog over the app ("System UI isn't responding" on a busy emulator) is pressed away
     // and looked for again; one that stays means the screen is never photographed (2026-12-05).
-    const dumpXml = async () => uiautomatorXml((await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).stdout)
+    // An app that never goes idle gets its animations stopped for the capture, then one more dump (stillDumper).
+    const dumper = stillDumper({
+      dumpRaw: async () => {
+        const r = await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)
+        return `${r.stdout}
+${r.stderr}`
+      },
+      shell: async (args) => (await adb(['-s', dev, 'shell', ...args], 15_000)).stdout,
+      wait: () => sleep(1500, o.signal),
+      log: o.log,
+    })
+    restoreAnimations = dumper.restore
+    const dumpXml = dumper.dump
     const clearDialogs = () =>
       clearSystemDialogs({
         dump: dumpXml,
@@ -421,6 +434,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         shoot: (dir) => cleanShot(join(dir, 'settled.png')),
         dump: dumpXml,
         clearDialogs,
+        noText: () => (dumper.neverIdle() ? 'never_idle' : null),
         writeFile: (file, body) => writeFileSync(file, body),
         join,
         log: o.log,
@@ -458,9 +472,9 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         }
         await cleanShot(join(dir, 'settled.png'))
         const title = cdp ? await cdp.send<{ result?: { value?: unknown } }>('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, 5000).catch(() => null) : null
-        const facts = { key: p.key, path: p.path ?? '/', label: p.label, ...(typeof title?.result?.value === 'string' && title.result.value ? { title: String(title.result.value).slice(0, 200) } : {}) }
-        writeFileSync(join(dir, 'facts.json'), JSON.stringify(facts))
         const xml = await dumpXml()
+        const facts = { key: p.key, path: p.path ?? '/', label: p.label, ...(typeof title?.result?.value === 'string' && title.result.value ? { title: String(title.result.value).slice(0, 200) } : {}), ...(!xml && dumper.neverIdle() ? { noText: 'never_idle' } : {}) }
+        writeFileSync(join(dir, 'facts.json'), JSON.stringify(facts))
         if (xml) writeFileSync(join(dir, 'window.xml'), xml)
         taken++
       }
@@ -492,6 +506,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     return captureOutcome(stage, { message: err instanceof Error ? err.message : String(err) })
   } finally {
     cdp?.close()
+    if (restoreAnimations) await restoreAnimations().catch(() => null)
     if (serial && forward) await adb(['-s', serial, 'forward', '--remove', forward], 10_000).catch(() => null)
     // An emulator this capture started is stopped again, even one that never finished starting; one that was running stays.
     if (started) {

@@ -15,6 +15,12 @@ describe("a screen's line under its picture", () => {
     expect(tileStatus({ row }, null, none)).toBe('Nothing to fix')
   })
 
+  // 2026-12-05 hhtp: its words could not be read, so the review saw the picture only.
+  it('says a screen had no readable text when the app never idles, and still gives its problems', () => {
+    expect(tileStatus({ row: { ...row, noText: true } }, null, none)).toBe('No screen text (app never idles) · Nothing to fix')
+    expect(tileStatus({ row: { ...row, noText: true } }, null, { serious: 1, other: 0 })).toMatch(/^No screen text \(app never idles\) · 1 serious/)
+  })
+
   it('names why a screen was left out before anything else', () => {
     expect(tileStatus({ row: null, notChecked: 'its link did not open' }, null, none)).toBe('Not checked')
     // The CLI's BLANK_SCREEN_REASON (capture-routes.ts), word for word: a blank screen is not captured, not "not checked".

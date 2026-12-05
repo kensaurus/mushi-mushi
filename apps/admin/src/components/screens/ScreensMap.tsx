@@ -213,8 +213,13 @@ export function tileStatus(
   if (sameAsLabel) return `Same as ${sameAsLabel}`
   if (!screen.row && screen.budgetLeft) return 'Not scored: budget ran out'
   if (!screen.row) return 'Not scored'
-  return problemsLabel(problems) ?? 'Nothing to fix'
+  const base = problemsLabel(problems) ?? 'Nothing to fix'
+  // Its words could not be read (the app never idles): say the review saw the picture only.
+  return screen.row.noText ? `${NO_TEXT_LINE} · ${base}` : base
 }
+
+/** A phone screen whose words could not be read: the app never went idle. @internal Exported for tests. */
+export const NO_TEXT_LINE = 'No screen text (app never idles)'
 
 /** A score's band colour, the same bands as ScoreBadge (≤ 4 poor, ≤ 6 fair, else good). */
 function bandBar(score: number): string {
@@ -276,6 +281,11 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ) : screen.row ? (
         <>
           {sameAsLabel ? <p className="text-sm text-fg-secondary">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
+          {screen.row.noText ? (
+            <p className="text-sm text-fg-secondary">
+              {NO_TEXT_LINE}: Android could not read this screen&apos;s words while its animation ran, so it was reviewed from its picture alone.
+            </p>
+          ) : null}
           <div className="flex items-center gap-3">
             <span className="text-3xl font-semibold leading-none tabular-nums text-fg">
               {screen.row.overall}

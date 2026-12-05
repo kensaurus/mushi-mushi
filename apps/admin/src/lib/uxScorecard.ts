@@ -63,6 +63,8 @@ export interface UxScorecardRow {
   why?: Partial<Record<UxDimension, string>> | null
   /** A screen moves "better" or "worse" only by this much (the server's SCORE_MARGIN). */
   margin?: number
+  /** A phone screen whose words could not be read (the app never idles): reviewed from its picture alone. */
+  noText?: boolean
 }
 
 export interface UxScorecardCause {

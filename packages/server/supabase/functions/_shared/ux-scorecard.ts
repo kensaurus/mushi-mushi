@@ -125,6 +125,11 @@ export interface UxPageFacts {
   consoleErrors: number
   cls: number
   viewport: { width: number; height: number }
+  /**
+   * A phone screen whose words could not be read: the app never went idle (an animation loops), so the
+   * dump never came even with animations stopped. It is judged from its picture alone (2026-12-05).
+   */
+  noText?: 'never_idle'
 }
 
 export interface UxIssue {
