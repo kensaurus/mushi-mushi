@@ -8,7 +8,7 @@
     "mushi-stdio": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@0.34.0"],
+      "args": ["-y", "@mushi-mushi/mcp@0.35.0"],
       "env": {
         "MUSHI_API_KEY": "${MUSHI_API_KEY:-}",
         "MUSHI_PROJECT_ID": "${MUSHI_PROJECT_ID:-}",
