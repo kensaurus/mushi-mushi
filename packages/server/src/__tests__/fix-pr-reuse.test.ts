@@ -3,16 +3,19 @@
  * branch names, a retry reusing the report's open PR, older PRs superseded,
  * and the PR moving to the newer attempt in the right order.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  claimFixAttemptPr,
+  isFixPrUrlConflict,
   pickReusableFixPr,
   pickShortFixBranchName,
+  settlePrUrlWrite,
   SHORT_FIX_BRANCH_RE,
   shortFixBranchName,
   supersedeComment,
   supersededFixPrs,
-  transferFixPr,
-  type FixPrTransferDb,
 } from '../../supabase/functions/_shared/fix-pr-reuse.ts'
 
 vi.mock('../../supabase/functions/_shared/github.ts', () => ({ markPullRequestReady: vi.fn() }))
@@ -124,45 +127,70 @@ describe('supersededFixPrs', () => {
   })
 })
 
-describe('transferFixPr', () => {
-  function fakeDb(failOn?: string) {
-    const calls: Array<{ table: string; values: Record<string, unknown>; filters: string[] }> = []
-    const db: FixPrTransferDb = {
-      from(table) {
-        return {
-          update(values) {
-            const call = { table, values, filters: [] as string[] }
-            calls.push(call)
-            const q = {
-              eq(c: string, v: unknown) { call.filters.push(`${c}=${String(v)}`); return q },
-              in(c: string, v: readonly unknown[]) { call.filters.push(`${c} in ${v.join(',')}`); return q },
-              then(resolve: (r: { error: { message: string } | null }) => unknown) {
-                const fail = failOn && Object.keys(values).includes(failOn)
-                return Promise.resolve({ error: fail ? { message: 'boom' } : null }).then(resolve)
-              },
-            }
-            return q as never
-          },
-        }
-      },
-    }
-    return { db, calls }
-  }
-
-  it('frees the PR on the older attempt first, then records the newer one and drops its queue entry', async () => {
-    const { db, calls } = fakeDb()
-    const res = await transferFixPr(db, { fromAttemptId: 'old', toAttemptId: 'new', now: new Date('2026-11-30T00:00:00Z') })
-    expect(res).toEqual({ ok: true })
-    expect(calls[0]).toMatchObject({ table: 'fix_attempts', values: { pr_url: null }, filters: ['id=old'] })
-    expect(calls[1]).toMatchObject({ table: 'fix_attempts', values: { superseded_by: 'new' }, filters: ['id=old'] })
-    expect(calls[2]).toMatchObject({ table: 'fix_merge_queue', values: { state: 'removed' } })
-    expect(calls[2]!.filters).toEqual(['fix_attempt_id=old', 'state in queued,waiting,resolving,blocked'])
+describe('claim_fix_attempt_pr', () => {
+  it('names only uq_fix_attempts_pr_url as a pull-request conflict', () => {
+    expect(isFixPrUrlConflict({ code: '23505', message: 'duplicate key value violates unique constraint "uq_fix_attempts_pr_url"' })).toBe(true)
+    expect(isFixPrUrlConflict({ code: '23505', message: 'duplicate key', details: 'uq_fix_attempts_pr_url' })).toBe(true)
+    expect(isFixPrUrlConflict({ code: '23505', message: 'duplicate key value violates unique constraint "fix_attempts_pkey"' })).toBe(false)
+    expect(isFixPrUrlConflict({ code: 'XX000', message: 'uq_fix_attempts_pr_url' })).toBe(false)
+    expect(isFixPrUrlConflict(null)).toBe(false)
   })
 
-  it('stops when the PR could not be freed, so the retry never collides on the unique PR url', async () => {
-    const { db, calls } = fakeDb('pr_url')
-    const res = await transferFixPr(db, { fromAttemptId: 'old', toAttemptId: 'new', now: new Date() })
-    expect(res).toEqual({ ok: false, error: 'boom' })
-    expect(calls).toHaveLength(1)
+  it('claims through the database function and does not write rows itself', async () => {
+    const calls: Array<{ fn: string; args: Record<string, unknown> }> = []
+    const db = {
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        calls.push({ fn, args })
+        return { data: { outcome: 'transferred', from_attempt_id: 'old' }, error: null }
+      },
+    }
+    const res = await claimFixAttemptPr(db, {
+      attemptId: 'new',
+      prUrl: 'https://github.com/o/r/pull/1',
+      patch: { status: 'completed' },
+    })
+    expect(res).toEqual({ ok: true, outcome: 'transferred', fromAttemptId: 'old' })
+    expect(calls).toEqual([
+      {
+        fn: 'claim_fix_attempt_pr',
+        args: { p_attempt_id: 'new', p_pr_url: 'https://github.com/o/r/pull/1', p_patch: { status: 'completed' } },
+      },
+    ])
+  })
+
+  it('an unrelated unique violation is not settled as a taken pull request', async () => {
+    let rpc = 0
+    const settled = await settlePrUrlWrite(
+      {
+        rpc: async () => {
+          rpc += 1
+          return { data: null, error: null }
+        },
+      },
+      {
+        attemptId: 'a',
+        prUrl: 'https://github.com/o/r/pull/1',
+        patch: { pr_url: 'https://github.com/o/r/pull/1' },
+        error: { code: '23505', message: 'duplicate key value violates unique constraint "fix_attempts_pkey"' },
+      },
+    )
+    expect(settled.action).toBe('unhandled')
+    expect(rpc).toBe(0)
+  })
+
+  it('does not clear an older pull request before the new attempt has saved it', () => {
+    const worker = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+    const start = worker.indexOf('const prUrl = canonicalPrUrl')
+    const end = worker.indexOf('await completeAttempt', start)
+    const between = worker.slice(start, end)
+    expect(between).not.toContain('transferFixPr')
+    expect(between).not.toContain('pr_url: null')
+
+    const cloud = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/agent-adapters.ts'), 'utf8')
+    const cloudStart = cloud.indexOf("if (outcome.kind === 'pr_opened')")
+    const cloudEnd = cloud.indexOf('claimAttemptForPr', cloudStart)
+    const beforeWrite = cloud.slice(cloudStart, cloudEnd)
+    expect(beforeWrite).not.toContain('takeOverPr')
+    expect(beforeWrite).not.toContain('transferFixPr')
   })
 })

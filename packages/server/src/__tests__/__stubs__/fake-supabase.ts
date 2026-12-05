@@ -20,7 +20,7 @@ interface FakeDbOptions {
    * table → a partial unique index (`CREATE UNIQUE INDEX … WHERE …`): rows for
    * which `where` holds may not share `keys`; an insert that would returns 23505.
    */
-  partialUniques?: Record<string, { keys: string[]; where: (row: Row) => boolean }>
+  partialUniques?: Record<string, { keys: string[]; where: (row: Row) => boolean; constraint?: string }>
   rpc?: (fn: string, args: Record<string, unknown>) => unknown
   /** Make an rpc fail as PostgREST does (e.g. PGRST202 for a function that is not applied yet); null lets it run. */
   rpcError?: (fn: string) => { code: string; message: string } | null
@@ -390,6 +390,22 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
       }
       case 'update': {
         const targets = this.matches()
+        const partial = this.db.options.partialUniques?.[this.table]
+        // Named constraints are enforced on update too (Postgres checks the
+        // new row). A row may keep its own key. Other suites leave
+        // `constraint` unset and stay insert-only.
+        if (partial?.constraint) {
+          for (const t of targets) {
+            const next = { ...t, ...(this.payload as Row) }
+            const clashes = partial.where(next) && rows.some((r) => r !== t && partial.where(r) && partial.keys.every((k) => next[k] != null && r[k] === next[k]))
+            if (clashes) {
+              return {
+                data: null,
+                error: { code: '23505', message: `duplicate key value violates unique constraint "${partial.constraint}"` },
+              }
+            }
+          }
+        }
         for (const t of targets) Object.assign(t, this.payload as Row)
         return this.returning ? this.finish(targets) : { data: null, error: null }
       }

@@ -221,7 +221,7 @@ import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
-import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
+import { pickReusableFixPr, settlePrUrlWrite, shortFixBranchName, type FixPrClaimDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
@@ -1673,22 +1673,11 @@ ${
       const prUrl = canonicalPrUrl(prResult.url) ?? prResult.url;
       const reusedPr =
         reuse && (canonicalPrUrl(reuse.prUrl) ?? reuse.prUrl).toLowerCase() === prUrl.toLowerCase() ? reuse : null;
-      if (reusedPr) {
-        // This attempt owns the PR now: the older row lets go of pr_url
-        // first (it is unique).
-        const moved = await transferFixPr(db as unknown as FixPrTransferDb, {
-          fromAttemptId: reusedPr.attemptId,
-          toAttemptId: fixAttemptId,
-          now: new Date(),
-        });
-        if (!moved.ok) {
-          throw new Error(`The new commit is on PR #${prResult.number}, but the PR could not be moved to this attempt: ${moved.error}`);
-        }
-        log.info('fix retry pushed to the open PR of the same bug', { fixAttemptId, prUrl, from: reusedPr.attemptId });
-      }
 
       // ---- 8. Persist + cleanup --------------------------------------------
-      await completeAttempt(db, fixAttemptId, {
+      // A duplicate pr_url is claimed in the same write (claim_fix_attempt_pr).
+      // The older row keeps the URL until that claim saves this attempt.
+      const saved = await completeAttempt(db, fixAttemptId, {
         status: 'completed',
         branch: prResult.branch,
         pr_url: prUrl,
@@ -1706,6 +1695,9 @@ ${
           ? { spec_validation_warnings: specValidationWarnings }
           : {}),
       });
+      if (reusedPr && saved === 'transferred') {
+        log.info('fix retry pushed to the open PR of the same bug', { fixAttemptId, prUrl, from: reusedPr.attemptId });
+      }
       // Any other open PR of this bug in the same repo is closed with a link
       // to this one (one PR per bug). Never throws.
       await supersedeOlderFixPrs(db, {
@@ -2944,14 +2936,35 @@ async function completeAttempt(
   db: ReturnType<typeof getServiceClient>,
   fixAttemptId: string,
   fields: Record<string, unknown>,
-): Promise<void> {
-  await db
-    .from('fix_attempts')
-    .update({
-      ...fields,
-      completed_at: new Date().toISOString(),
-    })
-    .eq('id', fixAttemptId);
+): Promise<'saved' | 'transferred' | 'claimed' | 'already_mine' | 'not_newer'> {
+  const fieldsWithTime = {
+    ...fields,
+    completed_at: new Date().toISOString(),
+  };
+  const { error } = await db.from('fix_attempts').update(fieldsWithTime).eq('id', fixAttemptId);
+  const prUrl = typeof fields.pr_url === 'string' && fields.pr_url.length > 0 ? fields.pr_url : null;
+  // A write with no PR URL keeps the old behavior: the error is not thrown.
+  if (!prUrl) return 'saved';
+  const settled = await settlePrUrlWrite(db as unknown as FixPrClaimDb, {
+    attemptId: fixAttemptId,
+    prUrl,
+    patch: fieldsWithTime,
+    error,
+  });
+  if (settled.action === 'saved') return settled.outcome === 'wrote' ? 'saved' : settled.outcome;
+  if (settled.action === 'drop_pr') {
+    const rest = { ...fieldsWithTime };
+    delete rest.pr_url;
+    delete rest.pr_number;
+    const second = await db.from('fix_attempts').update(rest).eq('id', fixAttemptId);
+    if (second.error) throw new Error(second.error.message);
+    return 'not_newer';
+  }
+  if (settled.action === 'taken') {
+    throw new Error(`PR_URL_TAKEN: another bug already has this pull request (${prUrl})`);
+  }
+  if (settled.action === 'missing') throw new Error('Fix attempt not found');
+  throw new Error(settled.error.message);
 }
 
 async function resolveRepo(
