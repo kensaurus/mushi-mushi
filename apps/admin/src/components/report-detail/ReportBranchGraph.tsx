@@ -31,6 +31,7 @@ interface Props {
  * Whether the fix's own PR closed, and the PR that matters instead. Same read as the Fix progress
  * card (FixProgressStream): a fix folded into a batch keeps pr_state 'merged' and merged_at from
  * the batch merge, so "merged" on the attempt means the fix shipped, not that its own PR did.
+ * @internal Exported for tests only.
  */
 export function readOwnPr(fix: ReportFixAttempt): {
   ownPrClosed: boolean
@@ -45,6 +46,7 @@ export function readOwnPr(fix: ReportFixAttempt): {
 /**
  * Once the fix's own PR is closed, its state changes are history: "PR closed without merge" is no
  * failure when the fix shipped in another PR, and "draft" or "folded, waiting" is no longer pending.
+ * @internal Exported for tests only.
  */
 export function closedPrHistory(events: FixTimelineEvent[], ownPrClosed: boolean): FixTimelineEvent[] {
   if (!ownPrClosed) return events
