@@ -8226,6 +8226,7 @@ and returns `false` until the provider has initialised.
 | `flushIntervalMs` | `5000` | Timer flush. Floor is 1,000 ms. |
 | `propertyAllowlist` | `[]` | Property keys that may pass the PII key filter (below). |
 | `surface` | `'web'` | Stamped on every event as `$surface`. One of `web`, `console`, `docs`, `cli`, `mcp`, `server`, `mobile`. |
+| `idleTimeoutMs` | `0` (never) | How long a visible tab can go without a click, key, scroll, touch or pointer move before it stops counting: its once-a-minute session heartbeat stops. The next input carries on the same session if its last request was within this time, otherwise starts a new one. A tab back from hidden follows the same rule. `0` keeps a visible tab counting for as long as it is open. `1_800_000` (30 minutes) is the usual choice. Floor is 60,000 ms. |
 
 ## Event names and properties
 
@@ -19400,13 +19401,13 @@ tries to read a file planted in your home folder, write outside the worktree,
 see the worker's own process, and reach the internet directly and through the
 proxy. If any of these works, the sandbox does not open.
 
-**No sandbox, no work.** Without a working sandbox, lanes take no reports. The
+**No sandbox, no work.** Without a working sandbox, lanes take no reports, unless you turn it off on purpose (below). The
 console's Workers tab says so for that machine, with the reason.
 
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off; agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -19505,13 +19506,23 @@ or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
 
-A machine without the sandbox (off, missing, or an older CLI that does not say)
-takes captures and first-time user tests only, never code work: Mushi Mushi
-refuses it a fix, a conflict, an audit run or a review follow-up on an open
-pull request, whatever the report's severity, and its lanes in the console say
-"Sandbox off: this machine can only take captures". A lane set to **Takes:
-Captures only** gets the same refusals on any machine. One server rule decides
-both, for the claim, the follow-up list and the worker's heartbeat.
+A machine you turned off keeps taking code work. The console warns on its
+card and on its lanes: "Runs its coding agents without the sandbox. Turn it on
+with the worker setting "sandbox": "auto"."
+
+A machine with no working sandbox (**missing**) or an older CLI that does not
+say (**not reported**) takes captures and first-time user tests only, never
+code work: Mushi Mushi refuses it a fix, a conflict, an audit run or a review
+follow-up on an open pull request, whatever the report's severity. A lane set
+to **Takes: Captures only** gets the same refusals on any machine. One server
+rule decides both, for the claim, the follow-up list and the worker's
+heartbeat.
+
+The rule is per machine. A worker names its machine when it asks for review
+follow-ups, so one machine without the sandbox does not stop another machine
+on the same key. An older CLI names none: then its key gets follow-ups when any
+of its live machines may take code work. Update the CLI so each machine is
+judged on its own.
 
 ## What it does not cover
 
@@ -22425,12 +22436,14 @@ counts for the same window.
 
 The window is fixed at **30 days**.
 
-**Idle tabs stop counting after 30 minutes.** A session's length runs from its first
-request to its last. An open tab sends a heartbeat each minute only while someone has
-used the page in the last 30 minutes. A tab left alone longer goes quiet, and its session
-ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab that was
-hidden or in the back/forward cache), the same session carries on if its last request was
-under 30 minutes ago; otherwise a new session starts.
+**Idle tabs.** A session's length runs from its first request to its last. By default an
+open, visible tab sends a heartbeat each minute for as long as it stays open, so a tab left
+open and forgotten keeps counting. To stop that, set `analytics.idleTimeoutMs` in the SDK
+(`1_800_000`, 30 minutes, is the usual choice). Then an open tab sends a heartbeat only while
+someone has used the page within that time. A tab left alone longer goes quiet, and its
+session ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab
+that was hidden or in the back/forward cache), the same session carries on if its last request
+was within that time; otherwise a new session starts. Mushi's own console uses 30 minutes.
 
 ---
 
@@ -25587,7 +25600,8 @@ It checks:
   when it fell 2 points or more **and** more than its score usually varies
   (each side's score is the middle of its judgments); a fall inside that
   variation reads **Not conclusive**, never OK. A page that fell below the
-  app's floor (6 of 10 by default; set it next to the switch) holds too.
+  app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
+  (set it next to the switch).
 - **Design rules:** the same rules as the quality gate.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two
@@ -26705,7 +26719,7 @@ The Journey optimizer builds one map from two sources. Either one is enough on i
 ## Record visits only when you need them
 
 Every recorded visit sends a few small requests (start, page views, a heartbeat
-every minute while the tab is open and in use; idle tabs stop counting after 30 minutes). If that is too much for every visitor, run
+every minute while the tab is open, or only while it is in use if you set `analytics.idleTimeoutMs`). If that is too much for every visitor, run
 the SDK with `trackSessions: 'on-demand'`:
 
 ```ts
@@ -27983,7 +27997,7 @@ A lane's **mode** says what it does:
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 
-Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; update it). See [How local agents are isolated](/security/local-agents).
+Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; its lanes still take code work, and the card warns that agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; it takes captures only until you update it). See [How local agents are isolated](/security/local-agents).
 
 ### When a worker stops doing useful work
 
@@ -32707,6 +32721,9 @@ Mushi reads the results your CI already has; it re-runs nothing.
   security check, a security advisory or scan, a PR labelled `security`, one that
   names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
   floor. A revert would let the vulnerable version back in, so a person decides.
+- A fix that shipped inside a batch PR with other changes (its own PR closed) is
+  never reverted on its own: a revert could undo the other changes too, so a
+  person decides.
 
 Each fix held this way is listed for a week under **Pipeline → What's stuck →
 Mushi held a revert: a person decides**, with the reason on its row. Read

@@ -241,6 +241,9 @@ Mushi reads the results your CI already has; it re-runs nothing.
   security check, a security advisory or scan, a PR labelled `security`, one that
   names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
   floor. A revert would let the vulnerable version back in, so a person decides.
+- A fix that shipped inside a batch PR with other changes (its own PR closed) is
+  never reverted on its own: a revert could undo the other changes too, so a
+  person decides.
 
 Each fix held this way is listed for a week under **Pipeline → What's stuck →
 Mushi held a revert: a person decides**, with the reason on its row. Read

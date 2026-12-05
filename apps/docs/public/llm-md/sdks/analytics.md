@@ -81,6 +81,7 @@ and returns `false` until the provider has initialised.
 | `flushIntervalMs` | `5000` | Timer flush. Floor is 1,000 ms. |
 | `propertyAllowlist` | `[]` | Property keys that may pass the PII key filter (below). |
 | `surface` | `'web'` | Stamped on every event as `$surface`. One of `web`, `console`, `docs`, `cli`, `mcp`, `server`, `mobile`. |
+| `idleTimeoutMs` | `0` (never) | How long a visible tab can go without a click, key, scroll, touch or pointer move before it stops counting: its once-a-minute session heartbeat stops. The next input carries on the same session if its last request was within this time, otherwise starts a new one. A tab back from hidden follows the same rule. `0` keeps a visible tab counting for as long as it is open. `1_800_000` (30 minutes) is the usual choice. Floor is 60,000 ms. |
 
 ## Event names and properties
 
