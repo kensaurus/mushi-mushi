@@ -304,12 +304,10 @@
         ]
       },
       "examples/e2e-dogfood": {
-        "entry": [
-          "ci-reporter.ts!"
-        ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",
-          "!tests/**!"
+          "!tests/**!",
+          "!ci-reporter.ts!"
         ]
       },
       "apps/admin": {
