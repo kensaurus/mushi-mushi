@@ -16,7 +16,7 @@ Gate 7/8 (orphan endpoint / unknown call) can enforce per-app boundaries.
 
 | Table prefix | Application | Repo path | Mushi project ID |
 |---|---|---|---|
-| `hhtp_*` | **Help Her Take Photo** | `C:\Users\kensa\Documents\GitHub\help-her-take-photo` | _(create via mushi console)_ |
+| `hhtp_*` | **Cheezu** (formerly help her take photo) | `C:\Users\kensa\Documents\GitHub\help-her-take-photo` | _(create via mushi console)_ |
 | `twm_*` | **The Wanting Mind** | `C:\Users\kensa\Documents\GitHub\the-wanting-mind` | _(create via mushi console)_ |
 | `babuu_*` | **Konte** (formerly Babuu AI); archived 2026-10-09 to schema `babuu_archive`, not in `public` | `C:\Users\kensa\Documents\GitHub\babuu-ai` (kensaurus/konte) | n/a (no server path; konte ADR 0008) |
 | `pf_*` | **Project Flow** | `C:\Users\kensa\Documents\GitHub\project-flow` | _(create via mushi console)_ |
@@ -55,7 +55,7 @@ For each of the 6 apps:
    # Example for help-her-take-photo (prefix: hhtp_)
    db_deps:
      - label: "hhtp_*"
-       description: "All tables owned by the Help Her Take Photo app"
+       description: "All tables owned by the Cheezu app"
        prefix: "hhtp_"
    ```
    Use `mushi stories map --url <deployed-url> --wait` to auto-propose stories.
