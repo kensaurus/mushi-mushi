@@ -110,7 +110,7 @@ import {
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { expireQueuedCaptures, failQueuedCapture, readCaptureRunner, settleStaleCapture, workerCaptureRuns } from '../../_shared/screens-capture-io.ts'
 import { queueWorkerCapture } from '../../_shared/screens-capture-plan.ts'
-import { captureBuildFailure, captureRunnerLine, readWorkerCaptureProgress, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
+import { captureBuildFailure, captureRunnerLine, captureRunnerUpdate, readWorkerCaptureProgress, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-capture-setup')
@@ -156,7 +156,7 @@ function apiEndpoint(): string | null {
 /** The computer that captures and the newest worker capture, for the card. Best effort: an unreadable part is null. */
 async function workerState(db: Db, projectId: string, now: Date) {
   const read = await readCaptureRunner(db, projectId, now).catch(() => null)
-  const worker = read && 'runner' in read ? { state: read.runner.state, hostname: read.runner.hostname, line: captureRunnerLine(read.runner, read.version) } : null
+  const worker = read && 'runner' in read ? { state: read.runner.state, hostname: read.runner.hostname, line: captureRunnerLine(read.runner, read.version), update: captureRunnerUpdate(read.runner, read.version) } : null
   await expireQueuedCaptures(db, projectId, now).catch(() => 0)
   const runs = await workerCaptureRuns(db, projectId, 5).catch(() => [])
   let newest = runs[0] ?? null

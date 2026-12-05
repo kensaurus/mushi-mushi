@@ -17,13 +17,14 @@ import { useEffect, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
+import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
 /** @internal Exported for tests only. What GET /ux-captures/signed-in answers. */
 export interface SignedInState {
   address: string | null
-  runner: { state: RunnerState; hostname: string | null; line: string } | null
+  runner: { state: RunnerState; hostname: string | null; line: string; update?: { platform: string | null } | null } | null
   account: { signsIn: boolean; why: string | null }
   newest: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null } | null
 }
@@ -123,6 +124,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
             ) : null}
             <li className="text-fg-secondary">{s.account.signsIn ? 'Signs in with a test account made for this check. Its password stays on your computer for the check only.' : s.account.why}</li>
           </ul>
+          {s.runner?.update ? <WorkerUpdateHint platform={s.runner.update.platform} testId="screens-signed-in-update" /> : null}
           {view.status ? (
             <p className="flex flex-wrap items-center gap-2 text-sm text-fg" role="status" data-testid="screens-signed-in-status">
               <span aria-hidden="true" className={`size-2 rounded-full ${view.status.tone === 'ok' ? 'bg-ok' : view.status.tone === 'bad' ? 'bg-danger' : 'bg-info motion-safe:animate-pulse'}`} />

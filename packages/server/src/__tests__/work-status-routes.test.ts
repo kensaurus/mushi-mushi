@@ -247,7 +247,9 @@ describe('Switch the Cursor account from the console', () => {
     const res = await switchTo(s, 'kensaurus@gmail.com')
     expect(res.status).toBe(409)
     expect(res.body.error!.code).toBe('CLI_TOO_OLD')
-    expect(res.body.error!.message).toMatch(/npm i -g @mushi-mushi\/cli@latest/)
+    // Console only: the dialog already shows the update command; the error names the docs, not a plain npm i -g.
+    expect(res.body.error!.message).toMatch(/Update it there \(How to update a worker: https:\/\/kensaur\.us\/mushi-mushi\/docs\/sdks\/cli#updating-a-worker\)/)
+    expect(res.body.error!.message).not.toMatch(/npm i -g/)
     expect((await readSwitch(s)).body.data.canSwitch).toBe(false)
   })
 

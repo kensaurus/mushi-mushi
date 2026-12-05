@@ -1,7 +1,9 @@
 /**
  * FILE: apps/admin/src/components/pipeline/WorkerUpdateHint.tsx
- * PURPOSE: The update command for a worker machine and the link to "Updating a worker", inline so it
- *          fits inside a sentence. The words and the command come from lib/workerUpdate.ts.
+ * PURPOSE: The update for a worker machine: one sentence saying what the command does, the command in
+ *          a code block with a Copy button (it wraps on a phone), and the link to "Updating a worker".
+ *          A block: put it in a <div> or <li>, never inside a <p>. Words and commands come from
+ *          lib/workerUpdate.ts.
  */
 import { CodeValue } from '../ui'
 import { workerUpdate } from '../../lib/workerUpdate'
@@ -20,9 +22,10 @@ export function WorkerUpdateLink({ platform }: { platform?: string | null }) {
 export function WorkerUpdateHint({ platform, testId }: { platform?: string | null; testId?: string }) {
   const u = workerUpdate(platform)
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1.5" data-testid={testId}>
-      <CodeValue inline value={u.command} />
+    <div className="mt-1 flex max-w-full flex-col gap-1" data-testid={testId}>
+      <p>{u.sentence}</p>
+      <CodeValue multiline value={u.command} />
       <WorkerUpdateLink platform={platform} />
-    </span>
+    </div>
   )
 }

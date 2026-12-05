@@ -89,6 +89,8 @@ export interface FreshEyesRunner {
   state: 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
   hostname: string | null
   lastSeenAt: string | null
+  /** The computer's platform from its heartbeat ('linux' | 'wsl2' | 'macos' | 'windows'): picks the update command. */
+  platform?: string | null
 }
 
 export interface FreshEyesListData {
@@ -202,7 +204,7 @@ export function runnerMessage(r: FreshEyesRunner | null | undefined, now: number
     case 'paused':
       return { tone: 'warn', text: `Every lane for this app on ${host} is paused or only fixes review findings. Turn one back on to run the test.`, canRun: false, setup: 'workers' }
     case 'outdated':
-      return { tone: 'warn', text: `The Mushi Mushi on ${host} is too old to run this test. Update it ${workerUpdate(null).howTo}.`, canRun: false, setup: 'update' }
+      return { tone: 'warn', text: `The Mushi Mushi on ${host} is too old to run this test. Update it there.`, canRun: false, setup: 'update' }
     case 'offline':
       return { tone: 'warn', text: `${host} is offline${r.lastSeenAt ? ` (last seen ${agoText(r.lastSeenAt, now)})` : ''}. Turn it on, or start the worker on it, to run the test.`, canRun: false, setup: 'workers' }
     case 'none':
@@ -248,9 +250,9 @@ export function runnerFix(r: FreshEyesRunner | null | undefined): { command: str
     case 'none':
       return { command: 'mushi worker install', label: 'Copy the install command', after: 'Run it once on the computer that should run the test.' }
     case 'outdated': {
-      // The runner does not say its platform: the plain update, and the docs for a Linux service (lib/workerUpdate.ts).
-      const u = workerUpdate(null)
-      return { command: u.command, label: 'Copy the update command', after: `Run it on ${host}, then restart the worker.`, docs: { href: u.docsHref, label: u.docsLabel } }
+      // The command for the computer's platform (lib/workerUpdate.ts); the panel shows it as a code block.
+      const u = workerUpdate(r.platform)
+      return { command: u.command, label: 'Copy the update command', after: u.sentence, docs: { href: u.docsHref, label: u.docsLabel } }
     }
     default:
       return null

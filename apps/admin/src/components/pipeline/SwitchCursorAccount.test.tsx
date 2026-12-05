@@ -103,7 +103,12 @@ describe('Switch account dialog', () => {
     await render(status({ canSwitch: false }), 'wsl2')
     expect(text()).toContain('npm i -g --prefix')
     expect(text()).toContain('systemctl --user restart mushi-worker')
-    expect(text()).toContain('which updates the copy the worker service runs and restarts it')
+    expect(text()).toContain('This finds the copy of Mushi Mushi the worker service runs, updates it, and restarts the worker.')
+    // The long command is a code block with a Copy button, never prose inside a paragraph.
+    const code = document.querySelector('[data-testid="cursor-switch-update"] pre code')
+    expect(code?.textContent).toMatch(/^P=\$\(systemctl --user show -p ExecStart --value mushi-worker .*systemctl --user restart mushi-worker$/)
+    expect(code?.closest('p')).toBeNull()
+    expect(document.querySelector('[data-testid="cursor-switch-update"] button')).not.toBeNull()
   })
 
   it('starts a switch with the prefilled account, and refuses a value that is not an e-mail address', async () => {

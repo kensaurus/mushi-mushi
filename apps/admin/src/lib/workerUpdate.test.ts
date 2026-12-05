@@ -12,7 +12,7 @@ describe('workerUpdate: one update command for a worker machine, everywhere in t
       const u = workerUpdate(platform)
       expect(u.command).toBe(WORKER_UPDATE_SYSTEMD)
       expect(u.restarts).toBe(true)
-      expect(u.howTo).toBe('with this command, which updates the copy the worker service runs and restarts it')
+      expect(u.sentence).toBe('This finds the copy of Mushi Mushi the worker service runs, updates it, and restarts the worker.')
     }
   })
 
@@ -22,7 +22,7 @@ describe('workerUpdate: one update command for a worker machine, everywhere in t
       expect(u.command).toBe(WORKER_UPDATE_NPM)
       expect(u.command).toBe('npm i -g @mushi-mushi/cli@latest')
       expect(u.restarts).toBe(false)
-      expect(u.howTo).toBe('with this command, then restart the worker')
+      expect(u.sentence).toBe('Run this on the machine, then restart the worker.')
     }
   })
 

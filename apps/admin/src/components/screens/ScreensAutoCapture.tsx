@@ -29,6 +29,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
 import { inOrder } from '../../lib/stepOrder'
+import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 
 interface FoundAppId {
   id: string
@@ -59,7 +60,13 @@ interface Automation {
   /** 2: the build-only workflow (ADR 0079); 1: the older one that starts an emulator on GitHub. */
   workflowVersion?: 1 | 2 | null
   /** The computer that takes captures, in one plain line. */
-  worker?: { state: 'ready' | 'busy' | 'none' | 'offline' | 'paused' | 'outdated'; hostname: string | null; line: string } | null
+  worker?: {
+    state: 'ready' | 'busy' | 'none' | 'offline' | 'paused' | 'outdated'
+    hostname: string | null
+    line: string
+    /** Set when the line says to update the CLI: the console shows the command for the machine's platform. */
+    update?: { platform: string | null } | null
+  } | null
   /** The newest capture a computer took or is taking. */
   workerRun?: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null } | null
 }
@@ -145,7 +152,7 @@ export interface CardView {
   /** The workflow's newest run on GitHub when it failed after the last capture: its page, to see why. */
   failedRun?: { url: string; startedAt: string } | null
   /** Whether a computer of the person's takes the screens, and the line that says so (or what is missing). */
-  computer?: { on: boolean; line: string } | null
+  computer?: { on: boolean; line: string; update?: { platform: string | null } | null } | null
 }
 
 /** Pure: a computer of the person's takes captures (ADR 0079). @internal Exported for tests. */
@@ -198,7 +205,7 @@ export function screensCard(a: Automation): CardView {
   if (!merged) return { state: 'problem', line: 'The workflow is not in the repo yet.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
   // ADR 0079: a computer of the person's takes the screens; GitHub only builds the app.
   const onComputer = capturesOnComputer(a)
-  const computer = a.worker ? { on: onComputer, line: a.worker.line } : null
+  const computer = a.worker ? { on: onComputer, line: a.worker.line, update: a.worker.update ?? null } : null
   const host = a.worker?.hostname ?? 'your computer'
   if (onComputer && a.installed === true && a.workflowVersion === 1) {
     return { state: 'problem', line: `Your capture workflow still starts an emulator on GitHub, which cannot run there. One press updates it so ${host} takes the screens.`, primary: { action: 'setup', label: 'Update the workflow' }, ticks, computer }
@@ -359,6 +366,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
               {view.computer.line}
             </p>
           ) : null}
+          {view?.computer?.update ? <WorkerUpdateHint platform={view.computer.update.platform} testId="screens-auto-capture-update" /> : null}
         </div>
       </div>
       {stateNow === 'checking' || stateNow === 'slow' ? (

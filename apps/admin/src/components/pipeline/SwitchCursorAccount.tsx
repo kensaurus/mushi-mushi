@@ -17,11 +17,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../Modal'
-import { Btn, CodeValue, Input } from '../ui'
+import { Btn, Input } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '../../lib/workers'
-import { workerUpdate } from '../../lib/workerUpdate'
-import { WorkerUpdateLink } from './WorkerUpdateHint'
+import { WorkerUpdateHint } from './WorkerUpdateHint'
 
 interface Props {
   hostId: string
@@ -39,7 +38,6 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/
 const OPEN: ReadonlySet<string> = new Set(['requested', 'waiting_for_runs', 'link_ready'])
 
 export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose, onChanged, pollMs = 3000 }: Props) {
-  const update = workerUpdate(platform)
   const [status, setStatus] = useState<CursorSwitchStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [account, setAccount] = useState('')
@@ -107,11 +105,8 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
 
         {status && !status.canSwitch && (
           <div className="space-y-2" data-testid="cursor-switch-too-old">
-            <p>
-              This machine's Mushi Mushi CLI is too old to switch accounts from here. Update it there {update.howTo}:
-            </p>
-            <CodeValue value={update.command} />
-            <p><WorkerUpdateLink platform={platform} /></p>
+            <p>This machine's Mushi Mushi CLI is too old to switch accounts from here. Update it there.</p>
+            <WorkerUpdateHint platform={platform} testId="cursor-switch-update" />
             <p>Or sign in on the machine itself: <code>cursor-agent login</code>.</p>
           </div>
         )}

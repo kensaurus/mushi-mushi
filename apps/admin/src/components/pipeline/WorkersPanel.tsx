@@ -69,7 +69,6 @@ import { WorkerKeyForm } from './WorkerKeyForm'
 import { WorkerLaneCard, commonLaneSettings, commonSettingsLine } from './WorkerLaneCard'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 import { WorkerUpdateHint, WorkerUpdateLink } from './WorkerUpdateHint'
-import { workerUpdate } from '../../lib/workerUpdate'
 import { WhoPaysSection } from './WhoPaysSection'
 import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
@@ -105,19 +104,17 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
         </div>
         {/* Owner, 2026-12-01: spend a Cursor account's leftover credits here. The machine signs in to Cursor once. */}
         {cursor.needs && (
-          <p className="text-fg-secondary" data-testid={`${testId}-cursor-needs`}>
-            {cursor.needs === 'update_cli' ? (
-              <>
-                {`To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then update the Mushi Mushi CLI there ${workerUpdate(host.platform).howTo}: `}
-                <WorkerUpdateHint platform={host.platform} />{' '}
-              </>
-            ) : (
-              `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then restart the worker. `
-            )}
-            <a href={CURSOR_CLI_URL} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-              Install the Cursor CLI
-            </a>
-          </p>
+          <div className="text-fg-secondary" data-testid={`${testId}-cursor-needs`}>
+            <p>
+              {cursor.needs === 'update_cli'
+                ? `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then update the Mushi Mushi CLI there. `
+                : `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then restart the worker. `}
+              <a href={CURSOR_CLI_URL} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+                Install the Cursor CLI
+              </a>
+            </p>
+            {cursor.needs === 'update_cli' && <WorkerUpdateHint platform={host.platform} />}
+          </div>
         )}
         {cursor.offer && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-cursor-credits`}>
@@ -233,10 +230,10 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   const testId = `worker-host-${host.id}`
   if (!t.checks && !t.slots) {
     return (
-      <p className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
-        This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. To see them, update it {workerUpdate(host.platform).howTo}:{' '}
+      <div className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
+        <p>This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</p>
         <WorkerUpdateHint platform={host.platform} />
-      </p>
+      </div>
     )
   }
   const stale = !host.online || host.revoked

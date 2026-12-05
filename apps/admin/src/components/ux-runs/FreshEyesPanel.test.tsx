@@ -484,7 +484,7 @@ describe('freshEyes helpers', () => {
     // The runner does not say its platform: the plain update, plus the docs for a Linux service (lib/workerUpdate.ts).
     expect(runnerFix({ state: 'outdated', hostname: 'alienware', lastSeenAt: null })).toMatchObject({
       command: 'npm i -g @mushi-mushi/cli@latest',
-      after: 'Run it on alienware, then restart the worker.',
+      after: 'Run this on the machine, then restart the worker.',
       docs: { label: 'How to update a worker', href: expect.stringMatching(/\/sdks\/cli#updating-a-worker$/) },
     })
     // Paused is a switch in Workers; ready and busy need nothing; unknown is not a guess.
