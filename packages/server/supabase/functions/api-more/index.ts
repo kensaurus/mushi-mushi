@@ -49,6 +49,7 @@ import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
+import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
 
 ensureSentry('api-more')
 
@@ -97,6 +98,8 @@ registerRecipeIngestRoutes(app)
 // Moved from api at its upload budget (2026-12-05): MCP usage and org keys, the in-app assistant.
 registerMcpAdminRoutes(app)
 registerSdkAssistantRoutes(app)
+// Screens' "Score the rest" (g17): more AI budget for a check whose budget ran out. api and api-loop are at their budgets.
+registerUxScorecardBudgetRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

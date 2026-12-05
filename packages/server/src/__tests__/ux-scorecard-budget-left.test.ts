@@ -107,6 +107,9 @@ const app = new FakeApp()
 beforeAll(async () => {
   const sc = await import('../../supabase/functions/api/routes/ux-scorecard.ts')
   sc.registerUxScorecardRoutes(app as never)
+  // "Score the rest" runs in api-more (its own module); the score route stays in api-loop.
+  const budget = await import('../../supabase/functions/api/routes/ux-scorecard-budget.ts')
+  budget.registerUxScorecardBudgetRoutes(app as never)
 })
 
 const facts = (key: string, label: string) => ({

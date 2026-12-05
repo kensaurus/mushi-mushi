@@ -50,6 +50,11 @@ export function budgetNotScoredNote(covered: number): string {
   const n = Math.max(0, Math.floor(covered))
   return `${UX_BUDGET_NOT_SCORED_NOTE}${n} screen${n === 1 ? '' : 's'}.`
 }
+
+/** A screen the check's AI budget ran out before (UX_BUDGET_NOT_SCORED_NOTE), never scored since. */
+export function isBudgetLeftSurface(p: { status: string; note: string | null }): boolean {
+  return p.status === 'blocked' && (p.note ?? '').startsWith(UX_BUDGET_NOT_SCORED_NOTE)
+}
 /** Bytes one screenshot may be; the client checks before it asks, the bucket enforces its own limit too. */
 export const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024
 /** ux_surfaces.facts is capped at 64 KB stored (ux_surfaces_facts_check); refuse well before it. */

@@ -39,8 +39,7 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
-  // 2026-12-05 (g17): + POST …/more-budget, "Score the rest" on Screens.
-  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 8 },
+  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 7 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
   // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
   { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
@@ -123,6 +122,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
   { file: 'mcp-admin', register: 'registerMcpAdminRoutes', count: 8 },
   { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
+  // 2026-12-05 (g17): Screens' "Score the rest", api and api-loop at their upload budgets.
+  { file: 'ux-scorecard-budget', register: 'registerUxScorecardBudgetRoutes', count: 1 },
 ]
 
 describe('route groups that run in api-more', () => {
