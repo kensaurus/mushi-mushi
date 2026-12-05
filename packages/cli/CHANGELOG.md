@@ -1,5 +1,22 @@
 # @mushi-mushi/cli
 
+## 0.45.0
+
+### Minor Changes
+
+- 7fd8348: Local workers check a website's signed-in pages for Screens ("Check signed-in pages" in the console). The daemon offers `screens_web`, runs `mushi-ux capture` with the claim's test account on stdin only (no Mushi key in that step), then uploads the pages into the claimed run with `mushi-ux upload --platform web --source playwright`.
+
+### Patch Changes
+
+- 7fd8348: A local worker can run on several Cursor accounts (`cursorAccounts` in the worker config, each naming the environment variable that holds its user API key). Each new Cursor run goes to an account with included usage left: by default the one whose usage resets first (unused usage is lost at the reset), or the order set in the console. An account Cursor refuses for its usage limit is set aside, and the other lanes keep working. The usage meter (Cursor's own, undocumented usage call) is read only for accounts that set `"meter": true`; usage the worker cannot read never counts as room. With on-demand billing on, the worker stops sending runs just before the cap. A run gets only its own account's key.
+- 7fd8348: The bundle scan, the AI and agents scan and the worker's log redaction know every current Cursor key shape: `crsr_` user keys, the fine-grained `grok_<hex>_<hex>` keys and older `key_<64 hex>` user keys.
+- 7fd8348: The worker's Cursor API-key check says what to do when Cursor refuses the key: a 401 key is wrong, expired or deleted; a 403 key (a fine-grained key with only "Cursor CLI and SDK") needs the "Agents" permission too, so the worker can read which account it spends.
+- 7fd8348: `mushi worker install` keeps the worker key in `~/.config/mushi/worker.key` (mode 0600) on Linux, where the background service has no unlocked keychain. A key saved to the keychain from a WSL or ssh shell was out of the service's reach, and the worker stopped with "No worker key".
+
+  It also writes the API endpoint into the worker config (the flag, `MUSHI_API_ENDPOINT`, the CLI login's, else Mushi Cloud's), so a key from the console's Workers tab installs with `--key-stdin` on a machine that never ran `mushi login`.
+
+- 7fd8348: Local worker commits now carry a `Mushi-Model` trailer, and the fix PR's line names the model (`model grok-4.7-xhigh, host …, lane …`), so every change says which model wrote it. The console's quality gate (ADR 0102) reads the same model from the claim.
+
 ## 0.44.1
 
 ### Patch Changes
