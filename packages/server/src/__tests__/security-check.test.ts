@@ -1052,7 +1052,7 @@ describe('security check routes', () => {
       expect(db.table('security_check_settings')).toEqual([])
     })
 
-    // Stage 7 audit 2026-12-05: a decision used to stand when its audit row could not be written.
+    // ADR 0090: a decision is recorded before it changes anything.
     it('no audit row, no decision: the choice and the report stay as they were', async () => {
       const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
         autoId: true,

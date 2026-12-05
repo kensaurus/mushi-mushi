@@ -170,7 +170,7 @@ describe('FixQualityPanel', () => {
     expect([...host.querySelectorAll('[data-testid="fix-revert-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'failed'])
   })
 
-  // Stage 7 audit 2026-12-05: a batch revert could silently undo other fixes of the same batch.
+  // A batch-merged fix names the other fixes of its batch that share its files before anything reverts.
   it('a batch revert lists the other fixes it would undo, and sends exactly them once confirmed', async () => {
     const OTHER = '30000000-0000-4000-8000-0000000000bb'
     mocks.apiFetch.mockImplementation(async (path: string, opts?: { body?: string }) => {

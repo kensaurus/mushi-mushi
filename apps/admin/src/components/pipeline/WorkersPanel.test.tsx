@@ -268,7 +268,7 @@ describe('WorkersPanel', () => {
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { paused: true } }])
   })
 
-  // Stage 7 audit 2026-12-05: another member could change a lane on someone else's machine.
+  // Lane settings belong to the machine's owner and the app's owners and admins; others queue reports.
   it('a lane the caller may not change shows its settings read-only and says who can; the queue still works', async () => {
     const data = fixture()
     data.lanes[0]!.canChange = false

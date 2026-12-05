@@ -201,8 +201,7 @@ of a design review.
 ## Amendment 2026-12-05: who reverts and rolls back, and only once
 
 - "Revert this fix" is for an owner or admin, with a reason (3 to 300
-  characters, kept in the audit log), like "Roll back this release". It was
-  open to any member.
+  characters, kept in the audit log), like "Roll back this release".
 - A fix that shipped inside a batch is reverted by restoring its files to
   before the batch, so any other fix of the batch that changed one of those
   files is undone with it. Before writing anything the revert lists those

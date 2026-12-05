@@ -290,7 +290,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     expect(calls).toEqual([])
   })
 
-  // Stage 7 audit 2026-12-05: closing a PR or taking it out of the queue stood without its audit row.
+  // ADR 0090: the audit row comes first for every pipeline action.
   it('no audit row, no change: the PR stays open and in the queue', async () => {
     const { app, db, calls } = setup()
     const from = db.from.bind(db)

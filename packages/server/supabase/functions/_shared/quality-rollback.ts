@@ -152,15 +152,24 @@ export interface RevertFixInput {
 async function batchOverlap(db: SupabaseClient, gh: RollbackGithub, token: string, attempt: RevertFixAttempt, files: readonly string[]): Promise<AlsoUndone[] | { unreadable: string }> {
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, pr_url, pr_number, summary')
+    .select('id, pr_url, pr_number, summary, merged_via_pr_url')
     .eq('project_id', attempt.project_id)
     .eq('merged_via_pr_number', attempt.merged_via_pr_number as number)
     .neq('id', attempt.id)
     .limit(50)
   if (error) return { unreadable: 'Mushi could not list the other fixes in that batch.' }
+  // PR numbers are per repository: the same batch is the same batch PR, else a fix of the same repo.
+  const repoOf = (url: string | null | undefined) => {
+    const r = prRef(url)
+    return r ? `${r.ref.owner}/${r.ref.repo}`.toLowerCase() : null
+  }
+  const batchUrl = attempt.merged_via_pr_url?.toLowerCase() ?? null
+  const myRepo = repoOf(attempt.merged_via_pr_url) ?? repoOf(attempt.pr_url)
+  const sameBatch = (f: { pr_url: string | null; merged_via_pr_url: string | null }) =>
+    batchUrl && f.merged_via_pr_url ? f.merged_via_pr_url.toLowerCase() === batchUrl : myRepo !== null && (repoOf(f.merged_via_pr_url) ?? repoOf(f.pr_url)) === myRepo
   const mine = new Set(files)
   const out: AlsoUndone[] = []
-  for (const f of (data ?? []) as Array<{ id: string; pr_url: string | null; pr_number: number | null; summary: string | null }>) {
+  for (const f of ((data ?? []) as Array<{ id: string; pr_url: string | null; pr_number: number | null; summary: string | null; merged_via_pr_url: string | null }>).filter(sameBatch)) {
     const title = (f.summary ?? '').trim().split('\n')[0]!.slice(0, 120) || (f.pr_number ? `fix #${f.pr_number}` : `fix ${f.id.slice(0, 8)}`)
     const pr = prRef(f.pr_url)
     if (!pr) return { unreadable: `Mushi cannot read which files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
@@ -402,6 +411,8 @@ export async function rollbackRelease(
       })
       const outcome = { state, steps: steps.slice(0, 10), revert_pr_url: revertPrUrl, deploy_run_url: deployRunUrl }
       if (claimId) await db.from('release_rollbacks').update(outcome).eq('id', claimId)
+      // Before migration 20261205900000 there is no claim: the row is written at the end, as before.
+      else await db.from('release_rollbacks').insert({ project_id: train.project_id, train_id: train.id, repo: train.repo, merge_sha: train.merge_sha, requested_by: input.userId, ...outcome })
     }
     return { ok: state !== 'failed', headline, steps, revertPrUrl, deployRunUrl }
   }
@@ -418,15 +429,18 @@ export async function rollbackRelease(
     .insert({ project_id: train.project_id, train_id: train.id, repo: train.repo, merge_sha: train.merge_sha, state: 'running', steps: [], requested_by: input.userId })
     .select('id')
     .single()
-  if (claimErr || !claimed) {
-    if ((claimErr as { code?: string } | null)?.code === '23505') {
-      const first = await standingRollback(db, train.id)
-      if (first) return alreadyRolledBack(first)
-    }
+  const claimCode = (claimErr as { code?: string } | null)?.code
+  if (claimCode === '23505') {
+    const first = await standingRollback(db, train.id)
+    if (first) return alreadyRolledBack(first)
+  }
+  // 23514: the state check from before migration 20261205900000 has no 'running'. Go on without a
+  // claim (the route already returned a standing rollback) and write the row at the end, as before.
+  if ((claimErr || !claimed) && claimCode !== '23514') {
     steps.push({ label: 'Start the rollback', status: 'failed', detail: 'Mushi could not record the rollback, so it did nothing. Try again in a minute.' })
     return { ok: false, headline: 'Not rolled back: nothing ran.', steps, revertPrUrl, deployRunUrl }
   }
-  claimId = (claimed as { id: string }).id
+  claimId = claimCode === '23514' ? null : (claimed as { id: string }).id
   const ref = repoRef(train.repo)
   if (!ref) {
     steps.push({ label: 'Find the release', status: 'failed', detail: `"${train.repo}" is not a GitHub repository name.` })

@@ -128,7 +128,7 @@ describe('bulk confirm copy (#87)', () => {
     expect(close.confirmLabel).toBe('Close as fixed')
   })
 
-  // Stage 7 audit 2026-12-05: undo restores fields only; the dialog names what it cannot reverse.
+  // Undo restores fields only; the dialog names what it cannot reverse.
   it('names every side effect undo cannot reverse, and asks before "being fixed" too', () => {
     const fixed = bulkConfirmCopy({ action: 'set_status', value: 'fixed' }, 2)
     expect(fixed.body).toMatch(/linked GitHub, Linear, Jira and Sentry issues are marked resolved/)

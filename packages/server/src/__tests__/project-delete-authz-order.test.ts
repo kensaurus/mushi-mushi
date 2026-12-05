@@ -90,7 +90,7 @@ describe('DELETE /v1/admin/projects/:id', () => {
     expect(res.text).not.toContain('secret-slug')
   })
 
-  // Stage 7 audit 2026-12-05: the typed slug was only checked "if the FE sent one".
+  // The typed slug is required on the server too.
   it('an admin without a slug, or with an empty one, gets 400 and nothing is deleted', async () => {
     userId = 'admin'
     for (const body of [{}, { confirm_slug: '' }, { confirm_slug: null }]) {

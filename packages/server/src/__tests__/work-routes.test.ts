@@ -968,10 +968,27 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     expect((await m.patch('glot-a', { paused: false, min_severity: 'high' }, 'u2')).status).toBe(409)
   })
 
+  it('ending a drain or moving a past stop date forward is starting code work too; the message fits the machine', async () => {
+    const m = await machine({ sandbox: { state: 'none', detail: 'no bubblewrap' } })
+    m.row('glot-a').drain = true
+    m.row('glot-b').stop_at = '2026-10-26T00:00:00Z'
+    const drain = await m.patch('glot-a', { drain: false })
+    expect([drain.status, drain.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(drain.body.error?.message).toMatch(/Install bubblewrap on that machine/)
+    const stop = await m.patch('glot-b', { stop_at: null })
+    expect(stop.status).toBe(409)
+    expect([m.row('glot-a').drain, m.row('glot-b').stop_at]).toEqual([true, '2026-10-26T00:00:00Z'])
+    const off = await machine({ sandbox: { state: 'off', detail: '' } })
+    off.row('glot-a').paused = true
+    expect((await off.patch('glot-a', { paused: false })).body.error?.message).toMatch(/Turn the sandbox on for that worker/)
+  })
+
   it('a machine that says nothing about its sandbox counts as without it; with the sandbox on, the change goes through', async () => {
     const quiet = await machine({})
     quiet.row('glot-a').min_severity = 'captures_only'
-    expect((await quiet.patch('glot-a', { min_severity: 'high' })).status).toBe(409)
+    const refused = await quiet.patch('glot-a', { min_severity: 'high' })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.message).toMatch(/Update the Mushi Mushi CLI on that machine/)
     const boxed = await machine(SANDBOXED)
     boxed.row('glot-a').min_severity = 'captures_only'
     const res = await boxed.patch('glot-a', { min_severity: 'high' })

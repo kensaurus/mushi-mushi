@@ -176,12 +176,29 @@ describe('rollbackRelease asked twice', () => {
   })
 
   it('a claim that cannot be written runs nothing', async () => {
-    const { db: d } = createFakeDb((q: FakeQuery) => (q.table === 'release_rollbacks' && q.op === 'insert' ? { data: null, error: { code: '23514', message: 'violates check constraint' } } : { data: null }))
+    const { db: d } = createFakeDb((q: FakeQuery) => (q.table === 'release_rollbacks' && q.op === 'insert' ? { data: null, error: { code: '57P01', message: 'terminating connection' } } : { data: null }))
     const g = gh()
     const r = await rollbackRelease(d, g, { train, workflowPath: '.github/workflows/deploy.yml', userId: 'u1', now: NOW })
     expect(r.ok).toBe(false)
     expect(r.headline).toBe('Not rolled back: nothing ran.')
     expect(g.calls).toEqual([])
+  })
+
+  it('before the migration (no running state), it rolls back and writes the row at the end as before', async () => {
+    let inserts = 0
+    const { db: d, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'release_rollbacks' && q.op === 'insert') {
+        inserts++
+        return inserts === 1 ? { data: null, error: { code: '23514', message: 'new row violates check constraint "release_rollbacks_state_check"' } } : { data: null }
+      }
+      return { data: null }
+    })
+    const g = gh()
+    const r = await rollbackRelease(d, g, { train, workflowPath: '.github/workflows/deploy.yml', userId: 'u1', now: NOW })
+    expect(r.ok).toBe(true)
+    expect(g.calls.filter((c) => c.startsWith('dispatch'))).toHaveLength(1)
+    expect(findQueries(queries, 'release_rollbacks', 'insert')[1]!.payload).toMatchObject({ state: 'done', train_id: 't1' })
+    expect(findQueries(queries, 'release_rollbacks', 'update')).toEqual([])
   })
 })
 
@@ -214,6 +231,16 @@ describe('revertFix on a fix that shipped inside a batch', () => {
     const r = await revertFix(d, batchGh(), { attempt: inBatch, now: NOW })
     expect(r.ok).toBe(true)
     expect(r.steps.find((s) => s.label === 'Check the other fixes in the batch')!.detail).toContain('undoes only this fix')
+  })
+
+  it('a same-numbered batch in another repository of the app is not this batch', async () => {
+    const elsewhere = { ...other('f9', 12, 'fix: other repo'), pr_url: 'https://github.com/acme/api/pull/12', merged_via_pr_url: 'https://github.com/acme/api/pull/70' }
+    const { db: d } = db(null, { batch: [elsewhere, { ...other('f3', 13), merged_via_pr_url: 'https://github.com/acme/app/pull/70' }] })
+    const g = batchGh()
+    const r = await revertFix(d, g, { attempt: inBatch, now: NOW })
+    expect(r.ok).toBe(true)
+    expect(r.alsoUndoes).toBeUndefined()
+    expect(g.calls).toEqual(['revert:bbbbbbb:src/Card.tsx,src/Card.test.tsx'])
   })
 
   it('a batch fix whose files cannot be read stops the revert', async () => {
