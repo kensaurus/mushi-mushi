@@ -761,6 +761,8 @@ forwardToApiMore([
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
   // The Security page's Ready to ship row reads the gate's newest verdicts here.
   '/v1/admin/quality/fixes',
+  // Keep the fix on a revert Mushi held for a person (ADR 0117).
+  '/v1/admin/quality/held-reverts',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).

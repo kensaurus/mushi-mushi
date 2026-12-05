@@ -124,6 +124,47 @@ async function modelRecords(db: Db, projectId: string, now: Date) {
 }
 
 export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): void {
+  // "Keep the fix" on a revert Mushi held for a person (ADR 0117), and its Undo:
+  // revert_state needs_person -> kept (the fix leaves What's stuck), or back.
+  // Only the row changes; nothing on GitHub does. Here, not in the pipeline
+  // routes, for api-ext's upload budget.
+  app.post('/v1/admin/quality/held-reverts', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const body = (await c.req.json().catch(() => ({}))) as { action?: unknown; ids?: unknown }
+    const action = body.action === 'keep' || body.action === 'unkeep' ? body.action : null
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : []
+    if (!action || ids.length === 0 || ids.length > 50) return jsonError(c, 'VALIDATION_ERROR', 'Send action keep or unkeep and 1 to 50 ids.', 400)
+    const { data, error } = await db.from('fix_regressions').select('id, project_id, revert_state').in('id', ids)
+    if (error) return dbError(c, error)
+    const rows = (data ?? []) as Array<{ id: string; project_id: string; revert_state: string }>
+    const roles = new Map<string, string | null>()
+    for (const p of new Set(rows.map((r) => r.project_id))) {
+      const access = await userCanAccessProject(db, userId, p)
+      roles.set(p, access.allowed ? access.role ?? 'member' : null)
+    }
+    const [from, to] = action === 'keep' ? ['needs_person', 'kept'] : ['kept', 'needs_person']
+    const results: Array<{ id: string; ok: boolean; message: string }> = []
+    const done = new Map<string, number>()
+    for (const id of ids) {
+      const r = rows.find((x) => x.id === id)
+      const role = r ? roles.get(r.project_id) : null
+      if (!r || !role) results.push({ id, ok: false, message: 'Revert not found.' })
+      else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot decide on a revert.' })
+      else if (r.revert_state !== from) results.push({ id, ok: false, message: action === 'keep' ? 'This revert is not waiting for a person any more.' : 'This fix was not kept from here.' })
+      else {
+        const { error: upErr } = await db.from('fix_regressions').update({ revert_state: to }).eq('id', id).eq('revert_state', from)
+        if (upErr) results.push({ id, ok: false, message: 'It could not be saved. Try again.' })
+        else {
+          results.push({ id, ok: true, message: action === 'keep' ? 'Kept: the fix stays, and Mushi does not revert it.' : 'Back on the list for a person to decide.' })
+          done.set(r.project_id, (done.get(r.project_id) ?? 0) + 1)
+        }
+      }
+    }
+    for (const [p, n] of done) await logAudit(db, p, userId, 'settings.updated', 'held_revert', undefined, { action, reverts: n }).catch(() => {})
+    return c.json({ ok: true, data: { results } })
+  })
+
   app.get('/v1/admin/fixes/:id/quality', jwtAuth, async (c: Ctx) => {
     const db = getServiceClient()
     const got = await fixFor(c, db)

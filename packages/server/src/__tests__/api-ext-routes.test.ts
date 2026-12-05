@@ -101,8 +101,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze),
-  // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship).
-  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 10 },
+  // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship),
+  // + ADR 0117 POST /v1/admin/quality/held-reverts (Keep the fix on a revert Mushi held for a person).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
   // ADR 0109: reading a Cursor key's usage meter on or off.

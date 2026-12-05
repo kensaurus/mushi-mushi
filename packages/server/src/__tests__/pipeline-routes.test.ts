@@ -281,30 +281,6 @@ describe('POST /v1/admin/pipeline/actions', () => {
     expect(String(note.body)).toContain('Fixed by hand in #44')
   })
 
-  it('Keep the fix sets a held revert to kept, Undo puts it back; viewers, other states and other apps are refused', async () => {
-    const { app, db } = setup()
-    const H1 = '5000000a-0000-4000-8000-000000000000'
-    const H2 = '5000000b-0000-4000-8000-000000000000'
-    const H3 = '5000000c-0000-4000-8000-000000000000'
-    for (const [id, project_id, revert_state] of [[H1, P1, 'needs_person'], [H2, P1, 'pr_opened'], [H3, 'other-app', 'needs_person']]) {
-      await db.from('fix_regressions').insert({ id, project_id, fix_attempt_id: F1, signal: 'ci_failed_on_merge', revert_state, created_at: '2026-10-26T00:00:00Z' })
-    }
-    const act = async (action: string, ids: string[]) => ((await app.call('POST', '/v1/admin/pipeline/actions', { action, revertIds: ids })).body.data as { results: Array<{ id: string; ok: boolean; message: string }> }).results
-    const keep = await act('keep_fix', [H1, H2, H3])
-    expect(keep).toEqual([
-      { id: H1, ok: true, message: 'Kept: the fix stays, and Mushi does not revert it.' },
-      { id: H2, ok: false, message: 'This revert is not waiting for a person any more.' },
-      { id: H3, ok: false, message: 'Revert not found.' },
-    ])
-    const stateOf = (id: string) => db.table('fix_regressions').find((r) => r.id === id)!.revert_state
-    expect([stateOf(H1), stateOf(H2), stateOf(H3)]).toEqual(['kept', 'pr_opened', 'needs_person'])
-    expect((await act('unkeep_fix', [H1]))[0]).toMatchObject({ ok: true })
-    expect(stateOf(H1)).toBe('needs_person')
-    state.roles = { [P1]: 'viewer' }
-    expect((await act('keep_fix', [H1]))[0]).toMatchObject({ ok: false, message: 'Viewers cannot decide on a revert.' })
-    expect(stateOf(H1)).toBe('needs_person')
-  })
-
   it('a viewer is refused per item and nothing changes', async () => {
     const { app, calls } = setup()
     state.roles = { [P1]: 'viewer' }

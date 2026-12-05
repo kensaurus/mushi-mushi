@@ -464,10 +464,22 @@ const CHUNK = 10
 /** Actions whose item ids are report ids (the stuck backlog's reports), sent as `reportIds`. */
 const REPORT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['expire', 'unexpire'])
 /** Actions whose item ids are revert rows (fix_regressions), sent as `revertIds`. */
-const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 'reopen_revert', 'keep_fix', 'unkeep_fix'])
+const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 'reopen_revert'])
+
+/** Keep the fix on a held revert (ADR 0117) has its own route, in the quality gate's group. */
+const HELD_REVERTS_PATH = '/v1/admin/quality/held-reverts'
 
 async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
+  if (action === 'keep_fix' || action === 'unkeep_fix') {
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50)
+      const res = await apiFetch<{ results: ActionOutcome[] }>(HELD_REVERTS_PATH, { method: 'POST', body: JSON.stringify({ action: action === 'keep_fix' ? 'keep' : 'unkeep', ids: chunk }) })
+      if (!res.ok || !res.data) out.push(...chunk.map((id) => ({ id, ok: false, message: res.error?.message ?? 'The request failed.' })))
+      else out.push(...res.data.results)
+    }
+    return out
+  }
   // Expire and Undo are database writes only: the server takes 100 a request.
   const size = REPORT_ID_ACTIONS.has(action) ? 100 : CHUNK
   for (let i = 0; i < ids.length; i += size) {
