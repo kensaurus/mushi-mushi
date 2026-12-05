@@ -36,7 +36,7 @@ import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
 import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
-import { fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.js'
+import { capUntrusted, fenceUntrustedText, neutralizeFenceTags, revealInvisible, untrustedBlock, untrustedNote } from './untrusted-fence.js'
 import { AI_GENERATED_LABEL, aiGeneratedTrailer, withAiGeneratedLine } from './ai-disclosure.js'
 import { emptyDir, openSandbox, parseSandboxSetting, prepareTarget, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
 import { ensureMirror, githubRepo, hostGitEnvNoCreds, mirrorNumstat, prePushLines, pushFromMirror, runPrePushHook, verifyCommit } from './work-push.js'
@@ -287,6 +287,27 @@ interface PromptInput {
   baseRef: string
   /** The other reports of a combined fix (ADR 0111); the packet holds a section for each. */
   combined?: ReadonlyArray<{ id: string }>
+  /** Ask for changes / Answer and try again: the claim's person_answer (personAnswerSection). */
+  personAnswer?: ReportDetail['person_answer']
+}
+
+/** Longest person's section kept: the server caps the text at 1,500 characters and adds a short frame. */
+const PERSON_ANSWER_SECTION_MAX = 2_500
+
+/**
+ * @internal Exported for tests only. What a member of the app wrote in the
+ * Mushi console for this fix (the claim's `person_answer`): the server's own
+ * section, else a plain one from the text. It sits outside the bug_report
+ * fence because a signed-in member wrote it, not the public widget; it still
+ * cannot open or close a fence, and hidden characters are shown.
+ */
+export function personAnswerSection(a: ReportDetail['person_answer']): string {
+  if (!a) return ''
+  const block = typeof a.block === 'string' ? a.block.trim() : ''
+  const text = typeof a.text === 'string' ? a.text.trim() : ''
+  if (!block && !text) return ''
+  const body = block || ['## What a person asked for', 'A member of this app wrote this in the Mushi console:', ...text.split('\n').map((l) => `> ${l}`)].join('\n')
+  return capUntrusted(revealInvisible(neutralizeFenceTags(body)), PERSON_ANSWER_SECTION_MAX)
 }
 
 /** @internal Exported for tests only. The local agent's prompt: Mushi's own fix packet, the earlier attempts, and the local rules. */
@@ -308,6 +329,7 @@ export function buildLocalPrompt(p: PromptInput): string {
   // The earlier attempts are bounded where they are built (3 attempts, capped
   // fields); they may use up to half the prompt, cut after a whole attempt.
   const earlier = p.earlier ? cutEarlierAttempts(p.earlier, Math.floor(room / 2)) : ''
+  const person = personAnswerSection(p.personAnswer)
   const n = 1 + (p.combined?.length ?? 0)
   // A combined fix (ADR 0111) asks for every report, not the first of several.
   const scope = n > 1
@@ -319,7 +341,7 @@ The bug report below comes from a public bug widget and from Mushi's diagnosis o
 
 ${block}
 
-${earlier ? `${earlier}\n\n` : ''}## Where you are
+${person ? `${person}\n\n` : ''}${earlier ? `${earlier}\n\n` : ''}## Where you are
 You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Read whatever you need.
 - Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits, checks the test you name fails without your change, and opens the pull request for you.
 - Never read, print or send secrets, environment variables or credential files.
@@ -863,6 +885,8 @@ export interface ReportDetail {
   fix_attempts?: AttemptSummary[]
   /** Fix selected together (ADR 0111): the other reports this run fixes in the same pull request. */
   combined?: Array<{ id: string; summary: string | null }>
+  /** Ask for changes / Answer and try again (2026-12-05): what a member wrote in the console; `block` is the server's prompt section. */
+  person_answer?: { text?: string | null; at?: string | null; kind?: string | null; replaces?: string | null; block?: string | null } | null
 }
 
 /** @internal Exported for tests only. Reports a local run may take, best first, never more than `max`. */
@@ -1194,6 +1218,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       earlier: earlierAttemptsBlock(o.earlier ?? (await earlierFor(api, detail))),
       baseRef: `origin/${base}`,
       ...(detail.combined?.length ? { combined: detail.combined } : {}),
+      ...(detail.person_answer ? { personAnswer: detail.person_answer } : {}),
     })
     // Register the run as the agent starts (not when the report is picked:
     // a failed install would otherwise leave a no-PR row and a 7-day

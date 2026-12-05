@@ -1048,3 +1048,48 @@ describe('a combined fix on a local worker', () => {
     expect(s.db.table('work_queue').map((q) => [q.report_id, q.combined_report_ids])).toEqual([[R(1), [R(2), R(3)]]])
   })
 })
+
+// Ask for changes (2026-12-05): a redo queued with a person's text goes only to a daemon that puts the
+// text in its agent's prompt, carries it in the claim, and keeps it when the machine fails.
+describe('Ask for changes on a local worker', () => {
+  async function withTakes(takes: string[], seed: Record<string, Array<Record<string, unknown>>>) {
+    const s = setup(seed)
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
+      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }]), host: { ...heartbeatBody([]).host, takes } },
+    })
+    expect(hb.status).toBe(200)
+    return { ...s, laneA: (hb.body.data.lanes as Array<{ id: string; name: string }>).find((l) => l.name === 'glot-a')!.id }
+  }
+  const asked = { text: 'Keep Playwright pinned.\nRemove only Bash(*).', at: '2026-12-05T11:00:00.000Z', by: 'u-owner', kind: 'changes', replaces: 'https://github.com/o/r/pull/1435' }
+  const queueRedo = (s: { db: FakeDb; laneA: string }) =>
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z', combined_report_ids: [R(2)], person_answer: asked })
+
+  it('is never given to a daemon that cannot pass the text on, queued or ranked', async () => {
+    const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(4, { severity: 'low' })] })
+    queueRedo(s)
+    const a = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(a.body.data.claim?.report.id).toBe(R(4))
+    expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
+  })
+
+  it('hands the text and the prompt section to a daemon that takes it, and keeps it on the claim', async () => {
+    const s = await withTakes(['fix_together', 'person_answer'], { reports: [report(1), report(2)] })
+    queueRedo(s)
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    expect(claim.report.id).toBe(R(1))
+    expect(claim.report.person_answer).toMatchObject({ text: asked.text, kind: 'changes', replaces: asked.replaces, at: asked.at })
+    expect(claim.report.person_answer.block).toMatch(/^## Changes a person asked for \(2026-12-05\)/)
+    expect(claim.report.person_answer.block).toContain('> Keep Playwright pinned.\n> Remove only Bash(*).')
+    // The person's user id stays on the server.
+    expect(claim.report.person_answer).not.toHaveProperty('by')
+    expect(s.db.table('work_claims').find((c) => c.id === claim.id)?.person_answer).toEqual(asked)
+  })
+
+  it('goes back to the queue with the text after a machine failure', async () => {
+    const s = await withTakes(['fix_together', 'person_answer'], { reports: [report(1), report(2)] })
+    queueRedo(s)
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: claim.id }, body: { outcome: 'failed', failureKind: 'infra' } })
+    expect(s.db.table('work_queue').map((q) => [q.report_id, q.combined_report_ids, q.person_answer])).toEqual([[R(1), [R(2)], asked]])
+  })
+})

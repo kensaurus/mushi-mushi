@@ -60,6 +60,9 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { aut
     },
     safety: opts.safety ?? (async () => ({ allowed: true })),
     now: () => new Date('2026-12-04T10:00:00Z'),
+    token: async () => null,
+    closePull: async () => false,
+    comment: async () => false,
   }
   const app = new Hono()
   registerFixTogetherRoutes(app as never, deps)

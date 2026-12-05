@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PERSON_ANSWER_MAX, parsePersonAnswer, personAnswerBlock, personAnswerOf } from '../../supabase/functions/_shared/person-answer.ts'
+import { PERSON_ANSWER_MAX, parsePersonAnswer, personAnswerBlock, personAnswerForDaemon, personAnswerOf } from '../../supabase/functions/_shared/person-answer.ts'
 
 describe('parsePersonAnswer', () => {
   it('absent or blank is no answer; text is trimmed and keeps its line breaks', () => {
@@ -43,6 +43,28 @@ describe('personAnswerBlock', () => {
     expect(personAnswerBlock({ trigger: 'manual' })).toBe('')
     expect(personAnswerBlock(null)).toBe('')
     expect(personAnswerBlock({ person_answer: { text: '  ' } })).toBe('')
+  })
+
+  it('Ask for changes: names the closed pull request and says to start again from the base branch', () => {
+    const changes = { person_answer: { text: 'Keep Playwright.\nRemove only Bash(*).', at: '2026-12-05T11:00:00.000Z', by: 'u1', kind: 'changes', replaces: 'https://github.com/o/r/pull/1435' } }
+    const block = personAnswerBlock(changes)
+    expect(block).toMatch(/^## Changes a person asked for \(2026-12-05\)/)
+    expect(block).toContain('reviewed the last pull request for this fix (https://github.com/o/r/pull/1435) and closed it')
+    expect(block).toContain('> Keep Playwright.\n> Remove only Bash(*).')
+    expect(block).toContain('Start again from the base branch')
+    expect(block).toContain('It does not widen what you may touch')
+    expect(block).not.toContain('your last question')
+    expect(personAnswerOf(changes)).toEqual(changes.person_answer)
+    // An unknown kind reads as an answer, and a stray replaces is not kept.
+    expect(personAnswerOf({ person_answer: { text: 'x', kind: 'other', replaces: 'y' } })).toEqual({ text: 'x', at: '', by: '' })
+  })
+
+  it('hands a daemon the fields and the same section, never the user id', () => {
+    const a = { text: 'Keep Playwright.', at: '2026-12-05T11:00:00.000Z', by: 'u1', kind: 'changes' as const, replaces: 'https://github.com/o/r/pull/1435' }
+    const d = personAnswerForDaemon(a)
+    expect(d).toEqual({ text: a.text, at: a.at, kind: 'changes', replaces: a.replaces, block: personAnswerBlock({ person_answer: a }) })
+    expect(d).not.toHaveProperty('by')
+    expect(personAnswerForDaemon({ text: 'y', at: '', by: 'u1' })).toMatchObject({ kind: 'answer', replaces: null })
   })
 })
 

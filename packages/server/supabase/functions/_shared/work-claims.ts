@@ -250,6 +250,8 @@ export async function enqueueReports(
     now?: Date
     /** Fix selected together (ADR 0111): the other reports the (one) queued report is fixed with, in one PR. */
     combined?: readonly string[]
+    /** Ask for changes (person-answer.ts): what the person wrote, handed to the daemon with the claim. */
+    personAnswer?: Record<string, unknown>
   },
 ): Promise<{ queued: number } | { error: string }> {
   const now = opts.now ?? new Date()
@@ -262,6 +264,7 @@ export async function enqueueReports(
     source: opts.source,
     added_by: opts.addedBy ?? null,
     ...(opts.combined?.length ? { combined_report_ids: [...opts.combined] } : {}),
+    ...(opts.personAnswer ? { person_answer: opts.personAnswer } : {}),
   }))
   if (rows.length === 0) return { queued: 0 }
   const { data, error } = await db.from('work_queue').upsert(rows, { onConflict: 'lane_id,report_id', ignoreDuplicates: true }).select('id')

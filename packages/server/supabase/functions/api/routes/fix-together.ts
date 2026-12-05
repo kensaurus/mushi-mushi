@@ -15,6 +15,19 @@
  * one. One audit row per report. Console session only: a key asks through
  * approvals (ADR 0088) for one report at a time.
  *
+ *   POST /v1/admin/projects/:id/fixes/redo
+ *     { fixId: string, answer: string, via?: 'auto' | 'worker' | 'cloud', laneId?: string }
+ *   → the same answer, plus replaced: { number, url }
+ *
+ * "Ask for changes" (2026-12-05): a fix whose pull request is open (one
+ * report's, or a combined fix's) is closed and started again, for the same
+ * reports, with what the person wants changed (person-answer.ts, kind
+ * 'changes'). By default it goes back to whoever made the PR: the worker
+ * lane, or Mushi cloud when no lane of the person's did. A lane whose
+ * machine cannot read the text (no `person_answer` take) is refused, never
+ * swapped for another agent behind the person's back. The
+ * way is checked BEFORE the PR is closed, so a refusal leaves it open.
+ *
  * Served by `api-more` (upload budgets); `api` forwards the path.
  */
 
@@ -28,6 +41,9 @@ import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
 import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
+import { parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
+import type { GithubRepoRef } from '../../_shared/github.ts'
+import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -47,6 +63,10 @@ export interface FixTogetherDeps {
   /** 'dispatch' holds every combined fix; 'fix' ("Pause: Coding agents", read-only) holds Mushi cloud's. */
   safety: (db: Db, projectId: string, gate: 'dispatch' | 'fix') => Promise<{ allowed: boolean; reason?: string; code?: string }>
   now: () => Date
+  /** Ask for changes: the app's GitHub token for the fix's repository, then the close and its comment. */
+  token: (db: Db, attempt: { project_id: string; repo_id?: string | null; pr_url?: string | null }) => Promise<string | null>
+  closePull: (token: string, ref: GithubRepoRef, n: number) => Promise<boolean>
+  comment: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
 }
 
 export const defaultFixTogetherDeps: FixTogetherDeps = {
@@ -57,10 +77,18 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   invokeFixWorker,
   safety: (db, projectId, gate) => (gate === 'fix' ? safetyCheck(db as never, projectId, 'fix', { log, readOnly: true }) : safetyCheck(db as never, projectId, 'dispatch', { log })),
   now: () => new Date(),
+  // GitHub reads env at load: imported when Ask for changes runs (as ci-job-debug does).
+  token: async (db, attempt) => {
+    const { installationIdForAttempt, resolveProjectGithubToken } = await import('../../_shared/github.ts')
+    return resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt))
+  },
+  closePull: async (token, ref, n) => (await import('../../_shared/fix-close.ts')).closePullRequest(token, ref, n),
+  comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
 }
 
 export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps): void {
   app.post('/v1/admin/projects/:id/fixes/together', deps.jwtAuth, (c) => fixTogether(c, deps))
+  app.post('/v1/admin/projects/:id/fixes/redo', deps.jwtAuth, (c) => fixRedo(c, deps))
 }
 
 interface LaneRow {
@@ -72,14 +100,61 @@ interface LaneRow {
   min_severity?: string | null
 }
 
-/** The caller's own fix lanes for the app, with whether their machine takes combined fixes. */
-async function myFixLanes(db: Db, projectId: string, userId: string): Promise<Array<LaneRow & { together: boolean }>> {
+type MyLane = LaneRow & { together: boolean; answers: boolean }
+
+/** The caller's own fix lanes for the app, with whether their machine takes combined fixes and a person's changes. */
+async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
   const { data: hosts, error } = await db.from('work_hosts').select('id, takes').eq('owner_user_id', userId).is('revoked_at', null)
   if (error || !hosts?.length) return []
-  const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) && h.takes.includes(FIX_TOGETHER_TAKE)]))
+  const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) ? h.takes : []]))
   const { data: lanes } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).in('host_id', [...takes.keys()])
   // A "Captures only" lane never fixes code: it is not a lane to fix with.
-  return ((lanes ?? []) as LaneRow[]).filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity)).map((l) => ({ ...l, together: takes.get(l.host_id) === true }))
+  return ((lanes ?? []) as LaneRow[])
+    .filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity))
+    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true }))
+}
+
+type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
+
+/**
+ * Who fixes them. Fix selected together: the lane asked for, else the
+ * person's first lane that takes combined fixes, else Mushi's cloud fix.
+ * Ask for changes: the lane asked for, else the lane that made the PR, else
+ * Mushi cloud. A lane that cannot take the job is refused with the update to
+ * install, never swapped silently.
+ */
+async function chooseWay(
+  c: Context,
+  db: Db,
+  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean },
+): Promise<Way | Response> {
+  const wanted = input.via === 'worker' || input.via === 'cloud' ? input.via : 'auto'
+  const lanes = await myFixLanes(db, input.projectId, input.userId)
+  const askedLane = typeof input.laneId === 'string' ? lanes.find((l) => l.id === input.laneId) : undefined
+  if (typeof input.laneId === 'string' && !askedLane) return jsonError(c, 'NOT_FOUND', 'That worker lane is not one of yours for this app.', 404)
+  let lane: MyLane | null
+  let via: 'worker' | 'cloud'
+  if (!input.answers) {
+    // Fix selected together (ADR 0111), unchanged: a lane that takes combined fixes, else Mushi cloud.
+    lane = askedLane ?? lanes.find((l) => l.together) ?? null
+    via = wanted === 'cloud' ? 'cloud' : wanted === 'worker' || lane?.together ? 'worker' : 'cloud'
+  } else {
+    // Ask for changes: back to whoever made the PR. The lane that made it, fit or not (a refusal says
+    // what to update); Mushi cloud when no lane of the person's did. Never another agent by surprise.
+    const preferred = input.preferLaneId ? lanes.find((l) => l.id === input.preferLaneId) : undefined
+    lane = askedLane ?? preferred ?? null
+    via = wanted === 'cloud' ? 'cloud' : lane ? 'worker' : wanted === 'worker' ? 'worker' : 'cloud'
+  }
+  if (via === 'worker') {
+    if (!lane) return jsonError(c, 'NO_LANE', 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
+    if (input.together && !lane.together) {
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi cloud.`, 409)
+    }
+    if (input.answers && !lane.answers) {
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that cannot pass your changes to its agent. Update it (npm i -g @mushi-mushi/cli@next), or choose Mushi cloud. The pull request is still open.`, 409)
+    }
+  }
+  return { via, lane: via === 'worker' ? lane : null }
 }
 
 async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response> {
@@ -96,29 +171,16 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   const ids = Array.isArray(body.reportIds) ? [...new Set(body.reportIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : []
   if (ids.length < 2) return jsonError(c, 'VALIDATION_ERROR', 'Pick at least two findings to fix together.', 400)
   if (ids.length > TOGETHER_MAX_SELECTED) return jsonError(c, 'VALIDATION_ERROR', `Pick at most ${TOGETHER_MAX_SELECTED} findings at a time (you picked ${ids.length}).`, 400)
-  const wanted = body.via === 'worker' || body.via === 'cloud' ? body.via : 'auto'
 
   // Who fixes them: the person's own worker lane when it takes combined fixes, else Mushi's cloud fix.
-  const lanes = await myFixLanes(db, projectId, userId)
-  const askedLane = typeof body.laneId === 'string' ? lanes.find((l) => l.id === body.laneId) : undefined
-  if (typeof body.laneId === 'string' && !askedLane) return jsonError(c, 'NOT_FOUND', 'That worker lane is not one of yours for this app.', 404)
-  const lane = askedLane ?? lanes.find((l) => l.together) ?? null
-  const via: 'worker' | 'cloud' = wanted === 'cloud' ? 'cloud' : wanted === 'worker' || lane?.together ? 'worker' : 'cloud'
-  if (via === 'worker') {
-    if (!lane) return jsonError(c, 'NO_LANE', 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
-    if (!lane.together) {
-      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi cloud.`, 409)
-    }
-  }
+  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, together: true, answers: false })
+  if (way instanceof Response) return way
+  return startFixes(c, deps, db, { projectId, userId, ids, way })
+}
 
-  const [settingsRes, reposRes, reportsRes] = await Promise.all([
-    db.from('project_settings').select('autofix_enabled, github_repo_url').eq('project_id', projectId).maybeSingle(),
-    db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
-    db.from('reports').select(REPORT_COLUMNS).in('id', ids),
-  ])
-  if (settingsRes.error || reportsRes.error) return jsonError(c, 'DB_ERROR', 'Could not read the findings. Try again.', 500)
-  const settings = settingsRes.data as { autofix_enabled?: boolean | null; github_repo_url?: string | null } | null
-  if (via === 'cloud' && !settings?.autofix_enabled) {
+/** The app's own stops on this way of fixing, or null when it may start. */
+async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
+  if (via === 'cloud' && !autofixEnabled) {
     return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.', 400)
   }
   const safety = await deps.safety(db, projectId, 'dispatch')
@@ -129,6 +191,28 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
     const fixGate = await deps.safety(db, projectId, 'fix')
     if (!fixGate.allowed) return jsonError(c, fixGate.code ?? 'SAFETY_STOP', fixGate.reason ?? 'Coding agents are paused for this app.', fixGate.code === 'SAFETY_UNAVAILABLE' ? 503 : 423)
   }
+  return null
+}
+
+/** Plan the reports into pull requests, queue or dispatch each group, one audit row per report: the result panel's answer. */
+async function startFixes(
+  c: Context,
+  deps: FixTogetherDeps,
+  db: Db,
+  input: { projectId: string; userId: string; ids: string[]; way: Way; answer?: PersonAnswer; replaced?: { number: number; url: string } },
+): Promise<Response> {
+  const { projectId, userId, ids, answer } = input
+  const { via, lane } = input.way
+
+  const [settingsRes, reposRes, reportsRes] = await Promise.all([
+    db.from('project_settings').select('autofix_enabled, github_repo_url').eq('project_id', projectId).maybeSingle(),
+    db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
+    db.from('reports').select(REPORT_COLUMNS).in('id', ids),
+  ])
+  if (settingsRes.error || reportsRes.error) return jsonError(c, 'DB_ERROR', 'Could not read the findings. Try again.', 500)
+  const settings = settingsRes.data as { autofix_enabled?: boolean | null; github_repo_url?: string | null } | null
+  const held = await fixHeld(c, deps, db, projectId, via, settings?.autofix_enabled === true)
+  if (held) return held
 
   const repos = (reposRes.data ?? []) as Array<{ id: string; repo_url: string; is_primary?: boolean | null }>
   const primary = repos.find((r) => r.is_primary) ?? repos[0] ?? null
@@ -170,6 +254,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
         front: true,
         now: deps.now(),
         ...(rest.length ? { combined: rest } : {}),
+        ...(answer ? { personAnswer: { ...answer } } : {}),
       })
       if ('error' in q) {
         log.warn('combined fix not queued', { projectId, lead, err: q.error })
@@ -185,7 +270,12 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
           report_id: lead,
           requested_by: userId,
           status: 'queued',
-          dispatch_metadata: { trigger: 'manual', source: 'fix_together', ...(rest.length ? { together: { report_ids: group } } : {}) },
+          dispatch_metadata: {
+            trigger: 'manual',
+            source: answer ? 'fix_redo' : 'fix_together',
+            ...(rest.length ? { together: { report_ids: group } } : {}),
+            ...(answer ? { person_answer: { ...answer } } : {}),
+          },
         })
         .select('id')
         .single()
@@ -203,12 +293,14 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   // One audit row per report that went in, naming its pull request's group.
   for (const g of groups) {
     for (const reportId of g.reportIds) {
-      await deps.logAudit(db as never, projectId, userId, 'fix.together_requested', 'report', reportId, {
+      // Ask for changes: the audit says a person asked and which PR it replaced, never their text.
+      await deps.logAudit(db as never, projectId, userId, answer ? 'fix.changes_requested' : 'fix.together_requested', 'report', reportId, {
         via,
         lane: via === 'worker' ? lane!.name : null,
         lead_report_id: g.leadReportId,
         report_ids: g.reportIds,
         dispatch_id: g.dispatchId ?? null,
+        ...(input.replaced ? { replaced_pr_url: input.replaced.url } : {}),
       }).catch((e) => log.error('combined fix started without an audit row', { projectId, reportId, err: String((e as Error)?.message ?? e).slice(0, 200) }))
     }
   }
@@ -222,6 +314,101 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
       skipped: plan.skipped,
       splitReason: plan.splitReason,
       notStarted,
+      ...(input.replaced ? { replaced: input.replaced } : {}),
     },
   })
+}
+
+const REDO_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, pr_state, merged_at, combined_into, repo_id'
+type RedoAttempt = {
+  id: string
+  project_id: string
+  report_id: string | null
+  agent: string | null
+  branch: string | null
+  commit_sha: string | null
+  pr_url: string | null
+  pr_number: number | null
+  pr_state: string | null
+  merged_at: string | null
+  combined_into: string | null
+  repo_id: string | null
+}
+
+/** The comment on the closed PR. The person's words stay in Mushi: the repository may be public. */
+export const REDO_PR_COMMENT =
+  'Closed from the Mushi console: a member of this app asked for changes, and Mushi is doing this fix again with them. The new pull request carries the same `Mushi report:` lines.'
+
+async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const db = deps.getServiceClient()
+  const userId = c.get('userId') as string
+  const a = await deps.callerCanAccessProject(c, db, userId, projectId)
+  if (!a.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const viewer = denyViewerWrite(c, (a.role as string | null | undefined) ?? null, 'ask for changes')
+  if (viewer) return viewer
+
+  const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; via?: unknown; laneId?: unknown }
+  const fixId = typeof body.fixId === 'string' && UUID_RE.test(body.fixId) ? body.fixId : null
+  if (!fixId) return jsonError(c, 'VALIDATION_ERROR', 'fixId must be a uuid', 400)
+  const parsed = parsePersonAnswer(body.answer)
+  if (!parsed.ok) return jsonError(c, 'INVALID_ANSWER', parsed.message, 400)
+  if (!parsed.text) return jsonError(c, 'INVALID_ANSWER', 'Write what to change.', 400)
+
+  // The fix, or the combined fix it belongs to: the lead attempt owns the pull request.
+  const { data: row, error: rowErr } = await db.from('fix_attempts').select(REDO_ATTEMPT_COLUMNS).eq('id', fixId).maybeSingle()
+  if (rowErr) return jsonError(c, 'DB_ERROR', 'Could not read the fix. Try again.', 500)
+  let lead = row as RedoAttempt | null
+  if (lead?.combined_into) {
+    const { data: l, error: lErr } = await db.from('fix_attempts').select(REDO_ATTEMPT_COLUMNS).eq('id', lead.combined_into).maybeSingle()
+    if (lErr) return jsonError(c, 'DB_ERROR', 'Could not read the fix. Try again.', 500)
+    lead = l as RedoAttempt | null
+  }
+  if (!lead || lead.project_id !== projectId || !lead.report_id) return jsonError(c, 'NOT_FOUND', 'Fix not found', 404)
+  if (lead.merged_at) return jsonError(c, 'ALREADY_MERGED', 'This fix is merged. Reopen the report to fix it again.', 409)
+  const pr = lead.pr_url ? parsePullRequestUrl(lead.pr_url) : null
+  if (!pr || (lead.pr_state !== 'open' && lead.pr_state !== 'draft')) {
+    return jsonError(c, 'NO_OPEN_PR', 'This fix has no open pull request to change. Use Retry, or Fix it again from the report.', 409)
+  }
+  const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('report_id').eq('combined_into', lead.id)
+  if (kidsErr) return jsonError(c, 'DB_ERROR', 'Could not read the fix. Try again.', 500)
+  const ids = [...new Set([lead.report_id, ...((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((x): x is string => !!x)])]
+
+  // The lane that made the PR, from the lead report's latest claim (none: a cloud fix).
+  const { data: claims } = await db.from('work_claims').select('lane_id').eq('report_id', lead.report_id).eq('kind', 'fix').order('claimed_at', { ascending: false }).limit(1)
+  const madeOnLane = ((claims ?? []) as Array<{ lane_id: string | null }>)[0]?.lane_id ?? null
+  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, preferLaneId: madeOnLane, together: ids.length > 1, answers: true })
+  if (way instanceof Response) return way
+
+  // Every stop that would refuse the new fix is checked while the PR is still open.
+  const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle()
+  if (settingsErr) return jsonError(c, 'DB_ERROR', 'Could not read the app settings. Try again.', 500)
+  const held = await fixHeld(c, deps, db, projectId, way.via, (settings as { autofix_enabled?: boolean | null } | null)?.autofix_enabled === true)
+  if (held) return held
+
+  // Close the PR first: the reports are free again only once it is closed.
+  const token = await deps.token(db, lead)
+  if (!token) return jsonError(c, 'NO_GITHUB', 'Connect GitHub for this app first. The pull request is still open.', 409)
+  const ref = { owner: pr.owner, repo: pr.repo }
+  await deps.comment(token, ref, pr.number, REDO_PR_COMMENT)
+  const { closeFixPullRequest } = await import('../../_shared/fix-close.ts')
+  const closed = await closeFixPullRequest(
+    db as never,
+    {
+      fix: { id: lead.id, project_id: lead.project_id, report_id: lead.report_id, agent: lead.agent, branch: lead.branch, commit_sha: lead.commit_sha, pr_url: lead.pr_url, pr_number: lead.pr_number },
+      prNumber: pr.number,
+      reason: 'a member asked for changes; Mushi is doing the fix again with them.',
+      author: 'Mushi console',
+      now: deps.now(),
+      source: 'console',
+    },
+    () => deps.closePull(token, ref, pr.number),
+  )
+  if (!closed.ok) return jsonError(c, 'GITHUB_CLOSE_FAILED', `GitHub did not close pull request #${pr.number}. Nothing was started; try again.`, 502)
+
+  // A queue row left from before would keep its place and drop the text (the upsert ignores duplicates).
+  if (way.via === 'worker' && way.lane) await db.from('work_queue').delete().eq('lane_id', way.lane.id).in('report_id', ids)
+  const answer: PersonAnswer = { text: parsed.text, at: deps.now().toISOString(), by: userId, kind: 'changes', replaces: lead.pr_url! }
+  return startFixes(c, deps, db, { projectId, userId, ids, way, answer, replaced: { number: pr.number, url: lead.pr_url! } })
 }

@@ -25134,6 +25134,16 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
+When a fix opened a pull request that is close but not right, open the fix and
+press **Ask for changes** next to the PR link. Write what to change (at most 1,500
+characters) and press **Close it and redo the fix**. Mushi closes the pull request
+and does the fix again with your words, for the same findings: a fix of several
+findings stays one pull request. It goes back to the worker that made it, or to
+Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. The
+comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
+too old to pass your words to its agent, or a safety stop holds fixes, nothing
+closes: the message says what to update, and the pull request stays open.
+
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.

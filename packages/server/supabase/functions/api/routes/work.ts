@@ -63,6 +63,7 @@ import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
+import { PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
@@ -304,8 +305,11 @@ async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, 
   if (claim.combined_into) return false
   const { data: kids } = claim.kind === 'fix' ? await db.from('work_claims').select('report_id').eq('combined_into', claim.id) : { data: [] }
   const combined = ((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((r): r is string => !!r)
+  // Ask for changes goes back with the person's text. Read on its own: before migration 20261205951700 the column is missing (42703).
+  const { data: asked } = claim.kind === 'fix' ? await db.from('work_claims').select('person_answer').eq('id', claim.id).maybeSingle() : { data: null }
+  const personAnswer = (asked as { person_answer?: Record<string, unknown> | null } | null)?.person_answer ?? null
   const lane: QueueLane = { id: claim.lane_id, projectId: claim.project_id, hostId: claim.host_id }
-  const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now, ...(combined.length ? { combined } : {}) })
+  const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now, ...(combined.length ? { combined } : {}), ...(personAnswer ? { personAnswer } : {}) })
   if ('error' in q) {
     wlog.warn('auto requeue failed', { claimId: claim.id, err: q.error })
     return false
@@ -369,6 +373,8 @@ interface CandidateReport {
   signal_promoted_at?: string | null
   /** A queued combined fix (ADR 0111): the other reports fixed with this one, in one PR. */
   combined?: string[]
+  /** Ask for changes (person-answer.ts): what a person wrote for this fix, from the queue row. */
+  personAnswer?: Record<string, unknown>
 }
 
 const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at'
@@ -385,7 +391,7 @@ const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at,
  * fixed once: never while another member is being fixed, and one member at a
  * time (onePerGroup).
  */
-export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { together?: boolean } = {}): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
+export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { together?: boolean; answers?: boolean } = {}): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
   const skillOnly = lane.mode === 'skill'
   // "Queue only" (Takes): no ranked report at all, decided before the floor
   // below, where an unknown value would read as "every severity".
@@ -398,9 +404,10 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       .order('position', { ascending: true })
       .order('created_at', { ascending: true })
       .limit(QUEUE_HEAD)
-  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null }
-  let read = await readQueue('report_id, position, created_at, combined_report_ids')
-  // Before migration 20261204700000: no combined fixes yet.
+  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null; person_answer?: Record<string, unknown> | null }
+  let read = await readQueue('report_id, position, created_at, combined_report_ids, person_answer')
+  // Before migration 20261205951700: no person answers yet; before 20261204700000: no combined fixes.
+  if (read.error?.code === '42703') read = await readQueue('report_id, position, created_at, combined_report_ids')
   if (read.error?.code === '42703') read = await readQueue('report_id, position, created_at')
   if (read.error) throw new Error(`work queue read failed: ${read.error.message}`)
   const queueRows = (read.data ?? []) as unknown as QueueRow[]
@@ -410,9 +417,16 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       .filter((r) => Array.isArray(r.combined_report_ids) && r.combined_report_ids.length > 0)
       .map((r) => [r.report_id, r.combined_report_ids as string[]]),
   )
+  // Ask for changes waits for a daemon that puts the person's text in the prompt: an older one would drop it.
+  const answerOf = new Map(
+    queueRows
+      .filter((r) => r.person_answer && typeof r.person_answer === 'object')
+      .map((r) => [r.report_id, r.person_answer as Record<string, unknown>]),
+  )
   const queued = ((queueRows ?? []) as Array<{ report_id: string }>)
     .map((r) => r.report_id)
     .filter((id) => opts.together || !combinedOf.has(id))
+    .filter((id) => opts.answers || !answerOf.has(id))
 
   const lists = await Promise.all(
     (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
@@ -447,7 +461,9 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       // would hold a place under QUEUE_MAX. Promoted, it can be queued again.
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
       // A skill lane leaves a bug report someone queued in it where it is.
-      else if (!skillOnly || r.source === 'skill_run') queuedReports.push(combinedOf.has(id) ? { ...r, combined: combinedOf.get(id) } : r)
+      else if (!skillOnly || r.source === 'skill_run') {
+        queuedReports.push({ ...r, ...(combinedOf.has(id) ? { combined: combinedOf.get(id) } : {}), ...(answerOf.has(id) ? { personAnswer: answerOf.get(id) } : {}) })
+      }
     }
     // A queued report another lane already answered after it was queued here
     // (a PR, a verdict such as "already fixed", no change) leaves the queue:
@@ -479,7 +495,8 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   }
 
   // The other reports of a combined fix queued here are spoken for: not ranked on their own.
-  const inCombined = new Set([...combinedOf.keys(), ...[...combinedOf.values()].flat()])
+  // So is a report queued with a person's text: an older daemon must not take it without the text.
+  const inCombined = new Set([...combinedOf.keys(), ...[...combinedOf.values()].flat(), ...answerOf.keys()])
   if (inCombined.size) ranked.splice(0, ranked.length, ...ranked.filter((r) => !inCombined.has(r.id)))
   const ids = [...new Set([...queuedReports.map((r) => r.id), ...ranked.map((r) => r.id)])]
   if (ids.length === 0) return []
@@ -584,7 +601,7 @@ async function claimCombinedChildren(
 }
 
 /** What the agent needs, so the worker makes no admin reads: the report, its fix packet and what earlier attempts did. */
-async function claimPayload(db: Db, reportId: string, combined: readonly string[] = []) {
+async function claimPayload(db: Db, reportId: string, combined: readonly string[] = [], answer?: Record<string, unknown>) {
   const { data: report, error } = await db.from('reports').select(REPORT_DETAIL_COLUMNS).eq('id', reportId).maybeSingle()
   if (error || !report) throw new Error(`report read failed: ${error?.message ?? 'not found'}`)
   const row = report as Record<string, unknown>
@@ -622,6 +639,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     fixPacket = null
   }
   const s2 = (row.stage2_analysis as { rootCause?: string | null } | null) ?? null
+  const asked = personAnswerOf({ person_answer: answer })
   return {
     report: {
       id: row.id,
@@ -637,6 +655,8 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
       fix_packet: fixPacket,
       // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
       ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: (r.summary as string | null) ?? null })) } : {}),
+      // Ask for changes: the person's text, for the daemon's prompt (only a host that takes person_answer gets such a claim).
+      ...(asked ? { person_answer: personAnswerForDaemon(asked) } : {}),
       reproduction_steps: Array.isArray(row.reproduction_steps) ? row.reproduction_steps : [],
       stage2_analysis: s2 ? { rootCause: s2.rootCause ?? null } : null,
       fix_attempts: attempts,
@@ -740,7 +760,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   let candidates
   try {
-    candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE) })
+    candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE), answers: (host.takes ?? []).includes(PERSON_ANSWER_TAKE) })
   } catch (e) {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
@@ -748,7 +768,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = { model: typeof cfg.model === 'string' && cfg.model.trim() ? cfg.model.trim().slice(0, 120) : null, agent: laneAgentOf(lane) ?? null }
   const won = await claimFirstFree(candidates, async (r) => {
-    const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString() }
+    // Ask for changes: the claim keeps the person's text, so a machine failure puts it back in the queue with it.
+    const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString(), ...(r.personAnswer ? { person_answer: r.personAnswer } : {}) }
     let { data, error } = await db.from('work_claims').insert({ ...base, ...madeBy }).select('id').single()
     // Before migration 20261204500000 the columns are missing: claim without them rather than stop the worker.
     if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
@@ -775,7 +796,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   let payload
   try {
-    payload = await claimPayload(db, won.candidate.id, combined)
+    payload = await claimPayload(db, won.candidate.id, combined, won.candidate.personAnswer)
   } catch (e) {
     // Give the claim back: the worker cannot work without the report.
     await db.from('work_claims').update({ status: 'done', outcome: 'skipped', finished_at: now.toISOString(), detail: 'The report could not be read.' }).or(`id.eq.${won.claimId},combined_into.eq.${won.claimId}`)
