@@ -21,6 +21,7 @@ import type { FixOutput } from '../fix-schema.ts'
 import type { getServiceClient } from '../db.ts'
 import { compactDriftDraft } from './check.ts'
 import { driftChoices } from './drift.ts'
+import { driftConfirmMessage, driftRemovalAwaitingConfirm } from './drift-confirm.ts'
 
 interface DriftDraft {
   /** The file's text: each object's chosen lines only, as the report shows it. */
@@ -62,17 +63,13 @@ export function driftDraftOf(report: { source?: unknown; environment?: unknown }
 
 /**
  * A saved removal plan that no person confirmed on the Security page (decide "remove", console only,
- * writes custom_metadata.security_check.remove.confirmed). Same rule and words as
- * drift-confirm.ts (ai-sec, release 5); a backstop in the worker when it lands after this.
+ * writes custom_metadata.security_check.remove.confirmed). The one rule lives in drift-confirm.ts;
+ * this is the worker's backstop for a report that reached it another way.
  * @internal Exported for tests.
  */
 export function driftConfirmRefusal(report: { environment?: unknown; custom_metadata?: unknown }): string | null {
-  const sc = ((report.environment ?? {}) as { securityCheck?: { ruleId?: unknown } }).securityCheck
-  if (sc?.ruleId !== 'live_only') return null
-  const remove = ((report.custom_metadata ?? {}) as { security_check?: { remove?: { objects?: unknown; confirmed?: unknown } } }).security_check?.remove
-  const objects = Array.isArray(remove?.objects) ? (remove!.objects as unknown[]).filter((o): o is string => typeof o === 'string') : []
-  if (!objects.length || remove?.confirmed === true) return null
-  return `Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: ${objects.slice(0, 3).join(', ')}${objects.length > 3 ? ` and ${objects.length - 3} more` : ''}.`
+  const waiting = driftRemovalAwaitingConfirm(report)
+  return waiting ? driftConfirmMessage(waiting) : null
 }
 
 /** Why the draft must not be written: it drops an object the scan did not attribute to this app. Null when it may. */
