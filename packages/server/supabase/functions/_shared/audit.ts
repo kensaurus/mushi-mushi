@@ -12,6 +12,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'security_check.decided'
   // ADR 0092: automatic safety stops and kill switches.
   | 'safety_stop.tripped' | 'safety_stop.reset' | 'safety_switch.changed' | 'safety_settings.updated'
+  // ADR 0122: the widget switch on an app's sites, and an app's release ring.
+  | 'safety_widget.changed' | 'release_ring.changed'
   | 'user.logged_in' | 'user.logged_out'
   | 'fix.attempted' | 'fix.reviewed' | 'fix.merge'
   // Fix selected together (ADR 0111): one row per report a combined fix took
