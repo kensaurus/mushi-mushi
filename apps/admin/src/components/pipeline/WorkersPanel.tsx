@@ -29,7 +29,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
-import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section } from '../ui'
+import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
 import { Details } from '../ui/Details'
 import { IconServer } from '../icons'
 import { BarCell } from '../signal/BarCell'
@@ -307,8 +307,6 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
   const changed = (Object.keys(guards) as Array<keyof HostGuards>).filter((k) => guards[k] !== host.guards[k])
   const s = host.status
   const testId = `worker-host-${host.id}`
-  // An offline machine's "working · 2 of 2 agents" is its last word, not now (round-3 review, 2026-11-19).
-  const live = host.online && !host.revoked
 
   const saveGuards = async () => {
     setBusy(true)
@@ -648,7 +646,7 @@ export function WorkersPanel({ projectId, now }: Props) {
         ariaLabel="Workers on your computer"
         sentence={flags.length ? flagsSentence(flags) : sum.sentence}
         tone={flags.some((f) => flagTone(f) === 'danger') ? 'danger' : flags.length ? 'warn' : sum.tone}
-        metrics={[
+        metrics={toMetrics([
           // Without problems the sentence already says how many workers are online and lanes take
           // reports: no tiles repeat it (live walk 2026-12-05).
           ...(flags.length
@@ -659,7 +657,7 @@ export function WorkersPanel({ projectId, now }: Props) {
             : []),
           // Distinct reports: one queued on two lanes is one report waiting (119 vs a lane's 117).
           { label: 'Reports queued, all lanes', value: sum.queued, hint: 'Each report once, even when it sits in more than one lane’s queue.' },
-        ]}
+        ])}
         action={
           <span className="flex flex-wrap items-center gap-2">
             {help}
