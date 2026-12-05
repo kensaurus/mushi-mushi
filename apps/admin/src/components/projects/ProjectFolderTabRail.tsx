@@ -163,7 +163,7 @@ function StuckMark({ project }: { project: ProjectFolderTabItem }) {
 }
 
 /** @internal Exported for tests. The row's two words: "fix stopped", else the stage in words. */
-export function stuckWord(p: Pick<ProjectFolderTabItem, 'pdca_bottleneck' | 'pdca_bottleneck_label' | 'pdca_bottleneck_count'>): string {
+function stuckWord(p: Pick<ProjectFolderTabItem, 'pdca_bottleneck' | 'pdca_bottleneck_label' | 'pdca_bottleneck_count'>): string {
   const h = projectStuckHeadline(p) ?? ''
   return /^auto-fix stopped/i.test(h) ? 'fix stopped' : 'stuck'
 }

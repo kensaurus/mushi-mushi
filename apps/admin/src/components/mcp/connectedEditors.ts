@@ -14,7 +14,7 @@
 import type { McpKeyRow, McpStats } from './types'
 
 /** A call inside this window counts as connected. Matches the server helper. */
-export const EDITOR_CONNECTED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
+const EDITOR_CONNECTED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface ConnectedEditor {
   id: string

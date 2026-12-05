@@ -67,7 +67,7 @@ interface StoryNode {
 const TECHNICAL_MAX_CHARS = 1500
 
 /** @internal Exported for unit tests only. */
-export function capTechnical(raw: string | null | undefined): string | null {
+function capTechnical(raw: string | null | undefined): string | null {
   const t = raw?.trim()
   if (!t) return null
   return t.length > TECHNICAL_MAX_CHARS ? `${t.slice(0, TECHNICAL_MAX_CHARS)}…` : t

@@ -611,7 +611,7 @@ export function WorkbenchSplit({
 }
 
 /** @internal Exported for tests. Pure: the data is under a minute old (seconds are noise in a status line). */
-export function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean {
+function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean {
   const t = typeof at === 'string' ? Date.parse(at) : at.getTime()
   return Number.isFinite(t) && now - t < 60_000
 }
