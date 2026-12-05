@@ -2953,7 +2953,7 @@ async function completeAttempt(
   });
   if (settled.action === 'saved') return settled.outcome === 'wrote' ? 'saved' : settled.outcome;
   if (settled.action === 'drop_pr') {
-    const rest = { ...fieldsWithTime };
+    const rest: Record<string, unknown> = { ...fieldsWithTime };
     delete rest.pr_url;
     delete rest.pr_number;
     const second = await db.from('fix_attempts').update(rest).eq('id', fixAttemptId);
