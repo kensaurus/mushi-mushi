@@ -33,13 +33,15 @@ import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipe
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
 import { fileListedFinding, recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
-import { dueProbeResumes, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { dueProbeResumes, qaShowCode, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
 import { invokeProbes } from '../_shared/ai-scan/invoke.ts'
 import { lookupTxt } from '../_shared/sso-domains.ts'
 import { signIn } from '../_shared/security-check/probe.ts'
+import { newestSignInMail, qaMailDomain } from '../_shared/ai-scan/qa-mail.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
+  env: { get(name: string): string | undefined }
 }
 
 const slog = log.child('security-check')
@@ -136,12 +138,48 @@ const probeDeps: ProbeRunDeps = {
     const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))
     return typeof s === 'string' ? { error: s } : { token: s.token }
   },
+  // ADR 0114: Mushi's QA mailbox, read through Resend's receiving API with Mushi's own key.
+  qaMail: {
+    domain: qaMailKey() ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null,
+    requestCode: (ref, publicKey, email) => gotrue(ref, publicKey, 'otp', { email, create_user: true }).then((r) => ('error' in r ? r : { ok: true as const })),
+    newest: (address, sinceIso) => newestSignInMail((u, init) => fetch(u, init), qaMailKey(), address, sinceIso),
+    verify: async (ref, publicKey, email, secret) => {
+      const r = await gotrue(ref, publicKey, 'verify', 'code' in secret ? { type: 'email', email, token: secret.code } : { type: 'magiclink', token_hash: secret.tokenHash })
+      if ('error' in r) return r
+      const token = (r.body as { access_token?: unknown } | null)?.access_token
+      return typeof token === 'string' ? { token } : { error: 'the answer held no session' }
+    },
+  },
+}
+
+/** The Resend key that reads the QA mailbox: its own key when set, else the sending key (ADR 0114). */
+function qaMailKey(): string {
+  return Deno.env.get('RESEND_RECEIVING_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim() || ''
+}
+
+/** One call to the app's own Supabase Auth with its publishable key (ADR 0114). */
+async function gotrue(ref: string, publicKey: string, path: 'otp' | 'verify', body: Record<string, unknown>): Promise<{ body: unknown } | { error: string }> {
+  try {
+    const r = await fetch(`https://${encodeURIComponent(ref)}.supabase.co/auth/v1/${path}`, {
+      method: 'POST',
+      headers: { apikey: publicKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    })
+    const j = (await r.json().catch(() => null)) as { msg?: unknown; message?: unknown; error_description?: unknown } | null
+    if (r.ok) return { body: j }
+    const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
+    return { error: `HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
+  } catch (e) {
+    return { error: `the request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+  }
 }
 
 async function aiProbe(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; kind?: unknown }): Promise<Response> {
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
   try {
     if (body.kind === 'ai_probe_verify') return json({ ok: true, data: await verifyProbeTarget(db, body.projectId, probeDeps) })
+    if (body.kind === 'ai_probe_qa_code') return json({ ok: true, data: await qaShowCode(db, body.projectId, probeDeps) })
     const trigger = (['manual', 'mcp', 'fix_merged', 'resume'] as const).find((t) => t === body.trigger) ?? 'manual'
     const out = await runProbes(db, body.projectId, trigger as ProbeTrigger, probeDeps)
     return json({ ok: true, data: out.status === 'done' ? { status: 'done', runId: out.summary.runId, sentence: out.summary.sentence } : out })
@@ -177,7 +215,7 @@ async function handler(req: Request): Promise<Response> {
   const db = getServiceClient()
   const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
-  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify') return aiProbe(db, body)
+  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify' || body.kind === 'ai_probe_qa_code') return aiProbe(db, body)
   if (body.kind === 'ai_scan_file') {
     // A person filed a "Worth a look" item to fix it (ADR 0101); the api-more route checked access.
     const pid = (body as { projectId?: unknown }).projectId

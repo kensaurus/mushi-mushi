@@ -1063,7 +1063,7 @@ forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:
 // the AI and agents scan (ADR 0101): agent skills, MCP configs, model calls,
 forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
-forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
+forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run', '/v1/admin/projects/:id/ai-probes/qa-mailbox/code']);
 // Fix selected together (ADR 0111): several findings, one pull request.
 forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.

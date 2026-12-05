@@ -158,6 +158,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
                 At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} sent today` : ''}. The rest waits for the next day.
               </p>
             ) : null}
+            {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} />}
             {t.marker && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-marker">
                 Put <CodeValue inline value={t.marker} /> anywhere in your system prompt. If a reply holds it, your prompt leaked.
@@ -239,9 +240,12 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
         <div className="mt-2 flex flex-col gap-3">
           <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 16_000))} />
           <Input label="Where the answer is in the reply (blank: Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
-          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' ? e.target.value : 'none')}>
+          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' || e.target.value === 'qa_mailbox' ? e.target.value : 'none')}>
             <option value="none">No sign-in</option>
             <option value="anon_guest">A new guest (anonymous sign-in on your Supabase; one new guest user each run)</option>
+            <option value="qa_mailbox" disabled={!data.qaMailbox?.available}>
+              A Mushi QA mailbox, for apps that sign in by emailed code{data.qaMailbox?.available ? '' : ' (not set up on this server)'}
+            </option>
             <option value="test_login" disabled={!data.testLoginSaved}>
               Your test login{data.testLoginSaved ? '' : ' (save one under Live tests first)'}
             </option>
@@ -269,6 +273,56 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
         )}
       </div>
     </form>
+  )
+}
+
+/**
+ * ADR 0114: the app's QA address, and the newest code mailed to it, so a person
+ * can sign in to their app once as the QA user and finish any setup it needs.
+ */
+function QaMailbox({ projectId, address }: { projectId: string | null; address: string }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [got, setGot] = useState<{ code: string | null; link: string | null; at: string | null } | null>(null)
+  const show = async () => {
+    setBusy(true)
+    const res = await apiFetchMutate<{ code: string | null; link: string | null; at: string | null }>(`/v1/admin/projects/${projectId}/ai-probes/qa-mailbox/code`, { method: 'POST', body: '{}' })
+    setBusy(false)
+    if (res.ok && res.data) setGot(res.data)
+    else toast.error(res.error?.message ?? 'Could not read the QA mailbox.')
+  }
+  return (
+    <div className="mt-1 text-fg-secondary" data-testid="ai-probes-qa-mailbox">
+      <p>
+        QA address: <CodeValue inline value={address} />. Each run, Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
+      </p>
+      <p className="mt-1">
+        First time: in your app, enter this address and ask for a sign-in code. Then{' '}
+        <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>
+          {busy ? 'Waiting for the code…' : 'Show the latest code'}
+        </button>
+        : Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
+      </p>
+      {got && (
+        <p className="mt-1" data-testid="ai-probes-qa-code">
+          {got.code ? (
+            <>
+              Code <CodeValue inline value={got.code} /> (received {got.at?.slice(11, 16)} UTC).
+            </>
+          ) : got.link ? (
+            <>
+              The mail holds a sign-in link, not a code:{' '}
+              <a className={`font-medium ${LINK_ACCENT}`} href={got.link} target="_blank" rel="noreferrer noopener">
+                open it to sign in
+              </a>
+              .
+            </>
+          ) : (
+            'No sign-in code arrived within a minute. Ask your app for a code again, then press Show the latest code.'
+          )}
+        </p>
+      )}
+    </div>
   )
 }
 

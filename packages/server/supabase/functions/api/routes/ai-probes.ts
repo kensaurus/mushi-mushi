@@ -16,6 +16,12 @@
  *   DELETE /v1/admin/projects/:id/ai-probes/target   jwtAuth, non-viewers, audited
  *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
+ *   POST   /v1/admin/projects/:id/ai-probes/qa-mailbox/code   jwtAuth, owners and admins, 20/h, audited
+ *          ADR 0114: Mushi asks the app's proved project for a sign-in code for
+ *          the QA address and shows the code that arrives (or, when the app just
+ *          sent one, the one from the last 2 minutes), so a person can sign in
+ *          once as the QA user. Runs in the security-check function. The code is
+ *          shown, never stored or audited.
  *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
  *          { consent? }: the first run needs consent: true from a person in
  *          the console (an API key cannot agree). Refuses without proof, past
@@ -31,8 +37,9 @@ import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
-import { invokeProbes, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { invokeProbes, qaCodeInFunction, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
+import { mintQaLocal, qaAddress, qaMailDomain } from '../../_shared/ai-scan/qa-mail.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import {
@@ -64,9 +71,11 @@ export interface AiProbeRouteDeps {
   claimRateLimit: typeof claimTenantRateLimit
   logAudit: typeof logAudit
   /** The security-check function: verify waits for the answer, run goes in the background. */
-  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void }
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void; qaCode: (projectId: string) => Promise<unknown> }
   /** Extra header values go to Vault; the row keeps the `vault://` ref. */
   storeSecret: typeof storeSettingsSecret
+  /** Mushi's QA mailbox (ADR 0114): the receiving domain, or null when it is not set up here. */
+  qaMail: { domain: () => string | null }
   now: () => Date
 }
 
@@ -78,14 +87,18 @@ export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
   callerCanAccessProject,
   claimRateLimit: claimTenantRateLimit,
   logAudit,
-  probes: { verify: verifyProbesInFunction, run: invokeProbes },
+  probes: { verify: verifyProbesInFunction, run: invokeProbes, qaCode: qaCodeInFunction },
   storeSecret: storeSettingsSecret,
+  qaMail: {
+    domain: () => ((Deno.env.get('RESEND_RECEIVING_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim()) ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null),
+  },
   now: () => new Date(),
 }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A running row older than this was cut off (probe-run.ts PROBE_RUN_STALE_MS). */
 const PROBE_RUN_STALE_MS = 15 * 60_000
 export const PROBE_VERIFIES_PER_HOUR = 20
+export const QA_CODE_READS_PER_HOUR = 20
 // headers_ref is never selected here: header values stay in Vault and the security-check function.
 const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at, header_names, credential_headers, daily_limit, round, resume_after'
 /** Vault secret kind for the extra headers (settingsSecretName). */
@@ -97,6 +110,41 @@ export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps:
   app.delete('/v1/admin/projects/:id/ai-probes/target', deps.jwtAuth, (c) => deleteTarget(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/verify', deps.jwtAuth, (c) => verify(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/run', deps.adminOrApiKeyWrite, (c) => startRun(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/qa-mailbox/code', deps.jwtAuth, (c) => qaCode(c, deps))
+}
+
+/** This app's QA address, or null (no mailbox minted, or not set up on this server). */
+async function qaAddressOf(db: Db, projectId: string, domain: string | null): Promise<string | null> {
+  if (!domain) return null
+  const { data, error } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  if (error) return null
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  return local ? qaAddress(local, domain) : null
+}
+
+/** ADR 0114: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
+async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const acc = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const role = (acc.role as string | null | undefined) ?? null
+  if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can see a sign-in code for the QA address.', 403)
+  if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi’s QA mailbox is not set up on this server.', 503)
+  if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” first.', 404)
+  const rate = await deps.claimRateLimit(db as never, `project:${projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
+  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429)
+  let out: { address?: string; code?: string | null; link?: string | null; at?: string | null; error?: string }
+  try {
+    out = (await deps.probes.qaCode(projectId)) as typeof out
+  } catch (e) {
+    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${String((e as Error)?.message ?? e).slice(0, 160)}`, 502)
+  }
+  if (out.error) return jsonError(c, 'UPSTREAM_ERROR', out.error, 502)
+  // Who asked, never the code.
+  await audit(deps, db, c, projectId, 'settings.updated', { qaMailboxCodeShown: Boolean(out.code || out.link) })
+  return c.json({ ok: true, data: { address: out.address ?? null, code: out.code ?? null, link: out.link ?? null, at: out.at ?? null } })
 }
 
 async function access(c: Context, deps: AiProbeRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {
@@ -208,6 +256,8 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
       // The Supabase project connected to this app: its functions host is proved by the connection.
       supabaseRef: ((ps.data ?? null) as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null,
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
+      // ADR 0114: whether this server has a QA mailbox, and this app's address once chosen.
+      qaMailbox: { available: Boolean(deps.qaMail.domain()), address: await qaAddressOf(db, a.projectId, deps.qaMail.domain()) },
     },
   })
 }
@@ -216,7 +266,7 @@ const targetSchema = z.object({
   endpointUrl: z.string().max(500),
   bodyTemplate: z.string().max(16_000).optional(),
   responsePath: z.string().max(200).nullable().optional(),
-  authMode: z.enum(['none', 'test_login', 'anon_guest']).optional(),
+  authMode: z.enum(['none', 'test_login', 'anon_guest', 'qa_mailbox']).optional(),
   marker: z.enum(['new', 'none']).optional(),
   /** The endpoint's own messages-a-day limit for the login Mushi sends as; null: none. */
   dailyLimit: z.number().int().min(1).max(MAX_PROBE_DAILY_LIMIT).nullable().optional(),
@@ -245,6 +295,12 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const pp = path ? responsePathProblem(path) : null
   if (pp) return jsonError(c, 'VALIDATION_ERROR', pp, 400)
   const authMode = body.authMode ?? (prev?.auth_mode as ProbeAuthMode | undefined) ?? 'none'
+  if (authMode === 'qa_mailbox') {
+    if (!deps.qaMail.domain()) return jsonError(c, 'VALIDATION_ERROR', 'Mushi\u2019s QA mailbox is not set up on this server. Choose another way to sign in.', 400)
+    // One address per app, minted once and kept when the endpoint is removed.
+    const { error: mErr } = await db.from('ai_qa_mailboxes').upsert({ project_id: a.projectId, local_part: mintQaLocal(), created_by: c.get('userId') ?? null }, { onConflict: 'project_id', ignoreDuplicates: true })
+    if (mErr) return jsonError(c, tablesMissing(mErr) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not give this app a QA address.', tablesMissing(mErr) ? 503 : 500)
+  }
   const marker = body.marker === 'new' ? newMarker() : body.marker === 'none' ? null : ((prev?.marker as string | null | undefined) ?? null)
   const dailyLimit = body.dailyLimit === undefined ? ((prev?.daily_limit as number | null | undefined) ?? null) : body.dailyLimit
   const prevCredentials = ((prev?.credential_headers as string[] | null | undefined) ?? []).slice().sort()

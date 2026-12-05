@@ -107,6 +107,25 @@ describe('AiProbesSection', () => {
     expect(host.querySelector('[data-testid="ai-probes-agree"]')!.textContent).toContain('signed in as a new guest')
   })
 
+  it('QA mailbox: offered only where the server has one; shows the address and the latest code on request', async () => {
+    await render(base())
+    const off = [...(host.querySelector('[data-testid="ai-probes-form"] select') as HTMLSelectElement).options].find((o) => o.value === 'qa_mailbox')!
+    expect(off.disabled).toBe(true)
+    expect(off.textContent).toContain('not set up on this server')
+    act(() => root.unmount())
+    root = createRoot(host)
+    const address = 'qa-abcdefghij0123456789@qa.example.test'
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, authMode: 'qa_mailbox' }), qaMailbox: { available: true, address } }))
+    const box = host.querySelector('[data-testid="ai-probes-qa-mailbox"]')!
+    expect(box.textContent).toContain(address)
+    expect(box.textContent).toContain('Nothing that signs in is kept')
+    state.reply = { ok: true, data: { address, code: '482913', link: null, at: '2026-12-04T05:50:00.000Z' } }
+    await click('Show the latest code')
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/qa-mailbox/code', method: 'POST', body: '{}' })
+    expect(host.querySelector('[data-testid="ai-probes-qa-code"]')!.textContent).toContain('482913')
+    expect(host.querySelector('[data-testid="ai-probes-qa-code"]')!.textContent).toContain('05:50 UTC')
+  })
+
   it('prove: shows the DNS record and the file, the last miss, and Check now', async () => {
     await render(base({ target: target({ lastCheckError: 'Mushi could not confirm you own api.example.com: no TXT record.' }) }))
     expect(probeStep(base({ target: target() }))).toBe('prove')
