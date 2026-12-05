@@ -188,6 +188,12 @@ or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
 
+A machine without the sandbox (off, missing, or an older CLI that does not say)
+takes captures and first-time user tests only, never code work: Mushi Mushi
+refuses it a fix, a conflict or an audit run, whatever the report's severity,
+and its lanes in the console say "Sandbox off: this machine can only take
+captures". Set its lanes to **Takes: Captures only** to say so on purpose.
+
 ## What it does not cover
 
 - An allowed host that accepts someone's own credential (GitHub, a registry,

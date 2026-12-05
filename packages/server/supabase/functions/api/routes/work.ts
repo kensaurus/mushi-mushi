@@ -738,6 +738,12 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // no code, so they still run. The work_claims insert trigger refuses it too.
   const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
   if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
+  // A machine whose coding agents do not run in the sandbox takes captures and first-time user
+  // tests only (above; a safety stop says so first), never code work: a fix, a conflict or an audit runs an agent on the code
+  // with this machine's files and keys in reach. Missing or unknown status counts as off.
+  if (!hostRunsSandboxed(host.status)) {
+    return c.json({ ok: true, data: { claim: null, reason: sandboxRequiredRefusal(host.hostname, host.status), sandbox: 'required' } })
+  }
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 

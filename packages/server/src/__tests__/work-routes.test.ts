@@ -137,13 +137,13 @@ const heartbeatBody = (lanes: Array<Record<string, unknown>>, claims: string[] =
   claims,
 })
 
-async function registered(seed: Record<string, Array<Record<string, unknown>>> = {}) {
+async function registered(seed: Record<string, Array<Record<string, unknown>>> = {}, status: Record<string, unknown> = SANDBOXED) {
   const s = setup(seed)
   const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
     body: heartbeatBody([
       { name: 'glot-a', projectId: P1, status: {} },
       { name: 'glot-b', projectId: P1, status: {} },
-    ]),
+    ], [], status),
   })
   expect(hb.status).toBe(200)
   const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
@@ -288,6 +288,24 @@ describe('POST /v1/worker/heartbeat', () => {
     const res = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([]) })
     expect(res.status).toBe(403)
     expect(res.body.error?.code).toBe('HOST_REVOKED')
+  })
+})
+
+// A machine whose coding agents do not run in the sandbox takes captures only, never code work.
+describe('POST /v1/worker/claim on a machine without the sandbox', () => {
+  for (const [what, status] of [['sandbox off', { sandbox: { state: 'off' } }], ['no sandbox installed', { sandbox: { state: 'none' } }], ['an old CLI that reports none', {}]] as const) {
+    it(`${what}: even a critical report is refused, with the step to fix it; nothing is leased`, async () => {
+      const s = await registered({ reports: [report(1, { severity: 'critical' })] }, status)
+      const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+      expect(res.status).toBe(200)
+      expect(res.body.data).toMatchObject({ claim: null, sandbox: 'required', reason: expect.stringMatching(/^alienware does not run its coding agents in the sandbox, so its lanes take captures only\./) })
+      expect(s.db.table('work_claims').filter((c) => c.status === 'active')).toEqual([])
+    })
+  }
+
+  it('the same report goes to a sandboxed machine', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' })] })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
   })
 })
 
@@ -1058,7 +1076,7 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(set.status).toBe(200)
     expect(set.body.data).toMatchObject({ agent: 'cursor', config: { model: 'grok-4.7-xhigh-fast' } })
 
-    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'glot-b', projectId: P1, status: {} }]) })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'glot-b', projectId: P1, status: {} }], [], SANDBOXED) })
     const a = (hb.body.data.lanes as Array<{ name: string; agent: unknown; config: Record<string, unknown> }>).find((l) => l.name === 'glot-a')!
     expect(a.agent).toBe('cursor')
     // Never inside the closed settings: an older daemon would refuse the lane.
@@ -1156,7 +1174,7 @@ describe('a combined fix on a local worker', () => {
   async function withTakes(takes: string[], seed: Record<string, Array<Record<string, unknown>>>) {
     const s = setup(seed)
     const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
-      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }]), host: { ...heartbeatBody([]).host, takes } },
+      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }], [], SANDBOXED), host: { ...heartbeatBody([]).host, takes } },
     })
     expect(hb.status).toBe(200)
     const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
