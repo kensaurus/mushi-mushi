@@ -269,6 +269,11 @@ jobs:
           # No NODE_AUTH_TOKEN: npm >= 11.5.1 (Node 24) exchanges the job's
           # OIDC token for a short-lived publish token per package.
           NPM_CONFIG_PROVENANCE: true
+          # Staged release (ADR 0062 amendment 2026-12-05): a release publishes
+          # to the `next` dist-tag. A maintainer moves `latest` after the soak
+          # (DEPLOYMENT.md "Staged npm release"). The repo variable
+          # NPM_PUBLISH_TAG=latest publishes straight to latest (an urgent fix).
+          NPM_PUBLISH_TAG: ${{ vars.NPM_PUBLISH_TAG || 'next' }}
 
       # POST-PUBLISH STEPS: each is independent of the others, so each runs
       # once the changesets step succeeded even if another post-publish step
@@ -506,7 +511,8 @@ jobs:
     # `release` red after the packages were published. The quoted name keeps
     # @mushi-mushi/mcp-ci from matching.
     needs: release
-    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && contains(needs.release.outputs.publishedPackages, '"@mushi-mushi/mcp"') }}
+    # Announces the version, so it waits for `latest` (the promotion dispatches it otherwise).
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && (vars.NPM_PUBLISH_TAG || 'next') == 'latest' && contains(needs.release.outputs.publishedPackages, '"@mushi-mushi/mcp"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -638,7 +644,8 @@ jobs:
     # with GITHUB_TOKEN start no workflows; workflow_dispatch is the documented
     # exception, so this job dispatches it. It needs only actions: write.
     needs: release
-    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && contains(needs.release.outputs.publishedPackages, '"mushi-mushi"') }}
+    # Announces the version, so it waits for `latest` (the promotion dispatches it otherwise).
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && (vars.NPM_PUBLISH_TAG || 'next') == 'latest' && contains(needs.release.outputs.publishedPackages, '"mushi-mushi"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

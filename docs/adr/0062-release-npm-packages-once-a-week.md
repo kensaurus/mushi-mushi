@@ -76,3 +76,20 @@ What that costs:
   move once a week.
 - DEPLOYMENT.md §1.1's "Release cadence" note states the Thursday (JST)
   release day.
+
+## Amendment 2026-12-05: a release goes to `next` first
+
+Owner, 2026-12-05: Mushi is used by public users, so a release must not reach
+them before it ran on Mushi's own apps. The weekly release now publishes to the
+`next` dist-tag (`changeset publish --tag ${NPM_PUBLISH_TAG:-next}`; release.yml
+sets `NPM_PUBLISH_TAG` from the repo variable, default `next`). A maintainer
+moves `latest` after a 24-hour soak on Mushi's own apps and workers with no new
+Sentry issue and no fix held or reverted because of it (DEPLOYMENT.md "Staged
+npm release"). The MCP registry and self-host image jobs, which announce the
+version, run only for a release that went to `latest`; after a promotion they
+are dispatched by hand.
+
+This is not the rejected "`next` for every merge": each weekly release is still
+one publish. The promotion is a dist-tag move, not a second publish, and a
+rollback is the same move back. `NPM_PUBLISH_TAG=latest` is for the exceptions
+above (security, broken installs, reports not sent), one release at a time.

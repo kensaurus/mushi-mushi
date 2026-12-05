@@ -135,10 +135,11 @@ describe('jobs after the publish', () => {
     assert.deepEqual(permissions(text), { contents: 'read', 'id-token': 'write' })
     assert.match(text, /\n {4}needs: release\n/)
     assert.doesNotMatch(code(text), /pnpm install|pnpm\/action-setup/)
-    // Still runs after a red post-publish gate, and only for @mushi-mushi/mcp itself.
+    // Still runs after a red post-publish gate and only for @mushi-mushi/mcp itself; staged release:
+    // only once the version went to latest.
     assert.match(
       text,
-      /\n {4}if: \$\{\{ !cancelled\(\) && needs\.release\.outputs\.published == 'true' && contains\(needs\.release\.outputs\.publishedPackages, '"@mushi-mushi\/mcp"'\) \}\}/,
+      /\n {4}if: \$\{\{ !cancelled\(\) && needs\.release\.outputs\.published == 'true' && \(vars\.NPM_PUBLISH_TAG \|\| 'next'\) == 'latest' && contains\(needs\.release\.outputs\.publishedPackages, '"@mushi-mushi\/mcp"'\) \}\}/,
     )
     assert.match(text, /continue-on-error: true/)
   })
@@ -166,4 +167,18 @@ describe('jobs after the publish', () => {
     assert.match(text, /\n {4}if: \$\{\{ !cancelled\(\) && needs\.release\.outputs\.published == 'true' \}\}/)
     assert.match(text, /scripts\/generate-release-sboms\.mjs/)
   })
+})
+
+describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
+  it('publishes to the next dist-tag unless the repo variable says latest', () => {
+    const pkg = JSON.parse(read('package.json'))
+    assert.match(pkg.scripts.release, /changeset publish --tag \$\{NPM_PUBLISH_TAG:-next\}$/)
+    assert.match(job('release'), /\n {10}NPM_PUBLISH_TAG: \$\{\{ vars\.NPM_PUBLISH_TAG \|\| 'next' \}\}\n/)
+  })
+
+  for (const id of ['mcp-registry', 'selfhost-images']) {
+    it(`"${id}" announces the version only when it went to latest`, () => {
+      assert.match(job(id), /\n {4}if: \$\{\{ [^\n]*\(vars\.NPM_PUBLISH_TAG \|\| 'next'\) == 'latest'[^\n]*\}\}\n/)
+    })
+  }
 })

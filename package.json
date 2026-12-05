@@ -102,7 +102,7 @@
     "sync:community-files": "node scripts/sync-community-files.mjs",
     "check:skills": "node scripts/sync-skills.mjs --check",
     "sync:skills": "node scripts/sync-skills.mjs",
-    "release": "pnpm sync:community-files && pnpm check:narrative && turbo run build && pnpm check:publish && pnpm check:migration-catalog && changeset publish",
+    "release": "pnpm sync:community-files && pnpm check:narrative && turbo run build && pnpm check:publish && pnpm check:migration-catalog && changeset publish --tag ${NPM_PUBLISH_TAG:-next}",
     "changelog:aggregate": "node scripts/aggregate-changelogs.mjs",
     "changelog:check": "node scripts/aggregate-changelogs.mjs --check",
     "roadmap:bootstrap": "node scripts/bootstrap-roadmap.mjs",

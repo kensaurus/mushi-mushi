@@ -52,7 +52,8 @@ packages (see §1.3).
    suppression), push an empty commit to `changeset-release/master`. If
    `check:sdk-version-matrix` fails, run `pnpm gen:sdk-version-matrix` on that
    branch and commit `apps/docs/content/sdks/index.mdx`.
-4. **Merge the version PR** (on Thursday JST, see the cadence note above). This is what publishes to npm.
+4. **Merge the version PR** (on Thursday JST, see the cadence note above). This is what publishes to npm,
+   on the `next` dist-tag (see "Staged npm release" below).
 5. **Dispatch the release if it does not auto-start within ~2 minutes** — squash
    merges attributed to `github-actions[bot]` usually suppress the `push` trigger;
    version-PR squash commits that include `[skip ci]` suppress it too:
@@ -62,6 +63,37 @@ packages (see §1.3).
 6. **If the version PR shows "Required status check Build & Test is expected"**,
    push an empty commit to `changeset-release/master` with a user/PAT token (the
    bot branch does not trigger CI), wait for green, then merge.
+
+#### Staged npm release (2026-12-05, ADR 0062 amendment)
+
+Mushi's packages reach public users, so a release first publishes to the `next`
+dist-tag. `npm i @mushi-mushi/cli` and the console's update command
+(`@mushi-mushi/cli@latest`) keep installing the previous version until a
+maintainer promotes it. The MCP registry entry and the self-host images also
+wait for the promotion (their release.yml jobs run only when the release went
+to `latest`).
+
+1. **Soak (24 h):** run the new version on Mushi's own apps and workers
+   (`npm i -g @mushi-mushi/cli@next` on each worker; the console's
+   "How to update a worker" command with `@next` in place of `@latest`).
+2. **Promote only if**, over those 24 h: no new Sentry issue in the Mushi
+   projects or the apps the workers serve, and no fix Mushi held or reverted
+   because of the new version (Fixes > quality gate, Health). Then, logged in
+   to npm as a maintainer, for each package the release published:
+   ```bash
+   npm dist-tag add @mushi-mushi/<package>@<version> latest
+   ```
+   Then dispatch the announcing workflows:
+   ```bash
+   gh workflow run publish-mcp-registry.yml --ref master            # when @mushi-mushi/mcp moved
+   gh workflow run publish-selfhost-images.yml --ref master -f version=<mushi-mushi version>
+   ```
+3. **Roll back** a promoted version by pointing `latest` at the previous one:
+   `npm dist-tag add @mushi-mushi/<package>@<previous> latest`
+   (`npm view @mushi-mushi/<package> dist-tags` shows both).
+4. **Urgent fix:** set the repo variable `NPM_PUBLISH_TAG=latest` for that one
+   release (a security fix, a broken install, reports not sent), then delete the
+   variable. Say which applies in the version PR body.
 
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,
