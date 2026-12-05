@@ -31,10 +31,42 @@ describe('pairVerdict', () => {
     expect(r.line).toBe('Screens: a drop on /settings waits for a second look')
   })
 
-  it('averages the two judgments: a one-off low score inside the noise does not hold', () => {
+  it('a one-off low score is the judge swinging: never a hold, and never a pass either (ADR 0116)', () => {
+    // Before ADR 0116 this shipped. Head [4, 7] spreads by 3 on one picture: the judge cannot tell.
     const r = pairVerdict([page('/a', side([7, 7], { shotHash: 'a' }), side([4, 7], { shotHash: 'b' }))])
-    expect(r.verdict).toBe('ship')
-    expect(r.line).toBe('Screens: 1 page, none worse')
+    expect(r.verdict).toBe('needs_you')
+    expect(r.notChecked).toEqual([{ path: '/a', why: 'noisy', spread: 3 }])
+    expect(r.line).toBe('Screens: not conclusive on /a (the score varies by ±3 there)')
+  })
+
+  it('uses the median: one wild judgment of three does not move it', () => {
+    const r = pairVerdict([page('/a', side([7, 7, 7], { shotHash: 'a' }), side([7, 2, 7], { shotHash: 'b' }))], { scoreDrop: 2 })
+    expect(r.verdict).not.toBe('hold')
+  })
+
+  it("a noisy page (glot '/' went 6, 3, 8 with no change): a drop of 2 inside its measured spread of 3 is not conclusive", () => {
+    const noisy = { ...page('/', side([7, 7], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' })), spread: 3 }
+    const r = pairVerdict([noisy])
+    expect(r.verdict).toBe('needs_you')
+    expect(r.notChecked[0]).toMatchObject({ why: 'noisy', spread: 3 })
+    // The same drop on a page that judges steadily holds.
+    expect(pairVerdict([{ ...noisy, spread: 0.5 }]).verdict).toBe('hold')
+    // A drop larger than the page's spread holds even on a noisy page.
+    expect(pairVerdict([{ ...page('/', side([8, 8], { shotHash: 'a' }), side([4, 4], { shotHash: 'b' })), spread: 3 }]).verdict).toBe('hold')
+    // A page that got better is never "not conclusive".
+    expect(pairVerdict([{ ...page('/', side([5, 5], { shotHash: 'a' }), side([7, 7], { shotHash: 'b' })), spread: 3 }]).verdict).toBe('ship')
+  })
+
+  it('measured signals hold whatever the judge says: sideways scroll, console errors, contrast, a lost button', () => {
+    const sig = (o: Record<string, unknown> = {}) => ({ overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [] as string[], controls: ['Save', 'Delete'], ...o })
+    const at = (head: Record<string, unknown>) => pairVerdict([page('/s', side([8, 8], { shotHash: 'a', signals: sig() }), side([9, 9], { shotHash: 'b', signals: sig(head) }))])
+    expect(at({ overflowX: true }).line).toBe('Screens: /s got worse: it scrolls sideways now (held)')
+    expect(at({ consoleErrors: 2 }).detail).toContain('2 more console errors')
+    expect(at({ axeSerious: 1, axeRules: ['color-contrast'] }).detail).toContain('1 more serious accessibility problem (color-contrast)')
+    expect(at({ controls: ['Save'] }).detail).toContain('a button or link is gone ("Delete")')
+    expect(at({}).verdict).toBe('ship')
+    // Same picture or not, a measured regression counts.
+    expect(pairVerdict([page('/s', side([8], { shotHash: 'x', signals: sig() }), side([8], { shotHash: 'x', signals: sig({ consoleErrors: 1 }) }))]).verdict).toBe('hold')
   })
 
   it('a drop under the threshold ships; the threshold comes from the app', () => {

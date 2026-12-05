@@ -170,6 +170,20 @@ describe('promoteShippedFix', () => {
     expect(usage.payload).toMatchObject({ event_name: 'fixes_succeeded', metadata: { source: 'release_train', merged_via_pr_number: 1217 } })
   })
 
+  it('writes the regression watch row (fix_merge_gates) at the release merge commit, so the 72 h watch sees a folded fix', async () => {
+    const { db, queries } = scripted()
+    const merge = 'f'.repeat(40)
+    await promoteShippedFix(db as never, ATTEMPT, { ...MATCH, release: { ...MATCH.release, mergeSha: merge } }, REPO)
+    const [row] = findQueries(queries, 'fix_merge_gates', 'upsert')
+    expect(row!.payload).toMatchObject({ fix_attempt_id: 'fa-1214', project_id: 'proj-1', report_id: 'rep-1', head_sha: FIX_SHA, merge_sha: merge, merged_at: '2026-11-22T10:00:00Z' })
+  })
+
+  it('writes no watch row when the release merge commit is unknown (never a made-up sha)', async () => {
+    const { db, queries } = scripted()
+    await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)
+    expect(findQueries(queries, 'fix_merge_gates')).toEqual([])
+  })
+
   it('a missing merged_via column never undoes the merge', async () => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update' && (q.payload as Record<string, unknown>).merged_via_pr_number) return { error: { code: 'PGRST204', message: "Could not find the 'merged_via_pr_number' column" } }

@@ -49,6 +49,7 @@ import {
   type ReleaseTrain,
 } from '../../lib/mergeQueue'
 import { QualityGateSettings } from './QualityGateSettings'
+import { PrCheckSettings } from './PrCheckSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
 import { useIdleGatedReload } from '../../lib/userIdle'
 
@@ -340,6 +341,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </p>
       )}
       {release && <QualityGateSettings projectId={projectId} onWorkflow={setRollbackWorkflow} />}
+      {/* ADR 0116: the same checks on every pull request of the app's repos, not only Mushi's fixes. */}
+      {release && <PrCheckSettings projectId={projectId} />}
       {(active.length > 0 || onTrain > 0 || merged.length > 0) && (
         <div className="space-y-1" data-testid="merge-queue-train">
           <StageTrain label="Merge queue" stages={stages} />

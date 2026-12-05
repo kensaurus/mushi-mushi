@@ -291,6 +291,11 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       const reason = String((body as { reason?: unknown } | null)?.reason ?? '').trim().slice(0, 300)
       await logAudit(db, projectId, userId, 'quality.mode_changed', 'quality_policy', undefined, { from: before?.mode ?? null, to: parsed.patch.quality_gate_mode, reason }).catch(() => {})
     }
+    // ADR 0116: turning Mushi check on, to report only, or off is its own audit line too.
+    if (parsed.patch.pr_check_mode !== undefined && parsed.patch.pr_check_mode !== before?.prCheckMode) {
+      const reason = String((body as { reason?: unknown } | null)?.reason ?? '').trim().slice(0, 300)
+      await logAudit(db, projectId, userId, 'pr_check.mode_changed', 'quality_policy', undefined, { from: before?.prCheckMode ?? null, to: parsed.patch.pr_check_mode, reason }).catch(() => {})
+    }
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
     return c.json({ ok: true, data: { projectId, policy } })
   })

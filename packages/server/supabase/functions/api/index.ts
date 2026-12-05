@@ -761,6 +761,11 @@ forwardToApiMore([
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
   // The Security page's Ready to ship row reads the gate's newest verdicts here.
   '/v1/admin/quality/fixes',
+  // "Mushi check" on every pull request (ADR 0116, pr-checks.ts).
+  '/v1/admin/projects/:id/pr-checks',
+  '/v1/admin/projects/:id/pr-checks/run',
+  '/v1/admin/pr-checks/:id/recheck',
+  '/v1/admin/pr-checks/:id/override',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
