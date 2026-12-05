@@ -261,8 +261,10 @@ describe('conflicts mode (ADR 0049)', () => {
   })
 
   it('a conflict claim cannot end with a PR, and a fix claim cannot push a merge', async () => {
-    const s = await lanes({ fix_merge_queue: [queueRow()], fix_attempts: [attempt], reports: [{ id: R(2), project_id: P1, status: 'classified', severity: 'low', created_at: '2026-10-26T00:00:00Z' }] }, [{ name: 'c', mode: 'conflicts' }, { name: 'f', mode: 'fix' }])
+    const s = await lanes({ fix_merge_queue: [queueRow()], fix_attempts: [attempt], reports: [{ id: R(2), project_id: P1, status: 'classified', severity: 'low', confidence: 0.9, created_at: '2026-10-26T00:00:00Z' }] }, [{ name: 'c', mode: 'conflicts' }, { name: 'f', mode: 'fix' }])
     const cc = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids.c } })).body.data.claim
+    // A conflict claim names its model too (ADR 0102).
+    expect(s.db.table('work_claims').find((w) => w.id === cc.id)!.model).toEqual(expect.any(String))
     const bad = await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: cc.id }, body: { outcome: 'pr_opened', prUrl: `https://github.com/${REPO}/pull/9` } })
     expect(bad.status).toBe(400)
     const fc = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids.f } })).body.data.claim
@@ -312,6 +314,8 @@ describe('audit mode (ADR 0050)', () => {
     const s = await auditLane()
     expect(s.claim).toMatchObject({ kind: 'audit', audit: { reviewModel: 'claude-opus-5-5-medium', findingsLeft: 12 } })
     expect(s.db.table('work_claims')[0]).toMatchObject({ kind: 'audit', report_id: null })
+    // Every claim names the model that runs it (ADR 0102), audits too.
+    expect(s.db.table('work_claims')[0]!.model).toEqual(expect.any(String))
   })
 
   // ADR 0075 §7 (2026-12-01): a new finding is a guess on the Signals tab, so it is no
@@ -391,7 +395,7 @@ describe('audit mode (ADR 0050)', () => {
 })
 
 describe('skill mode (ADR 0042 amendment) and reserved queues', () => {
-  const rep = (n: number, over: Record<string, unknown> = {}) => ({ id: R(n), project_id: P1, status: 'classified', severity: 'high', source: 'sdk', created_at: `2026-10-2${n}T00:00:00Z`, ...over })
+  const rep = (n: number, over: Record<string, unknown> = {}) => ({ id: R(n), project_id: P1, status: 'classified', severity: 'high', source: 'sdk', confidence: 0.9, created_at: `2026-10-2${n}T00:00:00Z`, ...over })
 
   it('a skill lane takes only skill-run rounds from its own queue, and leaves a bug report queued there', async () => {
     const s = await lanes({ reports: [rep(1), rep(2, { source: 'skill_run', severity: 'medium' }), rep(3)] }, [{ name: 'glot-skill', mode: 'skill' }])

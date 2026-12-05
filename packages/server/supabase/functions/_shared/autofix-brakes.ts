@@ -13,11 +13,14 @@
  *
  *   3. The autonomy dial (autofix-mode.ts). Only "Draft fixes for confident
  *      diagnoses" lets Mushi start a fix on its own, and then only for a
- *      confident diagnosis: a person sent the report, or Mushi is at least
- *      CONFIDENT_DIAGNOSIS_MIN sure.
+ *      confident diagnosis: Mushi is at least CONFIDENT_DIAGNOSIS_MIN sure,
+ *      whoever sent the report (since 2026-12-05 a widget report gets no pass).
  *   4. Stop after one failed try on a low-confidence bug (ADR 0075 §6): once
- *      a fix for a machine guess failed (or its PR was closed unmerged), no
- *      automatic retry. The report waits for a person.
+ *      a fix for an unsure diagnosis failed (or its PR was closed unmerged),
+ *      no automatic retry. The report waits for a person.
+ *   5. Content, not code (content-claim.ts): a report that says a fact, a
+ *      price, hours, legal or tax wording, a translation or a plan's contents
+ *      is wrong never goes to an agent on its own, in any position.
  *
  *          Pure: fix-worker reads the rows and calls these. The vitest suite
  *          imports this file directly (src/__tests__/autofix-brakes.test.ts),
@@ -27,6 +30,7 @@
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
 import { personOnly, putOffUntil } from './security-check/later.ts'
+import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -84,7 +88,7 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you'
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim'
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
 
 /**
@@ -245,7 +249,12 @@ export interface DiagnosisReportRow {
   proactive_trigger?: string | null
   confidence?: number | null
   custom_metadata?: Record<string, unknown> | null
+  /** Its confidence, and its contentClaim label (content-claim.ts). */
   stage2_analysis?: Record<string, unknown> | null
+  /** The report's words, read for a content claim when Stage 2 did not label one. */
+  summary?: string | null
+  title?: string | null
+  description?: string | null
 }
 
 /**
@@ -272,11 +281,29 @@ function diagnosisConfidence(r: DiagnosisReportRow): number | null {
   return typeof c === 'number' && Number.isFinite(c) ? c : null
 }
 
-/** A machine guess: no person sent it and Mushi is less than CONFIDENT_DIAGNOSIS_MIN sure. */
+/**
+ * Mushi is less than CONFIDENT_DIAGNOSIS_MIN sure of the cause. A person's
+ * report gets no pass: anyone can send one through the public widget, and
+ * "a person saw something" says nothing about whether the diagnosis is right
+ * (2026-12-05: widget reports skipped this brake). The one exception is the
+ * owner's own test sample from the console.
+ */
 export function isLowConfidenceReport(r: DiagnosisReportRow): boolean {
-  if (reportFromPerson(r)) return false
+  if (r.custom_metadata?.source === 'admin_test_report') return false
   const c = diagnosisConfidence(r)
   return c == null || c < CONFIDENT_DIAGNOSIS_MIN
+}
+
+/**
+ * Why a lane must not pick this open report on its own, or null. A lane
+ * owner chose to let it take open reports, so the dial does not apply; a
+ * content claim and an unsure diagnosis still need a person to queue it.
+ */
+export function selfPickBlock(r: DiagnosisReportRow): string | null {
+  const claim = contentClaimOf(r)
+  if (claim) return contentClaimReason(claim)
+  if (isLowConfidenceReport(r)) return 'Waits for a person: Mushi is not sure enough of the cause to send it to a lane on its own. Queue it to run it.'
+  return null
 }
 
 export interface PriorFixAttemptRow {
@@ -328,19 +355,23 @@ export function decideAutomaticFixGate(input: {
   if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on Security.` }
   // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
   if (personOnly(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
+  // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
+  const claim = contentClaimOf(input.report)
+  if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
   const c = diagnosisConfidence(input.report)
   const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`
+  const who = reportFromPerson(input.report) ? 'a person reported it, but' : 'no person reported it, and'
   if (input.attempts.some(isFailedFixTry)) {
     return {
       allowed: false,
       brake: 'needs_you',
-      reason: `Needs you: one fix for this bug already failed, no person reported it, and ${sure}. Mushi will not try again on its own. Read the evidence, then start a fix yourself or close it.`,
+      reason: `Needs you: one fix for this bug already failed, ${who} ${sure}. Mushi will not try again on its own. Read the evidence, then start a fix yourself or close it.`,
     }
   }
   return {
     allowed: false,
     brake: 'low_confidence',
-    reason: `Skipped: no person reported this bug and ${sure}, so Mushi drafts a fix only when you ask.`,
+    reason: `Skipped: ${who} ${sure}, so Mushi drafts a fix only when you ask.`,
   }
 }
