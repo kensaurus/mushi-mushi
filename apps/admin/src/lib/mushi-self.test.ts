@@ -81,7 +81,7 @@ describe('mushi-self', () => {
         apiKey: 'mushi_self_key',
         apiEndpoint: 'https://api.example.test/functions/v1/api',
         runtimeConfig: false,
-        analytics: { surface: 'console' },
+        analytics: { surface: 'console', idleTimeoutMs: 30 * 60_000 },
         widget: expect.objectContaining({ trigger: 'hidden' }),
       }),
     )

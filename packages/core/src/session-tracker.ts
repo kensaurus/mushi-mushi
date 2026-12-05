@@ -45,13 +45,19 @@ import type { MushiAnalyticsConfig, MushiApiClient, MushiSessionEventPayload } f
 const HEARTBEAT_INTERVAL_MS = 60_000; // 1 minute
 
 /**
- * The standard analytics session timeout. A visible tab nobody has touched
- * for 30 minutes stops sending heartbeats, so an open, forgotten tab stops
- * counting (it sent one request a minute for as long as it stayed open).
- * The next input resumes: the same session when the last request went out
- * less than 30 minutes ago, otherwise a new session (new id, session_start).
+ * Shortest `analytics.idleTimeoutMs` honoured: a heartbeat goes out once a minute, so a shorter
+ * idle timeout could not stop anything sooner. Positive values below it are raised to it.
  */
-const SESSION_IDLE_TIMEOUT_MS = 30 * 60_000;
+const MIN_IDLE_TIMEOUT_MS = 60_000;
+
+/**
+ * `analytics.idleTimeoutMs` as the tracker uses it: 0 (never stop) when unset, not a finite
+ * number, or not above 0; otherwise at least MIN_IDLE_TIMEOUT_MS.
+ */
+function normalizeIdleTimeout(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.max(MIN_IDLE_TIMEOUT_MS, value);
+}
 
 /** What counts as someone using the page. */
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
@@ -77,8 +83,14 @@ let _unsubscribeConsent: (() => void) | null = null;
 let _lastInputAt = 0;
 /** Last session request sent (ms epoch): the server's last_seen_at for this session. */
 let _lastSentAt = 0;
-/** True after 30 idle minutes stopped the heartbeat, until the next input. */
+/** True after the idle timeout stopped the heartbeat, until the next input. */
 let _idleStopped = false;
+/**
+ * `analytics.idleTimeoutMs`, normalized. 0 (the default) never stops a visible tab: the
+ * behaviour before the option existed. A positive value is the idle stop and session rule
+ * described on scheduleHeartbeat and resumeSession (30 minutes is the common choice).
+ */
+let _idleTimeoutMs = 0;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -137,13 +149,14 @@ function clearHeartbeat(): void {
 
 /**
  * (Re)arm the heartbeat 60s after the latest request, only while visible.
- * When it fires after 30 minutes without input it stops instead of sending.
+ * With an idle timeout set, a heartbeat due after that long without input stops instead of
+ * sending, so an open, forgotten tab stops counting. Without one it never stops.
  */
 function scheduleHeartbeat(): void {
   clearHeartbeat();
   if (!_active || _idleStopped || globalThis.document?.visibilityState === 'hidden') return;
   _heartbeatTimer = setTimeout(() => {
-    if (Date.now() - _lastInputAt >= SESSION_IDLE_TIMEOUT_MS) {
+    if (_idleTimeoutMs > 0 && Date.now() - _lastInputAt >= _idleTimeoutMs) {
       _idleStopped = true;
       return;
     }
@@ -153,14 +166,15 @@ function scheduleHeartbeat(): void {
 
 /**
  * The tab is in use again: after an idle stop, back from hidden, or restored from the
- * back/forward cache. One rule for every path: the same session when its last request went
- * out less than 30 minutes ago, otherwise a new session (new id, session_start).
+ * back/forward cache. Only with an idle timeout set. One rule for every path: the same session
+ * when its last request went out less than the idle timeout ago, otherwise a new session (new
+ * id, session_start).
  */
 function resumeSession(): void {
   _idleStopped = false;
   _endSent = false;
   if (!_active) return;
-  if (Date.now() - _lastSentAt < SESSION_IDLE_TIMEOUT_MS) {
+  if (Date.now() - _lastSentAt < _idleTimeoutMs) {
     scheduleHeartbeat();
     return;
   }
@@ -173,6 +187,8 @@ function resumeSession(): void {
 
 // Module-level for the same reason as onHide below: a re-init adds the same function once.
 function onUserInput(): void {
+  // Listeners outlive destroy; a later init without an idle timeout must not resume anything.
+  if (_idleTimeoutMs === 0) return;
   _lastInputAt = Date.now();
   if (!_idleStopped || !_active || globalThis.document?.visibilityState === 'hidden') return;
   resumeSession();
@@ -229,9 +245,13 @@ function activate(): void {
 function onHide(): void {
   if (document.visibilityState === 'hidden') {
     sendSessionEnd();
+  } else if (_idleTimeoutMs === 0) {
+    // Back from hidden: the next hide is a new exit, and the heartbeat resumes.
+    _endSent = false;
+    scheduleHeartbeat();
   } else {
     // Back from hidden: someone switched to the tab. The next hide is a new exit, and the
-    // session carries on or starts anew by the same 30-minute rule as an idle stop.
+    // session carries on or starts anew by the same idle-timeout rule as an idle stop.
     _lastInputAt = Date.now();
     resumeSession();
   }
@@ -241,9 +261,17 @@ function onPagehide(): void {
   sendSessionEnd();
 }
 
-/** Restored from the back/forward cache: the same 30-minute rule decides the session. */
+/**
+ * Restored from the back/forward cache: the same session carries on, or, with an idle timeout
+ * set, the same idle-timeout rule decides the session.
+ */
 function onPageshow(event: PageTransitionEvent): void {
   if (!event.persisted) return;
+  if (_idleTimeoutMs === 0) {
+    _endSent = false;
+    scheduleHeartbeat();
+    return;
+  }
   _lastInputAt = Date.now();
   resumeSession();
 }
@@ -283,8 +311,8 @@ export interface SessionTrackerOptions {
  * Subsequent calls on the same page are no-ops (idempotent).
  *
  * Emits, once the analytics gate allows it: session_start, a heartbeat after
- * each minute without another request while the tab is visible and someone
- * used the page in the last 30 minutes (SESSION_IDLE_TIMEOUT_MS), one
+ * each minute without another request while the tab is visible (and, with
+ * `analytics.idleTimeoutMs` set, someone used the page within it), one
  * session_end per hide (visibilitychange/pagehide), and page_view when a
  * history API navigation changes the pathname. Under `consent: 'required'`
  * nothing is sent until setConsent('granted').
@@ -299,6 +327,7 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   _sdkVersion = opts.sdkVersion;
   _reporterToken = opts.reporterToken ?? opts.reporterTokenHash ?? null;
   _userIdHash = opts.userIdHash ?? null;
+  _idleTimeoutMs = normalizeIdleTimeout(opts.analytics?.idleTimeoutMs);
 
   // session_end on visibility-change to hidden / pagehide
   if (typeof document !== 'undefined') {
@@ -306,8 +335,11 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   }
   window.addEventListener('pagehide', onPagehide, { passive: true });
   window.addEventListener('pageshow', onPageshow, { passive: true });
-  for (const type of INPUT_EVENTS) {
-    window.addEventListener(type, onUserInput, { passive: true, capture: true });
+  // Input only matters to the idle stop; without one, listen to nothing extra.
+  if (_idleTimeoutMs > 0) {
+    for (const type of INPUT_EVENTS) {
+      window.addEventListener(type, onUserInput, { passive: true, capture: true });
+    }
   }
 
   // page_view on History API navigation (SPA route changes) — unless the
@@ -355,6 +387,7 @@ export function destroySessionTracker(): void {
   _idleStopped = false;
   _lastInputAt = 0;
   _lastSentAt = 0;
+  _idleTimeoutMs = 0;
   _client = null;
 }
 
