@@ -117,6 +117,36 @@ export function settingsView(row: Record<string, unknown> | null): Record<string
   }
 }
 
+/**
+ * Other apps whose Supabase project ref is this app's: their names when they are in this
+ * app's workspace, and how many are elsewhere. Null when no other app uses the ref.
+ * On a shared database Mushi cannot yet tell which app owns an object made outside the
+ * migrations, so the drift finding is read-only there (nothing offered for removal).
+ */
+export async function sharedDatabase(db: Db, projectId: string, ref: string | null | undefined): Promise<{ apps: string[]; elsewhere: number } | null> {
+  if (!ref) return null
+  const { data: rows, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId)
+  // Unreadable: treat as shared, so a read error never offers a removal.
+  if (error) return { apps: [], elsewhere: 0 }
+  const ids = ((rows ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)
+  if (ids.length === 0) return null
+  const [mine, others] = await Promise.all([
+    db.from('projects').select('organization_id').eq('id', projectId).maybeSingle(),
+    db.from('projects').select('id, name, organization_id').in('id', ids),
+  ])
+  const org = (mine.data as { organization_id?: string | null } | null)?.organization_id ?? null
+  const list = (others.data ?? []) as Array<{ id: string; name: string | null; organization_id: string | null }>
+  const here = list.filter((p) => org && p.organization_id === org).map((p) => p.name ?? 'Untitled app').sort((a, b) => a.localeCompare(b))
+  return { apps: here, elsewhere: Math.max(0, ids.length - here.length) }
+}
+
+/** The one line the page and a refused removal show. */
+export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }): string {
+  const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
+  const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+}
+
 async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const access = await projectAccess(c, deps, db)
@@ -130,11 +160,14 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
     db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle(),
   ])
   if (findings === null) return jsonError(c, 'DB_ERROR', 'Could not read the security findings.', 500)
+  const ref = (psRes.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   return c.json({
     ok: true,
     data: {
       available: true,
-      supabaseConnected: Boolean((psRes.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref),
+      supabaseConnected: Boolean(ref),
+      // Shared with other apps: the drift finding is read-only (see sharedDatabase).
+      sharedDatabase: await sharedDatabase(db, access.projectId, ref),
       running: Boolean(heldUntil),
       lastRun,
       findings,
@@ -283,6 +316,12 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   if (body.action !== 'reopen' && !reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why. It is kept in the audit log.', 400)
   if (body.action === 'later' && !body.until) return jsonError(c, 'VALIDATION_ERROR', 'Pick the day it comes back.', 400)
   if (body.action === 'remove' && !body.objects) return jsonError(c, 'VALIDATION_ERROR', 'Name the objects to remove (none keeps them all).', 400)
+  // On a database other apps share, Mushi cannot tell which app owns a live-only object: it never drops one.
+  if (body.action === 'remove' && (body.objects?.length ?? 0) > 0) {
+    const { data: ps } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle()
+    const shared = await sharedDatabase(db, access.projectId, (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null)
+    if (shared) return jsonError(c, 'SHARED_DATABASE', sharedDatabaseLine(shared), 409)
+  }
   // A scan in progress read the choices at its start and would undo this one when it files.
   const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
   if (heldUntil) {

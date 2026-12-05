@@ -1,5 +1,15 @@
 # create-mushi-mushi
 
+## 0.6.23
+
+### Patch Changes
+
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+- Updated dependencies [158e090]
+  - @mushi-mushi/cli@0.46.0
+
 ## 0.6.22
 
 ### Patch Changes

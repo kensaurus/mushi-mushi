@@ -7928,7 +7928,7 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 | @mushi-mushi/core, @mushi-mushi/web | 1.41.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.26.x |
-| @mushi-mushi/cli | 0.45.x |
+| @mushi-mushi/cli | 0.46.x |
 | @mushi-mushi/mcp | 0.35.x |
 | @mushi-mushi/capacitor | 1.2.x |
 | @mushi-mushi/node | 1.3.x |
@@ -30835,6 +30835,11 @@ functions.
   tick box, so one **Fix it** opens one pull request for all of them. Every one is kept by
   default: its migration writes it down exactly as it is live, with a
   function's own `EXECUTE` grants, which changes nothing live.
+- **Every box starts unticked,** even one you chose to remove before: a removal is always a fresh tick.
+- **A database other apps use too** (another app is connected to the same Supabase project):
+  the list is read-only, with no tick boxes and no **Fix it**, and one line names the apps that share it.
+  Mushi cannot yet tell which app owns an object, so it never drops one there, and later scans write
+  every object down as kept. **Meant to be this way?** still works.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one
