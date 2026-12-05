@@ -2,13 +2,19 @@
  * FILE: apps/admin/src/components/mcp/connectedEditors.ts
  * PURPOSE: The editors that actually talk to Mushi, for the top of Editor
  *          agents (console journeys 2026-10-27): every live key with an MCP
- *          scope that has called at least once, newest call first. SDK-only
- *          keys (report:write) are never an editor. Several `mushi login`
- *          keys share the label "cli-login"; a repeated name gains its key
- *          prefix so each row names one key.
+ *          scope that has called at least once, newest call first. A key is
+ *          connected only when that call was in the last 7 days. The same window
+ *          is EDITOR_CONNECTED_WITHIN_MS in
+ *          packages/server/supabase/functions/_shared/editor-connection.ts.
+ *          SDK-only keys (report:write) are never an editor. Several
+ *          `mushi login` keys share the label "cli-login"; a repeated name
+ *          gains its key prefix so each row names one key.
  */
 
 import type { McpKeyRow, McpStats } from './types'
+
+/** A call inside this window counts as connected. Matches the server helper. */
+export const EDITOR_CONNECTED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface ConnectedEditor {
   id: string
@@ -16,6 +22,32 @@ export interface ConnectedEditor {
   lastCallAt: string
   host: string | null
   canWrite: boolean
+  /** True only when lastCallAt is inside the last 7 days. */
+  connected: boolean
+}
+
+export function editorCallIsConnected(lastSeenAt: string | null | undefined, now = Date.now()): boolean {
+  if (!lastSeenAt) return false
+  const seen = Date.parse(lastSeenAt)
+  if (!Number.isFinite(seen)) return false
+  return Math.max(0, now - seen) < EDITOR_CONNECTED_WITHIN_MS
+}
+
+/**
+ * A payload that still treats any past call as connected is rewritten when
+ * the newest call is older than 7 days, so the page cannot say CONNECTED.
+ */
+export function editorConnectionView(stats: McpStats, now = Date.now()): McpStats {
+  const called = Boolean(stats.lastSeenAt)
+  const live = editorCallIsConnected(stats.lastSeenAt, now)
+  if (!called || live) return stats
+  if (stats.connectedKeyCount === 0 && stats.topPriority !== 'healthy') return stats
+  return {
+    ...stats,
+    connectedKeyCount: 0,
+    topPriority: stats.topPriority === 'healthy' ? 'quiet' : stats.topPriority,
+    topPriorityLabel: stats.topPriority === 'healthy' ? 'No editor has called in the last 7 days.' : stats.topPriorityLabel,
+  }
 }
 
 /** The server's rule (mcp-admin.ts hasMcpRead): mcp:read or mcp:write. */
@@ -28,7 +60,7 @@ function editorName(k: McpKeyRow): string {
   return k.label?.trim() || `Key ${k.key_prefix}`
 }
 
-export function connectedEditors(keys: readonly McpKeyRow[]): ConnectedEditor[] {
+export function connectedEditors(keys: readonly McpKeyRow[], now = Date.now()): ConnectedEditor[] {
   const rows = keys
     .filter((k) => k.is_active && !k.revoked && isEditorKey(k) && k.last_seen_at)
     .map((k) => ({
@@ -47,7 +79,7 @@ export function connectedEditors(keys: readonly McpKeyRow[]): ConnectedEditor[] 
   return rows.map(({ prefix, ...row }) => {
     const shared = (nameCount.get(row.name) ?? 0) > 1
     const name = shared && prefix && !row.name.includes(prefix) ? `${row.name} · ${prefix}` : row.name
-    return { ...row, name }
+    return { ...row, name, connected: editorCallIsConnected(row.lastCallAt, now) }
   })
 }
 
