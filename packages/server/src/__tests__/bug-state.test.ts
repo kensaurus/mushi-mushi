@@ -281,6 +281,21 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'live', label: 'Live' })
   })
 
+  it('Verified reads Live, never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
+    for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
+      const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
+      expect(own).toMatchObject({ state: 'live', label: 'Live' })
+      expect(own.line).toBe('The fix in PR #7 is merged and verified.')
+      const batch = stateOf({ ...PERSON, status: 'verified' }, [
+        attempt({ status: 'completed', pr_url: 'u', pr_number: 1403, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T07:04:00Z', merged_via_pr_number: 1423 }),
+      ], { deployLive })
+      expect(batch.state).toBe('live')
+      expect(batch.line).toBe('The fix shipped in PR #1423 and is verified.')
+      expect(batch.line).not.toMatch(/not seen it in production/)
+    }
+    expect(stateOf({ ...PERSON, status: 'verified' }).line).toBe('Verified as fixed. No fix PR was merged from Mushi Mushi.')
+  })
+
   it('a merged attempt wins over older failures', () => {
     const s = stateOf({ ...PERSON, status: 'fixed' }, [
       attempt({ id: 'old', status: 'failed', created_at: '2026-11-29T00:00:00Z' }),

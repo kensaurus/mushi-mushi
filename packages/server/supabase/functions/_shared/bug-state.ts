@@ -435,14 +435,17 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
     const merged = attempts.find(isAttemptMerged) ?? null
+    // Verified: a person, a rescan or a probe confirmed the fix works (report status 'verified').
+    const verified = status === 'verified'
+    const markedAs = verified ? 'Verified as fixed.' : 'Marked as fixed.'
     if (!merged) {
       // Its newest PR closed unmerged: the change may have shipped in another
       // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).
       const newestPr = attempts.find((a) => Boolean(a.pr_url))
       if (newestPr && newestPr.pr_state === 'closed') {
-        return make('closed', `Marked as fixed. Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
+        return make('closed', `${markedAs} Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
       }
-      return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+      return make('closed', `${markedAs} No fix PR was merged from Mushi Mushi.`, NONE, false)
     }
     // Shipped inside another merged PR (a release or a batch): name that PR,
     // never the fix's own closed one (F1, 2026-12-04).
@@ -459,6 +462,10 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     }
     if (deployLive?.state === 'live') {
       return make('live', liveLine, NONE, false)
+    }
+    // Verified outranks "not seen in production": the fix was confirmed working (2026-12-05).
+    if (verified) {
+      return make('live', shipped ? `The fix shipped in PR #${via} and is verified.` : `The fix in ${prName(merged)} is merged and verified.`, NONE, false)
     }
     const tail =
       deployLive?.state === 'not_live'
