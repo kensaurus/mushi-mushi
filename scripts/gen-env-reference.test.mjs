@@ -134,6 +134,15 @@ describe('driftProblems', () => {
   })
 })
 
+/** A link's host name, or '' for a relative or malformed href. */
+function hostOf(href) {
+  try {
+    return new URL(href).hostname
+  } catch {
+    return ''
+  }
+}
+
 describe('environment page links', () => {
   it('does not publish the private model server or the example domain as links', async () => {
     const generated = renderedEnvPage()
@@ -141,7 +150,7 @@ describe('environment page links', () => {
     assert.equal(checkedIn, generated)
     const hrefs = await docsLinkTargets(checkedIn)
     assert.equal(hrefs.some((href) => href.includes('ollama:11434')), false)
-    assert.equal(hrefs.some((href) => href.includes('mushi.example.com')), false)
+    assert.equal(hrefs.some((href) => hostOf(href) === 'mushi.example.com'), false)
     assert.match(checkedIn, /`http:\/\/ollama:11434\/v1`/)
     assert.match(checkedIn, /`https:\/\/mushi\.example\.com`/)
   })
@@ -149,7 +158,7 @@ describe('environment page links', () => {
   it('the docs compiler links those urls when a table cell leaves them in prose', async () => {
     const hrefs = await docsLinkTargets('| What |\n| --- |\n| http://ollama:11434/v1 |\n| https://mushi.example.com/ |\n')
     assert.ok(hrefs.some((href) => href.startsWith('http://ollama:11434/v1')))
-    assert.ok(hrefs.some((href) => href.includes('mushi.example.com')))
+    assert.ok(hrefs.some((href) => hostOf(href) === 'mushi.example.com'))
   })
 
   it('resolves the MDX compiler and the GFM plugin from their package exports', async () => {
