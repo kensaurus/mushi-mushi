@@ -144,7 +144,8 @@ a WSL2 distro. One-time setup:
    then `wsl --shutdown` in Windows and open the distro again. The sandbox
    refuses to open in WSL while `[interop] enabled` is not `false`.
 3. Inside the distro: `sudo apt install bubblewrap git`, Node 20+ (nvm or the
-   distro's package), `npm i -g @mushi-mushi/cli`, the Cursor CLI
+   distro's package), `npm i -g @mushi-mushi/cli` (note the prefix it used: later
+   updates must use the same one, see "Updating a worker" in the CLI docs), the Cursor CLI
    (`curl https://cursor.com/install -fsS | bash`) and `gh` (`gh auth login`).
    Check `git --version` is 2.41 or later.
 4. Clone each lane's repo inside the distro (for example under
@@ -396,7 +397,8 @@ that machine (it rides the heartbeat answer), so the account check and the
 **Cursor account** flag compare against it. An offline machine starts the
 switch when it checks in; a request nobody finishes expires after an hour.
 A machine whose CLI predates this says **update the CLI there**
-(`npm i -g @mushi-mushi/cli@latest`, then restart the worker). Migration
+(`npm i -g @mushi-mushi/cli@latest` with the prefix the service runs from, then
+restart the worker; see "Updating a worker" in the CLI docs). Migration
 `20261028150000_worker_cursor_account.sql` adds `work_hosts.cursor_account`,
 `cursor_login_requested_at` and `cursor_login`.
 
