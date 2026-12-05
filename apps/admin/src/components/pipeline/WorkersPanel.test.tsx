@@ -576,6 +576,7 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
     { kind: 'machine_not_ready', severity: 'danger', label: 'Lane cannot start', title: 'glot on alienware could not start' },
     { kind: 'lanes_waiting', severity: 'danger', label: 'Waiting for an agent space', title: '6 lanes on alienware have waited 3 h for an agent space' },
     { kind: 'gh_signed_out', severity: 'danger', label: 'GitHub sign-in', title: 'gh is not signed in on alienware', actions: [{ kind: 'copy_command', label: 'Sign in on the machine', command: 'gh auth login' }] },
+    { kind: 'capture_browser_missing', severity: 'danger', label: "Can't capture: browser missing", title: "Can't capture on alienware: browser missing", actions: [{ kind: 'copy_command', label: 'Install the browser', command: 'npx --yes --package @mushi-mushi/ux playwright install chromium-headless-shell' }] },
     { kind: 'machine_waiting', severity: 'warn', label: 'Machine waiting', title: 'alienware has taken nothing new for 20 min' },
     { kind: 'machine_busy', severity: 'warn', label: 'Machine overloaded', title: 'alienware is overloaded: load 37 on 16 cores' },
     {

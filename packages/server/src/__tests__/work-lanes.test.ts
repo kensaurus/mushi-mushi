@@ -483,4 +483,11 @@ describe('Cursor accounts on a worker (ADR 0109)', () => {
     expect(telemetry.cleanHostTelemetry({ accounts: [{ id: 'main', state: 'spent' }] })).toMatchObject({ accounts: [{ id: 'main', state: 'spent' }] })
     expect(lanesMod.HOST_STATES).toContain('account-wait')
   })
+
+  // 2026-12-05 overseas-ci: the capture browser check, closed like the others.
+  it('keeps the capture browser check: known results only, its detail cleaned, nothing else', () => {
+    expect(telemetry.cleanChecks({ browser: { result: 'missing', detail: 'no Playwright browsers folder', command: 'rm -rf /' } })).toEqual({ browser: { result: 'missing', detail: 'no Playwright browsers folder' } })
+    expect(telemetry.cleanChecks({ browser: { result: 'ok', detail: 'Chromium headless shell 1255' } })).toEqual({ browser: { result: 'ok', detail: 'Chromium headless shell 1255' } })
+    expect(telemetry.cleanChecks({ browser: { result: 'maybe', detail: 'x' } })).toEqual({})
+  })
 })
