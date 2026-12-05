@@ -570,7 +570,10 @@ Deno.serve(
             )?.anthropic;
             cacheCreationInputTokens = anthropicMeta?.cacheCreationInputTokens ?? null;
             cacheReadInputTokens = anthropicMeta?.cacheReadInputTokens ?? null;
-            return object;
+            // The SDK types the object from the schema's input side, where
+            // contentClaim's .catch() reads as unknown; the value it returns has
+            // already passed stage2Schema, so it is the parsed output.
+            return object as z.infer<typeof stage2Schema>;
           },
           async (key) => {
             keySource = key.source;
@@ -592,7 +595,7 @@ Deno.serve(
             tokenUsage = usage ?? {};
             cacheCreationInputTokens = null;
             cacheReadInputTokens = null;
-            return object;
+            return object as z.infer<typeof stage2Schema>;
           },
           { feature: 'classify-report', tier: 'standard' },
         );
