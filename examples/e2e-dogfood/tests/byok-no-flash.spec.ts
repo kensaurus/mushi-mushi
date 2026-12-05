@@ -95,9 +95,29 @@ test.describe('BYOK no-flash revalidation', () => {
       () => (window as unknown as { __skelCount: number }).__skelCount ?? 0,
     )
     expect(skelCount, 'no loading skeleton should appear after Test click').toBe(0)
+  })
 
-    // Focus retention: after the async Test completes, focus is back on the Test button for a
-    // keyboard re-run (the button is disabled while it loads).
+  // Focus retention: after the async Test completes, focus is back on the Test button for a
+  // keyboard re-run. The button is disabled while it loads, so the browser drops focus to
+  // <body>; ByokPanel.testKey puts it back (the restore was lost in the multi-key pool move,
+  // 96dcef385, and restored with this spec).
+  test('after Test, focus returns to the Test button', async ({ page }) => {
+    await page.route(/\/v1\/admin\/byok\/(keys\/[^/]+|[a-z_-]+)\/test$/, async (route) => {
+      if (await handlePreflight(route)) return
+      if (route.request().method() !== 'POST') return route.continue()
+      await new Promise((r) => setTimeout(r, 350))
+      await route.fulfill({
+        status: 200,
+        headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+        body: JSON.stringify({ ok: true, data: { validation: { status: 'ok', detail: 'ok', latencyMs: 412 } } }),
+      })
+    })
+    await loginToAdmin(page)
+    await page.goto(`${ADMIN_URL}/settings?tab=byok`)
+    await waitForNoSkeleton(page)
+    const testButton = page.getByRole('button', { name: /^Test key /i }).first()
+    await expect(testButton).toBeVisible({ timeout: 10_000 })
+    await testButton.click()
     await expect
       .poll(
         async () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''),

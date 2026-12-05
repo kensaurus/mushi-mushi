@@ -1,7 +1,8 @@
 /**
- * Smoke: Cursor Cloud integration card + optional dispatch from Reports.
+ * Smoke: the Cursor Cloud fix-agent settings on Integrations (key-only form, Test connection).
  */
 import { test, expect } from './fixtures'
+import { CORS_HEADERS, handlePreflight } from './admin-polish.helpers'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,7 +65,6 @@ async function setupSession(page: import('@playwright/test').Page, request: impo
         }),
       )
       window.localStorage.setItem('mushi:active_project_id', projectId)
-      window.localStorage.removeItem('mushi:pagehelp:read:integrations/config')
     },
     { key: storageKey, sessionPayload: session, projectId: PROJECT_ID },
   )
@@ -78,46 +78,40 @@ test.describe('Cursor Cloud integration smoke', () => {
 
   test.beforeEach(async ({ page, request }) => {
     await setupSession(page, request)
-    await page.addInitScript(() => {
-      localStorage.setItem('mushi:mode', 'beginner')
-    })
   })
 
-  test('platform tab — Cursor Cloud shows Connection OK without Workspace ID field', async ({ page }) => {
-    await page.goto(`${ADMIN_URL}/integrations/config?tab=platform`, { waitUntil: 'networkidle' })
-    await expect(page.getByTestId('mushi-page-integrations')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByRole('heading', { name: 'Sentry' })).toBeVisible({ timeout: 20_000 })
-
-    const cursorHeading = page.getByRole('heading', { name: 'Cursor Cloud' })
-    await cursorHeading.scrollIntoViewIfNeeded()
-    await expect(cursorHeading).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText('Connection OK', { exact: true }).filter({ hasText: 'Connection OK' }).nth(3)).toBeVisible({ timeout: 15_000 })
-
-    await page.getByRole('button', { name: 'Edit integration' }).nth(3).click()
-    await expect(page.getByText('How to connect Cursor Cloud')).toBeVisible()
-    await expect(page.getByText(/workspace id/i)).toHaveCount(0)
-    await expect(page.getByPlaceholder(/crsr_/i)).toBeVisible()
-    await expect(page.getByRole('link', { name: /Create Cursor API key/i })).toBeVisible()
-
-    await page.getByRole('button', { name: 'Test connection' }).nth(3).click()
-    await expect(page.getByText(/Connection OK|probe succeeded|healthy/i).first()).toBeVisible({ timeout: 20_000 })
-  })
-
-  test('reports — Send to Cursor dispatches when a report row is available', async ({ page }) => {
-    await page.goto(`${ADMIN_URL}/reports`, { waitUntil: 'domcontentloaded' })
-    await page.waitForTimeout(3000)
-
-    const sendBtn = page.getByRole('button', { name: 'Send to Cursor agent' }).first()
-    const hasSend = await sendBtn.isVisible().catch(() => false)
-    if (!hasSend) {
-      test.info().annotations.push({
-        type: 'note',
-        description: 'No classified reports in queue — Send to Cursor button not rendered on any row.',
+  // Integrations is one list of tiles; a tile opens its settings dialog. The fix agent is the
+  // "Cursor" tile (kind cursor_cloud); the Workspace ID field is gone (key only).
+  test('Cursor settings: key-only form, and Test connection reports the result', async ({ page }) => {
+    // The probe is a POST: stub it (the QA account stays read-only) and answer "ok".
+    let probed = ''
+    await page.route(/\/v1\/admin\/health\/integration\/[^/?]+$/, async (route) => {
+      if (await handlePreflight(route)) return
+      probed = new URL(route.request().url()).pathname.split('/').pop() ?? ''
+      await route.fulfill({
+        status: 200,
+        headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+        body: JSON.stringify({ ok: true, data: { status: 'ok', latencyMs: 123 } }),
       })
-      return
-    }
+    })
 
-    await sendBtn.click()
-    await expect(page.getByText(/dispatch|cursor|fix|queued|failed|attempt/i).first()).toBeVisible({ timeout: 25_000 })
+    await page.goto(`${ADMIN_URL}/integrations/config?tab=platform`, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: /^Cursor: .+Open its settings\.$/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cursor settings' })
+    await expect(dialog).toBeVisible({ timeout: 20_000 })
+    await expect(dialog.getByRole('heading', { name: 'Cursor Cloud' })).toBeVisible()
+    await expect(dialog.getByText(/workspace id/i)).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: 'Test connection' }).click()
+    await expect.poll(() => probed, { timeout: 10_000 }).toBe('cursor_cloud')
+    await expect(page.getByText(/is working/i).first()).toBeVisible({ timeout: 10_000 })
+
+    // Edit shows the key field (crsr_…) and nothing about a workspace. Not saved.
+    await dialog.getByRole('button', { name: 'Edit integration' }).click()
+    await expect(dialog.getByPlaceholder(/crsr_/)).toBeVisible()
+    await expect(dialog.getByText(/workspace id/i)).toHaveCount(0)
   })
+
+  // The Reports row's "Send to Cursor agent" was replaced by the "Fix →" popover in eefd99a31
+  // (May 2026 release); dispatch-preflight.spec.ts covers it.
 })

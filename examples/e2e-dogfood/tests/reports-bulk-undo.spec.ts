@@ -8,7 +8,7 @@
  *
  * The assertion chain:
  *   1. Load reports, select 3 rows.
- *   2. Click Dismiss, confirm "Dismiss 3?" → a success toast with an "Undo" action appears.
+ *   2. Click Dismiss, confirm "Dismiss 3 reports?" → a success toast with an "Undo" action appears.
  *   3. Click Undo → the POST /undo endpoint is hit with the mutation_id
  *      returned by the apply, and a follow-up "Undone" toast appears.
  *
@@ -124,7 +124,8 @@ test.describe('Reports bulk undo', () => {
 
     // Bulk Dismiss asks first, with a close reason (bulkConfirmCopy / CloseReasonSelect);
     // nothing is sent until it is confirmed.
-    const confirm = page.getByRole('dialog', { name: 'Dismiss 3?' })
+    // Title from lib/reportsListFilters.ts › bulkConfirmCopy: `Dismiss ${n} reports?`.
+    const confirm = page.getByRole('dialog', { name: 'Dismiss 3 reports?' })
     await expect(confirm).toBeVisible()
     expect(bulkCalls, 'no bulk call before the dialog is confirmed').toBe(0)
     await confirm.getByRole('button', { name: /^dismiss$/i }).click()
