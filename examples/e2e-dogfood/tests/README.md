@@ -2,16 +2,31 @@
 
 ## Against the live console (what CI runs)
 
-`.github/workflows/nightly-prod-pdca.yml` runs this suite once a day against
-the live console, https://mushi.kensaur.us, signed in as the dedicated QA
-account, on the owner's runner. It is read-only, and enforced so:
+`.github/workflows/nightly-prod-pdca.yml` runs this suite against the live
+console, https://mushi.kensaur.us, after each push to master (once that
+commit's deploys finish), once a day, and on demand, on `ubuntu-latest`.
+Three accounts, three rules:
 
-- `fixtures.ts` aborts every browser write to the backend that a spec did not
-  stub with `page.route`, and fails the test when it was a console API or
-  table write (a missing stub, or a confirm dialog that stopped asking);
-- specs that write through direct API calls (`full-pdca`, `user-story-triage`,
-  `teams`, `pipeline-closed-loop`, the Cursor live tier) skip unless
-  `E2E_ALLOW_WRITES=1`, which is only for a seeded local stack;
+- **QA account** (`TEST_USER_*`): a member of the owner's team, so it sees the
+  real apps. Read-only, enforced: `fixtures.ts` aborts every browser write to
+  the backend that a spec did not stub with `page.route`, and fails the test
+  when it was a console API or table write (a missing stub, or a confirm
+  dialog that stopped asking).
+- **e2e writer** (`E2E_WRITER_*`, plus `E2E_WRITER_API_KEY`, its project's SDK
+  key): the only account that writes, and only to `writer.ts ›
+  WRITER_PROJECT_ID`. Before the first write, `writerSession()` signs it in
+  and aborts unless it sees exactly that one project and the SDK key is an
+  active key of it. `pipeline-closed-loop` ingests, opens and then closes its
+  report (dismissed, false alarm). Unset = the writer specs skip.
+- **Outsider** (`TEST_OUTSIDER_*`, optional): an account in its own team.
+  `cross-team-isolation` checks, with GETs only, that it can't list, open or
+  read another team's app.
+
+The rest:
+
+- specs that need a local stack (`full-pdca`, `user-story-triage`, `teams`,
+  the Cursor live tier) skip unless `E2E_ALLOW_WRITES=1`, which `fixtures.ts`
+  refuses unless every backend URL is localhost;
 - the widget specs need a dogfood app (`MUSHI_DOGFOOD_URL`) and skip without one;
 - `admin-visual-regression` is opt-in (`MUSHI_VISUAL_BASELINES=1`): baselines
   can't come from live data in a public repo.

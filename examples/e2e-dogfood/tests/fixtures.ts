@@ -11,15 +11,35 @@
  * click went straight through. Other writes (the console's own bug widget
  * reporting a session) are dropped quietly.
  *
- * Set E2E_ALLOW_WRITES=1 to turn the guard off, for a seeded local stack only.
- * Direct `request` calls are not covered; the specs that make writing calls
- * skip unless E2E_ALLOW_WRITES=1.
+ * Set E2E_ALLOW_WRITES=1 to turn the guard off, for a seeded local stack only:
+ * it is refused (the run stops) when any backend URL is not localhost. Direct
+ * `request` calls are not covered; the specs that make writing calls skip
+ * unless E2E_ALLOW_WRITES=1, or write as the e2e writer (writer.ts) to its one
+ * project.
  */
 import { test as base, expect } from '@playwright/test'
 
 export { expect }
 
-export const ALLOW_WRITES = process.env.E2E_ALLOW_WRITES === '1'
+const LOCAL_HOST = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/
+
+function localStackOnly(): boolean {
+  if (process.env.E2E_ALLOW_WRITES !== '1') return false
+  // Some specs fall back to the live project URL when this is unset.
+  if (!process.env.VITE_SUPABASE_URL) {
+    throw new Error('E2E_ALLOW_WRITES=1 needs VITE_SUPABASE_URL set to the local stack')
+  }
+  const urls = ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'MUSHI_API_URL', 'MUSHI_API_ENDPOINT', 'MUSHI_ADMIN_URL']
+    .map((name) => [name, process.env[name]] as const)
+    .filter(([, value]) => !!value)
+  const remote = urls.filter(([, value]) => !LOCAL_HOST.test(value!)).map(([name]) => name)
+  if (remote.length > 0) {
+    throw new Error(`E2E_ALLOW_WRITES=1 is for a local stack only; not local: ${remote.join(', ')}`)
+  }
+  return true
+}
+
+export const ALLOW_WRITES = localStackOnly()
 
 const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const BACKEND = /^https:\/\/[^/]+\.supabase\.co\/(functions|rest|storage)\/v1\//

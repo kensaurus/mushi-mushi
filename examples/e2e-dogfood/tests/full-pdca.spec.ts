@@ -45,8 +45,8 @@ const LIVE_GITHUB = process.env.E2E_LIVE_GITHUB === '1'
 // seed that mints a local key from whatever value you export.
 const MUSHI_API_URL =
   process.env.MUSHI_API_URL ?? `${SUPABASE_URL}/functions/v1/api`
-const MUSHI_PROJECT_ID =
-  process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86'
+// No default: the id that sat here was a real app's.
+const MUSHI_PROJECT_ID = process.env.MUSHI_PROJECT_ID ?? ''
 const MUSHI_API_KEY = process.env.MUSHI_API_KEY ?? ''
 
 // A single, stable marker string so we can find the report we created
@@ -78,8 +78,8 @@ test.describe('Full PDCA dogfood', () => {
     'SUPABASE_SERVICE_ROLE_KEY must be set (service-role read-only access to the dev DB).',
   )
   test.skip(
-    !MUSHI_API_KEY,
-    'MUSHI_API_KEY must be set to the key you seeded into the local stack (see README).',
+    !MUSHI_API_KEY || !MUSHI_PROJECT_ID,
+    'MUSHI_API_KEY + MUSHI_PROJECT_ID must be set to the key and project you seeded into the local stack (see README).',
   )
 
   test('Plan — report ingest round-trips through fast-filter', async ({ request }) => {

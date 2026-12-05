@@ -108,8 +108,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
             'Content-Type': 'application/json',
           },
           data: {
-            projectId:
-              process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86',
+            // No default: the id that sat here was a real app's.
+            projectId: process.env.MUSHI_PROJECT_ID ?? '',
             category: 'bug',
             description: BUG_DESCRIPTION,
             environment: {
@@ -206,7 +206,7 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         data: {
           reportId,
-          projectId: process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86',
+          projectId: process.env.MUSHI_PROJECT_ID ?? '',
         },
       })
       expect([200, 202, 400, 404, 409]).toContain(res.status())
