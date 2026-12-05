@@ -293,7 +293,7 @@ async function uploadShots(cfg: SyncConfig, runId: string, folder: string, key: 
  * bar (clock, battery; 24 to 52 dp) and the navigation bar (16 to 48 dp) of an 800 to 920 dp screen.
  * @internal Exported for tests only.
  */
-export const PHONE_BAR_SHARE = 0.07
+const PHONE_BAR_SHARE = 0.07
 
 /**
  * The settled screenshot's 64-bit perceptual hash, or null when there is none or it cannot be read. Sent as

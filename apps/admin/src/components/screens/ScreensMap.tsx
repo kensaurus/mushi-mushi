@@ -188,10 +188,10 @@ function ScreenTile({
  * starts with these words (BLANK_SCREEN_REASON in the CLI's capture-routes.ts). It is kept,
  * never scored (2026-12-05: 7 blank yen-yen screens were scored 3). @internal Exported for tests.
  */
-export const BLANK_SCREEN_PREFIX = 'Blank screen'
+const BLANK_SCREEN_PREFIX = 'Blank screen'
 
 /** @internal Exported for tests. */
-export function isBlankCapture(notChecked: string | null | undefined): boolean {
+function isBlankCapture(notChecked: string | null | undefined): boolean {
   return !!notChecked && notChecked.startsWith(BLANK_SCREEN_PREFIX)
 }
 
@@ -219,7 +219,7 @@ export function tileStatus(
 }
 
 /** A phone screen whose words could not be read: the app never went idle. @internal Exported for tests. */
-export const NO_TEXT_LINE = 'No screen text (app never idles)'
+const NO_TEXT_LINE = 'No screen text (app never idles)'
 
 /** A score's band colour, the same bands as ScoreBadge (≤ 4 poor, ≤ 6 fair, else good). */
 function bandBar(score: number): string {

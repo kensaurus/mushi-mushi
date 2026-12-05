@@ -199,7 +199,7 @@ export function samePictureReason(firstLabel: string): string {
  * plain string order (as the server's findDuplicates), so the kept screen never depends on the run's order.
  * @internal Exported for tests only.
  */
-export function samePictureAs(screens: ReadonlyArray<{ key: string; label: string; hash: string | null }>): Map<string, string> {
+function samePictureAs(screens: ReadonlyArray<{ key: string; label: string; hash: string | null }>): Map<string, string> {
   const firstByHash = new Map<string, string>()
   const out = new Map<string, string>()
   for (const s of [...screens].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
