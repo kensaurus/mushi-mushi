@@ -1034,7 +1034,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   }
 
   // Reverts Mushi held for a person (ADR 0117): a merged fix's CI failed, but the checks were
-  // not its doing, or it is a security fix. Each row says why; nothing runs until a person reads it.
+  // not its doing, or it is a security fix, or it shipped inside a batch PR (any regression).
+  // Each row says why; nothing runs until a person reads it.
   for (const h of input.heldReverts ?? []) {
     const fix = clip(h.fix_title, 120) ?? (h.fix_pr_number ? `fix #${h.fix_pr_number}` : 'a Mushi fix')
     groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi held a revert: a person decides', actions: ['keep_fix'] }, {

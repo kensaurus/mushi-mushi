@@ -112,7 +112,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   revert_held: {
     title: 'Mushi held a revert: a person decides',
     prefer: 'keep_fix',
-    hint: () => "CI failed after these fixes merged, but each row says why Mushi did not revert: the failing checks were not the fix's, it could not tell, or it is a security fix. Revert by hand only if the fix caused it.",
+    hint: () => "Something went wrong after these fixes merged, but each row says why Mushi did not revert: the failing checks were not the fix's, it could not tell, it shipped inside a batch with other changes, or it is a security fix. Revert by hand only if the fix caused it.",
   },
   expired: {
     title: 'Set aside after 30 days with no progress',

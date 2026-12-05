@@ -483,6 +483,48 @@ describe('the regression watch', () => {
     expect((await worker.runFixVerifier(db as never, {}, deps({ listChecks: redOnMerge }).d)).watched).toBe(0)
   })
 
+  describe('a fix that shipped inside a batch PR (its own PR closed)', () => {
+    const BATCH_URL = 'https://github.com/acme/app/pull/512'
+    function shippedInBatch(tables: Record<string, Row[]> = {}) {
+      merged({
+        fix_attempts: [attempt({ pr_state: 'closed', merged_at: null, shipped_at: MERGED_AT, merged_via_pr_number: 512, merged_via_pr_url: BATCH_URL })],
+        ...tables,
+      })
+    }
+
+    it('CI broken by it: regressed, but no revert PR of the batch; a person decides', async () => {
+      shippedInBatch()
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      const summary = await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(summary).toMatchObject({ regressions: 1, revertsOpened: 0 })
+      const row = db.table('fix_regressions')[0]
+      expect(row).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person', revert_pr_url: null })
+      expect(row.detail).toMatch(/Not reverted: This fix shipped inside PR #512 with other changes, so Mushi does not revert it on its own\./)
+      expect(row.evidence).toMatchObject({ shippedIn: { number: 512, url: BATCH_URL }, worst: { name: 'test' } })
+      expect(db.table('fix_attempts')[0].regressed_at).toBe(NOW.toISOString())
+      expect(db.table('fix_events').map((e) => e.label)).toContain('Revert held: shipped in a batch, needs a person')
+    })
+
+    it('a reopened report: the same, no revert PR', async () => {
+      shippedInBatch({ reports: [{ id: REPORT, project_id: P, status: 'reopened', reopened_at: '2026-10-21T11:00:00.000Z', created_at: '2026-10-20T00:00:00.000Z' }] })
+      const { d, calls } = deps()
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const row = db.table('fix_regressions').find((r) => r.signal === 'report_reopened')
+      expect(row).toMatchObject({ revert_state: 'needs_person' })
+      expect(row!.detail).toMatch(/^The report was reopened after the merge\. Not reverted: This fix shipped inside PR #512/)
+    })
+
+    it('with revert PRs off for the app it stays off', async () => {
+      shippedInBatch({ project_settings: [{ project_id: P, auto_revert: 'off' }] })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'off' })
+    })
+  })
+
   describe('was the CI failure the fix\'s? (read before any revert)', () => {
     it('a check that already failed before the merge is not the fix\'s: no revert, not regressed, a person decides', async () => {
       merged()

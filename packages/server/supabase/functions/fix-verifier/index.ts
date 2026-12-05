@@ -39,7 +39,9 @@
  *      is not the fix's; with no later result the watch waits (nothing is
  *      recorded), and after `CI_CONFIRM_WAIT_MS` a person decides
  *      (`needs_person`). A security fix (label, advisory, raised version
- *      floor) is never reverted on its own either (`needs_person`).
+ *      floor) is never reverted on its own either (`needs_person`), nor is a
+ *      fix that shipped inside a batch PR (`merged_via_pr_number`): that
+ *      merge carries other changes, so a person decides.
  *
  * `{ fixAttemptId, force: true }` (POST /v1/admin/fixes/:id/verify) checks one
  * fix now, whatever its state.
@@ -168,7 +170,7 @@ export const JUDGE_MAX_TOKENS = 8_000
 /** New reports read per watched merge for the changed-file signal. */
 const NEW_REPORTS_SCAN = 50
 
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, commit_sha, branch, repo_id, ci_infra, summary'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, commit_sha, branch, repo_id, ci_infra, summary, merged_via_pr_number, merged_via_pr_url'
 const REVIEW_COLUMNS = 'fix_attempt_id, status, verdict, head_sha, reviewed_at, skip_reason, error'
 const REPORT_COLUMNS = 'id, status, source, summary, description, category, severity, component, reproduction_steps, stage2_analysis, environment'
 
@@ -187,6 +189,9 @@ interface AttemptRow {
   repo_id: string | null
   ci_infra?: unknown
   summary?: string | null
+  /** Set when its own PR closed and the change shipped inside this batch PR (fix-release-ship.ts). */
+  merged_via_pr_number?: number | null
+  merged_via_pr_url?: string | null
 }
 
 interface ReviewRow {
@@ -987,6 +992,12 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
       await setRevertState(db, row.id, revertState, revertUrl)
       continue
     }
+    // Shipped inside a batch PR (its own PR closed): the merge commit carries other changes, and
+    // restoring the fix's files to before it can undo them too. A person decides.
+    if (attempt.merged_via_pr_number) {
+      await holdBatchRevert(ctx, { attempt, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence })
+      continue
+    }
     revertState = 'pr_opened'
     revertUrl = await tryRevert(ctx, { attempt, token, ref, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence, loadPrFiles })
   }
@@ -1026,6 +1037,28 @@ async function securityReasonFor(ctx: RunContext, r: { attempt: AttemptRow; toke
   const pr = n ? await (deps.fetchPr ?? fetchPullRequestDetails)(r.token, r.ref, n).catch(() => null) : null
   const listed = n ? await (deps.fetchFiles ?? ((t, ref, num) => fetchPullRequestFiles(t, ref, num, { maxPages: 3 })))(r.token, r.ref, n).catch(() => null) : null
   return securityFixReason({ reportSource, labels: pr?.labels ?? [], texts: [pr?.title, pr?.body, r.attempt.summary], files: listed?.files ?? [] })
+}
+
+/** A regression on a fix that shipped inside a batch PR: no revert PR, a person decides (needs_person). */
+async function holdBatchRevert(
+  ctx: RunContext,
+  r: { attempt: AttemptRow; merge: MergedRow; regressionId: string; signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null },
+): Promise<void> {
+  const n = r.attempt.merged_via_pr_number as number
+  const why = `This fix shipped inside PR #${n} with other changes, so Mushi does not revert it on its own. Check it and revert by hand, or keep it.`
+  await setRevertState(ctx.db, r.regressionId, 'needs_person', null, {
+    detail: why,
+    evidence: { ...(r.evidence ?? {}), shippedIn: { number: n, url: r.attempt.merged_via_pr_url ?? null } },
+    rowDetail: `${r.detail ? `${r.detail.replace(/\.$/, '')}. ` : ''}Not reverted: ${why}`,
+  })
+  await insertVerifyEvent(ctx.db, { fixAttemptId: r.attempt.id, projectId: r.attempt.project_id }, {
+    kind: 'regressed',
+    status: 'pending',
+    label: 'Revert held: shipped in a batch, needs a person',
+    detail: why,
+    dedupe: `revert_held:${r.attempt.id}:${r.merge.merge_sha}`,
+    payload: { signal: r.signal, shippedIn: n },
+  })
 }
 
 async function tryRevert(

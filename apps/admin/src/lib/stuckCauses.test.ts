@@ -162,6 +162,7 @@ describe('revert PRs', () => {
     expect(c!.undoable).toBe(true)
     expect(doneVerb(c!.action)).toBe('kept')
     expect(c!.hint).toMatch(/security fix\. Revert by hand only if the fix caused it\./)
+    expect(c!.hint).toMatch(/it shipped inside a batch with other changes/)
   })
 })
 
