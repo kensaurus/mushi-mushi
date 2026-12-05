@@ -12,10 +12,10 @@
 
 import { apiFetch } from './supabase'
 
-export type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
+type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
 export type MushiCheckMode = 'off' | 'warn' | 'block'
 
-export interface MushiCheckItem {
+interface MushiCheckItem {
   id: 'screens' | 'design_rules' | 'comprehension' | 'destructive'
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
@@ -39,7 +39,7 @@ export interface MushiCheckView {
   checkedAt: string
 }
 
-export interface MushiCheckRecent extends MushiCheckView {
+interface MushiCheckRecent extends MushiCheckView {
   repo: string
   prNumber: number
   title: string | null
@@ -47,7 +47,7 @@ export interface MushiCheckRecent extends MushiCheckView {
   overrideBy: string | null
 }
 
-export interface MushiCheckSetup {
+interface MushiCheckSetup {
   repos: Array<{ repo: string; app: boolean; canPostChecks: boolean; required: boolean | null; rulesUrl: string | null; branch: string | null }>
   serveCommand: boolean
   branchWorker: boolean
@@ -63,7 +63,7 @@ export interface MushiCheckList {
 }
 
 /** The console's status words (docs/DESIGN-SYSTEM.md "One status language"). */
-export type MushiCheckWord = 'OK' | 'Needs you' | 'Not checked' | 'Running'
+type MushiCheckWord = 'OK' | 'Needs you' | 'Not checked' | 'Running'
 
 /** Pure: the one word, its tone, and the sentence under it. A hold is red only where it blocks. */
 export function mushiCheckState(
