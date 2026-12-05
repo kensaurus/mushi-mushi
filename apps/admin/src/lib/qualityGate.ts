@@ -119,6 +119,8 @@ export interface ScreensScoringView {
   /** The owner's standing grant for automatic captures to sign in; null = off. */
   signInGrant: { until: string; by: string | null; reason: string | null; at: string | null } | null
   grantMaxDays: number
+  /** False when the app's test accounts are off: a grant then changes nothing. Absent from older APIs. */
+  testAccounts?: boolean
 }
 
 export interface QualityPolicyView {

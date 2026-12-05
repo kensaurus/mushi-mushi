@@ -40,6 +40,11 @@ import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared
 import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
 import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
+import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
+
+/** Said by the console and the API alike: a grant without test accounts would change nothing. */
+const NO_TEST_ACCOUNTS =
+  'This app has no test accounts, so automatic captures would still run signed out. Turn them on first: Personas, then Test accounts.'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -239,7 +244,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
     const { data: s } = await db
       .from('project_settings')
-      .select('rollback_workflow, screens_serve_command, screens_signin_grant_until, screens_signin_grant_by, screens_signin_grant_reason, screens_signin_granted_at')
+      .select('rollback_workflow, screens_serve_command, screens_signin_grant_until, screens_signin_grant_by, screens_signin_grant_reason, screens_signin_granted_at, fresh_eyes_accounts')
       .eq('project_id', projectId)
       .maybeSingle()
     const st = (s ?? {}) as { screens_serve_command?: string | null; screens_signin_grant_until?: string | null; screens_signin_grant_by?: string | null; screens_signin_grant_reason?: string | null; screens_signin_granted_at?: string | null }
@@ -262,6 +267,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
               ? { until: st.screens_signin_grant_until, by: st.screens_signin_grant_by ?? null, reason: st.screens_signin_grant_reason ?? null, at: st.screens_signin_granted_at ?? null }
               : null,
           grantMaxDays: SIGNIN_GRANT_MAX_DAYS,
+          // A grant acts only while the app has test accounts (work-fresh-eyes webCaptureAccount).
+          testAccounts: testAccountMode((s as { fresh_eyes_accounts?: unknown } | null)?.fresh_eyes_accounts) !== 'off',
         },
         freezes: freezes.map((f) => ({ ...f, message: freezeMessage(f) })),
         models,
@@ -376,6 +383,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         const reason = typeof g.reason === 'string' ? g.reason.trim() : ''
         if (!Number.isInteger(days) || days < 1 || days > SIGNIN_GRANT_MAX_DAYS) return jsonError(c, 'VALIDATION_ERROR', `The grant lasts 1 to ${SIGNIN_GRANT_MAX_DAYS} days.`, 400)
         if (reason.length < 3 || reason.length > 500) return jsonError(c, 'VALIDATION_ERROR', 'Say why automatic captures may sign in (3 to 500 characters). It goes to the audit log.', 400)
+        const { data: acc } = await db.from('project_settings').select('fresh_eyes_accounts').eq('project_id', projectId).maybeSingle()
+        if (testAccountMode((acc as { fresh_eyes_accounts?: unknown } | null)?.fresh_eyes_accounts) === 'off') return jsonError(c, 'TEST_ACCOUNTS_OFF', NO_TEST_ACCOUNTS, 409)
         const until = new Date(now.getTime() + days * 86_400_000).toISOString()
         patch.screens_signin_grant_until = until
         patch.screens_signin_grant_by = userId

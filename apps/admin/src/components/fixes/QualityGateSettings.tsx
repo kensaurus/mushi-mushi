@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Btn, SegmentedControl, Toggle } from '../ui'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import {
@@ -28,6 +29,7 @@ import {
   saveScreensScoring,
   type ScreensScoringView,
 } from '../../lib/qualityGate'
+import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
 
 interface Props {
   projectId: string
@@ -38,6 +40,7 @@ interface Props {
 const INPUT = 'w-full rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg font-mono'
 const REASON = 'min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg'
 const MODE_OPTIONS = (['block', 'warn', 'off'] as const).map((id) => ({ id, label: MODE_META[id].word }))
+const LINK = 'text-brand underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50'
 
 export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [policy, setPolicy] = useState<QualityPolicy | null>(null)
@@ -315,9 +318,25 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <p className="text-fg-muted" data-testid="screens-signin-grant">
               Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
               {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
+              {screens.testAccounts === false && (
+                <span className="text-warn" data-testid="screens-signin-no-accounts">
+                  This app has no test accounts yet, so they still run signed out.{' '}
+                  <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
+                    Set up test accounts
+                  </Link>{' '}
+                </span>
+              )}
               <Btn size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
                 Revoke
               </Btn>
+            </p>
+          ) : screens.testAccounts === false ? (
+            // A grant acts only through the app's test accounts: offering it here would change nothing.
+            <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
+              Automatic captures run signed out: pages behind a sign-in are Not checked. To check them, this app needs test accounts first.{' '}
+              <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
+                Set up test accounts
+              </Link>
             </p>
           ) : grantOpen ? (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="screens-signin-form">
