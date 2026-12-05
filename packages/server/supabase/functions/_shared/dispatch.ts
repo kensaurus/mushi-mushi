@@ -49,6 +49,8 @@ export interface DispatchResult {
     | 'PROJECT_PAUSED'
     | 'PLATFORM_PAUSED'
     | 'SAFETY_UNAVAILABLE'
+    // A drift finding's saved removals wait for a person on Security (drift-confirm.ts).
+    | 'DRIFT_CONFIRM_FIRST'
   message?: string
 }
 
