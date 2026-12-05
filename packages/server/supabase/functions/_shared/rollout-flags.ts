@@ -66,6 +66,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'setup_gap_off_pr',
+    description: "When your app has not said how it is served, Mushi check no longer marks each pull request's screens Not checked for it: the screens item reads not set up, and the one setup step is listed in the Mushi check settings.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
     name: 'fix_pr_expectation_contract',
     description: "Pull requests a Mushi fix opened say what they ask of you (the kind of change, its size and risk, about how long a review takes, and what Mushi did not check), at the end of their description and at the top of the Mushi check.",
     stage: 'ring0',

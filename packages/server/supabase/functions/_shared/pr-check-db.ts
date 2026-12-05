@@ -235,6 +235,9 @@ async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Da
   return ((hosts ?? []) as Array<{ takes: string[] | null }>).some((h) => (h.takes ?? []).includes(BRANCH_CAPTURE_TAKE))
 }
 
+/** The screens item of an app that has not said how it is served (one setup step, not a PR problem). */
+export const SERVE_SETUP_WHY = "Screens are not compared on this app yet: set how it is served locally (Fixes, All attempts, Fix screens). That is one setup step for the app, shown in its Mushi check settings, not something this pull request can fix."
+
 /** Read the change, decide what the screens need, store and post. */
 /** Why a fork's screens are not captured (ADR 0116): its code is nobody's we know. */
 export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi does not run its code on your worker. A person looks at its screens."
@@ -301,7 +304,11 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       }
       return
     }
-    screens = { state: 'none', why: q.message }
+    // Release flag setup_gap_off_pr (ADR 0122): an app with no serve command has one setup step, shown
+    // once in its Mushi check settings, not a Not checked reason repeated on every pull request.
+    screens = q.code === 'NO_SERVE_COMMAND' && (await releaseFlagOn(db, row.project_id, 'setup_gap_off_pr').catch(() => false))
+      ? { state: 'setup', why: SERVE_SETUP_WHY }
+      : { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files)
   const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })

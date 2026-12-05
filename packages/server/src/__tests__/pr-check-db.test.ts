@@ -202,6 +202,19 @@ describe('startPrCheck', () => {
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
   })
 
+  it('ring 0 (setup_gap_off_pr): no serve command is one app setup step, not a Not checked on the PR', async () => {
+    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
+    const d = fakeDb({ ring: 0 })
+    const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    const screens = (row!.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'screens')
+    expect(screens).toMatchObject({ status: 'not_needed', label: 'Screens: not set up for this app' })
+    expect(screens!.detail).toContain('Fixes, All attempts, Fix screens')
+    expect((row!.reasons as string[]).join(' ')).not.toContain('Set how your app is served')
+    expect(row).toMatchObject({ outcome: 'pass' })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+  })
+
   it('without Checks: write it still stores the outcome and says how to fix it, posting nothing', async () => {
     const d = fakeDb()
     const { gh, calls } = fakeGithub({ canPost: false })

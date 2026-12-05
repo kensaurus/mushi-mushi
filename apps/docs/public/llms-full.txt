@@ -25689,7 +25689,11 @@ A pull request that was open before you turned it on shows **Check this pull
 request now**. The panel lists what the check still needs, with the place to
 fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
 **Mushi check** to the repository's required checks, a serve command, a worker
-that serves branches (`mushi work` 0.46.0 or newer, with the sandbox).
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox). For
+early-access apps (release flag `setup_gap_off_pr`), a missing serve command
+is only that one setup step: a pull request's screens item reads **Screens:
+not set up for this app** instead of Not checked, so it no longer waits on
+every pull request for the same reason. Other apps keep Not checked.
 
 ### Prerequisites
 

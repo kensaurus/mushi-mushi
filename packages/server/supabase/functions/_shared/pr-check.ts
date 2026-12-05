@@ -38,6 +38,11 @@ export type PrScreens =
   | { state: 'waiting'; note: string }
   /** No capture will come: the reason (no serve command, no worker, capture failed). */
   | { state: 'none'; why: string }
+  /**
+   * The app has not set how it is served (release flag setup_gap_off_pr): an app-level setup step,
+   * listed once in its Mushi check settings. The item reads not needed for this PR, with the step.
+   */
+  | { state: 'setup'; why: string }
 
 /** A fix this pull request folds in ("Mushi report: <id>" lines), with its latest AI review. */
 export interface FoldedFix {
@@ -206,6 +211,8 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
         detail: `Screens not compared (timed out): the side-by-side look at ${waits.map((n) => n.path).slice(0, 3).join(', ')} did not finish within 3 hours of the capture. This does not hold the change or stop its merge; press Check again to compare.`,
       }
     }
+  } else if (input.screens.state === 'setup') {
+    screens = { id: 'screens', status: 'not_needed', label: 'Screens: not set up for this app', detail: input.screens.why, evidence: { setup: 'serve_command' } }
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
