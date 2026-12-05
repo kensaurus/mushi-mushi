@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * FILE: scripts/npm-soak.mjs
+ * PURPOSE: The staged npm release (ADR 0062 amendment 2026-12-05). Mushi's packages reach public
+ *          users, so a version reaches `latest` only after the same code ran as a prerelease on
+ *          the `next` dist-tag for SOAK_HOURS.
+ *
+ *   node scripts/npm-soak.mjs --check
+ *     Before a stable publish (the merged "chore: version packages" PR). For every publishable
+ *     package whose version npm does not have yet and that is not a prerelease, npm must already
+ *     hold a `<version>-next.<datetime>` snapshot, and the newest one must be SOAK_HOURS old.
+ *     Otherwise exit 1, before anything publishes. NPM_SOAK_OVERRIDE (a repo variable holding the
+ *     reason: a security fix, a broken install) lets one release through with a warning.
+ *
+ *   node scripts/npm-soak.mjs --changed <before-sha>
+ *     Prints "yes" when this push changed a publishable package or a changeset since <before-sha>
+ *     (or <before-sha> is unknown), else "no". release.yml publishes a new snapshot only on "yes",
+ *     so a docs or server push does not restart the soak clock.
+ *
+ * The prerelease suffix comes from .changeset/config.json `snapshot` (`{tag}.{datetime}`).
+ */
+
+import { execFileSync } from 'node:child_process'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export const SOAK_HOURS = 48
+const ROOT = process.cwd()
+
+/** Every package changesets would publish: under packages/, not private, not in config `ignore`. */
+export function publishablePackages(root = ROOT) {
+  const config = JSON.parse(readFileSync(join(root, '.changeset', 'config.json'), 'utf8'))
+  const ignored = new Set(config.ignore ?? [])
+  const found = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      if (entry === 'node_modules' || entry === 'dist' || entry === '.turbo') continue
+      const full = join(dir, entry)
+      if (statSync(full).isDirectory()) walk(full)
+      else if (entry === 'package.json') {
+        let pkg
+        try { pkg = JSON.parse(readFileSync(full, 'utf8')) } catch { continue }
+        if (pkg.private === true || !pkg.name || !pkg.version || ignored.has(pkg.name)) continue
+        found.push({ name: pkg.name, version: pkg.version, dir: relative(root, dir).split(sep).join('/') })
+      }
+    }
+  }
+  walk(join(root, 'packages'))
+  return found
+}
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Pure. What the soak says about publishing `version` of one package, given npm's `time` map
+ * (version -> ISO date) or null when npm has never seen the package.
+ * @returns {{ ok: boolean, reason: string }}
+ */
+export function soakVerdict(name, version, time, now = Date.now(), hours = SOAK_HOURS) {
+  if (time && Object.hasOwn(time, version)) return { ok: true, reason: `${name}@${version} is already on npm` }
+  if (version.includes('-')) return { ok: true, reason: `${name}@${version} is a prerelease` }
+  if (!time) return { ok: false, reason: `${name} is not on npm yet, so ${version} never ran as a -next build` }
+  const pattern = new RegExp(`^${escape(version)}-next\\.\\d+$`)
+  const builds = Object.keys(time).filter((v) => pattern.test(v)).sort((a, b) => Date.parse(time[b]) - Date.parse(time[a]))
+  if (builds.length === 0) return { ok: false, reason: `${name}@${version} never ran as a -next build (publish one to next first)` }
+  const newest = builds[0]
+  const ageHours = (now - Date.parse(time[newest])) / 3_600_000
+  if (ageHours < hours) {
+    return { ok: false, reason: `${name}@${version}: its newest -next build ${newest} is ${ageHours.toFixed(1)} h old; the soak is ${hours} h (${(hours - ageHours).toFixed(1)} h left)` }
+  }
+  return { ok: true, reason: `${name}@${version}: ${newest} soaked ${ageHours.toFixed(1)} h` }
+}
+
+/** Pure. True when a changed path is a changeset or inside a publishable package's folder. */
+export function touchesPublishable(paths, packageDirs) {
+  return paths.some((p) => (p.startsWith('.changeset/') && p.endsWith('.md')) || packageDirs.some((d) => p === d || p.startsWith(`${d}/`)))
+}
+
+async function npmTime(name) {
+  const url = `https://registry.npmjs.org/${name.replaceAll('/', '%2f')}`
+  let last = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/json' } })
+      if (res.status === 404) { await res.body?.cancel(); return null }
+      if (res.ok) return (await res.json()).time ?? {}
+      await res.body?.cancel()
+      last = `HTTP ${res.status}`
+    } catch (err) {
+      last = err instanceof Error ? err.message : String(err)
+    }
+    await new Promise((r) => setTimeout(r, attempt * 2000))
+  }
+  throw new Error(`could not read ${name} from npm (${last})`)
+}
+
+async function check() {
+  const failures = []
+  for (const pkg of publishablePackages()) {
+    const verdict = soakVerdict(pkg.name, pkg.version, await npmTime(pkg.name))
+    if (!verdict.ok) failures.push(verdict.reason)
+  }
+  if (failures.length === 0) {
+    console.log(`npm-soak: every version to publish to latest soaked ${SOAK_HOURS} h on next (or is already published).`)
+    return 0
+  }
+  const override = (process.env.NPM_SOAK_OVERRIDE ?? '').trim()
+  for (const f of failures) console.log(`${override ? '::warning::' : '::error::'}${f}`)
+  if (override) {
+    console.log(`::warning::Publishing to latest without the full soak. Reason given (NPM_SOAK_OVERRIDE): ${override}. Delete the variable after this release.`)
+    return 0
+  }
+  console.log('Wait for the soak (docs/DEPLOYMENT.md "Staged npm release"), or for an urgent fix set the repo variable NPM_SOAK_OVERRIDE to the reason for this one release.')
+  return 1
+}
+
+function changed(before) {
+  const dirs = publishablePackages().map((p) => p.dir)
+  if (!before || /^0+$/.test(before)) return 'yes'
+  let out
+  try {
+    out = execFileSync('git', ['diff', '--name-only', before, 'HEAD'], { encoding: 'utf8' })
+  } catch {
+    return 'yes'
+  }
+  return touchesPublishable(out.split('\n').filter(Boolean), dirs) ? 'yes' : 'no'
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = process.argv.slice(2)
+  if (args[0] === '--check') process.exit(await check())
+  else if (args[0] === '--changed') console.log(changed(args[1]))
+  else {
+    console.error('usage: npm-soak.mjs --check | --changed <before-sha>')
+    process.exit(2)
+  }
+}

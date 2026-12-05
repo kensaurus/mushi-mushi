@@ -256,6 +256,23 @@ jobs:
           fi
           exit 1
 
+      - name: Refuse latest before the 48 h soak
+        # Staged release (ADR 0062 amendment 2026-12-05): with no changesets
+        # pending, the next step publishes the merged version PR to `latest`.
+        # Each version it would publish must have run as a -next build on the
+        # `next` dist-tag for 48 h (scripts/npm-soak.mjs). While changesets are
+        # pending the next step only refreshes the version PR, so this skips.
+        # NPM_SOAK_OVERRIDE (repo variable, the reason) lets one urgent release
+        # through with a warning; delete it afterwards.
+        env:
+          NPM_SOAK_OVERRIDE: ${{ vars.NPM_SOAK_OVERRIDE }}
+        run: |
+          if find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | grep -q .; then
+            echo "Changesets pending: this run refreshes the version PR and publishes a -next build."
+            exit 0
+          fi
+          node scripts/npm-soak.mjs --check
+
       - name: Create Release PR or Publish
         id: changesets
         uses: changesets/action@6a0a831ff30acef54f2c6aa1cbbc1096b066edaf  # v1.7.0
@@ -269,11 +286,27 @@ jobs:
           # No NODE_AUTH_TOKEN: npm >= 11.5.1 (Node 24) exchanges the job's
           # OIDC token for a short-lived publish token per package.
           NPM_CONFIG_PROVENANCE: true
-          # Staged release (ADR 0062 amendment 2026-12-05): a release publishes
-          # to the `next` dist-tag. A maintainer moves `latest` after the soak
-          # (DEPLOYMENT.md "Staged npm release"). The repo variable
-          # NPM_PUBLISH_TAG=latest publishes straight to latest (an urgent fix).
-          NPM_PUBLISH_TAG: ${{ vars.NPM_PUBLISH_TAG || 'next' }}
+
+      - name: Publish the soak build to next
+        # Changesets are pending, so the step above only refreshed the version
+        # PR. Publish what that PR would release as X.Y.Z-next.<datetime> on the
+        # `next` dist-tag: Mushi's own workers and apps run it (ring 0) while
+        # `latest`, `^` ranges and the @1 script tag keep the stable version.
+        # Nothing is committed (snapshot versions stay in this workspace). Only
+        # a push that changed a published package or a changeset publishes, so
+        # a docs or server push does not restart the 48 h soak clock.
+        if: steps.changesets.outputs.hasChangesets == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+          NPM_CONFIG_PROVENANCE: true
+        run: |
+          # The action left the workspace on its version branch; go back to the pushed commit.
+          git checkout --force "$GITHUB_SHA"
+          if [ "$(node scripts/npm-soak.mjs --changed "$BEFORE")" != "yes" ]; then
+            echo "No published package or changeset changed in this push: the -next build on npm stays."
+            exit 0
+          fi
+          pnpm release:next
 
       # POST-PUBLISH STEPS: each is independent of the others, so each runs
       # once the changesets step succeeded even if another post-publish step
@@ -511,8 +544,7 @@ jobs:
     # `release` red after the packages were published. The quoted name keeps
     # @mushi-mushi/mcp-ci from matching.
     needs: release
-    # Announces the version, so it waits for `latest` (the promotion dispatches it otherwise).
-    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && (vars.NPM_PUBLISH_TAG || 'next') == 'latest' && contains(needs.release.outputs.publishedPackages, '"@mushi-mushi/mcp"') }}
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && contains(needs.release.outputs.publishedPackages, '"@mushi-mushi/mcp"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -644,8 +676,7 @@ jobs:
     # with GITHUB_TOKEN start no workflows; workflow_dispatch is the documented
     # exception, so this job dispatches it. It needs only actions: write.
     needs: release
-    # Announces the version, so it waits for `latest` (the promotion dispatches it otherwise).
-    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && (vars.NPM_PUBLISH_TAG || 'next') == 'latest' && contains(needs.release.outputs.publishedPackages, '"mushi-mushi"') }}
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && contains(needs.release.outputs.publishedPackages, '"mushi-mushi"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
