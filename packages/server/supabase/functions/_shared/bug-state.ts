@@ -341,6 +341,8 @@ const THIN_EVIDENCE =
   /\bno concrete defect\b|\bnothing (?:in|from) the (?:evidence|report)\b|\b(?:couldn['’]t|could not|can['’]t|cannot) find (?:a|any) (?:code path|root cause|cause)\b|\bnothing (?:i could check|in the repo) (?:shows|ties|points)\b|\b(?:gives|has) an error (?:string|message) and nothing else\b|\bdoesn['’]t name (?:the|which)\b/i
 /** Agent notes that say this is a larger piece of work (a backlog item), not a bug a patch closes. */
 const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup|clean-up|job|task)\b|\btracker for\b|\bnot a bug\b|\bcan['’]t be patched\b|\bcannot be patched\b/i
+/** Agent notes that say it was not given the files the fix needs (a cloud agent reads part of the repo). */
+const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t) (?:contain|include)\b|\bnot (?:in|among) the (?:supplied|provided|given) files\b/i
 /** Openers that say only "I changed nothing". */
 const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b[^.]*\.?$/i
 
@@ -388,6 +390,8 @@ export function verdictLine(category: string, error?: string | null): string {
       const body = error ?? ''
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
+      // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
+      if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
       return head
         ? `The coding agent needs your decision: "${head}"`
         : 'The coding agent says a person must decide this. Read its notes, then decide.'

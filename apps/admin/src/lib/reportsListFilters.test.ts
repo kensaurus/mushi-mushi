@@ -280,10 +280,10 @@ describe('chip counts from the list (facets)', () => {
 describe('the line under the Bugs title', () => {
   it('counts where the rows came from, and never claims people ran into them', () => {
     const live = { backlog: 10, sentry: 2, check: 1 }
-    expect(bugsSourceLine(live)).toBe('0 from people · 2 from Sentry · 11 from checks and backlog')
+    expect(bugsSourceLine(live)).toBe('Of the 13 bugs listed: 0 reported by people · 2 from Sentry · 11 from checks and backlog')
     expect(bugsPurpose(live)).not.toMatch(/your users ran into/i)
-    expect(bugsPurpose(live)).toContain('0 from people')
-    expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('1 from people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
+    expect(bugsPurpose(live)).toContain('0 reported by people')
+    expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('Of the 3 bugs listed: 1 reported by people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
     expect(bugsPurpose(undefined)).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
   })

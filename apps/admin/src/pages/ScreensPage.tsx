@@ -493,7 +493,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`,
                 },
                 // R6: how often the review was right, from your marks on every check.
-                { key: 'accuracy', label: 'Accuracy', value: accuracy.value, detail: accuracy.detail },
+                { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
                 // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.
                 {
                   key: 'serious',

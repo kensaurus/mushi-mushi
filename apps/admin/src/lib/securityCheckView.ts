@@ -285,6 +285,20 @@ export function driftObjects(migration: string | null): Array<{ target: string; 
   return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))
 }
 
+/**
+ * What a drifted object is, in words, from its name alone (Screens check 2026-12-05: "Removal decisions rely on
+ * raw identifiers"): `public.<table>.<policy>` is an access rule on a table, `public.<name>(<args>)` a database
+ * function. Says only what the name proves; the identifier stays beside it.
+ */
+export function driftObjectPlain(target: string): string {
+  const fn = target.match(/^([a-z_][\w]*)\.([\w]+)\((.*)\)$/i)
+  if (fn) return `Database function ${fn[2]}(${fn[3]})`
+  const parts = target.split('.')
+  if (parts.length === 3) return `Access rule "${parts[2]}" on the ${parts[1]} table`
+  if (parts.length === 2) return `Database object ${parts[1]}`
+  return target
+}
+
 export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindingView[]; skip: Array<{ f: SecFindingView; why: string }> } {
   const fix: SecFindingView[] = []
   const skip: Array<{ f: SecFindingView; why: string }> = []

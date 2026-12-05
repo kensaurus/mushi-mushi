@@ -81,11 +81,11 @@ export function FixesQueuePage() {
       <PageHeaderBar
         title="Fixes"
         projectScope={projectName}
-        purpose="Fixes that need you come first. Each row has one button for the next step."
+        purpose="Fixes that need you come first. On each row, the first button is the usual next step."
         helpTitle="About fixes"
         helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
         helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
-        helpHowToUse="Work down the list. Each row has one main button. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
+        helpHowToUse="Work down the list. On each row the first button is the usual next step; a row where the coding agent answered also offers the other ways to settle it. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
       </PageHeaderBar>
@@ -165,11 +165,11 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-24">
           {state.label}
         </Badge>
-        {/* One line from sm up, the whole title on hover; two lines on a phone, never cut to ~10 characters (N4). */}
+        {/* Up to two lines, the whole title on hover; never cut to one line beside the buttons (Screens check 2026-12-05). */}
         <Link
           to={bugPath}
           title={row.title ?? undefined}
-          className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline sm:line-clamp-1"
+          className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline"
         >
           {/* One plain line (lib/plainTitle): the bug's own long description stays on hover and in the bug. */}
           {row.title ? <TitleWithId text={bugTitle(row.title, Number.POSITIVE_INFINITY)} /> : 'Untitled bug'}
@@ -184,7 +184,8 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         </div>
       </div>
       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-27">
-        <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty sm:truncate" title={state.line}>
+        {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
+        <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
           {state.line}
         </p>
         {fix ? (

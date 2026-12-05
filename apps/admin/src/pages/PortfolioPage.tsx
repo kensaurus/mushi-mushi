@@ -91,7 +91,7 @@ function readView(): PortfolioView {
  * one endless scroll). Apps is the default and drops the param; an unknown value is Apps.
  */
 const PORTFOLIO_TABS = [
-  { id: 'apps', label: 'Apps' },
+  { id: 'apps', label: 'Each app' }, // Not 'Apps' again under the Apps view row (Screens check 2026-12-05).
   { id: 'releases', label: 'Releases' },
   { id: 'payments', label: 'Payments' },
   // "Spend", not "Spend & accounts": all five tabs fit a 390 px phone (round 2: Digest was off-screen).

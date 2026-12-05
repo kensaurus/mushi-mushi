@@ -414,6 +414,13 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(verdictLine('needs_human', `${NEEDS}I didn't change anything. BL-047 is a backlog feature that was put off, not a bug.`)).toMatch(/larger task/)
   })
 
+  // Screens check 2026-12-05: the Fixes row quoted the note, and the user could not tell which button retries it.
+  it('a cloud agent that was not given the files says the worker (whole repo) retries it', () => {
+    const line = 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
+    expect(verdictLine('needs_human', `${NEEDS}The supplied files do not contain the admin components or styles that render these routes. Provide the shared admin typography rules.`)).toBe(line)
+    expect(verdictLine('needs_human', `${NEEDS}The fix is not in the provided files.`)).toBe(line)
+  })
+
   it('a real decision quotes the agent, past its "I changed nothing"', () => {
     expect(verdictLine('needs_human', `${NEEDS}I changed nothing. **Which tier** should get the new limit is a pricing call for you.`)).toBe(
       'The coding agent needs your decision: "Which tier should get the new limit is a pricing call for you."',

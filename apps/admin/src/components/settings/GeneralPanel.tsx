@@ -279,7 +279,12 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
   return (
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
-      <SettingsList id="web-address" title="Your app">
+      {/* Screens check 2026-12-05: "Saving app settings is unclear" (only the team bot's Save was in view). */}
+      <SettingsList
+        id="web-address"
+        title="Your app"
+        description={<>Changes on this tab wait for <span className="font-medium text-fg-secondary">Save changes</span>, at the bottom once you change something.</>}
+      >
         <SettingsRow title="Web address" purpose="Screens checks the pages here.">
           <Input
             aria-label="Your app's web address"
@@ -329,8 +334,19 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           <p className="text-xs text-fg-muted">
             {slackInput.botSet || slackCanPost
               ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app on Integrations, or the webhook below. The team Slack bot further down posts payments, releases and ops alerts only.'}
+              : 'Bug alerts need the Mushi Mushi Slack app, or the older webhook. The team Slack bot further down posts payments, releases and ops alerts only.'}
           </p>
+          {/* A direct way to each (Screens check 2026-12-05: "Disconnected Slack setup has no direct route"). */}
+          {!(slackInput.botSet || slackCanPost) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Btn size="sm" variant="ghost" to="/integrations/config#slack">
+                Connect the Slack app
+              </Btn>
+              <Btn size="sm" variant="ghost" to="#slack-webhook">
+                Use the older webhook
+              </Btn>
+            </div>
+          ) : null}
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
           {slackTest && (
             <ResultChip tone={slackTest.ok ? 'success' : 'error'} at={slackTest.at}>

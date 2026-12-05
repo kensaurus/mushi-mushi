@@ -329,7 +329,9 @@ const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> 
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },
   // "Fixes …", so "1 Deployed" beside the week's 50 deploys needs no footnote (scorecard 2026-12-03).
-  { id: 'merged', label: 'Fixes merged', stages: ['merged'] },
+  // A station is a stage, not a total: "0 Fixes merged" beside "batch #1300 with 1 fix merged" read as a
+  // contradiction (Screens check 2026-12-05). It counts fixes merged and waiting for their deploy.
+  { id: 'merged', label: 'Merged, not deployed yet', stages: ['merged'] },
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 

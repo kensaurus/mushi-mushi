@@ -36,7 +36,7 @@ const STATION_STAGES: Array<{ id: ReleaseStationId; label: string; stages: strin
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },
   // "Fixes …", so "1 Deployed" beside the week's 50 deploys needs no footnote (scorecard 2026-12-03).
-  { id: 'merged', label: 'Fixes merged', stages: ['merged'] },
+  { id: 'merged', label: 'Merged, not deployed yet', stages: ['merged'] },
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 

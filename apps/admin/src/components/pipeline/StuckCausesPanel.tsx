@@ -166,7 +166,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
             <p className="text-xs text-fg-secondary" data-testid="whats-stuck-lead">
               {stuck.length === 0
                 ? 'Nothing is stuck.'
-                : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason has one button that clears it.`}
+                : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason's row has its next step.`}
             </p>
           )}
           <ul className="divide-y divide-edge-subtle" data-testid="whats-stuck-list">
@@ -186,7 +186,8 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       <span className="font-semibold tabular-nums">: {c.count}</span>
                     </p>
                     <p className="text-2xs text-fg-muted">
-                      {c.oldestAt && <>oldest {ageLabel(c.oldestAt, now)}</>}
+                      {/* "oldest 4 d" under "Set aside after 30 days…" read as a contradiction (Screens check 2026-12-05). */}
+                      {c.oldestAt && <>longest in this state: {ageLabel(c.oldestAt, now)}</>}
                       {showApps && apps && <> · {apps}</>}
                       {' · '}
                       <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>

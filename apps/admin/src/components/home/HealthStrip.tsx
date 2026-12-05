@@ -75,7 +75,9 @@ export function healthAtLabel(id: string): string {
 const PLAIN_LABEL: Record<string, string> = {
   site: 'Is my site up?',
   errors: 'Bugs today',
-  sdk: 'Report button working',
+  // What the light measures is the button checking in, not reports accepted: "working" beside "the server refused
+  // 8 reports" read as untrue (Screens check 2026-12-05). Refused reports have their own line in Needs you.
+  sdk: 'Report button connected',
   ci: 'Tests on your code',
 }
 const PLAIN_CONNECT: Record<string, string> = {
