@@ -41,7 +41,6 @@ import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerCostsRoutes } from './routes/costs.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
@@ -544,8 +543,9 @@ registerFixDispatchRoutes(app);
 
 registerCodebaseRoutes(app);
 
-forwardToApiExt([
-  // Codebase Atlas (codebase-understand.ts); deploy size limit, 2026-10-22.
+// Codebase Atlas (codebase-understand.ts): api's deploy size limit 2026-10-22 -> api-ext; api-ext at its
+// upload budget (2026-12-05) -> api-more, beside the codebase diagram.
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/analyze',
   '/v1/admin/projects/:id/codebase/analyze/:jobId',
   '/v1/admin/projects/:id/codebase/chat',
@@ -798,7 +798,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/safety/settings',
   '/v1/admin/safety/platform',
 ]);
-registerCostsRoutes(app);
+// The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
+forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,

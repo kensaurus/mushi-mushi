@@ -18,7 +18,6 @@ const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
-  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
   { file: 'modernization-health-super', register: 'registerModernizationHealthSuperRoutes', count: 9 },
   { file: 'qa-coverage', register: 'registerQaCoverageRoutes', count: 9 },
   { file: 'fullstack-audit', register: 'registerFullstackAuditRoutes', count: 2 },
@@ -115,6 +114,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
   // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
   { file: 'ops', register: 'registerOpsRoutes', count: 11 },
+  // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
+  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -137,6 +138,18 @@ describe('route groups that run in api-more', () => {
       expect(more).toContain(`${g.register}(app)`)
     })
   }
+
+  it('api forwards the whole /v1/admin/costs prefix to api-more, and only api-more registers it (2026-12-05)', () => {
+    const src = fn('api/routes/costs.ts')
+    expect(src).toContain("parent.route('/v1/admin/costs', r)")
+    expect([...src.matchAll(/\br\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]).sort()).toEqual(['/', '/price-override', '/reconciliation', '/stats', '/summary'])
+    expect(api).toContain("forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*'])")
+    expect(otherPatterns.some((p) => p.startsWith('/v1/admin/costs'))).toBe(false)
+    expect(api).not.toContain('registerCostsRoutes(app)')
+    expect(ext).not.toContain('registerCostsRoutes(app)')
+    expect(loop).not.toContain('registerCostsRoutes(app)')
+    expect(more).toContain('registerCostsRoutes(app)')
+  })
 
   it('the forward to api-more signs the caller IP like the other forwards', () => {
     expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more'/)

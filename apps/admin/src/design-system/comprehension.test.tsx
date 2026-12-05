@@ -43,6 +43,11 @@ describe('comprehension checker', () => {
     expect(comprehensionProblems(el)).toEqual([])
   })
 
+  it('reads "the same sentence" by the rule Mushi check uses on a diff: case and the closing mark do not count', () => {
+    const text = ['Nothing was tested live on this app.', 'NOTHING was tested live on this app!'].join('\n')
+    expect(repeatedSentences(text)).toEqual(['2x "Nothing was tested live on this app."'])
+  })
+
   it('lets a page allow a per-row sentence on purpose', () => {
     const row = '<li>The fix shipped in PR #12 and is running in production.</li>'
     expect(repeatedSentences(visibleText(html(`<ul>${row}${row}</ul>`)), [/^The fix shipped in PR/])).toEqual([])
