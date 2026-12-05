@@ -392,6 +392,27 @@ describe('console routes', () => {
     expect(op.rpc).toHaveBeenCalledWith('safety_set_switches', expect.objectContaining({ p_project: null, p_llm: true }))
   })
 
+  it('the widget switch (ADR 0122): owner or admin with a reason, audited first; the platform row needs the operator', async () => {
+    for (const [role, auth] of [['member', 'jwt'], ['owner', 'apiKey']] as const) {
+      const a = app(role, auth)
+      expect((await a.call('PUT /v1/admin/projects/:pid/safety/widget', { params: { pid: P }, body: { paused: true, reason: 'bad web release' } })).status).toBe(403)
+      expect(a.rpc).not.toHaveBeenCalled()
+    }
+    const owner = app('owner', 'jwt')
+    expect((await owner.call('PUT /v1/admin/projects/:pid/safety/widget', { params: { pid: P }, body: { paused: true, reason: 'bad web release', versions: ['latest'] } })).status).toBe(400)
+    await owner.call('PUT /v1/admin/projects/:pid/safety/widget', { params: { pid: P }, body: { paused: true, reason: 'bad web release', versions: ['1.42.0'] } })
+    expect(owner.rpc).toHaveBeenCalledWith('safety_set_widget_switch', { p_project: P, p_actor: 'u1', p_paused: true, p_versions: ['1.42.0'], p_reason: 'bad web release' })
+    const rows = owner.db.table('audit_logs') as Array<{ action: string; metadata: Record<string, unknown> }>
+    expect(rows.map((r) => r.action)).toEqual(['safety_widget.changed'])
+    const down = app('owner', 'jwt', false, { auditDown: true })
+    expect((await down.call('PUT /v1/admin/projects/:pid/safety/widget', { params: { pid: P }, body: { paused: true, reason: 'bad web release' } })).status).toBe(503)
+    expect(down.rpc).not.toHaveBeenCalled()
+    expect((await app('admin', 'jwt').call('PUT /v1/admin/safety/platform/widget', { body: { paused: true, reason: 'bad web release' } })).status).toBe(403)
+    const op = app(null, 'jwt', true)
+    await op.call('PUT /v1/admin/safety/platform/widget', { body: { paused: true, reason: 'bad web release' } })
+    expect(op.rpc).toHaveBeenCalledWith('safety_set_widget_switch', expect.objectContaining({ p_project: null, p_paused: true, p_versions: null }))
+  })
+
   it('thresholds stay inside the database bounds', () => {
     expect(routes.parseSafetySettings({ regressionsMax: 1 })).toEqual({ ok: false, message: 'regressionsMax must be a whole number from 2 to 100.' })
     expect(routes.parseSafetySettings({ windowHours: 12.5 }).ok).toBe(false)

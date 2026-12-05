@@ -48,7 +48,7 @@ import {
   triggerClassification,
   type SdkConfigRow,
 } from '../helpers.ts';
-import { isMissingAccentColumn, withoutAccentColumn } from '../../_shared/sdk-config.ts';
+import { isMissingAccentColumn, widgetPauseFrom, withoutAccentColumn, type WidgetSwitchRow } from '../../_shared/sdk-config.ts';
 import { safeParse, ApiReportBodySchema } from '../../_shared/validate.ts';
 import { registerReporterFeatureBoardRoutes } from './reporter-feature-board.ts';
 import { registerReporterInboxRoutes } from './reporter-inbox.ts';
@@ -289,6 +289,14 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // the plan decides (on for Free Cloud, off for paid / self-host). The
     // host's MIT `brandFooter` config remains a hard override on the client.
     const brandFooterDefault = await brandFooterDefaultForProject(db, projectId);
+    // ADR 0122: the widget switch (this app's row and the platform row). Fails
+    // open: a read error leaves `paused` out, so an outage never hides a widget.
+    const switches = await db
+      .from('automation_switches')
+      .select('project_id, widget_paused, widget_paused_versions')
+      .or(`project_id.is.null,project_id.eq.${projectId}`);
+    if (switches.error) log.warn('widget switch unread; serving the widget', { projectId, code: switches.error.code });
+    const widgetPause = switches.error ? null : widgetPauseFrom(switches.data as WidgetSwitchRow[] | null);
     c.header('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
     c.header('Vary', 'Origin, X-Mushi-Project, X-Mushi-Api-Key');
     return c.json({
@@ -297,6 +305,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         brandFooterDefault,
         emailProviderConfigured: emailProviderConfigured(),
         vapidPublicKey: getVapidConfig()?.publicKey ?? null,
+        widgetPause,
       }),
     });
   });

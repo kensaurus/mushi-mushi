@@ -24,6 +24,14 @@ export interface SwitchState {
   updatedAt: string | null
 }
 
+/** The widget switch (ADR 0122): off on the app's sites, for every SDK version or the listed ones. */
+export interface WidgetSwitchState {
+  paused: boolean
+  versions: string[] | null
+  reason: string | null
+  updatedAt: string | null
+}
+
 interface DriftWindow {
   reviews: number
   acceptance: number | null
@@ -42,6 +50,8 @@ export interface SafetyView {
   projectId: string
   stops: SafetyStop[]
   switches: { platform: SwitchState; project: SwitchState }
+  /** Null when the widget switch could not be read (or the server predates it). */
+  widget?: { platform: WidgetSwitchState; project: WidgetSwitchState } | null
   thresholds: Record<string, number | null>
   bounds: Record<string, { min: number; max: number; integer: boolean; nullable?: boolean }>
   events: Array<{ kind: string; reason: string | null; created_at: string }>
@@ -77,6 +87,27 @@ function midSentence(label: string): string {
 
 function pausedNames(s: SwitchState): string[] {
   return (['dispatch', 'fix', 'merge', 'llm'] as const).filter((k) => s[k]).map((k) => midSentence(SWITCH_LABELS[k].label))
+}
+
+/** One SDK version as the server accepts it (sdk-config.ts SDK_VERSION_RE). */
+const SDK_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/
+
+/** The versions typed in the widget switch, or the first bad one. Empty = every version. */
+export function parseWidgetVersions(text: string): { ok: true; versions: string[] | null } | { ok: false; message: string } {
+  const list = [...new Set(text.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean))]
+  if (list.length > 20) return { ok: false, message: 'At most 20 versions. Leave it empty to turn off every version.' }
+  const bad = list.find((v) => !SDK_VERSION.test(v))
+  if (bad) return { ok: false, message: `"${bad}" is not a version like 1.42.0.` }
+  return { ok: true, versions: list.length ? list : null }
+}
+
+/** The widget switch in one line: who turned it off, and for which versions. */
+export function widgetStatusLine(widget: SafetyView['widget']): { tone: 'ok' | 'warn' | 'danger'; text: string } | null {
+  if (!widget) return null
+  const which = (w: WidgetSwitchState) => (w.versions?.length ? `SDK ${w.versions.join(', ')}` : 'every SDK version')
+  if (widget.platform.paused) return { tone: 'danger', text: `The Mushi operator turned the widget off on every app's sites (${which(widget.platform)}).` }
+  if (widget.project.paused) return { tone: 'warn', text: `The widget is off on this app's sites (${which(widget.project)}).` }
+  return { tone: 'ok', text: 'The widget is on.' }
 }
 
 /** The one status line at the top of the page, and its tone. */

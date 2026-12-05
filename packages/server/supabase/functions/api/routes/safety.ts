@@ -8,6 +8,8 @@
  *   PUT   /v1/admin/projects/:pid/safety/switches        { fix, dispatch, merge, llm, reason } owner or admin
  *   PATCH /v1/admin/projects/:pid/safety/settings        thresholds within bounds, owner or admin
  *   PUT   /v1/admin/safety/platform                      { fix, dispatch, merge, llm, reason } the operator only
+ *   PUT   /v1/admin/projects/:pid/safety/widget          { paused, versions?, reason } owner or admin (ADR 0122)
+ *   PUT   /v1/admin/safety/platform/widget               { paused, versions?, reason } the operator only
  *
  * A reset, a switch change or a threshold change writes its audit row first
  * (requireAudit, ADR 0090): when the row cannot be written, nothing changes
@@ -26,6 +28,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
+import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -124,19 +127,24 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const now = deps.now()
     const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().slice(0, 10)
     const since = new Date(now.getTime() - 35 * 86_400_000).toISOString().slice(0, 10)
-    const [stops, switches, settings, events, daily, drift] = await Promise.all([
+    const [stops, switches, settings, events, daily, drift, widget] = await Promise.all([
       db.from('safety_stops').select('id, scope, cause, message, detail, tripped_at, reset_at, reset_by, reset_reason').eq('project_id', projectId).order('tripped_at', { ascending: false }).limit(30),
       db.from('automation_switches').select('project_id, fix_paused, dispatch_paused, merge_paused, llm_paused, reason, updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
       db.from('project_settings').select(SETTINGS_COLUMNS).eq('project_id', projectId).maybeSingle(),
       db.from('safety_events').select('kind, reason, detail, created_at, actor_id').eq('project_id', projectId).order('created_at', { ascending: false }).limit(30),
       db.from('agent_behaviour_daily').select('day, reviews, reviews_merge, reviews_hold, merged, reverted, fix_runs, fix_runs_failed, longest_failure_streak, fix_cost_usd').eq('project_id', projectId).gte('day', since).order('day', { ascending: true }),
       db.rpc('agent_behaviour_drift', { p_project: projectId, p_day: yesterday }),
+      // ADR 0122, read on its own: before its migration lands the rest of the page still loads.
+      db.from('automation_switches').select('project_id, widget_paused, widget_paused_versions, widget_reason, widget_updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
     ])
     const failed = [stops, switches, settings, events, daily].find((r) => r.error)
     if (failed?.error) return fail(c, 'DB_ERROR', 'Could not read the safety stops. Try again in a minute.', 500)
     const rows = (switches.data ?? []) as Array<{ project_id: string | null; fix_paused: boolean; dispatch_paused: boolean; merge_paused: boolean; llm_paused: boolean; reason: string | null; updated_at: string }>
     const view = (r: (typeof rows)[number] | undefined) =>
       r ? { fix: r.fix_paused, dispatch: r.dispatch_paused, merge: r.merge_paused, llm: r.llm_paused, reason: r.reason, updatedAt: r.updated_at } : { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
+    const widgetRows = (widget.data ?? []) as Array<{ project_id: string | null; widget_paused: boolean; widget_paused_versions: string[] | null; widget_reason: string | null; widget_updated_at: string | null }>
+    const widgetView = (r: (typeof widgetRows)[number] | undefined) =>
+      r ? { paused: r.widget_paused, versions: r.widget_paused_versions, reason: r.widget_reason, updatedAt: r.widget_updated_at } : { paused: false, versions: null, reason: null, updatedAt: null }
     const s = (settings.data ?? {}) as Record<string, unknown>
     const thresholds = Object.fromEntries(Object.entries(SAFETY_SETTING_BOUNDS).map(([k, b]) => [k, s[b.column] == null ? null : Number(s[b.column])]))
     return c.json({
@@ -145,6 +153,8 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
         projectId,
         stops: stops.data ?? [],
         switches: { platform: view(rows.find((r) => r.project_id == null)), project: view(rows.find((r) => r.project_id === projectId)) },
+        // null: the widget switch could not be read (or its migration has not landed).
+        widget: widget.error ? null : { platform: widgetView(widgetRows.find((r) => r.project_id == null)), project: widgetView(widgetRows.find((r) => r.project_id === projectId)) },
         thresholds,
         bounds: SAFETY_SETTING_BOUNDS,
         events: events.data ?? [],
@@ -215,6 +225,38 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     }
     await p.db.from('safety_events').insert({ project_id: p.projectId, kind: 'settings_changed', actor_id: p.userId, detail: parsed.patch })
     return c.json({ ok: true, data: { projectId: p.projectId, ...parsed.patch } })
+  })
+
+  // ADR 0122: the widget on this app's sites. Off reaches each site within about 6 minutes
+  // (the config cache), in SDK versions that know the switch.
+  app.put('/v1/admin/projects/:pid/safety/widget', deps.jwtAuth as never, async (c: Ctx) => {
+    const p = await project(c)
+    if (p instanceof Response) return p
+    if (!canManage(c, p.role)) return fail(c, 'FORBIDDEN', MANAGE_ONLY, 403)
+    const parsed = parseWidgetSwitch((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
+    if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
+    const v = parsed.value
+    const meta = { paused: v.paused, versions: v.versions, reason: v.reason }
+    const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_widget.changed', resourceType: 'automation_switches', metadata: meta })
+    if (refused) return refused
+    const { data, error } = await p.db.rpc('safety_set_widget_switch', { p_project: p.projectId, p_actor: p.userId, p_paused: v.paused, p_versions: v.versions, p_reason: v.reason })
+    if (error) {
+      await deps.logAudit(p.db, p.projectId, p.userId, 'safety_widget.changed', 'automation_switches', undefined, { ...meta, outcome: 'failed' }).catch(() => {})
+      return fail(c, 'DB_ERROR', 'Could not change the widget switch. Try again in a minute.', 500)
+    }
+    return c.json({ ok: true, data: { switches: data } })
+  })
+
+  app.put('/v1/admin/safety/platform/widget', deps.jwtAuth as never, async (c: Ctx) => {
+    const userId = c.get('userId') as string
+    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi operator can change the platform switches.', 403)
+    const parsed = parseWidgetSwitch((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
+    if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
+    const v = parsed.value
+    const db = deps.getServiceClient()
+    const { data, error } = await db.rpc('safety_set_widget_switch', { p_project: null, p_actor: userId, p_paused: v.paused, p_versions: v.versions, p_reason: v.reason })
+    if (error) return fail(c, 'DB_ERROR', 'Could not change the platform widget switch.', 500)
+    return c.json({ ok: true, data: { switches: data } })
   })
 
   app.put('/v1/admin/safety/platform', deps.jwtAuth as never, async (c: Ctx) => {

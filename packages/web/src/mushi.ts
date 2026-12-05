@@ -81,6 +81,7 @@ import { scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanu
 import { createProactiveManager, type ProactiveManager } from './proactive-manager';
 import { readCaptureMode } from './capture-mode';
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version';
+import { clearWidgetPause, pausedForVersion, readWidgetPause, writeWidgetPause } from './widget-pause';
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
 import {
   initSessionTracker,
@@ -152,6 +153,14 @@ export class Mushi {
     }
 
     if (resolved.enabled === false) {
+      return createNoopInstance();
+    }
+
+    // ADR 0122: the app's owner (or the Mushi operator) turned the widget off
+    // and this device saw it in the last 24 h. Mount nothing; re-read the
+    // config so a lifted pause mounts on the next page load.
+    if (shouldUseRuntimeConfig(resolved as MushiConfig) && readWidgetPause(resolved.projectId)) {
+      recheckWidgetPause(resolved as MushiConfig);
       return createNoopInstance();
     }
 
@@ -1396,6 +1405,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     // one read skips the HTTP cache; every other app keeps the cached read.
     apiClient.getSdkConfig(trackSessionsMode === 'on-demand' ? { fresh: true } : undefined).then((result) => {
       if (result.ok && result.data) {
+        // ADR 0122: the widget switch. Only a fresh config pauses (never the
+        // cached copy), and a paused config is not cached.
+        if (pausedForVersion(result.data.paused, MUSHI_SDK_VERSION)) {
+          writeWidgetPause(config.projectId);
+          log.info('Widget turned off from the Mushi console; unmounting', { version: MUSHI_SDK_VERSION });
+          // Only the live instance: one already destroyed or replaced stays as it is.
+          if (instance === sdk) Mushi.destroy();
+          return;
+        }
+        clearWidgetPause(config.projectId);
         cacheRuntimeConfig(config.projectId, result.data);
         applyRuntimeConfig(result.data);
         // On-demand recording follows the fresh config only: the cached copy
@@ -2437,6 +2456,37 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
 function resolveApiEndpoint(config: Pick<MushiConfig, 'apiEndpoint'>): string {
   return config.apiEndpoint ?? DEFAULT_API_ENDPOINT;
+}
+
+/**
+ * ADR 0122: while the widget is paused on this device, each page load reads
+ * the config once (no HTTP cache). A config without the pause clears it, so the
+ * next load mounts; one that still pauses renews it; a failed read changes
+ * nothing (the remembered pause expires after 24 h). Never throws.
+ */
+function recheckWidgetPause(config: MushiConfig): void {
+  try {
+    const cfg = expandPreset(config);
+    const client = createApiClient({
+      projectId: cfg.projectId,
+      apiKey: cfg.apiKey,
+      ...(cfg.apiEndpoint ? { apiEndpoint: cfg.apiEndpoint } : {}),
+      ...(cfg.tunnel ? { tunnel: cfg.tunnel } : {}),
+      maxRetries: 0,
+      sdkPackage: MUSHI_SDK_PACKAGE,
+      sdkVersion: MUSHI_SDK_VERSION,
+    });
+    client
+      .getSdkConfig({ fresh: true })
+      .then((result) => {
+        if (!result.ok || !result.data) return;
+        if (pausedForVersion(result.data.paused, MUSHI_SDK_VERSION)) writeWidgetPause(cfg.projectId);
+        else clearWidgetPause(cfg.projectId);
+      })
+      .catch(() => {});
+  } catch {
+    // A bad config never throws from init; the pause simply expires.
+  }
 }
 
 function shouldUseRuntimeConfig(config: MushiConfig): boolean {

@@ -24,11 +24,14 @@ import {
   driftRows,
   driftSummary,
   openStops,
+  parseWidgetVersions,
   safetyStatusLine,
   scopeLabel,
+  widgetStatusLine,
   type SafetyStop,
   type SafetyView,
   type SwitchState,
+  type WidgetSwitchState,
 } from '../lib/safetyStops'
 
 const SWITCH_KEYS = ['dispatch', 'fix', 'merge', 'llm'] as const
@@ -39,6 +42,7 @@ const EVENT_WORDS: Record<string, string> = {
   stop_reset: 'A stop was reset',
   switch_changed: 'Pause switches changed',
   settings_changed: 'Stop thresholds changed',
+  widget_switch_changed: 'Widget switch changed',
 }
 
 function when(iso: string): string {
@@ -141,6 +145,78 @@ function SwitchEditor({
             }}
           >
             Save switches
+          </Btn>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** ADR 0122: turn the SDK widget off on the app's sites, for every version or the listed ones. */
+function WidgetSwitchEditor({
+  title,
+  state,
+  canEdit,
+  onSave,
+  testId,
+}: {
+  title: string
+  state: WidgetSwitchState
+  canEdit: boolean
+  onSave: (body: { paused: boolean; versions: string[] | null }, reason: string) => Promise<void>
+  testId: string
+}) {
+  const [paused, setPaused] = useState(state.paused)
+  const [versions, setVersions] = useState((state.versions ?? []).join(', '))
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const savedVersions = (state.versions ?? []).join(', ')
+  useEffect(() => {
+    setPaused(state.paused)
+    setVersions(savedVersions)
+  }, [state.paused, savedVersions])
+  const parsed = parseWidgetVersions(paused ? versions : '')
+  const changed = paused !== state.paused || (paused && parsed.ok && (parsed.versions ?? []).join(', ') !== savedVersions)
+  return (
+    <div className="space-y-3" data-testid={testId}>
+      <p className="text-sm font-medium text-fg">{title}</p>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={paused} disabled={!canEdit} onChange={(e) => setPaused(e.target.checked)} />
+        <span>
+          <span className="font-medium text-fg">Turn the widget off</span>
+          <span className="block text-xs text-fg-secondary">
+            Sites stop showing it on their next page load, within about 6 minutes. Older SDK versions without this switch keep running.
+          </span>
+        </span>
+      </label>
+      {paused && (
+        <Input
+          label="Only these SDK versions (empty: every version)"
+          value={versions}
+          disabled={!canEdit}
+          placeholder="1.42.0, 1.42.1"
+          error={parsed.ok ? undefined : parsed.message}
+          onChange={(e) => setVersions(e.target.value)}
+        />
+      )}
+      {state.reason && <p className="text-xs text-fg-secondary">Last reason: {state.reason}</p>}
+      {canEdit && changed && (
+        <div className="space-y-2">
+          <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
+          <Btn
+            size="sm"
+            variant={paused ? 'danger' : 'primary'}
+            disabled={reason.trim().length < 5 || !parsed.ok}
+            loading={busy}
+            onClick={async () => {
+              if (!parsed.ok) return
+              setBusy(true)
+              await onSave({ paused, versions: paused ? parsed.versions : null }, reason.trim())
+              setBusy(false)
+              setReason('')
+            }}
+          >
+            {paused ? 'Turn the widget off' : 'Turn the widget back on'}
           </Btn>
         </div>
       )}
@@ -283,6 +359,30 @@ export function SafetyStopsPage() {
               )}
             </div>
           </Section>
+
+          {data.widget && (
+            <Section title="Widget on your sites">
+              <p className="mb-3 text-sm text-fg" data-testid="safety-widget-status">{widgetStatusLine(data.widget)?.text}</p>
+              <div className="grid gap-6 md:grid-cols-2">
+                <WidgetSwitchEditor
+                  testId="safety-widget-project"
+                  title="This app"
+                  state={data.widget.project}
+                  canEdit={data.canManage}
+                  onSave={(v, reason) => send(v.paused ? 'Widget turned off.' : 'Widget turned back on.', `${base}/widget`, 'PUT', { ...v, reason })}
+                />
+                {(data.canManagePlatform || data.widget.platform.paused) && (
+                  <WidgetSwitchEditor
+                    testId="safety-widget-platform"
+                    title="Every app (Mushi operator)"
+                    state={data.widget.platform}
+                    canEdit={data.canManagePlatform}
+                    onSave={(v, reason) => send(v.paused ? 'Widget turned off on every app.' : 'Widget turned back on.', '/v1/admin/safety/platform/widget', 'PUT', { ...v, reason })}
+                  />
+                )}
+              </div>
+            </Section>
+          )}
 
           <Section title="When Mushi stops on its own">
             <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />

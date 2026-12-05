@@ -807,6 +807,9 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/safety/switches',
   '/v1/admin/projects/:pid/safety/settings',
   '/v1/admin/safety/platform',
+  // ADR 0122: the widget switch.
+  '/v1/admin/projects/:pid/safety/widget',
+  '/v1/admin/safety/platform/widget',
 ]);
 // The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
 forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
