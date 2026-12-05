@@ -206,20 +206,36 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
   ]
   const n = (s: ShipRowState) => rows.filter((r) => r.state === s).length
   const next = nextStep(rows)
-  // Smaller findings never block, but the headline counts them, so a sentence about shipping never
-  // sits beside open findings it does not mention (live walk 2026-12-05: "Nothing that ran blocks
-  // shipping" beside 5 open findings).
-  const findings = rows.reduce((sum, r) => sum + (r.findings ?? 0), 0)
-  const smaller = findings ? `${plural(findings, 'smaller finding')} to look at` : ''
-  if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something serious.`, rows, next }
-  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller ? ` Also ${smaller}.` : ''}`, rows, next }
-  if (n('not_checked') || n('partial')) {
-    const running = rows.filter((r) => r.running).length
-    const gaps = n('not_checked') - running + n('partial')
-    const open = [running ? `${plural(running, 'check')} running now` : '', gaps ? `${gaps} of ${rows.length} ${running ? '' : 'checks '}did not run in full` : ''].filter(Boolean).join(', and ')
-    return { state: 'not_proven', tone: findings ? 'warn' : 'info', headline: `Not proven ready: ${smaller || 'nothing serious found'}. ${open.charAt(0).toUpperCase()}${open.slice(1)}.`, rows, next }
-  }
-  return { state: 'ready', tone: findings ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and found nothing serious.${smaller ? ` ${smaller}.` : ''}`, rows, next }
+  // The headline counts the words the rows show (shipRowWord), so its numbers always match the card
+  // (2026-12-05, ADR 0118: "1 check found something" sat above two "Needs you" rows). The verdict's
+  // state still follows ADR 0107: anything serious wins; any check not run in full is "Not proven".
+  const tally = shipTally(rows)
+  const serious = rows.some((r) => r.state === 'blocks')
+  const needsYou = rows.some((r) => r.state === 'needs_you')
+  const unproven = rows.some((r) => r.state === 'not_checked' || r.state === 'partial')
+  const smaller = rows.some((r) => shipRowWord(r) === 'needs_you')
+  if (serious) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${tally}.`, rows, next }
+  if (needsYou) return { state: 'needs_you', tone: 'warn', headline: `Not ready yet: ${tally}.`, rows, next }
+  if (unproven) return { state: 'not_proven', tone: smaller ? 'warn' : 'info', headline: `Not proven ready: ${tally}.`, rows, next }
+  // Smaller findings never block (ADR 0107), but the headline still counts the checks that found them.
+  return smaller
+    ? { state: 'ready', tone: 'warn', headline: `Ready to ship, nothing serious: ${tally}.`, rows, next }
+    : { state: 'ready', tone: 'ok', headline: `Ready to ship: all ${rows.length} checks OK, each run in the last 7 days.`, rows, next }
+}
+
+/**
+ * The card's rows as a count per word, in the words they show: "2 need you, 2 not checked, 1 OK".
+ * @internal Exported for tests.
+ */
+export function shipTally(rows: readonly ShipRow[]): string {
+  const count = (w: StatusWordState) => rows.filter((r) => shipRowWord(r) === w).length
+  const you = count('blocks') + count('needs_you')
+  return [
+    you ? `${you} ${you === 1 ? 'needs' : 'need'} you` : '',
+    count('running') ? `${count('running')} running` : '',
+    count('not_checked') ? `${count('not_checked')} not checked` : '',
+    count('ok') ? `${count('ok')} OK` : '',
+  ].filter(Boolean).join(', ')
 }
 
 /** A row's one word (lib/statusWords.ts): OK, Needs you (red when it blocks), Not checked, Running. */

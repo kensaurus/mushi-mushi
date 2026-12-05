@@ -629,7 +629,8 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           </label>
         )}
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
-        <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>
+        {/* Under "Open findings" an open one says nothing more; a fix in progress or not live yet does (2026-12-05). */}
+        {f.state !== 'open' && <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>}
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>

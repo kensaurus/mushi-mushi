@@ -19,7 +19,7 @@ import { comprehensionProblems } from '../../lib/comprehension'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const row = (over: Partial<ShipRow> & Pick<ShipRow, 'id' | 'state'>): ShipRow => ({ label: over.id, detail: `${over.id} detail.`, href: '/security', ...over })
-const verdict = (rows: ShipRow[], headline = 'Not proven ready: 5 smaller findings to look at. 4 of 5 checks did not run in full.'): ShipVerdict => ({ state: 'not_proven', tone: 'warn', headline, rows, next: rows.find((r) => r.state !== 'ok') ?? null })
+const verdict = (rows: ShipRow[], headline = 'Not proven ready: 1 needs you, 3 not checked, 1 OK.'): ShipVerdict => ({ state: 'not_proven', tone: 'warn', headline, rows, next: rows.find((r) => r.state !== 'ok') ?? null })
 
 let host: HTMLDivElement
 let root: Root
@@ -52,7 +52,7 @@ describe('ReadyToShipCard', () => {
       supabase: <span>5 open findings. None was tested live: Mushi has no public key for this project.</span>,
       ai_scan: <span>Nothing found in the checks that ran.</span>,
     })
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 5 smaller findings to look at. 4 of 5 checks did not run in full.')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 1 needs you, 3 not checked, 1 OK.')
     // No "Next:" line and no grouped line: every check is one row.
     expect(host.querySelector('[data-testid="ready-next"]')).toBeNull()
     expect(host.querySelector('[data-testid="ready-not-checked"]')).toBeNull()
@@ -85,7 +85,7 @@ describe('ReadyToShipCard', () => {
   })
 
   it('a check that blocks is a red Needs you', async () => {
-    await render(verdict([row({ id: 'supabase', label: 'Supabase data', state: 'blocks', detail: '2 critical or high findings open.' })], 'Not ready to ship: 1 check found something serious.'))
+    await render(verdict([row({ id: 'supabase', label: 'Supabase data', state: 'blocks', detail: '2 critical or high findings open.' })], 'Not ready to ship: 1 needs you.'))
     expect(word('supabase')).toBe('Needs you')
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-status-word="blocks"]')).not.toBeNull()
     expect(comprehensionProblems(host)).toEqual([])

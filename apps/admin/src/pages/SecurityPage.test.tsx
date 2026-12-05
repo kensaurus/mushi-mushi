@@ -263,7 +263,7 @@ describe('Ready to ship? (ADR 0107)', () => {
     render()
     expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
     // The Supabase check here skipped a test, so it ran in part; the rest did not run.
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: nothing serious found. 5 of 5 checks did not run in full.')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 5 not checked.')
     // One status word per check, from one vocabulary (2026-12-05); each row keeps its reason.
     const word = (id: string) => host.querySelector(`[data-testid="ready-row-${id}"] [data-status-word]`)!.textContent
     expect(['supabase', 'ai_scan', 'probes', 'proof', 'quality'].map(word)).toEqual(['Not checked', 'Not checked', 'Not checked', 'Not checked', 'Not checked'])
@@ -279,7 +279,7 @@ describe('Ready to ship? (ADR 0107)', () => {
   it('an open critical Supabase finding blocks shipping', () => {
     state.data = response({ findings: [finding({})] })
     render()
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something serious.')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 needs you, 4 not checked.')
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-status-word="blocks"]')!.textContent).toBe('Needs you')
   })
 })
