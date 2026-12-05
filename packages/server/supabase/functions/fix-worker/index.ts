@@ -161,8 +161,10 @@ import { publicFetch } from '../_shared/safe-fetch.ts';
 
 /** npm's latest published version of a package, or null (SSRF-checked, 4 s). */
 async function npmLatestVersion(pkg: string): Promise<string | null> {
+  // Only a real npm package name reaches the registry URL (one optional @scope/).
+  if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i.test(pkg) || pkg.length > 214) return null;
   try {
-    const r = await publicFetch(`https://registry.npmjs.org/${pkg.replace('/', '%2F')}/latest`, { timeoutMs: 4000, maxBytes: 512 * 1024, accept: 'application/json' });
+    const r = await publicFetch(`https://registry.npmjs.org/${pkg.replaceAll('/', '%2F')}/latest`, { timeoutMs: 4000, maxBytes: 512 * 1024, accept: 'application/json' });
     if (r.status !== 200) return null;
     const v = (JSON.parse(r.text) as { version?: unknown }).version;
     return typeof v === 'string' && /^\d+\.\d+\.\d+([-+][\w.-]+)?$/.test(v) ? v : null;

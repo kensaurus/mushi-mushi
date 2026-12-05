@@ -44,7 +44,7 @@ describe('worker.json cursorAccounts', () => {
   })
 
   it('refuses a key pasted where the variable name goes, a repeated key, and unknown fields', () => {
-    expect(parseCursorAccounts([{ id: 'main', keyEnv: 'key_0123456789abcdef' }])).toMatchObject({ ok: false, message: expect.stringMatching(/never the key/) })
+    expect(parseCursorAccounts([{ id: 'main', keyEnv: 'key_' + 'x'.repeat(40) }])).toMatchObject({ ok: false, message: expect.stringMatching(/never the key/) })
     expect(parseCursorAccounts([{ id: 'a', keyEnv: 'CURSOR_API_KEY_X' }, { id: 'b', keyEnv: 'CURSOR_API_KEY_X' }])).toMatchObject({ ok: false, message: expect.stringMatching(/listed twice/) })
     expect(parseCursorAccounts([{ id: 'a', keyEnv: 'CURSOR_API_KEY_X', key: 'secret' }])).toMatchObject({ ok: false, message: expect.stringMatching(/unknown field "key"/) })
     expect(parseCursorAccounts(undefined)).toEqual({ ok: true, value: [] })

@@ -224,7 +224,7 @@ describe('llm_calls', () => {
   })
 
   it('a test fixture key and a Firebase web config are not model keys; a real-looking key next to them still is', () => {
-    const anthropicShaped = ['sk', 'ant', 'api03', 'Q7w8E9r0T1y2U3i4O5p6A7s8D9f0G1h2'].join('-')
+    const anthropicShaped = ['sk', 'ant', 'api03', 'Q7w8E9'.repeat(16)].join('-')
     const googleShaped = 'AIza' + 'SyB1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R'
     // A fixture named FAKE_*, and a value marked fake: what lets-talk's scripts hold.
     expect(rules([{ path: 'scripts/capture.mjs', text: `const FAKE_KEY = '${anthropicShaped}'\n` }])).toEqual([])

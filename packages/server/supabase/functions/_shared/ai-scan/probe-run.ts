@@ -143,7 +143,7 @@ export async function checkOwnership(db: Db, target: Pick<ProbeTargetRow, 'proje
   }
 
   const want = `${PROBE_TXT_VALUE}${target.token}`
-  const txt = await deps.lookupTxt(`${PROBE_TXT_PREFIX}.${host}`).catch((e): TxtLookup => ({ ok: false, error: String(e) }))
+  const txt = await deps.lookupTxt(`${PROBE_TXT_PREFIX}.${host}`).catch((e): TxtLookup => ({ ok: false, error: e instanceof Error ? e.message : 'DNS lookup failed' }))
   if (txt.ok && txt.records.some((r) => r.trim() === want)) return { ok: true, proof: 'dns' }
   misses.push(txt.ok ? `no TXT record ${PROBE_TXT_PREFIX}.${host} with this app\u2019s value` : `DNS could not be read (${txt.error.slice(0, 80)})`)
 
