@@ -16,6 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 const dir = resolve(__dirname, '../../supabase/migrations')
 const TOGETHER = readFileSync(resolve(dir, '20261204700000_fix_together.sql'), 'utf8')
 const MIGRATION = readFileSync(resolve(dir, '20261205300100_fix_attempts_shipped_vs_merged.sql'), 'utf8')
+// Applied after the edge deploy, with the new triggers already in place.
+const CORRECTION = readFileSync(resolve(dir, '20261205300200_fix_attempts_batch_ship_correction.sql'), 'utf8')
 
 const P = '00000000-0000-0000-0000-00000000000a'
 const A = (n: number) => `00000000-0000-0000-0000-0000000002${String(n).padStart(2, '0')}`
@@ -86,8 +88,13 @@ describe('migration 20261205300100_fix_attempts_shipped_vs_merged on Postgres', 
         ('${A(3)}', 'pr_state_changed', 'release_ship:${A(3)}', '{"evidence":"listed_content"}');
     `)
     await db.exec(MIGRATION)
-    // Runs twice cleanly; the second run changes nothing.
+    // Before the correction: the schema alone changes no attempt's merge.
+    const before = await db.query<{ n: number }>(`select count(*) n from public.fix_attempts where merged_at is not null`)
+    expect(Number(before.rows[0]!.n)).toBe(5) // 1, 2, 3, 5 and the child 6
+    await db.exec(CORRECTION)
+    // Each runs twice cleanly; the second run changes nothing.
     await db.exec(MIGRATION)
+    await db.exec(CORRECTION)
   }, 60_000)
 
   afterAll(async () => {
