@@ -1,5 +1,17 @@
 # @mushi-mushi/cli
 
+## 0.46.0
+
+### Minor Changes
+
+- 158e090: The local worker scores a fix's screens on its branch (ADR 0112). With the bubblewrap sandbox on, it takes `screens_branch` claims: it checks out the fix's merge-base and head, installs and serves each in the sandbox with the app's serve command and no secrets, captures the same pages in the same sandbox, and uploads both sides into the claimed run. Without the sandbox it never takes one.
+- 158e090: `mushi work --daemon` now takes a combined fix: several reports a person picked in the console to ship together. The agent gets one prompt with a numbered section per report and is asked to fix every one; the commit and the pull request list a `Mushi report:` line for each. The daemon says so in its heartbeat (`takes: fix_together`); an older daemon is never offered one.
+- 158e090: A phone capture of an app with no web view (React Native, Flutter, Kotlin) now opens each screen by the app's own link instead of taking only the launch screen. The worker reads the link scheme the installed app answers, opens Mushi's planned routes and an Expo Router app's own routes (`am start -a VIEW -d <scheme>://<path>`), and marks a screen that opened as another one (a sign-in or onboarding gate) as not checked. `mushi-ux upload` keeps a screen with a `not-checked.txt` next to its picture, never scores it, and closes it with the reason. A repo's own Maestro flow still runs first when it has one.
+
+### Patch Changes
+
+- 158e090: A failed command's stored excerpt leaves out Node's own runtime warnings, so a commit that git refused for a missing name and email says that, not "(node:130) [UNDICI-EHPA] Warning".
+
 ## 0.45.0
 
 ### Minor Changes
