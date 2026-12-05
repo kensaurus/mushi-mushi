@@ -386,6 +386,39 @@ describe('ReportTriageBar Not a code bug', () => {
     expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'working_as_intended', closed_note: 'fine on the new layout' })
   })
 
+  // Triage 2026-12-05: the picker said "(group it first)" and nothing in the console could group a report.
+  it('"Same as another report" asks which one and sends it as duplicate_of', async () => {
+    const onTriage = vi.fn(async () => {})
+    const reason = await openClosePicker('ux_scorecard', onTriage)
+    const dup = Array.from(reason.options).find((o) => o.value === 'duplicate')!
+    expect(dup.disabled).toBe(false)
+    expect(dup.textContent).toBe('Same as another report')
+    await act(async () => {
+      reason.value = 'duplicate'
+      reason.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const field = container.querySelector('[data-testid="close-same-as"]') as HTMLInputElement
+    expect(field).not.toBeNull()
+    const close = () => container.querySelector('[data-testid="triage-close-report"]') as HTMLButtonElement
+    // Not grouped: the other report must be named first.
+    expect(close().disabled).toBe(true)
+    const type = async (text: string) => {
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        set.call(field, text)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await type('13265c4d')
+    expect(close().disabled).toBe(true)
+    expect(container.querySelector('[data-testid="close-same-as-help"]')!.textContent).toBe('That is not a report link or id.')
+    const other = '13265c4d-0000-4000-8000-000000000001'
+    await type(`https://mushi.kensaur.us/reports/${other}`)
+    expect(close().disabled).toBe(false)
+    await act(async () => close().click())
+    expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'duplicate', duplicate_of: other })
+  })
+
   // Pentest re-test 2026-12-04: a tester's own SDK report had no fitting reason (ADR 0104).
   it('offers "Test or false alarm" on a widget report too', async () => {
     const reason = await openClosePicker('site_audit')

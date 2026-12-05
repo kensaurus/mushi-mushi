@@ -92,6 +92,7 @@ beforeEach(() => {
     fix_dispatch_jobs: [{ id: 'j1', project_id: P, report_id: R2, status: 'queued' }],
     report_comments: [],
     report_bulk_mutations: [],
+    report_groups: [],
   }, { autoId: true })
   // project_access_role answers as the database function does: the app's owner_id is its owner.
   db.rpc = (fn: string, args?: Record<string, unknown>) => {
@@ -273,6 +274,51 @@ describe('"Anything to add?" on a dismiss (PATCH closed_note, bulk note)', () =>
     expect(db.table('report_comments').map((n) => n.body)).toEqual(['Why it was closed: dupe of the login bug'])
     await call('POST', '/v1/admin/reports/bulk', { ids: [R2], action: 'set_severity', value: 'high', note: 'ignored' })
     expect(db.table('report_comments')).toHaveLength(1)
+  })
+})
+
+// Triage 2026-12-05: "Same as another report" said "group it first" and the
+// console had no way to group a report, so an obvious duplicate stayed open.
+describe('"Same as which report?" (PATCH duplicate_of)', () => {
+  const OTHER_APP_REPORT = '2000000e-0000-4000-8000-000000000009'
+  const row = (id: string) => db.table('reports').find((r) => r.id === id)!
+
+  it('groups an ungrouped report under the other one and closes it as a duplicate', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'duplicate', duplicate_of: R1 })
+    expect(res.status).toBe(200)
+    const groups = db.table('report_groups')
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ project_id: P, canonical_report_id: R1, report_count: 2 })
+    expect(row(R1).report_group_id).toBe(groups[0]!.id)
+    expect(row(R2)).toMatchObject({ report_group_id: groups[0]!.id, status: 'dismissed', closed_reason: 'duplicate' })
+  })
+
+  it("joins the other report's group, and the group keeps its leader", async () => {
+    db.table('report_groups').push({ id: 'g1', project_id: P, canonical_report_id: R3, report_count: 2 })
+    row(R1).report_group_id = 'g1'
+    row(R3).report_group_id = 'g1'
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'duplicate', duplicate_of: R1 })
+    expect(res.status).toBe(200)
+    expect(db.table('report_groups')).toHaveLength(1)
+    expect(db.table('report_groups')[0]).toMatchObject({ canonical_report_id: R3, report_count: 3 })
+    expect(row(R2)).toMatchObject({ report_group_id: 'g1', status: 'dismissed' })
+  })
+
+  it('refuses the report itself, a report in another app and a non-id, and changes nothing', async () => {
+    db.table('reports').push({ ...report(OTHER_APP_REPORT, 'classified'), project_id: '1000000e-0000-4000-8000-000000000099' })
+    for (const [target, status] of [[R2, 400], [OTHER_APP_REPORT, 404], ['13265c4d', 400]] as const) {
+      const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'duplicate', duplicate_of: target })
+      expect(res.status).toBe(status)
+    }
+    expect(row(R2)).toMatchObject({ status: 'classified' })
+    expect(row(R2).report_group_id ?? null).toBeNull()
+    expect(db.table('report_groups')).toEqual([])
+  })
+
+  it('without it, an ungrouped report still cannot close as a duplicate', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'duplicate' })
+    expect(res.status).toBe(400)
+    expect(row(R2).status).toBe('classified')
   })
 })
 

@@ -18,6 +18,8 @@ import {
   userCanAccessProject,
   callerCanAccessProject,
 } from '../shared.ts';
+import { isUuid } from '../ids.ts';
+import { groupUnderReport } from '../../_shared/report-groups.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { storedNotUndone, undoCannotReverse } from '../../_shared/report-bulk-undo.ts';
@@ -1804,6 +1806,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // "We'll update you there" must be true: a duplicate close needs a
       // canonical report for the reporter's updates to follow.
       if (updates.closed_reason === 'duplicate') {
+        // "Same as which report?": group it under that one first, so a report
+        // the dedup never grouped can still close as a duplicate (triage 2026-12-05).
+        const duplicateOf = typeof body.duplicate_of === 'string' ? body.duplicate_of.trim().toLowerCase() : '';
+        if (duplicateOf) {
+          if (!isUuid(duplicateOf)) {
+            return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'duplicate_of must be a report id' } }, 400);
+          }
+          const grouped = await groupUnderReport(db as never, { projectId: report.project_id as string, reportId, targetId: duplicateOf });
+          if (!grouped.ok) {
+            return c.json(
+              { ok: false, error: { code: grouped.status === 500 ? 'GROUP_FAILED' : 'VALIDATION_ERROR', message: grouped.message } },
+              grouped.status,
+            );
+          }
+          (report as { report_group_id?: string | null }).report_group_id = grouped.groupId;
+        }
         const groupId = report?.report_group_id as string | null | undefined;
         const { data: group } = groupId
           ? await db.from('report_groups').select('canonical_report_id').eq('id', groupId).maybeSingle()
