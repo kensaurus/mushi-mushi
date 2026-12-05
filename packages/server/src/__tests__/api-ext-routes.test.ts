@@ -133,6 +133,18 @@ describe('route groups that run in api-more', () => {
     })
   }
 
+  it('api forwards the whole /v1/admin/costs prefix to api-more, and only api-more registers it (2026-12-05)', () => {
+    const src = fn('api/routes/costs.ts')
+    expect(src).toContain("parent.route('/v1/admin/costs', r)")
+    expect([...src.matchAll(/\br\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]).sort()).toEqual(['/', '/price-override', '/reconciliation', '/stats', '/summary'])
+    expect(api).toContain("forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*'])")
+    expect(otherPatterns.some((p) => p.startsWith('/v1/admin/costs'))).toBe(false)
+    expect(api).not.toContain('registerCostsRoutes(app)')
+    expect(ext).not.toContain('registerCostsRoutes(app)')
+    expect(loop).not.toContain('registerCostsRoutes(app)')
+    expect(more).toContain('registerCostsRoutes(app)')
+  })
+
   it('the forward to api-more signs the caller IP like the other forwards', () => {
     expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more'/)
     expect(api).toMatch(/function forwardToApiMore\(paths: string\[\]\): void \{\s*forwardTo\('api-more', paths\);/)

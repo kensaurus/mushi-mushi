@@ -11,7 +11,7 @@
  *            - endpoint probes (ADR 0107), from api-ext.
  *          Also groups moved for the same budgets: the quality gate (ADR 0102,
  *          from api-ext), lessons and clusters and content quality (from api),
- *          and the Codebase Atlas (from api-ext, 2026-12-05).
+ *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -40,6 +40,7 @@ import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
+import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 
 ensureSentry('api-more')
@@ -72,6 +73,8 @@ registerByokUsageMeterRoutes(app)
 registerRepoDiagramRoutes(app)
 // Codebase Atlas (ask, tour, domains, knowledge): moved from api-ext at its upload budget (2026-12-05).
 registerCodebaseUnderstandRoutes(app)
+// The Costs page: moved from api at its upload budget (2026-12-05).
+registerCostsRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)
