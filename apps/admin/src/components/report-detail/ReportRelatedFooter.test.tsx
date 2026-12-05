@@ -39,7 +39,7 @@ const REPORT = {
   component: 'Checkout page',
   source: 'widget',
   end_user_id: null,
-  reporter_token_hash: 'rk1_0123456789abcdef0123',
+  reporter_token_hash: 'rk1_test_reporter_hash',
 } as unknown as ReportDetail
 
 async function render(report: ReportDetail = REPORT) {
@@ -66,7 +66,7 @@ describe('ReportRelatedFooter', () => {
   it("the reporter's history lists every status too", async () => {
     await render()
     const href = hrefOf('This reporter')
-    expect(href.searchParams.get('reporter')).toBe('rk1_0123456789abcdef0123')
+    expect(href.searchParams.get('reporter')).toBe('rk1_test_reporter_hash')
     expect(href.searchParams.get('status')).toBe('all')
   })
 })

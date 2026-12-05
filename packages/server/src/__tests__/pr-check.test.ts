@@ -161,6 +161,8 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(r.outcome).toBe('hold')
     expect(r.checks.find((c) => c.id === 'folded_fixes')!.detail).toContain('Add a line "Resolved 3f2c1a9e: <what changed>"')
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'fix_first', explained: true }]).outcome).toBe('pass')
+    // "Fix first" holds like "hold" until the PR says how it was resolved.
+    expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'fix_first', explained: false }]).outcome).toBe('hold')
     // Never reviewed: nobody checked it, so not a pass.
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: null, explained: false }]).outcome).toBe('not_checked')
   })

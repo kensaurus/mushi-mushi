@@ -41,7 +41,6 @@ import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerCostsRoutes } from './routes/costs.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
@@ -544,8 +543,9 @@ registerFixDispatchRoutes(app);
 
 registerCodebaseRoutes(app);
 
-forwardToApiExt([
-  // Codebase Atlas (codebase-understand.ts); deploy size limit, 2026-10-22.
+// Codebase Atlas (codebase-understand.ts): api's deploy size limit 2026-10-22 -> api-ext; api-ext at its
+// upload budget (2026-12-05) -> api-more, beside the codebase diagram.
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/analyze',
   '/v1/admin/projects/:id/codebase/analyze/:jobId',
   '/v1/admin/projects/:id/codebase/chat',
@@ -798,7 +798,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/safety/settings',
   '/v1/admin/safety/platform',
 ]);
-registerCostsRoutes(app);
+// The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
+forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,
@@ -982,6 +983,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/github/share-from',
   '/v1/admin/connections',
 ]);
+// Ops alert rules sweep (ops-sweep.ts, ADR 0120): pg_cron calls api-loop directly; kept forwarded for parity.
+forwardToApiLoop(['/v1/internal/ops/sweep']);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([
   '/v1/admin/projects/:pid/timeline',
@@ -1041,8 +1044,9 @@ forwardToApiExt([
 ]);
 // The Ops hub (ops.ts, docs/execplans/ops-hub-slack.md): app events (ops:write key), the console
 // feed and settings, the ops key, and the team's Slack bot (slash command, buttons). Served by
-// api-ext (api size budget); the Slack Request URLs stay /functions/v1/api/v1/ops/slack/*.
-forwardToApiExt([
+// api-more since 2026-12-05 (api-ext's upload budget, ADR 0120); the Slack Request URLs stay
+// /functions/v1/api/v1/ops/slack/*.
+forwardToApiMore([
   '/v1/ops/events',
   '/v1/ops/slack/commands',
   '/v1/ops/slack/interactions',
@@ -1051,8 +1055,10 @@ forwardToApiExt([
   '/v1/admin/ops/coverage',
   '/v1/admin/ops/slack-settings',
   '/v1/admin/ops/slack-settings/test',
+  // ADR 0120: "Run a test incident" (open → repeat → resolve, one message edited in place).
+  '/v1/admin/ops/slack-settings/test-incident',
   '/v1/admin/projects/:id/ops-key',
-  // Service role only; sentry-ingest posts straight to api-ext, this keeps the paths aligned.
+  // Service role only; sentry-ingest posts straight to api-more, this keeps the paths aligned.
   '/v1/internal/ops/sentry',
 ]);
 // Security proof and release kits (Plan 025 P4-P6, ADR 0074); api size budget.

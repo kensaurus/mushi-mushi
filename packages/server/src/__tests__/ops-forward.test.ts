@@ -25,7 +25,7 @@ describe('forwardSentryOps', () => {
     expect(shouldForwardSentry({ outcome: 'created', issueId: null, title: 'x', level: 'error' })).toBe(false)
   })
 
-  it('posts to api-ext with the service role, and swallows a failed hop', async () => {
+  it('posts to api-more with the service role, and swallows a failed hop', async () => {
     g.Deno = { env: { get: (k: string) => ({ SUPABASE_URL: 'https://proj.supabase.co/', SUPABASE_SERVICE_ROLE_KEY: 'srk' })[k] } }
     const calls: Array<{ url: string; init?: RequestInit }> = []
     const ok = (async (url: string, init?: RequestInit) => {
@@ -33,7 +33,7 @@ describe('forwardSentryOps', () => {
       return new Response('{}', { status: 202 })
     }) as unknown as typeof fetch
     await forwardSentryOps('p1', { outcome: 'created', issueId: '42', title: 'TypeError', level: 'error' }, ok)
-    expect(calls[0].url).toBe('https://proj.supabase.co/functions/v1/api-ext/v1/internal/ops/sentry')
+    expect(calls[0].url).toBe('https://proj.supabase.co/functions/v1/api-more/v1/internal/ops/sentry')
     expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer srk')
     expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ projectId: 'p1', sentry: { issueId: '42' } })
     const boom = (async () => {
@@ -42,7 +42,7 @@ describe('forwardSentryOps', () => {
     await expect(forwardSentryOps('p1', { outcome: 'resolved', issueId: '42', title: null }, boom)).resolves.toBeUndefined()
   })
 
-  it('targets the path api-ext registers', () => {
+  it('targets the path api-more registers', () => {
     const ops = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/ops.ts'), 'utf8')
     expect(ops).toContain(`app.post('${OPS_SENTRY_PATH}',`)
   })

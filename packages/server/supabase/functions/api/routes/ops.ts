@@ -79,6 +79,7 @@ import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
+import { rulesFrom, validTimeZone } from '../../_shared/ops-rules.ts'
 
 const olog = log.child('ops-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -129,6 +130,8 @@ export interface OpsRouteDeps {
    * When set, the Request URLs carry ?forceFunctionRegion=<region>.
    */
   functionRegion: () => string | null
+  /** Pause between the steps of "Run a test incident" (tests pass 0). */
+  testStepDelayMs?: number
 }
 
 function env(name: string): string | null {
@@ -201,6 +204,22 @@ export const opsSettingsSchema = z
     channels: z.object({ payments: channelId.nullable(), releases: channelId.nullable(), alerts: channelId.nullable() }).partial().strict().optional(),
     command: z.string().regex(/^\/[a-z0-9][a-z0-9_-]{0,31}$/, 'a slash command such as /myteam').optional(),
     iconBaseUrl: z.string().max(500).url().refine((u) => /^https:\/\//i.test(u), 'must be an https URL').nullable().optional(),
+    // ADR 0120: the workspace's alert rules (Ops → Slack → Alert rules).
+    rules: z
+      .object({
+        releaseMode: z.enum(['daily', 'each']),
+        warnDelivery: z.enum(['digest', 'post']),
+        digestHour: z.number().int().min(0).max(23),
+        timezone: z.string().trim().min(1).max(64).refine(validTimeZone, 'an IANA time zone such as Asia/Tokyo'),
+        quietStartHour: z.number().int().min(0).max(23).nullable(),
+        quietEndHour: z.number().int().min(0).max(23).nullable(),
+        escalateAfterMin: z.number().int().min(5).max(1440).nullable(),
+        escalateTo: z.string().regex(/^(U[A-Z0-9]{2,20}|W[A-Z0-9]{2,20}|channel|here)$/, 'a Slack member id (U…), channel or here').nullable(),
+        reopenWindowMin: z.number().int().min(0).max(10080),
+      })
+      .partial()
+      .strict()
+      .optional(),
   })
   .strict()
 
@@ -218,6 +237,7 @@ export function registerOpsRoutes(app: Hono<{ Variables: Variables }>, deps: Ops
   app.get('/v1/admin/ops/slack-settings', deps.jwtAuth, (c) => getSettings(c as Ctx, deps))
   app.put('/v1/admin/ops/slack-settings', deps.jwtAuth, (c) => putSettings(c as Ctx, deps))
   app.post('/v1/admin/ops/slack-settings/test', deps.jwtAuth, (c) => testSettings(c as Ctx, deps))
+  app.post('/v1/admin/ops/slack-settings/test-incident', deps.jwtAuth, (c) => testIncident(c as Ctx, deps))
   app.post('/v1/admin/projects/:id/ops-key', deps.jwtAuth, (c) => mintOpsKey(c as Ctx, deps))
   app.post('/v1/ops/slack/commands', (c) => slackCommand(c as Ctx, deps))
   app.post('/v1/ops/slack/interactions', (c) => slackInteraction(c as Ctx, deps))
@@ -486,6 +506,24 @@ async function coverage(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
 
 // ── Slack settings ──────────────────────────────────────────────────────────
 
+/** The alert rules as the console edits them; `available: false` until 20261205600000 is applied. */
+function rulesView(row: OpsSettingsRow | null) {
+  const available = !row || 'release_mode' in (row as unknown as Record<string, unknown>)
+  const r = rulesFrom((row ?? { release_mode: 'daily' }) as unknown as Record<string, unknown>)
+  return {
+    available,
+    releaseMode: r.releaseMode,
+    warnDelivery: r.warnDelivery,
+    digestHour: r.digestHour,
+    timezone: r.timezone,
+    quietStartHour: r.quietStartHour,
+    quietEndHour: r.quietEndHour,
+    escalateAfterMin: r.escalateAfterMin,
+    escalateTo: r.escalateTo,
+    reopenWindowMin: r.reopenWindowMin,
+  }
+}
+
 function settingsView(row: OpsSettingsRow | null, role: string, deps: OpsRouteDeps) {
   const base = deps.supabaseUrl()
   const region = deps.functionRegion()
@@ -504,6 +542,7 @@ function settingsView(row: OpsSettingsRow | null, role: string, deps: OpsRouteDe
     channels: { payments: row?.channel_payments ?? null, releases: row?.channel_releases ?? null, alerts: row?.channel_alerts ?? null },
     command: row?.command ?? '/mushi-ops',
     iconBaseUrl: row?.icon_base_url ?? null,
+    rules: rulesView(row),
     updatedAt: row?.updated_at ?? null,
     requestUrls: base
       ? { commands: `${base}/functions/v1/api/v1/ops/slack/commands${regionQuery}`, interactions: `${base}/functions/v1/api/v1/ops/slack/interactions${regionQuery}` }
@@ -609,9 +648,28 @@ async function putSettings(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     patch.enabled = body.enabled
     changed.push('enabled')
   }
+  const RULE_COLUMNS: Record<string, string> = {
+    releaseMode: 'release_mode',
+    warnDelivery: 'warn_delivery',
+    digestHour: 'digest_hour',
+    timezone: 'timezone',
+    quietStartHour: 'quiet_start_hour',
+    quietEndHour: 'quiet_end_hour',
+    escalateAfterMin: 'escalate_after_min',
+    escalateTo: 'escalate_to',
+    reopenWindowMin: 'reopen_window_min',
+  }
+  for (const [k, col] of Object.entries(RULE_COLUMNS)) {
+    const v = (body.rules as Record<string, unknown> | undefined)?.[k]
+    if (v === undefined) continue
+    patch[col] = v
+    changed.push(`rules.${k}`)
+  }
 
-  const { data, error } = await db.from('ops_slack_settings').upsert(patch, { onConflict: 'organization_id' }).select(OPS_SETTINGS_COLUMNS).single()
+  // `*`: the alert-rule columns come back when 20261205600000 is applied.
+  const { data, error } = await db.from('ops_slack_settings').upsert(patch, { onConflict: 'organization_id' }).select('*').single()
   if (error) {
+    if (body.rules && (error.code === '42703' || error.code === 'PGRST204')) return jsonError(c, 'MIGRATION_PENDING', 'Alert rules are waiting for database update 20261205600000_ops_alert_rules.', 409)
     if (error.code === '23505') return jsonError(c, 'TEAM_IN_USE', 'This Slack workspace is already connected to another Mushi Mushi team.', 409)
     olog.error('ops settings save failed', { orgId: org.orgId, err: error.message })
     return jsonError(c, 'DB_ERROR', 'The Slack settings could not be saved.', 500)
@@ -662,6 +720,46 @@ async function testSettings(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     results.push({ category: cat, ok: false, via: null, error: !channel ? 'no channel set' : 'no bot token set' })
   }
   return c.json({ ok: true, data: { results } })
+}
+
+/**
+ * "Run a test incident" (ADR 0120): the way an end user sees the alert rules
+ * work in their own Slack. One marked test alert goes through open → repeat →
+ * resolve, a few seconds apart, and the result says what happened at each
+ * step: one message posted, then edited in place, then resolved.
+ */
+async function testIncident(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const org = await resolveOrg(c, db)
+  if ('response' in org) return org.response
+  if (!canManage(org.role)) return jsonError(c, 'FORBIDDEN', 'Only team owners and admins can run a test incident.', 403)
+  const rate = await deps.claimRateLimit(db as never, `org:${org.orgId}:ops_slack_test_incident`, 6, 3600)
+  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', 'At most 6 test incidents an hour.', 429)
+  const read = await readOpsSettings(db as never, org.orgId)
+  if (!read.ok || !read.row?.enabled) return jsonError(c, 'NOT_CONFIGURED', 'Turn the Slack bot on and save an alerts channel first.', 409)
+  if (!rulesFrom(read.row as unknown as Record<string, unknown>).active) return jsonError(c, 'MIGRATION_PENDING', 'Alert rules are waiting for database update 20261205600000_ops_alert_rules.', 409)
+  const run = crypto.randomUUID().slice(0, 8)
+  const base = { category: 'alerts' as const, kind: 'ops.test', threadKey: `test:${run}`, source: 'mushi' as const }
+  const dd = { fetchImpl: deps.fetchImpl, now: deps.now, adminBaseUrl: deps.adminBaseUrl() }
+  const steps: Array<{ step: 'opened' | 'repeated' | 'resolved'; ok: boolean; how: string; error?: string }> = []
+  const plan: Array<{ step: 'opened' | 'repeated' | 'resolved'; input: Record<string, unknown> }> = [
+    { step: 'opened', input: { severity: 'urgent', title: `Test incident ${run} from the console`, body: 'A test from Ops → Slack → Run a test incident. Nothing is wrong.' } },
+    { step: 'repeated', input: { severity: 'urgent', title: `Test incident ${run} from the console` } },
+    { step: 'resolved', input: { severity: 'resolved', title: 'The test is over' } },
+  ]
+  for (const [i, p] of plan.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, deps.testStepDelayMs ?? 2500))
+    const rec = await recordOpsEvent(db as never, { organizationId: org.orgId, projectId: null, input: { ...base, ...p.input, dedupeKey: `test:${run}:${p.step}` } as never }, dd)
+    if (rec.status !== 'created') {
+      steps.push({ step: p.step, ok: false, how: 'not stored', error: rec.status === 'error' ? rec.error : rec.status })
+      break
+    }
+    const res = await deliverOpsEvent(db as never, rec.event, dd)
+    if (res.delivered) steps.push({ step: p.step, ok: true, how: res.edited ? 'edited the same message' : i === 0 ? 'posted one message' : 'replied in its thread' })
+    else steps.push({ step: p.step, ok: false, how: res.reason, error: res.error })
+    if (!res.delivered) break
+  }
+  return c.json({ ok: true, data: { run, steps } })
 }
 
 // ── ops key ─────────────────────────────────────────────────────────────────

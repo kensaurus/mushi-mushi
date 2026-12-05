@@ -197,23 +197,29 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     expect(blockOf(msg, 'context')[1].elements[0].text).toBe('*F5*: v5  ·  *F6*: v6')
   })
 
+  // ADR 0120 (2026-12-05): ONE primary call to action on an open alert, "Open in Mushi Mushi" (the
+  // incident in the console, where it is fixed); Acknowledge second; the source link moved to ⋯.
   it('buttons by kind, three at most: releases and payments get no Acknowledge or Mute', () => {
     const release = buildOpsMessage(row({ category: 'releases', kind: 'deploy.succeeded', title: 'v1 is live', amount_minor: null, currency: null }), ctx)
     expect(actionLabels(release)).toEqual(['Open', 'Open in Mushi Mushi'])
     const payment = buildOpsMessage(row(), ctx)
     expect(actionLabels(payment)).toEqual(['Open', 'Open in Mushi Mushi'])
     const alert = buildOpsMessage(row({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', title: 'Deploy failed' }), ctx)
-    expect(actionLabels(alert)).toEqual(['Acknowledge', 'Open', '⋯[Open in Mushi Mushi, Mute this alert for 24 h]'])
-    const [ack, , more] = blockOf(alert, 'actions')[0].elements
-    expect(ack).toMatchObject({ action_id: 'ops_ack', value: row().id, style: 'primary' })
+    expect(actionLabels(alert)).toEqual(['Open in Mushi Mushi', 'Acknowledge', '⋯[Open, Mute this alert for 24 h]'])
+    const [primary, ack, more] = blockOf(alert, 'actions')[0].elements
+    expect(primary).toMatchObject({ action_id: 'ops_open_console', style: 'primary' })
+    expect(ack).toMatchObject({ action_id: 'ops_ack', value: row().id })
+    expect(ack.style).toBeUndefined()
     expect(more).toMatchObject({ type: 'overflow', action_id: 'ops_more' })
     expect(more.options[1].value).toBe(`ops_mute:${row().id}`)
     const noLink = buildOpsMessage(row({ category: 'alerts', severity: 'warn', kind: 'x', title: 'Slow', url: null }), ctx)
     // Slack refuses a one-option menu: a lone item is a plain button.
-    expect(actionLabels(noLink)).toEqual(['Acknowledge', 'Open in Mushi Mushi', 'Mute 24h'])
+    expect(actionLabels(noLink)).toEqual(['Open in Mushi Mushi', 'Acknowledge', 'Mute 24h'])
     expect(blockOf(noLink, 'actions')[0].elements[2]).toMatchObject({ action_id: 'ops_mute', value: row().id })
     const noConsole = buildOpsMessage(row({ category: 'alerts', severity: 'warn', kind: 'x', title: 'Slow' }), { ...ctx, consoleUrl: null })
-    expect(actionLabels(noConsole)).toEqual(['Acknowledge', 'Open', 'Mute 24h'])
+    expect(actionLabels(noConsole)).toEqual(['Open', 'Acknowledge', 'Mute 24h'])
+    expect(blockOf(noConsole, 'actions')[0].elements[0].style).toBe('primary')
+    for (const m of [alert, noLink, noConsole]) expect(blockOf(m, 'actions')[0].elements.filter((el: Record<string, any>) => el.style === 'primary')).toHaveLength(1)
     for (const m of [alert, noLink, noConsole]) {
       for (const el of blockOf(m, 'actions')[0].elements) if (el.type === 'overflow') expect(el.options.length).toBeGreaterThanOrEqual(2)
     }
@@ -249,7 +255,8 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     const parent = row({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', title: 'Production deploy failed', slack_ts: '1.1', slack_channel: 'C1' })
     const edit = buildResolvedParent(parent, { title: 'Fixed by the next deploy', occurred_at: '2026-11-17T14:02:00Z' }, ctx)
     expect(blockOf(edit, 'header')[0].text.text).toBe('✅ Production deploy failed')
-    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/^✅ Resolved: Fixed by the next deploy {2}· {2}<!date\^\d+\^.*\|14:02 UTC>$/)
+    // ADR 0120: then how long it was open.
+    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/^✅ Resolved: Fixed by the next deploy {2}· {2}<!date\^\d+\^.*\|14:02 UTC>( {2}· {2}open .+)?$/)
     expect(actionLabels(edit)).toEqual(['Open', 'Open in Mushi Mushi'])
     expect(edit.text).toBe('✅ glot.it: Production deploy failed (resolved)')
   })
