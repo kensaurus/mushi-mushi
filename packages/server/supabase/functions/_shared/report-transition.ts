@@ -28,6 +28,7 @@ export function reopensReport(previousStatus: string, newStatus: string): boolea
 }
 import { dispatchPluginEventDetached } from './plugins.ts';
 import { closeReportPipelines, closesPipelines } from './report-pipelines-close.ts';
+import { markReportCardClosed } from './slack.ts';
 
 const transitionLog = log.child('report-transition');
 
@@ -144,6 +145,14 @@ export function runStatusTransitionSideEffects(
     );
   }
 
+  // ADR 0120: the report's team card says it is closed (a Slack click edits its own card already).
+  if (DONE_STATUSES.has(input.newStatus) && input.actor.kind !== 'slack') {
+    keepAlive(
+      markReportCardClosed(db, { reportId: input.reportId, projectId: input.projectId, status: input.newStatus }).catch((e: unknown) =>
+        transitionLog.warn('Closing the Slack card failed', { reportId: input.reportId, err: String(e) }),
+      ),
+    );
+  }
   if (closesPipelines(input.newStatus)) {
     keepAlive(
       closeReportPipelines(db, {

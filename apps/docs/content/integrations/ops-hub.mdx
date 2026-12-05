@@ -171,11 +171,30 @@ threads with the same `kind` and title, so a release that fails three times in a
 one message and two replies. A `resolved` event replies in the thread and edits the first
 message (✅ and "Resolved: …"), however old it is, so a failed payment followed by a
 recovered one, or a failed deploy followed by a good one, reads as one story. A release is
-always its own message.
+its own message unless the alert rules group the day's releases (below).
 
 **Mute this alert for 24 h** silences that alert only: its `kind` and thread. The app's other
 alerts, its releases and its payments still post. `/kensaurus mute <app>` pauses the whole
 app.
+
+### Alert rules
+
+Ops → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
+one problem is one Slack message:
+
+| Rule | Default | What it does |
+|---|---|---|
+| Repeats | always | A repeat of an open alert edits its message. The status line counts it ("Still open · seen 5 times"). Nothing new posts |
+| Flapping | 6 h window | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts |
+| Failed deploys | always | The app's next successful deploy turns the failed-deploy message ✅ and names what fixed it |
+| Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
+| Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
+| Quiet hours | off | Non-urgent alerts wait until the quiet hours end, then go out as one message |
+| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply after the time you pick. The reply mentions a person, @here or @channel |
+
+Every alert message has a status line, a line on why it matters, and one main button:
+**Open in Mushi Mushi**. **Run a test incident** sends a marked test alert through open,
+repeat and resolve, so you can see one message change in your own Slack.
 
 ## Mushi Mushi's own sources
 

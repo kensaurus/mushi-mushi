@@ -14,6 +14,8 @@ import { Card } from '../ui'
 
 interface NotifPrefs {
   'report.classified': boolean
+  /** ADR 0120: cards for findings from automated checks (off by default; the console keeps them). */
+  'report.automated': boolean
   'qa_story.failed': boolean
   'qa_story.recovered': boolean
   'fix.dispatched': boolean
@@ -26,6 +28,7 @@ interface NotifPrefs {
 
 const DEFAULT_PREFS: NotifPrefs = {
   'report.classified': true,
+  'report.automated': false,
   'qa_story.failed': true,
   'qa_story.recovered': true,
   'fix.dispatched': true,
@@ -42,6 +45,11 @@ const EVENTS: Array<{ key: keyof Omit<NotifPrefs, 'report_severity_min'>; label:
   { key: 'qa_story.failed', label: 'QA story failed' },
   { key: 'qa_story.recovered', label: 'QA story recovered' },
   { key: 'report.classified', label: 'New bug sorted' },
+  {
+    key: 'report.automated',
+    label: 'Findings from automated checks',
+    description: 'Screen reviews, code and site audits, Sentry. Off: they wait in the console instead of one card each',
+  },
   { key: 'fix.dispatched', label: 'Fix started' },
   { key: 'fix.pr_opened', label: 'Fix PR opened', description: 'A draft PR on GitHub' },
   { key: 'fix.failed', label: 'Fix attempt failed' },

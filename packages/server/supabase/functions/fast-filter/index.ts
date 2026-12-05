@@ -4,6 +4,7 @@ import { openAiProvider } from '../_shared/openai-compat.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { reportForModel } from '../_shared/report-for-model.ts'
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts'
+import { teamCardHeldForSource } from '../_shared/team-card-gate.ts'
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts'
 import { sendDiscordNotification } from '../_shared/discord.ts'
 import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_shared/discord-triage.ts'
@@ -483,7 +484,9 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         : 'low'
       const notifyClassified =
         notifPrefs['report.classified'] !== false &&
-        (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1)
+        (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
+        // ADR 0120: findings from automated checks wait in the console unless the project opts in.
+        !teamCardHeldForSource(report.source as string | null | undefined, notifPrefs)
       if (!notifyClassified) {
         log.info('Team notification suppressed by notification_prefs', {
           reportId,

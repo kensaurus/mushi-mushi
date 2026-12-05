@@ -975,6 +975,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/github/share-from',
   '/v1/admin/connections',
 ]);
+// Ops alert rules sweep (ops-sweep.ts, ADR 0120): pg_cron calls api-loop directly; kept forwarded for parity.
+forwardToApiLoop(['/v1/internal/ops/sweep']);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([
   '/v1/admin/projects/:pid/timeline',
@@ -1044,6 +1046,8 @@ forwardToApiExt([
   '/v1/admin/ops/coverage',
   '/v1/admin/ops/slack-settings',
   '/v1/admin/ops/slack-settings/test',
+  // ADR 0120: "Run a test incident" (open → repeat → resolve, one message edited in place).
+  '/v1/admin/ops/slack-settings/test-incident',
   '/v1/admin/projects/:id/ops-key',
   // Service role only; sentry-ingest posts straight to api-ext, this keeps the paths aligned.
   '/v1/internal/ops/sentry',
