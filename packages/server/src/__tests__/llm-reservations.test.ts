@@ -102,7 +102,7 @@ describe('extendRunBudget (Score the rest, g17)', () => {
   })
 
   it('the SQL reopens a released reservation on top of what the run charged, never past $50, never another app', () => {
-    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261205950000_extend_run_reservation.sql'), 'utf8')
+    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261206950000_extend_run_reservation.sql'), 'utf8')
     expect(sql).toContain("pg_advisory_xact_lock(hashtextextended('llm_run_reservation:' || p_project_id::text, 0))")
     expect(sql).toContain('SET reserved_usd = charged_usd + p_usd')
     expect(sql).toContain("status = 'open'")
