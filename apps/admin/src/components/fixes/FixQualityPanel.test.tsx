@@ -104,6 +104,12 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-revert')).toBeNull()
   })
 
+  it('a long file path in a check wraps inside the panel on a phone', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view() })
+    await render()
+    expect(q('fix-quality-check-model')!.querySelector('p')!.className).toContain('wrap-anywhere')
+  })
+
   it('shows a check that did not apply as plain text, not a bordered chip', async () => {
     const quality = { ...HELD, checks: [...HELD.checks, { id: 'journey_rules', status: 'not_needed', label: 'Journey rules: no screen changed', detail: 'Q-detail' }] }
     mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })

@@ -666,6 +666,8 @@ export function ByokPanel() {
           {(() => {
             const kc = !legacy ? credits.data?.keys?.find((c) => c.id === k.id) : undefined;
             if (!kc) return null;
+            // A Cursor key's usage is the meter line above; "Cursor does not report usage" beside it contradicted it.
+            if (poolKey?.provider_slug === 'cursor' && kc.credits.kind === 'unavailable') return null;
             const line = creditsLine(kc.credits);
             // Said once per provider: two copies of one key printed "OpenAI has no API for the
             // remaining balance …" twice (live walk 2026-12-05). The first key that says it keeps it.

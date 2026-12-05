@@ -52,6 +52,7 @@ import { QualityGateSettings } from './QualityGateSettings'
 import { PrCheckSettings } from './PrCheckSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
 import { useIdleGatedReload } from '../../lib/userIdle'
+import { consoleDate } from '../../lib/format'
 
 /** A queue row's state as a mark: moving rows run, held rows fail until someone acts. */
 const QUEUE_ROW_STATUS: Record<MergeQueueRow['state'], RunStatus> = {
@@ -115,6 +116,9 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const [trains, setTrains] = useState<ReleaseTrain[]>([])
   const [release, setRelease] = useState<ReleaseSettings | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Decide for me waiting for its reason: the value the person picked. */
+  const [decidePending, setDecidePending] = useState<boolean | null>(null)
+  const [decideWhy, setDecideWhy] = useState('')
   const [loaded, setLoaded] = useState(false)
   // The deploy workflow "Roll back" runs (ADR 0102), read by the quality gate settings.
   const [rollbackWorkflow, setRollbackWorkflow] = useState<string | null>(null)
@@ -152,7 +156,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, gatedLoad])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; reason?: string }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
@@ -162,7 +166,18 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     if (!res.ok) {
       setRelease(before)
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not save how fixes are released.' })
+      return
     }
+    // Read back who changed Decide for me, when and why, for the panel line.
+    if (patch.autoDecide !== undefined) void load()
+  }
+
+  const saveDecide = async () => {
+    if (decidePending === null) return
+    const reason = decideWhy.trim()
+    setDecidePending(null)
+    setDecideWhy('')
+    await saveRelease({ autoDecide: decidePending, ...(reason ? { reason } : {}) })
   }
 
   const undo = async (row: MergeQueueRow) => {
@@ -290,9 +305,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           <Toggle
             label="Decide for me"
             ariaLabel="Let Mushi Mushi merge approved fixes and close held ones"
-            checked={release.autoDecide === true}
-            disabled={saving}
-            onChange={(autoDecide) => void saveRelease({ autoDecide })}
+            checked={decidePending ?? release.autoDecide === true}
+            disabled={saving || decidePending !== null}
+            onChange={(autoDecide) => {
+              // Ask why first: required to turn it on, optional to turn it off.
+              setDecidePending(autoDecide)
+              setDecideWhy('')
+            }}
           />
           <Toggle
             label="Merge without CI"
@@ -309,6 +328,40 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
           />
         </div>
+      )}
+      {decidePending !== null && (
+        <form
+          className="flex flex-wrap items-center gap-1.5 text-2xs"
+          data-testid="auto-decide-why"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void saveDecide()
+          }}
+        >
+          <label className="text-fg-secondary" htmlFor="auto-decide-why-input">
+            {decidePending ? 'Why may Mushi merge on its own here?' : 'Why pause it? (optional)'}
+          </label>
+          <input
+            id="auto-decide-why-input"
+            className="min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg"
+            value={decideWhy}
+            maxLength={300}
+            onChange={(e) => setDecideWhy(e.target.value)}
+            placeholder="Kept in the audit log"
+          />
+          <Btn size="sm" type="submit" disabled={saving || (decidePending && decideWhy.trim().length < 5)} data-testid="auto-decide-why-save">
+            {decidePending ? 'Turn on' : 'Pause'}
+          </Btn>
+          <Btn size="sm" variant="ghost" type="button" onClick={() => setDecidePending(null)}>
+            Cancel
+          </Btn>
+        </form>
+      )}
+      {release?.autoDecideChange?.on && release.autoDecide && (
+        <p className="text-2xs text-fg-muted wrap-anywhere" data-testid="auto-decide-change">
+          Turned on by {release.autoDecideChange.by ?? 'someone'} on {consoleDate(release.autoDecideChange.at, { time: true })}
+          {release.autoDecideChange.reason ? `: ${release.autoDecideChange.reason}` : ''}.
+        </p>
       )}
       {release?.autoDecide && (
         // Decide for me as a picture: Opus's verdict splits each fix two ways (ADR 0055).
@@ -338,6 +391,12 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           <StatusGlyph tone="warn" />
           <span className="font-semibold text-fg">Paused:</span>
           <span>Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
+          {release.autoDecideChange && !release.autoDecideChange.on && (
+            <span className="basis-full text-fg-muted wrap-anywhere" data-testid="auto-decide-paused-by">
+              Paused by {release.autoDecideChange.by ?? 'someone'} on {consoleDate(release.autoDecideChange.at, { time: true })}
+              {release.autoDecideChange.reason ? `: ${release.autoDecideChange.reason}` : ' (no reason given)'}.
+            </span>
+          )}
         </p>
       )}
       {release && <QualityGateSettings projectId={projectId} onWorkflow={setRollbackWorkflow} />}

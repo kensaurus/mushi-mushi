@@ -630,6 +630,24 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted.join(', ')}. Accept it again if {f.newSinceAccepted.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
         </p>
       )}
+      {f.prChecks && (
+        <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-pr-checks">
+          Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi merges nothing until they pass.{' '}
+          {f.fixPrUrl && (
+            <a href={f.fixPrUrl} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
+              See the checks
+            </a>
+          )}
+        </p>
+      )}
+      {f.state === 'open' && f.lastFix && (
+        <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-fix-stopped">
+          The last fix stopped: {f.lastFix.why}{' '}
+          <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(f.lastFix.attemptId)}`} className={LINK_ACCENT}>
+            See the attempt
+          </Link>
+        </p>
+      )}
       {f.remediation && (
         <p className="mt-1 text-sm">
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>
@@ -724,6 +742,9 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           <div className="flex flex-col gap-2 text-sm" data-testid="security-drift-confirm">
             {remove.size > 0 && <p><span className="font-medium text-fg">Remove (dropped):</span> {objects.filter((o) => remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
             {objects.length - remove.size > 0 && <p><span className="font-medium text-fg">Keep (written down as it is live):</span> {objects.filter((o) => !remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
+            <p className="text-fg-secondary" data-testid="security-drift-checks-note">
+              Adding a migration can make checks that count files fail. Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi merges nothing until checks pass.
+            </p>
             {changed && <Input label="Why (kept in the audit log)" value={fixWhy} onChange={(e) => setFixWhy(e.target.value.slice(0, 300))} placeholder="Nothing calls it any more" />}
           </div>
         </ConfirmDialog>

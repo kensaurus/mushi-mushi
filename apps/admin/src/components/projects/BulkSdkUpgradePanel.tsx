@@ -37,7 +37,7 @@ import {
   IconRefresh,
 } from '../icons'
 import { useSdkUpgrade, type BumpEntry, type SdkUpgradeStatus } from '../../lib/useSdkUpgrade'
-import { resolveSdkDisplay } from '../../lib/sdkVersionCompare'
+import { compareSemver, resolveSdkDisplay } from '../../lib/sdkVersionCompare'
 import {
   buildFreshnessTooltip,
   buildPanelLegendTooltip,
@@ -100,8 +100,16 @@ export function upgradeJobSuperseded(
   const mine = plan.find((b) => b.package === project.sdk_package)
   // A bump of the `mushi-mushi` package ships the scoped SDK's code too (ADR
   // 0060). Reading it as "superseded" put Open PR back on a row whose PR had
-  // just opened, counted it in "Open PRs (1)" and synced it anyway (P10).
-  if (!mine) return !plan.some((b) => b.package === 'mushi-mushi')
+  // just opened, counted it in "Open PRs (1)" and synced it anyway (P10). It
+  // is versioned with core / web / react (same major.minor, its own patch), so
+  // it is superseded only once their latest moves to a newer minor: a merged
+  // 1.40.1 bump kept "Merged · Deploying…" and no Open PR for 1.41.0.
+  if (!mine) {
+    const umbrella = plan.find((b) => b.package === 'mushi-mushi')
+    if (!umbrella) return true
+    const minor = (v: string) => v.split('.').slice(0, 2).concat('0').join('.')
+    return compareSemver(minor(umbrella.to), minor(latest)) < 0
+  }
   return mine.to !== latest
 }
 
@@ -580,6 +588,8 @@ export function useBulkSdkUpgrade(eligible: BulkUpgradeProject[]): BulkSdkUpgrad
 // ---------------------------------------------------------------------------
 // The bulk actions, in the table's header: Open PRs (N), Refresh all, Merge all ready.
 // ---------------------------------------------------------------------------
+const RELEASE_SETTLED = new Set(['merged', 'deployed', 'failed'])
+
 export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
   const { eligible, statusMap, releaseMetaMap } = bulk
   // Both bulk actions write to GitHub (open PRs; squash-merge PRs). Each asks
@@ -588,7 +598,8 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
 
   const statuses = Object.values(statusMap)
   const anyInFlight = statuses.some((s) => IN_FLIGHT.includes(s))
-  const prCount = statuses.filter((s) => s === 'completed').length
+  // Rows whose PR is merged and settled (or failed) have nothing left to pull from GitHub.
+  const prCount = Object.entries(statusMap).filter(([id, s]) => s === 'completed' && !RELEASE_SETTLED.has(releaseMetaMap[id]?.releaseStatus ?? '')).length
   const failedCount = statuses.filter((s) => s === 'failed').length
   const readyToMergeCount = Object.values(releaseMetaMap).filter((m) => m.releaseStatus === 'ready_to_merge').length
 

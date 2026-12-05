@@ -215,3 +215,48 @@ page first" (`_shared/security-check/drift-confirm.ts`): `POST /v1/admin/fixes/d
 page, the API, and an MCP key's approval, which runs the same checks), `dispatchFixForReport` (Slack,
 Linear, voice, pipelines, design actions), fix together (skip code `confirm_first`), a lane's queue
 (`PUT …/queue`, `enqueueReports`), and the worker claim, which passes over such a report.
+
+## Amendment 2026-12-05: the drift fix is Mushi's draft, not a model's
+
+- **Why.** The first live Fix it on a drift finding (13 removed, 1 kept) went to the
+  fix model, which answered "needs a person": its code view had no migrations
+  folder, and nothing outside the report's untrusted fence said a person had
+  already chosen. The Security page then showed the finding as plain "Open".
+- **What.** For a `live_only` report fixed alone, the fix worker skips the agent
+  hand-off, the code context floor and the model (`drift-fix.ts`): the fix is
+  `compactDriftDraft` of the stored draft, byte for byte, as one new file
+  `<version>_record_live_objects.sql` in the folder with the most versioned
+  migrations (`supabase/migrations` first on a tie), and in every folder that
+  holds at least 90% of the same file names (a mirror, such as a Helm copy).
+  The version is the time now in the folder's width when later than the newest,
+  else the newest plus one. The PR then runs the usual guards, quality gate and
+  review. The PR title carries a short id of the draft; a new try with the same
+  draft after its PR was closed stops with the reason instead of reopening it.
+- **Security page.** An open finding whose latest fix attempt stopped without a
+  pull request shows "The last fix stopped:", the reason, and a link to the attempt.
+- **Kept functions keep their grants.** The SQL runner can return the EXECUTE
+  grantee array in its text form (`{postgres,service_role}`); the draft read it as
+  a string and granted to `"{"`, `p`, `o`, ... (seen live). `roleList` reads both forms.
+- **The PR opens green (2026-12-05, owner via lead).** A new migration changes the
+  migration count that READMEs state and checks like docs-stats compare. Mushi's own
+  repo states it in 24 READMEs. The fix reads the tracked READMEs (at most 100) at
+  the base commit and bumps each line that states the current number of SQL files in
+  the target migrations folder ("652 SQL migrations", "| SQL migrations | 652 |") by
+  one, as whole-line find/replace edits. A line with another number, or a line that
+  repeats in its file, is left alone and listed under "Not updated" in the PR body.
+  CI repair (ADR 0032) is not the fallback: it runs only on cloud-agent PRs.
+- **Honest state.** The Fix it confirm says a new migration can break checks that
+  count files, what Mushi updates, and that Mushi merges nothing until checks pass
+  (every service merge needs CI passed on the head, gated-merge.ts). While the fix's
+  open PR has failing checks the finding says "Checks failing on PR #N: <check
+  names>", from `ci_jobs` on that PR's head.
+- **Shared database: no migration.** Behind the Security page's read-only list for a
+  Supabase database another app also uses (ai-sec's hotfix), the fix worker refuses a
+  drift migration itself when the app's `supabase_project_ref` is used by another app
+  (a read error counts as shared), so a draft with removals saved before that hotfix
+  can never drop another app's objects (`driftSharedDbRefusal`).
+- **Order of the worker's drift guards:** an unconfirmed removal plan
+  (`custom_metadata.security_check.remove` without `confirmed: true`, the same rule as
+  ai-sec's `drift-confirm.ts`), then a shared database, then removals of objects not in
+  `facts.owned`, then the same draft after a closed PR. Each stops the attempt with its reason
+  before any repo read or write.

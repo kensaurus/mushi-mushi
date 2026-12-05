@@ -421,6 +421,11 @@ reason (audited).
 With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
 closes nothing on its own, and only fixes a person queues can merge.
 
+Turning **Decide for me** on asks why (5 to 300 characters); turning it off
+takes a reason if you give one. The reason goes into the audit log, and the
+panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
+5 Dec 14:43: pause auto-merge during the audit".
+
 #### Mushi check on every pull request
 
 The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull

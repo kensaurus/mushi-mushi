@@ -517,6 +517,8 @@ export interface PullRequestDetails extends PullRequestSnapshot {
   htmlUrl: string | null
   headRef: string | null
   headSha: string | null
+  /** The commit a merge made on the base branch (squash or merge); what deploys. */
+  mergeCommitSha?: string | null
   baseRef: string | null
   /**
    * The head repository (`head.repo`). A PR from a fork has a head repo
@@ -642,6 +644,7 @@ export async function fetchPullRequestDetails(
     base?: BaseRepoBody
     mergeable?: boolean | null
     mergeable_state?: string | null
+    merge_commit_sha?: string | null
   }
   return {
     number: body.number ?? pullNumber,
@@ -654,6 +657,7 @@ export async function fetchPullRequestDetails(
     htmlUrl: body.html_url ?? null,
     headRef: body.head?.ref ?? null,
     headSha: body.head?.sha ?? null,
+    mergeCommitSha: body.merged === true ? body.merge_commit_sha ?? null : null,
     baseRef: body.base?.ref ?? null,
     ...baseRepoOf(body.base),
     ...(() => {
