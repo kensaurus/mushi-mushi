@@ -151,9 +151,15 @@ function scheduleHeartbeat(): void {
   }, HEARTBEAT_INTERVAL_MS);
 }
 
-/** After an idle stop: carry on the same session, or start a new one past the timeout. */
-function resumeFromIdle(): void {
+/**
+ * The tab is in use again: after an idle stop, back from hidden, or restored from the
+ * back/forward cache. One rule for every path: the same session when its last request went
+ * out less than 30 minutes ago, otherwise a new session (new id, session_start).
+ */
+function resumeSession(): void {
   _idleStopped = false;
+  _endSent = false;
+  if (!_active) return;
   if (Date.now() - _lastSentAt < SESSION_IDLE_TIMEOUT_MS) {
     scheduleHeartbeat();
     return;
@@ -169,7 +175,7 @@ function resumeFromIdle(): void {
 function onUserInput(): void {
   _lastInputAt = Date.now();
   if (!_idleStopped || !_active || globalThis.document?.visibilityState === 'hidden') return;
-  resumeFromIdle();
+  resumeSession();
 }
 
 function recordPageView(route: string): void {
@@ -177,7 +183,7 @@ function recordPageView(route: string): void {
   // A navigation after an idle stop belongs to the session it resumes (or starts).
   if (_idleStopped) {
     _lastInputAt = Date.now();
-    resumeFromIdle();
+    resumeSession();
   }
   // pushState / popstate that keep the pathname (a sheet that pushes a
   // history entry for the back button, a query or #fragment change) are not
@@ -224,9 +230,10 @@ function onHide(): void {
   if (document.visibilityState === 'hidden') {
     sendSessionEnd();
   } else {
-    // Back from hidden: the next hide is a new exit, and the heartbeat resumes.
-    _endSent = false;
-    scheduleHeartbeat();
+    // Back from hidden: someone switched to the tab. The next hide is a new exit, and the
+    // session carries on or starts anew by the same 30-minute rule as an idle stop.
+    _lastInputAt = Date.now();
+    resumeSession();
   }
 }
 
@@ -234,11 +241,11 @@ function onPagehide(): void {
   sendSessionEnd();
 }
 
-/** Restored from the back/forward cache: the same session carries on. */
+/** Restored from the back/forward cache: the same 30-minute rule decides the session. */
 function onPageshow(event: PageTransitionEvent): void {
   if (!event.persisted) return;
-  _endSent = false;
-  scheduleHeartbeat();
+  _lastInputAt = Date.now();
+  resumeSession();
 }
 
 /** Stop sending immediately (consent denied). Listeners stay but go quiet. */

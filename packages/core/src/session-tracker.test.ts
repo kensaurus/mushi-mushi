@@ -563,6 +563,7 @@ describe('idle tabs stop counting after 30 minutes', () => {
   });
 
   afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true, configurable: true });
     vi.useRealTimers();
   });
 
@@ -625,6 +626,67 @@ describe('idle tabs stop counting after 30 minutes', () => {
     expect(after.map((e) => e.kind)).toEqual(['session_start']);
     expect(after[0].session_id).not.toBe(first);
     expect(sessionStorage.getItem('mushi_session_id')).toBe(after[0].session_id);
+    destroySessionTracker();
+  });
+
+  function setVisibility(state: 'visible' | 'hidden') {
+    Object.defineProperty(document, 'visibilityState', { value: state, writable: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  it('a tab hidden for hours and then shown starts a new session: the same 30-minute rule', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+    const first = sent(client)[0].session_id;
+
+    vi.advanceTimersByTime(5 * MIN);
+    setVisibility('hidden'); // session_end goes out now
+    vi.advanceTimersByTime(3 * 60 * MIN);
+    const before = sent(client).length;
+    setVisibility('visible');
+
+    const after = sent(client).slice(before);
+    // Before: no request here, then a heartbeat a minute later on the old session, which moved
+    // its last_seen_at three hours on and counted the hidden time as time on the page.
+    expect(after.map((e) => e.kind)).toEqual(['session_start']);
+    expect(after[0].session_id).not.toBe(first);
+    destroySessionTracker();
+  });
+
+  it('a tab hidden for a few minutes carries on the same session', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+    const first = sent(client)[0].session_id;
+
+    setVisibility('hidden');
+    vi.advanceTimersByTime(10 * MIN);
+    setVisibility('visible');
+    vi.advanceTimersByTime(MIN + 1);
+
+    const last = sent(client).at(-1)!;
+    expect(last.kind).toBe('session_heartbeat');
+    expect(last.session_id).toBe(first);
+    expect(sent(client).filter((e) => e.kind === 'session_start')).toHaveLength(1);
+    destroySessionTracker();
+  });
+
+  it('a page restored from the back/forward cache hours later starts a new session', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+    const first = sent(client)[0].session_id;
+
+    window.dispatchEvent(new Event('pagehide'));
+    vi.advanceTimersByTime(2 * 60 * MIN);
+    const restored = new Event('pageshow') as Event & { persisted: boolean };
+    Object.defineProperty(restored, 'persisted', { value: true });
+    window.dispatchEvent(restored);
+
+    const starts = sent(client).filter((e) => e.kind === 'session_start');
+    expect(starts).toHaveLength(2);
+    expect(starts[1].session_id).not.toBe(first);
     destroySessionTracker();
   });
 
