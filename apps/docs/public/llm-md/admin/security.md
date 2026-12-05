@@ -392,7 +392,9 @@ without them the option says it is not set up.
    access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Did not run". **Get a marker** under the result adds one
-   later and keeps your proof and agreement.
+   later and keeps your proof and agreement. Mushi cannot see your prompt, so a reply that
+   reads like instructions but lacks the marker reads "Read this", never held:
+   check the marker is really in your system prompt.
 
    Two more settings there:
 
