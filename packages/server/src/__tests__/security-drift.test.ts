@@ -365,6 +365,22 @@ describe('keep or remove, per object', () => {
     expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).not.toMatch(/^drop function/m)
   })
 
+  it('two apps on one Supabase project: a scan never drops a live-only object, even one a person chose to remove before', async () => {
+    const OTHER = '1000000d-0000-4000-8000-000000000000'
+    const db = seed()
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
+    const rep = db.table('reports')[0]!
+    await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'chosen before the other app connected', until: null, objects: ['public.execute_sql'] }, NOW)
+    expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('| remove')
+    // Another app connects the same Supabase project: its objects live there too.
+    db.table('project_settings').push({ project_id: OTHER, supabase_project_ref: REF })
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    const r = db.table('reports')[0]!
+    const m = (r.environment as { securityCheck: { migration: string } }).securityCheck.migration
+    expect(driftChoices(m).map((c) => c.choice)).toEqual(['keep', 'keep'])
+    expect(r.description).not.toMatch(/^drop /m)
+  })
+
   it('a scan that closes or notes the report keeps person_only and the choice: an API accept that lapses, a merged fix not applied', async () => {
     const db = seed()
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')

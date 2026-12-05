@@ -965,6 +965,33 @@ describe('security check routes', () => {
       expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('-- keep| create function public.f()')
     })
 
+    it('a database other apps share: the page hears who shares it, and no object can be set to remove', async () => {
+      const mig = '-- object: public.f | keep\n-- drop| drop function if exists public.f();\ncreate function public.f() returns void language sql as $$ select 1 $$;'
+      const target = { kind: 'drift', name: 'objects' }
+      const ORG = '0000000a-0000-4000-8000-000000000000'
+      const OTHER = '1000000d-0000-4000-8000-000000000000'
+      const FAR = '1000000e-0000-4000-8000-000000000000'
+      const db = seed({
+        projects: [{ id: P, name: 'the-wanting-mind', organization_id: ORG }, { id: OTHER, name: 'yen-yen', organization_id: ORG }, { id: FAR, name: 'Elsewhere', organization_id: 'other-org' }],
+        security_check_runs: [{ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target, targets: ['public.f'] }] } }],
+        reports: [secReport(1, target, { description: 'Why.\n```sql\nold\n```\nx', environment: { securityCheck: { ruleId: 'live_only', target, migration: mig } } })],
+      })
+      db.table('project_settings').push({ project_id: OTHER, supabase_project_ref: REF }, { project_id: FAR, supabase_project_ref: REF })
+      const { a, audits } = app(db)
+      const got = (await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { sharedDatabase: unknown } }
+      expect(got.data.sharedDatabase).toEqual({ apps: ['yen-yen'], elsewhere: 1 })
+      const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Not ours' })
+      expect(res.status).toBe(409)
+      expect(((await res.json()) as { error: { code: string; message: string } }).error).toEqual({ code: 'SHARED_DATABASE', message: "This database is shared by yen-yen and 1 app in another workspace. Mushi can't tell which app owns these objects yet, so it won't drop any." })
+      expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toBe(mig)
+      expect(audits).toEqual([])
+      // Keeping them all (no object named) still works.
+      expect((await post(a, { action: 'remove', reportIds: [R(1)], objects: [], reason: 'Keep' })).status).toBe(200)
+      // Not shared: no line.
+      db.table('project_settings').splice(1)
+      expect(((await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { sharedDatabase: unknown } }).data.sharedDatabase).toBeNull()
+    })
+
     it('accepts several findings with one reason: the choice and every report change together, audited', async () => {
       const db = seed({
         security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'bucket:logos', reason: 'brand', at: '2026-11-30' }] } }],
