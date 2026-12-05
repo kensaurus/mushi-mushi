@@ -428,8 +428,8 @@ describe('the expectation contract (ADR 0124, show only)', () => {
     return bodies
   }
 
-  it("a Mushi fix's PR gets the contract: stored, first in the check summary, appended to its body", async () => {
-    const d = fakeDb({ fix })
+  it("in ring 0 a Mushi fix's PR gets the contract: stored, first in the check summary, appended to its body", async () => {
+    const d = fakeDb({ fix, ring: 0 })
     const { gh, calls } = fakeGithub()
     const bodies = withBodyWriter(gh)
     const [row] = await startPrCheck(d.db, deps(gh), ev)
@@ -447,8 +447,18 @@ describe('the expectation contract (ADR 0124, show only)', () => {
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
   })
 
-  it("a person's PR (no Mushi fix) gets no contract and its body is never touched", async () => {
-    const d = fakeDb()
+  it("outside ring 0 the contract is stored for the console, and GitHub shows nothing new", async () => {
+    const d = fakeDb({ fix, ring: 1 })
+    const { gh, calls } = fakeGithub()
+    const bodies = withBodyWriter(gh)
+    await startPrCheck(d.db, deps(gh), ev)
+    expect(findQueries(d.queries, 'fix_attempts', 'update').some((q) => 'expectation' in (q.payload as Record<string, unknown>))).toBe(true)
+    expect(bodies).toEqual([])
+    expect(String((calls.at(-1)!.body!.output as { summary: string }).summary)).not.toContain('asks of you')
+  })
+
+  it("a person's PR (no Mushi fix) gets no contract and its body is never touched, even in ring 0", async () => {
+    const d = fakeDb({ ring: 0 })
     const { gh, calls } = fakeGithub()
     const bodies = withBodyWriter(gh)
     await startPrCheck(d.db, deps(gh), ev)
@@ -458,7 +468,7 @@ describe('the expectation contract (ADR 0124, show only)', () => {
   })
 
   it('a database without the column (code deployed before its migration) still finishes and posts the check', async () => {
-    const d = fakeDb({ fix, noExpectationColumn: true })
+    const d = fakeDb({ fix, ring: 0, noExpectationColumn: true })
     const { gh, calls } = fakeGithub()
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ status: 'done', outcome: 'pass' })

@@ -26,6 +26,27 @@
       ]
     },
     {
+      "id": "2026-12-07-what-a-fix-asks",
+      "date": "2026-12-07",
+      "title": "Each Mushi fix says how long it takes to review, and what nobody checked",
+      "summary": "Mushi's own fix pull requests now say what they ask of you: the kind of change, its size and risk, about how long a review takes, and what Mushi did not check. You see it in the fix's detail in the console now; on GitHub it comes first to apps that chose \"Get Mushi changes first\". Mushi also starts recording who decided each fix. Nothing Mushi does changes yet.",
+      "upgrade": {
+        "change": "Console: a fix's detail shows \"About N minutes to review\" with what was not checked. GitHub: pull requests a Mushi fix opened get a short \"What this pull request asks of you\" block at the end of their description and at the top of the Mushi check, first for apps in early access (release flag fix_pr_expectation_contract), for everyone after the soak. Your own pull requests are never changed. Mushi records who merged or closed each fix PR and how long its detail stayed open in the console (as a range, never who looked); raw rows become daily counts after 90 days.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops and GitHub shows nothing new until the flag reaches everyone. No merge, hold or close ever reads the block; to remove it from one pull request, delete the text between the mushi:expectation markers (it comes back only on a new commit)."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "About 2, 10 or 30 minutes, or more: worked out from the change's size and risk, never by an AI. A risky change (the database, sign-in, payments, permissions, dependencies, CI) is never called quick, and what was not checked is always shown beside the time."
+        },
+        {
+          "tone": "note",
+          "text": "Who decided each fix (a person, a batch PR, Mushi itself) is recorded from now on, so a later release can adapt to your repo. A merge by a GitHub account alone does not count as a person's review."
+        }
+      ]
+    },
+    {
       "id": "2026-12-06-ask-for-changes",
       "date": "2026-12-06",
       "title": "Ask for changes on a fix, and test results you can trust",

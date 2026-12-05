@@ -357,10 +357,14 @@ async function finish(
     ui_touched: result.uiTouched,
     completed_at: now.toISOString(),
   }, now)
-  const expectation = files ? await recordExpectation(db, deps, row, files, result) : null
+  const expectation = files ? await recordExpectation(db, row, files, result) : null
+  // On GitHub (the PR body and the check summary) only where the release flag is on (ADR 0122/0124);
+  // the console shows the stored contract to everyone.
+  const onGithub = expectation ? await expectationOnGithub(db, row.project_id) : false
+  if (expectation && onGithub) await writeExpectationToBody(db, deps, row, expectation)
   if (!access?.canPostChecks) return
   const override = row.override_reason ? { by: await overriderName(db, row.override_by), reason: row.override_reason } : null
-  const out = checkRunOutput(result, { mode: policy.prCheckMode, override, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation })
+  const out = checkRunOutput(result, { mode: policy.prCheckMode, override, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: onGithub ? expectation : null })
   const body = {
     name: PR_CHECK_NAME,
     head_sha: row.head_sha,
@@ -377,16 +381,33 @@ async function finish(
   else if (row.post_error) await patchRow(db, row.id, { post_error: null }, now)
 }
 
+/** Release flag fix_pr_expectation_contract: is the contract shown on GitHub for this app? Never throws. */
+async function expectationOnGithub(db: SupabaseClient, projectId: string): Promise<boolean> {
+  return await releaseFlagOn(db, projectId, 'fix_pr_expectation_contract').catch(() => false)
+}
+
+/** Append (or refresh) the contract block in the fix PR's body. Never throws. */
+async function writeExpectationToBody(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, e: Expectation): Promise<void> {
+  if (!deps.gh.writeFixPrBody) return
+  try {
+    const installationId = await installationFor(db, row.project_id, row.repo)
+    if (!installationId) return
+    const wrote = await deps.gh.writeFixPrBody(installationId, row.repo, row.pr_number, (body) => withExpectationBlock(body, e)).catch(() => 'refused' as const)
+    if (wrote === 'refused') plog.info('expectation not written to the PR body', { checkId: row.id })
+  } catch (err) {
+    plog.warn('expectation not written to the PR body', { checkId: row.id, err: String(err).slice(0, 200) })
+  }
+}
+
 /**
- * The expectation contract (ADR 0124, phase 1) of a Mushi fix PR's head: stored
- * on the check and the fix, and written into the fix PR's body. Only PRs a fix
- * attempt owns get one; a person's PR never does. Show only, and never throws:
- * each write stands alone, so a database without the column (code deployed
- * before its migration) or a refused body edit changes nothing else.
+ * The expectation contract (ADR 0124, phase 1) of a Mushi fix PR's head, stored
+ * on the check and the fix. Only PRs a fix attempt owns get one; a person's PR
+ * never does. Show only, and never throws: each write stands alone, so a
+ * database without the column (code deployed before its migration) changes
+ * nothing else.
  */
 async function recordExpectation(
   db: SupabaseClient,
-  deps: PrCheckDeps,
   row: PrCheckRow,
   files: { files: PrCheckFile[]; complete: boolean },
   result: { outcome: PrCheckOutcome; checks: PrCheckItem[] },
@@ -398,13 +419,6 @@ async function recordExpectation(
     const a = await db.from('pr_checks').update({ expectation: e }).eq('id', row.id)
     const b = await db.from('fix_attempts').update({ expectation: e }).eq('id', fix.id)
     if (a.error || b.error) plog.warn('expectation not stored', { checkId: row.id, err: String(a.error?.message ?? b.error?.message ?? '').slice(0, 200) })
-    if (deps.gh.writeFixPrBody) {
-      const installationId = await installationFor(db, row.project_id, row.repo)
-      if (installationId) {
-        const wrote = await deps.gh.writeFixPrBody(installationId, row.repo, row.pr_number, (body) => withExpectationBlock(body, e)).catch(() => 'refused' as const)
-        if (wrote === 'refused') plog.info('expectation not written to the PR body', { checkId: row.id })
-      }
-    }
     return e
   } catch (err) {
     plog.warn('expectation not computed', { checkId: row.id, err: String(err).slice(0, 200) })
@@ -509,7 +523,7 @@ export async function overridePrCheck(
       const access = await deps.gh.access(installationId, row.repo)
       if (access.canPostChecks) {
         const by = await overriderName(db, input.userId)
-        const out = checkRunOutput({ outcome: row.outcome, checks: row.checks, reasons: row.reasons }, { mode: policy.prCheckMode, override: { by, reason }, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: await storedExpectation(db, row.id) })
+        const out = checkRunOutput({ outcome: row.outcome, checks: row.checks, reasons: row.reasons }, { mode: policy.prCheckMode, override: { by, reason }, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: (await expectationOnGithub(db, row.project_id)) ? await storedExpectation(db, row.id) : null })
         const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'completed', conclusion: out.conclusion, completed_at: at, details_url: deps.detailsUrl(row.project_id, row.id), external_id: row.id, output: { title: out.title, summary: out.summary } }
         const r = row.check_run_id ? await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, body) : await deps.gh.createCheck(access.token, row.repo, body)
         if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, deps.now)

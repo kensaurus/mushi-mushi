@@ -111,10 +111,13 @@ So the first step only records, and the second only shows.
    - "Not checked" is never empty: no Mushi check reads the logic of a change. It always sits
      beside the time.
 8. **Where it shows.** Only on PRs a Mushi fix attempt owns:
-   - first in the Mushi check summary (its conclusion is unchanged);
-   - stored on `pr_checks.expectation` and `fix_attempts.expectation`;
-   - in the fix's detail in the console;
-   - appended to the PR body between `<!-- mushi:expectation -->` markers.
+   - stored on `pr_checks.expectation` and `fix_attempts.expectation`, for every app;
+   - in the fix's detail in the console, for every app (show only, inside Mushi);
+   - on GitHub, behind release flag `fix_pr_expectation_contract` (ADR
+     [0122](0122-hosted-changes-ship-in-rings-with-a-widget-switch-and-one-step-rollback.md),
+     ring 0 first, removed by 2027-01-05): first in the Mushi check summary (its conclusion is
+     unchanged), and appended to the PR body between `<!-- mushi:expectation -->` markers.
+     That text lands in public users' repos, so they get it only after the ring-0 soak.
 
    The body writer is single and idempotent. It uses its own token scope (`fix_pr_body`:
    pull_requests write). It never touches a person's PR or a closed PR, keeps the
@@ -142,12 +145,15 @@ So the first step only records, and the second only shows.
 
 - From deploy on, every fix PR's final decision has a kind and its evidence. The baseline view
   gives the before-numbers for the later phases. Older decisions stay unknown.
-- Mushi fix PRs gain one section in the Mushi check and one block at the end of their body.
-  Hosted users see it from the deploy; upgrade note: What's new, 2026-12-07 entry. A person's
-  PR is never changed.
+- Mushi fix PRs of ring-0 apps gain one section in the Mushi check and one block at the end of
+  their body; every other app gets them when the flag moves to everyone after the soak. Upgrade
+  note: What's new, 2026-12-07 entry. A person's PR is never changed.
 - The GitHub App needs two more webhook events (`pull_request_review`,
-  `pull_request_review_comment`; no new permission). Until an operator adds them, attention
-  comes from the decision-time read. Owed operator step: App settings → Subscribe to events.
+  `pull_request_review_comment`; no new permission). Until they are added, attention comes from
+  the decision-time read. Release 7 operator step: after the merge, an agent subscribes the App
+  to both events in the owner's signed-in stored browser profile (GitHub → Settings → Developer
+  settings → GitHub Apps → Mushi → Permissions & events), then confirms a review delivery in
+  the App's Advanced → Recent deliveries.
 - Known gaps, stated rather than hidden:
   - An agent driving the owner's own Chrome (not a WebDriver browser) is not detected as
     automation.
