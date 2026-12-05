@@ -83,6 +83,11 @@ export interface SafetyView {
   switches: { platform: SwitchState; project: SwitchState }
   /** Null when the widget switch could not be read (or the server predates it). */
   widget?: { platform: WidgetSwitchState; project: WidgetSwitchState } | null
+  /**
+   * The platform load freeze: true = no test suites or bulk runs against production.
+   * Null when it could not be read (or the server predates it).
+   */
+  loadFreeze?: boolean | null
   /** Null when the ring could not be read (or the server predates it). */
   ring?: ReleaseRingView | null
   thresholds: Record<string, number | null>
