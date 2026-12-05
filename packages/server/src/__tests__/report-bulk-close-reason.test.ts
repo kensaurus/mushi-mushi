@@ -50,7 +50,7 @@ describe('bulkClosedReason', () => {
 })
 
 describe('bulk route wiring', () => {
-  const bulk = routeBody("app.post('/v1/admin/reports/bulk', jwtAuth", 9000)
+  const bulk = routeBody("app.post('/v1/admin/reports/bulk', jwtAuth", 12000)
 
   it('validates, stores and announces the reason', () => {
     expect(bulk).toContain('bulkClosedReason(updates.status, body.reason)')
