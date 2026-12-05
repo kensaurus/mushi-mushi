@@ -2053,14 +2053,15 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
 
     const db = getServiceClient()
-    let endUser: { id: string; project_id: string | null } | null = null
+    // end_users are scoped to the organization and have no project_id column.
+    let endUser: { id: string } | null = null
 
     if (parsed.data.end_user_id) {
-      const { data } = await db.from('end_users').select('id, project_id')
+      const { data } = await db.from('end_users').select('id')
         .eq('id', parsed.data.end_user_id).eq('organization_id', orgId).single()
       endUser = data
     } else {
-      const { data } = await db.from('end_users').select('id, project_id')
+      const { data } = await db.from('end_users').select('id')
         .eq('organization_id', orgId).eq('external_user_id', parsed.data.external_user_id!).single()
       endUser = data
     }
@@ -2070,7 +2071,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const activityInsert = await db.from('end_user_activity').insert({
       end_user_id: endUser.id,
       organization_id: orgId,
-      project_id: endUser.project_id ?? null,
+      project_id: null,
       action: 'bonus_manual',
       metadata: { reason: parsed.data.reason, awarded_via: 'admin_console' },
       points_awarded: parsed.data.points,

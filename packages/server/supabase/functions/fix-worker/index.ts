@@ -3522,14 +3522,14 @@ async function loadInventoryAnchor(
       if (!reportNode) return null;
       const { data: edge } = await db
         .from('graph_edges')
-        .select('to_node_id')
+        .select('target_node_id')
         .eq('project_id', projectId)
-        .eq('from_node_id', reportNode.id)
+        .eq('source_node_id', reportNode.id)
         .eq('edge_type', 'reports_against')
         .limit(1)
         .maybeSingle();
-      if (!edge?.to_node_id) return null;
-      actionNodeId = edge.to_node_id as string;
+      if (!edge?.target_node_id) return null;
+      actionNodeId = edge.target_node_id as string;
     }
     const { data: action } = await db
       .from('graph_nodes')
@@ -3544,26 +3544,26 @@ async function loadInventoryAnchor(
     let pageId: string | undefined;
     const { data: triggerEdge } = await db
       .from('graph_edges')
-      .select('from_node_id')
+      .select('source_node_id')
       .eq('project_id', projectId)
-      .eq('to_node_id', action.id)
+      .eq('target_node_id', action.id)
       .eq('edge_type', 'triggers')
       .limit(1)
       .maybeSingle();
-    if (triggerEdge?.from_node_id) {
+    if (triggerEdge?.source_node_id) {
       const { data: containsEdge } = await db
         .from('graph_edges')
-        .select('from_node_id')
+        .select('source_node_id')
         .eq('project_id', projectId)
-        .eq('to_node_id', triggerEdge.from_node_id)
+        .eq('target_node_id', triggerEdge.source_node_id)
         .eq('edge_type', 'contains')
         .limit(1)
         .maybeSingle();
-      if (containsEdge?.from_node_id) {
+      if (containsEdge?.source_node_id) {
         const { data: pageNode } = await db
           .from('graph_nodes')
           .select('metadata')
-          .eq('id', containsEdge.from_node_id)
+          .eq('id', containsEdge.source_node_id)
           .eq('node_type', 'page_v2')
           .maybeSingle();
         const pm = (pageNode?.metadata as Record<string, unknown> | null) ?? {};
@@ -3576,17 +3576,17 @@ async function loadInventoryAnchor(
     let storyTitle: string | undefined;
     const { data: implementsEdge } = await db
       .from('graph_edges')
-      .select('to_node_id')
+      .select('target_node_id')
       .eq('project_id', projectId)
-      .eq('from_node_id', action.id)
+      .eq('source_node_id', action.id)
       .eq('edge_type', 'implements')
       .limit(1)
       .maybeSingle();
-    if (implementsEdge?.to_node_id) {
+    if (implementsEdge?.target_node_id) {
       const { data: storyNode } = await db
         .from('graph_nodes')
         .select('label, metadata')
-        .eq('id', implementsEdge.to_node_id)
+        .eq('id', implementsEdge.target_node_id)
         .eq('node_type', 'user_story')
         .maybeSingle();
       if (storyNode) {
