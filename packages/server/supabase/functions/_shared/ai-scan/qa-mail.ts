@@ -82,7 +82,7 @@ export async function newestSignInMail(
   try {
     list = await fetcher(`${RESEND}/emails/receiving?to=${encodeURIComponent(address)}`, { headers, signal: AbortSignal.timeout(8_000) })
   } catch (e) {
-    return { error: `Mushi's mailbox could not be read (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    return { error: `Mushi's mailbox could not be read (${e instanceof Error ? e.message.slice(0, 80) : 'request failed'})` }
   }
   if (!list.ok) return { error: `Mushi's mailbox answered HTTP ${list.status}` }
   const j = (await list.json().catch(() => null)) as { data?: Array<{ id?: unknown; created_at?: unknown; to?: unknown }> } | null
@@ -97,7 +97,7 @@ export async function newestSignInMail(
   try {
     one = await fetcher(`${RESEND}/emails/receiving/${encodeURIComponent(String(newest.id))}`, { headers, signal: AbortSignal.timeout(8_000) })
   } catch (e) {
-    return { error: `Mushi's mailbox could not be read (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    return { error: `Mushi's mailbox could not be read (${e instanceof Error ? e.message.slice(0, 80) : 'request failed'})` }
   }
   if (!one.ok) return { error: `Mushi's mailbox answered HTTP ${one.status}` }
   const mail = (await one.json().catch(() => null)) as { text?: string | null; html?: string | null; to?: unknown; authentication?: { spf?: string; dkim?: string } | null } | null

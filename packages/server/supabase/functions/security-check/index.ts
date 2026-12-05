@@ -171,7 +171,7 @@ async function gotrue(ref: string, publicKey: string, path: 'otp' | 'verify', bo
     const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
     return { error: `HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
   } catch (e) {
-    return { error: `the request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    return { error: `the request failed (${e instanceof Error ? e.message.slice(0, 80) : 'no answer'})` }
   }
 }
 
