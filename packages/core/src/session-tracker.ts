@@ -29,7 +29,7 @@
  *   recorded zero SPA page views across >1,000 sessions per project.
  */
 
-import { getSessionId } from './session';
+import { getSessionId, rotateSessionId } from './session';
 import { analyticsBlockReason, onAnalyticsConsentChange, resolveAnalyticsConsent } from './analytics-gate';
 import type { MushiAnalyticsConfig, MushiApiClient, MushiSessionEventPayload } from './types';
 
@@ -43,6 +43,18 @@ import type { MushiAnalyticsConfig, MushiApiClient, MushiSessionEventPayload } f
  * paused while the tab is hidden (session_end already recorded the hide).
  */
 const HEARTBEAT_INTERVAL_MS = 60_000; // 1 minute
+
+/**
+ * The standard analytics session timeout. A visible tab nobody has touched
+ * for 30 minutes stops sending heartbeats, so an open, forgotten tab stops
+ * counting (it sent one request a minute for as long as it stayed open).
+ * The next input resumes: the same session when the last request went out
+ * less than 30 minutes ago, otherwise a new session (new id, session_start).
+ */
+const SESSION_IDLE_TIMEOUT_MS = 30 * 60_000;
+
+/** What counts as someone using the page. */
+const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -61,6 +73,12 @@ let _initialized = false;
 let _active = false;
 let _started = false;
 let _unsubscribeConsent: (() => void) | null = null;
+/** Last user input on the page (ms epoch). */
+let _lastInputAt = 0;
+/** Last session request sent (ms epoch): the server's last_seen_at for this session. */
+let _lastSentAt = 0;
+/** True after 30 idle minutes stopped the heartbeat, until the next input. */
+let _idleStopped = false;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -109,6 +127,7 @@ function send(payload: MushiSessionEventPayload): void {
   if (!_client || !_active) return;
   // Fire-and-forget — best-effort; errors don't propagate to the host app.
   _client.postSessionEvent(payload).catch(() => { /* intentionally silent */ });
+  _lastSentAt = Date.now();
   scheduleHeartbeat();
 }
 
@@ -116,17 +135,56 @@ function clearHeartbeat(): void {
   clearTimeout(_heartbeatTimer);
 }
 
-/** (Re)arm the heartbeat 60s after the latest request, only while visible. */
+/**
+ * (Re)arm the heartbeat 60s after the latest request, only while visible.
+ * When it fires after 30 minutes without input it stops instead of sending.
+ */
 function scheduleHeartbeat(): void {
   clearHeartbeat();
-  if (!_active || globalThis.document?.visibilityState === 'hidden') return;
+  if (!_active || _idleStopped || globalThis.document?.visibilityState === 'hidden') return;
   _heartbeatTimer = setTimeout(() => {
+    if (Date.now() - _lastInputAt >= SESSION_IDLE_TIMEOUT_MS) {
+      _idleStopped = true;
+      return;
+    }
     send(buildPayload('session_heartbeat', { route: currentRoute() }));
   }, HEARTBEAT_INTERVAL_MS);
 }
 
+/**
+ * The tab is in use again: after an idle stop, back from hidden, or restored from the
+ * back/forward cache. One rule for every path: the same session when its last request went
+ * out less than 30 minutes ago, otherwise a new session (new id, session_start).
+ */
+function resumeSession(): void {
+  _idleStopped = false;
+  _endSent = false;
+  if (!_active) return;
+  if (Date.now() - _lastSentAt < SESSION_IDLE_TIMEOUT_MS) {
+    scheduleHeartbeat();
+    return;
+  }
+  rotateSessionId();
+  _pageViewCount = 1;
+  _lastRoute = currentRoute();
+  _endSent = false;
+  send(buildPayload('session_start', { route: _lastRoute }));
+}
+
+// Module-level for the same reason as onHide below: a re-init adds the same function once.
+function onUserInput(): void {
+  _lastInputAt = Date.now();
+  if (!_idleStopped || !_active || globalThis.document?.visibilityState === 'hidden') return;
+  resumeSession();
+}
+
 function recordPageView(route: string): void {
   if (!_active) return;
+  // A navigation after an idle stop belongs to the session it resumes (or starts).
+  if (_idleStopped) {
+    _lastInputAt = Date.now();
+    resumeSession();
+  }
   // pushState / popstate that keep the pathname (a sheet that pushes a
   // history entry for the back button, a query or #fragment change) are not
   // a new page: the server strips query and hash, so they were duplicate
@@ -140,6 +198,9 @@ function recordPageView(route: string): void {
 /** One session_end per hidden period: a hide followed by pagehide is one exit. */
 function sendSessionEnd(): void {
   if (_endSent || !_active) return;
+  // An idle-stopped session already ended at its last heartbeat. A session_end now would
+  // move last_seen_at to this moment and count the whole idle stretch as time on the page.
+  if (_idleStopped) return;
   _endSent = true;
   send(buildPayload('session_end', { route: currentRoute() }));
   // The page is going away (or hidden): nothing to keep alive until it is back.
@@ -150,6 +211,8 @@ function sendSessionEnd(): void {
 function activate(): void {
   if (_active || !_initialized) return;
   _active = true;
+  _lastInputAt = Date.now();
+  _idleStopped = false;
   if (!_started) {
     _started = true;
     _pageViewCount = 1;
@@ -167,9 +230,10 @@ function onHide(): void {
   if (document.visibilityState === 'hidden') {
     sendSessionEnd();
   } else {
-    // Back from hidden: the next hide is a new exit, and the heartbeat resumes.
-    _endSent = false;
-    scheduleHeartbeat();
+    // Back from hidden: someone switched to the tab. The next hide is a new exit, and the
+    // session carries on or starts anew by the same 30-minute rule as an idle stop.
+    _lastInputAt = Date.now();
+    resumeSession();
   }
 }
 
@@ -177,11 +241,11 @@ function onPagehide(): void {
   sendSessionEnd();
 }
 
-/** Restored from the back/forward cache: the same session carries on. */
+/** Restored from the back/forward cache: the same 30-minute rule decides the session. */
 function onPageshow(event: PageTransitionEvent): void {
   if (!event.persisted) return;
-  _endSent = false;
-  scheduleHeartbeat();
+  _lastInputAt = Date.now();
+  resumeSession();
 }
 
 /** Stop sending immediately (consent denied). Listeners stay but go quiet. */
@@ -219,7 +283,8 @@ export interface SessionTrackerOptions {
  * Subsequent calls on the same page are no-ops (idempotent).
  *
  * Emits, once the analytics gate allows it: session_start, a heartbeat after
- * each minute without another request while the tab is visible, one
+ * each minute without another request while the tab is visible and someone
+ * used the page in the last 30 minutes (SESSION_IDLE_TIMEOUT_MS), one
  * session_end per hide (visibilitychange/pagehide), and page_view when a
  * history API navigation changes the pathname. Under `consent: 'required'`
  * nothing is sent until setConsent('granted').
@@ -241,6 +306,9 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   }
   window.addEventListener('pagehide', onPagehide, { passive: true });
   window.addEventListener('pageshow', onPageshow, { passive: true });
+  for (const type of INPUT_EVENTS) {
+    window.addEventListener(type, onUserInput, { passive: true, capture: true });
+  }
 
   // page_view on History API navigation (SPA route changes) — unless the
   // host owns the history patch and reports page views via trackPageView().
@@ -284,6 +352,9 @@ export function destroySessionTracker(): void {
   _started = false;
   _lastRoute = null;
   _endSent = false;
+  _idleStopped = false;
+  _lastInputAt = 0;
+  _lastSentAt = 0;
   _client = null;
 }
 
