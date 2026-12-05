@@ -197,3 +197,25 @@ of a design review.
   taste is exactly what the owner did not trust); blocking cheap models
   outright (they are fine for non-screen work); backfilling every old fix's
   model in the migration (production data; done per fix by the gate).
+
+## Amendment 2026-12-05: who reverts and rolls back, and only once
+
+- "Revert this fix" is for an owner or admin, with a reason (3 to 300
+  characters, kept in the audit log), like "Roll back this release". It was
+  open to any member.
+- A fix that shipped inside a batch is reverted by restoring its files to
+  before the batch, so any other fix of the batch that changed one of those
+  files is undone with it. Before writing anything the revert lists those
+  fixes and the shared files, and goes on only when the person sends back
+  exactly that list (`alsoUndo`). When no other fix shares a file, the
+  revert undoes only this fix and runs at once. Reverting only this fix's
+  own lines of a shared file is not built: the console points to GitHub.
+- "Roll back this release" names the merge commit the person confirmed
+  (`mergeSha`); a release whose merge commit changed is refused. The route
+  claims the release first (`release_rollbacks` row in state `running`,
+  unique per release while it stands, migration
+  `20261205900000_release_rollback_once.sql`), so a second request returns
+  the first rollback and never starts the deploy workflow twice. A failed
+  or lifted rollback does not count.
+- Revert, roll back, lift a freeze, approve a held commit and change the
+  policy write their audit row first: no row, no change (ADR 0090).

@@ -7,9 +7,12 @@
  *                                                PR head, the app's policy, and whether it can be reverted
  *   POST /v1/admin/fixes/:id/quality/recheck     check the PR's current head again now
  *   POST /v1/admin/fixes/:id/quality/approve     owner/admin: a person approves this head (held or needs-you)
- *   POST /v1/admin/fixes/:id/revert              open a revert PR for a merged fix; the result lists every step
- *   POST /v1/admin/releases/trains/:id/rollback  owner/admin: revert a merged release, and redeploy the commit
- *                                                before it when the app set a deploy workflow
+ *   POST /v1/admin/fixes/:id/revert              owner/admin, with a reason: open a revert PR for a merged fix; the
+ *                                                result lists every step. A batch-merged fix that shares files with
+ *                                                other fixes of its batch names them first ({ alsoUndo } confirms)
+ *   POST /v1/admin/releases/trains/:id/rollback  owner/admin, with a reason and the merge commit seen: revert a
+ *                                                merged release, and redeploy the commit before it when the app
+ *                                                set a deploy workflow; asked again, returns the first rollback
  *   GET  /v1/admin/projects/:id/quality-policy   the app's policy, its open release freezes, and each
  *                                                model's record (and whether it lost trust)
  *   PUT  /v1/admin/projects/:id/quality-policy   owner/admin: change it (a mode change needs a reason)
@@ -29,14 +32,14 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { requireAudit } from '../../_shared/audit-required.ts'
+import { requireAudit, type AuditEntry } from '../../_shared/audit-required.ts'
 import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
 import { approveQuality, evaluateFixQuality, fixMadeBy, loadQualityPolicy, modelRecordFor, readQuality } from '../../_shared/quality-gate-db.ts'
 import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLICY_DEFAULTS, type QualityPolicy } from '../../_shared/quality-gate.ts'
-import { revertFix, rollbackRelease, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
+import { alreadyRolledBack, revertFix, rollbackRelease, standingRollback, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
 import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
 import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
@@ -80,6 +83,13 @@ async function fixFor(c: Ctx, db: Db): Promise<{ attempt: AttemptRow; role: stri
 function ownerOrAdmin(c: Ctx, role: string | null, action: string): Response | null {
   if (role === 'owner' || role === 'admin') return null
   return jsonError(c, 'FORBIDDEN', `Only an owner or admin can ${action}.`, 403)
+}
+
+/** Why a person reverts or rolls back: 3 to 300 characters, kept in the audit log. */
+function reasonOf(body: unknown): string | null {
+  const raw = (body as { reason?: unknown } | null)?.reason
+  const reason = typeof raw === 'string' ? raw.trim() : ''
+  return reason.length >= 3 && reason.length <= 300 ? reason : null
 }
 
 /** The PR's head now, with a read-only token for its repo; null when GitHub cannot be read. */
@@ -187,9 +197,14 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const headSha = typeof body.headSha === 'string' && /^[0-9a-f]{7,64}$/i.test(body.headSha) ? body.headSha : null
     if (!headSha) return jsonError(c, 'VALIDATION_ERROR', 'Say which commit you approve (headSha).', 400)
     const userId = c.get('userId') as string
+    // Audit first (ADR 0090): an approval lets a stopped fix merge.
+    const refused = await requireAudit(c, db, { projectId: attempt.project_id, actorId: userId, action: 'fix.quality_approved', resourceType: 'fix_attempt', resourceId: attempt.id, metadata: { head_sha: headSha } })
+    if (refused) return refused
     const ok = await approveQuality(db, attempt.id, headSha, userId, new Date()).catch(() => false)
-    if (!ok) return jsonError(c, 'NOT_FOUND', 'That commit has no quality check to approve. Check it again first.', 404)
-    await logAudit(db, attempt.project_id, userId, 'fix.quality_approved', 'fix_attempt', attempt.id, { head_sha: headSha }).catch(() => {})
+    if (!ok) {
+      await logAudit(db, attempt.project_id, userId, 'fix.quality_approved', 'fix_attempt', attempt.id, { head_sha: headSha, outcome: 'failed' }).catch(() => {})
+      return jsonError(c, 'NOT_FOUND', 'That commit has no quality check to approve. Check it again first.', 404)
+    }
     return c.json({ ok: true, data: { quality: await readQuality(db, attempt.id, headSha) } })
   })
 
@@ -198,11 +213,36 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const got = await fixFor(c, db)
     if (got instanceof Response) return got
     const { attempt, role } = got
-    const denied = denyViewerWrite(c, role, 'revert a fix')
-    if (denied) return denied
+    const forbidden = ownerOrAdmin(c, role, 'revert a merged fix')
+    if (forbidden) return forbidden
+    const body = await c.req.json().catch(() => null)
+    const reason = reasonOf(body)
+    if (!reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why you revert this fix (3 to 300 characters). It goes to the audit log.', 400)
+    const rawAlso = (body as { alsoUndo?: unknown } | null)?.alsoUndo
+    const alsoUndo = Array.isArray(rawAlso) ? rawAlso.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).slice(0, 50) : []
     const userId = c.get('userId') as string
-    const result = await revertFix(db, liveRollbackGithub(db), { attempt, now: new Date() })
-    await logAudit(db, attempt.project_id, userId, 'fix.reverted', 'fix_attempt', attempt.id, { ok: result.ok, revert_pr_url: result.revertPrUrl }).catch(() => {})
+    // Audit first (ADR 0090), right before the first write: a preview that names other fixes writes nothing.
+    const audit: { refused: Response | null } = { refused: null }
+    const result = await revertFix(db, liveRollbackGithub(db), {
+      attempt,
+      now: new Date(),
+      alsoUndo,
+      beforeWrite: async (also) => {
+        audit.refused = await requireAudit(c, db, {
+          projectId: attempt.project_id,
+          actorId: userId,
+          action: 'fix.reverted',
+          resourceType: 'fix_attempt',
+          resourceId: attempt.id,
+          metadata: { reason, also_undoes: also.map((o) => ({ id: o.id, title: o.title })) },
+        })
+        return audit.refused === null
+      },
+    })
+    if (audit.refused) return audit.refused
+    if (result.revertPrUrl || !result.needsConfirm) {
+      await logAudit(db, attempt.project_id, userId, 'fix.reverted', 'fix_attempt', attempt.id, { outcome: result.ok ? 'pr_opened' : 'failed', revert_pr_url: result.revertPrUrl }).catch(() => {})
+    }
     return c.json({ ok: true, data: result })
   })
 
@@ -219,14 +259,38 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Release not found.', 404)
     const forbidden = ownerOrAdmin(c, access.role ?? null, 'roll back a release')
     if (forbidden) return forbidden
+    const body = await c.req.json().catch(() => null)
+    const reason = reasonOf(body)
+    if (!reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why you roll this release back (3 to 300 characters). It goes to the audit log.', 400)
+    // The release the person looked at: refuse when the train now names another merge commit.
+    const seen = (body as { mergeSha?: unknown } | null)?.mergeSha
+    if (typeof seen !== 'string' || !/^[0-9a-f]{7,64}$/i.test(seen)) return jsonError(c, 'VALIDATION_ERROR', 'Say which merge commit you roll back (mergeSha).', 400)
+    if (!t.merge_sha || !t.merge_sha.toLowerCase().startsWith(seen.toLowerCase())) {
+      return jsonError(c, 'HEAD_MOVED', 'This release is not the one you confirmed any more (its merge commit changed). Reload the page and check it again.', 409)
+    }
+    // Asked again: the first rollback is the answer, and nothing runs twice.
+    const first = await standingRollback(db, t.id)
+    if (first) return c.json({ ok: true, data: alreadyRolledBack(first) })
     const { data: settings } = await db.from('project_settings').select('rollback_workflow').eq('project_id', t.project_id).maybeSingle()
     const workflowPath = ((settings as { rollback_workflow?: string | null } | null)?.rollback_workflow ?? null) || null
+    // Audit first (ADR 0090): no row, no revert and no redeploy.
+    const refused = await requireAudit(c, db, {
+      projectId: t.project_id,
+      actorId: userId,
+      action: 'release.rolled_back',
+      resourceType: 'release_train',
+      resourceId: t.id,
+      metadata: { reason, merge_sha: t.merge_sha, redeploy_workflow: workflowPath },
+    })
+    if (refused) return refused
     const result = await rollbackRelease(db, liveRollbackGithub(db), { train: t, workflowPath, userId, now: new Date() })
-    await logAudit(db, t.project_id, userId, 'release.rolled_back', 'release_train', t.id, {
-      ok: result.ok,
-      revert_pr_url: result.revertPrUrl,
-      deploy_run_url: result.deployRunUrl,
-    }).catch(() => {})
+    if (!result.alreadyStarted) {
+      await logAudit(db, t.project_id, userId, 'release.rolled_back', 'release_train', t.id, {
+        outcome: result.ok ? 'done' : 'failed',
+        revert_pr_url: result.revertPrUrl,
+        deploy_run_url: result.deployRunUrl,
+      }).catch(() => {})
+    }
     return c.json({ ok: true, data: result })
   })
 
@@ -283,14 +347,18 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const parsed = parseQualityPolicyPatch(body)
     if (!parsed.ok) return jsonError(c, 'VALIDATION_ERROR', parsed.message, 400)
     const before = await loadQualityPolicy(db, projectId).catch(() => null)
-    const { error } = await db.from('project_settings').update(parsed.patch).eq('project_id', projectId)
-    if (error) return dbError(c, error)
-    await logAudit(db, projectId, userId, 'settings.updated', 'quality_policy', undefined, parsed.patch).catch(() => {})
-    // A mode change is its own audit line: who, from what, to what, and why (ADR 0102).
+    // Audit first (ADR 0090): the settings row, and a mode change as its own line (who, from what, to what, why).
+    const entries: AuditEntry[] = [
+      { projectId, actorId: userId, action: 'settings.updated', resourceType: 'quality_policy', metadata: parsed.patch as Record<string, unknown> },
+    ]
     if (parsed.patch.quality_gate_mode !== undefined && parsed.patch.quality_gate_mode !== before?.mode) {
       const reason = String((body as { reason?: unknown } | null)?.reason ?? '').trim().slice(0, 300)
-      await logAudit(db, projectId, userId, 'quality.mode_changed', 'quality_policy', undefined, { from: before?.mode ?? null, to: parsed.patch.quality_gate_mode, reason }).catch(() => {})
+      entries.push({ projectId, actorId: userId, action: 'quality.mode_changed', resourceType: 'quality_policy', metadata: { from: before?.mode ?? null, to: parsed.patch.quality_gate_mode, reason } })
     }
+    const refused = await requireAudit(c, db, entries)
+    if (refused) return refused
+    const { error } = await db.from('project_settings').update(parsed.patch).eq('project_id', projectId)
+    if (error) return dbError(c, error)
     const policy = await loadQualityPolicy(db, projectId).catch(() => null)
     return c.json({ ok: true, data: { projectId, policy } })
   })
@@ -308,9 +376,11 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
     const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
     if (reason.length < 3 || reason.length > 300) return jsonError(c, 'VALIDATION_ERROR', 'Say why you lift the freeze (3 to 300 characters). It goes to the audit log.', 400)
+    // Audit first (ADR 0090): lifting lets merges run again.
+    const refused = await requireAudit(c, db, { projectId, actorId: userId, action: 'release.freeze_lifted', resourceType: 'release_rollback', resourceId: freezeId, metadata: { reason } })
+    if (refused) return refused
     const ok = await liftFreeze(db, { projectId, id: freezeId, userId, reason, now: new Date() }).catch(() => false)
     if (!ok) return jsonError(c, 'NOT_FOUND', 'That freeze is not open any more.', 404)
-    await logAudit(db, projectId, userId, 'release.freeze_lifted', 'release_rollback', freezeId, { reason }).catch(() => {})
     return c.json({ ok: true, data: { lifted: true } })
   })
   // "Score this fix's screens" (ADR 0112): a person asks now. It carries their test-account grant

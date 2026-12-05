@@ -7,11 +7,17 @@
  *   revertFix        a merged fix → the revert PR the regression path opens
  *                    (fix-verify-github.ts openRevertPr), recorded as a
  *                    fix_regressions row with signal 'person_asked'. Asking
- *                    twice returns the open revert PR.
+ *                    twice returns the open revert PR. A fix that shipped
+ *                    inside a batch is reverted file by file: when another
+ *                    fix of that batch changed one of its files, the revert
+ *                    would undo that fix too, so it stops and names them
+ *                    until the person confirms exactly that list.
  *   rollbackRelease  a merged release train → one revert PR of the release
  *                    merge, and, when the app set a deploy workflow, a run of
  *                    it on a branch at the commit before the release. Stored
- *                    in release_rollbacks.
+ *                    in release_rollbacks; the row is claimed before anything
+ *                    runs, so a second request for the same release returns
+ *                    the first instead of redeploying again.
  *
  * Mushi never merges a revert on its own. A revert is refused when a later
  * commit on the default branch touched the same files (revertSafety): it
@@ -42,6 +48,24 @@ export interface RollbackResult {
   steps: RollbackStep[]
   revertPrUrl: string | null
   deployRunUrl: string | null
+  /**
+   * Revert of a batch-merged fix: the other fixes of the batch it would also
+   * undo (they changed the same files). Non-empty with `needsConfirm` when
+   * nothing ran yet: send their ids back as `alsoUndo` to go ahead.
+   */
+  alsoUndoes?: AlsoUndone[]
+  needsConfirm?: boolean
+  /** Roll back: this release was already rolled back (or is being); nothing ran again. */
+  alreadyStarted?: boolean
+}
+
+/** Another fix a batch revert would undo with this one. */
+export interface AlsoUndone {
+  id: string
+  title: string
+  prUrl: string | null
+  /** The files both fixes changed (at most 20). */
+  files: string[]
 }
 
 export interface RollbackGithub {
@@ -112,10 +136,49 @@ export async function fixMergeSha(db: SupabaseClient, attempt: RevertFixAttempt)
   return sha ? { sha, viaBatch: false } : null
 }
 
-export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: { attempt: RevertFixAttempt; now: Date }): Promise<RollbackResult> {
+export interface RevertFixInput {
+  attempt: RevertFixAttempt
+  now: Date
+  /** The ids of other batch fixes the person agreed to undo too (exactly the list a first answer named). */
+  alsoUndo?: readonly string[]
+  /**
+   * Runs right before the first write (the regression row, then the revert PR).
+   * False stops the revert with nothing written: the route's audit row could not be written.
+   */
+  beforeWrite?: (also: readonly AlsoUndone[]) => Promise<boolean>
+}
+
+/** The batch's other fixes that changed any of `files`; null when one of them cannot be read (then nothing is reverted). */
+async function batchOverlap(db: SupabaseClient, gh: RollbackGithub, token: string, attempt: RevertFixAttempt, files: readonly string[]): Promise<AlsoUndone[] | { unreadable: string }> {
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('id, pr_url, pr_number, summary')
+    .eq('project_id', attempt.project_id)
+    .eq('merged_via_pr_number', attempt.merged_via_pr_number as number)
+    .neq('id', attempt.id)
+    .limit(50)
+  if (error) return { unreadable: 'Mushi could not list the other fixes in that batch.' }
+  const mine = new Set(files)
+  const out: AlsoUndone[] = []
+  for (const f of (data ?? []) as Array<{ id: string; pr_url: string | null; pr_number: number | null; summary: string | null }>) {
+    const title = (f.summary ?? '').trim().split('\n')[0]!.slice(0, 120) || (f.pr_number ? `fix #${f.pr_number}` : `fix ${f.id.slice(0, 8)}`)
+    const pr = prRef(f.pr_url)
+    if (!pr) return { unreadable: `Mushi cannot read which files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
+    const theirs = await gh.prFiles(token, pr.ref, pr.n).catch(() => null)
+    if (!theirs) return { unreadable: `Mushi could not list the files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
+    const shared = theirs.filter((p) => mine.has(p))
+    if (shared.length) out.push({ id: f.id, title, prUrl: f.pr_url, files: shared.slice(0, 20) })
+  }
+  return out
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i])
+
+export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: RevertFixInput): Promise<RollbackResult> {
   const { attempt } = input
   const steps: RollbackStep[] = []
-  const done = (ok: boolean, headline: string, revertPrUrl: string | null = null): RollbackResult => ({ ok, headline, steps, revertPrUrl, deployRunUrl: null })
+  let alsoUndoes: AlsoUndone[] = []
+  const done = (ok: boolean, headline: string, revertPrUrl: string | null = null, extra: Partial<RollbackResult> = {}): RollbackResult => ({ ok, headline, steps, revertPrUrl, deployRunUrl: null, ...(alsoUndoes.length ? { alsoUndoes } : {}), ...extra })
 
   if (!attempt.merged_at && !attempt.merged_via_pr_number) {
     steps.push({ label: 'Find the merge', status: 'failed', detail: 'This fix is not merged, so there is nothing to revert. Close its pull request instead.' })
@@ -164,6 +227,32 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: {
     return done(false, 'Not reverted: the fix is too large to revert from here.')
   }
   steps.push({ label: 'List the files', status: 'done', detail: `${files.length} ${files.length === 1 ? 'file' : 'files'}.` })
+
+  // A batch-merged fix is reverted by restoring its files to before the batch: any other fix of the
+  // batch that changed one of those files is undone with it. Say which, and go on only when the
+  // person confirmed exactly those.
+  if (merge.viaBatch) {
+    const overlap = await batchOverlap(db, gh, token, attempt, files)
+    if ('unreadable' in overlap) {
+      steps.push({ label: 'Check the other fixes in the batch', status: 'failed', detail: `${overlap.unreadable} Revert it on GitHub by hand.` })
+      return done(false, 'Not reverted: Mushi could not check the other fixes in that batch.')
+    }
+    alsoUndoes = overlap
+    if (overlap.length === 0) {
+      steps.push({ label: 'Check the other fixes in the batch', status: 'done', detail: 'No other fix in the batch changed these files, so the revert undoes only this fix.' })
+    } else if (!sameIds(input.alsoUndo ?? [], overlap.map((o) => o.id))) {
+      const names = overlap.map((o) => `"${o.title}"`).join(', ')
+      steps.push({ label: 'Check the other fixes in the batch', status: 'skipped', detail: `This revert would also undo ${overlap.length === 1 ? 'another fix' : `${overlap.length} other fixes`} from the same batch, because they changed the same files: ${names}. Nothing was reverted.` })
+      return done(false, `Not reverted yet: it would also undo ${overlap.length === 1 ? '1 other fix' : `${overlap.length} other fixes`}. Confirm to revert them together, or revert only this fix's lines on GitHub.`, null, { needsConfirm: true })
+    } else {
+      steps.push({ label: 'Check the other fixes in the batch', status: 'done', detail: `You confirmed: the revert also undoes ${overlap.map((o) => `"${o.title}"`).join(', ')}.` })
+    }
+  }
+
+  if (input.beforeWrite && !(await input.beforeWrite(alsoUndoes))) {
+    steps.push({ label: 'Record it in the audit log', status: 'failed', detail: 'Mushi could not record this revert in the audit log, so it stopped. Nothing was changed.' })
+    return done(false, 'Not reverted: the audit log could not be written. Try again in a minute.', null, { needsConfirm: false })
+  }
 
   const regressionId = await upsertPersonAsked(db, attempt, merge.sha, priorRow?.id ?? null)
   const result = await openSafeRevert(gh, { token, ref: pr.ref, mergeSha: merge.sha, paths: files, title: (attempt.summary ?? '').trim() || `fix #${attempt.pr_number ?? ''}`, prUrl: attempt.pr_url }, steps)
@@ -249,6 +338,44 @@ export function rollbackBranchName(mergeSha: string): string {
   return `mushi/rollback-${mergeSha.slice(0, 12)}`
 }
 
+/** A rollback row as the result screen shows it again (a second request for the same release). */
+export interface StoredRollback {
+  id: string
+  state: string
+  steps: unknown
+  revert_pr_url: string | null
+  deploy_run_url: string | null
+  created_at: string
+}
+
+/** This release's rollback that still stands: running, done or partial, and not lifted. Null when none. */
+export async function standingRollback(db: SupabaseClient, trainId: string): Promise<StoredRollback | null> {
+  const { data } = await db
+    .from('release_rollbacks')
+    .select('id, state, steps, revert_pr_url, deploy_run_url, created_at')
+    .eq('train_id', trainId)
+    .neq('state', 'failed')
+    .is('lifted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  return ((data ?? []) as StoredRollback[])[0] ?? null
+}
+
+/** The answer for a release already rolled back: what the first request did, and that nothing ran again. */
+export function alreadyRolledBack(row: StoredRollback): RollbackResult {
+  const steps = (Array.isArray(row.steps) ? row.steps : []) as RollbackStep[]
+  return {
+    ok: row.state !== 'failed',
+    headline: row.state === 'running'
+      ? 'This release is being rolled back already. Nothing was started again.'
+      : 'This release was already rolled back. Nothing was started again; lift its freeze first to roll it back once more.',
+    steps,
+    revertPrUrl: row.revert_pr_url,
+    deployRunUrl: row.deploy_run_url,
+    alreadyStarted: true,
+  }
+}
+
 export async function rollbackRelease(
   db: SupabaseClient,
   gh: RollbackGithub,
@@ -258,6 +385,7 @@ export async function rollbackRelease(
   const steps: RollbackStep[] = []
   let revertPrUrl: string | null = null
   let deployRunUrl: string | null = null
+  let claimId: string | null = null
 
   const finish = async (headline: string): Promise<RollbackResult> => {
     const anyFailed = steps.some((s) => s.status === 'failed')
@@ -272,17 +400,8 @@ export async function rollbackRelease(
           ? `Mushi merges no fix on ${train.repo} until the revert pull request merges, so the next release cannot ship this change again.`
           : `Mushi merges no fix on ${train.repo} until an owner or admin lifts the freeze in Fixes → Quality gate.`,
       })
-      await db.from('release_rollbacks').insert({
-        project_id: train.project_id,
-        train_id: train.id,
-        repo: train.repo,
-        merge_sha: train.merge_sha,
-        state,
-        steps: steps.slice(0, 10),
-        revert_pr_url: revertPrUrl,
-        deploy_run_url: deployRunUrl,
-        requested_by: input.userId,
-      })
+      const outcome = { state, steps: steps.slice(0, 10), revert_pr_url: revertPrUrl, deploy_run_url: deployRunUrl }
+      if (claimId) await db.from('release_rollbacks').update(outcome).eq('id', claimId)
     }
     return { ok: state !== 'failed', headline, steps, revertPrUrl, deployRunUrl }
   }
@@ -291,6 +410,23 @@ export async function rollbackRelease(
     steps.push({ label: 'Find the release', status: 'failed', detail: 'This release is not merged, so there is nothing to roll back.' })
     return { ok: false, headline: 'Nothing to roll back: this release is not merged.', steps, revertPrUrl, deployRunUrl }
   }
+
+  // Claim the release first (unique while it stands, migration 20261205900000): a second request,
+  // a double click or a retry gets the first one back and never redeploys twice.
+  const { data: claimed, error: claimErr } = await db
+    .from('release_rollbacks')
+    .insert({ project_id: train.project_id, train_id: train.id, repo: train.repo, merge_sha: train.merge_sha, state: 'running', steps: [], requested_by: input.userId })
+    .select('id')
+    .single()
+  if (claimErr || !claimed) {
+    if ((claimErr as { code?: string } | null)?.code === '23505') {
+      const first = await standingRollback(db, train.id)
+      if (first) return alreadyRolledBack(first)
+    }
+    steps.push({ label: 'Start the rollback', status: 'failed', detail: 'Mushi could not record the rollback, so it did nothing. Try again in a minute.' })
+    return { ok: false, headline: 'Not rolled back: nothing ran.', steps, revertPrUrl, deployRunUrl }
+  }
+  claimId = (claimed as { id: string }).id
   const ref = repoRef(train.repo)
   if (!ref) {
     steps.push({ label: 'Find the release', status: 'failed', detail: `"${train.repo}" is not a GitHub repository name.` })
