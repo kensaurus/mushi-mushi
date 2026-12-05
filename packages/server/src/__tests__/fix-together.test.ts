@@ -2,13 +2,18 @@
  * "Fix selected together" (ADR 0111): which selected reports go in, why the
  * others do not, the fewest pull requests, and the combined packet.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fixPrBody } from '../../supabase/functions/_shared/fix-agent-contract.ts'
 import {
   composeTogetherPacket,
+  interleaveTogetherFiles,
   mushiReportLines,
   planTogether,
+  togetherMaxFiles,
   togetherPerPr,
+  togetherRagQuery,
   togetherReportIdsOf,
   togetherReportView,
   togetherSkip,
@@ -170,5 +175,47 @@ describe('a combined cloud dispatch', () => {
     expect(body).toContain('## What broke\n- Pay dead\n- Total wrong')
     // One report: the body is as before.
     expect(fixPrBody({ reportId: 'l', whatBroke: 'Pay dead', whatChanged: null, files: [], evidence: null })).toMatch(/^Mushi report: l\n\n## What broke\nPay dead/)
+  })
+})
+
+// 2026-12-05: a combined cloud fix of two design findings searched the code once, with the combined
+// summary and the lead's page, and found neither finding's files ("the supplied files do not contain the
+// components"). Each report now searches with its own words and page, and the files take turns.
+describe("a combined fix finds each report's code", () => {
+  const file = (filePath: string, similarity = 0.5) => ({ filePath, similarity })
+
+  it('takes the files in turns, best first from each report, each file once', () => {
+    const lead = [file('apps/admin/src/pages/PipelinePage.tsx', 0.9), file('apps/admin/src/components/Legend.tsx', 0.8), file('shared.ts')]
+    const other = [file('apps/admin/src/pages/McpPage.tsx', 0.4), file('shared.ts'), file('apps/admin/src/lib/editorKeys.ts', 0.3)]
+    expect(interleaveTogetherFiles([lead, other]).map((f) => f.filePath)).toEqual([
+      'apps/admin/src/pages/PipelinePage.tsx',
+      'apps/admin/src/pages/McpPage.tsx',
+      'apps/admin/src/components/Legend.tsx',
+      'shared.ts',
+      'apps/admin/src/lib/editorKeys.ts',
+    ])
+    expect(interleaveTogetherFiles([lead])).toEqual(lead)
+    expect(interleaveTogetherFiles([])).toEqual([])
+  })
+
+  it("searches with each report's own summary, action and page", () => {
+    expect(togetherRagQuery({ summary: 'Editor keys read as connected', user_intent: 'check my keys', component: '/mcp' })).toEqual({ symptom: 'Editor keys read as connected', action: 'check my keys', component: '/mcp' })
+    expect(togetherRagQuery({ description: 'x'.repeat(300) }).symptom).toHaveLength(200)
+    expect(togetherRagQuery({})).toEqual({ symptom: '', action: '', component: '' })
+  })
+
+  it('reads four more files per extra report, at most 16', () => {
+    expect(togetherMaxFiles(1)).toBe(8)
+    expect(togetherMaxFiles(2)).toBe(12)
+    expect(togetherMaxFiles(3)).toBe(16)
+    expect(togetherMaxFiles(6)).toBe(16)
+  })
+
+  it('the cloud fix worker uses them for a combined fix', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+    expect(src).toMatch(/\[leadReport, \.\.\.others\]\.map\(\(r\) =>\s*getRelevantCodeWithReason\(db, dispatch\.project_id, togetherRagQuery\(r\)\)/)
+    expect(src).toContain('codeFiles = interleaveTogetherFiles(perReport);')
+    expect(src).toContain('maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,')
+    expect(src).toContain('maxFiles: args.maxFiles ?? FULL_CONTEXT_LIMITS.maxFiles,')
   })
 })

@@ -481,7 +481,12 @@ describe('freshEyes helpers', () => {
   it('give the one command that fixes a computer, per state', () => {
     expect(runnerFix({ state: 'offline', hostname: 'alienware', lastSeenAt: null })).toMatchObject({ command: 'mushi work --daemon', after: 'Run it on alienware.' })
     expect(runnerFix({ state: 'none', hostname: null, lastSeenAt: null })!.command).toBe('mushi worker install')
-    expect(runnerFix({ state: 'outdated', hostname: 'alienware', lastSeenAt: null })).toMatchObject({ command: 'npm i -g @mushi-mushi/cli@latest', after: expect.stringContaining('restart the worker') })
+    // The runner does not say its platform: the plain update, plus the docs for a Linux service (lib/workerUpdate.ts).
+    expect(runnerFix({ state: 'outdated', hostname: 'alienware', lastSeenAt: null })).toMatchObject({
+      command: 'npm i -g @mushi-mushi/cli@latest',
+      after: 'Run this on the machine, then restart the worker.',
+      docs: { label: 'How to update a worker', href: expect.stringMatching(/\/sdks\/cli#updating-a-worker$/) },
+    })
     // Paused is a switch in Workers; ready and busy need nothing; unknown is not a guess.
     expect(runnerFix({ state: 'paused', hostname: 'alienware', lastSeenAt: null })).toBeNull()
     expect(runnerFix({ state: 'ready', hostname: 'alienware', lastSeenAt: null })).toBeNull()

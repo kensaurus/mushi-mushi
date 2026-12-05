@@ -349,9 +349,12 @@ export interface CandidateSources {
    * report's config file, ADR 0086). Each goes first, in the order given,
    * labelled with `why` and merged with any other evidence for the same path,
    * and seeds the repo map (repo-map.ts), so the files that import it rank
-   * near it. A path another linked repo owns is dropped.
+   * near it. A path another linked repo owns is dropped, unless `anyScope`:
+   * the AI and agents scan read that very file from this repo (ADR 0101), so a
+   * root file like `.claude/settings.json` is the repo's even when its
+   * path_globs name only source folders.
    */
-  pinnedPaths?: ReadonlyArray<{ path: string; why: string }>
+  pinnedPaths?: ReadonlyArray<{ path: string; why: string; anyScope?: boolean }>
 }
 
 /**
@@ -412,7 +415,7 @@ export function rankContextCandidates(sources: CandidateSources): ContextCandida
   }
   const pinOrder = new Map<string, number>()
   for (const p of sources.pinnedPaths ?? []) {
-    if (attribute(p.path) === 'other') continue
+    if (!p.anyScope && attribute(p.path) === 'other') continue
     const c = get(p.path)
     if (pinOrder.has(c.path)) continue
     c.pinned = p.why
@@ -462,6 +465,24 @@ export function scanFlaggedPath(report: { source?: unknown; environment?: unknow
   const path = raw.trim().replace(/\\/g, '/').replace(/^\.?\/+/, '')
   if (!path || /^[a-z]:/i.test(path) || path.split('/').some((seg) => seg === '..' || seg === '')) return null
   return path
+}
+
+const FIX_TEST_PATHS = [/__tests__\//, /\.test\./, /\.spec\./, /^test\//, /^tests\//]
+
+/**
+ * May a fix write `path`? Every glob of the target repo counts, matched on whole
+ * path segments; test files are allowed anywhere. `scanPath` is the one file an
+ * AI and agents scan finding names (ADR 0101): the scan read it from this repo,
+ * so its fix may write it even when the globs name only source folders
+ * (`.claude/settings.json`, `.mcp.json`). No other path gets that pass.
+ */
+export function fixPathInScope(path: string, pathGlobs: readonly string[] | null, scanPath: string | null = null): boolean {
+  if (!pathGlobs || pathGlobs.length === 0) return true
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\.?\/+/, '')
+  const p = norm(path)
+  if (scanPath && p === norm(scanPath)) return true
+  if (FIX_TEST_PATHS.some((re) => re.test(p))) return true
+  return underRepoGlobs(p, pathGlobs)
 }
 
 /** The npm package an "MCP server runs an unpinned package" finding names (its subject is `server:package[@tag]`), or null. */

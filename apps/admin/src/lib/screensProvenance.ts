@@ -133,6 +133,8 @@ export interface StoppedEarly {
   line: string
   /** The server's own words, for the hover text. */
   detail: string
+  /** Its problems were never grouped, so the problem counts are unknown, not 0. */
+  ungrouped: boolean
 }
 
 /**
@@ -153,7 +155,7 @@ export function stoppedEarly(run: { status: string; error?: string | null }, unr
     ungrouped ? 'its problems were not grouped, so Fix these first is missing' : null,
   ].filter(Boolean)
   const tail = left.length ? ` ${left.join(', and ').replace(/^./, (c) => c.toUpperCase())}.` : ''
-  return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400) }
+  return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400), ungrouped }
 }
 
 /** Why a phone capture holds only its launch screen, and what to do. */

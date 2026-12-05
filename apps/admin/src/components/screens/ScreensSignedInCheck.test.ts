@@ -16,7 +16,7 @@ const base: SignedInState = {
 
 describe('signedInView', () => {
   it('can start when the app has an address and a computer that takes it', () => {
-    expect(signedInView(base, 'p1')).toEqual({ blocker: null, status: null, running: false })
+    expect(signedInView(base, 'p1')).toEqual({ blocker: null, status: null, running: false, computer: 'Your computer k opens the pages in its own browser.' })
     expect(signedInView({ ...base, runner: { ...base.runner!, state: 'busy' } }, 'p1').blocker).toBeNull()
   })
 
@@ -27,6 +27,12 @@ describe('signedInView', () => {
   it("says what is wrong with the computer in the server's words, with Workers to fix it", () => {
     const v = signedInView({ ...base, runner: { state: 'outdated', hostname: 'k', line: 'Update the Mushi CLI on k (npm i -g @mushi-mushi/cli@latest), then restart the worker.' } }, 'p1')
     expect(v.blocker).toEqual({ text: 'Update the Mushi CLI on k (npm i -g @mushi-mushi/cli@latest), then restart the worker.', fixLabel: 'Open Workers', fixTo: '/pipeline?tab=workers&project=p1' })
+    // Said once, as the blocker, never again as a fact above it (yen-yen 2026-12-05).
+    expect(v.computer).toBeNull()
+    const none = signedInView({ ...base, runner: { state: 'none', hostname: null, line: 'No worker for this app. Set one up on Pipeline, Workers: the check runs on a computer of yours.' } }, 'p1')
+    expect([none.computer, none.blocker?.text]).toEqual([null, 'No worker for this app. Set one up on Pipeline, Workers: the check runs on a computer of yours.'])
+    // With no address, the address is the blocker and the computer stays a fact.
+    expect(signedInView({ ...base, address: null, runner: { state: 'none', hostname: null, line: 'No worker for this app.' } }, 'p1').computer).toBe('No worker for this app.')
   })
 
   it('follows the newest check from waiting to done, and says why one failed', () => {

@@ -106,7 +106,7 @@ async function readRunner(db: Db, projectId: string, now: Date): Promise<{ runne
   const hostIds = [...new Set(laneRows.map((l) => l.host_id))]
   if (hostIds.length === 0) return { runner: freshEyesRunner([], [], new Map(), now) }
   const [hosts, claims] = await Promise.all([
-    db.from('work_hosts').select('id, hostname, last_heartbeat_at, revoked_at, takes').in('id', hostIds),
+    db.from('work_hosts').select('id, hostname, platform, last_heartbeat_at, revoked_at, takes').in('id', hostIds),
     db.from('work_claims').select('host_id').in('host_id', hostIds).eq('status', 'active').gt('lease_until', now.toISOString()),
   ])
   if (hosts.error) return { error: hosts.error }
