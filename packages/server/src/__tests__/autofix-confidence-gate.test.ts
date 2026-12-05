@@ -5,10 +5,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONFIDENT_DIAGNOSIS_MIN,
+  PUBLIC_REPORT_REASON,
   decideAutomaticFixGate,
+  fromPublicChannel,
   isFailedFixTry,
   isLowConfidenceReport,
   reportFromPerson,
+  selfPickBlock,
 } from '../../supabase/functions/_shared/autofix-brakes.ts'
 
 const personReport = { source: null, proactive_trigger: null, confidence: 0.4 }
@@ -146,5 +149,29 @@ describe('decideAutomaticFixGate', () => {
   it('a failed try on a confident bug does not stop the retry (the other brakes still apply)', () => {
     const failed = [{ status: 'failed', failure_category: 'no_relevant_code' }]
     expect(decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts: failed })).toEqual({ allowed: true })
+  })
+})
+
+// ADR 0075 amendment (2026-12-06), release flag public_reports_wait (ADR 0122).
+describe('public reports wait for the team', () => {
+  it('with the flag, a sure widget or SDK report waits, the console test sample too; a check and Sentry do not', () => {
+    const wait = (report: Record<string, unknown>) => decideAutomaticFixGate({ mode: 'confident', report, attempts: [], publicReportsWait: true })
+    expect(wait(surePersonReport)).toMatchObject({ allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON })
+    expect(wait({ source: 'sdk', confidence: 0.95 })).toMatchObject({ allowed: false, brake: 'public_report' })
+    expect(wait({ source: null, confidence: 0.95 })).toMatchObject({ allowed: false, brake: 'public_report' })
+    expect(wait(confidentCheck)).toEqual({ allowed: true })
+    expect(wait({ source: 'sentry', confidence: 0.95 })).toEqual({ allowed: true })
+    expect(wait({ source: 'widget', confidence: 0.95, custom_metadata: { source: 'admin_test_report' } })).toMatchObject({ allowed: false, brake: 'public_report' })
+  })
+
+  it('without the flag, nothing changes', () => {
+    expect(decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts: [] })).toEqual({ allowed: true })
+    expect(selfPickBlock(surePersonReport)).toBeNull()
+  })
+
+  it('a lane or the Cursor plugin leaves a public report for the team too', () => {
+    expect(selfPickBlock(surePersonReport, { publicReportsWait: true })).toBe(PUBLIC_REPORT_REASON)
+    expect(selfPickBlock(confidentCheck, { publicReportsWait: true })).toBeNull()
+    expect(fromPublicChannel({ source: 'api' })).toBe(false)
   })
 })

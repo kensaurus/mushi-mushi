@@ -20,15 +20,20 @@ is audited.
 | Mushi merges or reverts wrongly | Merges | the app's owner or admin |
 | AI calls run away or misbehave | AI calls | the app's owner or admin |
 | Any of these on every app | the same switches under **Platform** | the Mushi operator only |
+| The SDK widget breaks customers' sites | **Widget on your sites** (this app, or every app for the operator) | owner/admin; operator for every app |
 
-There is no switch for the SDK widget on customers' sites yet. If a widget
-release breaks sites, move the npm tag back (step 4).
+The widget switch (ADR 0122) reaches a site on its next page load, after at
+most about 6 minutes: `/v1/sdk/config` may be cached for 60 s, plus
+stale-while-revalidate for 300 s. It works only in SDK versions that know the
+switch (`@mushi-mushi/web` 1.42.0 and later, whose CHANGELOG says "Widget
+switch"). Older versions keep running: move the npm tag back instead (step 4).
 
-If the console itself is down, this SQL fallback does the same thing. Run it
+If the console itself is down, these SQL fallbacks do the same thing. Run them
 in the Supabase SQL editor as an operator, and write the reason:
 
 ```sql
 select public.safety_set_switches(null, '<operator user id>', true, true, true, false, '<reason>');  -- platform: fix, dispatch, merge
+select public.safety_set_widget_switch(null, '<operator user id>', true, null, '<reason>');          -- platform: widget off, all versions
 ```
 
 ## 2. Edge functions (the API and every worker)

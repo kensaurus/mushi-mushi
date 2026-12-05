@@ -2076,6 +2076,12 @@ export type MushiRuntimeWidgetConfig = Omit<MushiWidgetConfig, 'triggerText'> & 
 export interface MushiRuntimeSdkConfig {
   enabled?: boolean;
   version?: string | null;
+  /**
+   * ADR 0122: the widget switch. Present only while the app's owner (or the
+   * Mushi operator) has turned the widget off; `versions` null = every SDK
+   * version. An SDK that knows the field unmounts on it.
+   */
+  paused?: { versions: string[] | null };
   widget?: MushiRuntimeWidgetConfig;
   capture?: MushiCaptureConfig;
   native?: {

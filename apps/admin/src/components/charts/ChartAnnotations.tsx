@@ -44,8 +44,13 @@ interface ChartAnnotationsProps {
   events: ChartEvent[]
   /** Chart window lower bound (ISO). Events before this are hidden. */
   fromIso: string
-  /** Chart window upper bound (ISO). Events after this are hidden. */
+  /** Chart window upper bound (ISO): the last point. Events after this are hidden. */
   toIso: string
+  /**
+   * When the last point stands for a period (a week that starts on `toIso`), where that period
+   * ends. Events in between draw on the last point instead of falling off the chart.
+   */
+  lastBucketEndIso?: string
   /** `'full'` renders a dashed vertical line + top dot; `'dot'` is just
    *  the dot, used on small KPI sparklines where a line would dominate. */
   variant?: Variant
@@ -69,6 +74,7 @@ export function ChartAnnotations({
   events,
   fromIso,
   toIso,
+  lastBucketEndIso,
   variant = 'full',
   className = '',
   ariaLabel = 'Chart annotations',
@@ -77,10 +83,11 @@ export function ChartAnnotations({
   const to = new Date(toIso).getTime()
   const span = to - from
   if (!Number.isFinite(span) || span <= 0) return null
+  const bucketEnd = lastBucketEndIso ? new Date(lastBucketEndIso).getTime() : to
   const visible = events
     .map((e) => {
       const t = new Date(e.occurred_at).getTime()
-      const pct = ((t - from) / span) * 100
+      const pct = t > to && t <= bucketEnd ? 100 : ((t - from) / span) * 100
       return { e, pct }
     })
     .filter(({ pct }) => pct >= 0 && pct <= 100)

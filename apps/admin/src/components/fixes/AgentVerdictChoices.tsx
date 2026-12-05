@@ -18,6 +18,11 @@
  *            server whether the commit the agent named is on the default
  *            branch. If it is, the close dialog opens with that commit as the
  *            evidence; otherwise the result says why not (P2).
+ *
+ *          "Answer and try again" (live 2026-12-05): when the agent stopped to
+ *          ask a person (an approved version, a test path, a scope), the row
+ *          shows its question and takes the answer. The retry carries it to
+ *          the agent (POST /v1/admin/fixes/dispatch { answer }, person-answer.ts).
  */
 
 import { useState } from 'react'
@@ -25,11 +30,16 @@ import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { SendToWorkerButton } from '../pipeline/SendToWorkerButton'
 import { FixedHowField } from '../reports/FixedHowField'
-import { apiFetch } from '../../lib/supabase'
+import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 
 type Close = 'fixed' | 'dismissed'
+
+/** Verdicts where the agent waits on a fact or a choice from a person, so an answer can move it on. */
+const ANSWERABLE: ReadonlySet<string> = new Set(['needs_human', 'not_actionable'])
+/** The server's PERSON_ANSWER_MAX (person-answer.ts). */
+const ANSWER_MAX = 1500
 
 const ASK: Record<Close, { title: string; body: string; label: string }> = {
   fixed: {
@@ -68,6 +78,7 @@ export function AgentVerdictChoices({
   onDone,
   lead = true,
   checkCommit = false,
+  question = null,
 }: {
   reportId: string
   projectId: string | null
@@ -77,6 +88,8 @@ export function AgentVerdictChoices({
   lead?: boolean
   /** Offer "Check this commit" on an "already fixed" verdict (the report page). */
   checkCommit?: boolean
+  /** The agent's question in its own words, shown above the answer box. */
+  question?: string | null
 }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
@@ -84,6 +97,9 @@ export function AgentVerdictChoices({
   const [fixedHow, setFixedHow] = useState('')
   const [checking, setChecking] = useState(false)
   const [check, setCheck] = useState<CommitCheck | null>(null)
+  const [answering, setAnswering] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const answerable = ANSWERABLE.has(verdict) && projectId !== null
   // "Already fixed" leads with closing it as fixed; every other answer with "Not a code bug".
   const order: Close[] = verdict === 'already_fixed' ? ['fixed', 'dismissed'] : ['dismissed', 'fixed']
 
@@ -95,6 +111,23 @@ export function AgentVerdictChoices({
     if (res.ok) toast.success(res.message)
     else toast.error(res.message)
     if (res.warning) toast.error(res.warning)
+    onDone()
+  }
+
+  // One request: the retry and the answer it carries. The server refuses it whole (too long, already running).
+  const retryWithAnswer = async () => {
+    const text = answer.trim()
+    if (!text || !projectId) return
+    setBusy(true)
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, answer: text }) })
+    setBusy(false)
+    if (!res.ok) {
+      toast.error('Not started', res.error?.message ?? 'The fix could not start. Your answer is still in the box.')
+      return
+    }
+    setAnswering(false)
+    setAnswer('')
+    toast.success('Trying again with your answer', 'The agent reads it with its question. A pull request opens on Fixes.')
     onDone()
   }
 
@@ -136,6 +169,11 @@ export function AgentVerdictChoices({
           Check this commit
         </Btn>
       ) : null}
+      {answerable ? (
+        <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setAnswering(true)} data-testid="fixes-queue-answer">
+          Answer and try again
+        </Btn>
+      ) : null}
       {projectId && <SendToWorkerButton projectId={projectId} reportIds={[reportId]} data-testid="fixes-queue-decide-worker" />}
       {check ? (
         <p className={`basis-full text-xs ${check.state === 'on_default' ? 'text-ok' : 'text-fg-secondary'}`} role="status" data-testid="fixes-queue-check-result">
@@ -150,6 +188,41 @@ export function AgentVerdictChoices({
           ) : null}
         </p>
       ) : null}
+      {answering && (
+        <ConfirmDialog
+          title="Answer and try again"
+          body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
+          confirmLabel="Try again with my answer"
+          loading={busy}
+          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX}
+          onCancel={() => setAnswering(false)}
+          onConfirm={() => retryWithAnswer()}
+        >
+          <div className="mt-3 space-y-1.5">
+            {question ? (
+              <blockquote className="border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="fixes-queue-answer-question">
+                The coding agent: “{question}”
+              </blockquote>
+            ) : null}
+            <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
+              Your answer
+            </label>
+            <textarea
+              id={`answer-${reportId}`}
+              value={answer}
+              rows={4}
+              maxLength={ANSWER_MAX}
+              onChange={(e) => setAnswer(e.currentTarget.value)}
+              placeholder="For example: pin version 0.0.86, and put the test in tests/config.test.ts."
+              className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              data-testid="fixes-queue-answer-text"
+            />
+            <p className="text-xs text-fg-muted">
+              {answer.trim().length}/{ANSWER_MAX}. The agent reads it as your decision for this fix. It never widens what the agent may touch.
+            </p>
+          </div>
+        </ConfirmDialog>
+      )}
       {asking && (
         <ConfirmDialog
           title={ASK[asking].title}

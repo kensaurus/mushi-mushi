@@ -21,12 +21,31 @@ interface ChangelogHighlight {
   text: string
 }
 
+/**
+ * An upgrade note (scripts/check-behaviour-change-note.mjs): required when a
+ * release changes what Mushi does to your apps, repos or sites.
+ */
+interface ChangelogUpgrade {
+  change: string
+  /** safer = a safer default for everyone; opt-in = off until you turn it on; unchanged = existing apps keep today's behaviour. */
+  default: 'safer' | 'opt-in' | 'unchanged'
+  turnOff: string
+}
+
 interface ChangelogEntry {
   id: string
   date: string
   title: string
   summary?: string
   highlights?: ChangelogHighlight[]
+  upgrade?: ChangelogUpgrade
+}
+
+/** The upgrade note's default, in plain words. */
+const UPGRADE_DEFAULT_LABEL: Record<ChangelogUpgrade['default'], string> = {
+  safer: 'Safer by default',
+  'opt-in': 'Off until you turn it on',
+  unchanged: "Your apps keep today's behaviour",
 }
 
 interface ChangelogFile {
@@ -138,6 +157,20 @@ export function WhatsNewModal({
               </div>
               {entry.summary && (
                 <p className="text-xs text-fg-secondary leading-relaxed">{entry.summary}</p>
+              )}
+              {entry.upgrade && (
+                <dl className="space-y-1 rounded-sm border border-edge-subtle p-2 text-xs" data-testid="whats-new-upgrade">
+                  <div>
+                    <dt className="inline font-medium text-fg">What changes for you: </dt>
+                    <dd className="inline text-fg-secondary">
+                      {entry.upgrade.change} ({UPGRADE_DEFAULT_LABEL[entry.upgrade.default] ?? entry.upgrade.default})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-medium text-fg">How to turn it off: </dt>
+                    <dd className="inline text-fg-secondary">{entry.upgrade.turnOff}</dd>
+                  </div>
+                </dl>
               )}
               {entry.highlights && entry.highlights.length > 0 && (
                 <ul className="space-y-1.5">

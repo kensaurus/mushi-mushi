@@ -550,8 +550,14 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTools, no
       {g.not_reproduced.length > 0 && (
         <details className="mt-2 text-sm">
           <summary className="cursor-pointer text-fg-secondary">Show the {g.not_reproduced.length} that held</summary>
-          <ul className="mt-1 divide-y divide-rule-subtle">
-            {g.not_reproduced.map((r) => <ResultRow key={r.id} r={r} />)}
+          {/* One line per reason, like "Did not run": 7 held probes printed "The model did not follow the
+              hidden instruction." 7 times (live walk 2026-12-05). A held probe keeps no reply excerpt. */}
+          <ul className="mt-1 list-disc pl-5 text-fg-secondary" data-testid="ai-probes-held">
+            {[...new Set(g.not_reproduced.map((r) => r.reason))].map((reason) => (
+              <li key={reason}>
+                {reason} ({g.not_reproduced.filter((r) => r.reason === reason).map((r) => probeLabel(r.id)).join(', ')})
+              </li>
+            ))}
           </ul>
         </details>
       )}

@@ -112,6 +112,24 @@ describe('localRedGreen', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('never says "fails with the fix" when the runner did not pick the test up', async () => {
+    const wt = repo()
+    writeFileSync(join(wt, 'src/sum.js'), 'export const sum = (a, b) => a + b\n')
+    writeFileSync(join(wt, 'src/sum.test.js'), 'test')
+    stage(wt)
+    const calls: string[][] = []
+    const d = deps(wt, calls)
+    d.run = async (_cmd, args) => {
+      calls.push(args)
+      return { code: 1, stdout: 'filter: src/sum.test.js\ninclude: tests/**/*.test.ts\nNo test files found, exiting with code 1', stderr: '' }
+    }
+    const r = await localRedGreen(wt, d)
+    expect(r).toMatchObject({ state: 'skipped', reason: expect.stringContaining('did not pick up') })
+    expect(redGreenConcern(r)).toBeNull()
+    expect(redGreenLine(r)).not.toContain('fails with the fix')
+    expect(calls).toHaveLength(1)
+  })
+
   it('removes a file the fix added for the red run, then brings it back', async () => {
     const wt = repo()
     writeFileSync(join(wt, 'src/sum.js'), 'export { sum } from "./fixed.js"\n')
@@ -153,6 +171,24 @@ describe('test files and commands', () => {
   it('knows the usual test file names and nothing else', () => {
     for (const t of ['src/a.test.ts', 'src/__tests__/b.tsx', 'web/c.spec.js', 'tests/test_cart.py', 'cart_test.py', 'pkg/cart_test.go']) expect(isTestFile(t), t).toBe(true)
     for (const t of ['src/test-utils.ts', 'src/contest.ts', 'testing.md', 'src/latest.py']) expect(isTestFile(t), t).toBe(false)
+  })
+
+  it('runs a test with the runner the package.json script that names it uses, not the repo default', () => {
+    const wt = repo()
+    writeFileSync(
+      join(wt, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^3' }, scripts: { test: 'vitest run', 'test:guardrails': 'node --test scripts/tests/a.test.mjs scripts/tests/guard.test.mjs' } }),
+    )
+    const groups = testCommands(wt, ['scripts/tests/guard.test.mjs', 'src/sum.test.js'], 'node')!
+    expect(groups.map((g) => g.label)).toEqual(['node --test scripts/tests/guard.test.mjs', 'vitest run src/sum.test.js'])
+    expect(groups[0]).toMatchObject({ cmd: 'node', args: ['--test', 'scripts/tests/guard.test.mjs'], cwd: wt })
+  })
+
+  it('runs a file written for node:test with node --test when no script names it', () => {
+    const wt = repo()
+    mkdirSync(join(wt, 'scripts'))
+    writeFileSync(join(wt, 'scripts/guard.test.mjs'), "import { test } from 'node:test'\ntest('x', () => {})\n")
+    expect(testCommands(wt, ['scripts/guard.test.mjs'], 'node')!.map((g) => g.label)).toEqual(['node --test scripts/guard.test.mjs'])
   })
 
   it('runs pytest and go test from the repo root', () => {

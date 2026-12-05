@@ -1389,10 +1389,11 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const pid = activeProject.id
 
     const [integrationRes, attemptsRes, codebaseRes, reposRes, settingsRes] = await Promise.all([
+      // Columns are integration_type / is_active (one row per type per project).
       db.from('project_integrations')
-        .select('provider, enabled, config')
+        .select('integration_type, is_active, config')
         .eq('project_id', pid)
-        .eq('provider', 'github')
+        .eq('integration_type', 'github')
         .maybeSingle(),
       // Same window and rule as /repo/overview (repo-branch-counts.ts), so the
       // snapshot tiles and the header chips cannot disagree (console QA #243).
@@ -1436,7 +1437,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       settingsRes.data?.github_repo_url ??
       null
     // hasGithubApp: GitHub App installation on any linked repo OR the legacy enabled flag
-    const hasGithubApp = repoRows.some((r) => r.github_app_installation_id) || !!(integration?.enabled)
+    const hasGithubApp = repoRows.some((r) => r.github_app_installation_id) || !!(integration?.is_active)
     const indexedFiles = codebaseRes.count ?? 0
     const lastIndexedAt = codebaseRes.data?.[0]?.updated_at ?? null
 

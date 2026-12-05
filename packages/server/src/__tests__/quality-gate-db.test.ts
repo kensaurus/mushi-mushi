@@ -125,6 +125,21 @@ describe('evaluateFixQuality', () => {
     expect(read).toBe(1)
   })
 
+  // ADR 0122: a fresh verdict that waits for a side-by-side look is asked again, so the look counts once it lands.
+  it('checks again at once while the stored verdict waits for a side-by-side look', async () => {
+    let read = 0
+    const files = async () => {
+      read++
+      return uiFiles()
+    }
+    const screens = (needsPairwise: string[]) => [{ id: 'screens', status: 'needs_person', label: 'Screens', detail: '', evidence: { compared: 0, needsPairwise } }]
+    const fresh = { verdict: 'needs_you', reasons: [], ui_touched: true, model: 'composer-2.5', agent: 'cursor', head_sha: HEAD, approved_at: null, approved_by: null, evaluated_at: new Date(NOW.getTime() - 60_000).toISOString() }
+    await evaluateFixQuality(db({ existing: { ...fresh, checks: screens([]) } }).db, { attempt, headSha: HEAD, files, now: NOW })
+    expect(read).toBe(0)
+    await evaluateFixQuality(db({ existing: { ...fresh, checks: screens(['/settings']) } }).db, { attempt, headSha: HEAD, files, now: NOW })
+    expect(read).toBe(1)
+  })
+
   it('a capture of another head, another fix, another app, or one that ended before the verdict does not re-check', async () => {
     let read = 0
     const files = async () => {

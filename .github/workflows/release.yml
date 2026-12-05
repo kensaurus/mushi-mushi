@@ -300,13 +300,20 @@ jobs:
           BEFORE: ${{ github.event.before }}
           NPM_CONFIG_PROVENANCE: true
         run: |
-          # The action left the workspace on its version branch; go back to the pushed commit.
+          # The action left the workspace on its version branch, and the changelog steps below
+          # commit there. Build the snapshot from the pushed commit, then return to that branch
+          # whatever happens (release 5 left HEAD detached, so the changelog commit refused).
+          # The snapshot only edits tracked files, plus any CHANGELOG.md it creates.
+          version_branch=$(git rev-parse --abbrev-ref HEAD)
+          trap 'git checkout --force "$version_branch" && git clean -fq -- "*CHANGELOG.md"' EXIT
           git checkout --force "$GITHUB_SHA"
           if [ "$(node scripts/npm-soak.mjs --changed "$BEFORE")" != "yes" ]; then
             echo "No published package or changeset changed in this push: the -next build on npm stays."
             exit 0
           fi
           pnpm release:next
+          # "published successfully" is not proof: wait until npm serves every -next version.
+          node scripts/npm-soak.mjs --published
 
       # POST-PUBLISH STEPS: each is independent of the others, so each runs
       # once the changesets step succeeded even if another post-publish step

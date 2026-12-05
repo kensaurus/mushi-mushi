@@ -238,6 +238,15 @@ describe('WorkersPanel', () => {
     // A revoked machine's account is masked inside the fold too.
     expect(fold.textContent).toContain('o***@e***.com')
     expect(fold.textContent).not.toContain('old@example.com')
+    // A revoked machine takes nothing: no stale checks, sandbox sentence or limits per card (2026-12-05).
+    for (const id of ['h2', 'h3']) {
+      const card = q(`worker-host-${id}`)!
+      expect(card.querySelector(`[data-testid="worker-host-${id}-checks"], [data-testid="worker-host-${id}-sandbox"], [data-testid="worker-host-${id}-update-cli"]`)).toBeNull()
+      expect(card.textContent).not.toContain('Limits:')
+    }
+    // The live machine keeps them (its owner's limit fields included).
+    expect(liveList.querySelector('[data-testid="worker-host-h1-checks"], [data-testid="worker-host-h1-update-cli"]')).not.toBeNull()
+    expect(q('worker-host-h1-max-agents')).not.toBeNull()
   })
 
   it('names a Claude Code worker\'s account, with no Cursor account switch (2026-11-20)', async () => {
@@ -1103,6 +1112,30 @@ describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
       method: 'PUT',
       body: { routing: { paused: false, allowUnmetered: false, accounts: [{ id: 'spare', priority: 1, enabled: true, capFirst: 98, capOther: 98 }, { id: 'main', priority: 2, enabled: false, capFirst: 98, capOther: 98 }] } },
     })
+  })
+
+  it('reads as accounts and meters: the order and limits fold under one line, Stop all stays in view (2026-12-05)', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const edit = q('worker-host-h1-who-pays-edit') as HTMLDetailsElement
+    expect(edit.tagName).toBe('DETAILS')
+    expect(edit.open).toBe(false)
+    expect(edit.querySelector('summary')!.textContent).toBe('Change the order and limits')
+    // Every owner control is inside the fold: the number fields, Stop per account, the options and Save.
+    for (const id of ['main-cap-first', 'main-cap-other', 'main-toggle', 'spare-toggle', 'auto', 'save']) {
+      expect(edit.contains(q(`worker-host-h1-who-pays-${id}`))).toBe(true)
+    }
+    // The read rows hold no field and no button; the emergency stop is outside the fold.
+    for (const row of ['main', 'spare']) expect(q(`worker-host-h1-who-pays-${row}`)!.querySelector('input, button')).toBeNull()
+    const stopAll = q('worker-host-h1-who-pays-stop-all')!
+    expect(edit.contains(stopAll)).toBe(false)
+    // Field labels name the meter they stop, the way the row names it.
+    expect(edit.textContent).toContain("Cursor's models: stop at %")
+    expect(edit.textContent).toContain('Other models: stop at %')
+    // An unsaved change keeps the fold open and says so.
+    await click(q('worker-host-h1-who-pays-main-toggle'))
+    expect(edit.open).toBe(true)
+    expect(edit.querySelector('summary')!.textContent).toBe('Change the order and limits (not saved yet)')
   })
 
   it('Stop all asks first and sends the reason; someone else only reads', async () => {

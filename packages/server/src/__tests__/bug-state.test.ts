@@ -281,6 +281,16 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'live', label: 'Live' })
   })
 
+  it('a fix shipped inside another PR says Shipped, not Merged (ADR 0119, live walk 2026-12-05)', () => {
+    const batch = stateOf({ ...PERSON, status: 'fixed' }, [
+      attempt({ status: 'completed', pr_url: 'u', pr_number: 1391, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T11:58:37Z', merged_via_pr_number: 1392 }),
+    ])
+    expect(batch).toMatchObject({ state: 'merged', label: 'Shipped' })
+    expect(batch.line).toBe('The fix shipped in PR #1392. Mushi Mushi has not seen it in production yet.')
+    const own = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })])
+    expect(own).toMatchObject({ state: 'merged', label: 'Merged' })
+  })
+
   it('Verified reads Live, never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
     for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
       const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
@@ -448,6 +458,13 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     // Live 2026-12-04: Needs you read "The root ." for this reason.
     const reason = `${NEEDS}The root \`.mcp.json\` launches \`mushi-stdio\` with \`@mushi-mushi/mcp@latest\`. Confirm the version.`
     expect(agentReasonHead(reason)).toBe('The root .mcp.json launches mushi-stdio with @mushi-mushi/mcp@latest.')
+  })
+
+  it('the quote keeps globs, snake_case and "#" in the text; only emphasis marks go (live 2026-12-05)', () => {
+    // Read "ETAXPAYSTEPS / ETAXUNVERIFIE" and "Bash()" before.
+    const reason = `${NEEDS}Replace \`Bash(*)\` and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a **narrow** _one-line_ change.`
+    expect(agentReasonHead(reason)).toBe('Replace Bash(*) and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a narrow one-line change.')
+    expect(agentReasonHead(`${NEEDS}## Decide\n> The **tier** is yours.`)).toBe('Decide The tier is yours.')
   })
 
   it('the other verdicts keep their lines', () => {

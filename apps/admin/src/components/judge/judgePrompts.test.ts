@@ -4,7 +4,14 @@
  * in use beside a test at 50%. Trend: one week drew a single dot on an empty 12-week chart.
  */
 import { describe, expect, it } from 'vitest'
-import { canDrawTrend, groupJudgePrompts, promptGradesLinked, type JudgePromptRow } from './judgePrompts'
+import {
+  canDrawTrend,
+  groupJudgePrompts,
+  judgeChartEventsPath,
+  judgeTrendWindow,
+  promptGradesLinked,
+  type JudgePromptRow,
+} from './judgePrompts'
 
 function row(stage: string, version: string, extra: Partial<JudgePromptRow> = {}): JudgePromptRow {
   return {
@@ -62,5 +69,39 @@ describe('canDrawTrend', () => {
     expect(canDrawTrend(0)).toBe(false)
     expect(canDrawTrend(1)).toBe(false)
     expect(canDrawTrend(2)).toBe(true)
+  })
+})
+
+describe('judgeTrendWindow', () => {
+  // Newest first, as GET /v1/admin/judge-scores returns them (live shape, 2026-12-05).
+  const weeks = [{ week_start: '2026-11-30' }, { week_start: '2026-11-23' }, { week_start: '2026-09-28' }]
+
+  it('runs from the first week to the END of the newest week', () => {
+    expect(judgeTrendWindow(weeks)).toEqual({
+      fromIso: '2026-09-28T00:00:00.000Z',
+      lastPointIso: '2026-11-30T00:00:00.000Z',
+      toIso: '2026-12-07T00:00:00.000Z',
+    })
+  })
+  it('has no window under two weeks or with a week missing its start', () => {
+    expect(judgeTrendWindow([{ week_start: '2026-11-30' }])).toBeNull()
+    expect(judgeTrendWindow([{ week_start: '2026-11-30' }, { week_start: '' }])).toBeNull()
+    expect(judgeTrendWindow([{ week_start: '2026-11-30' }, {}])).toBeNull()
+  })
+})
+
+describe('judgeChartEventsPath', () => {
+  const window = judgeTrendWindow([{ week_start: '2026-11-30' }, { week_start: '2026-09-28' }])!
+
+  it("asks for deploys and key changes in the chart's window, for this app", () => {
+    const url = new URL(judgeChartEventsPath(window, 'p-1'), 'https://x.test')
+    expect(url.pathname).toBe('/v1/admin/chart-events')
+    expect(url.searchParams.get('kinds')).toBe('deploy,byok')
+    expect(url.searchParams.get('from')).toBe('2026-09-28T00:00:00.000Z')
+    expect(url.searchParams.get('to')).toBe('2026-12-07T00:00:00.000Z')
+    expect(url.searchParams.get('project_id')).toBe('p-1')
+  })
+  it('leaves the app out when none is picked', () => {
+    expect(judgeChartEventsPath(window, null)).not.toContain('project_id')
   })
 })

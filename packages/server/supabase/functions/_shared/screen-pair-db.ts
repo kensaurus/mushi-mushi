@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PageSignals, PairPage, PairSide } from './screen-pair.ts'
+import { parsePairwiseRecord } from './screen-pairwise.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
 export type PairSideName = 'base' | 'head'
@@ -69,7 +70,7 @@ export function pageHealth(facts: HealthFacts | null | undefined): { broken: boo
   return { broken, signInNeeded: !broken && asksSignIn && !isSignInPage }
 }
 
-interface RunRow {
+export interface RunRow {
   id: string
   status: string
   started_at: string
@@ -82,6 +83,8 @@ interface SurfaceRow {
   score_confirm: number | null
   capture_hash: string | null
   facts: HealthFacts | null
+  /** ADR 0122: the side-by-side judgments, on the head row; absent before its migration. */
+  pairwise?: unknown
 }
 
 /** A branch capture stores both sides in one run: the page key is /__base__/<path> or /__head__/<path>. */
@@ -122,16 +125,21 @@ async function screenPairOf(db: SupabaseClient, projectId: string, subject: { ke
     .order('started_at', { ascending: false })
     .limit(1)
   if (error || !runs || runs.length === 0) return null
-  const run = (runs as RunRow[])[0]!
+  return screenPairOfRun(db, projectId, (runs as RunRow[])[0]!)
+}
+
+/** One branch-capture run's pair, page by page (the sweep that asks side-by-side looks reads a given run). */
+export async function screenPairOfRun(db: SupabaseClient, projectId: string, run: RunRow): Promise<PairPage[] | null> {
   const planned = (run.current_progress?.pages ?? []).map((p) => (p.path ?? '/') || '/')
   // A failed capture compared nothing: every planned page is Not checked.
   if (run.status === 'failed') return planned.map((path) => ({ path, base: null, head: null }))
-  const { data: rows, error: sErr } = await db
-    .from('ux_surfaces')
-    .select('path, score, score_confirm, capture_hash, facts')
-    .eq('run_id', run.id)
-    .limit(400)
-  if (sErr) return null
+  const read = async (columns: string) =>
+    (await db.from('ux_surfaces').select(columns).eq('run_id', run.id).limit(400)) as unknown as { data: unknown[] | null; error: { code?: string } | null }
+  let res = await read('path, score, score_confirm, capture_hash, facts, pairwise')
+  // Before migration 20261206120000 the column is missing (42703): read the pair without it.
+  if (res.error?.code === '42703') res = await read('path, score, score_confirm, capture_hash, facts')
+  if (res.error) return null
+  const rows = res.data
   const bySide = new Map<string, SurfaceRow>()
   for (const s of (rows ?? []) as SurfaceRow[]) {
     const k = splitSidePageKey(s.path)
@@ -148,7 +156,11 @@ async function screenPairOf(db: SupabaseClient, projectId: string, subject: { ke
     return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, signals: pageSignals(s.facts) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
-  return paths.map((path) => ({ path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null }))
+  return paths.map((path) => {
+    // Only a page that has a side-by-side look carries one (absent = none asked; ADR 0122).
+    const pairwise = parsePairwiseRecord(bySide.get(`head ${path}`)?.pairwise)
+    return { path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null, ...(pairwise ? { pairwise } : {}) }
+  })
 }
 
 /**

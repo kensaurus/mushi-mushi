@@ -38,6 +38,7 @@ import {
   detectCaptureSetup,
   emulatorName,
   emulatorsToStop,
+  launchFailure,
   parseAdbDevices,
   parseAdbEmulators,
   parseDensity,
@@ -304,7 +305,8 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     stage = 'launch'
     await adb(['-s', dev, 'shell', 'pm', 'clear', t.appId], 60_000)
     const launch = await adb(['-s', dev, 'shell', 'monkey', '-p', t.appId, '-c', 'android.intent.category.LAUNCHER', '1'], 30_000)
-    if (launch.code !== 0 || /No activities found/i.test(launch.stdout)) throw new Stop('launch', `${t.appId} has no launcher screen`)
+    const notOpened = launchFailure(launch, t.appId, failureTail(launch, 200))
+    if (notOpened) throw new Stop(notOpened.stage, notOpened.message)
     let pid = ''
     for (let i = 0; i < 30 && !pid; i++) {
       pid = (await adb(['-s', dev, 'shell', 'pidof', t.appId], 10_000)).stdout.trim().split(/\s+/)[0] ?? ''

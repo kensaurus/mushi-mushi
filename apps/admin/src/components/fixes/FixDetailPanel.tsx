@@ -24,6 +24,7 @@ import { useToast } from '../../lib/toast'
 import { describeCiRefresh, type CiRefreshResult } from '../../lib/fixRetry'
 import { canLinkShippedIn } from '../../lib/shippedIn'
 import { ShippedInForm, ShippedInLink } from './ShippedInForm'
+import { AskForChanges } from './AskForChanges'
 import * as Sentry from '@sentry/react'
 
 interface InventoryActionSummary {
@@ -143,6 +144,8 @@ export function FixDetailPanel({
             {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} ↗`}
           </a>
         )}
+        {/* Close the open PR and do the fix again with what the person wants changed (2026-12-05). */}
+        {!isInFlight && <AskForChanges fix={fix} onDone={onRefreshed} />}
         {/* The merged PR its change shipped in, when its own PR closed unmerged (F1). */}
         <ShippedInLink fix={fix} />
         {fix.pr_url && (

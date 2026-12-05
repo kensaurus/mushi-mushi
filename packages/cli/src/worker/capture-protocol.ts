@@ -360,6 +360,22 @@ export function emulatorsToStop(s: { started: boolean; serial: string | null; be
   return s.now.filter((e) => !s.before.includes(e))
 }
 
+/**
+ * Pure: why opening the app failed, from the answer to `adb shell monkey -p <id> -c LAUNCHER 1`, or
+ * null when it opened. Only monkey's "No activities found" means the app has no launcher screen; an
+ * adb error means the emulator went away (2026-12-05: an emulator that vanished mid-capture was
+ * reported as "<app> has no launcher screen", for an app that had opened an hour before).
+ */
+export function launchFailure(r: { code: number | null; stdout: string; stderr: string }, appId: string, tail: string): { stage: 'device' | 'launch'; message: string } | null {
+  if (/No activities found/i.test(r.stdout)) return { stage: 'launch', message: `${appId} has no launcher screen` }
+  if (r.code === 0) return null
+  const why = tail ? `: ${tail}` : ''
+  if (/device .*not found|device offline|no devices\/emulators|device still connecting|error: closed/i.test(`${r.stdout} ${r.stderr}`)) {
+    return { stage: 'device', message: `the emulator stopped answering while opening ${appId}${why}` }
+  }
+  return { stage: 'launch', message: `${appId} did not open${why}` }
+}
+
 /** Pure: the installed app's version and build from `dumpsys package <id>`. */
 export function parseDumpsysVersion(out: string): { versionName: string | null; versionCode: string | null } {
   const clean = out.replace(/\r/g, '')

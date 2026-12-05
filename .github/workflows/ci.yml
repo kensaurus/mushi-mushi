@@ -116,6 +116,14 @@ jobs:
           node-version: 24
       - name: Check changed packages have a changeset
         run: node scripts/check-changeset-coverage.mjs --base origin/master
+      # 2026-12-05 (OSS release safety): a PR that changes what Mushi does to
+      # customers' apps, repos or sites (merge, revert, autofix, quality gate,
+      # safety stops, SDK config, project_settings defaults) carries an upgrade
+      # note in What's new, or says why none is needed in its body.
+      - name: Check hosted behaviour changes carry an upgrade note
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-behaviour-change-note.mjs --base origin/master
 
   # COMPATIBILITY GATE: every published package promises `engines.node:
   # ">=20.19.0"`, but the build job runs Node 24 only. Pack the CLI and MCP
@@ -226,6 +234,11 @@ jobs:
         # read-yaml-file@1.1.0 lost js-yaml's safeLoad and broke the Release
         # workflow after #380 had already merged and deployed.
         run: pnpm check:dependency-overrides
+
+      - name: Check release flags are in date
+        # ADR 0122: a release flag lives at most 30 days; past its removeBy
+        # date it fails here, so flag debt cannot pile up.
+        run: node scripts/check-ring-flags.mjs
 
       - name: Check workflow expressions
         # The `secrets` context is invalid inside a step-level `if:`. GitHub

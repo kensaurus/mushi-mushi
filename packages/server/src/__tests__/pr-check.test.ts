@@ -67,6 +67,25 @@ describe('evaluatePrCheck', () => {
     expect(held.title).toBe('Needs you: held. /settings fell 2 on two judgments of each side (noise ±0.5; the hold line is 2).')
   })
 
+  // ADR 0122, lead 2026-12-05: a side-by-side look that never came is neutral, never a hold or a stop.
+  it('a timed-out side-by-side look is an advisory Not checked: neutral on GitHub in block mode', () => {
+    const files = [added('src/Page.tsx', ['export const P = () => <p>Hello there</p>'])]
+    const pair = [page('/settings', 7, 4)]
+    const waiting = evaluatePrCheck({ files, filesComplete: true, screens: { state: 'pair', pair }, policy, pairwise: true })
+    expect(waiting.checks[0]).toMatchObject({ status: 'not_checked' })
+    expect(waiting.checks[0]!.advisory).toBeUndefined()
+    expect(checkRunOutput(waiting, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('action_required')
+    const late = evaluatePrCheck({ files, filesComplete: true, screens: { state: 'pair', pair }, policy, pairwise: true, pairwiseTimedOut: true })
+    expect(late.outcome).toBe('not_checked')
+    expect(late.checks[0]).toMatchObject({ status: 'not_checked', advisory: true, label: 'Screens not compared (timed out)' })
+    const out = checkRunOutput(late, { mode: 'block', override: null, detailsUrl: 'u' })
+    expect(out.conclusion).toBe('neutral')
+    expect(out.title).toContain('Screens not compared (timed out)')
+    // Another gap or a hold keeps its weight.
+    expect(conclusionFor('hold', 'block', null, true)).toBe('failure')
+    expect(conclusionFor('not_checked', 'block', null, false)).toBe('action_required')
+  })
+
   it('holds on a comprehension or destructive rule, listing file and line in the check text', () => {
     const r = run(
       [added('src/D.tsx', ['export function Row() {', '  const [remove, setRemove] = useState(() => new Set(all))', '  return <button onClick={() => setConfirm(true)}>Remove selected</button>', '}'])],

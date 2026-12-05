@@ -41,6 +41,7 @@ import {
 import { buildOpsMessage, escapeMrkdwn, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
 import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
+import { checkDbMemory, readProjectMetrics, type DbMemoryLevel } from '../../_shared/db-memory-alert.ts'
 
 const log = rootLog.child('ops-sweep')
 
@@ -54,6 +55,8 @@ export interface SweepDeps extends SlackCallDeps {
   everyRun?: boolean
   /** The operator notifier (tests stub it). */
   notify?: (args: NotifyArgs) => Promise<number>
+  /** Reads the database host's metrics (tests stub it; default: this project's endpoint). */
+  readMetrics?: () => Promise<string | null>
 }
 
 function adminBase(deps: SweepDeps): string | null {
@@ -367,11 +370,14 @@ export interface SweepResult {
   weekly: number
   stuckCrons: number
   staleDrift: number
+  dbMemory: DbMemoryLevel | 'skipped'
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0 }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0, dbMemory: 'skipped' }
+  // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
+  out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator).catch(() => 'skipped' as const)
   // Missed alerts (ADR 0120), once an hour: stuck crons go to the operator, stale drift to the digest.
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)

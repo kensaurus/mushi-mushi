@@ -120,12 +120,19 @@ describe('SecurityPage', () => {
     expect(host.querySelector('[data-testid="security-pr-checks"]')).toBeNull()
   })
 
-  it('says when the last fix of an open finding stopped, with why and a link to it', () => {
-    state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa1', why: 'Agent says this needs a person: no migration in view.', at: '2026-12-05T04:23:28Z' } })] })
+  it('says when the last fix of an open finding stopped, why in words, and links to it', () => {
+    // The live text (2026-12-05): the worker's raw error with its verdict token and a cut marker.
+    const raw = 'Agent says this needs a person: Mushi verdict: needs_human The report is Mushi\'s "Made outside your migrations" check: a live row-level security policy that no SQL file creates. E [cut]'
+    state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa1', why: raw, at: '2026-12-05T04:23:28Z' } })] })
     render()
     const line = host.querySelector('[data-testid="security-fix-stopped"]')!
-    expect(line.textContent).toContain('The last fix stopped: Agent says this needs a person: no migration in view.')
+    expect(line.textContent).toBe('The last fix stopped. The agent needs a decision from you. See the attempt')
+    expect(line.textContent).not.toMatch(/needs_human|\[cut\]|Mushi verdict/)
     expect(line.querySelector('a')!.getAttribute('href')).toBe('/fixes?view=attempts&fix=fa1')
+    // A reason no rule knows is not printed raw: the attempt holds it.
+    state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa2', why: 'Qwz plover said nothing a rule knows. [cut]', at: '2026-12-05T04:23:28Z' } })] })
+    render()
+    expect(host.querySelector('[data-testid="security-fix-stopped"]')!.textContent).toBe('The last fix stopped. See the attempt')
     // A finding with nothing stopped says nothing extra.
     state.data = response({ findings: [finding({})] })
     render()

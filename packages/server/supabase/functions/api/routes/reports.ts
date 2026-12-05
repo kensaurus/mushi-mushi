@@ -1174,9 +1174,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // pipeline, providing statistical provenance ("X σ above baseline") for diagnoses.
       db
         .from('anomaly_detections')
-        .select('metric_name, dimension, baseline_mean, baseline_std, score, threshold, ts')
+        // `ts` keeps the response field the console reads; the column is detected_at.
+        .select('metric_name, baseline_mean, baseline_std, score, threshold, value, ts:detected_at')
         .eq('auto_report_id', reportId)
-        .order('ts', { ascending: false })
+        .order('detected_at', { ascending: false })
         .limit(5),
       // The header's Project chip shows the name, not an 8-char uuid prefix.
       db.from('projects').select('name').eq('id', data.project_id as string).maybeSingle(),

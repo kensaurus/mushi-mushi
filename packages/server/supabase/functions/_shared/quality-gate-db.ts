@@ -27,6 +27,8 @@ import {
   type QualityVerdict,
 } from './quality-gate.ts'
 import { screenPairFor } from './screen-pair-db.ts'
+import { pagesAwaitingLook, PAIRWISE_WAIT_MS } from './screen-pairwise.ts'
+import { releaseFlagOn } from './rollout.ts'
 import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
@@ -205,6 +207,23 @@ async function capturedSince(db: SupabaseClient, attempt: QualityAttempt, headSh
   return !!data && (data as unknown[]).length > 0
 }
 
+/** The newest finished branch capture of this head ended more than `ms` ago (ADR 0122's look wait). */
+async function captureOlderThan(db: SupabaseClient, attempt: QualityAttempt, headSha: string, now: Date, ms: number): Promise<boolean> {
+  const { data } = await db
+    .from('ux_runs')
+    .select('finished_at')
+    .eq('project_id', attempt.project_id)
+    .eq('kind', 'scorecard')
+    .eq('current_progress->>kind', 'branch_capture')
+    .eq('current_progress->>fix_attempt_id', attempt.id)
+    .eq('current_progress->>head_sha', headSha)
+    .not('finished_at', 'is', null)
+    .order('finished_at', { ascending: false })
+    .limit(1)
+  const at = Date.parse(((data ?? []) as Array<{ finished_at?: string | null }>)[0]?.finished_at ?? '')
+  return Number.isFinite(at) && now.getTime() - at >= ms
+}
+
 /** Pure: add what happens to the screens check next to its detail and the not-checked list. */
 export function noteOnScreens(result: QualityResult, note: string): void {
   const c = result.checks.find((x) => x.id === 'screens')
@@ -260,12 +279,14 @@ export async function evaluateFixQuality(
   const policy = await loadQualityPolicy(db, attempt.project_id)
   if (!policy) return null
   const existing = await readQuality(db, attempt.id, headSha)
-  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
+  // ADR 0122: a verdict still waiting for a side-by-side look is asked again, so the look counts once it lands.
+  if (existing && !input.force && now.getTime() - Date.parse(existing.evaluatedAt) < QUALITY_RECHECK_MS && pagesAwaitingLook(existing.checks).length === 0 && !(await capturedSince(db, attempt, headSha, existing.evaluatedAt))) {
     return { policy, quality: existing }
   }
 
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
+  const pairwise = await releaseFlagOn(db, attempt.project_id, 'pairwise_screen_hold')
   const [screenPair, journeys, modelRecord, aiReview] = await Promise.all([
     screenPairFor(db, attempt.project_id, attempt.id, headSha),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
@@ -283,6 +304,10 @@ export async function evaluateFixQuality(
     title: input.title,
     modelRecord,
     aiReview,
+    // ADR 0122: a judge drop holds only when the side-by-side look agrees (ring 0 first).
+    pairwise,
+    // Past the wait a missing look is no longer awaited: the fix still waits for a person, and says why.
+    pairwiseTimedOut: pairwise && screenPair !== null ? await captureOlderThan(db, attempt, headSha, now, PAIRWISE_WAIT_MS) : false,
   })
   // A screen change with no capture of this head: queue one for a worker of the app (ADR 0112), and say
   // on the fix what happens next, or why it cannot (no serve command, no pull request).

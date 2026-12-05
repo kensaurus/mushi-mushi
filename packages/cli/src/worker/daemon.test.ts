@@ -433,11 +433,11 @@ describe('a first-time user test the console queued (ADR 0053 amendment)', () =>
   it('says in its heartbeat that it runs these tests only when it can', async () => {
     const without = harness()
     await without.daemon.tick()
-    // Every daemon of this version fixes combined claims (ADR 0111): fix_together is always there.
-    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together'])
+    // Every daemon of this version fixes combined claims (ADR 0111) and passes a person's changes to its agent.
+    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer'])
     const able = harness({ freshEyes: async () => ({ result: 'ran', detail: 'ok' }) })
     await able.daemon.tick()
-    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fresh_eyes', 'fresh_eyes_persona', 'fix_together'])
+    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fresh_eyes', 'fresh_eyes_persona', 'fix_together', 'person_answer'])
   })
 
   it('a fix lane runs it before its own work, reports ran, and never logs the test account', async () => {

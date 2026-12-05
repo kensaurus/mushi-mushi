@@ -227,3 +227,35 @@ describe('#98 #99 #243 one set of numbers on /repo', () => {
     expect(stats.topPriorityTo).toBe('/repo?tab=branches&status=ci_failed')
   })
 })
+
+describe('/repo/stats reads the legacy GitHub integration by its real columns', () => {
+  // project_integrations has integration_type / is_active, not provider / enabled.
+  // The old select failed, so a project connected only through the legacy
+  // integration read as "no repo" and "GitHub disconnected".
+  beforeEach(() => {
+    db = makeFakeDb({
+      fix_attempts: [],
+      project_repos: [],
+      project_settings: [{ project_id: P }],
+      project_integrations: [
+        {
+          project_id: P,
+          integration_type: 'github',
+          is_active: true,
+          config: { repo_url: 'https://github.com/o/legacy' },
+        },
+      ],
+      project_codebase_files: [],
+    })
+  })
+
+  it('finds the repo and the active flag', async () => {
+    const stats = (await call('GET', '/v1/admin/repo/stats')).json.data
+    expect(stats).toMatchObject({
+      hasRepo: true,
+      repoUrl: 'https://github.com/o/legacy',
+      hasGithubApp: true,
+      topPriority: 'healthy',
+    })
+  })
+})

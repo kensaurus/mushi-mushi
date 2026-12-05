@@ -146,7 +146,6 @@
   "components/mcp/McpToolCard.tsx": 1,
   "components/motion/MotionSegmentedControl.tsx": 1,
   "components/notifications/ReporterChannelsCard.tsx": 1,
-  "components/onboarding/FirstDiagnosisScreen.tsx": 2,
   "components/onboarding/SetupProgressRail.tsx": 1,
   "components/ops/SlackBotCard.tsx": 2,
   "components/pdca-flow/PdcaStepNode.tsx": 2,

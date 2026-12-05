@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { mapShape } from './ScreensMap'
+import { mapShape, tileStatus } from './ScreensMap'
+import type { UxScorecardRow } from '../../lib/uxScorecard'
+
+// Live re-score 2026-12-05: a capture's 23 unscored screens read "Nothing to fix" on the Overview.
+describe("a screen's line under its picture", () => {
+  const none = { serious: 0, other: 0 }
+  const row = {} as UxScorecardRow
+
+  it('says Not scored for a screen Claude never reviewed, never Nothing to fix', () => {
+    expect(tileStatus({ row: null }, null, none)).toBe('Not scored')
+  })
+
+  it('keeps Nothing to fix for a reviewed screen with no problems', () => {
+    expect(tileStatus({ row }, null, none)).toBe('Nothing to fix')
+  })
+
+  it('names why a screen was left out before anything else', () => {
+    expect(tileStatus({ row: null, notChecked: 'its link did not open' }, null, none)).toBe('Not checked')
+    expect(tileStatus({ row: null, notFound: true }, null, none)).toBe('Not found on your site')
+    expect(tileStatus({ row: null, notLoaded: true }, null, none)).toBe('Did not finish loading')
+    expect(tileStatus({ row }, 'Launch screen', none)).toBe('Same as Launch screen')
+  })
+})
 
 // ADR 0078: a desktop capture forced into a 9:16 box showed a thin slice of the page.
 describe("the screen grid takes the pictures' own shape", () => {

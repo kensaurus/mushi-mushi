@@ -194,6 +194,20 @@ describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
     assert.ok(release.indexOf('- name: Publish the soak build to next') > release.indexOf('publish: pnpm release'))
   })
 
+  it('the soak step returns to the version branch, so the changelog commit can push', () => {
+    const s = step('Publish the soak build to next')
+    assert.match(s, /version_branch=\$\(git rev-parse --abbrev-ref HEAD\)/)
+    assert.match(s, /trap 'git checkout --force "\$version_branch"[^']*' EXIT/)
+    assert.ok(s.indexOf('trap ') < s.indexOf('git checkout --force "$GITHUB_SHA"'), 'the trap is set before leaving the branch')
+    assert.ok(release.indexOf('- name: Publish the soak build to next') < release.indexOf('- name: Commit aggregated changelog'))
+  })
+
+  it('a soak publish is verified on npm, not taken from the publisher\'s word', () => {
+    const s = step('Publish the soak build to next')
+    assert.match(s, /node scripts\/npm-soak\.mjs --published/)
+    assert.ok(s.indexOf('pnpm release:next') < s.indexOf('npm-soak.mjs --published'))
+  })
+
   it('latest waits for the 48 h soak, checked before anything publishes', () => {
     const s = step('Refuse latest before the 48 h soak')
     assert.match(s, /node scripts\/npm-soak\.mjs --check/)

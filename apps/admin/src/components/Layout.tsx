@@ -549,12 +549,16 @@ export function Layout({ children }: { children: ReactNode }) {
     return groups.filter((g) => g.items.length > 0)
   }
 
-  /** A page row with a "13 ›" toggle and its sub-pages under it, folded unless you are in that family. */
+  /**
+   * A page row with a "›" toggle and its sub-pages under it, folded unless you are in that family.
+   * The number of sub-pages is in the toggle's name and tooltip only: a bare "1" beside "Apps"
+   * read as "1 app" to a new account that had none (live walk 2026-12-05), like a badge count.
+   */
   function renderParentWithChildren(item: NavItem, kids: ChildGroup[], where: 'more' | 'sidebar') {
     const open = moreParentOpen(item.path)
     const kidCount = kids.reduce((n, cg) => n + cg.items.length, 0)
     const listId = `nav-${where}-children-${item.path.replace(/\W+/g, '-')}`
-    const toggleLabel = `${open ? 'Hide' : 'Show'} the ${kidCount} pages under ${item.label}`
+    const toggleLabel = `${open ? 'Hide' : 'Show'} ${kidCount === 1 ? 'the page' : `the ${kidCount} pages`} under ${item.label}`
     return (
       <Fragment key={item.path}>
         <div className="flex items-center">
@@ -567,9 +571,8 @@ export function Layout({ children }: { children: ReactNode }) {
             aria-label={toggleLabel}
             title={toggleLabel}
             data-testid={where === 'more' ? 'nav-more-children-toggle' : 'nav-children-toggle'}
-            className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-2xs tabular-nums text-fg-muted hover:bg-surface-overlay/40 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-fg-muted max-sm:min-h-10 max-sm:min-w-10 hover:bg-surface-overlay/40 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
-            {kidCount}
             <IconChevronRight className={`h-3 w-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
         </div>

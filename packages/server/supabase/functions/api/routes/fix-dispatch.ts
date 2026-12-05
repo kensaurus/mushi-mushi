@@ -50,6 +50,7 @@ import { sendBotMessage } from '../../_shared/slack.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
+import { parsePersonAnswer } from '../../_shared/person-answer.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -95,6 +96,10 @@ export interface FixDispatchBody {
   // dropped it and every Cursor run opened a PR. Absent = the app's
   // cursor_auto_create_pr setting.
   cursorAutoCreatePR?: boolean | null;
+  // "Answer and try again" on a "Your decision" row: the person's answer to
+  // the agent's question, kept in dispatch_metadata.person_answer and put in
+  // the retry's prompt (person-answer.ts). Console sessions only.
+  answer?: string | null;
 }
 
 export interface FixDispatchRequest {
@@ -147,6 +152,13 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       },
       400,
     );
+  }
+  // A person's answer is their decision for this fix: a console session sends it.
+  // A key only asks for a fix (ADR 0088); it never answers for a person.
+  const answer = parsePersonAnswer(body.answer);
+  if (!answer.ok) return c.json({ ok: false, error: { code: 'INVALID_ANSWER', message: answer.message } }, 400);
+  if (answer.text && c.get('authMethod') !== 'jwt') {
+    return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi console. A key cannot answer for a person.' } }, 403);
   }
   const targetRepoId = body.targetRepoId ?? null;
   if (
@@ -471,6 +483,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         ...(targetRepo
           ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
           : {}),
+        ...(answer.text ? { person_answer: { text: answer.text, at: new Date().toISOString(), by: userId } } : {}),
       },
     })
     .select('id, status, created_at')
@@ -500,6 +513,11 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       err: String(err),
     });
   });
+
+  // The answer is kept with the job; the audit row says who answered, never the text.
+  if (answer.text) {
+    void logAudit(db, body.projectId, userId, 'fix.answered_and_retried', 'report', body.reportId, { dispatch_id: job.id, answer_chars: answer.text.length });
+  }
 
   // New-user path step (funnel-steps.ts); the person who asked is the actor.
   emitFirstFixDispatched(db, {

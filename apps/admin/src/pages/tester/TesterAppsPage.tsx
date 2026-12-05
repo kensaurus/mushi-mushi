@@ -14,7 +14,7 @@ import { plainApiError } from '../../lib/humanizeApiError'
 import { Btn, Badge, SegmentedControl } from '../../components/ui'
 import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { CHIP_TONE } from '../../lib/chipTone'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 
 interface BountyTier {
@@ -442,10 +442,10 @@ export function TesterAppsPage() {
             {chip !== 'all' && (
               <Btn
                 type="button"
-                variant="ghost"
+                variant="linkAccent"
                 size="sm"
                 onClick={() => { setChip('all'); setSearch('') }}
-                className={`mt-3 !px-0 !py-0 text-sm ${LINK_ACCENT}`}
+                className="mt-3 text-sm"
               >
                 Show all apps →
               </Btn>

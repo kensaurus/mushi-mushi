@@ -91,6 +91,16 @@ describe('the Merge button', () => {
     expect(mushiCheckBlocker(view({ outcome: 'pass' }), 'block')).toBeNull()
   })
 
+  it('a side-by-side look that timed out is neutral: Not checked, no merge stop (ADR 0122)', () => {
+    const timedOut = { id: 'screens' as const, status: 'not_checked' as const, advisory: true, label: 'Screens not compared (timed out)', detail: 'Screens not compared (timed out): …' }
+    const v = view({ outcome: 'not_checked', reasons: [timedOut.detail], checks: [timedOut] })
+    expect(mushiCheckBlocker(v, 'block')).toBeNull()
+    expect(mushiCheckState(v, 'block')).toMatchObject({ word: 'Not checked', tone: 'neutral', line: timedOut.detail })
+    // With any other gap beside it, the commit still waits for a person.
+    const other = { id: 'design_rules' as const, status: 'not_checked' as const, label: 'Design rules: not all read', detail: 'x' }
+    expect(mushiCheckBlocker(view({ outcome: 'not_checked', checks: [timedOut, other] }), 'block')).toContain('could not check this commit')
+  })
+
   it('a held commit is not counted ready to merge in block mode, and is in report-only mode', () => {
     const prs = [pr(view()), pr(view({ outcome: 'pass' })), pr(undefined)] as never
     expect(countMergeable(prs, 'block')).toBe(2)

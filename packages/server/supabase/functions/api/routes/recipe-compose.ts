@@ -475,7 +475,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const schemaSnapP = early(db.from('backend_schema_snapshots').select('captured_at, schema_hash').eq('project_id', projectId).order('captured_at', { ascending: false }).limit(1).maybeSingle())
   const supaSnapP = early(db.from('connector_snapshots').select('observed_at, ok').eq('project_id', projectId).eq('kind', 'supabase').eq('is_current', true).eq('ok', true).maybeSingle())
   const designP = early(loadDesignState(db, projectId, snapshot, repo, now))
-  const invP = early(db.from('inventories').select('commit_sha, validation_errors, created_at').eq('project_id', projectId).eq('is_current', true).maybeSingle())
+  const invP = early(db.from('inventories').select('commit_sha, validation_errors, ingested_at').eq('project_id', projectId).eq('is_current', true).maybeSingle())
   const nodesP = early(db.from('graph_nodes').select('id', { count: 'exact', head: true }).eq('project_id', projectId))
   const metricP = early(db.from('metric_series').select('metric_name, dimension, value, ts').eq('project_id', projectId).order('ts', { ascending: false }).limit(200))
   const releasesP = early(db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10))
@@ -519,7 +519,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
 
   // ── routes
   const [{ data: inv }, nodesRes] = await Promise.all([invP, nodesP])
-  const invRow = inv as { validation_errors?: unknown[]; commit_sha?: string | null; created_at?: string } | null
+  const invRow = inv as { validation_errors?: unknown[]; commit_sha?: string | null; ingested_at?: string } | null
   const graphNodes = (nodesRes as { count?: number | null }).count ?? 0
   const invRuns = latest.filter((r) => INVENTORY_GATES.includes(r.gate))
   const invLast = invRuns.map((r) => r.completed_at).filter(Boolean).sort().pop() ?? null

@@ -15,6 +15,7 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Btn, Checkbox, Input } from '../ui'
+import { Details } from '../ui/Details'
 import { BarCell } from '../signal/BarCell'
 import { StatusPill } from '../signal/StatusMark'
 import { useToast } from '../../lib/toast'
@@ -51,25 +52,14 @@ function AccountRow({
   account,
   entry,
   index,
-  count,
-  owner,
-  manual,
   now,
   testId,
-  onChange,
-  onMove,
 }: {
   account: WorkerAccount
   entry: AccountRoutingEntry
   index: number
-  count: number
-  owner: boolean
-  /** The owner set their own order: Up and Down move it. */
-  manual: boolean
   now: number
   testId: string
-  onChange: (e: AccountRoutingEntry) => void
-  onMove: (dir: -1 | 1) => void
 }) {
   const state = entry.enabled ? ACCOUNT_STATE[account.state] : ACCOUNT_STATE.stopped
   const rowId = `${testId}-${account.id}`
@@ -96,29 +86,64 @@ function AccountRow({
           <span data-testid={`${rowId}-usage`}>{usageText(account)}</span>
         )}
       </div>
-      {owner && (
-        <div className="flex flex-wrap items-end gap-2 pl-6">
-          {manual && (
-            <>
-              <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
-                Up
-              </Btn>
-              <Btn size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
-                Down
-              </Btn>
-            </>
-          )}
-          <div className="w-28">
-            <Input id={`${rowId}-cap-first-input`} label="Stop Cursor's at %" type="number" min={50} max={100} value={entry.capFirst} onChange={(e) => onChange({ ...entry, capFirst: Number(e.target.value) })} data-testid={`${rowId}-cap-first`} />
-          </div>
-          <div className="w-28">
-            <Input id={`${rowId}-cap-other-input`} label="Stop Other at %" type="number" min={50} max={100} value={entry.capOther} onChange={(e) => onChange({ ...entry, capOther: Number(e.target.value) })} data-testid={`${rowId}-cap-other`} />
-          </div>
-          <Btn size="sm" variant={entry.enabled ? 'ghost' : 'primary'} onClick={() => onChange({ ...entry, enabled: !entry.enabled })} data-testid={`${rowId}-toggle`}>
-            {entry.enabled ? 'Stop this account' : 'Use this account again'}
-          </Btn>
+    </li>
+  )
+}
+
+/**
+ * The owner's controls for one account, inside "Change the order and limits" (2026-12-05): on the
+ * read view they put two number fields, a Stop button per account, two options, Save and Stop all
+ * beside the meters, and "Stop Cursor's at %" broke over two lines at 1440.
+ */
+function AccountLimitsRow({
+  account,
+  entry,
+  index,
+  count,
+  manual,
+  testId,
+  onChange,
+  onMove,
+}: {
+  account: WorkerAccount
+  entry: AccountRoutingEntry
+  index: number
+  count: number
+  /** The owner set their own order: Up and Down move it. */
+  manual: boolean
+  testId: string
+  onChange: (e: AccountRoutingEntry) => void
+  onMove: (dir: -1 | 1) => void
+}) {
+  const rowId = `${testId}-${account.id}`
+  return (
+    <li className="space-y-1 py-1.5" data-testid={`${rowId}-limits`}>
+      <span className="font-medium text-fg">
+        {index + 1}. {account.id}
+      </span>
+      <div className="flex flex-wrap items-end gap-2">
+        {manual && (
+          <>
+            <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
+              Up
+            </Btn>
+            <Btn size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
+              Down
+            </Btn>
+          </>
+        )}
+        {/* Named like the meters, wide enough for one line. */}
+        <div className="w-48">
+          <Input id={`${rowId}-cap-first-input`} label="Cursor's models: stop at %" type="number" min={50} max={100} value={entry.capFirst} onChange={(e) => onChange({ ...entry, capFirst: Number(e.target.value) })} data-testid={`${rowId}-cap-first`} />
         </div>
-      )}
+        <div className="w-48">
+          <Input id={`${rowId}-cap-other-input`} label="Other models: stop at %" type="number" min={50} max={100} value={entry.capOther} onChange={(e) => onChange({ ...entry, capOther: Number(e.target.value) })} data-testid={`${rowId}-cap-other`} />
+        </div>
+        {/* A draft change like the fields: Save is the one primary. */}
+        <Btn size="sm" variant="ghost" onClick={() => onChange({ ...entry, enabled: !entry.enabled })} data-testid={`${rowId}-toggle`}>
+          {entry.enabled ? 'Stop this account' : 'Use this account again'}
+        </Btn>
+      </div>
     </li>
   )
 }
@@ -165,35 +190,46 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
         {ordered.map((entry, i) => {
           const account = byId.get(entry.id)
           if (!account) return null
-          return (
-            <AccountRow
-              key={entry.id}
-              account={account}
-              entry={entry}
-              index={i}
-              count={ordered.length}
-              owner={owner}
-              manual={!auto}
-              now={now}
-              testId={testId}
-              onChange={(e) => setDraft({ ...current, accounts: current.accounts.map((x) => (x.id === e.id ? e : x)) })}
-              onMove={(dir) => setDraft(moveAccount(current, accounts, entry.id, dir))}
-            />
-          )
+          return <AccountRow key={entry.id} account={account} entry={entry} index={i} now={now} testId={testId} />
         })}
       </ol>
       <p className="text-fg-faint" data-testid={`${testId}-terms`}>
         Each account here pays only for this machine owner&apos;s apps. Usage is read with Cursor&apos;s own usage call, which Cursor does not document. We found nothing in Cursor&apos;s terms about one person using several accounts, which does not mean it is allowed: check your plan&apos;s terms.
       </p>
       {owner ? (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span data-testid={`${testId}-auto`}>
-            <Checkbox label="Spend the account that resets first (recommended)" checked={auto} onChange={(v) => setDraft(setAutoOrder(current, accounts, v))} />
-          </span>
-          <Checkbox label="If no meter can be read, still use the first account (last resort)" checked={current.allowUnmetered} onChange={(v) => setDraft({ ...current, allowUnmetered: v })} />
-          <Btn size="sm" variant="primary" disabled={!changed} loading={busy && !confirmStopAll} onClick={() => void save(current)} data-testid={`${testId}-save`}>
-            Save order and limits
-          </Btn>
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-1 pt-1">
+          {/* The order, the limits and Stop per account fold under one line (live walk 2026-12-05); the
+              rows above stay the read view. Stop all, the emergency stop, stays in view. */}
+          <Details summary={changed ? 'Change the order and limits (not saved yet)' : 'Change the order and limits'} defaultOpen={changed} className="min-w-0 flex-1" testId={`${testId}-edit`}>
+            <ol className="divide-y divide-edge-subtle">
+              {ordered.map((entry, i) => {
+                const account = byId.get(entry.id)
+                if (!account) return null
+                return (
+                  <AccountLimitsRow
+                    key={entry.id}
+                    account={account}
+                    entry={entry}
+                    index={i}
+                    count={ordered.length}
+                    manual={!auto}
+                    testId={testId}
+                    onChange={(e) => setDraft({ ...current, accounts: current.accounts.map((x) => (x.id === e.id ? e : x)) })}
+                    onMove={(dir) => setDraft(moveAccount(current, accounts, entry.id, dir))}
+                  />
+                )
+              })}
+            </ol>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span data-testid={`${testId}-auto`}>
+                <Checkbox label="Spend the account that resets first (recommended)" checked={auto} onChange={(v) => setDraft(setAutoOrder(current, accounts, v))} />
+              </span>
+              <Checkbox label="If no meter can be read, still use the first account (last resort)" checked={current.allowUnmetered} onChange={(v) => setDraft({ ...current, allowUnmetered: v })} />
+              <Btn size="sm" variant="primary" disabled={!changed} loading={busy && !confirmStopAll} onClick={() => void save(current)} data-testid={`${testId}-save`}>
+                Save order and limits
+              </Btn>
+            </div>
+          </Details>
           {saved.paused ? (
             <Btn size="sm" variant="ghost" loading={busy} onClick={() => void save({ ...current, paused: false })} data-testid={`${testId}-resume`}>
               Use the accounts again

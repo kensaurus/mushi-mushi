@@ -22,11 +22,15 @@ import { checkRunOutput, evaluatePrCheck, PR_CHECK_NAME, waitingOutput, type Fol
 import { mushiReportIds } from './release-ship.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
+import { pairVerdict } from './screen-pair.ts'
+import { pagesAwaitingLook, PAIRWISE_WAIT_MS } from './screen-pairwise.ts'
 import { queueBranchCapture, queuePrBranchCapture } from './branch-capture-queue.ts'
 import { BRANCH_CAPTURE_QUEUED_MS, BRANCH_CAPTURE_TAKE } from './branch-capture.ts'
 import { releaseRunBudget } from './llm-reservations.ts'
 import { log } from './logger.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
+import { releaseFlagOn } from './rollout.ts'
+import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
 
 const plog = log.child('pr-check')
 
@@ -269,7 +273,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       const note = online
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded })
+      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -280,8 +285,32 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     }
     screens = { state: 'none', why: q.message }
   }
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded })
+  const policyScan = await policyScanFor(db, row.project_id, files.files)
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result)
+}
+
+/**
+ * Release flag rls_blast_radius (ADR 0122): the app's last finished Security
+ * scan's policy list, read only when the flag is on for this app and a SQL
+ * file changes a permission. Undefined = the flag is off (no Policies item).
+ */
+async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[]): Promise<{ scan: PolicyScan | null } | undefined> {
+  if (!(await releaseFlagOn(db, projectId, 'rls_blast_radius'))) return undefined
+  if (privilegeChanges(files).length === 0) return { scan: null }
+  const { data, error } = await db
+    .from('security_check_runs')
+    .select('finished_at, summary')
+    .eq('project_id', projectId)
+    .eq('status', 'done')
+    .order('finished_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) return { scan: null }
+  const run = data as { finished_at: string | null; summary: { policyRefs?: unknown } | null }
+  const refs = run.summary?.policyRefs
+  if (!run.finished_at || !Array.isArray(refs)) return { scan: null }
+  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at } }
 }
 
 async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean } | null> {
@@ -473,9 +502,12 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       // waiting: what happened to the capture?
       const run = row.screens_run_id
-        ? ((await db.from('ux_runs').select('id, status, started_at, detail').eq('id', row.screens_run_id).maybeSingle()).data as { id: string; status: string; started_at: string; detail: string | null } | null)
+        ? ((await db.from('ux_runs').select('id, status, started_at, finished_at, detail').eq('id', row.screens_run_id).maybeSingle()).data as { id: string; status: string; started_at: string; finished_at?: string | null; detail: string | null } | null)
         : null
       let screens: PrScreens | null = null
+      const pairwise = await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold')
+      let waitForLook = false
+      let pairwiseTimedOut = false
       // A fix PR shares its fix's capture: read the pair by the run's own subject.
       const fixId = run ? (((await db.from('ux_runs').select('current_progress').eq('id', run.id).maybeSingle()).data as { current_progress?: { fix_attempt_id?: string | null } } | null)?.current_progress?.fix_attempt_id ?? null) : null
       if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
@@ -483,6 +515,17 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       else if (run.status === 'done') {
         const pair = fixId ? await screenPairFor(db, row.project_id, fixId, row.head_sha) : await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
         screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
+        // ADR 0122: a confirmed drop waits for its side-by-side look, which the same ci-sync tick asks
+        // after this phase. The check stays in progress (up to PAIRWISE_WAIT_MS after the capture) and
+        // a later tick finishes it; GitHub is told once, later ticks only touch the row. Past the wait,
+        // a look that never came finishes neutral: "Screens not compared (timed out)", never a stop.
+        if (pair && pairwise && pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise.length > 0) {
+          if (now.getTime() - Date.parse(run.finished_at ?? run.started_at) >= PAIRWISE_WAIT_MS) pairwiseTimedOut = true
+          else if (pagesAwaitingLook(row.checks).length > 0) {
+            await patchRow(db, row.id, {}, now)
+            continue
+          } else waitForLook = true
+        }
       } else if (now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS && run.status === 'queued') {
         const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'
         await db.from('ux_runs').update({ status: 'failed', detail: why, finished_at: now.toISOString(), updated_at: now.toISOString() }).eq('id', run.id).eq('status', 'queued')
@@ -498,7 +541,21 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         continue
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
-      await finish(db, deps, row, policy, access, evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded }))
+      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
+      if (waitForLook) {
+        await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
+        if (access.canPostChecks && row.check_run_id) {
+          const out = waitingOutput(
+            'A screen seems worse; Mushi is comparing its old and new picture side by side.',
+            'The result replaces this when the comparison is done. If it is not done within 3 hours, the screen says Not checked.',
+          )
+          const r = await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, { status: 'in_progress', details_url: deps.detailsUrl(row.project_id, row.id), output: out })
+          if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
+        }
+        continue
+      }
+      await finish(db, deps, row, policy, access, result)
       finished++
     } catch (err) {
       plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })

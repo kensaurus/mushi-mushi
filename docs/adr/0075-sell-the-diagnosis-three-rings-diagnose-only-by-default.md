@@ -75,6 +75,13 @@ Checked before deciding (2026-11-30, in code):
   - issues under the project's event or user minimum. These become bugs, and are diagnosed, once Sentry shows they reached it.
 - They behave like every signal: no Fix button, no diagnosis or plan count until promoted, gone after 14 days. They use the same lane, the same Signals tab (the row names the setting that filed it) and the same promotion (`_shared/signal-promote.ts`).
 
+### 2026-12-06 amendment (§6, public reports wait for the team; ring 0 first, by [0122](0122-hosted-changes-ship-in-rings-with-a-widget-switch-and-one-step-rollback.md))
+
+- A report that came through the app's public channel (`reports.source` widget or sdk, or no source) is never sent to a coding agent on Mushi's own: not by the automatic fix gate, not by a lane picking work, not by the Cursor plugin on `report.classified`. It waits until a member clicks Fix it, queues it or promotes it. Reports from Sentry, checks, the CLI and the API are unchanged.
+- Why: anyone who loads an app holds its public SDK key, and a report's words reach the agent's prompt. A confident diagnosis says the cause is clear, not that the request is the owner's. GitHub's coding agent likewise never presents comments from people without write access to the agent.
+- The console's own test sample counts as public: it is stored as a widget report, and waiting for a click costs its owner nothing. Only the console's server-side test route may mark a report as that sample; the mark is dropped from reports sent with an SDK key.
+- It ships behind the release flag `public_reports_wait` (stage `ring0`, `_shared/rollout-flags.ts`), so it reaches apps in early access first and everyone after at least 24 hours and a reviewed PR. The brake is named `public_report`.
+
 ## Rejected
 
 - **Keeping "one place to improve AI-built apps" (0058).** True of the owner's use, but it explains nothing to a stranger and competes with everyone.

@@ -263,6 +263,7 @@ const NO_AI_TEXT: Record<string, string> = {
   '_shared/sentry-import.ts': 'a fixed "archived: platform outage" comment',
   '_shared/sentry-resolve-back.ts': 'fixed "resolved / archived by Mushi" comments',
   'api/helpers.ts': 'the "classification paused" notice is a template',
+  'api/routes/fix-together.ts': 'Ask for changes leaves a fixed "closed to redo with your changes" comment (REDO_PR_COMMENT)',
   'api/routes/ops.ts': 'the "Mushi can post here" test message',
   'api/routes/organizations.ts': 'the team invite mail is a template',
   'api/routes/push.ts': 'the test notification is a template',

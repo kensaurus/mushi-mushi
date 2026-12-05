@@ -19,6 +19,7 @@ merge** on the client.
 - [Client: merge precedence](#client-merge-precedence)
 - [Capture merge](#capture-merge)
 - [Banner and launcher merge](#banner-and-launcher-merge)
+- [Widget switch (ADR 0122)](#widget-switch-adr-0122)
 - [Widget draft persistence](#widget-draft-persistence)
 - [Backend endpoints](#backend-endpoints)
 - [File responsibilities](#file-responsibilities)
@@ -191,6 +192,29 @@ runtime keys where the value is not `undefined`.
 
 **Fix:** Server omits default launcher; client ignores runtime `auto` when host
 trigger is non-auto.
+
+---
+
+## Widget switch (ADR 0122)
+
+`paused` is present only while someone turned the widget off in the console
+(Health > Safety stops > Widget on your sites; the platform row is the Mushi
+operator's). `{ "paused": { "versions": null } }` covers every SDK version;
+`{ "versions": ["1.42.0"] }` covers only those.
+
+- The server reads `automation_switches` (this app's row and the platform
+  row) and leaves `paused` out when it cannot read them: an outage never
+  hides a widget. The reason a person typed stays in the console.
+- The web SDK (`widget-pause.ts`) acts only on a fresh config, never on the
+  cached copy. It unmounts, does not cache that config, and remembers the
+  pause in `localStorage` (`mushi:widget-paused:<projectId>`) for up to
+  24 hours. While it is remembered, init mounts nothing and re-reads the
+  config once; a config without `paused` clears it for the next load.
+- It reaches a site within about 6 minutes (`max-age=60`,
+  `stale-while-revalidate=300`), on that site's next page load.
+- SDK versions released before the switch ignore `paused`. For those, roll
+  the npm tag back (docs/runbooks/rollback-hosted.md).
+- `runtimeConfig: false` opts a site out, as for every console setting.
 
 ---
 

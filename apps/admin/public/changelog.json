@@ -1,6 +1,84 @@
 {
   "entries": [
     {
+      "id": "2026-12-06-ask-for-changes",
+      "date": "2026-12-06",
+      "title": "Ask for changes on a fix, and test results you can trust",
+      "summary": "When a fix is close but not right, tell Mushi what to change instead of fixing it by hand. Worker test checks and screen captures now say what really happened.",
+      "upgrade": {
+        "change": "A new \"Ask for changes\" button on a fix whose pull request is open. Pressing it closes that pull request and has the same fix done again, on the worker that made it, with your text. Nothing happens unless you press it. A worker running an older Mushi CLI is never given one: the console asks you to update it or to use Mushi cloud, and the pull request stays open.",
+        "default": "opt-in",
+        "turnOff": "Do not press Ask for changes; Merge, Close and Fix it work as before."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Ask for changes: write what to change on a fix whose pull request is open. Mushi closes that pull request and does the fix again for the same reports, with your words in the agent's instructions. A combined fix stays combined."
+        },
+        {
+          "tone": "fix",
+          "text": "A worker checks the test its agent wrote with the runner your repo uses for that file (the package.json script that names it, node --test, or the package's vitest or jest). When that runner finds no test files, the check says skipped, not that the test fails with the fix. Update the CLI to get this."
+        },
+        {
+          "tone": "fix",
+          "text": "Screens: a screen Claude never scored says Not scored, not Nothing to fix."
+        },
+        {
+          "tone": "fix",
+          "text": "A phone capture that loses the emulator while opening your app now counts as a device problem, not as your app having no start screen."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-06-release-safety",
+      "date": "2026-12-06",
+      "title": "Turn the widget off yourself, and choose to get Mushi changes first",
+      "summary": "If a Mushi Mushi release ever misbehaves on your site, you can now switch the widget off yourself, for every SDK version or only the one at fault. Mushi's own releases now fail their deploy when the API does not answer, and roll back in one step.",
+      "upgrade": {
+        "change": "Two new controls in Health > Safety stops, both off until you turn them on: \"Widget on your sites\" (turn the widget off) and \"Get Mushi changes first\" (early access to changes in how Mushi holds, merges or reverts fixes). Nothing changes for your app unless you use them.",
+        "default": "opt-in",
+        "turnOff": "In Health > Safety stops, untick \"Turn the widget off\" or \"Get Mushi changes first\" and save with a reason."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Widget on your sites: an owner or admin turns the widget off on the app's sites, for every SDK version or for listed versions, with a reason that goes to the audit log. Sites stop showing it within about 6 minutes."
+        },
+        {
+          "tone": "note",
+          "text": "The switch works in the web SDK release that announces it and every later one. If Mushi cannot be reached, the widget stays on: an outage never hides it."
+        },
+        {
+          "tone": "feature",
+          "text": "Get Mushi changes first: changes to how Mushi holds, merges or reverts fixes now reach apps that chose early access at least a day before everyone else, and the page lists which changes are in early access. Off by default."
+        },
+        {
+          "tone": "feature",
+          "text": "In early access: a report sent through your app's public widget, which anyone can use, goes to a coding agent only when someone on your team clicks Fix it or queues it. Reports from Sentry, your checks and your team are unchanged."
+        },
+        {
+          "tone": "feature",
+          "text": "In early access: when a pull request changes database permissions, Mushi check names the other tables whose access rules read what changed, from your last Security scan, and holds it until someone checks them. With no scan from the last 14 days it says Not checked."
+        },
+        {
+          "tone": "feature",
+          "text": "In early access: when a fix or pull request seems to make a screen worse, Mushi also shows the old and new screen side by side 3 times, swapping their order. It holds only when the old screen wins at least twice; otherwise the page says Not conclusive, never a pass. If the comparison does not finish within 3 hours, the check says Screens not compared (timed out) and does not stop the merge."
+        },
+        {
+          "tone": "feature",
+          "text": "Health > Safety now shows, per model and per kind of report, how many fixes shipped in the last 30 days broke something within a week: CI failed on the merge, the report came back, or a new report named a file the fix changed."
+        },
+        {
+          "tone": "fix",
+          "text": "A Mushi deploy whose API does not answer now fails instead of passing with a warning, and Mushi can redeploy the previous version in one step."
+        },
+        {
+          "tone": "fix",
+          "text": "A fix that still waits for your decision stays in Fixes, Needs you, however old it is. Before, a fix older than 30 days dropped out of the queue without anyone deciding it. Merged and closed fixes still show for 30 days."
+        }
+      ]
+    },
+    {
       "id": "2026-12-02-code-map",
       "date": "2026-12-02",
       "title": "The Explore graph shows every file and how they really connect",

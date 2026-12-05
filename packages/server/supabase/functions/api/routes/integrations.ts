@@ -1232,7 +1232,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const projectIds = await callerProjectIds(c, db, userId);
     const { data: report } = await db
       .from('reports')
-      .select('id, project_id, summary, description, category, severity, component, metadata')
+      .select('id, project_id, summary, description, category, severity, component, metadata:custom_metadata')
       .eq('id', reportId)
       .in('project_id', projectIds)
       .single();

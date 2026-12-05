@@ -807,6 +807,12 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/safety/switches',
   '/v1/admin/projects/:pid/safety/settings',
   '/v1/admin/safety/platform',
+  // ADR 0122: the widget switch.
+  '/v1/admin/projects/:pid/safety/widget',
+  '/v1/admin/safety/platform/widget',
+  // ADR 0122: release rings.
+  '/v1/admin/projects/:pid/safety/ring',
+  '/v1/admin/safety/flags/:name',
 ]);
 // The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
 forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
@@ -1090,8 +1096,8 @@ forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:
 forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
 forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run', '/v1/admin/projects/:id/ai-probes/qa-mailbox/code', '/v1/admin/projects/:id/ai-probes/no-tools']);
-// Fix selected together (ADR 0111): several findings, one pull request.
-forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
+// Fix selected together (ADR 0111): several findings, one pull request; and Ask for changes on an open one.
+forwardToApiMore(['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
 forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
 // Use the Supabase token saved for another app in this workspace (ADR 0115).

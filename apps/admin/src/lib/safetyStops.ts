@@ -24,6 +24,45 @@ export interface SwitchState {
   updatedAt: string | null
 }
 
+/** The widget switch (ADR 0122): off on the app's sites, for every SDK version or the listed ones. */
+export interface WidgetSwitchState {
+  paused: boolean
+  versions: string[] | null
+  reason: string | null
+  updatedAt: string | null
+}
+
+export type ReleaseStage = 'off' | 'ring0' | 'everyone'
+
+/** A Mushi behaviour change in flight behind a release flag (ADR 0122). */
+export interface ReleaseFlagView {
+  name: string
+  description: string
+  stage: ReleaseStage
+  codeStage: ReleaseStage
+  removeBy: string
+  override: { reason: string; updatedAt: string } | null
+}
+
+/** The app's release ring: 0 = gets Mushi changes first, 1 = everyone. */
+export interface ReleaseRingView {
+  value: 0 | 1
+  flags: ReleaseFlagView[]
+}
+
+/** The changes this app gets early (ring 0 only), or would get by joining. */
+export function earlyChanges(ring: ReleaseRingView | null | undefined): ReleaseFlagView[] {
+  return (ring?.flags ?? []).filter((f) => f.stage === 'ring0')
+}
+
+/** The ring in one line. */
+export function ringStatusLine(ring: ReleaseRingView | null | undefined): string | null {
+  if (!ring) return null
+  const n = earlyChanges(ring).length
+  const what = n === 0 ? 'No Mushi change is in early access right now.' : `${n} Mushi change${n === 1 ? ' is' : 's are'} in early access.`
+  return ring.value === 0 ? `This app gets Mushi changes first. ${what}` : `This app gets Mushi changes with everyone else. ${what}`
+}
+
 interface DriftWindow {
   reviews: number
   acceptance: number | null
@@ -42,11 +81,17 @@ export interface SafetyView {
   projectId: string
   stops: SafetyStop[]
   switches: { platform: SwitchState; project: SwitchState }
+  /** Null when the widget switch could not be read (or the server predates it). */
+  widget?: { platform: WidgetSwitchState; project: WidgetSwitchState } | null
+  /** Null when the ring could not be read (or the server predates it). */
+  ring?: ReleaseRingView | null
   thresholds: Record<string, number | null>
   bounds: Record<string, { min: number; max: number; integer: boolean; nullable?: boolean }>
   events: Array<{ kind: string; reason: string | null; created_at: string }>
   daily: unknown[]
   drift: { day: string; recent: DriftWindow; baseline: DriftWindow; signals: Array<{ id: string }> } | null
+  /** Change failure rate per model and report source (ADR 0122); null when it could not be read. */
+  changeFailure?: ChangeFailureView | null
   canManage: boolean
   canManagePlatform: boolean
 }
@@ -77,6 +122,27 @@ function midSentence(label: string): string {
 
 function pausedNames(s: SwitchState): string[] {
   return (['dispatch', 'fix', 'merge', 'llm'] as const).filter((k) => s[k]).map((k) => midSentence(SWITCH_LABELS[k].label))
+}
+
+/** One SDK version as the server accepts it (sdk-config.ts SDK_VERSION_RE). */
+const SDK_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/
+
+/** The versions typed in the widget switch, or the first bad one. Empty = every version. */
+export function parseWidgetVersions(text: string): { ok: true; versions: string[] | null } | { ok: false; message: string } {
+  const list = [...new Set(text.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean))]
+  if (list.length > 20) return { ok: false, message: 'At most 20 versions. Leave it empty to turn off every version.' }
+  const bad = list.find((v) => !SDK_VERSION.test(v))
+  if (bad) return { ok: false, message: `"${bad}" is not a version like 1.42.0.` }
+  return { ok: true, versions: list.length ? list : null }
+}
+
+/** The widget switch in one line: who turned it off, and for which versions. */
+export function widgetStatusLine(widget: SafetyView['widget']): { tone: 'ok' | 'warn' | 'danger'; text: string } | null {
+  if (!widget) return null
+  const which = (w: WidgetSwitchState) => (w.versions?.length ? `SDK ${w.versions.join(', ')}` : 'every SDK version')
+  if (widget.platform.paused) return { tone: 'danger', text: `The Mushi operator turned the widget off on every app's sites (${which(widget.platform)}).` }
+  if (widget.project.paused) return { tone: 'warn', text: `The widget is off on this app's sites (${which(widget.project)}).` }
+  return { tone: 'ok', text: 'The widget is on.' }
 }
 
 /** The one status line at the top of the page, and its tone. */
@@ -121,6 +187,45 @@ export function driftRows(drift: SafetyView['drift']): DriftRow[] {
     { id: 'cost_per_fix_rise', label: 'AI cost per merged fix', now: usd(r.cost_per_fix), before: usd(b.cost_per_fix), worse: flagged.has('cost_per_fix_rise') },
     { id: 'failure_streak', label: 'Longest run of failures', now: String(r.longest_streak), before: String(b.longest_streak), worse: flagged.has('failure_streak') },
   ]
+}
+
+interface ChangeFailureRow {
+  model: string
+  source: string
+  shipped: number
+  failed: number
+  watching: number
+  rate: number | null
+}
+
+interface ChangeFailureView {
+  windowDays: number
+  watchDays: number
+  rows: ChangeFailureRow[]
+}
+
+const SOURCE_WORDS: Record<string, string> = { widget: 'Widget', sdk: 'SDK', sentry: 'Sentry', api: 'API', cli: 'CLI', security_check: 'Security check' }
+
+/** Where the fixed reports came from, in the console's words. */
+export function cfrSourceWord(source: string): string {
+  return SOURCE_WORDS[source] ?? source.replace(/[_-]+/g, ' ')
+}
+
+/** "2 of 9 (22%)", or "None finished their watch yet". */
+export function cfrRateWords(row: ChangeFailureRow): string {
+  const settled = row.shipped - row.watching
+  if (settled <= 0 || row.rate == null) return 'None finished their watch yet'
+  return `${row.failed} of ${settled} (${Math.round(row.rate * 100)}%)`
+}
+
+/** One sentence above the table. */
+export function changeFailureSummary(cf: SafetyView['changeFailure']): string {
+  if (cf === undefined) return ''
+  if (cf === null) return 'Mushi could not read the shipped fixes just now, so no rate is shown.'
+  if (!cf.rows.length) return `No fix shipped in the last ${cf.windowDays} days.`
+  const failed = cf.rows.reduce((n, r) => n + r.failed, 0)
+  const shipped = cf.rows.reduce((n, r) => n + r.shipped, 0)
+  return `${failed} of ${shipped} fixes shipped in the last ${cf.windowDays} days broke something within ${cf.watchDays} days: CI failed on the merge, the report came back, or a new report named a file the fix changed.`
 }
 
 /** One sentence under the trend table. */

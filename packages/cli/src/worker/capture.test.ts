@@ -8,6 +8,7 @@ import {
   detectCaptureSetup,
   emulatorName,
   emulatorsToStop,
+  launchFailure,
   parseAdbDevices,
   parseAdbEmulators,
   parseCaptureTarget,
@@ -136,6 +137,31 @@ describe('the emulators a capture stops', () => {
     expect(emulatorsToStop({ started: true, serial: 'emulator-5554', before: [], now: [] })).toEqual(['emulator-5554'])
     expect(emulatorsToStop({ started: false, serial: 'emulator-5554', before: ['emulator-5554'], now: ['emulator-5554'] })).toEqual([])
     expect(emulatorsToStop({ started: false, serial: null, before: [], now: ['emulator-5554'] })).toEqual([])
+  })
+})
+
+describe('why the app did not open', () => {
+  const app = 'com.example.app'
+
+  it('says the app has no launcher screen only when monkey found no activity', () => {
+    const r = { code: 0, stdout: '** No activities found to run, monkey aborted.', stderr: '' }
+    expect(launchFailure(r, app, '')).toEqual({ stage: 'launch', message: 'com.example.app has no launcher screen' })
+    expect(captureOutcome('launch', { message: launchFailure(r, app, '')!.message }).failureKind).toBe('code')
+  })
+
+  it("blames the emulator, not the app, when adb lost the device", () => {
+    // 2026-12-05: the emulator went away mid-capture; it read "has no launcher screen" for an app that had opened before.
+    const r = { code: 1, stdout: '', stderr: "adb.exe: device 'emulator-5554' not found" }
+    const f = launchFailure(r, app, "adb.exe: device 'emulator-5554' not found")!
+    expect(f.stage).toBe('device')
+    expect(f.message).toMatch(/^the emulator stopped answering while opening com\.example\.app/)
+    expect(captureOutcome(f.stage, { message: f.message }).failureKind).toBe('infra')
+    expect(launchFailure({ code: 1, stdout: '', stderr: 'error: device offline' }, app, '')!.stage).toBe('device')
+  })
+
+  it('is null when the app opened, and says what adb said for any other failure', () => {
+    expect(launchFailure({ code: 0, stdout: 'Events injected: 1', stderr: '' }, app, '')).toBeNull()
+    expect(launchFailure({ code: 255, stdout: '', stderr: 'java.lang.SecurityException' }, app, 'java.lang.SecurityException')).toEqual({ stage: 'launch', message: 'com.example.app did not open: java.lang.SecurityException' })
   })
 })
 

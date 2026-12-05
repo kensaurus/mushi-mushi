@@ -106,3 +106,50 @@ export function fixTogetherNext(r: FixTogetherResult): string | null {
     : 'Mushi cloud starts it now.'
   return `${where} Each finding shows the pull request on its page and on Fixes. When it merges, every finding in it is marked fixed; if it closes without merging, they all go back to open.`
 }
+
+/** Longest text the server keeps for "Ask for changes" (person-answer.ts PERSON_ANSWER_MAX). */
+export const ASK_FOR_CHANGES_MAX = 1500
+
+export interface FixRedoResult extends FixTogetherResult {
+  /** The pull request Mushi closed to redo the fix. */
+  replaced: { number: number; url: string } | null
+}
+
+/**
+ * "Ask for changes" (2026-12-05): close the fix's open pull request and do
+ * the fix again, for the same reports, with what the person wants changed.
+ * `via: 'auto'` goes back to the worker lane that made it.
+ */
+export async function startFixRedo(
+  projectId: string,
+  fixId: string,
+  answer: string,
+  opts: { via?: FixTogetherVia } = {},
+): Promise<{ ok: true; data: FixRedoResult } | { ok: false; message: string }> {
+  const res = await apiFetchMutate<FixRedoResult>(`/v1/admin/projects/${encodeURIComponent(projectId)}/fixes/redo`, {
+    method: 'POST',
+    body: JSON.stringify({ fixId, answer, via: opts.via ?? 'auto' }),
+  })
+  if (!res.ok || !res.data) return { ok: false, message: res.error?.message ?? 'The fix could not start again. Your text is still in the box.' }
+  const d = res.data as Partial<FixRedoResult>
+  return {
+    ok: true,
+    data: {
+      via: d.via === 'worker' ? 'worker' : 'cloud',
+      lane: d.lane ?? null,
+      groups: Array.isArray(d.groups) ? d.groups : [],
+      skipped: Array.isArray(d.skipped) ? d.skipped : [],
+      splitReason: d.splitReason ?? null,
+      notStarted: Array.isArray(d.notStarted) ? d.notStarted : [],
+      replaced: d.replaced ?? null,
+    },
+  }
+}
+
+/** The result line after "Ask for changes": what closed, what started, where. */
+export function fixRedoHeadline(r: FixRedoResult): string {
+  const closed = r.replaced ? `Pull request #${r.replaced.number} closed. ` : ''
+  const went = r.groups.reduce((n, g) => n + g.reportIds.length, 0)
+  if (r.groups.length === 0) return `${closed}Nothing started again: ${[...r.skipped.map((s) => s.reason), ...r.notStarted.map((n) => n.reason)][0] ?? 'see the report.'}`
+  return `${closed}Redoing it with your changes for ${plural(went, 'finding')}, on ${fixTogetherWhere(r)}.`
+}

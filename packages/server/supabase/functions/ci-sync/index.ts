@@ -69,6 +69,7 @@ import type { FixCiInfra } from '../_shared/ci-infra.ts'
 import { leadAttemptId } from '../_shared/fix-together-fanout.ts'
 import { sweepPrChecks } from '../_shared/pr-check-db.ts'
 import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts'
+import { liveJudge, pairwiseSweep } from '../_shared/screen-pairwise-db.ts'
 
 const log = rootLog.child('ci-sync')
 const app = new Hono()
@@ -387,6 +388,14 @@ app.post('/ci-sync', async (c) => {
   } catch (err) {
     log.warn('pr-check phase failed', { error: err instanceof Error ? err.message : String(err) })
   }
+  // Phase 6 (ADR 0122, flag pairwise_screen_hold): side-by-side looks at pages whose confirmed score fell
+  // past the hold line, for apps in ring 0. At most 2 pages a tick (3 judge calls each).
+  let pairwise: Awaited<ReturnType<typeof pairwiseSweep>> | null = null
+  try {
+    pairwise = await pairwiseSweep(db as never, liveJudge(db as never), new Date())
+  } catch (err) {
+    log.warn('pairwise phase failed', { error: err instanceof Error ? err.message : String(err) })
+  }
   log.info('ci-sync sweep complete', {
     processed: results.length,
     succeeded: results.filter((r) => r.ok).length,
@@ -394,8 +403,9 @@ app.post('/ci-sync', async (c) => {
     releaseShips: releaseShips ? { scanned: releaseShips.scanned, shipped: releaseShips.shipped.length } : null,
     reverts,
     prChecks,
+    pairwise,
   })
-  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts, prChecks } })
+  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts, prChecks, pairwise } })
 })
 
 /** The token a release check reads GitHub with: the App installation of the PR's repo, else the stored token. */

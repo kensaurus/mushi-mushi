@@ -46,7 +46,12 @@ export interface SecReportRow {
   updated_at: string | null
 }
 
-export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata' | 'closed_reason'>, now: Date = new Date()): SecFindingState {
+/**
+ * inFlight: a fix is on the way with no pull request yet (a cloud dispatch, a worker's claim or
+ * its lane queue; fix-in-flight.ts). The report turns 'fixing' only when the PR opens, so without
+ * it a row read "Open" with a live Fix it right after Fix it / Fix all.
+ */
+export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata' | 'closed_reason'>, now: Date = new Date(), inFlight = false): SecFindingState {
   const meta = (r.custom_metadata ?? {}) as { resolution?: { kind?: string }; security_check?: { live?: string } }
   if (r.status === 'verified' && meta.resolution?.kind === 'security_recheck') return 'closed_proven'
   if (r.status === 'fixed') return meta.security_check?.live === 'still_open' ? 'merged_not_live' : 'merged_retest_pending'
@@ -54,7 +59,7 @@ export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata' 
   if (r.status === 'dismissed') return r.closed_reason === 'working_as_intended' ? 'accepted' : 'dismissed'
   if (r.status === 'verified' || r.status === 'resolved') return 'closed'
   if (laterActive(laterOf(r.custom_metadata), now)) return 'later'
-  return 'open'
+  return inFlight ? 'fixing' : 'open'
 }
 
 const STATE_ORDER: Record<SecFindingState, number> = { open: 0, merged_not_live: 1, fixing: 2, merged_retest_pending: 3, later: 4, closed_proven: 5, accepted: 6, dismissed: 7, closed: 8 }
@@ -125,7 +130,8 @@ export function stoppedFix(latest: SecFixAttemptRow | undefined): SecFindingView
   return { attemptId: latest.id, why: (latest.error ?? '').trim().slice(0, 400) || 'It stopped without saying why.', at: latest.created_at }
 }
 
-export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?: SecFixAttemptRow, ciJobs: ReadonlyArray<{ pr_number: number | null; head_sha: string | null; job_name: string | null; conclusion: string | null }> = []): SecFindingView {
+export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?: SecFixAttemptRow, ciJobs: ReadonlyArray<{ pr_number: number | null; head_sha: string | null; job_name: string | null; conclusion: string | null }> = [], inFlight = false): SecFindingView {
+  const state = findingState(r, now, inFlight)
   const sc = ((r.environment ?? {}) as { securityCheck?: Record<string, unknown> }).securityCheck ?? {}
   const res = ((r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string } }).resolution
   const sev = r.severity && ['critical', 'high', 'medium', 'low'].includes(r.severity) ? (r.severity as SecSeverity) : null
@@ -135,7 +141,7 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
     reportId: r.id,
     title: r.summary ?? 'Security finding',
     severity: sev,
-    state: findingState(r, now),
+    state,
     ruleId: typeof sc.ruleId === 'string' ? sc.ruleId : null,
     target,
     evidence: sc.evidence && typeof sc.evidence === 'object' ? (sc.evidence as Record<string, unknown>) : null,
@@ -152,7 +158,8 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
     savedRemove: driftRemoveOf(r.custom_metadata as Record<string, unknown> | null),
     savedRemoveConfirmed: ((r.custom_metadata ?? {}) as { security_check?: { remove?: { confirmed?: unknown } } }).security_check?.remove?.confirmed === true,
     fixPrUrl: r.fix_pr_url,
-    lastFix: findingState(r, now) === 'open' ? stoppedFix(latestFix) : null,
+    // A new fix on the way (inFlight) replaces what the last one said.
+    lastFix: state === 'open' ? stoppedFix(latestFix) : null,
     prChecks: failingChecks(latestFix, ciJobs),
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,
@@ -184,7 +191,10 @@ export function rankFindings(views: SecFindingView[]): SecFindingView[] {
   return views.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || severityRank(b.severity) - severityRank(a.severity) || a.title.localeCompare(b.title))
 }
 
-export async function listSecurityFindings(db: Db, projectId: string, now: Date = new Date()): Promise<SecFindingView[] | null> {
+/** Reports with a fix on the way and no PR yet (fix-in-flight.ts reportsBeingFixed), passed in so this read model stays light. */
+export type BeingFixed = (db: Db, projectId: string, reportIds: readonly string[], now: Date) => Promise<Set<string>>
+
+export async function listSecurityFindings(db: Db, projectId: string, now: Date = new Date(), beingFixed?: BeingFixed): Promise<SecFindingView[] | null> {
   const { data, error } = await db
     .from('reports')
     .select('id, summary, severity, status, pattern_key, environment, custom_metadata, closed_reason, fix_pr_url, created_at, updated_at')
@@ -195,6 +205,9 @@ export async function listSecurityFindings(db: Db, projectId: string, now: Date 
     .limit(500)
   if (error) return null
   const rows = (data ?? []) as SecReportRow[]
+  const openIds = rows.filter((r) => findingState(r, now) === 'open').map((r) => r.id)
+  // A failed read marks nothing: the rows keep their report state.
+  const inFlight = beingFixed && openIds.length ? await beingFixed(db, projectId, openIds, now).catch(() => new Set<string>()) : new Set<string>()
   // The latest fix of each open or fixing finding: a fix that stopped, or a PR whose checks fail, is
   // said on the page, not hidden behind "Open" or "Fix in progress".
   const liveIds = rows.filter((r) => ['open', 'fixing'].includes(findingState(r, now))).map((r) => r.id)
@@ -221,7 +234,7 @@ export async function listSecurityFindings(db: Db, projectId: string, now: Date 
       ciJobs = (jobs ?? []) as typeof ciJobs
     }
   }
-  return rankFindings(rows.map((r) => findingView(r, now, latest.get(r.id), ciJobs)))
+  return rankFindings(rows.map((r) => findingView(r, now, latest.get(r.id), ciJobs, inFlight.has(r.id))))
 }
 
 /**

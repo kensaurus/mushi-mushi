@@ -218,12 +218,14 @@ import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
 import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
+import { releaseFlagOn } from '../_shared/rollout.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
+import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 
@@ -1143,9 +1145,14 @@ ${
       // asked a person for one, so it gets npm's latest as a fact to pin.
       const pinPkg = unpinnedPackage(report);
       const pinTo = pinPkg ? await npmLatestVersion(pinPkg) : null;
-      const promptReport = pinPkg && pinTo
+      const pinnedReport = pinPkg && pinTo
         ? { ...report, description: `${(report.description as string | null | undefined) ?? ''}\n\nVersion to pin: npm's latest published version of ${pinPkg} is ${pinTo} (registry.npmjs.org, ${new Date().toISOString().slice(0, 10)}). Pin exactly this version.` }
         : report;
+      // "Answer and try again": the person's answer to the last try's question (person-answer.ts).
+      const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
+      const promptReport = answerBlock
+        ? { ...pinnedReport, description: `${(pinnedReport.description as string | null | undefined) ?? ''}\n\n${answerBlock}` }
+        : pinnedReport;
       const userPrompt = buildUserPrompt(
         promptReport,
         settings,
@@ -2464,7 +2471,10 @@ async function dispatchToCloudAgent(
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  const withEarlier = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
+  const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
+  // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
+  const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
+  const withEarlier = answerBlock ? `${withPrior.trimEnd()}\n\n${answerBlock}` : withPrior;
   const prompt = buildCloudAgentPrompt(togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier, {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
@@ -2819,7 +2829,9 @@ async function automaticFixGateVerdict(
     .limit(50);
   if (attemptsErr) return unread("the report's earlier fixes", attemptsErr.message);
 
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[] });
+  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
+  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */
@@ -3510,14 +3522,14 @@ async function loadInventoryAnchor(
       if (!reportNode) return null;
       const { data: edge } = await db
         .from('graph_edges')
-        .select('to_node_id')
+        .select('target_node_id')
         .eq('project_id', projectId)
-        .eq('from_node_id', reportNode.id)
+        .eq('source_node_id', reportNode.id)
         .eq('edge_type', 'reports_against')
         .limit(1)
         .maybeSingle();
-      if (!edge?.to_node_id) return null;
-      actionNodeId = edge.to_node_id as string;
+      if (!edge?.target_node_id) return null;
+      actionNodeId = edge.target_node_id as string;
     }
     const { data: action } = await db
       .from('graph_nodes')
@@ -3532,26 +3544,26 @@ async function loadInventoryAnchor(
     let pageId: string | undefined;
     const { data: triggerEdge } = await db
       .from('graph_edges')
-      .select('from_node_id')
+      .select('source_node_id')
       .eq('project_id', projectId)
-      .eq('to_node_id', action.id)
+      .eq('target_node_id', action.id)
       .eq('edge_type', 'triggers')
       .limit(1)
       .maybeSingle();
-    if (triggerEdge?.from_node_id) {
+    if (triggerEdge?.source_node_id) {
       const { data: containsEdge } = await db
         .from('graph_edges')
-        .select('from_node_id')
+        .select('source_node_id')
         .eq('project_id', projectId)
-        .eq('to_node_id', triggerEdge.from_node_id)
+        .eq('target_node_id', triggerEdge.source_node_id)
         .eq('edge_type', 'contains')
         .limit(1)
         .maybeSingle();
-      if (containsEdge?.from_node_id) {
+      if (containsEdge?.source_node_id) {
         const { data: pageNode } = await db
           .from('graph_nodes')
           .select('metadata')
-          .eq('id', containsEdge.from_node_id)
+          .eq('id', containsEdge.source_node_id)
           .eq('node_type', 'page_v2')
           .maybeSingle();
         const pm = (pageNode?.metadata as Record<string, unknown> | null) ?? {};
@@ -3564,17 +3576,17 @@ async function loadInventoryAnchor(
     let storyTitle: string | undefined;
     const { data: implementsEdge } = await db
       .from('graph_edges')
-      .select('to_node_id')
+      .select('target_node_id')
       .eq('project_id', projectId)
-      .eq('from_node_id', action.id)
+      .eq('source_node_id', action.id)
       .eq('edge_type', 'implements')
       .limit(1)
       .maybeSingle();
-    if (implementsEdge?.to_node_id) {
+    if (implementsEdge?.target_node_id) {
       const { data: storyNode } = await db
         .from('graph_nodes')
         .select('label, metadata')
-        .eq('id', implementsEdge.to_node_id)
+        .eq('id', implementsEdge.target_node_id)
         .eq('node_type', 'user_story')
         .maybeSingle();
       if (storyNode) {
