@@ -548,10 +548,10 @@ export function JudgePage() {
   const totalEvals = weeks.reduce((s, w) => s + w.eval_count, 0)
   const drawTrend = canDrawTrend(weeks.length)
   const trendValues = [...weeks].reverse().map((w) => w.avg_score)
-  // Wave T.4.7b: Each weekly bucket exposes a `week` ISO. We pass them
-  // aligned with `trendValues` so brushing the sparkline emits concrete
-  // fromIso/toIso bounds the filter logic can consume.
-  const trendTimestamps = [...weeks].reverse().map((w) => (w as { week?: string }).week ?? '')
+  // Wave T.4.7b: each weekly bucket's `week_start`, aligned with `trendValues`, so brushing the
+  // sparkline emits concrete fromIso/toIso bounds and the annotations get their window. (This
+  // read a `week` field the API never sends, so the annotations never drew; found by e2e.)
+  const trendTimestamps = [...weeks].reverse().map((w) => w.week_start ?? '')
 
   const overallScore = latest?.avg_score
   const heroSeverity: 'ok' | 'warn' | 'crit' | 'neutral' =
