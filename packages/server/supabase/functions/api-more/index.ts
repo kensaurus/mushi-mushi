@@ -45,6 +45,7 @@ import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
+import { registerFixAttentionRoutes } from '../api/routes/fix-attention.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
@@ -91,6 +92,7 @@ registerCostsRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)
+registerFixAttentionRoutes(app)
 
 // The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
 registerRecipeIngestRoutes(app)

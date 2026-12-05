@@ -771,6 +771,9 @@ forwardToApiMore([
   '/v1/admin/projects/:id/pr-checks/run',
   '/v1/admin/pr-checks/:id/recheck',
   '/v1/admin/pr-checks/:id/override',
+  // Console views of a fix, as review attention (ADR 0124, fix-attention.ts).
+  '/v1/admin/fixes/:id/attention',
+  '/v1/admin/fixes/:id/expectation',
   // Keep the fix on a revert Mushi held for a person (ADR 0117).
   '/v1/admin/quality/held-reverts',
 ]);

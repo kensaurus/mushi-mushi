@@ -209,6 +209,16 @@ const COPY_FILE = /(^|\/)(locales?|i18n|translations|messages|lang)\/(?:[^/]+\/)
 /** Files where colour values belong: the design tokens themselves. */
 const TOKEN_FILE = /(^|\/)(tokens?|theme|themes|design-tokens|palette)(\/|[._-][^/]*$)|(^|\/)(globals|variables|tokens?)\.(s?css|less)$|tailwind\.config\.[cm]?[jt]s$/i
 
+/** True for a test, mock, fixture or story file. */
+export function isTestPath(path: string): boolean {
+  return TEST_PATH.test(path)
+}
+
+/** True for a copy file: locales, translations, message catalogs, copy and strings modules (not a test). */
+export function isCopyPath(path: string): boolean {
+  return !TEST_PATH.test(path) && COPY_FILE.test(path)
+}
+
 /** True when the path is a screen or copy file (not a test). */
 export function isUiPath(path: string): boolean {
   if (TEST_PATH.test(path)) return false

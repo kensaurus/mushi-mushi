@@ -73,6 +73,18 @@ export function liveGithub(): PrCheckGithub {
       const j = (await res.json().catch(() => null)) as { id?: number } | null
       return typeof j?.id === 'number' ? { id: j.id } : { error: 'GitHub returned no check run id' }
     },
+    async writeFixPrBody(installationId, repo, prNumber, edit) {
+      const a = await mintInstallationAccess(installationId, githubJobScope('fix_pr_body', repo))
+      const res = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { headers: headers(a.token) })
+      if (!res.ok) return 'refused'
+      const p = (await res.json().catch(() => null)) as { state?: string; body?: string | null } | null
+      // A closed PR's text is history: never rewrite it.
+      if (!p || p.state !== 'open') return 'unchanged'
+      const next = edit(typeof p.body === 'string' ? p.body : null)
+      if (next === null) return 'unchanged'
+      const w = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { method: 'PATCH', headers: { ...headers(a.token), 'Content-Type': 'application/json' }, body: JSON.stringify({ body: next }) })
+      return w.ok ? 'written' : 'refused'
+    },
     async updateCheck(token, repo, id, body) {
       // PATCH never takes head_sha.
       const { head_sha: _sha, ...rest } = body as Record<string, unknown> & { head_sha?: unknown }
