@@ -151,6 +151,15 @@ describe('revert PRs', () => {
     expect(c!.undoable).toBe(true)
     expect(doneVerb(c!.action)).toBe('closed')
   })
+
+  it('a revert Mushi held for a person is its own cause: no bulk button, each row says why', () => {
+    const held = group({ id: 'revert_held', stage: 'merged', count: 1, actions: [], items: [item('h1', { lastError: 'CI failed (deps-alerts). Not reverted: Deps-alerts was already failing before the merge (abc1234).' })] })
+    const [c] = stuckCauses([stage('merged', [held])], names, new Set())
+    expect(c!.title).toBe('Mushi held a revert: a person decides')
+    expect(c!.action).toEqual({ kind: 'open' })
+    expect(c!.label).toBe('Decide each one')
+    expect(c!.hint).toMatch(/security fix\. Revert by hand only if the fix caused it\./)
+  })
 })
 
 describe('stuckViewHref', () => {

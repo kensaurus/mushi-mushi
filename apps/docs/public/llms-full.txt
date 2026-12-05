@@ -32551,6 +32551,9 @@ Mushi reads the results your CI already has; it re-runs nothing.
   names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
   floor. A revert would let the vulnerable version back in, so a person decides.
 
+Each fix held this way is listed for a week under **Pipeline → What's stuck →
+Mushi held a revert: a person decides**, with the reason on its row.
+
 Mushi Mushi never merges a revert PR by itself: a person does. If later commits
 changed the same files, Mushi Mushi opens no revert PR and tells you to revert by
 hand. Turn revert PRs off with **If a merged fix breaks something → When it breaks → Off**. A regressed fix also

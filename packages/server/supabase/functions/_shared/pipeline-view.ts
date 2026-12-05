@@ -172,6 +172,24 @@ export interface OpenRevertRow {
   fix_pr_number: number | null
 }
 
+/**
+ * A revert Mushi held for a person (revert_state needs_person, ADR 0117): CI
+ * failed after the merge but not because of the fix, or Mushi could not tell,
+ * or the fix is a security fix. `detail` says which, with the evidence.
+ */
+export interface HeldRevertRow {
+  /** The fix_regressions row. */
+  id: string
+  project_id: string
+  fix_attempt_id: string
+  created_at: string
+  detail: string | null
+  report_id: string | null
+  fix_title: string | null
+  fix_pr_number: number | null
+  fix_pr_url: string | null
+}
+
 /** A report an expiry set aside (stuck-causes.ts): dismissed, closed_reason expired_no_progress. */
 export interface ExpiredReportRow {
   id: string
@@ -295,6 +313,8 @@ export interface PipelineInput {
   expired?: ExpiredReportRow[]
   /** Revert PRs Mushi opened that are still open on GitHub (as far as ci-sync last read). */
   reverts?: OpenRevertRow[]
+  /** Reverts Mushi held for a person in the last week (ADR 0117). */
+  heldReverts?: HeldRevertRow[]
   attempts: AttemptRow[]
   reviews: ReviewRow[]
   queue: QueueRow[]
@@ -1007,6 +1027,30 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         actions: stuck ? ['expire', 'dismiss'] : [],
       }, item)
     }
+  }
+
+  // Reverts Mushi held for a person (ADR 0117): a merged fix's CI failed, but the checks were
+  // not its doing, or it is a security fix. Each row says why; nothing runs until a person reads it.
+  for (const h of input.heldReverts ?? []) {
+    const fix = clip(h.fix_title, 120) ?? (h.fix_pr_number ? `fix #${h.fix_pr_number}` : 'a Mushi fix')
+    groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi held a revert: a person decides', actions: [] }, {
+      id: h.id,
+      projectId: h.project_id,
+      reportId: h.report_id,
+      title: fix,
+      repo: h.fix_pr_url ? repoOfPrUrl(h.fix_pr_url) : null,
+      prNumber: h.fix_pr_number,
+      prUrl: h.fix_pr_url,
+      queueId: null,
+      since: h.created_at,
+      lastError: clip(h.detail, 400),
+      lastEventAt: null,
+      lastEventLabel: null,
+      failingChecks: [],
+      review: null,
+      queueDetail: null,
+      blocked: {},
+    })
   }
 
   // Revert PRs Mushi opened after a regression that nobody merged or closed (7 on glot.it open

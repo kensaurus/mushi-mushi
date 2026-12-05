@@ -109,6 +109,11 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
     prefer: 'close_revert',
     hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on main. Merge one yourself on GitHub if its fix really broke something.',
   },
+  revert_held: {
+    title: 'Mushi held a revert: a person decides',
+    prefer: 'open',
+    hint: () => "CI failed after these fixes merged, but each row says why Mushi did not revert: the failing checks were not the fix's, it could not tell, or it is a security fix. Revert by hand only if the fix caused it.",
+  },
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
