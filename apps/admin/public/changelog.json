@@ -32,6 +32,10 @@
           "text": "In early access: when a pull request changes database permissions, Mushi check names the other tables whose access rules read what changed, from your last Security scan, and holds it until someone checks them. With no scan from the last 14 days it says Not checked."
         },
         {
+          "tone": "feature",
+          "text": "Health > Safety now shows, per model and per kind of report, how many fixes shipped in the last 30 days broke something within a week: CI failed on the merge, the report came back, or a new report named a file the fix changed."
+        },
+        {
           "tone": "fix",
           "text": "A Mushi deploy whose API does not answer now fails instead of passing with a warning, and Mushi can redeploy the previous version in one step."
         }

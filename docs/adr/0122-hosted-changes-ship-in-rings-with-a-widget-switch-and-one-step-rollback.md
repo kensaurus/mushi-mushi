@@ -120,6 +120,13 @@ What we followed:
    - No scan from the last 14 days: Not checked, never a pass.
    - Limits: policy expressions are read up to 400 characters, and only the public schema.
 
+9. **Change failure rate per model.** Health > Safety shows, per model and report source, the
+   fixes that shipped in the last 30 days (ADR 0119 `shipped_at`) and how many had a
+   `fix_regressions` row within 7 days (DORA's change failure rate). Fixes still in their
+   7-day watch are left out of the rate. A fix a batch changed counts under "changed in a
+   batch", not its model. It is read-only: it does not demote a model yet (ADR 0102's record
+   does that). Not covered yet: a new Sentry issue on a file the fix touched.
+
 ## Rejected
 
 - **Putting the owner's apps in ring 0 by migration.** That changes customer settings

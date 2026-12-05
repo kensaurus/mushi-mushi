@@ -33,6 +33,7 @@ import { callerCanAccessProject } from '../shared.ts'
 import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
 import { RELEASE_FLAGS, type ReleaseStage } from '../../_shared/rollout-flags.ts'
 import { parseRing, resetRolloutCache } from '../../_shared/rollout.ts'
+import { changeFailureFor } from '../../_shared/change-failure.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -142,9 +143,11 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
       db.from('automation_switches').select('project_id, widget_paused, widget_paused_versions, widget_reason, widget_updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
     ])
     // ADR 0122: the app's release ring and the flags in flight, read on their own like the widget.
-    const [ringRow, flagRows] = await Promise.all([
+    const [ringRow, flagRows, changeFailure] = await Promise.all([
       db.from('project_settings').select('release_ring').eq('project_id', projectId).maybeSingle(),
       db.from('release_flags').select('name, stage, reason, updated_at'),
+      // ADR 0122: change failure rate per model and source; null when a read failed.
+      changeFailureFor(db, projectId, now).catch(() => null),
     ])
     const failed = [stops, switches, settings, events, daily].find((r) => r.error)
     if (failed?.error) return fail(c, 'DB_ERROR', 'Could not read the safety stops. Try again in a minute.', 500)
@@ -178,6 +181,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
         events: events.data ?? [],
         daily: daily.data ?? [],
         drift: drift.error ? null : drift.data,
+        changeFailure,
         canManage: canManage(c, role),
         canManagePlatform: c.get('authMethod') === 'jwt' && deps.isOperator(userId),
       },

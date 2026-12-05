@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { checkThreshold, driftRows, driftSummary, earlyChanges, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
+import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -93,5 +93,20 @@ describe('release ring (ADR 0122)', () => {
     expect(ringStatusLine(null)).toBeNull()
     expect(ringStatusLine({ value: 0, flags: [flag('ring0')] })).toBe('This app gets Mushi changes first. 1 Mushi change is in early access.')
     expect(ringStatusLine({ value: 1, flags: [] })).toBe('This app gets Mushi changes with everyone else. No Mushi change is in early access right now.')
+  })
+})
+
+describe('fixes that broke something (ADR 0122)', () => {
+  const row = { model: 'grok-4.7', source: 'sentry', shipped: 9, failed: 2, watching: 1, rate: 0.25 }
+  it('says how many finished their watch and broke something, and never a rate from nothing', () => {
+    expect(cfrRateWords(row)).toBe('2 of 8 (25%)')
+    expect(cfrRateWords({ ...row, failed: 0, watching: 9, rate: null })).toBe('None finished their watch yet')
+  })
+  it('names the source in plain words and sums the window', () => {
+    expect(cfrSourceWord('sentry')).toBe('Sentry')
+    expect(cfrSourceWord('site_watch')).toBe('site watch')
+    expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [row, { ...row, model: 'unknown', failed: 0, shipped: 3, watching: 0, rate: 0 }] })).toMatch(/^2 of 12 fixes shipped in the last 30 days broke something within 7 days/)
+    expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [] })).toBe('No fix shipped in the last 30 days.')
+    expect(changeFailureSummary(null)).toMatch(/could not read/)
   })
 })

@@ -90,6 +90,8 @@ export interface SafetyView {
   events: Array<{ kind: string; reason: string | null; created_at: string }>
   daily: unknown[]
   drift: { day: string; recent: DriftWindow; baseline: DriftWindow; signals: Array<{ id: string }> } | null
+  /** Change failure rate per model and report source (ADR 0122); null when it could not be read. */
+  changeFailure?: ChangeFailureView | null
   canManage: boolean
   canManagePlatform: boolean
 }
@@ -185,6 +187,45 @@ export function driftRows(drift: SafetyView['drift']): DriftRow[] {
     { id: 'cost_per_fix_rise', label: 'AI cost per merged fix', now: usd(r.cost_per_fix), before: usd(b.cost_per_fix), worse: flagged.has('cost_per_fix_rise') },
     { id: 'failure_streak', label: 'Longest run of failures', now: String(r.longest_streak), before: String(b.longest_streak), worse: flagged.has('failure_streak') },
   ]
+}
+
+interface ChangeFailureRow {
+  model: string
+  source: string
+  shipped: number
+  failed: number
+  watching: number
+  rate: number | null
+}
+
+interface ChangeFailureView {
+  windowDays: number
+  watchDays: number
+  rows: ChangeFailureRow[]
+}
+
+const SOURCE_WORDS: Record<string, string> = { widget: 'Widget', sdk: 'SDK', sentry: 'Sentry', api: 'API', cli: 'CLI', security_check: 'Security check' }
+
+/** Where the fixed reports came from, in the console's words. */
+export function cfrSourceWord(source: string): string {
+  return SOURCE_WORDS[source] ?? source.replace(/[_-]+/g, ' ')
+}
+
+/** "2 of 9 (22%)", or "None finished their watch yet". */
+export function cfrRateWords(row: ChangeFailureRow): string {
+  const settled = row.shipped - row.watching
+  if (settled <= 0 || row.rate == null) return 'None finished their watch yet'
+  return `${row.failed} of ${settled} (${Math.round(row.rate * 100)}%)`
+}
+
+/** One sentence above the table. */
+export function changeFailureSummary(cf: SafetyView['changeFailure']): string {
+  if (cf === undefined) return ''
+  if (cf === null) return 'Mushi could not read the shipped fixes just now, so no rate is shown.'
+  if (!cf.rows.length) return `No fix shipped in the last ${cf.windowDays} days.`
+  const failed = cf.rows.reduce((n, r) => n + r.failed, 0)
+  const shipped = cf.rows.reduce((n, r) => n + r.shipped, 0)
+  return `${failed} of ${shipped} fixes shipped in the last ${cf.windowDays} days broke something within ${cf.watchDays} days: CI failed on the merge, the report came back, or a new report named a file the fix changed.`
 }
 
 /** One sentence under the trend table. */

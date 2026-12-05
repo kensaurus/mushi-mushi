@@ -20,6 +20,9 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import {
   SWITCH_LABELS,
   THRESHOLD_LABELS,
+  cfrRateWords,
+  cfrSourceWord,
+  changeFailureSummary,
   checkThreshold,
   driftRows,
   driftSummary,
@@ -527,6 +530,34 @@ export function SafetyStopsPage() {
               </table>
             )}
           </Section>
+
+          {data.changeFailure !== undefined && (
+            <Section title="Fixes that broke something">
+              <p className="mb-2 text-sm text-fg" data-testid="safety-cfr-summary">{changeFailureSummary(data.changeFailure)}</p>
+              {data.changeFailure && data.changeFailure.rows.length > 0 && (
+                <table className="w-full text-sm" data-testid="safety-cfr-table">
+                  <thead>
+                    <tr className="text-xs text-fg-secondary">
+                      <th className="px-3 py-2 text-left font-medium">Model</th>
+                      <th className="px-3 py-2 text-left font-medium">Report from</th>
+                      <th className="px-3 py-2 text-right font-medium">Shipped</th>
+                      <th className="px-3 py-2 text-right font-medium">Broke something</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.changeFailure.rows.map((r) => (
+                      <tr key={`${r.model}|${r.source}`} className={r.failed > 0 ? 'text-danger' : 'text-fg'}>
+                        <td className="px-3 py-2">{r.model}</td>
+                        <td className="px-3 py-2">{cfrSourceWord(r.source)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{cfrRateWords(r)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Section>
+          )}
 
           <Section title="History">
             {data.events.length ? (
