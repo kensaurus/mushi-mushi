@@ -354,6 +354,22 @@ describe('GET spend-down: two organization Cursor keys', () => {
     expect(spare.projects).toMatchObject([{ id: P1 }])
     expect(spare.idleNote).toBeNull()
   })
+
+  // 2026-12-05: an app whose dial nobody set drafts fixes only when asked. The key it would pay
+  // for says so, instead of an empty list with no reason.
+  it('says the key spends nothing because its app drafts fixes only when asked', async () => {
+    state.authMethod = 'jwt'
+    state.access = { [P1]: 'owner' }
+    const { db, app } = twoOrgKeys({ status: 'active', test_status: 'ok' })
+    delete (db.table('project_settings').find((s) => s.project_id === P1) as Record<string, unknown>).autofix_mode
+    const res = await app.call('GET', '/v1/admin/byok/spend-down', {})
+    const keys = res.body.data?.keys as Array<Record<string, unknown>>
+    const ayako = keys.find((k) => k.id === SHARED)!
+    expect(ayako.projects).toEqual([])
+    expect(ayako.idleNote).toBe(
+      'The app this key would pay for drafts a fix only when you ask, so the key spends nothing on its own. To let it, set Settings > General > Fixes to "Draft fixes for confident diagnoses" on that app.',
+    )
+  })
 })
 
 describe('GET spend-down: who sees what (a shared key pays for apps the caller cannot open)', () => {

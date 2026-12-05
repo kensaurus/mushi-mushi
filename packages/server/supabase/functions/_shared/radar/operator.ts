@@ -192,6 +192,7 @@ async function loadSpendDownRadarKeys(db: Db, projectId: string, rows: readonly 
       dispatchedToday: 0,
       lastSummary: spendDownTick(row.spend_down_last_summary),
       idleNote: null as string | null,
+      idleKind: null as 'outranked' | 'reach' | 'dial' | null,
     }
     if (spendDownWindow(key, now).state === 'active') {
       const [served, dispatchedToday] = await Promise.all([
@@ -202,6 +203,7 @@ async function loadSpendDownRadarKeys(db: Db, projectId: string, rows: readonly 
       idleFacts.servedProjectIds = served.ids
       idleFacts.dispatchedToday = dispatchedToday
       idleFacts.idleNote = served.idleNote
+      idleFacts.idleKind = served.idleKind ?? null
     }
     out.push({ id: row.id, label: row.label, key, ...idleFacts })
   }
