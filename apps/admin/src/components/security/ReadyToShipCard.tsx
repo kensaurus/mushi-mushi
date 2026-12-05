@@ -64,17 +64,13 @@ export function ReadyToShipCard({ verdict, details = {} }: { verdict: ShipVerdic
         <span className="block font-medium wrap-break-word" data-testid="ready-to-ship">{verdict.headline}</span>
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid="ready-to-ship-rows">
           {verdict.rows.map((r) => (
-            <li
-              key={r.id}
-              data-testid={`ready-row-${r.id}`}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-1.5 text-sm sm:grid-cols-[12rem_7rem_minmax(0,1fr)_auto]"
-            >
-              <span className="font-medium">{r.label}</span>
-              <StatusWord state={shipRowWord(r)} className="justify-self-end sm:justify-self-start" />
-              <span className="col-span-2 min-w-0 text-fg-secondary wrap-break-word sm:col-span-1">{sentence(r)}</span>
-              <span className="col-span-2 sm:col-span-1">
-                <RowLink r={r} />
-              </span>
+            // Columns from sm: the check, its word, its reason, its link. On a phone: the check and its
+            // word on one line, the reason under them, wrapping instead of scrolling sideways.
+            <li key={r.id} data-testid={`ready-row-${r.id}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 text-sm">
+              <span className="font-medium sm:w-48 sm:shrink-0">{r.label}</span>
+              <StatusWord state={shipRowWord(r)} className="ml-auto sm:ml-0 sm:w-28 sm:shrink-0" />
+              <span className="min-w-0 basis-full text-fg-secondary wrap-break-word sm:flex-1 sm:basis-0">{sentence(r)}</span>
+              <RowLink r={r} />
             </li>
           ))}
         </ul>
