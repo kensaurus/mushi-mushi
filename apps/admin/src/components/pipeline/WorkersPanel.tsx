@@ -221,13 +221,13 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
 }
 
 /** What a machine without the sandbox may do (server: work.ts claim refusal, ADR 0087). */
-const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review follow-ups'
+const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
 
 /** The one line on a machine's lanes when it has no sandbox; null when it runs one. @internal Exported for tests. */
 export function lanesSandboxLine(status: unknown): string | null {
   const state = (status as { sandbox?: { state?: unknown } } | null)?.sandbox?.state
   if (state === 'bwrap') return null
-  return `Sandbox ${state === 'off' ? 'off' : state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review follow-ups.`
+  return `Sandbox ${state === 'off' ? 'off' : state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review changes.`
 }
 
 /** Seconds since the machine's last heartbeat. */
