@@ -233,6 +233,13 @@ describe('quality gate helpers', () => {
     expect(madeByLine({ agent: 'claude', model: 'claude-opus-5-5-medium', lane: null })).toBe('Claude Code · claude-opus-5-5-medium')
     expect(madeByLine({ agent: null, model: null, lane: 'glot.it' })).toBe('lane glot.it · model not recorded')
   })
+  // ADR 0121: a worker that fell back says what ran and what the lane asked for.
+  it('says what ran when the worker fell back from the lane agent', () => {
+    expect(madeByLine({ agent: 'claude', model: 'claude default', lane: 'glot-it', asked: { agent: 'cursor', model: 'grok-4.7-xhigh' } })).toBe(
+      'ran on Claude Code · claude default (lane asked for Cursor · grok-4.7-xhigh) · lane glot-it',
+    )
+    expect(madeByLine({ agent: 'cursor', model: 'grok-4.7', lane: null, asked: null })).toBe('Cursor · grok-4.7')
+  })
   it('reads a model list one per line or comma separated, without repeats', () => {
     expect(parseModelList('claude-opus-*, grok-4.7-*\ngrok-4.7-*')).toEqual(['claude-opus-*', 'grok-4.7-*'])
   })

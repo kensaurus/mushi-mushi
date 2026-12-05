@@ -95,6 +95,7 @@ import {
   onePerGroup,
   parseClaimDone,
   missingColumn,
+  ranModelLabel,
   selectWithFallback,
   accountRoutingFrom,
   parseHostGuards,
@@ -1005,12 +1006,23 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const { data: fix } = await db.from('fix_attempts').select('id, report_id').eq('id', d.fixId).maybeSingle()
     if ((fix as { report_id?: string } | null)?.report_id === own.report_id) fixId = d.fixId
   }
-  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
-  if (fixId) {
-    const { data: claimModel } = await db.from('work_claims').select('model').eq('id', own.id).maybeSingle()
-    const model = (claimModel as { model?: string | null } | null)?.model
-    if (model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
+  // What actually ran (ADR 0121): a worker that fell back to another agent or model says so,
+  // and the claim then names what ran, keeping the lane's ask beside it.
+  const { data: claimModel } = await db.from('work_claims').select('model, agent').eq('id', own.id).maybeSingle()
+  const asked = (claimModel as { model?: string | null; agent?: string | null } | null) ?? null
+  let model = asked?.model ?? null
+  if (d.ranAs) {
+    const ran = ranModelLabel(d.ranAs).slice(0, 120)
+    if (ran !== model || d.ranAs.agent !== (asked?.agent ?? null)) {
+      const moved = await db.from('work_claims').update({ model: ran, agent: d.ranAs.agent, asked_model: model, asked_agent: asked?.agent ?? null }).eq('id', own.id)
+      if (missingColumn(moved.error)) await db.from('work_claims').update({ model: ran, agent: d.ranAs.agent }).eq('id', own.id)
+      // A fix that already took the lane's model (the quality gate copies it) gets what ran.
+      if (fixId && model) await db.from('fix_attempts').update({ llm_model: ran }).eq('id', fixId).eq('llm_model', model)
+      model = ran
+    }
   }
+  // Every fix names the model that wrote it (ADR 0102): the claim's model, only where the fix has none.
+  if (fixId && model) await db.from('fix_attempts').update({ llm_model: model }).eq('id', fixId).is('llm_model', null)
   const endFields = {
     status: 'done',
     outcome: d.outcome,

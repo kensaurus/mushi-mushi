@@ -758,6 +758,17 @@ export interface ClaimDone {
    * the run counts against neither the lane nor the report).
    */
   account: { id: string; spent: boolean } | null
+  /**
+   * ADR 0121: the coding agent and model that actually ran (CLI 0.46+). A
+   * worker falls back to its own agent when the lane's cannot run; model null
+   * is that agent's own default. Absent from older workers.
+   */
+  ranAs: { agent: string; model: string | null } | null
+}
+
+/** "<agent> default" when the agent ran its own default model: never a blank record. */
+export function ranModelLabel(ranAs: { agent: string; model: string | null }): string {
+  return ranAs.model ?? `${ranAs.agent} default`
 }
 
 export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
@@ -783,7 +794,15 @@ export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
     if (a.spent && b.outcome !== 'failed') return { ok: false, message: 'A spent account goes with a failed run only.' }
     account = { id: a.id, spent: a.spent }
   }
-  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter, account } }
+  let ranAs: ClaimDone['ranAs'] = null
+  if (b.ranAs != null) {
+    const r = b.ranAs as Record<string, unknown>
+    const agentOk = typeof r === 'object' && typeof r.agent === 'string' && /^[a-z][a-z0-9_-]{0,39}$/.test(r.agent)
+    const modelOk = r?.model === null || (typeof r?.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:?=&/-]{0,119}$/.test(r.model))
+    if (!agentOk || !modelOk) return { ok: false, message: 'ranAs must be { agent, model } (model null for the agent default).' }
+    ranAs = { agent: r.agent as string, model: (r.model as string | null) ?? null }
+  }
+  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter, account, ranAs } }
 }
 
 /** True when this infra failure may put the report back in the queue on its own (no automatic requeue in the window). */

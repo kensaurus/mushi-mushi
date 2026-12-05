@@ -195,7 +195,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     return c.json({
       ok: true,
       data: {
-        madeBy: { agent: madeBy.agent ?? attempt.agent, model: madeBy.model, lane: madeBy.lane },
+        madeBy: { agent: madeBy.agent ?? attempt.agent, model: madeBy.model, lane: madeBy.lane, asked: madeBy.asked ?? null },
         quality,
         policy: policy ?? NOT_INSTALLED_POLICY,
         installed: policy !== null,

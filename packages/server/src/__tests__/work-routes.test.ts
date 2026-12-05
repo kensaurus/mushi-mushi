@@ -1171,6 +1171,32 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(back.body.data.agent).toBeNull()
   })
 
+  // ADR 0121: the machine had no Cursor, so Claude Code ran on its own default. The claim and the fix
+  // must say what ran, and keep the lane's ask beside it.
+  it('a worker that fell back to another agent: the claim and its fix name what ran, the lane ask is kept', async () => {
+    const s = await registered({ reports: [report(1)] })
+    await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' }, vars: jwt })
+    const claim = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    const id = claim.body.data.claim.id
+    s.db.table('fix_attempts').push({ id: 'f0000001-0000-4000-8000-000000000001', report_id: R(1), project_id: P1, status: 'completed', agent: 'mcp', llm_model: 'grok-4.7-xhigh-fast', created_at: '2026-10-27T10:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claims/:id/done', {
+      params: { id },
+      body: { outcome: 'no_change', fixId: 'f0000001-0000-4000-8000-000000000001', ranAs: { agent: 'claude', model: null } },
+    })
+    expect(res.status).toBe(200)
+    expect(s.db.table('work_claims').find((w) => w.id === id)).toMatchObject({ model: 'claude default', agent: 'claude', asked_model: 'grok-4.7-xhigh-fast', asked_agent: 'cursor' })
+    expect(s.db.table('fix_attempts').find((a) => a.id === 'f0000001-0000-4000-8000-000000000001')).toMatchObject({ llm_model: 'claude default' })
+
+    // It ran what was asked: nothing moves.
+    const s2 = await registered({ reports: [report(1)] })
+    await s2.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s2.laneA }, body: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' }, vars: jwt })
+    const c2 = await s2.app.call('POST', '/v1/worker/claim', { body: { laneId: s2.laneA } })
+    await s2.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: c2.body.data.claim.id }, body: { outcome: 'no_change', ranAs: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' } } })
+    const row = s2.db.table('work_claims').find((w) => w.id === c2.body.data.claim.id)!
+    expect(row).toMatchObject({ model: 'grok-4.7-xhigh-fast', agent: 'cursor' })
+    expect(row.asked_model ?? null).toBeNull()
+  })
+
   // 2026-12-04: report a8fd4aca sat queued behind its open worker PR #1365 with no reason shown.
   it('a queued report with an open fix PR says it waits on that PR, and adding one says so', async () => {
     const s = await registered({ reports: [report(1), report(2)] })

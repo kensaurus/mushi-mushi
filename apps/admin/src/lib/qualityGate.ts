@@ -57,7 +57,8 @@ export interface QualityPolicy {
 }
 
 export interface FixQualityView {
-  madeBy: { agent: string | null; model: string | null; lane: string | null }
+  /** `asked`: the lane's agent and model when the worker ran another (ADR 0121); null when it ran what was asked. */
+  madeBy: { agent: string | null; model: string | null; lane: string | null; asked?: { agent: string | null; model: string | null } | null }
   quality: FixQuality | null
   policy: QualityPolicy
   /** False until the server has the quality gate's tables. */
@@ -150,9 +151,16 @@ export const CHECK_META: Record<QualityCheckStatus, { glyph: string; word: strin
 
 const AGENT_LABEL: Record<string, string> = { cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex', mcp: 'an agent through MCP', cursor_cloud: 'Cursor cloud' }
 
-/** "Cursor · composer-2.5 · lane solo-boss", or "Model not recorded". */
+/**
+ * "Cursor · grok-4.7 · lane solo-boss", or with "model not recorded". When the
+ * worker fell back (ADR 0121): "ran on Claude Code · claude default (lane asked
+ * for Cursor · grok-4.7) · lane solo-boss".
+ */
 export function madeByLine(madeBy: FixQualityView['madeBy']): string {
-  const parts = [madeBy.agent ? AGENT_LABEL[madeBy.agent] ?? madeBy.agent : null, madeBy.model, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)
+  const agent = (a: string | null | undefined) => (a ? AGENT_LABEL[a] ?? a : null)
+  const ran = [agent(madeBy.agent), madeBy.model].filter(Boolean).join(' · ')
+  const asked = madeBy.asked ? [agent(madeBy.asked.agent), madeBy.asked.model].filter(Boolean).join(' · ') : ''
+  const parts = [asked ? `ran on ${ran || 'another agent'} (lane asked for ${asked})` : ran || null, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)
   if (!madeBy.model) parts.push('model not recorded')
   return parts.join(' · ')
 }

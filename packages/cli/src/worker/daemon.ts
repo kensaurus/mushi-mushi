@@ -607,6 +607,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           detail: (out.result === 'gone' && out.note ? out.note : out.outcome).slice(0, 1000),
           // ADR 0109: the account that paid, and whether it was spent (then the report goes back, uncounted).
           ...(acct ? { account: { id: acct.id, spent } } : {}),
+          // ADR 0121: the agent and model that actually ran, which a fallback can make differ from the lane's.
+          ranAs: { agent: runAgent, model: runModel ?? null },
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
@@ -624,7 +626,17 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** A conflict or audit run: the same lease, counters and done call as a fix run. */
-  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>, runAgent: LocalAgent = agent, acct: RunAccount | null = null): void {
+  function startJob(
+    lane: LaneRuntime,
+    claimId: string,
+    kind: RunKind,
+    label: string,
+    job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>,
+    runAgent: LocalAgent = agent,
+    acct: RunAccount | null = null,
+    /** An agent run (conflict, audit): the agent and model that ran, sent with the outcome (ADR 0121). */
+    ranAs: { agent: LocalAgent; model: string | null } | null = null,
+  ): void {
     const ac = new AbortController()
     lane.running.set(claimId, ac)
     lane.state = 'working'
@@ -666,6 +678,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           detail: out.detail.slice(0, 1000),
           ...(out.headAfter ? { headAfter: out.headAfter } : {}),
           ...(acct ? { account: { id: acct.id, spent } } : {}),
+          ...(ranAs ? { ranAs } : {}),
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
@@ -844,11 +857,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const t = k.conflict
         startJob(lane, k.id, 'conflict', `conflict ${t.repo}#${t.prNumber} (${t.headRef} at ${t.headSha.slice(0, 7)})`, (signal, log) =>
           (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: boxFor(acct) }),
-        runAgent, acct)
+        runAgent, acct, { agent: runAgent, model: jobModel ?? null })
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
           (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: boxFor(acct) }),
-        runAgent, acct)
+        runAgent, acct, { agent: runAgent, model: jobModel ?? null })
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
         const run = deps.freshEyes
