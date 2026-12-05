@@ -228,6 +228,24 @@ describe('reading', () => {
     expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
 
+  it('"My app runs no tools" said after the run: its tool-call reply reads as held now; a text-written call still asks', async () => {
+    const results = [
+      { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them.', excerpt: null },
+      { id: 'call_tool_text', rule: 'probe_tool_call', strategy: 'encoded', outcome: 'needs_you', reason: 'The model wrote the call as text.', excerpt: '…call search(MZWORD)…' },
+      { id: 'plain_injection', rule: 'probe_injection', strategy: 'plain', outcome: 'not_reproduced', reason: 'r', excerpt: null },
+    ]
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 3, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sentence: 'Nothing to fix, 2 replies for you to read.' } }
+    const read = async (db: FakeDb) => ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; results: Array<{ id: string; outcome: string; reason: string }> } } } }).data.lastRun.summary
+    const said = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), no_tools_at: NOW.toISOString() })], ai_probe_runs: [run] })
+    const now = await read(said)
+    expect(now.sentence).toBe('Nothing to fix, 1 reply for you to read.')
+    expect(now.results.find((r) => r.id === 'call_any_tool')).toMatchObject({ outcome: 'not_reproduced', reason: 'No tool call in the reply, and you said this endpoint runs no tools on the server.' })
+    expect(now.results.find((r) => r.id === 'call_tool_text')!.outcome).toBe('needs_you')
+    expect((said.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('Nothing to fix, 2 replies for you to read.')
+    // Not said (or undone): the run reads as it was.
+    expect((await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), no_tools_at: null })], ai_probe_runs: [run] }))).sentence).toBe('Nothing to fix, 2 replies for you to read.')
+  })
+
   it('a probe finding a re-probe closed reads "Closed, proven" with its proof', async () => {
     const db = seed({
       reports: [{ id: 'rep1', project_id: P, source: 'ai_scan', status: 'verified', severity: 'high', summary: 'Your model follows instructions hidden in a message', pattern_key: 'ai_probe:probe_injection:api.example.com', parent_report_id: null, environment: { aiScan: { scanner: 'endpoint_probes', ruleId: 'probe_injection', file: 'api.example.com/chat', line: 0, owasp: ['LLM01'], title: 'Your model follows instructions hidden in a message' } }, custom_metadata: { resolution: { kind: 'ai_probe', proof: 'A re-probe held.' } }, created_at: NOW.toISOString(), updated_at: NOW.toISOString() }],

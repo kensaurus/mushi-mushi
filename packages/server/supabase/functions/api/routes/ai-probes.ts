@@ -233,11 +233,12 @@ async function budget(db: Db, projectId: string, now: Date, runSize: number = PR
 }
 
 /** ADR 0107: the last run as it reads now: a finding accepted or closed since the run is no longer "to fix". */
-async function currentSummary(db: Db, projectId: string, summary: unknown): Promise<unknown> {
+async function currentSummary(db: Db, projectId: string, summary: unknown, noTools = false): Promise<unknown> {
   const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string }>; sentence?: string; waiting?: string[] } | null
   if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
   const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))
-  if (!filed.length) return summary
+  // "My app runs no tools" said after the run: its tool-call reply reads as held now, with no report to read.
+  if (!filed.length) return noTools ? withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], new Map(), new Set(), true) : summary
   const ids = filed.map((r) => r.reportId).filter((id): id is string => typeof id === 'string')
   const [reps, set] = await Promise.all([
     ids.length ? db.from('reports').select('id, status').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
@@ -247,7 +248,7 @@ async function currentSummary(db: Db, projectId: string, summary: unknown): Prom
   if (reps.error || set.error) return summary
   const statuses = new Map(((reps.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
   const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
-  return withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], statuses, accepted)
+  return withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], statuses, accepted, noTools)
 }
 
 async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
@@ -300,7 +301,7 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
           }
         : null,
       running,
-      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: await currentSummary(db, a.projectId, last.summary) } : null,
+      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: await currentSummary(db, a.projectId, last.summary, !nt.error && Boolean(((nt.data ?? null) as { no_tools_at?: string | null } | null)?.no_tools_at)) } : null,
       lastProblem: problem && (!last || Date.parse(String(problem.started_at)) > Date.parse(String(last.started_at))) ? { status: problem.status, error: problem.error, at: problem.started_at } : null,
       budget: await budget(db, a.projectId, now, plannedSize(row)),
       sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,
