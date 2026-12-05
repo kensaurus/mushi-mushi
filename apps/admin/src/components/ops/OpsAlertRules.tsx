@@ -136,7 +136,7 @@ export function OpsAlertRules({ rules, orgPath, orgId, canEdit, onSaved }: { rul
             </option>
           ))}
         </SelectField>
-        <Input label="Time zone" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} placeholder="Asia/Tokyo" className="font-mono" disabled={disabled} />
+        <Input label="Time zone" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} placeholder="Asia/Tokyo" disabled={disabled} />
         <div className="flex gap-2">
           <SelectField label="Quiet from" value={draft.quietStartHour == null ? '' : String(draft.quietStartHour)} onChange={(e) => set('quietStartHour', e.target.value === '' ? null : Number(e.target.value))} disabled={disabled}>
             <option value="">Off</option>
@@ -180,7 +180,6 @@ export function OpsAlertRules({ rules, orgPath, orgId, canEdit, onSaved }: { rul
             value={draft.escalateTo ?? ''}
             onChange={(e) => set('escalateTo', e.target.value.trim().toUpperCase())}
             placeholder="U0123ABCD (Slack profile → ⋯ → Copy member ID)"
-            className="font-mono"
             disabled={disabled}
           />
         )}
