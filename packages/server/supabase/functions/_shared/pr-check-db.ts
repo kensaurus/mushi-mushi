@@ -45,7 +45,18 @@ const RUNNING_STALE_MS = 15 * 60_000
 export interface PrCheckGithub {
   /** A token for this repo, and whether it may post check runs (the App's Checks: write). */
   access(installationId: number, repo: string): Promise<{ token: string; canPostChecks: boolean }>
-  listFiles(token: string, repo: string, prNumber: number): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
+  /**
+   * The PR's changed files. With `range`, from the merge-base of the base branch's CURRENT tip and
+   * the head (GitHub compare base...head): the pull request's own files list diffs from its stored
+   * base sha, which stays old after the base branch moves, so a merge of main into the PR made main's
+   * own changes look like the PR's (hhtp #433, 2026-12-05).
+   */
+  listFiles(
+    token: string,
+    repo: string,
+    prNumber: number,
+    range?: { baseRef: string; headSha: string },
+  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
   /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
   readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean; body: string | null } | null>
@@ -321,7 +332,7 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
 }
 
 async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean } | null> {
-  const listed = await gh.listFiles(token, row.repo, row.pr_number)
+  const listed = await gh.listFiles(token, row.repo, row.pr_number, row.base_ref ? { baseRef: row.base_ref, headSha: row.head_sha } : undefined)
   if (!listed) return null
   let read = 0
   const files: PrCheckFile[] = []

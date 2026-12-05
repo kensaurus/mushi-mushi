@@ -40,15 +40,19 @@ const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, h
 
 function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
+  const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
-    listFiles: async () => ({ files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }),
+    listFiles: async (_t, _r, _n, range) => {
+      ranges.push(range)
+      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }
+    },
     readFile: async () => null,
     readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
     createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
     updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
   }
-  return { gh, calls }
+  return { gh, calls, ranges }
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
@@ -119,6 +123,12 @@ describe('startPrCheck', () => {
     expect(calls[0]!.body).toMatchObject({ name: 'Mushi check', status: 'in_progress', head_sha: HEAD, external_id: 'chk-1' })
     expect(calls[1]!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
     expect(String(calls[1]!.body!.details_url)).toContain('#mushi-check-chk-1')
+  })
+
+  it("reads the change from the base branch as it is now, not the PR's stored base (hhtp #433)", async () => {
+    const { gh, ranges } = fakeGithub()
+    await startPrCheck(fakeDb().db, deps(gh), ev)
+    expect(ranges).toEqual([{ baseRef: 'master', headSha: HEAD }])
   })
 
   it('in ring 0 a migration that revokes what another table reads holds and names it; ring 1 has no such item (ADR 0122)', async () => {
