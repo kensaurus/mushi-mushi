@@ -234,7 +234,7 @@ export function SlackBotCard({ id }: { id?: string }) {
 
       {/* ADR 0120: what reaches Slack and when; keyed so a reload resets the draft. */}
       {data.rules && path && (
-        <OpsAlertRules key={JSON.stringify(data.rules)} rules={data.rules} orgPath={path} orgId={orgId} canEdit={data.canEdit} onSaved={reload} />
+        <OpsAlertRules key={JSON.stringify(data.rules)} rules={data.rules} orgId={orgId} canEdit={data.canEdit} onSaved={reload} />
       )}
     </Card>
   )

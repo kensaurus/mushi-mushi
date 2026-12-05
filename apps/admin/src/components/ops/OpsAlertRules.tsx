@@ -51,7 +51,7 @@ export function rulesSummary(r: Rules): string {
 
 const STEP_LABEL: Record<OpsTestIncidentStep['step'], string> = { opened: 'Opened', repeated: 'Happened again', resolved: 'Resolved' }
 
-export function OpsAlertRules({ rules, orgPath, orgId, canEdit, onSaved }: { rules: Rules; orgPath: string; orgId: string; canEdit: boolean; onSaved: () => void }) {
+export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules; orgId: string; canEdit: boolean; onSaved: () => void }) {
   const toast = useToast()
   const [draft, setDraft] = useState<Rules>(rules)
   const [saving, setSaving] = useState(false)
@@ -78,7 +78,7 @@ export function OpsAlertRules({ rules, orgPath, orgId, canEdit, onSaved }: { rul
     const { available: _available, ...rest } = draft
     // An empty member id means "not chosen yet": the server mentions @here then.
     const body = { ...rest, escalateTo: rest.escalateTo ? rest.escalateTo : null, timezone: rest.timezone.trim() || 'UTC' }
-    const res = await apiFetchMutate(orgPath, { method: 'PUT', scope: 'enumeration', body: JSON.stringify({ rules: body }), headers: { 'Content-Type': 'application/json' } })
+    const res = await apiFetchMutate(`/v1/admin/ops/slack-settings?org=${encodeURIComponent(orgId)}`, { method: 'PUT', scope: 'enumeration', body: JSON.stringify({ rules: body }), headers: { 'Content-Type': 'application/json' } })
     setSaving(false)
     if (!res.ok) {
       toast.error('Alert rules not saved', res.error?.message)
