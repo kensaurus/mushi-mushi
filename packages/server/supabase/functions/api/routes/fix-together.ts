@@ -44,7 +44,8 @@ export interface FixTogetherDeps {
   callerCanAccessProject: typeof callerCanAccessProject
   logAudit: typeof logAudit
   invokeFixWorker: (dispatchId: string) => Promise<void>
-  safety: (db: Db, projectId: string) => Promise<{ allowed: boolean; reason?: string; code?: string }>
+  /** 'dispatch' holds every combined fix; 'fix' ("Pause: Coding agents", read-only) holds Mushi cloud's. */
+  safety: (db: Db, projectId: string, gate: 'dispatch' | 'fix') => Promise<{ allowed: boolean; reason?: string; code?: string }>
   now: () => Date
 }
 
@@ -54,7 +55,7 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   callerCanAccessProject,
   logAudit,
   invokeFixWorker,
-  safety: (db, projectId) => safetyCheck(db as never, projectId, 'dispatch', { log }),
+  safety: (db, projectId, gate) => (gate === 'fix' ? safetyCheck(db as never, projectId, 'fix', { log, readOnly: true }) : safetyCheck(db as never, projectId, 'dispatch', { log })),
   now: () => new Date(),
 }
 
@@ -120,8 +121,14 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   if (via === 'cloud' && !settings?.autofix_enabled) {
     return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.', 400)
   }
-  const safety = await deps.safety(db, projectId)
+  const safety = await deps.safety(db, projectId, 'dispatch')
   if (!safety.allowed) return jsonError(c, safety.code ?? 'SAFETY_STOP', safety.reason ?? 'A safety stop holds fixes for this app.', safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423)
+  // "Pause: Coding agents" stops the cloud fix itself: the fix worker would skip the job while the
+  // console said it started (as Fix it, 2026-12-05). A person's own worker lane has its own stops.
+  if (via === 'cloud') {
+    const fixGate = await deps.safety(db, projectId, 'fix')
+    if (!fixGate.allowed) return jsonError(c, fixGate.code ?? 'SAFETY_STOP', fixGate.reason ?? 'Coding agents are paused for this app.', fixGate.code === 'SAFETY_UNAVAILABLE' ? 503 : 423)
+  }
 
   const repos = (reposRes.data ?? []) as Array<{ id: string; repo_url: string; is_primary?: boolean | null }>
   const primary = repos.find((r) => r.is_primary) ?? repos[0] ?? null

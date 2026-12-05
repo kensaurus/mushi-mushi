@@ -28,7 +28,7 @@ const U = 'u-1'
 const R = (n: number) => `20000000-0000-4000-8000-00000000000${n}`
 const report = (n: number, over: Record<string, unknown> = {}) => ({ id: R(n), project_id: P, status: 'classified', summary: `bug ${n}`, ...over })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { autofix?: boolean } = {}) {
+function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { autofix?: boolean; safety?: FixTogetherDeps['safety'] } = {}) {
   const db = makeFakeDb(
     {
       project_settings: [{ project_id: P, autofix_enabled: opts.autofix ?? true, github_repo_url: 'https://github.com/o/r' }],
@@ -58,7 +58,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { aut
     invokeFixWorker: async (id) => {
       invoked.push(id)
     },
-    safety: async () => ({ allowed: true }),
+    safety: opts.safety ?? (async () => ({ allowed: true })),
     now: () => new Date('2026-12-04T10:00:00Z'),
   }
   const app = new Hono()
@@ -71,6 +71,27 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { aut
 }
 
 describe('POST /v1/admin/projects/:id/fixes/together', () => {
+  it('"Pause: Coding agents" refuses a cloud fix with the reason and queues nothing; a worker lane still takes it', async () => {
+    const paused: FixTogetherDeps['safety'] = async (_db, _p, gate) => (gate === 'fix' ? { allowed: false, code: 'SAFETY_STOP', reason: 'Coding agents are paused for this app.' } : { allowed: true })
+    const cloud = setup({ reports: [report(1), report(2)] }, { safety: paused })
+    const refused = await cloud.post({ reportIds: [R(1), R(2)] })
+    expect(refused.status).toBe(423)
+    expect(refused.body.error).toEqual({ code: 'SAFETY_STOP', message: 'Coding agents are paused for this app.' })
+    expect(cloud.db.table('fix_dispatch_jobs')).toEqual([])
+    expect(cloud.invoked).toEqual([])
+    const worker = setup(
+      {
+        reports: [report(1), report(2)],
+        work_hosts: [{ id: 'h1', owner_user_id: U, takes: ['fix_together'], revoked_at: null }],
+        work_lanes: [{ id: 'l1', name: 'glot-a', project_id: P, host_id: 'h1', mode: 'fix' }],
+      },
+      { safety: paused },
+    )
+    const queued = await worker.post({ reportIds: [R(1), R(2)] })
+    expect(queued.status).toBe(200)
+    expect(queued.body.data.via).toBe('worker')
+  })
+
   it('starts one cloud fix for the eligible reports and says why the others stayed out', async () => {
     const s = setup({
       reports: [report(1), report(2), report(3, { status: 'fixed' }), report(4)],
