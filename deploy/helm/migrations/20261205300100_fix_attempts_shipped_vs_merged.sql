@@ -19,14 +19,12 @@
 --                   batch carried its head commit). Engineering readers count
 --                   such an attempt as merged.
 --
--- Correction: every attempt marked merged only through another PR
--- (merged_via_pr_number set and not its own PR) gets merged_at null and
--- pr_state 'closed' (its own PR was closed), keeping shipped_at and
--- merged_via_pr_*. Counts before and after are in the run log of the release.
+-- Safe with the code before it: every write of merged_at also sets shipped_at
+-- (trigger), so apply it right after the release merges, before the edge
+-- deploy ends. The correction of past rows is 20261205300200, applied after the
+-- deploy is verified.
 --
 -- Verify after apply:
---   select count(*) from fix_attempts where merged_via_pr_number is not null
---      and merged_via_pr_number is distinct from pr_number and merged_at is not null;  -- 0
 --   select count(*) from fix_attempts where merged_at is not null and shipped_at is null; -- 0
 --   select tgname from pg_trigger where tgname = 'trg_fix_attempts_shipped_from_merge';     -- 1 row
 -- =============================================================================
@@ -67,20 +65,8 @@ CREATE TRIGGER trg_fix_attempts_shipped_from_merge
 UPDATE public.fix_attempts SET shipped_at = merged_at
  WHERE merged_at IS NOT NULL AND shipped_at IS NULL;
 
--- 2. Attempts merged only through another PR: shipped, not merged. As-is when
---    the release-ship evidence was the head commit itself.
-UPDATE public.fix_attempts fa SET
-  shipped_as_is = EXISTS (
-    SELECT 1 FROM public.fix_events e
-     WHERE e.fix_attempt_id = fa.id
-       AND e.dedupe_key = 'release_ship:' || fa.id::text
-       AND e.payload ->> 'evidence' = 'commit'
-  ),
-  merged_at = NULL,
-  pr_state = 'closed'
- WHERE fa.merged_via_pr_number IS NOT NULL
-   AND fa.merged_via_pr_number IS DISTINCT FROM fa.pr_number
-   AND fa.merged_at IS NOT NULL;
+-- 2. The correction of attempts merged only through another PR is its own migration,
+--    20261205300200, applied after the edge deploy (older code would re-promote them).
 
 CREATE INDEX IF NOT EXISTS fix_attempts_shipped_idx
   ON public.fix_attempts (project_id, shipped_at)
@@ -362,6 +348,8 @@ AS $function$
 $function$;
 
 --    Agent behaviour is an engineering record: only the attempt's own merge, or a batch that carried it unchanged.
+--    Regressions too: the 72 h watch also watches a fix shipped in a batch at the batch's merge commit (ADR 0116,
+--    safety follows what shipped), but a regression counts against the attempt only when its own diff shipped.
 CREATE OR REPLACE FUNCTION public.rollup_agent_behaviour(p_day date)
  RETURNS integer
  LANGUAGE plpgsql
@@ -380,7 +368,10 @@ begin
   mg as (select project_id, count(*) n from public.fix_attempts
           where coalesce(merged_at, case when shipped_as_is then shipped_at end) >= v_from
             and coalesce(merged_at, case when shipped_as_is then shipped_at end) < v_to group by 1),
-  rg as (select project_id, count(distinct fix_attempt_id) n from public.fix_regressions where created_at >= v_from and created_at < v_to group by 1),
+  rg as (select r.project_id, count(distinct r.fix_attempt_id) n from public.fix_regressions r
+          join public.fix_attempts a on a.id = r.fix_attempt_id
+          where r.created_at >= v_from and r.created_at < v_to and (a.merged_at is not null or a.shipped_as_is)
+          group by 1),
   runs as (
     select project_id, lane_id, claimed_at, outcome in ('failed', 'timeout', 'lease_expired') bad
       from public.work_claims

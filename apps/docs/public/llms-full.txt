@@ -19507,9 +19507,11 @@ the machine.
 
 A machine without the sandbox (off, missing, or an older CLI that does not say)
 takes captures and first-time user tests only, never code work: Mushi Mushi
-refuses it a fix, a conflict or an audit run, whatever the report's severity,
-and its lanes in the console say "Sandbox off: this machine can only take
-captures". Set its lanes to **Takes: Captures only** to say so on purpose.
+refuses it a fix, a conflict, an audit run or a review follow-up on an open
+pull request, whatever the report's severity, and its lanes in the console say
+"Sandbox off: this machine can only take captures". A lane set to **Takes:
+Captures only** gets the same refusals on any machine. One server rule decides
+both, for the claim, the follow-up list and the worker's heartbeat.
 
 ## What it does not cover
 

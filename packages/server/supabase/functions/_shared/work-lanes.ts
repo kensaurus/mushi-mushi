@@ -217,6 +217,45 @@ export function sandboxRequiredRefusal(hostname: string | null | undefined, stat
 /** The refusal for queueing a report on a captures-only lane (queue routes, report filing, fix together). */
 export const CAPTURES_ONLY_QUEUE_REFUSAL = 'That lane takes captures only and never fixes code. Send the reports to another lane, or change its Takes setting.'
 
+/** Why a lane may run no code: its Takes is "Captures only", or its machine has no sandbox. */
+export type CodeWorkRefusal = { kind: 'captures_only' | 'sandbox_required'; reason: string }
+
+/**
+ * Pure: THE one rule for whether this lane on this machine may run code, and why not. A fix, a
+ * conflict, an audit and a review follow-up all run a coding agent on the repo, so the claim, the
+ * follow-up list, the follow-up claim and the heartbeat's lane flag all ask this (2026-12-05: a
+ * "Captures only" lane on a machine without the sandbox started a review follow-up).
+ * Null = it may. Captures and first-time user tests run no code and never ask.
+ */
+export function codeWorkRefusal(
+  lane: { min_severity?: string | null },
+  host: { hostname?: string | null; status?: unknown } | null | undefined,
+): CodeWorkRefusal | null {
+  if (takesCapturesOnly(lane.min_severity)) {
+    return { kind: 'captures_only', reason: 'This lane takes captures and first-time user tests only, never code work: no fix, conflict, audit or review follow-up.' }
+  }
+  if (!hostRunsSandboxed(host?.status)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
+  return null
+}
+
+/**
+ * Pure: whether a worker key may run review follow-ups for one app. The follow-up calls name no
+ * lane or machine, so every live machine of the key is held to codeWorkRefusal, in the claim's
+ * order: lanes for the app that all take "Captures only" (or none) refuse first, then any machine
+ * without the sandbox. A caller with no worker machine (a person, a plain CLI key) is not a
+ * worker: null.
+ */
+export function workerFollowupRefusal(
+  hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
+): CodeWorkRefusal | null {
+  if (hosts.length === 0) return null
+  const lanes = hosts.flatMap((h) => h.lanes)
+  if (lanes.length === 0) return { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
+  if (lanes.every((l) => takesCapturesOnly(l.min_severity))) return codeWorkRefusal(lanes[0]!, null)
+  const unsandboxed = hosts.find((h) => !hostRunsSandboxed(h.status))
+  return unsandboxed ? codeWorkRefusal({}, unsandboxed) : null
+}
+
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
 

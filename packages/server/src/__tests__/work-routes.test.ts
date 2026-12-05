@@ -201,6 +201,23 @@ describe('POST /v1/worker/heartbeat', () => {
     expect(s.db.table('work_lanes').filter((l) => l.name === 'glot')).toHaveLength(1)
   })
 
+  it('flags capturesOnly on a lane that may run no code (codeWorkRefusal), so the daemon starts no review follow-up there', async () => {
+    const lanesOf = async (s: ReturnType<typeof setup>, status: Record<string, unknown>) => {
+      const res = await s.app.call('POST', '/v1/worker/heartbeat', {
+        body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }], [], status),
+      })
+      expect(res.status).toBe(200)
+      return Object.fromEntries((res.body.data.lanes as Array<{ name: string; capturesOnly: boolean }>).map((l) => [l.name, l.capturesOnly]))
+    }
+    const s = setup()
+    expect(await lanesOf(s, SANDBOXED)).toEqual({ 'glot-a': false, 'glot-b': false })
+    s.db.table('work_lanes').find((l) => l.name === 'glot-b')!.min_severity = 'captures_only'
+    expect(await lanesOf(s, SANDBOXED)).toEqual({ 'glot-a': false, 'glot-b': true })
+    // The same machine reporting its sandbox off (or nothing): every lane, whatever its Takes.
+    expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': true, 'glot-b': true })
+    expect(await lanesOf(s, {})).toEqual({ 'glot-a': true, 'glot-b': true })
+  })
+
   it('checks every app of a beat in one access call and reads work_hosts only through its own update (2026-11-30)', async () => {
     let at = NOW
     const s = setup({}, { [P1]: 'member', [P2]: 'viewer' }, { now: () => at })
