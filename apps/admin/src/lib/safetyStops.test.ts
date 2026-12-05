@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { checkThreshold, driftRows, driftSummary, openStops, parseWidgetVersions, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
+import { checkThreshold, driftRows, driftSummary, earlyChanges, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -80,5 +80,18 @@ describe('widget switch (ADR 0122)', () => {
     expect(parseWidgetVersions('1.42.0, 1.42.1-next.2 1.42.0')).toEqual({ ok: true, versions: ['1.42.0', '1.42.1-next.2'] })
     expect(parseWidgetVersions('latest')).toEqual({ ok: false, message: '"latest" is not a version like 1.42.0.' })
     expect(parseWidgetVersions('1x42x0')).toMatchObject({ ok: false })
+  })
+})
+
+describe('release ring (ADR 0122)', () => {
+  const flag = (stage: 'off' | 'ring0' | 'everyone') => ({ name: 'f', description: 'd', stage, codeStage: stage, removeBy: '2026-12-31', override: null })
+  it('lists only the changes in early access', () => {
+    expect(earlyChanges({ value: 1, flags: [flag('ring0'), flag('everyone'), flag('off')] })).toHaveLength(1)
+    expect(earlyChanges(null)).toEqual([])
+  })
+  it('says which ring the app is in and how many changes are early', () => {
+    expect(ringStatusLine(null)).toBeNull()
+    expect(ringStatusLine({ value: 0, flags: [flag('ring0')] })).toBe('This app gets Mushi changes first. 1 Mushi change is in early access.')
+    expect(ringStatusLine({ value: 1, flags: [] })).toBe('This app gets Mushi changes with everyone else. No Mushi change is in early access right now.')
   })
 })

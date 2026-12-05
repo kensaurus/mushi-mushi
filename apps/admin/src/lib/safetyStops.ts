@@ -32,6 +32,37 @@ export interface WidgetSwitchState {
   updatedAt: string | null
 }
 
+export type ReleaseStage = 'off' | 'ring0' | 'everyone'
+
+/** A Mushi behaviour change in flight behind a release flag (ADR 0122). */
+export interface ReleaseFlagView {
+  name: string
+  description: string
+  stage: ReleaseStage
+  codeStage: ReleaseStage
+  removeBy: string
+  override: { reason: string; updatedAt: string } | null
+}
+
+/** The app's release ring: 0 = gets Mushi changes first, 1 = everyone. */
+export interface ReleaseRingView {
+  value: 0 | 1
+  flags: ReleaseFlagView[]
+}
+
+/** The changes this app gets early (ring 0 only), or would get by joining. */
+export function earlyChanges(ring: ReleaseRingView | null | undefined): ReleaseFlagView[] {
+  return (ring?.flags ?? []).filter((f) => f.stage === 'ring0')
+}
+
+/** The ring in one line. */
+export function ringStatusLine(ring: ReleaseRingView | null | undefined): string | null {
+  if (!ring) return null
+  const n = earlyChanges(ring).length
+  const what = n === 0 ? 'No Mushi change is in early access right now.' : `${n} Mushi change${n === 1 ? ' is' : 's are'} in early access.`
+  return ring.value === 0 ? `This app gets Mushi changes first. ${what}` : `This app gets Mushi changes with everyone else. ${what}`
+}
+
 interface DriftWindow {
   reviews: number
   acceptance: number | null
@@ -52,6 +83,8 @@ export interface SafetyView {
   switches: { platform: SwitchState; project: SwitchState }
   /** Null when the widget switch could not be read (or the server predates it). */
   widget?: { platform: WidgetSwitchState; project: WidgetSwitchState } | null
+  /** Null when the ring could not be read (or the server predates it). */
+  ring?: ReleaseRingView | null
   thresholds: Record<string, number | null>
   bounds: Record<string, { min: number; max: number; integer: boolean; nullable?: boolean }>
   events: Array<{ kind: string; reason: string | null; created_at: string }>

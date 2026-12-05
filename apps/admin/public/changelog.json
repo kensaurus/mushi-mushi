@@ -3,12 +3,12 @@
     {
       "id": "2026-12-06-release-safety",
       "date": "2026-12-06",
-      "title": "Turn the widget off from the console, and safer Mushi releases",
+      "title": "Turn the widget off yourself, and choose to get Mushi changes first",
       "summary": "If a Mushi Mushi release ever misbehaves on your site, you can now switch the widget off yourself, for every SDK version or only the one at fault. Mushi's own releases now fail their deploy when the API does not answer, and roll back in one step.",
       "upgrade": {
-        "change": "Health > Safety stops has a new \"Widget on your sites\" switch. It is off (the widget shows) until you turn it on, and nothing else changes for your app.",
+        "change": "Two new controls in Health > Safety stops, both off until you turn them on: \"Widget on your sites\" (turn the widget off) and \"Get Mushi changes first\" (early access to changes in how Mushi holds, merges or reverts fixes). Nothing changes for your app unless you use them.",
         "default": "opt-in",
-        "turnOff": "Untick \"Turn the widget off\" in Health > Safety stops and save with a reason. Sites show the widget again on their next page load."
+        "turnOff": "In Health > Safety stops, untick \"Turn the widget off\" or \"Get Mushi changes first\" and save with a reason."
       },
       "highlights": [
         {
@@ -18,6 +18,10 @@
         {
           "tone": "note",
           "text": "The switch works in the web SDK release that announces it and every later one. If Mushi cannot be reached, the widget stays on: an outage never hides it."
+        },
+        {
+          "tone": "feature",
+          "text": "Get Mushi changes first: changes to how Mushi holds, merges or reverts fixes now reach apps that chose early access at least a day before everyone else, and the page lists which changes are in early access. Off by default."
         },
         {
           "tone": "fix",

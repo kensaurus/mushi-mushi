@@ -23,16 +23,119 @@ import {
   checkThreshold,
   driftRows,
   driftSummary,
+  earlyChanges,
   openStops,
   parseWidgetVersions,
+  ringStatusLine,
   safetyStatusLine,
   scopeLabel,
   widgetStatusLine,
+  type ReleaseFlagView,
+  type ReleaseRingView,
+  type ReleaseStage,
   type SafetyStop,
   type SafetyView,
   type SwitchState,
   type WidgetSwitchState,
 } from '../lib/safetyStops'
+
+const STAGE_WORDS: Record<ReleaseStage, string> = { off: 'Off', ring0: 'Early access only', everyone: 'Everyone' }
+
+/** ADR 0122: "Get Mushi changes first", and what that means right now. */
+function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit: boolean; onSave: (value: 0 | 1, reason: string) => Promise<void> }) {
+  const [early, setEarly] = useState(ring.value === 0)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setEarly(ring.value === 0), [ring.value])
+  const changed = early !== (ring.value === 0)
+  const changes = earlyChanges(ring)
+  return (
+    <div className="space-y-3" data-testid="safety-ring">
+      <p className="text-sm text-fg" data-testid="safety-ring-status">{ringStatusLine(ring)}</p>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
+        <span>
+          <span className="font-medium text-fg">Get Mushi changes first</span>
+          <span className="block text-xs text-fg-secondary">
+            Changes to how Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
+          </span>
+        </span>
+      </label>
+      {changes.length > 0 && (
+        <ul className="space-y-1 text-xs text-fg-secondary" data-testid="safety-ring-changes">
+          {changes.map((f) => (
+            <li key={f.name}>
+              {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && changed && (
+        <div className="space-y-2">
+          <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
+          <Btn
+            size="sm"
+            disabled={reason.trim().length < 5}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              await onSave(early ? 0 : 1, reason.trim())
+              setBusy(false)
+              setReason('')
+            }}
+          >
+            {early ? 'Get changes first' : 'Get changes with everyone'}
+          </Btn>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The Mushi operator moves a release flag on, or pulls it back, without a deploy. */
+function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void> }) {
+  const [stage, setStage] = useState<ReleaseStage>(flag.stage)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setStage(flag.stage), [flag.stage])
+  return (
+    <li className="space-y-2 text-sm" data-testid="safety-flag">
+      <p className="font-medium text-fg">{flag.name}</p>
+      <p className="text-xs text-fg-secondary">
+        {flag.description} Stage: {STAGE_WORDS[flag.stage]}
+        {flag.override ? ` (set by the operator: ${flag.override.reason})` : ' (from the code)'}. Remove by {flag.removeBy}.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-fg-secondary">
+          Stage{' '}
+          <select className="rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1 text-xs text-fg" value={stage} onChange={(e) => setStage(e.target.value as ReleaseStage)}>
+            {(Object.keys(STAGE_WORDS) as ReleaseStage[]).map((s) => (
+              <option key={s} value={s}>{STAGE_WORDS[s]}</option>
+            ))}
+          </select>
+        </label>
+        {stage !== flag.stage && (
+          <>
+            <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
+            <Btn
+              size="sm"
+              disabled={reason.trim().length < 5}
+              loading={busy}
+              onClick={async () => {
+                setBusy(true)
+                await onSave(stage, reason.trim())
+                setBusy(false)
+                setReason('')
+              }}
+            >
+              Save stage
+            </Btn>
+          </>
+        )}
+      </div>
+    </li>
+  )
+}
 
 const SWITCH_KEYS = ['dispatch', 'fix', 'merge', 'llm'] as const
 type SwitchKey = (typeof SWITCH_KEYS)[number]
@@ -381,6 +484,19 @@ export function SafetyStopsPage() {
                   />
                 )}
               </div>
+            </Section>
+          )}
+
+          {data.ring && (
+            <Section title="Early access to Mushi changes">
+              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi changes first.' : 'This app gets Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason })} />
+              {data.canManagePlatform && data.ring.flags.length > 0 && (
+                <ul className="mt-4 space-y-3 border-t border-edge-subtle pt-3" data-testid="safety-flags">
+                  {data.ring.flags.map((f) => (
+                    <FlagRow key={f.name} flag={f} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason })} />
+                  ))}
+                </ul>
+              )}
             </Section>
           )}
 

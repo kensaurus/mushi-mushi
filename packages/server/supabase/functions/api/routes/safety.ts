@@ -10,6 +10,8 @@
  *   PUT   /v1/admin/safety/platform                      { fix, dispatch, merge, llm, reason } the operator only
  *   PUT   /v1/admin/projects/:pid/safety/widget          { paused, versions?, reason } owner or admin (ADR 0122)
  *   PUT   /v1/admin/safety/platform/widget               { paused, versions?, reason } the operator only
+ *   PUT   /v1/admin/projects/:pid/safety/ring            { ring: 0 | 1, reason } owner or admin (ADR 0122)
+ *   PUT   /v1/admin/safety/flags/:name                   { stage, reason } the operator only (ADR 0122)
  *
  * A reset, a switch change or a threshold change writes its audit row first
  * (requireAudit, ADR 0090): when the row cannot be written, nothing changes
@@ -29,6 +31,8 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
 import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
+import { RELEASE_FLAGS, type ReleaseStage } from '../../_shared/rollout-flags.ts'
+import { parseRing, resetRolloutCache } from '../../_shared/rollout.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -137,6 +141,11 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
       // ADR 0122, read on its own: before its migration lands the rest of the page still loads.
       db.from('automation_switches').select('project_id, widget_paused, widget_paused_versions, widget_reason, widget_updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
     ])
+    // ADR 0122: the app's release ring and the flags in flight, read on their own like the widget.
+    const [ringRow, flagRows] = await Promise.all([
+      db.from('project_settings').select('release_ring').eq('project_id', projectId).maybeSingle(),
+      db.from('release_flags').select('name, stage, reason, updated_at'),
+    ])
     const failed = [stops, switches, settings, events, daily].find((r) => r.error)
     if (failed?.error) return fail(c, 'DB_ERROR', 'Could not read the safety stops. Try again in a minute.', 500)
     const rows = (switches.data ?? []) as Array<{ project_id: string | null; fix_paused: boolean; dispatch_paused: boolean; merge_paused: boolean; llm_paused: boolean; reason: string | null; updated_at: string }>
@@ -154,6 +163,15 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
         stops: stops.data ?? [],
         switches: { platform: view(rows.find((r) => r.project_id == null)), project: view(rows.find((r) => r.project_id === projectId)) },
         // null: the widget switch could not be read (or its migration has not landed).
+        ring: ringRow.error
+          ? null
+          : {
+              value: parseRing((ringRow.data as { release_ring?: unknown } | null)?.release_ring) ?? 1,
+              flags: RELEASE_FLAGS.map((f) => {
+                const o = flagRows.error ? undefined : (flagRows.data ?? []).find((r: { name: string }) => r.name === f.name) as { stage: ReleaseStage; reason: string; updated_at: string } | undefined
+                return { name: f.name, description: f.description, stage: o?.stage ?? f.stage, codeStage: f.stage, removeBy: f.removeBy, override: o ? { reason: o.reason, updatedAt: o.updated_at } : null }
+              }),
+            },
         widget: widget.error ? null : { platform: widgetView(widgetRows.find((r) => r.project_id == null)), project: widgetView(widgetRows.find((r) => r.project_id === projectId)) },
         thresholds,
         bounds: SAFETY_SETTING_BOUNDS,
@@ -257,6 +275,45 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const { data, error } = await db.rpc('safety_set_widget_switch', { p_project: null, p_actor: userId, p_paused: v.paused, p_versions: v.versions, p_reason: v.reason })
     if (error) return fail(c, 'DB_ERROR', 'Could not change the platform widget switch.', 500)
     return c.json({ ok: true, data: { switches: data } })
+  })
+
+  // ADR 0122: "Get Mushi changes first". Ring 0 gets flagged behaviour changes before everyone.
+  app.put('/v1/admin/projects/:pid/safety/ring', deps.jwtAuth as never, async (c: Ctx) => {
+    const p = await project(c)
+    if (p instanceof Response) return p
+    if (!canManage(c, p.role)) return fail(c, 'FORBIDDEN', MANAGE_ONLY, 403)
+    const body = (await c.req.json().catch(() => ({}))) as { ring?: unknown; reason?: unknown }
+    const ring = parseRing(body.ring)
+    if (ring === null) return fail(c, 'VALIDATION_ERROR', 'ring must be 0 (early) or 1 (everyone).', 400)
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+    if (reason.length < 5) return fail(c, 'VALIDATION_ERROR', 'Say why in a few words (at least 5 characters).', 400)
+    const meta = { ring, reason: reason.slice(0, 500) }
+    const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'release_ring.changed', resourceType: 'project_settings', metadata: meta })
+    if (refused) return refused
+    const { error } = await p.db.from('project_settings').update({ release_ring: ring }).eq('project_id', p.projectId)
+    if (error) {
+      await deps.logAudit(p.db, p.projectId, p.userId, 'release_ring.changed', 'project_settings', undefined, { ...meta, outcome: 'failed' }).catch(() => {})
+      return fail(c, 'DB_ERROR', 'Could not save the release ring. Try again in a minute.', 500)
+    }
+    return c.json({ ok: true, data: { projectId: p.projectId, ring } })
+  })
+
+  // ADR 0122: the operator pulls a flag back (off) or moves it on without a deploy.
+  app.put('/v1/admin/safety/flags/:name', deps.jwtAuth as never, async (c: Ctx) => {
+    const userId = c.get('userId') as string
+    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi operator can change a release flag.', 403)
+    const name = c.req.param('name') ?? ''
+    if (!RELEASE_FLAGS.some((f) => f.name === name)) return fail(c, 'NOT_FOUND', 'No such release flag.', 404)
+    const body = (await c.req.json().catch(() => ({}))) as { stage?: unknown; reason?: unknown }
+    const stage = body.stage
+    if (stage !== 'off' && stage !== 'ring0' && stage !== 'everyone') return fail(c, 'VALIDATION_ERROR', 'stage must be off, ring0 or everyone.', 400)
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+    if (reason.length < 5) return fail(c, 'VALIDATION_ERROR', 'Say why in a few words (at least 5 characters).', 400)
+    const db = deps.getServiceClient()
+    const { error } = await db.from('release_flags').upsert({ name, stage, reason: reason.slice(0, 500), updated_by: userId, updated_at: deps.now().toISOString() }, { onConflict: 'name' })
+    if (error) return fail(c, 'DB_ERROR', 'Could not change the release flag.', 500)
+    resetRolloutCache()
+    return c.json({ ok: true, data: { name, stage } })
   })
 
   app.put('/v1/admin/safety/platform', deps.jwtAuth as never, async (c: Ctx) => {

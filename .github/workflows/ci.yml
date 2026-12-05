@@ -235,6 +235,11 @@ jobs:
         # workflow after #380 had already merged and deployed.
         run: pnpm check:dependency-overrides
 
+      - name: Check release flags are in date
+        # ADR 0122: a release flag lives at most 30 days; past its removeBy
+        # date it fails here, so flag debt cannot pile up.
+        run: node scripts/check-ring-flags.mjs
+
       - name: Check workflow expressions
         # The `secrets` context is invalid inside a step-level `if:`. GitHub
         # rejects the whole file and the run appears with ZERO jobs named after

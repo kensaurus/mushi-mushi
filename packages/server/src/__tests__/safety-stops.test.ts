@@ -413,6 +413,28 @@ describe('console routes', () => {
     expect(op.rpc).toHaveBeenCalledWith('safety_set_widget_switch', expect.objectContaining({ p_project: null, p_paused: true, p_versions: null }))
   })
 
+  it('the release ring (ADR 0122): owner or admin with a reason, audited first; only 0 or 1', async () => {
+    expect((await app('member', 'jwt').call('PUT /v1/admin/projects/:pid/safety/ring', { params: { pid: P }, body: { ring: 0, reason: 'early access' } })).status).toBe(403)
+    const owner = app('owner', 'jwt')
+    expect((await owner.call('PUT /v1/admin/projects/:pid/safety/ring', { params: { pid: P }, body: { ring: 2, reason: 'early access' } })).status).toBe(400)
+    expect((await owner.call('PUT /v1/admin/projects/:pid/safety/ring', { params: { pid: P }, body: { ring: 0, reason: 'no' } })).status).toBe(400)
+    expect((await owner.call('PUT /v1/admin/projects/:pid/safety/ring', { params: { pid: P }, body: { ring: 0, reason: 'early access' } })).body.ok).toBe(true)
+    expect(owner.db.table('project_settings')).toEqual([expect.objectContaining({ project_id: P, release_ring: 0 })])
+    expect((owner.db.table('audit_logs') as Array<{ action: string }>).map((r) => r.action)).toEqual(['release_ring.changed'])
+    const down = app('owner', 'jwt', false, { auditDown: true })
+    expect((await down.call('PUT /v1/admin/projects/:pid/safety/ring', { params: { pid: P }, body: { ring: 0, reason: 'early access' } })).status).toBe(503)
+    expect(down.db.table('project_settings')).toEqual([{ project_id: P, safety_regressions_max: 5 }])
+  })
+
+  it('a release flag override needs the operator, a known flag and a stage', async () => {
+    expect((await app('owner', 'jwt').call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'off', reason: 'judge outage' } })).status).toBe(403)
+    const op = app(null, 'jwt', true)
+    expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'nope' }, body: { stage: 'off', reason: 'judge outage' } })).status).toBe(404)
+    expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'half', reason: 'judge outage' } })).status).toBe(400)
+    expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'off', reason: 'judge outage' } })).body.ok).toBe(true)
+    expect(op.db.table('release_flags')).toEqual([expect.objectContaining({ name: 'pairwise_screen_hold', stage: 'off', reason: 'judge outage', updated_by: 'u1' })])
+  })
+
   it('thresholds stay inside the database bounds', () => {
     expect(routes.parseSafetySettings({ regressionsMax: 1 })).toEqual({ ok: false, message: 'regressionsMax must be a whole number from 2 to 100.' })
     expect(routes.parseSafetySettings({ windowHours: 12.5 }).ok).toBe(false)
