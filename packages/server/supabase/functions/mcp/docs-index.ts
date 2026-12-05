@@ -1281,7 +1281,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/migrations/mushi-sdk-upgrade",
     markdown: "migrations/mushi-sdk-upgrade.md",
     keywords: ["migrations", "mushi-sdk-upgrade", "sdk", "upgrade", "upgrades", "0.x", "1.x"],
-    headings: ["Breaking changes from 0.x", "What stays stable", "Migration checklist", "Current versions"],
+    headings: ["Breaking changes from 0.x", "What stays stable", "Changes within 1.x", "Migration checklist", "Current versions"],
     excerpt: "Upgrade @mushi-mushi packages from 0.x to the current 1.x releases. The real breaking changes by package, the version-bump command, and the current versions.",
   },
   {
