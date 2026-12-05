@@ -100,45 +100,36 @@ describe('consoleUrlCheck and observabilityCheck', () => {
 })
 
 describe('scheduledJobsCheck', () => {
-  const NOW = new Date('2026-12-05T06:00:00Z')
-  const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
-  const run = (job_name: string, status: string, min: number, error_message: string | null = null) => ({
-    job_name,
-    status,
-    started_at: ago(min),
-    error_message,
-  })
+  const row = (key: string, word: string, tone: string, reason: string) => ({ key, word, tone, reason })
 
-  it('passes when every job finished its last run, and counts them', () => {
-    const c = scheduledJobsCheck([run('fix-verifier', 'success', 5), run('http:ci-sync', 'success', 8)], NOW)
+  it('passes with the page’s own count when nothing needs you', () => {
+    const c = scheduledJobsCheck([row('fix-verifier', 'OK', 'ok', 'Finished in 13 s'), row('qa-story-runner', 'Running', 'info', 'Started 1 min ago')])
     expect(c).toMatchObject({ name: 'scheduled_jobs', label: 'Scheduled jobs', status: 'pass' })
-    expect(c.summary).toBe('All 2 scheduled jobs finished their last run.')
+    expect(c.summary).toBe('1 of 2 scheduled jobs OK; none needs you.')
   })
 
-  it('names a stopped run, a failed call with its reason, and a timeout (2026-12-05)', () => {
-    const c = scheduledJobsCheck(
-      [
-        run('fix-verifier', 'running', 4 * 24 * 60),
-        run('http:ci-sync', 'error', 20, '1 of 1 calls returned non-2xx [504]'),
-        run('http:site-audit', 'degraded', 30, '1 of 1 calls timed out or got no response: Timeout'),
-        run('judge-batch', 'running', 2),
-      ],
-      NOW,
-    )
+  it('names each job that needs you with its reason, and fails on a failed one (2026-12-05)', () => {
+    const c = scheduledJobsCheck([
+      row('fix-verifier', 'Needs you', 'danger', 'Stopped without finishing'),
+      row('ci-sync', 'Needs you', 'danger', '1 of 1 calls returned non-2xx [504]'),
+      row('vuln-watch', 'Needs you', 'warn', 'No answer within the time limit'),
+      row('judge-batch', 'OK', 'ok', 'Finished in 40 s'),
+    ])
     expect(c.status).toBe('fail')
     expect(c.summary).toBe(
-      'Last run failed: ci-sync (1 of 1 calls returned non-2xx [504]). Stopped without finishing: fix-verifier. Last call timed out: site-audit.',
+      '3 scheduled jobs need you: fix-verifier (Stopped without finishing), ci-sync (1 of 1 calls returned non-2xx [504]), vuln-watch (No answer within the time limit).',
     )
-    expect(c.summary).not.toContain('judge-batch')
-    expect(c.hint).toMatch(/runs again on its own schedule/)
+    expect(c.fixHref).toBe('/health?tab=cron')
   })
 
-  it('a timeout alone warns; a failure older than a day is history', () => {
-    expect(scheduledJobsCheck([run('http:vuln-watch', 'degraded', 60)], NOW).status).toBe('warn')
-    expect(scheduledJobsCheck([run('http:merge-queue', 'error', 25 * 60)], NOW).status).toBe('pass')
+  it('warns when only late or unanswered jobs need you, and caps the list at five', () => {
+    const many = Array.from({ length: 7 }, (_, i) => row(`job-${i}`, 'Needs you', 'warn', 'No answer within the time limit'))
+    const c = scheduledJobsCheck(many)
+    expect(c.status).toBe('warn')
+    expect(c.summary).toMatch(/^7 scheduled jobs need you: .* and 2 more\.$/)
   })
 
-  it('an unreadable table warns instead of claiming health', () => {
-    expect(scheduledJobsCheck(null, NOW)).toMatchObject({ status: 'warn', summary: 'Could not read the scheduled job runs.' })
+  it('an unreadable catalog warns instead of claiming health', () => {
+    expect(scheduledJobsCheck(null)).toMatchObject({ status: 'warn', summary: 'Could not read the scheduled jobs.' })
   })
 })

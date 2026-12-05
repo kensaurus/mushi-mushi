@@ -169,55 +169,37 @@ export function consoleUrlCheck(input: { adminBaseUrl: string | null | undefined
   return { ...base, status: 'pass', summary: `Links open ${safeOrigin(url)}.` }
 }
 
-/** One row of cron_runs_latest: a job's most recent run. */
-export interface LatestJobRun {
-  job_name: string
-  status: string
-  started_at: string
-  error_message?: string | null
+/** The fields of a scheduled-job row (_shared/scheduled-jobs.ts) this check reads. */
+export interface ScheduledJobLine {
+  key: string
+  word: string
+  tone: string
+  reason: string
 }
 
-/** A run with no result after this long was stopped (no job has taken 5 minutes). */
-const RUN_STOPPED_AFTER_MS = 30 * 60_000
-/** A failure older than this is history: the job has not run since, other checks catch that. */
-const RECENT_FAILURE_MS = 24 * 60 * 60_000
-
 /**
- * Every scheduled job's LAST run, so a job that failed or was stopped is named
- * here instead of hiding behind the three jobs the Health page charts
- * (2026-12-05: fix-verifier read "running" for four days, ci-sync answered 504,
- * and the page said "Jobs OK 3/3"). `http:<fn>` rows are the cron watchdog's
- * verdict on a function call.
+ * The scheduled jobs that need someone, from the same rows as Health → Scheduled jobs, so
+ * the doctor and the page never disagree (2026-12-05: the page said "Jobs OK 3/3" while
+ * fix-verifier read "running" for four days and ci-sync answered 504).
  */
-export function scheduledJobsCheck(rows: ReadonlyArray<LatestJobRun> | null, now: Date): DoctorCheck {
+export function scheduledJobsCheck(rows: ReadonlyArray<ScheduledJobLine> | null): DoctorCheck {
   const base = { name: 'scheduled_jobs', label: DOCTOR_LABELS.scheduled_jobs }
   if (rows === null) {
-    return { ...base, status: 'warn', summary: 'Could not read the scheduled job runs.', hint: 'Try again in a minute.' }
+    return { ...base, status: 'warn', summary: 'Could not read the scheduled jobs.', hint: 'Try again in a minute.' }
   }
-  const at = now.getTime()
-  const name = (job: string) => job.replace(/^http:/, '')
-  const why = (r: LatestJobRun) => (r.error_message ?? '').split(/[:.]/)[0].trim()
-  const stopped: string[] = []
-  const failed: string[] = []
-  const slow: string[] = []
-  for (const r of rows) {
-    const age = at - Date.parse(r.started_at)
-    if (r.status === 'running' && age > RUN_STOPPED_AFTER_MS) stopped.push(name(r.job_name))
-    else if (r.status === 'error' && age < RECENT_FAILURE_MS) failed.push(`${name(r.job_name)}${why(r) ? ` (${why(r)})` : ''}`)
-    else if (r.status === 'degraded' && age < RECENT_FAILURE_MS) slow.push(name(r.job_name))
+  const needs = rows.filter((r) => r.word === 'Needs you')
+  if (needs.length === 0) {
+    const ok = rows.filter((r) => r.word === 'OK').length
+    return { ...base, status: 'pass', summary: `${ok} of ${rows.length} scheduled jobs OK; none needs you.` }
   }
-  const parts: string[] = []
-  if (failed.length) parts.push(`Last run failed: ${failed.join(', ')}.`)
-  if (stopped.length) parts.push(`Stopped without finishing: ${stopped.join(', ')}.`)
-  if (slow.length) parts.push(`Last call timed out: ${slow.join(', ')}.`)
-  if (parts.length === 0) {
-    return { ...base, status: 'pass', summary: `All ${rows.length} scheduled jobs finished their last run.` }
-  }
+  const shown = needs.slice(0, 5).map((r) => `${r.key} (${r.reason})`)
+  const more = needs.length > 5 ? ` and ${needs.length - 5} more` : ''
   return {
     ...base,
-    status: failed.length || stopped.length ? 'fail' : 'warn',
-    summary: parts.join(' '),
-    hint: 'Each job runs again on its own schedule. If the same job fails twice in a row, open that function’s logs (Supabase → Edge Functions → Logs).',
+    status: needs.some((r) => r.tone === 'danger') ? 'fail' : 'warn',
+    summary: `${needs.length === 1 ? '1 scheduled job needs' : `${needs.length} scheduled jobs need`} you: ${shown.join(', ')}${more}.`,
+    hint: 'Health → Scheduled jobs lists every job with its last run. Each runs again on its own schedule; if the same job fails twice in a row, open that function’s logs.',
+    fixHref: '/health?tab=cron',
   }
 }
 
