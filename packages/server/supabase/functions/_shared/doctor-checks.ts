@@ -43,6 +43,7 @@ export const DOCTOR_LABELS: Readonly<Record<string, string>> = {
   runtime_url: 'Cron jobs call this server',
   screenshots_bucket: 'Screenshots storage',
   console_url: 'Console address for links',
+  scheduled_jobs: 'Scheduled jobs',
 }
 
 export function doctorCheckId(name: string): string {
@@ -166,6 +167,58 @@ export function consoleUrlCheck(input: { adminBaseUrl: string | null | undefined
     }
   }
   return { ...base, status: 'pass', summary: `Links open ${safeOrigin(url)}.` }
+}
+
+/** One row of cron_runs_latest: a job's most recent run. */
+export interface LatestJobRun {
+  job_name: string
+  status: string
+  started_at: string
+  error_message?: string | null
+}
+
+/** A run with no result after this long was stopped (no job has taken 5 minutes). */
+const RUN_STOPPED_AFTER_MS = 30 * 60_000
+/** A failure older than this is history: the job has not run since, other checks catch that. */
+const RECENT_FAILURE_MS = 24 * 60 * 60_000
+
+/**
+ * Every scheduled job's LAST run, so a job that failed or was stopped is named
+ * here instead of hiding behind the three jobs the Health page charts
+ * (2026-12-05: fix-verifier read "running" for four days, ci-sync answered 504,
+ * and the page said "Jobs OK 3/3"). `http:<fn>` rows are the cron watchdog's
+ * verdict on a function call.
+ */
+export function scheduledJobsCheck(rows: ReadonlyArray<LatestJobRun> | null, now: Date): DoctorCheck {
+  const base = { name: 'scheduled_jobs', label: DOCTOR_LABELS.scheduled_jobs }
+  if (rows === null) {
+    return { ...base, status: 'warn', summary: 'Could not read the scheduled job runs.', hint: 'Try again in a minute.' }
+  }
+  const at = now.getTime()
+  const name = (job: string) => job.replace(/^http:/, '')
+  const why = (r: LatestJobRun) => (r.error_message ?? '').split(/[:.]/)[0].trim()
+  const stopped: string[] = []
+  const failed: string[] = []
+  const slow: string[] = []
+  for (const r of rows) {
+    const age = at - Date.parse(r.started_at)
+    if (r.status === 'running' && age > RUN_STOPPED_AFTER_MS) stopped.push(name(r.job_name))
+    else if (r.status === 'error' && age < RECENT_FAILURE_MS) failed.push(`${name(r.job_name)}${why(r) ? ` (${why(r)})` : ''}`)
+    else if (r.status === 'degraded' && age < RECENT_FAILURE_MS) slow.push(name(r.job_name))
+  }
+  const parts: string[] = []
+  if (failed.length) parts.push(`Last run failed: ${failed.join(', ')}.`)
+  if (stopped.length) parts.push(`Stopped without finishing: ${stopped.join(', ')}.`)
+  if (slow.length) parts.push(`Last call timed out: ${slow.join(', ')}.`)
+  if (parts.length === 0) {
+    return { ...base, status: 'pass', summary: `All ${rows.length} scheduled jobs finished their last run.` }
+  }
+  return {
+    ...base,
+    status: failed.length || stopped.length ? 'fail' : 'warn',
+    summary: parts.join(' '),
+    hint: 'Each job runs again on its own schedule. If the same job fails twice in a row, open that function’s logs (Supabase → Edge Functions → Logs).',
+  }
 }
 
 /** Langfuse and Sentry are optional; not having them is `info`. */

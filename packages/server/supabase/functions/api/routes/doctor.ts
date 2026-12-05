@@ -19,7 +19,8 @@
  *                       both are optional)
  *   - instance checks (self-hosted callers, or a super-admin on Cloud;
  *     _shared/doctor-checks.ts): llm_key, runtime_url (cron jobs still
- *     calling Mushi Mushi Cloud), screenshots_bucket, console_url
+ *     calling Mushi Mushi Cloud), screenshots_bucket, console_url,
+ *     scheduled_jobs (every job's last run: failed, stopped or timed out)
  *   - platform_*:       super-admins only: server secrets an app owner cannot
  *                       set (Slack and Linear OAuth, Slack signing), present
  *                       or missing, never their values
@@ -39,10 +40,12 @@ import {
   type DoctorCheck,
   doctorLabel,
   doctorWorst,
+  type LatestJobRun,
   llmKeyCheck,
   observabilityCheck,
   REAPPLY_SETUP,
   runtimeUrlCheck,
+  scheduledJobsCheck,
   screenshotsBucketCheck,
   SELF_HOST_DOCS,
   sentryDsnSet,
@@ -268,10 +271,11 @@ async function instanceChecks(
   const envOpenai = Boolean(Deno.env.get('OPENAI_API_KEY'));
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((id): id is string => !!id))];
 
-  const [appKeys, runtime, bucket] = await Promise.all([
+  const [appKeys, runtime, bucket, jobs] = await Promise.all([
     envAnthropic || envOpenai ? Promise.resolve(0) : countAppLlmKeys(db, userId, projectIds, orgIds),
     readRuntimeUrl(db),
     readScreenshotsBucket(db),
+    readLatestJobRuns(db),
   ]);
 
   return [
@@ -279,7 +283,18 @@ async function instanceChecks(
     runtimeUrlCheck({ mode, cloudRef: CLOUD_PROJECT_REF, ...runtime }),
     screenshotsBucketCheck(bucket),
     consoleUrlCheck({ adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }),
+    scheduledJobsCheck(jobs, new Date()),
   ];
+}
+
+/** Each scheduled job's latest run (cron_runs_latest: one row per job); null when unreadable. */
+async function readLatestJobRuns(db: Db): Promise<LatestJobRun[] | null> {
+  try {
+    const { data, error } = await db.from('cron_runs_latest').select('job_name, status, started_at, error_message');
+    return error ? null : ((data ?? []) as LatestJobRun[]);
+  } catch {
+    return null;
+  }
 }
 
 async function readRuntimeUrl(db: Db): Promise<{ supabaseUrl: string | null; readError: string | null }> {

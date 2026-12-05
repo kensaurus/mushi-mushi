@@ -14,6 +14,7 @@ import {
   llmKeyCheck,
   observabilityCheck,
   runtimeUrlCheck,
+  scheduledJobsCheck,
   screenshotsBucketCheck,
   sentryDsnSet,
 } from '../../supabase/functions/_shared/doctor-checks.ts'
@@ -95,5 +96,49 @@ describe('consoleUrlCheck and observabilityCheck', () => {
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN_SERVER' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet(() => undefined)).toBe(false)
+  })
+})
+
+describe('scheduledJobsCheck', () => {
+  const NOW = new Date('2026-12-05T06:00:00Z')
+  const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
+  const run = (job_name: string, status: string, min: number, error_message: string | null = null) => ({
+    job_name,
+    status,
+    started_at: ago(min),
+    error_message,
+  })
+
+  it('passes when every job finished its last run, and counts them', () => {
+    const c = scheduledJobsCheck([run('fix-verifier', 'success', 5), run('http:ci-sync', 'success', 8)], NOW)
+    expect(c).toMatchObject({ name: 'scheduled_jobs', label: 'Scheduled jobs', status: 'pass' })
+    expect(c.summary).toBe('All 2 scheduled jobs finished their last run.')
+  })
+
+  it('names a stopped run, a failed call with its reason, and a timeout (2026-12-05)', () => {
+    const c = scheduledJobsCheck(
+      [
+        run('fix-verifier', 'running', 4 * 24 * 60),
+        run('http:ci-sync', 'error', 20, '1 of 1 calls returned non-2xx [504]'),
+        run('http:site-audit', 'degraded', 30, '1 of 1 calls timed out or got no response: Timeout'),
+        run('judge-batch', 'running', 2),
+      ],
+      NOW,
+    )
+    expect(c.status).toBe('fail')
+    expect(c.summary).toBe(
+      'Last run failed: ci-sync (1 of 1 calls returned non-2xx [504]). Stopped without finishing: fix-verifier. Last call timed out: site-audit.',
+    )
+    expect(c.summary).not.toContain('judge-batch')
+    expect(c.hint).toMatch(/runs again on its own schedule/)
+  })
+
+  it('a timeout alone warns; a failure older than a day is history', () => {
+    expect(scheduledJobsCheck([run('http:vuln-watch', 'degraded', 60)], NOW).status).toBe('warn')
+    expect(scheduledJobsCheck([run('http:merge-queue', 'error', 25 * 60)], NOW).status).toBe('pass')
+  })
+
+  it('an unreadable table warns instead of claiming health', () => {
+    expect(scheduledJobsCheck(null, NOW)).toMatchObject({ status: 'warn', summary: 'Could not read the scheduled job runs.' })
   })
 })
