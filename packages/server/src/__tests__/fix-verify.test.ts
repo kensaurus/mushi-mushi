@@ -19,6 +19,7 @@ import {
   failToPassGate,
   findVerifyCheck,
   globToRegExp,
+  isCheckConfigPath,
   isDependencyReport,
   isTestPath,
   isVerificationFinal,
@@ -122,6 +123,23 @@ describe('analyzeDiff and the protected-paths gate', () => {
     expect(a.testFiles).toEqual(['src/cart.test.ts'])
     expect(a.assertions).toEqual([{ file: 'src/cart.test.ts', removed: 0, added: 1 }])
     expect(protectedGate(a)).toMatchObject({ status: 'pass', label: 'No tests weakened' })
+  })
+
+  // 2026-12-05: a PR can turn off the check that would have failed it.
+  it('fails a change to lint, type-check or baseline config', () => {
+    for (const path of ['eslint.config.mjs', 'apps/web/tsconfig.json', 'knip.json', '.eslintrc.cjs', 'tools/eslint-baseline.json']) {
+      const a = analyzeDiff([file(path, '@@\n-  "strict": true\n+  "strict": false')])
+      expect(a.checkConfigTouched, path).toEqual([path])
+      const g = protectedGate(a)
+      expect(g.status, path).toBe('fail')
+      expect(g.detail).toContain('changes lint, type-check or baseline config')
+    }
+    // An older stored analysis without the field still passes.
+    const old = analyzeDiff([file('src/cart.ts', '@@\n+x')])
+    delete (old as { checkConfigTouched?: string[] }).checkConfigTouched
+    expect(protectedGate(old).status).toBe('pass')
+    expect(isCheckConfigPath('src\\tsconfig.json')).toBe(true)
+    expect(isCheckConfigPath('src/config.ts')).toBe(false)
   })
 
   it('fails a deleted test file', () => {
