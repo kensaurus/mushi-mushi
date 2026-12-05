@@ -24,6 +24,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { finalizeFixMerge, type FixAttemptMergeRow } from './fix-merge.ts'
+import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
 import { fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
@@ -238,6 +239,19 @@ export async function promoteShippedFix(
     shippedVia: { number: match.release.number, url: match.release.url, evidence: match.evidence },
   })
   if (res.justMerged) {
+    // ADR 0116: the 72 h regression watch and the safety stops find a merge by fix_merge_gates.merge_sha.
+    // A fix that shipped inside a fold/release PR gets that row too, at the release's merge commit
+    // (260 of 288 fixes in 14 days shipped this way and were never watched). Never throws.
+    if (match.release.mergeSha) {
+      const rec = await recordMergedHead(db as never, attempt, {
+        headSha: attempt.commit_sha ?? match.release.mergeSha,
+        mergeSha: match.release.mergeSha,
+        mergedAt: match.release.mergedAt ?? new Date().toISOString(),
+      })
+      if (!rec.recorded) log.warn('regression watch row for a shipped fix not written', { fixAttemptId: attempt.id, err: rec.error ?? null })
+    } else {
+      log.warn('a fix shipped in a release with no known merge commit: the regression watch cannot see it', { fixAttemptId: attempt.id, release: match.release.number })
+    }
     // ADR 0063 marked the report "fix rejected" when the PR closed; it was not.
     const { data: rep } = await db.from('reports').select('custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
     const meta = (rep?.custom_metadata ?? null) as Record<string, unknown> | null
