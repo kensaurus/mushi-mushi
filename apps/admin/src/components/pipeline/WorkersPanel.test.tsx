@@ -47,7 +47,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { sandboxLine, WorkersPanel } from './WorkersPanel'
+import { lanesSandboxLine, sandboxLine, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
 import { isWorkersTabLink } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
@@ -266,6 +266,21 @@ describe('WorkersPanel', () => {
     const switches = q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')
     await click(switches[0]!)
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { paused: true } }])
+  })
+
+  // Lane settings belong to the machine's owner and the app's owners and admins; others queue reports.
+  it('a lane the caller may not change shows its settings read-only and says who can; the queue still works', async () => {
+    const data = fixture()
+    data.lanes[0]!.canChange = false
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l1-locked')!.textContent).toMatch(/Only the owner of .+, or an owner or admin of .+, can change these/)
+    expect((q('worker-lane-l1-settings-fields') as HTMLFieldSetElement).disabled).toBe(true)
+    const switches = [...q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')] as HTMLButtonElement[]
+    expect(switches.length).toBeGreaterThan(0)
+    expect(switches.every((b) => b.disabled)).toBe(true)
+    await click(q('worker-lane-l1-queue-r1-down'))
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move', method: 'POST', body: { reportId: 'r1', to: 'down' } }])
   })
 
   it('moving a queued report sends only that report and where it goes', async () => {
@@ -735,8 +750,13 @@ describe('Workers round-3 review (2026-11-19)', () => {
 
   it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
-    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/no sandbox and can read this machine's files.*remove "sandbox": "off"/) })
-    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'No sandbox, so no lane takes work. bubblewrap (bwrap) is not installed' })
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/^This machine can only take captures and first-time user tests, never code fixes\. .*no sandbox and could read this machine's files.*remove "sandbox": "off"/) })
+    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'This machine can only take captures and first-time user tests, never code fixes: no sandbox is installed. bubblewrap (bwrap) is not installed' })
+    expect(sandboxLine({}).text).toMatch(/^This machine can only take captures .* until its CLI says where its agents run/)
+    // On the machine's lanes: one line, none when it runs the sandbox.
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: this machine can only take captures. Its lanes take no code fixes.')
+    expect(lanesSandboxLine({})).toBe('Sandbox not reported: this machine can only take captures. Its lanes take no code fixes.')
+    expect(lanesSandboxLine({ sandbox: { state: 'bwrap' } })).toBeNull()
     // An older CLI sends nothing: never shown as safe.
     // The run folders' size, when the worker sends it (CLI 2026-12-04).
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '', diskGb: 3.4, diskCapGb: 10 } }).text).toMatch(/Run folders use 3\.4 GB of 10 GB on its disk\.$/)

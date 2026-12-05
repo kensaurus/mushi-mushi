@@ -81,6 +81,12 @@ export interface RollbackResult {
   steps: RollbackStep[]
   revertPrUrl: string | null
   deployRunUrl: string | null
+  /** Revert of a batch-merged fix: the other fixes it would also undo (they changed the same files). */
+  alsoUndoes?: Array<{ id: string; title: string; prUrl: string | null; files: string[] }>
+  /** Nothing ran yet: confirm `alsoUndoes` to go ahead. */
+  needsConfirm?: boolean
+  /** Roll back: the release was already rolled back; nothing ran again. */
+  alreadyStarted?: boolean
 }
 
 export const VERDICT_META: Record<QualityVerdict, { glyph: string; word: string; tone: StatusSeverity; sentence: string }> = {
@@ -169,12 +175,20 @@ export async function approveFixQuality(fixId: string, headSha: string) {
   })
 }
 
-export async function revertFix(fixId: string) {
-  return apiFetch<RollbackResult>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/revert`, { method: 'POST' })
+/** Owner/admin, with a reason. `alsoUndo`: the other batch fixes the person agreed to undo too. */
+export async function revertFix(fixId: string, reason: string, alsoUndo: string[] = []) {
+  return apiFetch<RollbackResult>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/revert`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, ...(alsoUndo.length ? { alsoUndo } : {}) }),
+  })
 }
 
-export async function rollbackRelease(trainId: string) {
-  return apiFetch<RollbackResult>(`/v1/admin/releases/trains/${encodeURIComponent(trainId)}/rollback`, { method: 'POST' })
+/** Owner/admin, with a reason and the merge commit the person looked at; asked twice, returns the first. */
+export async function rollbackRelease(trainId: string, reason: string, mergeSha: string) {
+  return apiFetch<RollbackResult>(`/v1/admin/releases/trains/${encodeURIComponent(trainId)}/rollback`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, mergeSha }),
+  })
 }
 
 const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'], [string, string]> = {

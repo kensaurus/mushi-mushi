@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Badge, Btn } from '../ui'
+import { Badge, Btn, Input } from '../ui'
 import {
   approveFixQuality,
   CHECK_META,
@@ -36,6 +36,8 @@ export function FixQualityPanel({ fixId }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'recheck' | 'approve' | 'revert' | 'score'>(null)
   const [confirmRevert, setConfirmRevert] = useState(false)
+  // Why it is reverted: required, kept in the audit log.
+  const [revertReason, setRevertReason] = useState('')
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   const [result, setResult] = useState<RollbackResult | null>(null)
 
@@ -102,11 +104,11 @@ export function FixQualityPanel({ fixId }: Props) {
     }
   }
 
-  const revert = async () => {
+  const revert = async (alsoUndo: string[] = []) => {
     setBusy('revert')
     setConfirmRevert(false)
     setResult(null)
-    const res = await revertFix(fixId)
+    const res = await revertFix(fixId, revertReason.trim(), alsoUndo)
     setBusy(null)
     if (res.ok && res.data) {
       setResult(res.data)
@@ -277,9 +279,18 @@ export function FixQualityPanel({ fixId }: Props) {
         <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-confirm">
           <p className="text-fg">
             Open a pull request that puts this fix&apos;s files back as they were before it merged? Nothing changes until you merge that pull request on GitHub.
+            {view?.mergedVia ? ' It shipped in a batch: Mushi first checks whether another fix of that batch changed the same files, and asks again if so.' : ''}
           </p>
+          <Input
+            id="fix-quality-revert-reason"
+            label="Why revert it? (kept in the audit log)"
+            value={revertReason}
+            onChange={(e) => setRevertReason(e.target.value)}
+            maxLength={300}
+            data-testid="fix-quality-revert-reason"
+          />
           <div className="flex gap-1.5">
-            <Btn size="sm" variant="danger" onClick={() => void revert()} loading={busy === 'revert'} data-testid="fix-quality-revert-go">
+            <Btn size="sm" variant="danger" disabled={revertReason.trim().length < 3} onClick={() => void revert()} loading={busy === 'revert'} data-testid="fix-quality-revert-go">
               Open the revert PR
             </Btn>
             <Btn size="sm" variant="ghost" onClick={() => setConfirmRevert(false)}>
@@ -289,6 +300,31 @@ export function FixQualityPanel({ fixId }: Props) {
         </div>
       )}
       {result && <RollbackResultView result={result} testId="fix-revert-result" />}
+      {result?.needsConfirm && result.alsoUndoes && result.alsoUndoes.length > 0 && (
+        <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-also">
+          <p className="text-fg">Reverting this fix also undoes:</p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {result.alsoUndoes.map((o) => (
+              <li key={o.id} data-testid={`fix-quality-revert-also-${o.id}`}>
+                {o.prUrl ? (
+                  <a href={o.prUrl} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline underline-offset-2">{o.title}</a>
+                ) : (
+                  o.title
+                )}{' '}
+                <span className="text-fg-muted">({o.files.join(', ')})</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-1.5">
+            <Btn size="sm" variant="danger" onClick={() => void revert(result.alsoUndoes!.map((o) => o.id))} loading={busy === 'revert'} data-testid="fix-quality-revert-also-go">
+              Revert them together
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setResult(null)}>
+              Keep them
+            </Btn>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <p role="status" data-testid="fix-quality-notice" className={`text-2xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}>

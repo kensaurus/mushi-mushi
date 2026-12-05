@@ -90,6 +90,23 @@ describe('DELETE /v1/admin/projects/:id', () => {
     expect(res.text).not.toContain('secret-slug')
   })
 
+  // The typed slug is required on the server too.
+  it('an admin without a slug, or with an empty one, gets 400 and nothing is deleted', async () => {
+    userId = 'admin'
+    for (const body of [{}, { confirm_slug: '' }, { confirm_slug: null }]) {
+      const res = await del(body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(res.text).toContain('CONFIRM_SLUG_REQUIRED')
+      expect(res.text).not.toContain('secret-slug')
+    }
+    expect(db.table('projects').map((p) => p.id)).toContain(P)
+  })
+
+  it('a member without a slug still gets 403 first', async () => {
+    userId = 'member'
+    expect((await del({})).status).toBe(403)
+  })
+
   it('a failed membership read is a 500, not a 403', async () => {
     userId = 'admin'
     failing = 'organization_members'

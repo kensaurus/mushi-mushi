@@ -108,7 +108,8 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, mint =
 
 const hb = (lanes: Array<Record<string, unknown>>, takes?: string[], hostId = 'a'.repeat(64)) => ({
   host: { hostId, hostname: 'alienware', platform: 'wsl2', version: '0.33.0', ...(takes ? { takes } : {}) },
-  status: {},
+  // Sandboxed (ADR 0087): code work is refused to a machine without the sandbox.
+  status: { sandbox: { state: 'bwrap', detail: 'bubblewrap' } },
   lanes,
   claims: [],
 })

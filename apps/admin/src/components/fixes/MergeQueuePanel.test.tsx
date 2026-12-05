@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
   saved: [] as unknown[],
   rolledBack: [] as string[],
+  rollbackArgs: [] as unknown[][],
   removed: [] as string[],
   restored: [] as string[],
   success: vi.fn(),
@@ -24,8 +25,9 @@ vi.mock('../../lib/qualityGate', async (importOriginal) => {
   const actual = await importOriginal<typeof QualityGateLib>()
   return {
     ...actual,
-    rollbackRelease: async (id: string) => {
+    rollbackRelease: async (id: string, ...rest: unknown[]) => {
       mocks.rolledBack.push(id)
+      mocks.rollbackArgs.push(rest)
       return {
         ok: true,
         data: {
@@ -327,7 +329,7 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     mocks.rolledBack = []
     await render()
     await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }], [
-      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11, 12], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z' },
+      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11, 12], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z', merge_sha: 'fedcba9876543210' },
       { id: 't2', project_id: 'p1', repo: 'acme/app', pr_number: 51, state: 'testing', members: [13], attempt: 1, detail: null, created_at: '2026-12-04T02:00:00Z', updated_at: '2026-12-04T02:00:00Z', merged_at: null },
     ])
     expect(host.querySelector('[data-testid="release-t2"]')).toBeNull()
@@ -335,8 +337,17 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     await act(async () => start.click())
     expect(host.querySelector('[data-testid="release-t1-confirm"]')?.textContent).toContain("reverts this release's 2 fixes")
     expect(mocks.rolledBack).toEqual([])
-    await act(async () => (host.querySelector('[data-testid="release-t1-rollback-go"]') as HTMLButtonElement).click())
+    // Why, first (kept in the audit log); the merge commit the person saw goes with it.
+    const go = host.querySelector('[data-testid="release-t1-rollback-go"]') as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    const reason = host.querySelector('[data-testid="release-t1-reason"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(reason, 'Checkout broke after it')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => go.click())
     expect(mocks.rolledBack).toEqual(['t1'])
+    expect(mocks.rollbackArgs).toEqual([['Checkout broke after it', 'fedcba9876543210']])
     const result = host.querySelector('[data-testid="release-t1-result"]')!
     expect(result.querySelector('[data-testid="release-t1-result-headline"]')!.textContent).toContain('Revert pull request opened')
     expect([...result.querySelectorAll('[data-testid="release-t1-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'skipped'])

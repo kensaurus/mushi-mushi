@@ -79,6 +79,8 @@ export interface ReleaseTrain {
   created_at: string
   updated_at: string
   merged_at: string | null
+  /** The release's merge commit: "Roll back" names it so the server refuses a release that changed. Absent on an older server. */
+  merge_sha?: string | null
 }
 
 export interface ReleaseSettings {

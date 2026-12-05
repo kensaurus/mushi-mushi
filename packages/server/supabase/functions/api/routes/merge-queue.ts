@@ -214,7 +214,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const [{ data: trains }, { data: settings }] = await Promise.all([
       db
         .from('release_trains')
-        .select('id, project_id, repo, pr_number, state, members, attempt, detail, created_at, updated_at, merged_at')
+        .select('id, project_id, repo, pr_number, state, members, attempt, detail, created_at, updated_at, merged_at, merge_sha')
         .in('project_id', projectIds)
         .or(`state.in.(building,testing),updated_at.gte.${since}`)
         .order('created_at', { ascending: false })

@@ -3,11 +3,13 @@
  * PURPOSE: The releases that merged in the last day, each with "Roll back"
  *          (ADR 0102): one revert PR for the whole release, and a redeploy of
  *          the commit before it when the app set a deploy workflow. A confirm
- *          says what will happen; the result lists every step.
+ *          says what will happen and asks why (kept in the audit log); the
+ *          result lists every step. Owner/admin only; asked twice, the server
+ *          returns the first rollback instead of deploying again.
  */
 
 import { useState } from 'react'
-import { Btn, RelativeTime } from '../ui'
+import { Btn, Input, RelativeTime } from '../ui'
 import { prLink, type ReleaseTrain } from '../../lib/mergeQueue'
 import { rollbackRelease, type RollbackResult } from '../../lib/qualityGate'
 import { RollbackResultView } from './RollbackResultView'
@@ -22,13 +24,15 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, RollbackResult>>({})
+  const [reason, setReason] = useState('')
   const released = trains.filter((t) => t.state === 'merged')
   if (released.length === 0) return null
 
   const run = async (t: ReleaseTrain) => {
     setConfirming(null)
     setBusy(t.id)
-    const res = await rollbackRelease(t.id)
+    const res = await rollbackRelease(t.id, reason.trim(), t.merge_sha ?? '')
+    setReason('')
     setBusy(null)
     setResults((r) => ({
       ...r,
@@ -69,8 +73,17 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
                       ? `Redeploy the version before this release now (${rollbackWorkflow}), and open one pull request that reverts its ${n} ${n === 1 ? 'fix' : 'fixes'} so the code matches?`
                       : `Open one pull request that reverts this release's ${n} ${n === 1 ? 'fix' : 'fixes'}? The live app changes when you merge it. To redeploy at once, set a deploy workflow under Quality gate.`}
                   </p>
+                  <Input
+                    id={`release-${t.id}-reason`}
+                    label="Why roll it back? (kept in the audit log)"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={300}
+                    data-testid={`release-${t.id}-reason`}
+                  />
+                  {!t.merge_sha && <p className="text-warn-foreground">Reload the page: this release&apos;s merge commit is not loaded yet.</p>}
                   <div className="flex gap-1.5">
-                    <Btn size="sm" variant="danger" onClick={() => void run(t)} data-testid={`release-${t.id}-rollback-go`}>
+                    <Btn size="sm" variant="danger" disabled={reason.trim().length < 3 || !t.merge_sha} onClick={() => void run(t)} data-testid={`release-${t.id}-rollback-go`}>
                       Roll back this release
                     </Btn>
                     <Btn size="sm" variant="ghost" onClick={() => setConfirming(null)}>

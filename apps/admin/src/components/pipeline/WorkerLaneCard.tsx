@@ -339,6 +339,8 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const takesQueue = (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill') && (!capturesOnly || lane.queue.length > 0)
   // Takes "Queue only": the lane never takes a report on its own (the server's claim route).
   const queueOnly = c.mode === 'fix' && lane.minSeverity === 'queue_only'
+  // Only the machine's owner or an app owner/admin changes how a lane runs (the server refuses the rest).
+  const locked = lane.canChange === false
 
   return (
     <li data-testid={testId} data-quiet={quiet ? 'true' : undefined} className={open ? 'space-y-3 py-3' : 'py-1.5'}>
@@ -395,7 +397,12 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           <span className="font-medium">Settings</span>
           <span className="text-fg-muted" data-testid={`${testId}-settings-summary`}>{differs.join(' · ')}</span>
         </summary>
-      <div className="mt-2 space-y-3">
+      {locked && (
+        <p className="mt-2 text-2xs text-fg-muted" data-testid={`${testId}-locked`}>
+          Only the owner of {host?.hostname ?? 'this machine'}, or an owner or admin of {lane.projectName}, can change these. You can still queue reports below.
+        </p>
+      )}
+      <fieldset disabled={locked} className="m-0 mt-2 min-w-0 space-y-3 border-0 p-0" data-testid={`${testId}-settings-fields`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <LaneAgentPicker key={`${lane.agent ?? ''}:${c.model ?? ''}`} lane={lane} host={host} testId={testId} busy={busy} save={save} onChanged={onChanged} />
         <SelectField
@@ -495,7 +502,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           </Btn>
         </div>
       )}
-      </div>
+      </fieldset>
       </details>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -504,10 +511,10 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         <Toggle
           label={c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes ${capturesOnly ? 'captures' : 'reports'} once ${host?.hostname ?? 'its machine'} is back` : capturesOnly ? 'Taking captures' : 'Taking reports'}
           checked={!c.paused}
-          disabled={busy === 'paused' || !!host?.revoked}
+          disabled={busy === 'paused' || !!host?.revoked || locked}
           onChange={(on) => void save('paused', { paused: !on })}
         />
-        <Toggle label="Drain: finish what runs, take nothing new" checked={c.drain} disabled={busy === 'drain'} onChange={(on) => void save('drain', { drain: on })} />
+        <Toggle label="Drain: finish what runs, take nothing new" checked={c.drain} disabled={busy === 'drain' || locked} onChange={(on) => void save('drain', { drain: on })} />
         {note && (
           <span className={`text-2xs ${note.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`${testId}-note`}>
             {note.message}

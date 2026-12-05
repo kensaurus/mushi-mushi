@@ -180,6 +180,40 @@ export function takesCapturesOnly(minSeverity: string | null | undefined): boole
   return minSeverity === CAPTURES_ONLY
 }
 
+/**
+ * True when the machine's last heartbeat says its coding agents run in the
+ * bubblewrap sandbox (status.sandbox.state, ADR 0087). "off", "none", a
+ * missing field and an older worker that never sends one are all false.
+ */
+export function hostRunsSandboxed(status: unknown): boolean {
+  if (!status || typeof status !== 'object' || Array.isArray(status)) return false
+  const sandbox = (status as Record<string, unknown>).sandbox
+  return Boolean(sandbox && typeof sandbox === 'object' && (sandbox as Record<string, unknown>).state === 'bwrap')
+}
+
+/**
+ * True when a lane takes code work now: not paused, not draining, not past its
+ * stop date, and not "Captures only".
+ */
+export function laneTakesCodeWork(lane: { paused?: boolean | null; drain?: boolean | null; stop_at?: string | null; min_severity?: string | null }, now: Date): boolean {
+  if (lane.paused === true || lane.drain === true || takesCapturesOnly(lane.min_severity)) return false
+  return !(lane.stop_at && Date.parse(lane.stop_at) <= now.getTime())
+}
+
+/** Why a lane on a machine without the sandbox may not start taking code work, with the step that fits the machine. */
+export function sandboxRequiredRefusal(hostname: string | null | undefined, status: unknown): string {
+  const name = hostname || 'That machine'
+  const sandbox = status && typeof status === 'object' ? (status as Record<string, unknown>).sandbox : undefined
+  const state = sandbox && typeof sandbox === 'object' ? (sandbox as Record<string, unknown>).state : undefined
+  const step =
+    state === 'off'
+      ? 'Turn the sandbox on for that worker (worker setting "sandbox": "auto")'
+      : state === 'none'
+        ? 'Install bubblewrap on that machine so the worker can sandbox its agents'
+        : 'Update the Mushi Mushi CLI on that machine so it reports its sandbox'
+  return `${name} does not run its coding agents in the sandbox, so its lanes take captures only. ${step}, or keep the lane on Captures only.`
+}
+
 /** The refusal for queueing a report on a captures-only lane (queue routes, report filing, fix together). */
 export const CAPTURES_ONLY_QUEUE_REFUSAL = 'That lane takes captures only and never fixes code. Send the reports to another lane, or change its Takes setting.'
 

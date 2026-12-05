@@ -48,6 +48,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { fetchWithTimeout } from '../../_shared/http.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import {
@@ -970,6 +971,22 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
       .in('id', fixIds);
     if (error) return dbError(c, error);
     const roles = new Map<string, string | null>();
+    for (const p of new Set(((attempts ?? []) as AttemptForAction[]).map((a) => a.project_id))) {
+      const access = await userCanAccessProject(db, userId, p);
+      roles.set(p, access.allowed ? access.role ?? 'member' : null);
+    }
+    // Audit first (ADR 0090): one row per app the action reaches, before anything changes. No row, no change.
+    const reached = [...roles].filter(([, r]) => r && r !== 'viewer').map(([p]) => p);
+    if (reached.length) {
+      const refused = await requireAudit(c, db, reached.map((p) => ({
+        projectId: p,
+        actorId: userId,
+        action: 'settings.updated' as const,
+        resourceType: 'pipeline_action',
+        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined },
+      })));
+      if (refused) return refused;
+    }
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
     const author = 'Mushi console';
@@ -978,10 +995,6 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
       if (!a) {
         results.push({ id, ok: false, message: 'Fix not found.' });
         continue;
-      }
-      if (!roles.has(a.project_id)) {
-        const access = await userCanAccessProject(db, userId, a.project_id);
-        roles.set(a.project_id, access.allowed ? access.role ?? 'member' : null);
       }
       const role = roles.get(a.project_id);
       if (!role) {
@@ -1001,7 +1014,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     for (const p of [...new Set(((attempts ?? []) as AttemptForAction[]).map((a) => a.project_id))]) {
       if (roles.get(p) && roles.get(p) !== 'viewer') {
-        await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, fixes: results.filter((r) => r.ok).length, reason: reason || undefined }).catch(() => {});
+        await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', fixes: results.filter((r) => r.ok).length, reason: reason || undefined }).catch(() => {});
       }
     }
     return c.json({ ok: true, data: { results } });
@@ -1035,6 +1048,12 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
     else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot close pull requests.' });
     else allowed.push(r);
   }
+  const revertApps = [...new Set(allowed.map((r) => r.project_id))];
+  if (revertApps.length) {
+    // Audit first (ADR 0090): closing or reopening a PR on GitHub. No row, no change.
+    const refused = await requireAudit(c, db, revertApps.map((p) => ({ projectId: p, actorId: userId, action: 'settings.updated' as const, resourceType: 'pipeline_action', metadata: { action, revertIds: allowed.filter((r) => r.project_id === p).map((r) => r.id) } })));
+    if (refused) return refused;
+  }
   try {
     results.push(...(await setRevertPrs(db as never, liveRevertGithub(db), allowed, action === 'close_revert' ? 'closed' : 'open', now)));
   } catch (err) {
@@ -1042,7 +1061,7 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
     results.push(...allowed.map((r) => ({ id: r.id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
   }
   for (const p of new Set(allowed.map((r) => r.project_id))) {
-    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
   }
   return c.json({ ok: true, data: { results } });
 }
@@ -1074,6 +1093,10 @@ async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | '
     else allowed.push(id);
   }
   if (allowed.length) {
+    // Audit first (ADR 0090): one row per app, before any report changes. No row, no change.
+    const expireApps = [...new Set(allowed.map((id) => projectOf.get(id)!))];
+    const refused = await requireAudit(c, db, expireApps.map((p) => ({ projectId: p, actorId: userId, action: 'settings.updated' as const, resourceType: 'pipeline_action', metadata: { action, reportIds: allowed.filter((id) => projectOf.get(id) === p) } })));
+    if (refused) return refused;
     try {
       results.push(...(action === 'expire' ? await expireReports(db as never, allowed, { now, by: userId }) : await unexpireReports(db as never, allowed, { now })));
     } catch (err) {
@@ -1082,7 +1105,7 @@ async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | '
     }
   }
   for (const p of new Set(allowed.map((id) => projectOf.get(id)!))) {
-    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reports: results.filter((r) => r.ok && projectOf.get(r.id) === p).length }).catch(() => {});
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', reports: results.filter((r) => r.ok && projectOf.get(r.id) === p).length }).catch(() => {});
   }
   return c.json({ ok: true, data: { results } });
 }

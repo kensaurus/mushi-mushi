@@ -128,20 +128,22 @@ function setup(
   return { db, app, inserted, accessMany }
 }
 
-const heartbeatBody = (lanes: Array<Record<string, unknown>>, claims: string[] = []) => ({
+/** A machine that runs its agents in the bubblewrap sandbox (ADR 0087): the status the CLI sends. */
+const SANDBOXED = { sandbox: { state: 'bwrap', detail: 'bubblewrap' } }
+const heartbeatBody = (lanes: Array<Record<string, unknown>>, claims: string[] = [], status: Record<string, unknown> = {}) => ({
   host: { hostId: HOST_HASH, hostname: 'alienware', platform: 'wsl2', version: '0.31.0' },
-  status: { state: 'working', agents: 0 },
+  status: { state: 'working', agents: 0, ...status },
   lanes,
   claims,
 })
 
-async function registered(seed: Record<string, Array<Record<string, unknown>>> = {}) {
+async function registered(seed: Record<string, Array<Record<string, unknown>>> = {}, status: Record<string, unknown> = SANDBOXED) {
   const s = setup(seed)
   const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
     body: heartbeatBody([
       { name: 'glot-a', projectId: P1, status: {} },
       { name: 'glot-b', projectId: P1, status: {} },
-    ]),
+    ], [], status),
   })
   expect(hb.status).toBe(200)
   const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
@@ -286,6 +288,24 @@ describe('POST /v1/worker/heartbeat', () => {
     const res = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([]) })
     expect(res.status).toBe(403)
     expect(res.body.error?.code).toBe('HOST_REVOKED')
+  })
+})
+
+// A machine whose coding agents do not run in the sandbox takes captures only, never code work.
+describe('POST /v1/worker/claim on a machine without the sandbox', () => {
+  for (const [what, status] of [['sandbox off', { sandbox: { state: 'off' } }], ['no sandbox installed', { sandbox: { state: 'none' } }], ['an old CLI that reports none', {}]] as const) {
+    it(`${what}: even a critical report is refused, with the step to fix it; nothing is leased`, async () => {
+      const s = await registered({ reports: [report(1, { severity: 'critical' })] }, status)
+      const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+      expect(res.status).toBe(200)
+      expect(res.body.data).toMatchObject({ claim: null, sandbox: 'required', reason: expect.stringMatching(/^alienware does not run its coding agents in the sandbox, so its lanes take captures only\./) })
+      expect(s.db.table('work_claims').filter((c) => c.status === 'active')).toEqual([])
+    })
+  }
+
+  it('the same report goes to a sandboxed machine', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' })] })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
   })
 })
 
@@ -669,9 +689,8 @@ describe('console routes', () => {
 
   // 2026-12-04: reports queued on a revoked machine's lanes never ran and could only be re-added by id.
   it('Move all sends a queue that never runs here to another lane, with where from and why, and one audit row', async () => {
-    const audits: unknown[][] = []
-    const s = setup({ reports: [report(1), report(2), report(3)] }, undefined, { audits })
-    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }]) })
+    const s = setup({ reports: [report(1), report(2), report(3)] })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }], [], SANDBOXED) })
     const ids = Object.fromEntries((hb.body.data.lanes as Array<{ id: string; name: string }>).map((l) => [l.name, l.id]))
     const capLane = s.db.table('work_lanes').find((l) => l.id === ids['glot-a'])!
     capLane.min_severity = 'captures_only'
@@ -692,7 +711,9 @@ describe('console routes', () => {
     expect(queueOf(s, ids['glot-a']!)).toEqual([])
     expect(queueOf(s, ids['glot-b']!)).toEqual([R(2), R(1)])
     expect(s.db.table('work_queue').find((q) => q.lane_id === ids['glot-b'] && q.report_id === R(1))).toMatchObject({ source: 'moved', moved_from_lane: ids['glot-a'], moved_reason: 'captures_only' })
-    expect(audits).toEqual([[P1, 'u1', 'settings.updated', 'work_queue', ids['glot-a'], expect.objectContaining({ action: 'move_all', from: 'glot-a', to: 'glot-b', reports: 2, reason: 'captures_only' })]])
+    expect(s.db.table('audit_logs').filter((a) => a.resource_type === 'work_queue')).toEqual([
+      expect.objectContaining({ project_id: P1, actor_id: 'u1', action: 'settings.updated', resource_id: ids['glot-a'], metadata: expect.objectContaining({ action: 'move_all', from: 'glot-a', to: 'glot-b', reports: 2, reason: 'captures_only' }) }),
+    ])
 
     const lanes = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
     const row = (lanes.body.data.lanes as Array<{ id: string; queue: Array<{ reportId: string; movedFrom: unknown }> }>).find((l) => l.id === ids['glot-b'])!.queue.find((q) => q.reportId === R(1))!
@@ -801,7 +822,7 @@ describe('console routes', () => {
 
 describe('pause or resume every lane of one machine (2026-12-04: 19 toggles)', () => {
   const PAST = '2026-10-26T00:00:00Z'
-  async function twoApps() {
+  async function twoApps(sandbox: Record<string, unknown> = SANDBOXED) {
     const roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' }
     const s = setup({}, roles)
     const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
@@ -809,13 +830,13 @@ describe('pause or resume every lane of one machine (2026-12-04: 19 toggles)', (
         { name: 'glot-a', projectId: P1, status: {} },
         { name: 'glot-b', projectId: P1, status: {} },
         { name: 'yen', projectId: P2, status: {} },
-      ]),
+      ], [], sandbox),
     })
     const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
     const id = (n: string) => lanes.find((l) => l.name === n)!.id
     const row = (n: string) => s.db.table('work_lanes').find((l) => l.id === id(n))!
     const hostId = s.db.table('work_hosts')[0]!.id as string
-    const call = (paused: unknown) => s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused }, vars: { authMethod: 'jwt' } })
+    const call = (paused: unknown, userId = 'u1') => s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused }, vars: { authMethod: 'jwt', userId } })
     return { ...s, roles, id, row, hostId, call }
   }
 
@@ -881,6 +902,170 @@ describe('pause or resume every lane of one machine (2026-12-04: 19 toggles)', (
   })
 })
 
+describe('lane settings: the machine\'s owner or an app owner/admin, and code work only in the sandbox', () => {
+  const jwt = (userId = 'u1') => ({ authMethod: 'jwt', userId })
+  /** One machine of u1 with lanes glot-a and glot-b on P1; `sandbox` is what its heartbeat says. */
+  async function machine(sandbox: Record<string, unknown> = {}, roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' }) {
+    const s = setup({ reports: [report(1), report(2)] }, roles)
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }], [], sandbox) })
+    const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>
+    const id = (n: string) => lanes.find((l) => l.name === n)!.id
+    const row = (n: string) => s.db.table('work_lanes').find((l) => l.id === id(n))!
+    const patch = (n: string, body: unknown, userId = 'u1') => s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: id(n) }, body, vars: jwt(userId) })
+    const laneAudits = () => s.db.table('audit_logs').filter((a) => a.resource_type === 'work_lane')
+    /** Make every audit insert fail, as the fail-closed suites do. */
+    const auditDown = () => {
+      const from = s.db.from.bind(s.db)
+      ;(s.db as unknown as { from: unknown }).from = (table: string) =>
+        table === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: '57P01', message: 'down' } }) } : from(table)
+    }
+    return { ...s, roles, id, row, patch, laneAudits, auditDown }
+  }
+
+  it('role matrix: the owner of the machine and an app owner or admin change it; another member and a viewer cannot', async () => {
+    const m = await machine(SANDBOXED)
+    for (const [userId, role, status] of [
+      ['u1', 'member', 200],
+      ['u2', 'viewer', 403],
+      ['u2', 'member', 403],
+      ['u2', 'admin', 200],
+      ['u2', 'owner', 200],
+    ] as const) {
+      m.roles[P1] = role
+      const res = await m.patch('glot-a', { model: `grok-4.7-${role}` }, userId)
+      expect(res.status, `${userId} as ${role}`).toBe(status)
+    }
+    // Only the three that passed changed it, each with its audit row.
+    expect(m.laneAudits().map((a) => [a.actor_id, (a.metadata as Record<string, unknown>).model])).toEqual([
+      ['u1', 'grok-4.7-member'],
+      ['u2', 'grok-4.7-admin'],
+      ['u2', 'grok-4.7-owner'],
+    ])
+    expect(m.row('glot-a').model).toBe('grok-4.7-owner')
+  })
+
+  it('another member is told who can change it, for every setting, and nothing changes', async () => {
+    const m = await machine(SANDBOXED)
+    const before = { ...m.row('glot-a') }
+    for (const body of [{ paused: true }, { mode: 'audit' }, { min_severity: 'critical' }, { agent: 'claude' }, { review_model: 'gpt-6' }, { concurrency: 3 }]) {
+      const res = await m.patch('glot-a', body, 'u2')
+      expect([res.status, res.body.error?.code], JSON.stringify(body)).toEqual([403, 'FORBIDDEN'])
+      expect(res.body.error?.message).toMatch(/whose machine runs this lane, or an owner or admin/)
+    }
+    expect(m.row('glot-a')).toEqual(before)
+    expect(m.laneAudits()).toEqual([])
+  })
+
+  it('the lane list says which lanes the caller may change', async () => {
+    const m = await machine(SANDBOXED)
+    const canChange = async (userId: string) =>
+      ((await m.app.call('GET', '/v1/admin/work/lanes', { vars: jwt(userId) })).body.data.lanes as Array<{ name: string; canChange: boolean }>).map((l) => [l.name, l.canChange])
+    expect(await canChange('u1')).toEqual([['glot-a', true], ['glot-b', true]])
+    expect(await canChange('u2')).toEqual([['glot-a', false], ['glot-b', false]])
+    m.roles[P1] = 'admin'
+    expect(await canChange('u2')).toEqual([['glot-a', true], ['glot-b', true]])
+  })
+
+  it('on a machine without the sandbox a lane cannot start taking code work; the safe direction always works', async () => {
+    const m = await machine({ sandbox: { state: 'off', detail: 'off on purpose' } })
+    m.row('glot-a').min_severity = 'captures_only'
+    m.row('glot-b').paused = true
+    for (const [lane, body] of [['glot-a', { min_severity: 'critical' }], ['glot-a', { min_severity: null }], ['glot-b', { paused: false }]] as const) {
+      const res = await m.patch(lane, body)
+      expect([res.status, res.body.error?.code], `${lane} ${JSON.stringify(body)}`).toEqual([409, 'SANDBOX_REQUIRED'])
+      expect(res.body.error?.message).toMatch(/^alienware does not run its coding agents in the sandbox/)
+    }
+    expect([m.row('glot-a').min_severity, m.row('glot-b').paused]).toEqual(['captures_only', true])
+    expect(m.laneAudits()).toEqual([])
+    // Still allowed: settings that keep it out of code work, and Captures only itself.
+    expect((await m.patch('glot-a', { model: 'grok-4.7-xhigh', paused: true })).status).toBe(200)
+    expect((await m.patch('glot-b', { min_severity: 'captures_only' })).status).toBe(200)
+    expect((await m.patch('glot-b', { paused: false })).status).toBe(200)
+    // An app admin is held to the same rule.
+    m.roles[P1] = 'admin'
+    expect((await m.patch('glot-a', { paused: false, min_severity: 'high' }, 'u2')).status).toBe(409)
+  })
+
+  it('ending a drain or moving a past stop date forward is starting code work too; the message fits the machine', async () => {
+    const m = await machine({ sandbox: { state: 'none', detail: 'no bubblewrap' } })
+    m.row('glot-a').drain = true
+    m.row('glot-b').stop_at = '2026-10-26T00:00:00Z'
+    const drain = await m.patch('glot-a', { drain: false })
+    expect([drain.status, drain.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(drain.body.error?.message).toMatch(/Install bubblewrap on that machine/)
+    const stop = await m.patch('glot-b', { stop_at: null })
+    expect(stop.status).toBe(409)
+    expect([m.row('glot-a').drain, m.row('glot-b').stop_at]).toEqual([true, '2026-10-26T00:00:00Z'])
+    const off = await machine({ sandbox: { state: 'off', detail: '' } })
+    off.row('glot-a').paused = true
+    expect((await off.patch('glot-a', { paused: false })).body.error?.message).toMatch(/Turn the sandbox on for that worker/)
+  })
+
+  it('a machine that says nothing about its sandbox counts as without it; with the sandbox on, the change goes through', async () => {
+    const quiet = await machine({})
+    quiet.row('glot-a').min_severity = 'captures_only'
+    const refused = await quiet.patch('glot-a', { min_severity: 'high' })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.message).toMatch(/Update the Mushi Mushi CLI on that machine/)
+    const boxed = await machine(SANDBOXED)
+    boxed.row('glot-a').min_severity = 'captures_only'
+    const res = await boxed.patch('glot-a', { min_severity: 'high' })
+    expect(res.status).toBe(200)
+    expect(boxed.row('glot-a').min_severity).toBe('high')
+  })
+
+  it('no audit row, no change (lane settings, Move all and a queue write)', async () => {
+    const m = await machine(SANDBOXED)
+    m.db.table('work_queue').push({ id: 'q1', lane_id: m.id('glot-a'), project_id: P1, report_id: R(1), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:00Z' })
+    m.auditDown()
+    const patched = await m.patch('glot-a', { paused: true })
+    expect([patched.status, patched.body.error?.code]).toEqual([503, 'AUDIT_UNAVAILABLE'])
+    expect(m.row('glot-a').paused).toBe(false)
+    const moved = await m.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: m.id('glot-a') }, body: { toLaneId: m.id('glot-b') }, vars: jwt() })
+    expect(moved.status).toBe(503)
+    const queued = await m.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: m.id('glot-b') }, body: { reportIds: [R(2)], append: true }, vars: jwt() })
+    expect(queued.status).toBe(503)
+    const cleared = await m.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: m.id('glot-a') }, body: { reportIds: [] }, vars: jwt() })
+    expect(cleared.status).toBe(503)
+    expect(m.db.table('work_queue').map((q) => [q.lane_id, q.report_id])).toEqual([[m.id('glot-a'), R(1)]])
+  })
+
+  it('Move all refuses a target lane on a machine without the sandbox', async () => {
+    const m = await machine({ sandbox: { state: 'none', detail: 'no bubblewrap' } })
+    m.db.table('work_queue').push({ id: 'q1', lane_id: m.id('glot-a'), project_id: P1, report_id: R(1), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:00Z' })
+    const res = await m.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: m.id('glot-a') }, body: { toLaneId: m.id('glot-b') }, vars: jwt() })
+    expect([res.status, res.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(m.db.table('work_queue').map((q) => q.lane_id)).toEqual([m.id('glot-a')])
+  })
+})
+
+describe('pause or resume all: whose lanes and the sandbox', () => {
+  it('another member\'s request leaves every lane as it was and says why; an app admin\'s goes through', async () => {
+    const s = setup({}, { [P1]: 'member' })
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }], [], SANDBOXED) })
+    const hostId = s.db.table('work_hosts')[0]!.id as string
+    const call = (userId: string) => s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused: true }, vars: { authMethod: 'jwt', userId } })
+    const member = await call('u2')
+    expect(member.body.data.changed).toEqual([])
+    expect(member.body.data.skipped).toEqual([expect.objectContaining({ name: 'glot-a', reason: expect.stringMatching(/whose machine runs this lane/) })])
+    expect(s.db.table('work_lanes')[0]!.paused).toBe(false)
+    expect(s.db.table('audit_logs')).toHaveLength(0)
+  })
+
+  it('resume all leaves a code lane paused on a machine without the sandbox, and resumes a captures-only one', async () => {
+    const s = setup({}, { [P1]: 'member' })
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'cap', projectId: P1, status: {} }, { name: 'code', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
+    const lane = (n: string) => s.db.table('work_lanes').find((l) => l.name === n)!
+    lane('cap').min_severity = 'captures_only'
+    for (const n of ['cap', 'code']) lane(n).paused = true
+    const hostId = s.db.table('work_hosts')[0]!.id as string
+    const res = await s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused: false }, vars: { authMethod: 'jwt' } })
+    expect(res.body.data.changed.map((l: { name: string }) => l.name)).toEqual(['cap'])
+    expect(res.body.data.skipped).toEqual([expect.objectContaining({ name: 'code', reason: expect.stringMatching(/does not run its coding agents in the sandbox/) })])
+    expect([lane('cap').paused, lane('code').paused]).toEqual([false, true])
+  })
+})
+
 describe('the coding agent per app (ADR 0080)', () => {
   const jwt = { authMethod: 'jwt' }
   it('the console sets it, the heartbeat sends it beside the settings and the claim carries it', async () => {
@@ -891,7 +1076,7 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(set.status).toBe(200)
     expect(set.body.data).toMatchObject({ agent: 'cursor', config: { model: 'grok-4.7-xhigh-fast' } })
 
-    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'glot-b', projectId: P1, status: {} }]) })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'glot-b', projectId: P1, status: {} }], [], SANDBOXED) })
     const a = (hb.body.data.lanes as Array<{ name: string; agent: unknown; config: Record<string, unknown> }>).find((l) => l.name === 'glot-a')!
     expect(a.agent).toBe('cursor')
     // Never inside the closed settings: an older daemon would refuse the lane.
@@ -989,7 +1174,7 @@ describe('a combined fix on a local worker', () => {
   async function withTakes(takes: string[], seed: Record<string, Array<Record<string, unknown>>>) {
     const s = setup(seed)
     const hb = await s.app.call('POST', '/v1/worker/heartbeat', {
-      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }]), host: { ...heartbeatBody([]).host, takes } },
+      body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }, { name: 'glot-b', projectId: P1, status: {} }], [], SANDBOXED), host: { ...heartbeatBody([]).host, takes } },
     })
     expect(hb.status).toBe(200)
     const lanes = hb.body.data.lanes as Array<{ id: string; name: string }>

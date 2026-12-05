@@ -1223,10 +1223,10 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
   // and `viewer` get a 403. Solo accounts (legacy `owner_id` rows with no
   // org row) fall back to `owner_id == userId`.
   //
-  // UX defense: the FE ships a type-the-slug-to-confirm modal. The backend
-  // also accepts an optional `{ confirm_slug }` body and rejects mismatches
+  // The body must carry `{ confirm_slug }`, the slug the person typed in
+  // the console's type-the-slug modal; a missing or different slug is a 400,
   // so a stolen JWT or a broken FE can't blow away a project with a single
-  // verb-only request.
+  // verb-only request (checked after authz, so it reveals nothing).
   //
   // Audit: the `project.deleted` row is written before anything is removed
   // and the delete refuses without it (ADR 0090). Audit rows outlive the
@@ -1295,9 +1295,20 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
-    // Belt-and-suspenders: if FE sent a confirm_slug it MUST match. Treat
-    // a mismatch as a hard 400, never silently delete.
-    if (body.confirm_slug !== undefined && body.confirm_slug !== project.slug) {
+    // The typed slug is required and must match: never a delete without it.
+    if (typeof body.confirm_slug !== 'string' || body.confirm_slug.length === 0) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'CONFIRM_SLUG_REQUIRED',
+            message: "Type the project's slug to confirm the delete (confirm_slug). Nothing was deleted.",
+          },
+        },
+        400,
+      );
+    }
+    if (body.confirm_slug !== project.slug) {
       return c.json(
         {
           ok: false,

@@ -104,6 +104,9 @@ import {
   type LaneConfig,
   type MinSeverity,
   CAPTURES_ONLY_QUEUE_REFUSAL,
+  hostRunsSandboxed,
+  laneTakesCodeWork,
+  sandboxRequiredRefusal,
   takesCapturesOnly,
   takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
@@ -735,6 +738,12 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // no code, so they still run. The work_claims insert trigger refuses it too.
   const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
   if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
+  // A machine whose coding agents do not run in the sandbox takes captures and first-time user
+  // tests only (above; a safety stop says so first), never code work: a fix, a conflict or an audit runs an agent on the code
+  // with this machine's files and keys in reach. Missing or unknown status counts as off.
+  if (!hostRunsSandboxed(host.status)) {
+    return c.json({ ok: true, data: { claim: null, reason: sandboxRequiredRefusal(host.hostname, host.status), sandbox: 'required' } })
+  }
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 
@@ -1213,6 +1222,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const waiting = queue.filter((q) => !CLOSED_STATUSES.has(reports.get(q.report_id)?.status ?? ''))
   const openPrs = await openFixPrs(db, waiting.map((q) => q.report_id))
   const laneNames = new Map(lanes.map((l) => [l.id, l.name]))
+  // Who may change each lane's settings (the machine's owner, or an app owner/admin): the console disables the rest.
+  const roles = await deps.accessMany(c, db, userId, [...new Set(lanes.map((l) => l.project_id))])
   const { data: projectRows } = await db.from('projects').select('id, name').in('id', projectIds)
   const names = new Map(((projectRows ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]))
   const title = (id: string) => reports.get(id)?.summary ?? `Report ${id.slice(0, 8)}`
@@ -1285,6 +1296,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             reviewModel: l.review_model,
             minSeverity: l.min_severity,
             agent: laneAgentOf(l),
+            canChange: mayControlLane(userId, hosts.get(l.host_id)?.owner_user_id, roles.get(l.project_id)?.role ?? null),
             repo: l.repo,
             status: l.status ?? {},
             lastSeenAt: l.last_seen_at,
@@ -1323,8 +1335,13 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   })
 }
 
-/** A lane the console caller may change: a non-viewer member of its app. */
+/** A lane the console caller may queue reports on: a non-viewer member of its app. */
 async function writableLane(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string, action: string): Promise<LaneRow | Refusal> {
+  const got = await laneWithRole(c, deps, db, laneId, action)
+  return got instanceof Refusal ? got : got.lane
+}
+
+async function laneWithRole(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string, action: string): Promise<{ lane: LaneRow; role: Role } | Refusal> {
   if (!UUID_RE.test(laneId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'lane id must be a uuid.', 400))
   const { data, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('id', laneId).maybeSingle())
   if (error) return new Refusal(err(c, 'DB_ERROR', 'Could not read the lane.', 500))
@@ -1333,17 +1350,52 @@ async function writableLane(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string,
   const access = await deps.access(c, db, c.get('userId') as string, lane.project_id)
   if (!access.allowed) return new Refusal(err(c, 'NOT_FOUND', 'Lane not found.', 404))
   if (access.role === 'viewer') return new Refusal(err(c, 'FORBIDDEN', `Viewers have read-only access, so they cannot ${action}.`, 403))
-  return lane
+  return { lane, role: access.role }
 }
+
+/**
+ * Who may change how a lane runs (its model, agent, review model, mode,
+ * Takes, concurrency, pause, stop date, drain): the person whose machine
+ * runs it, or an owner or admin of the lane's app. A lane runs on one
+ * person's machine and accounts; other members queue reports for it.
+ */
+function mayControlLane(userId: string, hostOwnerId: string | null | undefined, role: Role): boolean {
+  return (hostOwnerId != null && hostOwnerId === userId) || role === 'owner' || role === 'admin'
+}
+
+const LANE_CONTROL_REFUSAL = 'Only the person whose machine runs this lane, or an owner or admin of the app, can change its settings. You can still queue reports for it.'
 
 async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const now = deps.now()
   const parsed = parseLaneSettings(await c.req.json().catch(() => null))
   if (!parsed.ok) return err(c, 'VALIDATION_ERROR', parsed.message, 400)
-  const lane = await writableLane(c, deps, db, c.req.param('id') ?? '', 'change a lane')
-  if (lane instanceof Refusal) return lane.response
+  const got = await laneWithRole(c, deps, db, c.req.param('id') ?? '', 'change a lane')
+  if (got instanceof Refusal) return got.response
+  const { lane, role } = got
   const userId = c.get('userId') as string
+  const { data: hostRow, error: hostErr } = await db.from('work_hosts').select('id, owner_user_id, hostname, status, revoked_at').eq('id', lane.host_id).maybeSingle()
+  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machine this lane runs on.', 500)
+  const host = hostRow as Pick<HostRow, 'id' | 'owner_user_id' | 'hostname' | 'status' | 'revoked_at'> | null
+  if (!mayControlLane(userId, host?.owner_user_id, role)) return err(c, 'FORBIDDEN', LANE_CONTROL_REFUSAL, 403)
+  // A lane may start taking code work only on a machine that runs its agents in the sandbox.
+  // The safe direction (pause, Captures only) is always allowed.
+  const after = { ...lane, ...parsed.value }
+  if (!hostRunsSandboxed(host?.status) && laneTakesCodeWork(after, now) && !laneTakesCodeWork(lane, now)) {
+    return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(host?.hostname, host?.status), 409)
+  }
+  // Audit first (ADR 0090): no row, no change.
+  const refused = await requireAudit(c as never, db as never, {
+    projectId: lane.project_id,
+    actorId: userId,
+    action: 'settings.updated',
+    resourceType: 'work_lane',
+    resourceId: lane.id,
+    metadata: { lane: lane.name, host: host?.hostname ?? null, own_machine: host?.owner_user_id === userId, ...parsed.value },
+  })
+  if (refused) return refused
+  const failed = (why: string) =>
+    deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, outcome: 'failed', why }).catch(() => {})
   const { data, error } = await db
     .from('work_lanes')
     .update({ ...parsed.value, updated_by: userId, updated_at: now.toISOString() })
@@ -1352,16 +1404,20 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .single()
   // 42703 from Postgres, PGRST204 from PostgREST's schema cache: the column is not there yet.
   if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
+    await failed('not_ready')
     return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
   }
   // 23514: the min_severity check from before migration 20261204430000 refuses "queue_only",
   // and before 20261204720000 "captures_only".
   if ((error as { code?: string } | null)?.code === '23514' && (takesQueueOnly(parsed.value.min_severity) || takesCapturesOnly(parsed.value.min_severity))) {
     const name = takesQueueOnly(parsed.value.min_severity) ? 'Queue only' : 'Captures only'
+    await failed('not_ready')
     return err(c, 'NOT_READY', `"${name}" needs a database update that is not applied yet. Try again after the next release.`, 503)
   }
-  if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
-  await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
+  if (error || !data) {
+    await failed('db_error')
+    return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
+  }
   return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity, agent: laneAgentOf('agent' in parsed.value ? parsed.value : lane) } })
 }
 
@@ -1457,12 +1513,17 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const current = await waitingQueue(db, lane)
   if ('error' in current) return err(c, 'DB_ERROR', 'Could not read the queue. Try again.', 500)
 
+  // Audit first (ADR 0090): a queue write changes what a machine runs next. No row, no change.
+  const queueAudit = (metadata: Record<string, unknown>) =>
+    requireAudit(c as never, db as never, { projectId: lane.project_id, actorId: userId, action: 'settings.updated', resourceType: 'work_queue', resourceId: lane.id, metadata: { lane: lane.name, ...metadata } })
   if (adding) {
     const have = new Set(current.map((r) => r.report_id))
     const added = ids.filter((id) => !have.has(id)).length
     if (current.length + added > QUEUE_MAX) {
       return err(c, 'QUEUE_FULL', `This lane already has ${current.length} reports waiting and holds at most ${QUEUE_MAX}. Remove some from its queue, or send these to another lane.`, 409)
     }
+    const refused = await queueAudit({ append: !front, front, reports: ids.length })
+    if (refused) return refused
     if (front) {
       // Before everything, in the order given. A report already queued moves up too:
       // "fix this next" must never be a silent no-op.
@@ -1476,7 +1537,6 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       const q = await enqueueReports(db, ref, ids, { source: 'console', addedBy: userId, now })
       if ('error' in q) return err(c, 'DB_ERROR', 'The reports could not be queued. Try again.', 500)
     }
-    await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_queue', lane.id, { lane: lane.name, append: !front, front, reports: ids.length }).catch(() => {})
     // Queued all the same (the PR may close unmerged), but the answer says which wait behind an open PR.
     const heldOpenPr = (await openFixPrs(db, ids)).size
     return queueAnswer(c, db, lane.id, { added, moved: ids.length - added, skippedClosed, heldOpenPr })
@@ -1484,12 +1544,13 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   // Replace: the list is the queue, in this order.
   const drop = current.map((r) => r.report_id).filter((id) => !ids.includes(id))
+  const refused = await queueAudit({ append: false, reports: ids.length, removed: drop.length })
+  if (refused) return refused
   for (const part of chunks(drop)) await db.from('work_queue').delete().eq('lane_id', lane.id).in('report_id', part)
   if (ids.length) {
     const { error: upErr } = await db.from('work_queue').upsert(queueRowsFor(lane, ids.map((report_id, position) => ({ report_id, position, source: 'console' })), userId), { onConflict: 'lane_id,report_id' })
     if (upErr) return err(c, 'DB_ERROR', 'The queue could not be saved. Try again.', 500)
   }
-  await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_queue', lane.id, { lane: lane.name, append: false, reports: ids.length }).catch(() => {})
   return queueAnswer(c, db, lane.id, { skippedClosed })
 }
 
@@ -1504,9 +1565,10 @@ type MovedReason = 'machine_revoked' | 'captures_only' | 'by_hand'
 /**
  * Move every report waiting on one lane to the end of another lane of the
  * same app (2026-12-04): a revoked machine's lane or a "Captures only" lane
- * never runs its queue, and its reports could only be re-added by id. One
- * audit row; each moved row keeps where it came from and why, so the target
- * lane's queue row says so. The source keeps its rows until the target has them.
+ * never runs its queue, and its reports could only be re-added by id. The
+ * target must be on a machine that runs its agents in the sandbox. One audit
+ * row, written first; each moved row keeps where it came from and why, so the
+ * target lane's queue row says so. The source keeps its rows until the target has them.
  */
 async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
@@ -1520,10 +1582,14 @@ async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (to.project_id !== from.project_id) return err(c, 'VALIDATION_ERROR', 'Move them to a lane of the same app.', 422)
   if (!QUEUE_MODES.includes(to.mode)) return err(c, 'LANE_MODE', `That lane is in ${to.mode} mode and takes no reports from a queue.`, 409)
   if (takesCapturesOnly(to.min_severity)) return err(c, 'LANE_MODE', CAPTURES_ONLY_QUEUE_REFUSAL, 409)
-  const { data: hostRows, error: hostErr } = await db.from('work_hosts').select('id, revoked_at').in('id', [...new Set([from.host_id, to.host_id])])
+  const { data: hostRows, error: hostErr } = await db.from('work_hosts').select('id, hostname, revoked_at, status').in('id', [...new Set([from.host_id, to.host_id])])
   if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machines. Try again.', 500)
-  const revoked = new Set(((hostRows ?? []) as Array<{ id: string; revoked_at: string | null }>).filter((h) => h.revoked_at).map((h) => h.id))
+  const machines = (hostRows ?? []) as Array<{ id: string; hostname: string | null; revoked_at: string | null; status: unknown }>
+  const revoked = new Set(machines.filter((h) => h.revoked_at).map((h) => h.id))
   if (revoked.has(to.host_id)) return err(c, 'HOST_REVOKED', 'That lane is on a revoked machine, so it would never run them. Pick a lane on a working machine.', 409)
+  // Fix work only goes to a machine that runs its agents in the sandbox.
+  const toHost = machines.find((h) => h.id === to.host_id)
+  if (!hostRunsSandboxed(toHost?.status)) return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(toHost?.hostname, toHost?.status), 409)
   const reason: MovedReason = revoked.has(from.host_id) ? 'machine_revoked' : takesCapturesOnly(from.min_severity) ? 'captures_only' : 'by_hand'
   const moving = await waitingQueue(db, from)
   if ('error' in moving) return err(c, 'DB_ERROR', 'Could not read the queue. Try again.', 500)
@@ -1536,6 +1602,16 @@ async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return err(c, 'QUEUE_FULL', `${to.name} already has ${target.length} reports waiting and holds at most ${QUEUE_MAX}. Make room there first.`, 409)
   }
   const userId = c.get('userId') as string
+  // Audit first (ADR 0090): no row, no move.
+  const refused = await requireAudit(c as never, db as never, {
+    projectId: from.project_id,
+    actorId: userId,
+    action: 'settings.updated',
+    resourceType: 'work_queue',
+    resourceId: from.id,
+    metadata: { action: 'move_all', from: from.name, to: to.name, toLaneId: to.id, reports: moving.length, reason },
+  })
+  if (refused) return refused
   const base = queuePosition(now)
   const rows = fresh.map((r, i) => ({ lane_id: to.id, project_id: to.project_id, report_id: r.report_id, position: base + i, source: 'moved', added_by: userId, moved_from_lane: from.id, moved_reason: reason }))
   if (rows.length) {
@@ -1550,7 +1626,6 @@ async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const { error } = await db.from('work_queue').delete().eq('lane_id', from.id).in('report_id', part)
     if (error) return err(c, 'DB_ERROR', `They are queued on ${to.name}, but still listed on ${from.name} too. Remove them there.`, 500)
   }
-  await deps.logAudit(db, from.project_id, userId, 'settings.updated', 'work_queue', from.id, { action: 'move_all', from: from.name, to: to.name, toLaneId: to.id, reports: moving.length, reason }).catch(() => {})
   return c.json({ ok: true, data: { from: from.id, to: to.id, moved: moving.length, alreadyThere: moving.length - fresh.length, reason } })
 }
 
@@ -1623,11 +1698,13 @@ const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC
 
 /**
  * "Pause all lanes" / "Resume all lanes" on one machine: one request instead
- * of a toggle per lane (an owner had 19). The same rule as one lane's toggle:
- * a non-viewer of each lane's app; lanes of apps the caller cannot open are
- * left alone and not named. A revoked machine refuses the whole request.
- * Resuming skips a lane whose stop date passed (it would still take nothing):
- * the answer names it and why. One audit row per changed lane, written first.
+ * of a toggle per lane (an owner had 19). The same rule as one lane's
+ * settings: the machine's owner, or an owner/admin of each lane's app; lanes
+ * of apps the caller cannot open are left alone and not named. A revoked
+ * machine refuses the whole request. Resuming skips a lane whose stop date
+ * passed (it would still take nothing), and a code lane on a machine without
+ * the sandbox: the answer names each and why. One audit row per changed
+ * lane, written first.
  */
 async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
@@ -1654,9 +1731,13 @@ async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response
   const unchanged: LaneNote[] = []
   const skipped: Array<LaneNote & { reason: string }> = []
   const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
+  const sandboxed = hostRunsSandboxed(host.status)
   for (const l of visible) {
-    if (access.get(l.project_id)?.role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
+    const role = access.get(l.project_id)?.role ?? null
+    if (role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
+    else if (!mayControlLane(userId, host.owner_user_id, role)) skipped.push({ ...note(l), reason: LANE_CONTROL_REFUSAL })
     else if (l.paused === paused) unchanged.push(note(l))
+    else if (!paused && !sandboxed && laneTakesCodeWork({ ...l, paused: false }, now)) skipped.push({ ...note(l), reason: sandboxRequiredRefusal(host.hostname, host.status) })
     else if (!paused && l.stop_at && Date.parse(l.stop_at) <= now.getTime()) {
       skipped.push({ ...note(l), reason: `Its stop date passed (${utcMinute(new Date(l.stop_at).toISOString())}). Clear or move the date in its settings, then resume it.` })
     } else changed.push(l)

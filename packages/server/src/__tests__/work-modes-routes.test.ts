@@ -120,7 +120,8 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}) {
   return { db, app }
 }
 
-const hb = (lanes: Array<Record<string, unknown>>) => ({ host: { hostId: HOST_HASH, hostname: 'alienware', platform: 'wsl2', version: '0.32.0' }, status: {}, lanes, claims: [] })
+// A machine that runs its agents in the sandbox (ADR 0087): code work is refused to any other.
+const hb = (lanes: Array<Record<string, unknown>>) => ({ host: { hostId: HOST_HASH, hostname: 'alienware', platform: 'wsl2', version: '0.32.0' }, status: { sandbox: { state: 'bwrap', detail: 'bubblewrap' } }, lanes, claims: [] })
 
 async function lanes(seed: Record<string, Array<Record<string, unknown>>>, specs: Array<{ name: string; mode: string; repo?: string | null }>) {
   const s = setup(seed)

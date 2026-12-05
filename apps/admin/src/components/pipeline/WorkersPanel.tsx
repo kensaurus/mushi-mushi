@@ -213,9 +213,20 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
     const disk = used === null ? '' : ` Run folders use ${used} GB${cap !== null ? ` of ${cap} GB` : ''} on its disk.`
     return { status: 'passed', label: 'on', text: `Coding agents run in a sandbox: they cannot read your files or keys, and reach only allowed hosts.${disk}` }
   }
-  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
-  if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `No sandbox, so no lane takes work.${detail ? ` ${detail}` : ''}` }
-  return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there.", update: true }
+  // Mushi refuses code work to a machine without the sandbox (claim, lane settings): it takes captures only.
+  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `${SANDBOX_CAPTURES_ONLY}. Its coding agents would run with no sandbox and could read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
+  if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `${SANDBOX_CAPTURES_ONLY}: no sandbox is installed.${detail ? ` ${detail}` : ''}` }
+  return { status: 'idle', label: 'not reported', text: `${SANDBOX_CAPTURES_ONLY} until its CLI says where its agents run. Update it there.`, update: true }
+}
+
+/** What a machine without the sandbox may do (server: work.ts claim refusal, ADR 0087). */
+const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes'
+
+/** The one line on a machine's lanes when it has no sandbox; null when it runs one. @internal Exported for tests. */
+export function lanesSandboxLine(status: unknown): string | null {
+  const state = (status as { sandbox?: { state?: unknown } } | null)?.sandbox?.state
+  if (state === 'bwrap') return null
+  return `Sandbox ${state === 'off' ? 'off' : state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes.`
 }
 
 /** Seconds since the machine's last heartbeat. */
@@ -453,6 +464,9 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
             </ul>
           )}
         </div>
+      )}
+      {host && !host.revoked && lanesSandboxLine(host.status) && (
+        <p className="mt-1.5 text-2xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status)}</p>
       )}
       <ul className="divide-y divide-edge-subtle" data-testid={`${testId}-lanes`}>
         {children}
