@@ -12,6 +12,14 @@ import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
 export const GRAPH_CANVAS_NODE_LIMIT = 200;
 export const GRAPH_CANVAS_EDGE_LIMIT = 500;
 
+/**
+ * Reports read to size component and page nodes. The counts only rank nodes
+ * against each other, so the newest reports are a fair sample; reading every
+ * report of every project grew with the tenant and PostgREST cut it at
+ * max_rows (1,000) in no particular order anyway.
+ */
+export const GRAPH_OCCURRENCE_REPORT_LIMIT = 1000;
+
 /** Exact count from a `{ count: 'exact' }` select, never below what was returned. */
 export function graphTotal(count: number | null | undefined, returned: number): number {
   return typeof count === 'number' ? Math.max(count, returned) : returned;
@@ -326,8 +334,11 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     if (componentLabels.length > 0 || pageLabels.length > 0) {
       const { data: reportRows } = await db
         .from('reports')
-        .select('component, url, project_id')
-        .in('project_id', projectIds);
+        // reports has no url column; the page URL lives in environment.url.
+        .select('component, url:environment->>url, project_id')
+        .in('project_id', projectIds)
+        .order('created_at', { ascending: false })
+        .limit(GRAPH_OCCURRENCE_REPORT_LIMIT);
       for (const r of reportRows ?? []) {
         if (r.component)
           counts.set(`component:${r.component}`, (counts.get(`component:${r.component}`) ?? 0) + 1);

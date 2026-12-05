@@ -353,11 +353,13 @@ export interface ReportDetail {
   /** Statistical provenance entries when this report was triggered by anomaly detection. */
   anomalies?: Array<{
     metric_name: string
-    dimension: string
     baseline_mean: number
     baseline_std: number
     score: number
     threshold: number
+    /** The observed metric value that crossed the threshold. */
+    value: number
+    /** anomaly_detections.detected_at */
     ts: string
   }> | null
   /** Web results for this error (GitHub / Stack Overflow): found automatically
