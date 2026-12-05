@@ -18,7 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
-import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
@@ -37,6 +37,11 @@ const plog = log.child('pr-check')
 
 /** At most this many screen files are read whole at the head (the rest use the patch's new side). */
 export const PR_CHECK_HEAD_FILES = 40
+/**
+ * Items stored per check (pr_checks.checks). Eight always, plus Policies,
+ * Migrations, Tests and API contract when their release flags are on.
+ */
+const PR_CHECK_MAX_ITEMS = 12
 /** A file larger than this is not read whole. */
 const PR_CHECK_HEAD_BYTES = 300_000
 /** A check still "running" after this (the function died mid-way) is started again by the sweep. */
@@ -295,7 +300,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -311,8 +316,24 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       : { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
+}
+
+/**
+ * Release flags pr_check_migration_safety and pr_check_test_weakening (ADR 0122):
+ * which of the Migrations and Tests items this app's check has. A flag that
+ * cannot be read is off (today's behaviour). The Tests item holds only on a
+ * pull request a Mushi fix opened.
+ */
+async function ruleItemsFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening'>> {
+  const [migrationSafety, tests] = await Promise.all([
+    releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
+  ])
+  if (!tests) return { migrationSafety }
+  const fix = await fixOfPr(db, row).catch(() => null)
+  return { migrationSafety, testWeakening: { agentPr: fix !== null } }
 }
 
 /**
@@ -350,7 +371,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
       head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
       if (head !== null && head.length > PR_CHECK_HEAD_BYTES) head = null
     }
-    files.push({ filename: f.filename, patch: f.patch, head })
+    files.push({ filename: f.filename, status: f.status, patch: f.patch, head })
   }
   return { files, complete: listed.complete, headDate: listed.headDate ?? null }
 }
@@ -381,7 +402,7 @@ async function finish(
   await patchRow(db, row.id, {
     status: 'done',
     outcome: result.outcome,
-    checks: result.checks.slice(0, 10),
+    checks: result.checks.slice(0, PR_CHECK_MAX_ITEMS),
     reasons: result.reasons.slice(0, 30),
     ui_touched: result.uiTouched,
     completed_at: now.toISOString(),
@@ -671,7 +692,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row)), pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

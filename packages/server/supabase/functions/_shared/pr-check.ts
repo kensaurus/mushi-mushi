@@ -26,6 +26,8 @@ export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } fr
 import type { PairPage } from './screen-pair.ts'
 import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
 import { expectationMarkdown, type Expectation } from './expectation-contract.ts'
+import { migrationSafetyItem } from './migration-safety.ts'
+import { testWeakeningItem } from './test-weakening.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
@@ -72,6 +74,17 @@ export interface PrCheckInput {
    * Absent, the check has no Policies item (today's behaviour).
    */
   policyScan?: { scan: PolicyScan | null }
+  /**
+   * Release flag pr_check_migration_safety is on for the app: a Migrations
+   * item (migration-safety.ts). Absent or false: no item (today's behaviour).
+   */
+  migrationSafety?: boolean
+  /**
+   * Release flag pr_check_test_weakening is on for the app: a Tests item
+   * (test-weakening.ts). `agentPr`: a Mushi fix opened this pull request, so
+   * a weakened test holds; on anyone else's it is a note. Absent: no item.
+   */
+  testWeakening?: { agentPr: boolean }
   /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
   /**
@@ -238,6 +251,8 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
+  if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
+  if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
 
   const reasons: string[] = []
   for (const c of checks) if (c.status === 'fail') reasons.push(c.detail)

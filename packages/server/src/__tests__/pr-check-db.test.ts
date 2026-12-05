@@ -156,6 +156,24 @@ describe('startPrCheck', () => {
     expect(facts(ring1)).toMatchObject({ status: 'fail' })
   })
 
+  it('in ring 0 a risky migration and a skipped test on a Mushi fix PR hold; on a person PR the skip is a note; ring 1 has neither item', async () => {
+    const files = [
+      { filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+drop policy owner_reads on public.items;'].join('\n') },
+      { filename: 'src/cart.test.ts', status: 'modified', patch: ['@@ -1 +1 @@', "-it('adds', () => {", "+it.skip('adds', () => {"].join('\n') },
+      { filename: 'src/cart.ts', status: 'modified', patch: ['@@ -1 +1 @@', '-return a', '+return a + b'].join('\n') },
+    ]
+    const fix = { id: 'fix-9', branch: 'mushi/fix-9', pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1390' }
+    const items = (row: Record<string, unknown> | undefined) => row!.checks as Array<{ id: string; status: string; label: string }>
+    const [agent] = await startPrCheck(fakeDb({ ring: 0, fix }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(items(agent).find((c) => c.id === 'migrations')).toMatchObject({ status: 'fail', label: 'Migrations: 1 risky statement' })
+    expect(items(agent).find((c) => c.id === 'tests')).toMatchObject({ status: 'fail' })
+    expect(agent).toMatchObject({ status: 'done', outcome: 'hold' })
+    const [person] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(items(person).find((c) => c.id === 'tests')).toMatchObject({ status: 'pass', label: 'Tests: kept, 1 note' })
+    const [ring1] = await startPrCheck(fakeDb({ fix }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(items(ring1).some((c) => c.id === 'migrations' || c.id === 'tests')).toBe(false)
+  })
+
   it('a redelivered webhook for a checked head changes nothing', async () => {
     const d = fakeDb({ row: { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'done', outcome: 'pass' } })
     const { gh, calls } = fakeGithub()

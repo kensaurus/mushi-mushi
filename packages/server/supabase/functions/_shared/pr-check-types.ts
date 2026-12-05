@@ -26,8 +26,18 @@ export interface PrRuleHit {
   message: string
 }
 
+/** A hit of any rule an item lists (file and line), as GitHub's detail text and the console show it. */
+export interface PrCheckHit {
+  /** A PrRuleId, a migration rule (migration-safety.ts) or 'test-weakened'. */
+  rule: string
+  file: string
+  line: number
+  text: string
+  message: string
+}
+
 export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies'
+export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'api_contract'
 export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
 
 export interface PrCheckItem {
@@ -38,7 +48,7 @@ export interface PrCheckItem {
   /** One sentence: what is wrong, or why it was not checked. */
   detail: string
   /** Rule hits with file and line (static checks). */
-  hits?: PrRuleHit[]
+  hits?: PrCheckHit[]
   /** Changed content facts, before and after, side by side. */
   facts?: Array<{ file: string; line: number; before: string; after: string }>
   evidence?: Record<string, unknown>

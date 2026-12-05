@@ -87,8 +87,22 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'pr_check_migration_safety',
+    description: "Mushi's check reads the SQL a pull request adds to a migration and holds it when it drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type. Missing lock timeouts and plain index builds are shown as notes.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
     name: 'needs_you_one_row_per_pr',
     description: 'Fixes → Needs you shows a pull request that fixes several reports together once, as "N fixes in this PR", and counts it once, instead of one row per report.',
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'pr_check_test_weakening',
+    description: "Mushi's check holds a pull request a Mushi fix opened when it deletes a test file, skips a test, removes more assertions than it adds or changes a snapshot with no code change. On anyone else's pull request these are notes.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
