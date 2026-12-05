@@ -84,6 +84,8 @@ interface ProbeTargetView {
   /** Probes waiting for the endpoint's next day, and when they may go. */
   waiting?: string[]
   resumeAfter?: string | null
+  /** When an owner or admin said this endpoint runs no tools on the server (ADR 0107), or null. */
+  noToolsAt?: string | null
 }
 
 export interface AiProbesResponse {

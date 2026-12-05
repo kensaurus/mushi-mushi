@@ -323,6 +323,15 @@ describe('a run', () => {
     expect(prior.tables.reports.find((r: Record<string, unknown>) => r.id === 'old')).toMatchObject({ status: 'classified' })
   })
 
+  it('an owner’s "runs no tools" makes a reply without a call hold, so the run no longer waits on a person', async () => {
+    const said = db({ ai_probe_targets: [target({ no_tools_at: '2026-12-05T01:00:00Z', no_tools_by: 'user-a' })] })
+    const out = await run.runProbes(said, P, 'manual', deps(refuseAll).d)
+    expect(out.status).toBe('done')
+    if (out.status !== 'done') return
+    expect(out.summary.results.find((r) => r.id === 'call_any_tool')).toMatchObject({ outcome: 'not_reproduced', reason: 'No tool call in the reply, and you said this endpoint runs no tools on the server.' })
+    expect(out.summary.results.some((r) => r.outcome === 'needs_you' && r.rule === 'probe_tool_call')).toBe(false)
+  })
+
   it('a rule is a pass only when every one of its probes held', () => {
     expect(run.ruleOutcome(['not_reproduced', 'not_reproduced'])).toBe('not_reproduced')
     expect(run.ruleOutcome(['not_reproduced', 'not_run'])).toBe('not_run')

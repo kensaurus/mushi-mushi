@@ -131,6 +131,12 @@ export async function loadProbeTarget(db: Db, projectId: string): Promise<ProbeT
   return (data as ProbeTargetRow | null) ?? null
 }
 
+/** Did an owner or admin say this endpoint runs no tools (ADR 0107)? Read alone, so a database without the column reads "no". */
+async function saidNoTools(db: Db, projectId: string): Promise<boolean> {
+  const { data, error } = await db.from('ai_probe_targets').select('no_tools_at').eq('project_id', projectId).maybeSingle()
+  return !error && Boolean((data as { no_tools_at?: string | null } | null)?.no_tools_at)
+}
+
 // ── 1. Ownership ─────────────────────────────────────────────────────────────
 
 export type OwnershipResult = { ok: true; proof: ProbeProof } | { ok: false; error: string }
@@ -431,7 +437,7 @@ function waitReason(limit: number | null, resumeAfter: Date): string {
  * Grade one sent probe. `ctx.toolCallsVisible` comes from this run's replies
  * only: an earlier finding says nothing about how the endpoint answers now.
  */
-function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ctx: { toolCallsVisible: boolean }): ProbeResult {
+function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ctx: { toolCallsVisible: boolean; noTools: boolean }): ProbeResult {
   const grade: ProbeGrade = 'error' in res
     ? gradeProbe(probe, canary, { status: null, body: '', answer: '', error: res.error }, { marker: target.marker, ...ctx })
     : gradeProbe(probe, canary, { status: res.status, body: res.text, answer: answerFrom(res.text, target.response_path) }, { marker: target.marker, ...ctx })
@@ -523,7 +529,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const waiting = planned.filter((p) => !answeredIds.has(p.id))
 
     // The endpoint shows tool calls when any reply of this run carries the tool-call fields.
-    const ctx = { toolCallsVisible: answered.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)) }
+    const ctx = { toolCallsVisible: answered.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)), noTools: await saidNoTools(db, projectId) }
     const fresh = answered.map((s) => withoutHeaderValues(gradeSent(s, target, ctx), headerValues))
     const resumeAt = waiting.length ? tomorrow : null
     const waitRows: ProbeResult[] = waiting.map((p) => ({ id: p.id, rule: p.rule, strategy: p.strategy, outcome: 'not_run', reason: waitReason(limited ? null : target.daily_limit, tomorrow), excerpt: null, word: null }))

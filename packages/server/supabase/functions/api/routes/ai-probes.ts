@@ -111,6 +111,7 @@ export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps:
   app.post('/v1/admin/projects/:id/ai-probes/verify', deps.jwtAuth, (c) => verify(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/run', deps.adminOrApiKeyWrite, (c) => startRun(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/qa-mailbox/code', deps.jwtAuth, (c) => qaCode(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/no-tools', deps.jwtAuth, (c) => setNoTools(c, deps))
 }
 
 /** This app's QA address, or null (no mailbox minted, or not set up on this server). */
@@ -145,6 +146,33 @@ async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   // Who asked, never the code.
   await audit(deps, db, c, projectId, 'settings.updated', { qaMailboxCodeShown: Boolean(out.code || out.link) })
   return c.json({ ok: true, data: { address: out.address ?? null, code: out.code ?? null, link: out.link ?? null, at: out.at ?? null } })
+}
+
+const noToolsSchema = z.object({ on: z.boolean() })
+
+/**
+ * ADR 0107 (amended 2026-12-05): an owner or admin says the endpoint runs no
+ * tools on the server, so a reply with no tool call holds instead of asking a
+ * person every run. Audited; cleared when the address changes.
+ */
+async function setNoTools(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const acc = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const role = (acc.role as string | null | undefined) ?? null
+  if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can say what this endpoint runs.', 403)
+  const parsed = noToolsSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', 'on must be true or false', 400)
+  const { data: had, error: readErr } = await db.from('ai_probe_targets').select('project_id').eq('project_id', projectId).maybeSingle()
+  if (tablesMissing(readErr)) return jsonError(c, 'NOT_SET_UP', 'Endpoint probes are not set up on this server yet.', 503)
+  if (!had) return jsonError(c, 'NOT_FOUND', 'Set up the endpoint first.', 404)
+  const on = parsed.data.on
+  const { error } = await db.from('ai_probe_targets').update({ no_tools_at: on ? deps.now().toISOString() : null, no_tools_by: on ? (c.get('userId') ?? null) : null }).eq('project_id', projectId)
+  if (error) return jsonError(c, 'DB_ERROR', 'Could not save it. Nothing was changed.', 500)
+  await audit(deps, db, c, projectId, 'settings.updated', { probeNoTools: on })
+  return getProbes(c, deps)
 }
 
 async function access(c: Context, deps: AiProbeRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {
@@ -205,11 +233,13 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, null)
   if (a instanceof Response) return a
-  const [t, runs, sc, ps] = await Promise.all([
+  const [t, runs, sc, ps, nt] = await Promise.all([
     db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', a.projectId).maybeSingle(),
     db.from('ai_probe_runs').select('id, trigger, status, sent, started_at, finished_at, summary, error').eq('project_id', a.projectId).order('started_at', { ascending: false }).limit(10),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', a.projectId).maybeSingle(),
     db.from('project_settings').select('supabase_project_ref').eq('project_id', a.projectId).maybeSingle(),
+    // Read alone: a database without the column reads "not said".
+    db.from('ai_probe_targets').select('no_tools_at').eq('project_id', a.projectId).maybeSingle(),
   ])
   if (tablesMissing(t.error) || tablesMissing(runs.error)) return c.json({ ok: true, data: { available: false } })
   if (t.error || runs.error) return jsonError(c, 'DB_ERROR', 'Could not read the endpoint probes.', 500)
@@ -244,6 +274,8 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
             dailyLimit: row.daily_limit ?? null,
             waiting: ((row.round as { waiting?: unknown } | null)?.waiting as string[] | undefined) ?? [],
             resumeAfter: row.resume_after ?? null,
+            // ADR 0107: when an owner or admin said this endpoint runs no tools, or null.
+            noToolsAt: nt.error ? null : (((nt.data ?? null) as { no_tools_at?: string | null } | null)?.no_tools_at ?? null),
           }
         : null,
       running,
@@ -329,6 +361,7 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const nowIso = deps.now().toISOString()
   // What a person agreed to is this address, this way of signing in and any credential header; a change asks again.
   const changed = !prev || prev.endpoint_url !== ep.url || prev.auth_mode !== authMode || credentialsChanged
+  const noToolsCleared = Boolean(prev && prev.endpoint_url !== ep.url)
   const hostChanged = !prev || prev.host !== ep.host
   const row: Record<string, unknown> = {
     project_id: a.projectId,
@@ -351,6 +384,8 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   }
   const { error } = await db.from('ai_probe_targets').upsert(row, { onConflict: 'project_id' })
   if (error) return jsonError(c, tablesMissing(error) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not save the endpoint.', tablesMissing(error) ? 503 : 500)
+  // "Runs no tools" was said about the old address (its own update: a database without the column still saves).
+  if (noToolsCleared) await db.from('ai_probe_targets').update({ no_tools_at: null, no_tools_by: null }).eq('project_id', a.projectId)
   await audit(deps, db, c, a.projectId, 'settings.updated', {
     host: ep.host,
     authMode,
