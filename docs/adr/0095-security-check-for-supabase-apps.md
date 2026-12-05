@@ -221,3 +221,8 @@ answers: is it open, fix it, and is it closed now.
   (every service merge needs CI passed on the head, gated-merge.ts). While the fix's
   open PR has failing checks the finding says "Checks failing on PR #N: <check
   names>", from `ci_jobs` on that PR's head.
+- **Shared database: no migration.** Behind the Security page's read-only list for a
+  Supabase database another app also uses (ai-sec's hotfix), the fix worker refuses a
+  drift migration itself when the app's `supabase_project_ref` is used by another app
+  (a read error counts as shared), so a draft with removals saved before that hotfix
+  can never drop another app's objects (`driftSharedDbRefusal`).

@@ -157,6 +157,34 @@ export function migrationCountEdits(files: ReadonlyArray<{ path: string; text: s
   return out
 }
 
+/** The reads the shared-database guard needs (a Supabase client fits). */
+interface SharedDbReader {
+  from(table: string): {
+    select(cols: string): {
+      eq(col: string, v: string): {
+        maybeSingle(): PromiseLike<{ data: unknown; error: unknown }>
+        neq(col: string, v: string): PromiseLike<{ data: unknown; error: unknown }>
+      }
+    }
+  }
+}
+
+/**
+ * Why no migration is written: the app's Supabase database is also another app's, so its live
+ * objects may be that app's (a second guard behind the Security page's read-only list, for a draft
+ * saved before that). A read error counts as shared. Null when the database is the app's own.
+ */
+export async function driftSharedDbRefusal(db: SharedDbReader, projectId: string): Promise<string | null> {
+  const shared = "This app shares its Supabase database with another app, so some of these objects may be that app's. Mushi does not write this migration; add what you are sure of by hand."
+  const mine = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
+  if (mine.error) return shared
+  const ref = (mine.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
+  if (!ref) return null
+  const others = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId)
+  if (others.error) return shared
+  return ((others.data ?? []) as unknown[]).length > 0 ? shared : null
+}
+
 /** The PR title for a draft; the same draft gives the same title. @internal Exported for tests. */
 export function driftFixTitle(d: DriftDraft): string {
   return `fix(db): write down live policies and functions (draft ${d.id})`

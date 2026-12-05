@@ -16,6 +16,7 @@ import {
   driftFixTitle,
   driftMigrationTargets,
   driftRetryBlock,
+  driftSharedDbRefusal,
   migrationCountEdits,
   migrationFileCount,
   readmePaths,
@@ -214,5 +215,28 @@ describe('a red fix PR on the Security page', () => {
     expect(failingChecks(a({ pr_state: 'merged' }), jobs)).toBeNull()
     expect(failingChecks(a({ pr_number: null }), jobs)).toBeNull()
     expect(failingChecks(a(), [])).toEqual({ prNumber: 7, failing: [] })
+  })
+})
+
+describe('a shared Supabase database gets no drift migration', () => {
+  type Rows = Array<{ project_id: string; supabase_project_ref: string | null }>
+  const reader = (rows: Rows, fail: 'mine' | 'others' | null = null) => ({
+    from: () => ({
+      select: () => ({
+        eq: (col: string, v: string) => ({
+          maybeSingle: async () => (fail === 'mine' ? { data: null, error: { message: 'down' } } : { data: rows.find((r) => r.project_id === v) ?? null, error: null }),
+          neq: async (_c: string, me: string) => (fail === 'others' ? { data: null, error: { message: 'down' } } : { data: rows.filter((r) => (r as Record<string, unknown>)[col] === v && r.project_id !== me), error: null }),
+        }),
+      }),
+    }),
+  })
+
+  it('refuses when another app uses the same database, or when it cannot tell', async () => {
+    const rows: Rows = [{ project_id: 'lt', supabase_project_ref: 'shared' }, { project_id: 'yy', supabase_project_ref: 'shared' }, { project_id: 'mm', supabase_project_ref: 'own' }]
+    expect(await driftSharedDbRefusal(reader(rows), 'lt')).toContain('shares its Supabase database with another app')
+    expect(await driftSharedDbRefusal(reader(rows), 'mm')).toBeNull()
+    expect(await driftSharedDbRefusal(reader([{ project_id: 'x', supabase_project_ref: null }]), 'x')).toBeNull()
+    expect(await driftSharedDbRefusal(reader(rows, 'mine'), 'mm')).toContain('shares its Supabase database')
+    expect(await driftSharedDbRefusal(reader(rows, 'others'), 'mm')).toContain('shares its Supabase database')
   })
 })
