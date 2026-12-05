@@ -915,8 +915,8 @@ Deno.serve(
         ghToken,
         baseSha: base?.sha ?? null,
         ragFiles: codeFiles,
-        nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
         maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,
+        nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
       });
       const codeContext = fullContext.text;
       fullSpan.end({

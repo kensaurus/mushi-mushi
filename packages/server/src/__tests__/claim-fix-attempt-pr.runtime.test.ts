@@ -118,7 +118,7 @@ beforeEach(async () => {
 describe('claim_fix_attempt_pr', () => {
   // A combined fix (ADR 0111): the other reports' rows carry the lead's URL with combined_into set.
   // They are not the holder, so a newer attempt of the lead's report still takes the PR over.
-  it('looks past a combined fix's other rows to the lead that holds the URL', async () => {
+  it("looks past a combined fix's other rows to the lead that holds the URL", async () => {
     const KID = '30000000-0000-4000-8000-000000000005'
     // The other row is stored first, so a lookup that does not skip it finds it before the lead.
     await seedAttempt(OLD, REPORT, '2026-12-01T00:00:00Z', null)
