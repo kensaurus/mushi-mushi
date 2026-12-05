@@ -37,6 +37,10 @@ export type PipelineAction =
   | 'close_revert'
   /** Undo of close_revert: reopen the revert PRs. */
   | 'reopen_revert'
+  /** A revert Mushi held for a person (ADR 0117): keep the fix. Item ids are fix_regressions ids. */
+  | 'keep_fix'
+  /** Undo of keep_fix: back on the list for a person. */
+  | 'unkeep_fix'
 
 export interface PipelineItem {
   id: string
@@ -425,6 +429,20 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
     needsReason: false,
     variant: 'ghost',
   },
+  keep_fix: {
+    label: 'Keep the fix',
+    confirm: 'Keeps each fix: Mushi does not revert it, and it leaves this list. Nothing changes on GitHub. Undo puts them back.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
+  unkeep_fix: {
+    label: 'Put back',
+    confirm: 'Puts each one back on the list for a person to decide.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
   close: {
     label: 'Close PR',
     confirm: 'Closes each pull request on GitHub without merging and takes it out of the queue.',
@@ -448,8 +466,20 @@ const REPORT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['expire', 'unexp
 /** Actions whose item ids are revert rows (fix_regressions), sent as `revertIds`. */
 const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 'reopen_revert'])
 
+/** Keep the fix on a held revert (ADR 0117) has its own route, in the quality gate's group. */
+const HELD_REVERTS_PATH = '/v1/admin/quality/held-reverts'
+
 async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
+  if (action === 'keep_fix' || action === 'unkeep_fix') {
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50)
+      const res = await apiFetch<{ results: ActionOutcome[] }>(HELD_REVERTS_PATH, { method: 'POST', body: JSON.stringify({ action: action === 'keep_fix' ? 'keep' : 'unkeep', ids: chunk }) })
+      if (!res.ok || !res.data) out.push(...chunk.map((id) => ({ id, ok: false, message: res.error?.message ?? 'The request failed.' })))
+      else out.push(...res.data.results)
+    }
+    return out
+  }
   // Expire and Undo are database writes only: the server takes 100 a request.
   const size = REPORT_ID_ACTIONS.has(action) ? 100 : CHUNK
   for (let i = 0; i < ids.length; i += size) {
@@ -510,7 +540,9 @@ export const REPORT_ACTIONS: ReadonlySet<PipelineAction> = new Set(['dismiss', '
  * already refuse. A bulk button runs on these only and says how many.
  */
 export function actionableIds(items: readonly Pick<PipelineItem, 'id' | 'prUrl' | 'reportId' | 'blocked'>[], action: PipelineAction): string[] {
-  return items.filter((i) => (REPORT_ACTIONS.has(action) ? !!i.reportId : !!i.prUrl) && !i.blocked?.[action]).map((i) => i.id)
+  // Keep the fix acts on the held row itself: a fix without a pull request (a local one) can be kept too.
+  const needs = (i: Pick<PipelineItem, 'prUrl' | 'reportId'>) => (REPORT_ACTIONS.has(action) ? !!i.reportId : action === 'keep_fix' || action === 'unkeep_fix' ? true : !!i.prUrl)
+  return items.filter((i) => needs(i) && !i.blocked?.[action]).map((i) => i.id)
 }
 
 /** The one reason every item gives for an action, or null when they differ or some can run. */

@@ -76,6 +76,7 @@ beforeEach(() => {
       project_settings: [{ project_id: P, screens_serve_command: 'npm run dev -- --port {port}', screens_signin_grant_until: null, screens_signin_grant_by: null, screens_signin_grant_reason: null, screens_signin_granted_at: null, ux_scorecard_viewport: null, fresh_eyes_accounts: 'mushi' }],
       ux_runs: [],
       audit_logs: [],
+      fix_regressions: [],
     },
     { autoId: true },
   )
@@ -163,5 +164,30 @@ describe('PUT /v1/admin/projects/:id/screens-scoring', () => {
     db.table('project_settings')[0]!.screens_signin_grant_until = '2020-01-01T00:00:00Z'
     const r = await call('GET', `/v1/admin/projects/${P}/quality-policy`)
     expect(r.json.data.screens).toMatchObject({ serveCommand: 'npm run dev -- --port {port}', signInGrant: null, grantMaxDays: 30 })
+  })
+})
+
+describe('POST /v1/admin/quality/held-reverts (Keep the fix, ADR 0117)', () => {
+  const H1 = '5000000a-0000-4000-8000-000000000000'
+  const H2 = '5000000b-0000-4000-8000-000000000000'
+  const H3 = '5000000c-0000-4000-8000-000000000000'
+  it('keeps a held revert, Undo puts it back; a row not waiting, an unknown id and a viewer are refused', async () => {
+    for (const [id, revert_state] of [[H1, 'needs_person'], [H2, 'pr_opened']]) {
+      db.table('fix_regressions').push({ id, project_id: P, fix_attempt_id: FIX, signal: 'ci_failed_on_merge', revert_state, created_at: '2026-12-05T00:00:00Z' })
+    }
+    const act = async (action: string, ids: string[]) => (await call('POST', '/v1/admin/quality/held-reverts', { action, ids })).json.data.results
+    expect(await act('keep', [H1, H2, H3])).toEqual([
+      { id: H1, ok: true, message: 'Kept: the fix stays, and Mushi does not revert it.' },
+      { id: H2, ok: false, message: 'This revert is not waiting for a person any more.' },
+      { id: H3, ok: false, message: 'Revert not found.' },
+    ])
+    const stateOf = (id: string) => db.table('fix_regressions').find((r) => r.id === id)!.revert_state
+    expect([stateOf(H1), stateOf(H2)]).toEqual(['kept', 'pr_opened'])
+    expect((await act('unkeep', [H1]))[0]).toMatchObject({ ok: true })
+    expect(stateOf(H1)).toBe('needs_person')
+    state.role = 'viewer'
+    expect((await act('keep', [H1]))[0]).toMatchObject({ ok: false, message: 'Viewers cannot decide on a revert.' })
+    expect(stateOf(H1)).toBe('needs_person')
+    expect((await call('POST', '/v1/admin/quality/held-reverts', { action: 'merge', ids: [H1] })).status).toBe(400)
   })
 })

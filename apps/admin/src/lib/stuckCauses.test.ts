@@ -151,6 +151,18 @@ describe('revert PRs', () => {
     expect(c!.undoable).toBe(true)
     expect(doneVerb(c!.action)).toBe('closed')
   })
+
+  it('a revert Mushi held for a person is its own cause: Keep the fix, also for a fix with no PR, with Undo', () => {
+    const held = group({ id: 'revert_held', stage: 'merged', count: 2, actions: ['keep_fix'], items: [item('h1', { lastError: 'CI failed (deps-alerts). Not reverted: Deps-alerts was already failing before the merge (abc1234).' }), item('h2', { prUrl: null })] })
+    const [c] = stuckCauses([stage('merged', [held])], names, new Set())
+    expect(c!.title).toBe('Mushi held a revert: a person decides')
+    expect(c!.action).toMatchObject({ kind: 'pipeline', action: 'keep_fix', ids: ['h1', 'h2'] })
+    expect(c!.label).toBe('Keep the fix (2)')
+    expect(c!.confirm).toMatch(/^Keep 2 fixes: Mushi does not revert them\. Read each reason first/)
+    expect(c!.undoable).toBe(true)
+    expect(doneVerb(c!.action)).toBe('kept')
+    expect(c!.hint).toMatch(/security fix\. Revert by hand only if the fix caused it\./)
+  })
 })
 
 describe('stuckViewHref', () => {

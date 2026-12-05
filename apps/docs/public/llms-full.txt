@@ -21562,12 +21562,19 @@ its confidence, the date, and how a shared cost was split.
 
 ## Run it
 
-1. In Mushi Mushi, create an account-level API key with the `mcp:write` scope
-   (**Settings → API keys**). Its owner must be a team owner or admin.
-2. Copy `scripts/cost-import.example.json` to a private place outside the
-   repository and fill in your mapping: which app uses which tables, buckets,
-   repositories, Sentry projects and AWS tag values.
-3. Dry-run it and read the result:
+1. Open **Portfolio → Break-even → Run the cost importer** and choose **Create an
+   importer key**. It is an account key with write access, shown once, and its
+   owner must be a team owner or admin. Revoke it under **MCP → Setup → Account
+   keys**. The panel also shows the commands below with your team id filled in.
+2. Clone the repository (`git clone --depth 1 https://github.com/kensaurus/mushi-mushi`;
+   the script needs Node 20 or later and no install). Copy
+   `scripts/cost-import.example.json` to a private place outside the repository
+   and fill in your mapping: which app uses which tables, buckets, repositories,
+   Sentry projects and AWS tag values.
+3. The GitHub source reads Actions billing with `gh api`, so your `gh` login needs
+   the `user` scope (`gh auth refresh -h github.com -s user`). Without it the
+   GitHub lines are skipped and the run says so.
+4. Dry-run it and read the result:
 
    ```bash
    MUSHI_API_KEY=mushi_… node scripts/cost-import.mjs \
@@ -21575,7 +21582,7 @@ its confidence, the date, and how a shared cost was split.
      --dry-run --out ~/private/cost-lines.json
    ```
 
-4. Run it without `--dry-run` to post. Re-running replaces the lines it posted
+5. Run it without `--dry-run` to post. Re-running replaces the lines it posted
    before. A source that fails keeps its older lines and says why. Bills
    replace the days they cover.
 
@@ -28112,8 +28119,8 @@ listed to the team.
 | Column | What it means |
 |--------|---------------|
 | **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
-| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
-| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. |
+| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0; **How?** names the source to connect (RevenueCat for store sales, Stripe for web sales) and links to Connected sources. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. **Not sold** for an app you marked as not sold. |
 | **Progress** | Paying now / target. |
 | **Still uncovered** | Monthly cost − paying now × margin per payer. |
 | **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
@@ -28125,7 +28132,7 @@ source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
 A Supabase line also names the project the app is bound to and when Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
-Connected sources** opens the Supabase source on the Spend tab, so the app
+the app's settings** opens **Settings → Your database** for that app, so the app
 stops paying for the old one.
 
 ### Where the cost comes from
@@ -28155,6 +28162,10 @@ Each app's prices come from, in order:
 3. **Assumed**: the median monthly price in RevenueCat's *State of Subscription
    Apps 2026* ($8), until a connector reads a price or you enter one. The card
    marks every target on an assumed price.
+
+An app that sells nothing (a free app, a portal) can be marked **not sold**
+under **How?**. Its cost still counts in the team total, and it has no price,
+no target and no gap.
 
 The arithmetic uses the monthly price, else the yearly one (÷ 12), else a
 lifetime unlock, else the smallest pack. The others are listed.
@@ -28206,6 +28217,12 @@ products, and bind the app with that value. Mushi Mushi refuses a secret key
 (`sk_…`). It keeps counts per app and your products' list prices, so the
 break-even price comes from Stripe. It keeps no customers, payment amounts or
 cards. A product with metadata `kind: pack` sells a credit pack.
+
+### Measured lines from your own accounts
+
+**Run the cost importer**, below the table, creates a key for the
+[cost importer](/operating/cost-importer) (shown once, revocable under **MCP →
+Setup → Account keys**) and shows the commands with your team id filled in.
 
 Owners and admins edit prices, table prefixes, figures and the estimate;
 members read.
@@ -32613,9 +32630,30 @@ broke something:
 
 | Sign | What Mushi Mushi does |
 | --- | --- |
-| CI fails on the merge commit (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
+| CI fails on the merge commit because of the fix (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
 | The report is reopened | Marks the fix **regressed** and opens a revert PR |
 | A new report's stack trace names a file the fix changed | Flags the fix for you to look at |
+
+A failing check counts against the fix only when it passed on the last earlier
+commit that ran it and still fails on a later commit that holds the fix. When your
+default branch's rules require checks, only those count. With none required, a
+check whose result depends on when it runs (an audit, a scan, Dependabot) goes to
+a person instead. Mushi
+Mushi reads the results your CI already has; it re-runs nothing.
+
+- The check already failed before the merge, or passed on a later commit: it is
+  not the fix's. No revert PR; the fix shows **Check** with which commit says so.
+- No later commit has a result yet: Mushi Mushi waits and looks again. After a
+  day with no answer, a person decides.
+- A security fix is never reverted on its own: a fix for a finding from the
+  security check, a security advisory or scan, a PR labelled `security`, one that
+  names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
+  floor. A revert would let the vulnerable version back in, so a person decides.
+
+Each fix held this way is listed for a week under **Pipeline → What's stuck →
+Mushi held a revert: a person decides**, with the reason on its row. Read
+them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
+fix that did break something.
 
 Mushi Mushi never merges a revert PR by itself: a person does. If later commits
 changed the same files, Mushi Mushi opens no revert PR and tells you to revert by

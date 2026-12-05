@@ -766,6 +766,8 @@ forwardToApiMore([
   '/v1/admin/projects/:id/pr-checks/run',
   '/v1/admin/pr-checks/:id/recheck',
   '/v1/admin/pr-checks/:id/override',
+  // Keep the fix on a revert Mushi held for a person (ADR 0117).
+  '/v1/admin/quality/held-reverts',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).

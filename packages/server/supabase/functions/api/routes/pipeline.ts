@@ -96,6 +96,7 @@ import {
   type ReviewRow,
   type TrainRow,
   type ExpiredReportRow,
+  type HeldRevertRow,
   type OpenRevertRow,
 } from '../../_shared/pipeline-view.ts';
 import { groupByRevertPr, setRevertPrs, type RevertRow } from '../../_shared/revert-prs.ts';
@@ -296,6 +297,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   });
   const expiredP = readExpired(db, projectIds, now);
   const revertsP = readOpenReverts(db, projectIds);
+  const heldP = readHeldReverts(db, projectIds, now);
   const fixReportsP = started(
     inChunks<ReportRow>(missing, (ids) => db.from('reports').select('id, project_id, status, title, summary, description, created_at, processing_error').in('id', ids) as never),
   );
@@ -335,7 +337,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     }),
   );
   const actionFactsP = started(followupsP.then((followups) => readActionFacts(db, projectIds, attempts, followups, now)));
-  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts] = await Promise.all([
+  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts, heldReverts] = await Promise.all([
     fixReportsP,
     reviewsP,
     followupsP,
@@ -349,6 +351,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     historyP,
     expiredP,
     revertsP,
+    heldP,
   ]);
   const ciJobs = ci.jobs;
   const ciReadable = ci.readable;
@@ -359,6 +362,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     history,
     expired,
     reverts,
+    heldReverts,
     attempts,
     reviews,
     queue: (queueRes.data ?? []) as QueueRow[],
@@ -570,6 +574,41 @@ async function readOpenReverts(db: Db, projectIds: string[]): Promise<OpenRevert
     });
   } catch (err) {
     plog.warn('open reverts read failed', { err: err instanceof Error ? err.message : String(err) });
+    return [];
+  }
+}
+
+/** Reverts are listed as held for a person this long after the watch held them. */
+const HELD_REVERT_DAYS = 7;
+
+/**
+ * Reverts the fix-verifier held for a person in the last week (ADR 0117),
+ * with the fix each is about. Never fails the pipeline.
+ */
+async function readHeldReverts(db: Db, projectIds: string[], now: Date): Promise<HeldRevertRow[]> {
+  try {
+    const since = new Date(now.getTime() - HELD_REVERT_DAYS * 86_400_000).toISOString();
+    const rows = await inChunks<{ id: string; project_id: string; fix_attempt_id: string; created_at: string; detail: string | null }>(projectIds, (ids) =>
+      db
+        .from('fix_regressions')
+        .select('id, project_id, fix_attempt_id, created_at, detail')
+        .in('project_id', ids)
+        .eq('revert_state', 'needs_person')
+        .gte('created_at', since)
+        .limit(200) as never,
+    );
+    if (rows.length === 0) return [];
+    const fixIds = [...new Set(rows.map((r) => r.fix_attempt_id))];
+    const fixes = await inChunks<{ id: string; report_id: string | null; summary: string | null; pr_number: number | null; pr_url: string | null }>(fixIds, (ids) =>
+      db.from('fix_attempts').select('id, report_id, summary, pr_number, pr_url').in('id', ids) as never,
+    );
+    const fixById = new Map(fixes.map((f) => [f.id, f]));
+    return rows.map((r) => {
+      const fix = fixById.get(r.fix_attempt_id);
+      return { id: r.id, project_id: r.project_id, fix_attempt_id: r.fix_attempt_id, created_at: r.created_at, detail: r.detail, report_id: fix?.report_id ?? null, fix_title: fix?.summary ?? null, fix_pr_number: fix?.pr_number ?? null, fix_pr_url: fix?.pr_url ?? null };
+    });
+  } catch (err) {
+    plog.warn('held reverts read failed', { err: err instanceof Error ? err.message : String(err) });
     return [];
   }
 }

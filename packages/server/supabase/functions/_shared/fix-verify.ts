@@ -1315,6 +1315,8 @@ export interface CompareSummary {
   totalCommits: number
   commitsListed: number
   files: ReadonlyArray<{ filename: string; previous_filename?: string | null }>
+  /** The listed later commits, oldest first (CI attribution reads their checks). */
+  commitShas?: readonly string[]
 }
 
 /** GitHub lists at most this many files in a compare. */

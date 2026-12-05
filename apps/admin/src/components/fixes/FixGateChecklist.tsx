@@ -158,7 +158,11 @@ export function FixGateChecklist({ fixId }: Props) {
               return (
                 <li key={r.id} className="leading-snug">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusChip glyph="⚠" word="Broke" tone="danger" />
+                    {r.revertState === 'needs_person' ? (
+                      <StatusChip glyph="?" word="Check" tone="warn" />
+                    ) : (
+                      <StatusChip glyph="⚠" word="Broke" tone="danger" />
+                    )}
                     <span className="text-fg-secondary">{regressionLabel(r.signal)}</span>
                   </div>
                   {r.detail && <p className="mt-0.5 text-fg-muted">{r.detail}</p>}

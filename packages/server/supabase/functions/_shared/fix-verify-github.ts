@@ -84,7 +84,7 @@ export async function compareCommits(token: string, ref: GithubRepoRef, base: st
     const body = (await res.json().catch(() => null)) as {
       status?: string
       total_commits?: number
-      commits?: unknown[]
+      commits?: Array<{ sha?: string } | null>
       files?: Array<{ filename?: string; previous_filename?: string }>
     } | null
     if (!body || typeof body.status !== 'string') return null
@@ -95,7 +95,25 @@ export async function compareCommits(token: string, ref: GithubRepoRef, base: st
       files: (body.files ?? [])
         .filter((f) => typeof f.filename === 'string')
         .map((f) => ({ filename: f.filename!, previous_filename: f.previous_filename ?? null })),
+      commitShas: (Array.isArray(body.commits) ? body.commits : []).map((c) => c?.sha).filter((sha): sha is string => typeof sha === 'string'),
     }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The commits before `sha` on its history, newest first (`sha` itself left
+ * out): CI attribution reads which earlier commit last ran a failing check.
+ * Null when GitHub cannot be read.
+ */
+export async function listCommitsBefore(token: string, ref: GithubRepoRef, sha: string, count: number): Promise<string[] | null> {
+  try {
+    const res = await fetchWithTimeout(`${api(ref)}/commits?sha=${encodeURIComponent(sha)}&per_page=${Math.min(100, count + 1)}`, { headers: headers(token) })
+    if (!res.ok) return null
+    const body = (await res.json().catch(() => null)) as Array<{ sha?: string }> | null
+    if (!Array.isArray(body)) return null
+    return body.map((c) => c.sha).filter((s): s is string => typeof s === 'string' && s !== sha).slice(0, count)
   } catch {
     return null
   }
