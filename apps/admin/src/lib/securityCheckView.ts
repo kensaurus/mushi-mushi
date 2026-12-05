@@ -175,7 +175,9 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   if (notLive) parts.push(`${notLive} merged but not live yet`)
   if (later) parts.push(later)
   const noLive = noLiveTestReason(d.lastRun.summary)
-  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${noLive ? ` None was tested live: ${noLive}` : ''}` }
+  // "No public key" beside Live tests' "public key saved" read as a contradiction: say what changed.
+  const why = noLive === NO_KEY && d.settings?.publicKeySet ? KEY_SAVED_SINCE : noLive
+  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${why ? ` None was tested live: ${why}` : ''}` }
 }
 
 /**
@@ -198,6 +200,8 @@ function noLiveTestReason(summary: SecRunSummary | null | undefined): string | n
 
 const TESTS_OFF = 'live tests are turned off for this app.'
 const NO_KEY = 'Mushi has no public key for this project.'
+/** The run had no key, but one was saved since: the run's reason is stale (live walk 2026-12-05). */
+export const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
 
 /** The Live tests summary line: what the last run actually had, not what the settings hope for. */
 export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['settings']>, summary: SecRunSummary | null | undefined): string {
@@ -218,10 +222,11 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
 export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'ruleId' | 'probe'>): string {
   const e = f.evidence
   if (!e) {
-    // Say where it came from and whether a live test exists for it at all.
-    if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor. There is no live test for this kind of finding."
-    if (f.ruleId === 'live_only') return 'Mushi compared your live database with the SQL files in your connected repo. There is no live test for this kind of finding.'
-    if (f.probe === null) return 'From your database settings. There is no live test for this kind of finding.'
+    // Say where it came from, in plain words (2026-12-05: "There is no live test for this kind of
+    // finding" read as jargon, and it said what is not instead of what is).
+    if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor."
+    if (f.ruleId === 'live_only') return "Found by comparing your live database with your repo's SQL files."
+    if (f.probe === null) return 'From your database settings.'
     return 'From your database settings. The live test did not run this time: see What this run checked.'
   }
   if (e.detail) return e.detail
@@ -374,4 +379,19 @@ export function withDecisions(d: SecurityCheckResponse | null, decided: readonly
 /** Days from today (UTC) as YYYY-MM-DD, for "fix later". */
 export function dayAfter(days: number, now: Date = new Date()): string {
   return new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Checks the last run skipped, one line per reason. A key saved since that run makes "no public key"
+ * stale, so that line says what changed instead (live walk 2026-12-05).
+ */
+export function notCheckedGroups(notChecked: ReadonlyArray<{ check: string; reason: string }>, publicKeySet: boolean): Array<{ checks: string[]; reason: string }> {
+  const groups: Array<{ checks: string[]; reason: string }> = []
+  for (const n of notChecked) {
+    const reason = publicKeySet && /no public key/i.test(n.reason) ? `${KEY_SAVED_SINCE.charAt(0).toUpperCase()}${KEY_SAVED_SINCE.slice(1)}` : n.reason
+    const g = groups.find((x) => x.reason === reason)
+    if (g) g.checks.push(n.check)
+    else groups.push({ checks: [n.check], reason })
+  }
+  return groups
 }

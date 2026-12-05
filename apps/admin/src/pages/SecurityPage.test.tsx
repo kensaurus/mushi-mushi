@@ -12,6 +12,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
 import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/securityCheckView'
+import { comprehensionProblems } from '../lib/comprehension'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -177,8 +178,10 @@ describe('SecurityPage', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Critical')
     expect(rows[0]!.textContent).toContain('Mushi kept no row data')
-    // A write policy has no live test at all; the old copy said one "ran" for none.
-    expect(rows[1]!.textContent).toContain('From your database settings. There is no live test for this kind of finding.')
+    // A write policy has no live test at all; the old copy said one "ran" for none. Plain words, said
+    // once (2026-12-05: "There is no live test for this kind of finding" read as jargon).
+    expect(rows[1]!.textContent).toContain('From your database settings.')
+    expect(rows[1]!.textContent).not.toContain('live test')
     const fix = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
     await act(async () => fix.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) }])
@@ -260,14 +263,14 @@ describe('Ready to ship? (ADR 0107)', () => {
     render()
     expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
     // The Supabase check here skipped a test, so it ran in part; the rest did not run.
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 4 checks did not run and 1 check ran in part. Nothing that ran blocks shipping.')
-    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Partly checked')
-    // The four that did not run are one line, not four "Not checked" rows; each keeps its reason.
-    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('4 checks did not run:')
-    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('Quality gate on AI fixes')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: nothing serious found. 5 of 5 checks did not run in full.')
+    // One status word per check, from one vocabulary (2026-12-05); each row keeps its reason.
+    const word = (id: string) => host.querySelector(`[data-testid="ready-row-${id}"] [data-status-word]`)!.textContent
+    expect(['supabase', 'ai_scan', 'probes', 'proof', 'quality'].map(word)).toEqual(['Not checked', 'Not checked', 'Not checked', 'Not checked', 'Not checked'])
     expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
-    // It leads with the one next step: the check that ran in part.
-    expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toMatch(/^Next: Supabase data:/)
+    // No "Next:" line repeating a row, and the page reads (lib/comprehension.ts).
+    expect(host.querySelector('[data-testid="ready-next"]')).toBeNull()
+    expect(comprehensionProblems(host)).toEqual([])
     // The Supabase and AI rows carry the checks' own status lines.
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()
@@ -276,8 +279,8 @@ describe('Ready to ship? (ADR 0107)', () => {
   it('an open critical Supabase finding blocks shipping', () => {
     state.data = response({ findings: [finding({})] })
     render()
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something to fix.')
-    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Blocks')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something serious.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"] [data-status-word="blocks"]')!.textContent).toBe('Needs you')
   })
 })
 
@@ -380,7 +383,8 @@ describe('live tests and where a finding came from', () => {
     const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
     const text = (i: number) => rows[i]!.textContent!
     expect(text(0)).toContain('The live test did not run this time')
-    expect(text(1)).toContain("From Supabase's security advisor. There is no live test for this kind of finding.")
+    expect(text(1)).toContain("From Supabase's security advisor.")
+    expect(text(1)).not.toContain('There is no live test')
     expect(rows[1]!.querySelector('a[href^="https://supabase.com/docs/"]')).not.toBeNull()
     for (const i of [0, 1, 2]) expect(text(i)).not.toContain('No live test ran for this one')
   })
@@ -567,8 +571,9 @@ describe('Fix all', () => {
     expect(result.textContent).toContain('A fix is already running for it.')
     expect(result.textContent).toContain('the proposed migration only lists options')
     expect(result.textContent).toContain('Nothing to fix: accept it')
-    // What the scan left out is on the result too.
-    expect(result.textContent).toContain('The last scan did not check: Live test: one user reads another')
+    // What the scan left out is on the result too, by count: why is said once, under What this run checked.
+    expect(result.textContent).toContain('The last scan did not run 1 check: see What this run checked.')
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Live test: one user reads another')
   })
 
   it('a finding whose draft only lists options has no Fix it, and says what to do instead', () => {
@@ -609,7 +614,7 @@ describe('made outside your migrations', () => {
     })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(row.textContent).toContain('Mushi compared your live database with the SQL files in your connected repo.')
+    expect(row.textContent).toContain("Found by comparing your live database with your repo's SQL files.")
     expect(button(row, 'Fix it')).toBeDefined()
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')

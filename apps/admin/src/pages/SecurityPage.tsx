@@ -69,6 +69,7 @@ import {
   laterFindings,
   lastRunStopped,
   liveTestsLine,
+  notCheckedGroups,
   RESULT_LABEL,
   resultSentence,
   SEVERITY_LABEL,
@@ -461,9 +462,11 @@ export function SecurityPage() {
           </p>
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
-              {notChecked.map((n) => (
-                <li key={n.check}>
-                  <span className="font-medium text-fg">Not checked: {CHECK_LABEL[n.check] ?? n.check}.</span> {n.reason}
+              {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one
+                  "no public key" reason printed once per live test. */}
+              {notCheckedGroups(notChecked, Boolean(data.settings?.publicKeySet)).map((g) => (
+                <li key={g.checks.join('|')}>
+                  <span className="font-medium text-fg">Not checked: {g.checks.map((c) => CHECK_LABEL[c] ?? c).join(', ')}.</span> {g.reason}
                 </li>
               ))}
             </ul>
@@ -536,9 +539,10 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
           ))}
         </ul>
         {result.next && <p className="text-fg-secondary">{result.next}</p>}
+        {/* Why each was skipped is said once, under What this run checked. */}
         {notChecked.length > 0 && (
           <p className="text-fg-secondary">
-            The last scan did not check: {notChecked.map((n) => `${CHECK_LABEL[n.check] ?? n.check} (${n.reason.replace(/\.$/, '')})`).join('; ')}.
+            The last scan did not run {notChecked.length === 1 ? '1 check' : `${notChecked.length} checks`}: see What this run checked.
           </p>
         )}
       </div>

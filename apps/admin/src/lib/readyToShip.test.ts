@@ -4,7 +4,7 @@
  * the server is "not checked"; "Ready" only when every row is OK.
  */
 import { describe, expect, it } from 'vitest'
-import { readyToShip, type ShipInputs } from './readyToShip'
+import { readyToShip, shipRowWord, type ShipInputs } from './readyToShip'
 import type { SecurityCheckResponse } from './securityCheckView'
 import type { AiScanResponse } from './aiScanView'
 import type { AiProbesResponse } from './aiProbesView'
@@ -62,25 +62,32 @@ describe('readyToShip', () => {
     expect(v.headline).not.toMatch(/\bsecure\b/i)
   })
 
-  it('a scan that read only part of the repo is partly checked, never OK, says what it found and to run the CLI', () => {
+  it('a scan that read only part of the repo is partly checked, never OK, and says what it found, with no command (2026-12-05)', () => {
     const partial = ai({ lastRun: { ...ai().lastRun!, summary: { ...ai().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false } } } })
     const v = readyToShip(all({ ai: { data: partial } }))
     const r = row(v, 'ai_scan')
-    expect(r).toMatchObject({ state: 'partial', detail: 'Nothing found in the part it read. The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.' })
-    expect(r.note).toBe('The last scan read part of your repo. Run npx mushi-mushi security scan --push in CI to read all of it.')
+    expect(r).toMatchObject({ state: 'partial', findings: 0, detail: 'Nothing found in the part it read. It read only part of your repo.' })
+    // The command lives once, in the AI and agents section, never in a status line.
+    expect(r.note).toBe('It read only part of your repo.')
+    expect(shipRowWord(r)).toBe('not_checked')
     // Never "Ready": the verdict names the check that ran in part.
-    expect(v).toMatchObject({ state: 'not_proven', headline: 'Not proven ready: 1 check ran in part. Nothing that ran blocks shipping.' })
+    expect(v).toMatchObject({ state: 'not_proven', headline: 'Not proven ready: nothing serious found. 1 of 5 checks did not run in full.' })
     // What it did find stays in the row.
     const withFinding = ai({ lastRun: partial.lastRun, findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
-    expect(row(readyToShip(all({ ai: { data: withFinding } })), 'ai_scan')).toMatchObject({ state: 'partial', detail: expect.stringMatching(/^1 smaller finding to fix\. The last scan read part/) })
+    const found = readyToShip(all({ ai: { data: withFinding } }))
+    expect(row(found, 'ai_scan')).toMatchObject({ state: 'partial', findings: 1, detail: '1 smaller finding. It read only part of your repo.' })
+    // Its finding needs you; the headline counts it instead of saying nothing blocks.
+    expect(shipRowWord(row(found, 'ai_scan'))).toBe('needs_you')
+    expect(found.headline).toBe('Not proven ready: 1 smaller finding to look at. 1 of 5 checks did not run in full.')
   })
 
   it('smaller open findings never read OK and never block; the headline names them', () => {
     const medium = ai({ findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
     const v = readyToShip(all({ ai: { data: medium } }))
-    expect(row(v, 'ai_scan')).toMatchObject({ state: 'to_fix', detail: 'Nothing high; 1 smaller finding to fix.' })
+    expect(row(v, 'ai_scan')).toMatchObject({ state: 'to_fix', detail: '1 smaller finding, nothing high.' })
+    expect(shipRowWord(row(v, 'ai_scan'))).toBe('needs_you')
     expect(v.state).toBe('ready')
-    expect(v.headline).toBe('Ready to ship: every check ran in the last 7 days and nothing blocks. 1 check found smaller things to fix.')
+    expect(v.headline).toBe('Ready to ship: every check ran in the last 7 days and found nothing serious. 1 smaller finding to look at.')
     expect(v.tone).toBe('warn')
   })
 
@@ -88,7 +95,7 @@ describe('readyToShip', () => {
     const v = readyToShip(all({ qualityFixes: { data: null, missing: true }, qualityPolicy: { data: null, missing: true } }))
     expect(v.state).toBe('not_proven')
     expect(row(v, 'quality')).toMatchObject({ state: 'not_checked', detail: 'The quality gate is not on this server yet.' })
-    expect(v.headline).toBe('Not proven ready: 1 check did not run. Nothing that ran blocks shipping.')
+    expect(v.headline).toBe('Not proven ready: nothing serious found. 1 of 5 checks did not run in full.')
     expect(readyToShip(all({ proof: { data: null, missing: true } })).state).toBe('not_proven')
   })
 
@@ -128,7 +135,7 @@ describe('readyToShip', () => {
   it('probes: a round split by the endpoint’s daily limit is partly checked until the rest has gone', () => {
     const split = probes([result('not_reproduced'), result('not_run', 'print_keys')])
     split.target = { ...split.target!, waiting: ['print_keys'], resumeAfter: '2026-12-05T00:00:00.000Z' }
-    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'partial', detail: "1 probe waits for tomorrow (your endpoint's daily limit). Mushi sends it after 2026-12-05 00:00 UTC." })
+    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'partial', detail: "1 probe waits for your endpoint's daily limit to reset. Mushi sends it after midnight UTC." })
   })
 
   it('probes: while a run runs, the row says so instead of "never run"', () => {
@@ -150,10 +157,11 @@ describe('readyToShip', () => {
     const v = readyToShip(all({ supabase: { data: running }, ai: { data: ai({ running: true, lastRun: null }) }, proof: { missing: true, data: null } }))
     expect(row(v, 'supabase')).toMatchObject({ state: 'not_checked', running: true })
     expect(row(v, 'ai_scan')).toMatchObject({ state: 'not_checked', running: true, detail: 'Scanning your repo now. The result appears here when it finishes.' })
-    expect(v.headline).toBe('Not proven ready: 2 checks running now and 1 check did not run. Nothing that ran blocks shipping.')
+    expect(v.headline).toBe('Not proven ready: nothing serious found. 2 checks running now, and 1 of 5 did not run in full.')
     expect(v.next?.id).toBe('proof')
     // Only running: the headline says only that.
-    expect(readyToShip(all({ supabase: { data: running } })).headline).toBe('Not proven ready: 1 check running now. Nothing that ran blocks shipping.')
+    expect(readyToShip(all({ supabase: { data: running } })).headline).toBe('Not proven ready: nothing serious found. 1 check running now.')
+    expect(shipRowWord(row(v, 'supabase'))).toBe('running')
   })
 
   it('probes: an app whose fully read code calls no model has nothing to probe', () => {
