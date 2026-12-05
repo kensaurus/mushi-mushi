@@ -21,7 +21,9 @@
  *          the QA address and shows the code that arrives (or, when the app just
  *          sent one, the one from the last 2 minutes), so a person can sign in
  *          once as the QA user. Runs in the security-check function. The code is
- *          shown, never stored or audited.
+ *          shown, never stored or audited. A refusal the check finished (the
+ *          app, the token, the mail) is 409; only the mailbox being down, or
+ *          the check not answering, is 502.
  *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
  *          { consent? }: the first run needs consent: true from a person in
  *          the console (an API key cannot agree). Refuses without proof, past
@@ -126,6 +128,17 @@ async function qaAddressOf(db: Db, projectId: string, domain: string | null): Pr
   return local ? qaAddress(local, domain) : null
 }
 
+/**
+ * What a finished code check's error answers. The console reports every 5xx
+ * to Sentry, so a refusal (the token, the app, the mail) is 409. The mailbox
+ * not answering, or answering 5xx, is 502. Not set up on this server is 503.
+ */
+function qaCodeFailure(error: string): { code: 'NOT_SET_UP' | 'UPSTREAM_ERROR' | 'CHECK_FAILED'; status: 409 | 502 | 503 } {
+  if (/not set up on this server/i.test(error)) return { code: 'NOT_SET_UP', status: 503 }
+  if (/mailbox could not be read|mailbox answered HTTP [5]\d\d/i.test(error)) return { code: 'UPSTREAM_ERROR', status: 502 }
+  return { code: 'CHECK_FAILED', status: 409 }
+}
+
 /** ADR 0114: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
 async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
@@ -143,9 +156,14 @@ async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   try {
     out = (await deps.probes.qaCode(projectId)) as typeof out
   } catch (e) {
-    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${e instanceof Error ? e.message.slice(0, 160) : 'no answer'}`, 502)
+    const msg = e instanceof Error ? e.message.slice(0, 160) : 'no answer'
+    if (msg === 'NOT_SET_UP') return jsonError(c, 'NOT_SET_UP', 'Endpoint probes are not set up on this server yet.', 503)
+    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${msg}`, 502)
   }
-  if (out.error) return jsonError(c, 'UPSTREAM_ERROR', out.error, 502)
+  if (out.error) {
+    const failed = qaCodeFailure(out.error)
+    return jsonError(c, failed.code, out.error, failed.status)
+  }
   // Who asked, never the code.
   await audit(deps, db, c, projectId, 'settings.updated', { qaMailboxCodeShown: Boolean(out.code || out.link) })
   return c.json({ ok: true, data: { address: out.address ?? null, code: out.code ?? null, link: out.link ?? null, at: out.at ?? null } })
