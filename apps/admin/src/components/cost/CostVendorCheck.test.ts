@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vendorCheckLines } from './vendorCheck'
+import { vendorCheckFrame, vendorCheckLines } from './vendorCheck'
 import { upgradeHintText } from '../../lib/billingView'
 import type { ReconcileRow } from './types'
 
@@ -52,5 +52,19 @@ describe('upgradeHintText', () => {
       feature_flags: { audit_log: true, email_support: true },
     })).toBe('Get 1,000 diagnoses a month, 90 days of history and email support on')
     expect(upgradeHintText({ display_name: 'X', monthly_price_usd: 5, retention_days: 30, feature_flags: {} })).toBe('Get 30 days of history on')
+  })
+})
+
+// Screens check 2026-12-04: "Checked against the provider's bill … Checked daily" with no admin key added.
+describe('vendorCheckFrame', () => {
+  it('says the bill is not checked yet until a key is added', () => {
+    const f = vendorCheckFrame({ providers: [{ provider: 'openai', connected: false, hasAdminKey: false }], rows: [] })
+    expect(f.title).toBe("Not checked against the provider's bill yet")
+    expect(f.note).not.toMatch(/Checked daily/)
+  })
+  it('names the last day compared once a key is in', () => {
+    const f = vendorCheckFrame({ providers: [{ provider: 'openai', connected: true, hasAdminKey: true }], rows: [row({ day: '2026-11-24' }), row({ day: '2026-11-25' })] })
+    expect(f).toEqual({ title: "Checked against the provider's bill", note: 'Checked daily, last on 2026-11-25. A difference above 3% raises an alert in Ops.' })
+    expect(vendorCheckFrame({ providers: [{ provider: 'openai', connected: true, hasAdminKey: true }], rows: [] }).note).toMatch(/first check tomorrow/)
   })
 })

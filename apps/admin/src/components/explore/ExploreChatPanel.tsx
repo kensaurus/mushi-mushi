@@ -456,7 +456,7 @@ export function ExploreChatPanel({
         )}
 
         {threadTotals.cost > 0 || threadTotals.input > 0 ? (
-          <p className="text-2xs text-fg-faint font-mono tabular-nums px-0.5">
+          <p className="text-2xs text-fg-faint tabular-nums px-0.5">
             Thread total: {threadTotals.input.toLocaleString()} → {threadTotals.output.toLocaleString()} tok
             {threadTotals.cost > 0 ? ` · ${formatLlmCost(threadTotals.cost)}` : ''}
             {' · '}
@@ -626,7 +626,7 @@ function MessageTelemetryStrip({ turn }: { turn: ChatTurn }) {
   if (turn.keySource === 'byok') meta.push('your key')
 
   return (
-    <div className="border-t border-edge-subtle/70 px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs font-mono tabular-nums text-fg-faint bg-surface-overlay">
+    <div className="border-t border-edge-subtle/70 px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs tabular-nums text-fg-faint bg-surface-overlay">
       {turn.model ? <CodeChip maxWidthClass="max-w-56">{turn.model}</CodeChip> : null}
       {meta.length > 0 ? <span>{meta.join(' · ')}</span> : null}
       <Link

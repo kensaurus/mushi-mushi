@@ -13,6 +13,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './supabase'
 import { useRealtimeReload } from './realtime'
+import { getIdleState, onIdleResume } from './userIdle'
 import { getActiveProjectIdSnapshot, useActiveProjectSignal } from './activeProject'
 import { getActiveOrgIdSnapshot, useActiveOrgSignal } from './activeOrg'
 import type { ProjectsStats } from '../components/projects/types'
@@ -406,6 +407,9 @@ function windowAttended(): boolean {
 function requestRealtimeLoad(ctx: LoadContext): void {
   if (realtimeTimer) return
   pendingRealtimeCtx = ctx
+  // Nobody has used the console for 15 minutes (lib/userIdle.ts): keep the change and read it when
+  // they are back, instead of one nav-meta read every 5 minutes all night.
+  if (getIdleState() === 'paused') return
   const interval = windowAttended() ? REALTIME_MIN_INTERVAL_MS : UNFOCUSED_MIN_INTERVAL_MS
   const wait = lastRealtimeLoadAt + interval - Date.now()
   const go = () => {
@@ -436,6 +440,16 @@ function onInteraction(): void {
 }
 
 if (typeof window !== 'undefined') {
+  // Back from a paused spell: a change kept while paused is read now.
+  onIdleResume(() => {
+    const ctx = pendingRealtimeCtx
+    if (!ctx) return
+    // A planned read waits on the unattended interval: re-plan it as attended (catch up now).
+    if (realtimeTimer) return onWindowFocus()
+    // A change kept while paused had no timer: read it now.
+    lastInteractionAt = Date.now()
+    requestRealtimeLoad(ctx)
+  })
   window.addEventListener('focus', onWindowFocus)
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
     window.addEventListener(type, onInteraction, { passive: true, capture: true })

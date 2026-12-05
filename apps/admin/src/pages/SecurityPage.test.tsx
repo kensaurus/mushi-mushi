@@ -11,11 +11,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
-import { dayAfter, fixAllPlan, statusLine } from '../lib/securityCheckView'
+import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/securityCheckView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
   ai: null as unknown,
+  aiPrimary: null as boolean | null,
+  // Other sources of Ready to ship? (ADR 0107): path suffix -> data; absent = the route 404s.
+  extra: {} as Record<string, unknown>,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
   reloads: [] as string[],
   /** What a mutation answers; ok with empty data when unset. */
@@ -30,11 +33,15 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => ({ data: path?.endsWith('/ai-scan') ? state.ai : state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => { state.reloads.push(path?.endsWith('/ai-scan') ? 'ai' : 'sec') }, lastFetchedAt: null }),
+  usePageData: (path: string | null) => {
+    const kind = !path ? 'none' : path.endsWith('/ai-scan') ? 'ai' : path.endsWith('/security-check') ? 'sec' : (Object.keys(state.extra).find((k) => path.includes(k)) ?? 'other')
+    const data = kind === 'ai' ? state.ai : kind === 'sec' ? state.data : kind in state.extra ? state.extra[kind] : null
+    return { data, loading: false, error: data === null && kind !== 'none' && kind !== 'ai' && kind !== 'sec' ? 'Not found' : null, errorCode: null, isValidating: false, reload: () => { if (kind === 'ai' || kind === 'sec') state.reloads.push(kind) }, lastFetchedAt: null }
+  },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
-vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: () => null }))
+vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: (p: { primary?: boolean }) => { state.aiPrimary = p.primary ?? null; return null } }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {
@@ -86,6 +93,7 @@ beforeEach(() => {
   state.reloads = []
   state.ai = null
   state.respond = null
+  state.extra = {}
 })
 
 afterEach(() => {
@@ -100,6 +108,38 @@ function render() {
 }
 
 describe('SecurityPage', () => {
+  it('has one primary button: the next step (Supabase fixes, then AI and agents, then Scan now)', async () => {
+    const isPrimary = (b: Element | undefined) => Boolean(b?.className.includes('bg-(image:--gradient-brand)'))
+    const btn = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(label))
+    state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', ruleId: 'policy_open_write', probe: null, evidence: null, migration: null })] })
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [{ reportId: 'a1', key: 'k', ruleId: null, title: 't', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 1, owasp: [], state: 'open', proof: null, updatedAt: null }] }
+    render()
+    const primaries = [...host.querySelectorAll('button')].filter(isPrimary)
+    // Only r1 has a migration to apply, so there is no Fix all: its Fix it is the one primary.
+    expect(primaries.map((b) => b.textContent?.trim())).toEqual(['Fix it'])
+    expect(primaries[0]!.closest('[data-testid="security-finding"]')!.textContent).toContain(finding({}).title)
+    expect(isPrimary(btn('Scan now'))).toBe(false)
+    expect(state.aiPrimary).toBe(false)
+
+    // Two to fix: Fix all is the one primary; each row's Fix it is not.
+    state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can read rows: notes' })] })
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary).map((b) => b.textContent?.trim())).toEqual(['Fix all (2)'])
+
+    // No Supabase finding to fix: the AI and agents section holds it.
+    state.data = response({ findings: [] })
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary)).toHaveLength(0)
+    expect(state.aiPrimary).toBe(true)
+
+    // Nothing to fix anywhere: Scan now.
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    expect([...host.querySelectorAll('button')].filter(isPrimary).map((b) => b.textContent?.trim())).toEqual(['Scan now'])
+    expect(state.aiPrimary).toBe(false)
+  })
+
+
   it('ranks open findings with their live evidence and starts a fix through the fix pipeline', async () => {
     state.data = response({
       findings: [
@@ -172,6 +212,34 @@ describe('SecurityPage', () => {
     const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
     await act(async () => scan.click())
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/scan'])
+  })
+})
+
+describe('Ready to ship? (ADR 0107)', () => {
+  it('is the page\u2019s one status, in a posture slot, and a route this server lacks reads Not checked', () => {
+    state.data = response()
+    state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
+    render()
+    expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
+    // The Supabase check here skipped a test, so it ran in part; the rest did not run.
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 4 checks did not run and 1 check ran in part. Nothing that ran blocks shipping.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Partly checked')
+    // The four that did not run are one line, not four "Not checked" rows; each keeps its reason.
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('4 checks did not run:')
+    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('Quality gate on AI fixes')
+    expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
+    // It leads with the one next step: the check that ran in part.
+    expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toMatch(/^Next: Supabase data:/)
+    // The Supabase and AI rows carry the checks' own status lines.
+    expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()
+  })
+
+  it('an open critical Supabase finding blocks shipping', () => {
+    state.data = response({ findings: [finding({})] })
+    render()
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something to fix.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Blocks')
   })
 })
 
@@ -307,6 +375,12 @@ function decideAnswers(outcome: string, detail = 'done') {
 }
 
 describe('accepting a finding', () => {
+  it('a finding back open because new objects appeared since its acceptance names them', () => {
+    state.data = response({ findings: [finding({ ruleId: 'supabase_advisor', probe: null, evidence: null, migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' }, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] })] })
+    render()
+    expect(host.querySelector('[data-testid="security-new-since-accepted"]')!.textContent).toBe('Back open: you accepted it for the objects it named then, and the scan now also finds ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
+  })
+
   it('needs a reason, then accepts and closes its report in one request, and shows the result', async () => {
     state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
     decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
@@ -324,6 +398,22 @@ describe('accepting a finding', () => {
     const result = host.querySelector('[data-testid="security-result"]')!
     expect(result.textContent).toContain('1 accepted.')
     expect(result.textContent).toContain('Its report is closed as works as intended.')
+  })
+
+  it('the status line and lists change the moment the server answers, not after the reload', async () => {
+    // usePageData's reload never refetches here: only the decide answer can move the page.
+    state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
+    decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
+    render()
+    const status = () => host.querySelector('[data-testid="security-status"]')!.textContent
+    expect(status()).toContain('1 open finding')
+    const box = host.querySelector('[data-testid="security-accept"]')!
+    await type(box.querySelector('input')!, 'A public product catalog')
+    await act(async () => button(box, 'Accept for this app')!.click())
+    expect(status()).not.toContain('open finding')
+    expect(host.querySelectorAll('[data-testid="security-finding"]')).toHaveLength(0)
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'later', reason: 'after launch', until: '2027-01-10' }])?.findings?.[0]).toMatchObject({ state: 'later', later: { until: '2027-01-10', reason: 'after launch' } })
+    expect(withDecisions(state.data as SecurityCheckResponse, [{ reportId: 'r1', outcome: 'skipped', reason: null, until: null }])?.findings?.[0]?.state).toBe('open')
   })
 
   it('accepts every ticked finding with one reason', async () => {
@@ -450,6 +540,99 @@ describe('Fix all', () => {
   })
 })
 
+describe('made outside your migrations', () => {
+  it('says where it came from, offers Fix it for its draft, and lists the check when it did not run', () => {
+    const sql = 'drop policy if exists api_keys_owner_insert on public.api_keys;\ncreate policy api_keys_owner_insert on public.api_keys for insert to authenticated with check ((auth.uid() = owner_id));'
+    state.data = response({
+      lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, notChecked: [{ check: 'drift', reason: 'No GitHub repo is connected to this app, so Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }] } },
+      findings: [finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: sql })],
+    })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain('Mushi compared your live database with the SQL files in your connected repo.')
+    expect(button(row, 'Fix it')).toBeDefined()
+    expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')
+  })
+
+  // Each object has a block in the draft; its first line says whether Fix it keeps or removes it.
+  const DRIFT = [
+    '-- These functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+    '',
+    '-- object: public.grant_admin | keep',
+    '-- drop| drop function if exists public.grant_admin(uid uuid);',
+    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
+    '',
+    '-- object: public.execute_sql | keep',
+    '-- drop| drop function if exists public.execute_sql(sql text);',
+    'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
+  ].join('\n')
+  const driftFinding = () => finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: DRIFT })
+  const tick = async (row: Element, target: string) => {
+    const box = row.querySelector(`input[aria-label="Remove ${target}"]`) as HTMLInputElement
+    await act(async () => box.click())
+  }
+
+  it('tick one to remove: Fix it says what is removed and kept, needs a reason, saves the choice, then starts the fix', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide')
+      ? { ok: true, data: { results: [{ reportId: 'd1', title: 'Policies and functions made outside your migrations', outcome: 'chosen', detail: 'Set to remove 1 (public.execute_sql); 1 kept.' }] } }
+      : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.querySelectorAll('[data-testid="security-drift-remove"]')).toHaveLength(2)
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    // Nothing is sent before the confirm.
+    expect(state.mutations).toEqual([])
+    const dialog = document.body.querySelector('[data-testid="security-drift-confirm"]')!
+    expect(document.body.textContent).toContain('Fix it: remove 1, keep 1?')
+    expect(dialog.textContent).toContain('Remove (dropped): public.execute_sql')
+    expect(dialog.textContent).toContain('Keep (written down as it is live): public.grant_admin')
+    const start = button(document.body, 'Start the fix')!
+    expect(start.disabled).toBe(true)
+    await type(dialog.querySelector('input')!, 'Nothing calls it any more')
+    expect(start.disabled).toBe(false)
+    await act(async () => start.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'remove', reportIds: ['d1'], objects: ['public.execute_sql'], reason: 'Nothing calls it any more' }) },
+      { path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) },
+    ])
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 choice saved, 1 fix started.')
+  })
+
+  it('a choice that did not save never starts a fix with the old draft', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    state.respond = (path) => path.endsWith('/security-check/decide') ? { ok: false, error: { code: 'RUN_IN_PROGRESS', message: 'A security check of this app is running. Try again when it finishes.' } } : { ok: true, data: {} }
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await tick(row, 'public.execute_sql')
+    await act(async () => button(row, 'Fix it')!.click())
+    await type(document.body.querySelector('[data-testid="security-drift-confirm"] input') as HTMLInputElement, 'Nothing calls it')
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/security-check/decide'])
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(result.textContent).toContain('A security check of this app is running. Try again when it finishes. No fix started.')
+  })
+
+  it('with the choice unchanged, Fix it starts the fix with no reason asked and nothing saved', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await act(async () => button(row, 'Fix it')!.click())
+    expect(document.body.textContent).toContain('Fix it: remove 0, keep 2?')
+    expect(document.body.querySelector('[data-testid="security-drift-confirm"] input')).toBeNull()
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) }])
+  })
+
+  it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
+    const plan = fixAllPlan([finding({}), driftFinding()])
+    expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])
+    expect(plan.skip).toEqual([{ f: expect.objectContaining({ reportId: 'd1' }), why: 'Choose which objects to keep and which to remove first: use Fix it on its own row.' }])
+  })
+})
+
 describe('statusLine with findings set for later', () => {
   it('never says "nothing found" while one waits', () => {
     const d = response({ findings: [finding({ state: 'later', later: { until: '2027-03-01', reason: null, at: null } })] })
@@ -464,5 +647,39 @@ describe('statusLine', () => {
     for (const d of [null, response(), response({ lastRun: null }), response({ available: false }), response({ running: true })]) {
       expect(statusLine(d).text.toLowerCase()).not.toMatch(/\bsecure\b/)
     }
+  })
+})
+
+describe('test logins', () => {
+  const loginInputs = () => {
+    const details = host.querySelector('[data-testid="security-live-tests"]')!.closest('details')!
+    const all = [...details.querySelectorAll('input')].filter((i) => i.type === 'text' || i.type === 'password' || i.type === 'email' || i.type === '')
+    const byLabel = (label: string) => all.find((i) => i.closest('label')?.textContent?.includes(label) || (i.id && details.querySelector(`label[for="${i.id}"]`)?.textContent?.includes(label)))!
+    return { aEmail: byLabel('Account A email'), aPassword: byLabel('Account A password'), bEmail: byLabel('Account B email'), bPassword: byLabel('Account B password'), details }
+  }
+
+  it('saves login A alone (enough to sign endpoint probes) and never half of B', async () => {
+    state.data = response()
+    render()
+    const { aEmail, aPassword, bEmail, details } = loginInputs()
+    const save = button(details, 'Save test logins')!
+    expect(save.disabled).toBe(true)
+    await type(aEmail, 'tester-a@example.test')
+    await type(aPassword, 'pw-a-123')
+    expect(save.disabled).toBe(false)
+    await type(bEmail, 'tester-b@example.test')
+    expect(save.disabled).toBe(true)
+    await type(bEmail, '')
+    await act(async () => save.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/settings', body: JSON.stringify({ testLogins: { a: { email: 'tester-a@example.test', password: 'pw-a-123' } } }) },
+    ])
+  })
+
+  it('says when only login A is saved, and offers to remove it', () => {
+    state.data = response({ settings: { ...response().settings!, testLoginASet: true } })
+    render()
+    expect(host.querySelector('[data-testid="security-live-tests"]')!.textContent).toContain('test login A saved')
+    expect(button(loginInputs().details, 'Remove test logins')).toBeDefined()
   })
 })

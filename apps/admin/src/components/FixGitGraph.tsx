@@ -436,7 +436,7 @@ export function FixGitGraph({
                     {e.label}
                   </span>
                   <span
-                    className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1 py-px font-mono text-3xs tabular-nums`}
+                    className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-3xs tabular-nums`}
                     title={new Date(e.at).toISOString()}
                   >
                     {new Date(e.at).toLocaleTimeString(undefined, {

@@ -52,6 +52,22 @@ export const SITE_CHECK_MAX_AGE_MS = 3 * 60 * 60 * 1000
 export const SITE_CHECK_TICK_RUNS = 5
 /** The note a page that never finished loading keeps (ux_surfaces.note): it is shown, never scored. */
 export const SITE_CHECK_NOT_LOADED_NOTE = 'Did not finish loading, so it was not scored.'
+/** Why a page is shown but not scored: the address showed the site's not-found page (live re-score 2026-12-04, yen-yen). */
+export const SITE_CHECK_NOT_FOUND_NOTE = "This address showed your site's not-found page, so it was not scored."
+
+const NOT_FOUND_TEXT_RE = /^(?:404|410)\b|^(?:page )?not found\b|\b(?:404|410)\b.{0,40}\b(?:not found|does not exist|doesn['’]t exist|no such page)\b|\b(?:page|that page) (?:does not|doesn['’]t) exist\b/i
+
+/**
+ * Pure: the page is the site's not-found page: the server said 404 or 410,
+ * or its title or first heading reads as one ("404 · yen-yen", "Page not
+ * found"). A single-page app answers every address with 200 and draws its own
+ * not-found page, so the words count as much as the status.
+ */
+export function siteNotFound(input: { statusCode?: unknown; title?: string | null; headings?: readonly string[] | null }): boolean {
+  const code = Number(input.statusCode)
+  if (code === 404 || code === 410) return true
+  return [input.title ?? '', input.headings?.[0] ?? ''].some((t) => NOT_FOUND_TEXT_RE.test(t.trim()))
+}
 /** Why a page has no picture when Mushi's own report sheet stayed over it on both tries (R1). */
 export const SITE_CHECK_SHEET_NOTE = "Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
 
@@ -63,7 +79,21 @@ export type SiteCheckViewport = keyof typeof SITE_CHECK_VIEWPORTS
 
 export const SiteCheckStart = z
   .object({
-    url: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The address must start with http:// or https://'),
+    // ADR 0110: a website check opens pages signed out. Sign-in details never reach the crawler, not even inside the address.
+    url: z
+      .string()
+      .trim()
+      .url()
+      .max(500)
+      .refine((u) => /^https?:\/\//i.test(u), 'The address must start with http:// or https://')
+      .refine((u) => {
+        try {
+          const x = new URL(u)
+          return !x.username && !x.password
+        } catch {
+          return false
+        }
+      }, 'Leave the sign-in out of the address: this check opens pages signed out. For pages behind a sign-in, use Check signed-in pages.'),
     viewport: z.enum(['phone', 'desktop']).default('phone'),
     /** Save this address as the app's own first (owners and admins; the address must be on the app's own host). */
     save: z.boolean().optional(),
@@ -94,12 +124,51 @@ export interface PageVisits {
 }
 
 /**
+ * A route written as a file-router pattern, not an address: `:id`, `[id]`,
+ * `[...slug]`, or an Expo / Next route group such as `(tabs)`. Opening one on
+ * the web shows the site's 404 page.
+ */
+export function isRoutePattern(route: string): boolean {
+  return route.includes(':') || /\[[^\]]*\]/.test(route) || /(^|\/)\([^)/]*\)(\/|$)/.test(route)
+}
+
+/** A browser's user agent. A native app's own HTTP client (okhttp, CFNetwork, Dart) is not one. */
+export function isBrowserUserAgent(ua: string | null | undefined): boolean {
+  return typeof ua === 'string' && /^Mozilla\/\d/.test(ua.trim())
+}
+
+/**
+ * Pure: page visits from browser sessions only, per route. A website check
+ * takes the pages people open in a browser. A mobile app's screens are routes
+ * too (`/(tabs)/transactions`, `/goals`), but on the app's web address they are
+ * 404 pages: a check of one such site took 17 copies of its 404 page
+ * (2026-12-04). Native screens belong to the app capture (screens-capture-plan).
+ */
+export function browserPageVisits(
+  views: ReadonlyArray<{ route: string | null; session_id: string | null }>,
+  sessions: ReadonlyArray<{ session_id: string; user_agent: string | null }>,
+): { visits: PageVisits[]; leftOut: number } {
+  const browser = new Set(sessions.filter((s) => isBrowserUserAgent(s.user_agent)).map((s) => s.session_id))
+  const n = new Map<string, number>()
+  let leftOut = 0
+  for (const v of views) {
+    if (!v.route) continue
+    if (!v.session_id || !browser.has(v.session_id)) {
+      leftOut++
+      continue
+    }
+    n.set(v.route, (n.get(v.route) ?? 0) + 1)
+  }
+  return { visits: [...n].map(([route, visits]) => ({ route, visits })), leftOut }
+}
+
+/**
  * Pure: the pages a check takes, most visited first (live walk 2026-12-01: a
  * check took 25 pages but not the two people open most). Order: the address
  * itself, then the pages real visitors opened in the last 7 days by visits,
  * then the rest of the site map. A visit's route may carry the app's base
- * path or not (`/ja/page-12` and `/my-app/ja/page-12` are one page). Routes with
- * a `:param` (a pattern, not a page) are left out. `known` is every page the
+ * path or not (`/ja/page-12` and `/my-app/ja/page-12` are one page). Route
+ * patterns (`:param`, `[id]`, a `(group)`) are left out: they are not pages. `known` is every page the
  * check could have taken (the "M" of "checked N of M").
  */
 export function rankSitePages(base: string, input: { visits?: readonly PageVisits[]; links?: readonly string[] }, max = SITE_CHECK_MAX_PAGES): { pages: string[]; known: number } {
@@ -116,7 +185,7 @@ export function rankSitePages(base: string, input: { visits?: readonly PageVisit
   const visited = new Map<string, { url: string; visits: number }>()
   for (const v of input.visits ?? []) {
     const route = (v.route ?? '').trim()
-    if (!route.startsWith('/') || route.includes(':') || !(v.visits > 0)) continue
+    if (!route.startsWith('/') || isRoutePattern(route) || !(v.visits > 0)) continue
     const inside = !prefix || route === prefix || route.startsWith(`${prefix}/`) || route.startsWith(`${prefix}?`)
     const full = inside ? `${origin}${route}` : `${origin}${prefix}${route === '/' ? '' : route}`
     let key: string
@@ -426,7 +495,8 @@ export interface SiteCheckProgress {
 export interface SiteCheckFailure {
   page: string
   why: string
-  code?: 'not_loaded'
+  /** not_loaded: never finished loading; not_found: showed the site's not-found page. Both are shown, never scored. */
+  code?: 'not_loaded' | 'not_found'
 }
 
 export interface SiteCheckVersion {
@@ -479,7 +549,7 @@ export function readSiteCheckProgress(raw: unknown): SiteCheckProgress | null {
     failed: Array.isArray(p.failed)
       ? p.failed
           .filter((f) => f && typeof f.page === 'string' && typeof f.why === 'string')
-          .map((f) => ({ page: f.page, why: f.why, ...(f.code === 'not_loaded' ? { code: 'not_loaded' as const } : {}) }))
+          .map((f) => ({ page: f.page, why: f.why, ...(f.code === 'not_loaded' || f.code === 'not_found' ? { code: f.code } : {}) }))
           .slice(0, SITE_CHECK_MAX_PAGES)
       : [],
     grouped: p.grouped === true,
@@ -539,6 +609,8 @@ export interface SiteCheckStatus {
   failed: SiteCheckFailure[]
   /** Pages that never finished loading (also in `failed`, with code 'not_loaded'). */
   notLoaded: number
+  /** Addresses that showed the site's not-found page (also in `failed`, with code 'not_found'). */
+  notFound: number
   step: SiteCheckStep['step']
   /** The full address checked (host and path). */
   address: string | null
@@ -555,6 +627,7 @@ export function siteCheckStatus(p: SiteCheckProgress): SiteCheckStatus {
     scored: p.scored.length,
     failed: p.failed,
     notLoaded: p.failed.filter((f) => f.code === 'not_loaded').length,
+    notFound: p.failed.filter((f) => f.code === 'not_found').length,
     step: nextSiteCheckStep(p).step,
     address: p.address,
     known: p.known,

@@ -100,7 +100,7 @@ await Mushi.configure({
 
   Considering a move to React Native? The
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
-  covers the plugin map, the API mapping (`Mushi.configure` → ``,
+  covers the plugin map, the API mapping (`Mushi.configure` → `<MushiProvider>`,
   `Mushi.report` → `useMushiReport()`), CI/CD on GitHub Actions + Fastlane,
   and how to keep the same Mushi Mushi project / API key across both clients during
   the cutover.

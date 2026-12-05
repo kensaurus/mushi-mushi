@@ -134,6 +134,12 @@ export const UxScorecardSnapshot = z.object({
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
   pages: boundedArray(UxScorecardPage, UX_SCORECARD_MAX_PAGES),
+  /**
+   * Close a check sent in parts from the pages the server already holds (up
+   * to 200): its counts come from them, and a page left unscored reads "Not
+   * reviewed.". `pages` is then empty (re-score 2026-12-04).
+   */
+  fromSaved: z.boolean().optional(),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
@@ -230,11 +236,52 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
  * With no finished run that saved any, the newest finished run, so its error
  * can be shown; with only running runs, the newest one.
  */
-export function defaultScorecardRun<T extends { id: string; status: string }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
-  const finished = runs.filter((r) => !isRunningStatus(r.status))
+export function defaultScorecardRun<T extends { id: string; status: string; platform?: unknown; started_at?: unknown }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
+  // A partial check (far fewer screens than a check of the same kind that week) never headlines (re-score 2026-12-04).
+  const partial = partialRunIds(runs, saved)
+  const finished = runs.filter((r) => !isRunningStatus(r.status) && !partial.has(r.id))
   const has = (r: T) => (saved.get(r.id) ?? 0) > 0
   const withScreens = finished.find((r) => r.status === 'done' && has(r)) ?? finished.find((r) => r.status !== 'failed' && has(r)) ?? finished.find(has)
   return withScreens ?? finished[0] ?? runs[0] ?? null
+}
+
+/** Two checks this close together are of one moment of the app; a much smaller one is partial. */
+export const PARTIAL_WINDOW_MS = 7 * 86_400_000
+/** A check with fewer than this share of the screens of a fuller one of the same kind is partial. */
+export const PARTIAL_SHARE = 0.5
+
+/**
+ * Pure: the finished checks that are partial: one with screens whose count is
+ * under half that of a finished check of the same platform within 7 days of
+ * it (live re-score 2026-12-04: an automatic 5-screen phone capture became the
+ * headline over a 37-screen one, and Overview said "typical 7" from 5 screens).
+ * It stays listed as "partial (N screens)" and can be opened; it never
+ * headlines. A run with no platform or start time is never compared.
+ */
+export function partialRunIds<T extends { id: string; status: string; platform?: unknown; started_at?: unknown }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): Set<string> {
+  const done = runs
+    .filter((r) => r.status === 'done' && (saved.get(r.id) ?? 0) > 0 && typeof r.platform === 'string' && typeof r.started_at === 'string' && Number.isFinite(Date.parse(r.started_at)))
+    .map((r) => ({ id: r.id, platform: r.platform as string, at: Date.parse(r.started_at as string), n: saved.get(r.id) ?? 0 }))
+  const out = new Set<string>()
+  for (const r of done) {
+    if (done.some((o) => o.id !== r.id && o.platform === r.platform && Math.abs(o.at - r.at) <= PARTIAL_WINDOW_MS && r.n < o.n * PARTIAL_SHARE)) out.add(r.id)
+  }
+  return out
+}
+
+/**
+ * Pure: the pages a check closed "from saved" counts, from its stored rows: a
+ * scored row as scored, any other as not reviewed.
+ */
+export function savedRowsAsPages(rows: ReadonlyArray<{ facts: unknown; scorecard: unknown; score: number | null }>): UxScorecardPage[] {
+  const out: UxScorecardPage[] = []
+  for (const r of rows) {
+    const facts = UxScorecardFacts.safeParse(r.facts)
+    if (!facts.success) continue
+    const score = r.score != null ? Score.safeParse(r.scorecard) : null
+    out.push(score?.success ? { facts: facts.data, score: score.data, shots: [] } : { facts: facts.data, shots: [], error: 'Not reviewed.' })
+  }
+  return out
 }
 
 /** Pure: a run that has not finished yet. */

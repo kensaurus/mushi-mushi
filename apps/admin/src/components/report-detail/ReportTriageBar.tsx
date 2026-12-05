@@ -21,10 +21,11 @@ import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
-import { closeReasonSentryNotice, closeReasonsFor } from '../../lib/closeReasons'
+import { CLOSE_REASONS, closeReasonSentryNotice } from '../../lib/closeReasons'
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { closeLabel, runningFixLine } from '../../lib/closeResult'
 import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
@@ -215,7 +216,7 @@ export function ReportTriageBar({
             className="!w-auto"
           >
             <option value="">No reason</option>
-            {closeReasonsFor(report.source).map((r) => (
+            {CLOSE_REASONS.map((r) => (
               <option key={r.value} value={r.value} disabled={r.needsGroup && !report.report_group_id}>
                 {r.label}
                 {r.needsGroup && !report.report_group_id ? ' (group it first)' : ''}
@@ -234,14 +235,19 @@ export function ReportTriageBar({
               void onTriage(closeReason ? { status: 'dismissed', closed_reason: closeReason } : { status: 'dismissed' })
             }}
             disabled={saving}
+            data-testid="triage-close-report"
           >
-            Close report
+            {closeLabel('Close report', report.active_run)}
           </Btn>
           <Btn size="sm" variant="ghost" onClick={() => setClosing(false)} disabled={saving}>
             Cancel
           </Btn>
           {(report.sentry_links?.some((l) => !l.resolved_at) ?? false) && (
             <p className="basis-full text-xs text-fg-muted">{closeReasonSentryNotice(closeReason)}</p>
+          )}
+          {/* Pentest re-test 2026-12-04: a dismissed report's worker run went on until stopped by hand (ADR 0104). */}
+          {runningFixLine(report.active_run) && (
+            <p className="basis-full text-xs text-warn-foreground" data-testid="triage-running-fix">{runningFixLine(report.active_run)}</p>
           )}
         </div>
       )}

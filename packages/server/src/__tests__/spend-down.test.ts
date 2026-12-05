@@ -401,6 +401,26 @@ describe('runSpendDownForKey', () => {
     })
   })
 
+  it("ADR 0109: dispatches nothing while the key's account is at its cap, and says why", async () => {
+    const calls: Array<Record<string, unknown>> = []
+    const full = { at: '2026-10-20T08:55:00Z', first: 99, other: 99, total: null, resetAt: '2026-10-25T00:00:00Z', onDemand: null, firstModels: null, plan: null, prev: null }
+    const summary = await worker.runSpendDownForKey(seed() as never, key({ usage_reading: full }), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => (calls.push(input as never), { ok: true }),
+    })
+    expect(calls).toEqual([])
+    expect(summary).toMatchObject({ state: 'active', remainingToday: 0, pace: { state: 'at_cap', why: expect.stringMatching(/used 99% of its plan/) } })
+    // The same key with room dispatches as before.
+    const room = await worker.runSpendDownForKey(seed() as never, key({ usage_reading: { ...full, first: 20, other: 20 } }), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => (calls.push(input as never), { ok: true }),
+    })
+    expect(room.pace).toBeUndefined()
+    expect(calls.length).toBeGreaterThan(0)
+  })
+
   it('dispatches the best open reports of the apps the key serves, as automatic cursor_cloud fixes', async () => {
     const db = seed()
     const calls: Array<Record<string, unknown>> = []
@@ -471,6 +491,28 @@ describe('runSpendDownForKey', () => {
       },
     })
     expect(calls.map((c) => c.reportId)).toEqual(['due'])
+  })
+
+  // ADR 0095 (2026-12-04): keeping or removing each live-only object is the person's call.
+  it('never dispatches a "made outside your migrations" finding', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'security_check', confidence: 1, component: 'database' }
+    const db = seed({
+      reports: [
+        { ...row, id: 'drift', created_at: '2026-10-19T00:00:00Z', custom_metadata: { security_check: { person_only: true } } },
+        { ...row, id: 'plain', created_at: '2026-10-18T00:00:00Z', custom_metadata: {} },
+      ],
+      fix_dispatch_jobs: [],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => {
+        calls.push(input as never)
+        return { ok: true }
+      },
+    })
+    expect(calls.map((c) => c.reportId)).toEqual(['plain'])
   })
 
   it('dispatches a stacked or Sentry report ahead of an otherwise equal newer one', async () => {

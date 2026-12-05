@@ -54,7 +54,9 @@ let db: FakeDb
 const REPOS = [{ project_id: '1000000f-0000-4000-8000-0000000000aa', repo_url: 'https://github.com/acme/app', is_primary: true }]
 function makeDb(tables: Record<string, Row[]>, opts?: Parameters<typeof makeFakeDb>[1]): FakeDb {
   // autoId: an approval row gets its id like Postgres' default (ADR 0088).
-  return makeFakeDb({ project_repos: REPOS, ...tables }, { autoId: true, ...opts })
+  // A stored "ship" for the head stands in for the quality gate check every path where Mushi
+  // merges on its own runs first (ADR 0102); a test that is about the gate passes its own rows.
+  return makeFakeDb({ project_repos: REPOS, fix_quality_checks: [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'ship', reasons: [], approved_at: null }], ...tables }, { autoId: true, ...opts })
 }
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -989,5 +991,73 @@ describe('GET /v1/admin/fixes/:id/timeline — carries the merge checks (ADR 003
     const res = await call('GET', `/v1/admin/fixes/${FIX}/timeline`)
     expect(res.json.data.verification).toMatchObject({ headSha: 'sha1', passed: false, autoMerge: { state: 'none', detail: null }, regressions: [] })
     expect(res.json.data.verification.gates).toEqual([expect.objectContaining({ id: 'ci', status: 'pending' })])
+  })
+})
+
+describe('the quality gate at the shared merge gate (ADR 0102)', () => {
+  async function serviceMerge() {
+    const { gatedMergePullRequest } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    return gatedMergePullRequest(db as never, {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      number: 195,
+      fixAttemptId: FIX,
+      caller: 'service',
+      reason: 'merge_queue',
+      expectedHeadSha: 'sha1',
+      merge: { mergeMethod: 'squash' },
+    } as never)
+  }
+  const SETTINGS = [{ project_id: P, quality_gate_mode: 'block' }]
+  const verdict = (v: string, reasons: string[] = []) => [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: v, reasons, approved_at: null }]
+
+  it('a stored hold: Mushi never merges it, a console member is refused, an owner overrides with a reason (audited)', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: verdict('hold', ['A colour written as a hex code instead of a design token. (src/Card.tsx)']) })
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'QUALITY_HOLD' })
+    const member = await call('POST', MERGE, {})
+    expect(member.status).toBe(409)
+    expect(member.json.error.code).toBe('QUALITY_HOLD')
+    expect(member.json.error.message).toContain('hex code')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Token added in the same release' })
+    expect(res.status).toBe(200)
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
+    expect(meta).toMatchObject({ gate_overrides: ['QUALITY_HOLD'], override_reason: 'Token added in the same release' })
+  })
+
+  it('needs-you: Mushi waits, a person in the console is that person', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: verdict('needs_you', ['It changes the database (supabase/migrations/1.sql), so a person looks first, whichever model wrote it.']) })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: false, code: 'QUALITY_NEEDS_YOU' })
+    expect((out as { message: string }).message).toContain('the database')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect((await call('POST', MERGE, {})).status).toBe(200)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('a head the gate never checked: Mushi does not merge it on its own; a person\'s merge is their own review', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, fix_quality_checks: [] })
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'QUALITY_NOT_CHECKED' })
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect((await call('POST', MERGE, {})).status).toBe(200)
+  })
+
+  it('warn mode shows the verdict but stops nothing', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ project_id: P, quality_gate_mode: 'warn' }], fix_quality_checks: verdict('hold') })
+    expect(await serviceMerge()).toMatchObject({ ok: true })
+  })
+
+  it('a rolled-back release freezes the repo: Mushi merges no fix there until the revert merges', async () => {
+    const freeze = { id: 'rb1', project_id: P, repo: 'acme/app', merge_sha: 'abcdef1234', revert_pr_url: 'https://github.com/acme/app/pull/77', lifted_at: null, created_at: '2026-12-04T02:00:00Z' }
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, release_rollbacks: [freeze] })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: false, code: 'RELEASE_FROZEN' })
+    expect((out as { message: string }).message).toContain('pull/77')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    // Another repo of the app is not frozen.
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: SETTINGS, release_rollbacks: [{ ...freeze, repo: 'acme/other' }] })
+    expect(await serviceMerge()).toMatchObject({ ok: true })
   })
 })

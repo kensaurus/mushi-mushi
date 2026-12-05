@@ -131,6 +131,10 @@ describe('WorkersPanel', () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('workers-idle-key-k1')!.textContent).toContain('worker:spare')
     expect(q('workers-idle-key-k1')!.textContent).toContain('never used · no expiry')
+    // P4 walk (2026-12-04): each card had a bare "Revoke"; the buttons now say what they revoke.
+    expect(q('workers-idle-key-k1-revoke')!.getAttribute('aria-label')).toBe('Revoke worker:spare mushi_1ecd55')
+    const hostRevoke = document.querySelector('[data-testid^="worker-host-"][data-testid$="-revoke"]')
+    expect(hostRevoke?.getAttribute('aria-label')).toBe('Revoke alienware')
     await click(q('workers-idle-key-k1-revoke'))
     await click(document.querySelector('[data-primary]'))
     expect(state.calls).toContainEqual({ path: '/v1/admin/mcp/account-keys/k1', method: 'DELETE', body: null })
@@ -530,6 +534,21 @@ describe('Workers round-2 review (2026-11-18)', () => {
     expect(lane.textContent).toContain('Takes reports once alienware is back')
   })
 
+  it('a lane on a revoked machine says it takes nothing, never "once it is back"', async () => {
+    const data = fixture()
+    data.hosts[0]!.revoked = true
+    data.lanes[0]!.status = { state: 'idle' }
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    // Revoked machines' lanes are folded away until asked for.
+    const show = [...document.querySelectorAll('button')].find((b) => /Show \d+ old lane/.test(b.textContent ?? ''))
+    if (show) await click(show)
+    const lane = q('worker-lane-l1')!
+    expect(lane.textContent).toContain('alienware was revoked: this lane takes nothing')
+    expect(lane.textContent).not.toContain('is back')
+    expect(lane.textContent).not.toContain('Taking reports')
+  })
+
   it('a lane whose stop date passed says so', async () => {
     const data = fixture()
     data.lanes[0]!.config = { ...data.lanes[0]!.config, stop_at: new Date(NOW - 4 * 86_400_000).toISOString() }
@@ -638,7 +657,8 @@ describe('Workers round-3 review (2026-11-19)', () => {
 
   it('lanes are divider rows in one card, not cards in a card', async () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
-    expect(q('workers-lanes-list')!.className).toContain('divide-y')
+    // Grouped by machine since 2026-12-04: each machine's lanes are divider rows.
+    expect(q('workers-group-h1-lanes')!.className).toContain('divide-y')
     expect(q('worker-lane-l1')!.className).not.toMatch(/(^|\s)border(\s|$)/)
     expect(q('worker-lane-l1-queue')!.className).not.toContain('rounded')
   })
@@ -684,5 +704,187 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } }).text).not.toMatch(/Run folders/)
     expect(sandboxLine({})).toMatchObject({ status: 'idle', label: 'not reported' })
     expect(sandboxLine(null).status).toBe('idle')
+  })
+})
+
+describe('Workers by machine (2026-12-04 console gaps P6-P8)', () => {
+  /** k (online, every lane paused), overseas-ci twice (both online), and a revoked overseas-ci with old twins. */
+  function fleet(): WorkLanesData {
+    const base = fixture()
+    const h = base.hosts[0]!
+    const lane = base.lanes[0]!
+    const mk = (id: string, hostId: string, name: string, over: Partial<typeof lane> = {}) => ({ ...lane, id, hostId, name, queue: [], active: [], recent: [], status: {}, ...over, config: { ...lane.config, paused: false, ...(over.config ?? {}) } })
+    return {
+      ...base,
+      hosts: [
+        { ...h, id: 'hk000000-k', hostname: 'k' },
+        { ...h, id: 'h2818ae7d-a', hostname: 'overseas-ci' },
+        { ...h, id: 'h48b0602e-b', hostname: 'overseas-ci' },
+        { ...h, id: 'h9f1869d5-old', hostname: 'overseas-ci', online: false, revoked: true },
+      ],
+      lanes: [
+        mk('lk1', 'hk000000-k', 'mushi-mushi', { config: { ...lane.config, paused: true } }),
+        mk('lk2', 'hk000000-k', 'glot', { config: { ...lane.config, paused: true } }),
+        mk('la1', 'h2818ae7d-a', 'mushi-mushi', { config: { ...lane.config, model: 'grok-4.7-xhigh' } }),
+        mk('la2', 'h2818ae7d-a', 'mushi-mushi-opus', { config: { ...lane.config, model: 'grok-4.7-xhigh' } }),
+        mk('lb1', 'h48b0602e-b', 'hhtp', { config: { ...lane.config, model: 'claude-opus-5-5-medium' } }),
+        mk('lo1', 'h9f1869d5-old', 'mushi-mushi', { config: { ...lane.config, model: 'claude-opus-5-5-medium', stop_at: new Date(NOW - 86_400_000).toISOString() } }),
+        mk('lo2', 'h9f1869d5-old', 'mushi-mushi-opus', { config: { ...lane.config, model: 'claude-opus-5-5-medium' } }),
+      ],
+    }
+  }
+
+  it('groups lanes under their machine, hides a revoked machine\'s lanes until asked, and never shows two look-alike headings', async () => {
+    state.data = fleet()
+    await render(createElement(WorkersPanel, { projectId: null, now: NOW }))
+    const labels = [...document.querySelectorAll('[data-testid$="-label"]')].map((e) => e.textContent)
+    expect(labels).toEqual(['k', 'overseas-ci (id h2818ae7)', 'overseas-ci (id h48b0602)'])
+    expect(q('worker-lane-lo1')).toBeNull()
+    expect(document.body.textContent).toContain('Lanes (5)')
+    expect(q('workers-old-lanes-toggle')!.textContent).toBe('Show 2 old lanes (1 revoked machine)')
+    // The lane with the same name on two machines sits under each machine's own heading.
+    expect(q('workers-group-hk000000-k')!.contains(q('worker-lane-lk1'))).toBe(true)
+    expect(q('workers-group-h2818ae7d-a')!.contains(q('worker-lane-la1'))).toBe(true)
+    await click(q('workers-old-lanes-toggle'))
+    expect(q('worker-lane-lo1')).not.toBeNull()
+    expect(q('workers-group-h9f1869d5-old-label')!.textContent).toBe('overseas-ci (id h9f1869d)')
+    // No "Pause all" on a revoked machine, and its lane gives no stale "stop date passed" alarm.
+    expect(q('workers-group-h9f1869d5-old-pause-all')).toBeNull()
+    expect(q('worker-lane-lo1-stopped')).toBeNull()
+  })
+
+  it('each card leads with the model it runs and the pool billed; the name is the second label', async () => {
+    state.data = fleet()
+    await render(createElement(WorkersPanel, { projectId: null, now: NOW }))
+    expect(q('worker-lane-la2-headline')!.textContent).toBe('grok-4.7-xhigh · Cursor pool')
+    expect(q('worker-lane-la2-name')!.textContent).toContain('mushi-mushi-opus')
+    expect(q('worker-lane-lb1-headline')!.textContent).toBe('claude-opus-5-5-medium · Other models pool')
+  })
+
+  it('"Resume all" on one machine is one request, after a confirm, and the result names what changed and what was left', async () => {
+    state.data = fleet()
+    await render(createElement(WorkersPanel, { projectId: null, now: NOW }))
+    expect(q('workers-group-hk000000-k-resume-all')!.textContent).toBe('Resume all 2 paused lanes')
+    await click(q('workers-group-hk000000-k-resume-all'))
+    expect(state.calls).toEqual([])
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Resume all') ?? null)
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/hosts/hk000000-k/lanes', method: 'POST', body: { paused: false } }])
+    // A machine with nothing paused offers the mirror action.
+    expect(q('workers-group-h2818ae7d-a-pause-all')!.textContent).toBe('Pause all lanes')
+  })
+})
+
+describe('worker helpers (2026-12-04)', () => {
+  it('names the pool a model bills, and no pool for a model it does not know', async () => {
+    const { modelPool } = await import('../../lib/workers')
+    expect(modelPool('cursor', 'grok-4.7-xhigh')).toBe('Cursor pool')
+    expect(modelPool('cursor', 'composer-2.5')).toBe('Cursor pool')
+    expect(modelPool('cursor', null)).toBe('Cursor pool')
+    expect(modelPool('cursor', 'claude-opus-5-5-medium')).toBe('Other models pool')
+    expect(modelPool('cursor', 'gpt-6.1-sol')).toBe('Other models pool')
+    expect(modelPool('cursor', 'mystery-1')).toBeNull()
+    expect(modelPool('claude', 'opus')).toBe('Claude plan')
+  })
+
+  it('a resume result says what changed, what was already so, what still drains, and each lane left with why', async () => {
+    const { hostLanesResultLines } = await import('../../lib/workers')
+    const r = hostLanesResultLines({
+      hostname: 'k',
+      paused: false,
+      changed: [{ id: 'a', name: 'glot' }, { id: 'b', name: 'twm' }],
+      unchanged: [{ id: 'c', name: 'hhtp' }],
+      skipped: [{ id: 'd', name: 'solo', reason: 'Its stop date passed (2026-12-03 22:00 UTC). Clear or move the date in its settings, then resume it.' }],
+      draining: [{ id: 'b', name: 'twm' }],
+    })
+    expect(r.ok).toBe(false)
+    expect(r.headline).toBe('Resumed 2 lanes on k: glot, twm. The machine picks it up within a minute. 1 was already taking reports. Still set to drain, so it takes nothing new: twm.')
+    expect(r.skipped).toEqual(['solo: Its stop date passed (2026-12-03 22:00 UTC). Clear or move the date in its settings, then resume it.'])
+  })
+
+  it('a revoked machine\'s queue is not "waiting for a machine to come back"', () => {
+    const data = fixture()
+    data.hosts[0]!.revoked = true
+    data.hosts[0]!.online = false
+    data.lanes[0]!.queue = [{ reportId: 'r1', title: 'x', severity: null, status: 'classified', source: 'console', position: 0 }]
+    expect(workersSummary(data, NOW).sentence).not.toContain('reports waiting')
+  })
+})
+
+describe('Takes: Queue only (2026-12-04 P7)', () => {
+  it('offers "Queue only (nothing new)", saves it as the lane\'s Takes, and says the lane never takes a new report', async () => {
+    const data = fixture()
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const select = q('worker-lane-l1-min-severity') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toContain('Queue only (nothing new)')
+    await act(async () => {
+      select.value = 'queue_only'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { min_severity: 'queue_only' } }])
+    data.lanes[0]!.minSeverity = 'queue_only'
+    data.lanes[0]!.queue = []
+    state.data = { ...data }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
+    expect(q('worker-lane-l1-takes-hint')!.textContent).toContain('never takes a new report')
+  })
+})
+
+describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
+  const ACCOUNTS = [
+    { id: 'main', email: 'm***@e***.com', state: 'spent', first: 99.2, other: 40, total: null, resetAt: '2026-10-28T12:00:00Z', onDemand: { enabled: false, spentCents: 0 }, plan: 'Ultra', readAgeSec: 60, readError: null, running: 1 },
+    { id: 'spare', email: null, state: 'ready', first: 12, other: 3, total: null, resetAt: '2026-11-20T00:00:00Z', onDemand: { enabled: true, spentCents: 0 }, plan: null, readAgeSec: 60, readError: null, running: 0 },
+  ]
+  function withAccounts(mine = true) {
+    const data = fixture()
+    data.hosts[0] = { ...data.hosts[0]!, mine, status: { ...data.hosts[0]!.status, accounts: ACCOUNTS }, accountRouting: null }
+    state.data = data
+  }
+
+  it('says who pays now and who is next, with each meter and reset, in place of the one-account switch', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-host-h1-switch-account')).toBeNull()
+    expect(q('worker-host-h1-who-pays-sentence')!.textContent).toBe('Who pays: Paying now: main (1 run). Next run goes to spare. Spent: main.')
+    const main = q('worker-host-h1-who-pays-main')!
+    expect(main.dataset.state).toBe('spent')
+    expect(main.textContent).toContain('spent until it resets')
+    expect(main.textContent).toContain('resets in 24 h')
+    expect(q('worker-host-h1-who-pays-main-first')!.textContent).toContain('99%')
+    expect(q('worker-host-h1-who-pays-spare')!.textContent).toContain('on-demand billing is on')
+  })
+
+  it('spends the account that resets first by default; the owner can set an order, stop an account and save once', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect((q('worker-host-h1-who-pays-save') as HTMLButtonElement).disabled).toBe(true)
+    // Automatic order: main resets first, so it is listed first, and there is nothing to move.
+    expect([...document.querySelectorAll('[data-testid^="worker-host-h1-who-pays-"][data-state]')].map((e) => e.getAttribute('data-testid'))).toEqual(['worker-host-h1-who-pays-main', 'worker-host-h1-who-pays-spare'])
+    expect(q('worker-host-h1-who-pays-spare-up')).toBeNull()
+    await click(q('worker-host-h1-who-pays-auto')!.querySelector('input'))
+    await click(q('worker-host-h1-who-pays-spare-up'))
+    await click(q('worker-host-h1-who-pays-main-toggle'))
+    await click(q('worker-host-h1-who-pays-save'))
+    expect(state.calls).toContainEqual({
+      path: '/v1/admin/work/hosts/h1/accounts',
+      method: 'PUT',
+      body: { routing: { paused: false, allowUnmetered: false, accounts: [{ id: 'spare', priority: 1, enabled: true, capFirst: 98, capOther: 98 }, { id: 'main', priority: 2, enabled: false, capFirst: 98, capOther: 98 }] } },
+    })
+  })
+
+  it('Stop all asks first and sends the reason; someone else only reads', async () => {
+    withAccounts()
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    await click(q('worker-host-h1-who-pays-stop-all'))
+    await click(document.querySelector('[data-primary]'))
+    const put = state.calls.find((c) => c.method === 'PUT')!
+    expect(put.body).toMatchObject({ routing: { paused: true } })
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    withAccounts(false)
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-host-h1-who-pays-save')).toBeNull()
+    expect(q('worker-host-h1-who-pays')!.textContent).toContain("Only the machine's owner changes the order and limits.")
   })
 })

@@ -224,6 +224,9 @@ export function ProjectsPage() {
   // no writable role" (definitely blocked).
   const orgDataLoaded = !orgLoading && orgData !== undefined
   const stats = { ...EMPTY_PROJECTS_STATS, ...statsData }
+  // Until /projects/stats answers, its zeros are not facts: no "EMPTY" badge, no "No apps in this
+  // workspace yet" over a list of ten apps, no row of 0s (seen 2026-12-04 while the API was slow).
+  const statsReady = statsData != null
   const fetchedAt = statsFetchedAt ?? lastFetchedAt
   const validating = isValidating || statsValidating
 
@@ -623,7 +626,7 @@ export function ProjectsPage() {
         }
       >
         {/* All good: the strip's "With reports" count says it; the badge shows only a state to act on (round 3). */}
-        {bannerSeverity !== 'ok' && (
+        {statsReady && bannerSeverity !== 'ok' && (
           <Badge
             className={
               bannerSeverity === 'warn'
@@ -650,6 +653,7 @@ export function ProjectsPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            show: statsReady,
             children: (
               <ProjectsStatusBanner
                 stats={stats}
@@ -664,6 +668,7 @@ export function ProjectsPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
+            show: statsReady,
             children: (
               // Flat figures, no "Viewing" tile: the header switcher names the app (2026-11-18).
               <ProjectsSnapshotStrip stats={stats} />
@@ -672,6 +677,7 @@ export function ProjectsPage() {
           {
             priority: POSTURE_PRIORITY.guide,
             show:
+              statsReady &&
               activeTab === 'overview' &&
               !shouldHideGuideWhenBannerActive(true, ['healthy'], stats.topPriority),
             children: <ProjectsHubGuide topPriority={stats.topPriority} stats={stats} />,

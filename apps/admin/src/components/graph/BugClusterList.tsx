@@ -59,7 +59,7 @@ export function BugClusterList() {
             const main = g.canonical_report_id ?? g.reports?.[0]?.id ?? null
             return (
               <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-testid={`graph-cluster-${g.id}`}>
-                <span className="w-16 shrink-0 font-mono text-xs tabular-nums text-fg-secondary">
+                <span className="w-16 shrink-0 text-xs tabular-nums text-fg-secondary">
                   {g.report_count} {pluralize(g.report_count, 'report')}
                 </span>
                 <span className="min-w-0 flex-1 basis-48 wrap-break-word text-xs font-medium text-fg">{reportGroupLabel(g)}</span>

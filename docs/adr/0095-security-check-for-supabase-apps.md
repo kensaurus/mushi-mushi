@@ -149,3 +149,40 @@ answers: is it open, fix it, and is it closed now.
   A draft that is only commented-out advice needs a person's choice first.
 - Every action ends on a result panel: what started, was accepted, failed or
   was skipped and why, plus what the last scan did not check.
+
+## Amendment 2026-12-04: made outside your migrations
+
+- **Why.** A policy made in the dashboard was live in our own project with no
+  migration behind it. Nothing showed it: the catalog rules judge what a
+  policy allows, not where it came from.
+- **What.** A new rule, `live_only`, and a check, `drift`. The run reads the SQL
+  migrations of the app's connected GitHub repo (default branch, one pinned
+  commit, through `recipe-github.ts`, the same GitHub App reader the recipe and
+  the AI scan use) and lists live row level security policies (public and
+  storage) and public security definer functions that no file creates.
+  Extension-owned functions and event trigger functions are left out (an event
+  trigger function can not be called through the API, and Supabase's docs give
+  `rls_auto_enable()` as a snippet to paste). Rule pack version 2.
+- **One finding** (`drift:objects`) for every live-only policy and definer function, so one Fix it
+  opens one pull request with one migration for all of them (the fix pipeline makes one PR per report).
+- **Draft.** One block per object, marked `-- object: <name> | keep|remove`.
+  Kept (the default): real SQL that writes it down as it is live (a function's
+  own EXECUTE grants included), so Fix it adds it to the repo without changing
+  anything live. Removed: its `drop` line. The other choice's lines stay in the
+  block behind a fixed comment prefix, so a choice flips back without the live
+  definitions.
+- **Keep or remove is a person's call.** On the Security page a person ticks
+  the objects to remove; `decide` (action `remove`) checks each is named by the
+  latest finished scan and is in the draft, refuses while a fix runs or a scan
+  holds the app, needs a reason, and writes one audit row per object (keep or remove). The choice is stored on the
+  report (`custom_metadata.security_check.remove`), so every later scan redraws
+  the draft from the live catalog with it. The report text the fix reads carries only each object's
+  chosen lines (it is capped at 8000 characters); the full draft stays in the report's environment. The scan marks these reports
+  `person_only`: the automatic fix gate and spend-down never start them, and
+  Fix all skips them.
+- **Never a pass.** No connected repo, no SQL files found, a truncated tree, more
+  than 3,000 files or 16 MB, or any file not read: "not checked" with the reason,
+  and no open drift finding is closed by that run.
+- **Not compared: grants.** Supabase's default privileges make every live grant
+  look intended.
+- Accepting a drift finding names its objects (`only`), like an advisor lint.

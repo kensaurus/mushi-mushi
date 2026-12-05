@@ -9,6 +9,7 @@ import {
   batchFits,
   buildOverview,
   chainBatch,
+  chainStepStates,
   featureExpect,
   paramsForModel,
   paramsProblem,
@@ -181,6 +182,19 @@ describe('overview', () => {
     expect(providerHealth('openrouter', [acct('openai')])).toMatchObject({ kind: 'no_check', word: 'No health check yet', killed: false })
     expect(providerHealth('anthropic', [acct('anthropic', false)])).toMatchObject({ kind: 'off', killed: true })
     expect(providerHealth('openai', [acct('openai', true, 'warn'), { ...acct('openai', true, 'down'), id: 'k2:openai' }]).kind).toBe('down')
+  })
+
+  // Scorecard 2026-12-03 C8: Anthropic, off for every app, was only struck through in a fallback
+  // order, so it read as a live step beside Together's "off".
+  it('names a step whose provider is off for every app, and says how many steps can still run', () => {
+    const accounts = [acct('openai'), acct('anthropic', false)]
+    const health = healthMap(providers, accounts)
+    const steps = [{ provider: 'openai', enabled: true }, { provider: 'together', enabled: false }, { provider: 'anthropic', enabled: true }]
+    const view = chainStepStates(steps, health)
+    expect(view.steps.map((s) => [s.off, s.word])).toEqual([[null, ''], ['step', 'off'], ['provider', 'off for all apps']])
+    expect(view.line).toBe('1 of 3 steps can run')
+    expect(chainStepStates(steps.slice(0, 1), health).line).toBeNull()
+    expect(chainStepStates([{ provider: 'anthropic', enabled: true }], health).line).toBe('No step can run')
   })
 
   it('writes the one-line status', () => {

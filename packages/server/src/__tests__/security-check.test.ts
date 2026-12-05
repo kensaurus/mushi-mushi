@@ -398,6 +398,16 @@ describe('runSecurityCheck', () => {
     expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
   })
 
+  it('with only login A saved, the two-user test asks for account B', async () => {
+    const db = seed()
+    const row = (db.tables.security_check_settings as Array<Record<string, unknown>> | undefined)?.[0]
+    if (row) Object.assign(row, { test_a_email_ref: 'vault://a', test_a_password_ref: 'vault://ap' })
+    else db.tables.security_check_settings = [{ project_id: P, test_a_email_ref: 'vault://a', test_a_password_ref: 'vault://ap' }]
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.notChecked.find((n) => n.check === 'cross_user_read')!.reason).toContain('second test login, account B')
+  })
+
   it('scans the site the app set up for Site watch and files a served service_role key as critical, never keeping the key', async () => {
     const leaked = jwt('service_role')
     const db = seed({ site_watches: [{ project_id: P, base_url: 'https://app.example.test/shop' }] })
@@ -775,6 +785,21 @@ describe('security check routes', () => {
     expect(JSON.stringify(audits)).not.toContain('pw-a-123')
   })
 
+  it('stores login A alone (enough to sign endpoint probes) and clears an older B', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, test_b_email_ref: 'vault://old-b', test_b_password_ref: 'vault://old-bp' }] })
+    const { a, stored, audits } = app(db)
+    const put = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ testLogins: { a: { email: 'tester-a@example.test', password: 'pw-a-123' } } }) })
+    expect(put.status).toBe(200)
+    expect(stored.map((s) => s.column)).toEqual(['test_a_email', 'test_a_password'])
+    const row = db.table('security_check_settings')[0]!
+    expect(row).toMatchObject({ test_b_email_ref: null, test_b_password_ref: null })
+    const view = JSON.parse(await (await a.request(`/v1/admin/projects/${P}/security-check`)).text()).data.settings
+    expect(view).toMatchObject({ testLoginsSet: false, testLoginASet: true })
+    expect(JSON.stringify(audits)).toContain('set_a_only')
+    const same = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ testLogins: { a: { email: 'x@example.test', password: 'p' }, b: { email: 'X@example.test', password: 'q' } } }) })
+    expect(same.status).toBe(400)
+  })
+
   it('starts a check, re-tests only a security finding, and refuses viewers', async () => {
     const db = seed({ reports: [{ id: '3000000c-0000-4000-8000-000000000000', project_id: P, source: 'security_check', status: 'fixed' }, { id: '4000000c-0000-4000-8000-000000000000', project_id: P, source: 'sdk', status: 'new' }] })
     const { a, invoked } = app(db)
@@ -836,6 +861,40 @@ describe('security check routes', () => {
     const post = (a: InstanceType<typeof HonoCtor>, body: unknown) => a.request(`/v1/admin/projects/${P}/security-check/decide`, { method: 'POST', body: JSON.stringify(body) })
     const report = (db: FakeDb, n: number) => db.table('reports').find((r) => r.id === R(n))!
     const accepted = (db: FakeDb) => (db.table('security_check_settings')[0]!.overrides as { accepted: Array<{ target: string; only?: string[] | null }> }).accepted
+
+    it('keep or remove on the drift finding: one audit row per object, and the fix reads only the chosen lines', async () => {
+      const mig = [
+        '-- These policies and functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+        '',
+        '-- object: public.t.p1 | keep',
+        '-- drop| drop policy if exists p1 on public.t;',
+        'create policy p1 on public.t;',
+        '',
+        '-- object: public.f | keep',
+        '-- drop| drop function if exists public.f();',
+        'create function public.f() returns void language sql security definer as $$ select 1 $$;',
+      ].join('\n')
+      const target = { kind: 'drift', name: 'objects' }
+      const db = seed({
+        security_check_runs: [{ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target, targets: ['public.t.p1', 'public.f'] }] } }],
+        reports: [secReport(1, target, { description: 'Why.\n```sql\nold\n```\nHow Mushi re-tests it: x', environment: { securityCheck: { ruleId: 'live_only', target, migration: mig } } })],
+      })
+      const { a, audits } = app(db)
+      const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Nothing calls it' })
+      expect(res.status).toBe(200)
+      const rows = (audits as unknown[][]).filter((x) => x[3] === 'security_check.decided').map((x) => [x[4], x[5], x[6]])
+      expect(rows).toEqual([
+        ['report', R(1), { decision: 'keep', object: 'public.t.p1', reason: 'Nothing calls it' }],
+        ['report', R(1), { decision: 'remove', object: 'public.f', reason: 'Nothing calls it' }],
+      ])
+      const d = report(db, 1).description as string
+      expect(d).toMatch(/^drop function if exists public\.f\(\);$/m)
+      expect(d).toMatch(/^create policy p1 on public\.t;$/m)
+      expect(d).not.toContain('-- keep|')
+      expect(d).not.toContain('-- drop|')
+      // The full draft, with each object's other choice, stays where the page and the next flip read it.
+      expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('-- keep| create function public.f()')
+    })
 
     it('accepts several findings with one reason: the choice and every report change together, audited', async () => {
       const db = seed({
@@ -1192,5 +1251,13 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
     const v = findingView({ id: 'r', summary: 's', severity: 'low', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts: { level: 'INFO', remediation: 'https://supabase.com/docs/x' } } } })
     expect(v).toMatchObject({ probe: null, advisorLevel: 'INFO', remediation: 'https://supabase.com/docs/x' })
+  })
+
+  it('a finding back open because its acceptance no longer covers it says which objects are new', async () => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    const row = (facts: Record<string, unknown>) => findingView({ id: 'r', summary: 's', severity: 'low', status: 'reopened', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId: 'supabase_advisor', probe: null, facts } } })
+    expect(row({ acceptanceLapsed: true, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] }).newSinceAccepted).toEqual(['ai_scan_runs', 'ai_scan_settings'])
+    // Accepted again (or never accepted): nothing to say.
+    expect(row({ newSinceAccepted: ['ai_scan_runs'] }).newSinceAccepted).toBeNull()
   })
 })

@@ -75,6 +75,7 @@ With `--steps` (on by default in the studio) the agent first plans 2–5 small c
 | `mushi-ux discover --url <url>` | List the screens, change nothing |
 | `mushi-ux audit --url <live url> --profile-dir <dir>` | Find UX bugs on signed-in screens and file them as Mushi Mushi reports (below) |
 | `mushi-ux scorecard --url <live url> --profile-dir <dir>` | Score every page 1–10 on a written UX rubric and file the root causes (below) |
+| `mushi-ux capture --request-stdin --out <dir>` | A local worker's Screens capture of a web app, signed in with a test account; `mushi-ux upload` sends the folder (below) |
 | `mushi-ux explore --url <live url> --profile-dir <dir>` | Let a model use the signed-in app like a careless user; file the errors a replay confirms (below) |
 | `mushi-ux fresh-eyes --url <landing> --goal "<text>"` | Try one goal as a first-time visitor; time the path and file what stops them (below) |
 | `mushi-ux clips --url <url> --release <id> --flow "name:/a,/b"` | Record short clips of your top flows into a release kit for a product video (below) |
@@ -128,6 +129,19 @@ mushi-ux scorecard --url https://example.com/admin/ \
 - **Root causes:** problems that come from one shared thing (a component, a banner, a status rule) become one cause with every page it touches. So do two pages that disagree about the same fact. `--file` files at most 5 causes a run, one report per cause. A cause that is already open only gets its pages refreshed.
 - **`--from-captures <dir>`** scores captures another browser driver wrote as `<dir>/pages/<page>/{facts.json, early.png, settled.png}`. Use it when the signed-in profile is already open in another browser.
 - **Output:** `scorecard.md` and `scorecard.json` in the run folder. `--sync` shows the run on the console (UX runs → Scorecard), with each page's trend across runs.
+
+### Signed-in captures from a local worker
+
+`mushi-ux capture --request-stdin --out <dir>` is what a local worker (`mushi work --daemon`) runs when the console asks for a signed-in Screens check of a web app. It reads one JSON request on stdin: the app's address, the viewport, up to 25 pages and, when the app has test accounts on, one account. The account is never an argument, never logged and never written to the page facts (they say `{{email}}`).
+
+- **Signing in:** a clean browser opens the app, finds the password form (pressing a "Sign in" or "Log in" link first, and filling an email-first form one step at a time), fills it and submits. Only that browser may write: to the app's own address and to a password sign-in at `/auth/v1/token`. Payments, third-party sign-in and public sign-up stay refused.
+- **The captures:** a second, read-only browser starts from the cookies the sign-in left and takes each page as the scorecard does, into `<dir>/pages/<page>/`, with `<dir>/build.json`.
+- **Exit codes:** 0 with `Captured N of M page(s) to <dir>`; 2 with `Could not sign in: <reason>`; 1 for anything else, or when no page was taken.
+
+The worker then runs `mushi-ux upload <dir> --platform web --source playwright`.
+
+`mushi-ux upload` takes up to 200 screens as one check. Above 60 it sends them in parts of 60
+into the same run, as the console does.
 
 ## Explore signed-in screens
 

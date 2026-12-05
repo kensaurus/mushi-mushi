@@ -39,8 +39,8 @@ Point the plugin's webhook URL at `https://<your-host>/mushi/webhook`.
 
 | Event | Action |
 | --- | --- |
-| `report.classified` | Create a Rollbar item (environment `production`, level from severity, fingerprint `mushi--`) |
-| `fix.applied` | Resolve the item (`PATCH /api/1/item/`, `status: resolved`) |
+| `report.classified` | Create a Rollbar item (environment `production`, level from severity, fingerprint `mushi-<projectId>-<reportId>`) |
+| `fix.applied` | Resolve the item (`PATCH /api/1/item/<id>`, `status: resolved`) |
 
 To resolve, the plugin needs the item id from Rollbar's answer to the create
 call and keeps it in memory (pass your own cache to

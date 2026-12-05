@@ -12,10 +12,11 @@
  *      one that comes back reopens; a merged fix that still shows stays
  *      "merged, not fixed yet".
  *   4. Closed, proven: an open report whose finding is gone, but only when
- *      the scanner that found it read everything this run (complete). A
- *      partial run (a sub-folder, the file limit, GitHub's capped source read)
- *      never closes anything it may not have read. A tool-pin finding closes
- *      only on a run that listed the tools.
+ *      the scanner that found it read everything this run (complete), or, for
+ *      a model-call finding (one file's own code), when this run read that
+ *      file again (readFiles). A partial run (a sub-folder, the file limit,
+ *      GitHub's capped source read) never closes anything it did not read. A
+ *      tool-pin finding closes only on a run that listed the tools.
  *   5. One ai_scan_runs row per run: counts, findings (path, line, rule,
  *      label), what did not run and why. Never file text.
  */
@@ -66,6 +67,8 @@ export interface AiRunInput {
   toolHashes: Record<string, string> | null
   /** What did not run, and why (plain sentences). */
   notChecked: string[]
+  /** Source files this run read in full, when the model-call read was partial (the GitHub reader). */
+  readFiles?: readonly string[]
 }
 
 export type AiFindingState = 'filed' | 'open' | 'reopened' | 'merged_still_open' | 'dismissed' | 'accepted' | 'capped' | 'listed' | 'rule_off'
@@ -275,9 +278,13 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
     const ruleId = meta?.ruleId as AiRuleId | undefined
     if (!ruleId || !(AI_RULE_IDS as string[]).includes(ruleId)) continue
     const scanner = AI_RULES[ruleId].scanner
-    if (!input.complete[scanner]) continue
+    // A model-call finding is about one file's code: re-reading that file is proof enough.
+    const file = (meta as { file?: string } | undefined)?.file
+    const reread = scanner === 'llm_calls' && !input.complete[scanner] && Boolean(file) && (input.readFiles ?? []).includes(file!)
+    if (!input.complete[scanner] && !reread) continue
     if (TOOL_RULES.includes(ruleId) && !input.toolHashes) continue
-    const proof = `A full re-scan (${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}) no longer finds it.`
+    const where = `${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}`
+    const proof = reread ? `A re-scan (${where}) read ${file} again and no longer finds it.` : `A full re-scan (${where}) no longer finds it.`
     const { data: moved } = await db
       .from('reports')
       .update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'ai_rescan', proof, origin: input.origin, commitSha: input.commitSha, at: nowIso } } })
@@ -363,3 +370,47 @@ export async function recordPush(db: Db, projectId: string, body: AiPushBody, de
   }
 }
 
+
+/**
+ * "Fix it" on a "Worth a look" item: a person chose to fix a guess or a small
+ * finding, so it becomes one `ai_scan` report like a filed fact. From there
+ * Fix it, "Meant to be this way?" and the close rules work as for any finding.
+ * Only a key the last finished run listed; an open report for the key is reused.
+ */
+export async function fileListedFinding(db: Db, projectId: string, key: string, now: Date): Promise<{ reportId: string } | { error: string }> {
+  const { data: runs } = await db.from('ai_scan_runs').select('origin, commit_sha, summary').eq('project_id', projectId).eq('status', 'done').order('started_at', { ascending: false }).limit(1)
+  const run = ((runs ?? []) as Array<{ origin: AiScanOrigin; commit_sha: string | null; summary: { findings?: AiSummaryFinding[] } | null }>)[0]
+  const listed = run?.summary?.findings?.find((f) => f.key === key && f.state === 'listed')
+  if (!run || !listed || !(AI_RULE_IDS as string[]).includes(listed.ruleId)) return { error: 'The last scan did not list this. Scan again, then try.' }
+  const openReport = async (): Promise<string | null> => {
+    const { data } = await db.from('reports').select('id').eq('project_id', projectId).eq('source', AI_SCAN_SOURCE).eq('pattern_key', key).in('status', [...AI_OPEN_STATUSES]).limit(1)
+    return ((data ?? []) as Array<{ id: string }>)[0]?.id ?? null
+  }
+  const existing = await openReport()
+  if (existing) return { reportId: existing }
+  const prefix = `ai_scan:${listed.ruleId}:${listed.file}:`
+  const f: AiFinding = { ruleId: listed.ruleId, scanner: listed.scanner, severity: listed.severity, file: listed.file, line: listed.line, subject: key.startsWith(prefix) ? key.slice(prefix.length) : '', message: listed.message, key }
+  const r = reportFields(f, { origin: run.origin, commitSha: run.commit_sha } as AiRunInput)
+  const { data: report, error } = await db.from('reports').insert({
+    project_id: projectId,
+    source: AI_SCAN_SOURCE,
+    category: 'bug',
+    description: r.description,
+    summary: r.summary,
+    component: r.component,
+    severity: r.severity,
+    status: 'classified',
+    confidence: 1,
+    bug_ontology_tags: ['security', 'ai_scan', f.ruleId],
+    pattern_key: key,
+    reporter_token_hash: 'cron:ai-scan',
+    environment: r.environment,
+    custom_metadata: { ai_scan: { from: 'worth_a_look', filedAt: now.toISOString() } },
+  }).select('id').maybeSingle()
+  if (error?.code === '23505') {
+    const raced = await openReport()
+    if (raced) return { reportId: raced }
+  }
+  if (error || !report) return { error: 'Could not file it. Try again.' }
+  return { reportId: (report as { id: string }).id }
+}

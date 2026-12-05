@@ -13,6 +13,18 @@ import { ageLabel, STAGE_PLAIN, type PipelineStage } from '../../lib/pipeline'
 import { stageTones } from '../../lib/pipelineSignals'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 
+/**
+ * @internal Exported for tests only. The Diagnosed box's stuck words. Only
+ * the "no fix in 3 days" group is the backlog waiting over 3 days; the other
+ * stuck groups there (a fix PR closed, a run failed, …) date from their last
+ * attempt and need a decision. One line said "2 waiting over 3 days" beside
+ * "oldest 37 h" (Screens check 2026-12-04): both read as one claim.
+ */
+export function diagnosedStuckParts(s: Pick<PipelineStage, 'stuck' | 'groups'>): { waiting: number; stuck: number } {
+  const waiting = s.groups.filter((g) => g.id === 'no_fix_old' && g.tone === 'stuck').reduce((n, g) => n + g.count, 0)
+  return { waiting, stuck: Math.max(0, s.stuck - waiting) }
+}
+
 interface Props {
   stages: PipelineStage[]
   /** Apps by who opened a fix in 24 h, shown on the Fix PR stage. */
@@ -90,13 +102,21 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                 <span className="flex min-w-0 items-center gap-1">
                   {tone && <StatusGlyph tone={tone} className="h-2.5 w-2.5" />}
                   <span className={`text-3xs leading-tight font-bold tracking-wider uppercase wrap-break-word ${tone ? TONE_INK[tone] : 'text-fg-secondary'}`}>
-                    <span className="tabular-nums text-fg-faint">{i + 1}</span> {s.label}
+                    {/* A step marker, not a number beside the count: "4 IN REVIEW" over "12" read as two counts (2026-12-04). */}
+                    <span
+                      className="mr-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-edge align-middle tabular-nums font-semibold tracking-normal text-fg-faint"
+                      aria-label={`Step ${i + 1}`}
+                      data-testid={`pipeline-stage-${s.id}-step`}
+                    >
+                      {i + 1}
+                    </span>
+                    {s.label}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-3xs leading-tight text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
                   {STAGE_PLAIN[s.id]}
                 </span>
-                <span className={`font-mono text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
+                <span className={`text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
                   {s.count}
                 </span>
                 <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-overlay" aria-hidden="true">
@@ -106,9 +126,10 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                 </span>
                 <span className="flex min-h-4 flex-wrap items-center gap-x-1.5 text-3xs">
                   {s.stuck > 0 && s.id === 'triaged' ? (
-                    // The backlog: bugs no fix has started on. Waiting, not a person's to-do: never coloured.
-                    <span className="font-semibold text-fg-secondary" data-testid={`pipeline-stage-${s.id}-stuck`}>
-                      {s.stuck} waiting over 3 days
+                    <span className="flex flex-wrap items-center gap-x-1.5" data-testid={`pipeline-stage-${s.id}-stuck`}>
+                      {diagnosedStuckParts(s).stuck > 0 ? <span className={`font-bold ${tone ? TONE_INK[tone] : 'text-fg'}`}>{diagnosedStuckParts(s).stuck} stuck</span> : null}
+                      {/* The backlog: bugs no fix has started on. Waiting, not a person's to-do: never coloured. */}
+                      {diagnosedStuckParts(s).waiting > 0 ? <span className="font-semibold text-fg-secondary">{diagnosedStuckParts(s).waiting} waiting over 3 days</span> : null}
                     </span>
                   ) : s.stuck > 0 ? (
                     <span className={`font-bold ${tone ? TONE_INK[tone] : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-stuck`}>
@@ -120,7 +141,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className="text-fg-faint">empty</span>
                   )}
                   {s.oldestAt && (
-                    <span className="font-mono text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
+                    <span className="text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
                       oldest {ageLabel(s.oldestAt, now)}
                     </span>
                   )}

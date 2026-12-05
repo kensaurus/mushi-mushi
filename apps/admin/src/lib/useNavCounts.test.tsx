@@ -305,6 +305,37 @@ describe('useNavCounts', () => {
     }
   })
 
+  // 2026-12-04: idle for 15 minutes, the sidebar stops re-reading nav-meta until someone is back.
+  it('a window nobody used for 15 min does not re-read on worker writes, and reads on the next click', async () => {
+    api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    await renderReaders(['layout'], ['fixes'])
+    vi.useFakeTimers()
+    try {
+      window.dispatchEvent(new Event('pointerdown'))
+      await act(async () => {
+        vi.advanceTimersByTime(16 * 60_000)
+      })
+      const before = api.apiFetch.mock.calls.length
+      // Workers keep writing for an hour; nobody is at the window.
+      for (let i = 0; i < 12; i++) {
+        await act(async () => {
+          realtime.onChange!()
+          vi.advanceTimersByTime(5 * 60_000)
+        })
+      }
+      expect(api.apiFetch).toHaveBeenCalledTimes(before)
+      await act(async () => {
+        window.dispatchEvent(new Event('pointerdown'))
+      })
+      expect(api.apiFetch).toHaveBeenCalledTimes(before + 1)
+      expect(String(api.apiFetch.mock.calls.at(-1)![0])).toContain('fresh=1')
+    } finally {
+      vi.useRealTimers()
+      focus.mockRestore()
+    }
+  })
+
   it('refreshNavCounts does nothing before the sidebar has loaded', async () => {
     vi.resetModules()
     const { refreshNavCounts } = await import('./useNavCounts')

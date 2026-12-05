@@ -9,7 +9,9 @@
  *        { url (the app's stored address: Settings → General, else the
  *          monitor address, or null), suggested (the best known address when
  *          none is stored: what the project set up, its reports, its SDK),
- *          canSave (owner or admin), firecrawl (configured?), maxPages,
+ *          moved ({ from, to, lastSeenFrom, lastSeenTo } when the stored
+ *          address is where the app used to run: its SDK went quiet there
+ *          and reports from `to` now; else null), canSave (owner or admin), firecrawl (configured?), maxPages,
  *          perPageUsd, groupUsd, active (a check that is still running:
  *          { runId, status, startedAt, total, captured, scored, failed,
  *          notLoaded, step, address, known, version }) }
@@ -72,6 +74,7 @@ import { UX_SCORECARD_PROMPT_VERSION } from '../../_shared/ux-scorecard.ts'
 import { shotHashOfBytes } from '../../_shared/ux-score-cache.ts'
 import {
   allowedSiteUrl,
+  browserPageVisits,
   canStartStep,
   captureReadiness,
   newSiteCheckProgress,
@@ -82,7 +85,9 @@ import {
   SITE_CHECK_BATCH,
   SITE_CHECK_LEASE_MS,
   SITE_CHECK_MAX_PAGES,
+  SITE_CHECK_NOT_FOUND_NOTE,
   SITE_CHECK_NOT_LOADED_NOTE,
+  siteNotFound,
   SITE_CHECK_SHEET_NOTE,
   SITE_CHECK_TICK_RUNS,
   SITE_CHECK_VIEWPORTS,
@@ -98,8 +103,13 @@ import {
   type SiteCheckProgress,
   type SiteCheckVersion,
 } from '../../_shared/ux-site-check.ts'
-import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
-import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, suggestSiteUrl } from '../../_shared/site-address.ts'
+import { callerCanAccessProject, dbError, jsonError, userCanAccessProject } from '../shared.ts'
+import { recheckDeployLabel, recheckDetail, recheckDue, recheckKind, RECHECK_DETAIL_PREFIX, type RecheckDeploy, type RecheckRun } from '../../_shared/screens-recheck.ts'
+import { queueWebCapture, savedWebAddress } from '../../_shared/screens-capture-plan.ts'
+import { readCaptureRunner } from '../../_shared/screens-capture-io.ts'
+import { CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
+import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
+import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, movedSiteOrigin, suggestSiteUrl } from '../../_shared/site-address.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 
 const slog = log.child('ux-site-check')
@@ -114,6 +124,9 @@ const REPORTS_VERSION_WINDOW_MS = 24 * 60 * 60 * 1000
 const VERSION_TXT_TIMEOUT_MS = 3000
 /** Running checks the tick reads, oldest first. */
 const TICK_READ = 20
+/** Apps with "check again after each deploy" on that one tick looks at. */
+const RECHECK_TICK_APPS = 50
+const RECHECK_COLUMNS = 'status, started_at, mode, platform, capture_source, start_url, device, current_progress'
 
 type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
@@ -169,19 +182,41 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     ])
     const running = ((active.data ?? []) as Array<{ local_run_id: string; status: string; started_at: string; current_progress: unknown }>).find((r) => readSiteCheckProgress(r.current_progress))
     const runningProgress = running ? readSiteCheckProgress(running.current_progress) : null
+    const suggested = sources.stored ? null : suggestSiteUrl(sources)
     return c.json({
       ok: true,
       data: {
         url: sources.stored,
-        suggested: sources.stored ? null : suggestSiteUrl(sources),
+        suggested,
+        // The stored address is where the app used to run (its SDK went quiet there, another origin is live).
+        moved: movedSiteOrigin(sources.stored, sources.sdkSeen ?? [], new Date()),
         canSave: canSave(access.role),
         firecrawl: !!firecrawl,
         maxPages: SITE_CHECK_MAX_PAGES,
         perPageUsd: UX_SCORE_CALL_RESERVE_USD,
         groupUsd: UX_GROUP_CALL_RESERVE_USD,
         active: running && runningProgress ? { runId: running.local_run_id, status: running.status, startedAt: running.started_at, ...siteCheckStatus(runningProgress) } : null,
+        afterDeploy: await afterDeployState(db, projectId),
       },
     })
+  })
+
+  // "Check again after each deploy" (owner or admin): on runs as this person, off clears it.
+  app.post('/v1/admin/projects/:pid/ux-site-check/after-deploy', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    if (!canSave(access.role)) return jsonError(c, 'FORBIDDEN', 'Only an owner or admin can turn this on or off: it spends the AI budget.', 403)
+    const body = (await c.req.json().catch(() => null)) as { on?: unknown } | null
+    if (!body || typeof body.on !== 'boolean' || Object.keys(body).length !== 1) return jsonError(c, 'VALIDATION_ERROR', 'Send { on: true } or { on: false }.')
+    const { error } = await db
+      .from('project_settings')
+      .upsert({ project_id: projectId, screens_recheck_after_deploy: body.on, screens_recheck_by: body.on ? userId : null }, { onConflict: 'project_id' })
+    if (error) return dbError(c, error)
+    await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['screens_recheck_after_deploy'], on: body.on }, { actorType: 'user' })
+    return c.json({ ok: true, data: await afterDeployState(db, projectId) })
   })
 
   app.post('/v1/admin/projects/:pid/ux-site-check', jwtAuth, async (c) => {
@@ -195,77 +230,9 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Give the address of your app.')
     const { url, viewport, save } = parsed.data
 
-    const sources = await loadSiteAddresses(db, projectId)
-    // Only the app's own hosts: an address it set up, where its SDK or its reports came from. Never another site.
-    if (!isOwnSiteUrl(url, knownSiteHosts(sources)) && !allowedSiteUrl(url, [sources.stored])) {
-      return jsonError(c, 'SITE_NOT_SET_UP', "Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", 400)
-    }
-    if (save) {
-      if (!canSave(access.role)) return jsonError(c, 'FORBIDDEN', "Only an owner or admin can set the app's address.", 403)
-      if (!/^https:\/\//i.test(url) || !assertSafeOutboundUrl(url, {}).ok) return jsonError(c, 'VALIDATION_ERROR', 'The address must start with https:// and be a public site.')
-      const { error: saveErr } = await db.from('project_settings').upsert({ project_id: projectId, crawler_base_url: url }, { onConflict: 'project_id' })
-      if (saveErr) return dbError(c, saveErr)
-      await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['crawler_base_url'], source: 'screens_site_check' }, { actorType: 'user' })
-    }
-    if (!(await resolveFirecrawl(db, projectId).catch(() => null))) {
-      return jsonError(c, 'FIRECRAWL_NOT_CONFIGURED', 'Checking a site needs a Firecrawl key. Add one in Settings → Keys.', 409)
-    }
-    const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_site_check`, CHECKS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${CHECKS_PER_HOUR} site checks an hour. Try again later.`, 429)
-
-    const now = new Date()
-    const [links, visits, version] = await Promise.all([
-      // An address with a path shares its host with other apps: read more links, then keep its own (rankSitePages).
-      firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 }).catch((err) => {
-        // The address alone is still worth a check.
-        slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
-        return [] as string[]
-      }),
-      pageVisits(db, projectId, now),
-      siteVersion(db, projectId, url, now, deps),
-    ])
-    const { pages, known } = rankSitePages(url, { visits, links })
-    if (!pages.length) return jsonError(c, 'VALIDATION_ERROR', 'No page to check at that address.')
-
-    const runRowId = crypto.randomUUID()
-    const localRunId = newLocalRunId(now, crypto.getRandomValues(new Uint8Array(4)))
-    const held = await reserveRunBudget(db, { projectId, uxRunId: runRowId, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: userId, now })
-    if (!held.ok) return jsonError(c, held.code, held.message, held.status)
-    const vp = SITE_CHECK_VIEWPORTS[viewport]
-    const at = now.toISOString()
-    const { error } = await db.from('ux_runs').insert({
-      id: runRowId,
-      project_id: projectId,
-      local_run_id: localRunId,
-      created_by: userId,
-      kind: 'scorecard',
-      mode: 'cloud',
-      agent: 'ux-scorecard',
-      model: 'server',
-      status: 'running',
-      start_url: url,
-      platform: 'web',
-      device: viewport === 'phone' ? 'Phone size' : 'Computer size',
-      capture_source: 'other',
-      detail: `Check my site · viewport ${vp.width}x${vp.height}`,
-      env_url: url,
-      captured_at: at,
-      ...(version?.appVersion ? { app_version: version.appVersion } : {}),
-      ...(version?.buildNumber ? { build_number: version.buildNumber } : {}),
-      counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
-      current_progress: newSiteCheckProgress(pages, viewport, { address: url, known, version }),
-      started_at: at,
-      finished_at: null,
-      updated_at: at,
-    })
-    if (error) {
-      await releaseRunBudget(db, runRowId)
-      return dbError(c, error)
-    }
-    await logAudit(db, projectId, userId, 'ux_captures.uploaded', 'ux_run', localRunId, { source: 'site_check', pages: pages.length, viewport, reserved_usd: held.reservedUsd }, { actorType: 'user' })
-    // The server runs the check from here; the open page only watches.
-    startLoop(db, runRowId, deps)
-    return c.json({ ok: true, data: { runId: localRunId, pages: pages.length, known, address: url, version, reservedUsd: held.reservedUsd } }, 201)
+    const r = await startSiteCheck(db, deps, { projectId, userId, role: access.role, url, viewport, save: save === true, actorType: 'user' })
+    if (!r.ok) return r.dbError ? dbError(c, r.dbError) : jsonError(c, r.code, r.message, r.status)
+    return c.json({ ok: true, data: r.data }, 201)
   })
 
   app.post('/v1/admin/projects/:pid/ux-site-check/:runId/advance', jwtAuth, async (c) => advance(app, c, deps))
@@ -303,8 +270,194 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     }
     // No background runtime (a self-hosted server): the tick drives the checks itself before it answers.
     if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: String(err).slice(0, 300) }))))
-    return c.json({ ok: true, data: { picked, stopped } }, 202)
+    // Apps that asked to be checked again after each deploy (screens-recheck.ts).
+    const rechecked = await recheckAfterDeploys(db, deps, now).catch((err) => {
+      slog.warn('re-check after deploys failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      return 0
+    })
+    return c.json({ ok: true, data: { picked, stopped, rechecked } }, 202)
   })
+}
+
+// ── Starting a check ────────────────────────────────────────────────────────
+
+type StartResult =
+  | { ok: true; data: { runId: string; pages: number; known: number; address: string; version: SiteCheckVersion | null; reservedUsd: number } }
+  | { ok: false; code: string; message: string; status: 400 | 402 | 403 | 409 | 429 | 500 | 503; dbError?: { message?: string; code?: string; details?: string | null; hint?: string | null } }
+
+/**
+ * Start one website check: the address is checked against the app's own
+ * hosts, the budget reserved, the run opened and the server's loop started.
+ * A person's press and an automatic check after a deploy (screens-recheck.ts)
+ * both come here, so both pass the same checks.
+ */
+async function startSiteCheck(
+  db: Db,
+  deps: SiteCheckDeps,
+  input: { projectId: string; userId: string; role: string | null | undefined; url: string; viewport: 'phone' | 'desktop'; save: boolean; actorType: 'user' | 'system'; afterDeploy?: RecheckDeploy },
+): Promise<StartResult> {
+  const { projectId, userId, role, url, viewport, save } = input
+  const sources = await loadSiteAddresses(db, projectId)
+  // Only the app's own hosts: an address it set up, where its SDK or its reports came from. Never another site.
+  if (!isOwnSiteUrl(url, knownSiteHosts(sources)) && !allowedSiteUrl(url, [sources.stored])) {
+    return { ok: false, code: 'SITE_NOT_SET_UP', message: "Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", status: 400 }
+  }
+  if (save) {
+    if (!canSave(role)) return { ok: false, code: 'FORBIDDEN', message: "Only an owner or admin can set the app's address.", status: 403 }
+    if (!/^https:\/\//i.test(url) || !assertSafeOutboundUrl(url, {}).ok) return { ok: false, code: 'VALIDATION_ERROR', message: 'The address must start with https:// and be a public site.', status: 400 }
+    const { error: saveErr } = await db.from('project_settings').upsert({ project_id: projectId, crawler_base_url: url }, { onConflict: 'project_id' })
+    if (saveErr) return { ok: false, code: 'DB_ERROR', message: saveErr.message, status: 500, dbError: saveErr }
+    await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['crawler_base_url'], source: 'screens_site_check' }, { actorType: 'user' })
+  }
+  if (!(await resolveFirecrawl(db, projectId).catch(() => null))) {
+    return { ok: false, code: 'FIRECRAWL_NOT_CONFIGURED', message: 'Checking a site needs a Firecrawl key. Add one in Settings → Keys.', status: 409 }
+  }
+  const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_site_check`, CHECKS_PER_HOUR, 3600)
+  if (!rate.allowed) return { ok: false, code: 'RATE_LIMITED', message: `At most ${CHECKS_PER_HOUR} site checks an hour. Try again later.`, status: 429 }
+
+  const now = new Date()
+  const [links, visits, version] = await Promise.all([
+    // An address with a path shares its host with other apps: read more links, then keep its own (rankSitePages).
+    firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 }).catch((err) => {
+      // The address alone is still worth a check.
+      slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
+      return [] as string[]
+    }),
+    pageVisits(db, projectId, now),
+    siteVersion(db, projectId, url, now, deps),
+  ])
+  const { pages, known } = rankSitePages(url, { visits, links })
+  if (!pages.length) return { ok: false, code: 'VALIDATION_ERROR', message: 'No page to check at that address.', status: 400 }
+
+  const runRowId = crypto.randomUUID()
+  const localRunId = newLocalRunId(now, crypto.getRandomValues(new Uint8Array(4)))
+  const held = await reserveRunBudget(db, { projectId, uxRunId: runRowId, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: userId, now })
+  if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status }
+  const vp = SITE_CHECK_VIEWPORTS[viewport]
+  const at = now.toISOString()
+  const { error } = await db.from('ux_runs').insert({
+    id: runRowId,
+    project_id: projectId,
+    local_run_id: localRunId,
+    created_by: userId,
+    kind: 'scorecard',
+    mode: 'cloud',
+    agent: 'ux-scorecard',
+    model: 'server',
+    status: 'running',
+    start_url: url,
+    platform: 'web',
+    device: viewport === 'phone' ? 'Phone size' : 'Computer size',
+    capture_source: 'other',
+    detail: input.afterDeploy ? recheckDetail(input.afterDeploy, `Check my site · viewport ${vp.width}x${vp.height}`) : `Check my site · viewport ${vp.width}x${vp.height}`,
+    env_url: url,
+    captured_at: at,
+    ...(version?.appVersion ? { app_version: version.appVersion } : {}),
+    ...(version?.buildNumber ? { build_number: version.buildNumber } : {}),
+    counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
+    current_progress: newSiteCheckProgress(pages, viewport, { address: url, known, version }),
+    started_at: at,
+    finished_at: null,
+    updated_at: at,
+  })
+  if (error) {
+    await releaseRunBudget(db, runRowId)
+    return { ok: false, code: 'DB_ERROR', message: error.message, status: 500, dbError: error }
+  }
+  await logAudit(db, projectId, userId, 'ux_captures.uploaded', 'ux_run', localRunId, { source: 'site_check', pages: pages.length, viewport, reserved_usd: held.reservedUsd, ...(input.afterDeploy ? { after_deploy: recheckDeployLabel(input.afterDeploy) } : {}) }, { actorType: input.actorType })
+  // The server runs the check from here; the open page only watches.
+  startLoop(db, runRowId, deps)
+  return { ok: true, data: { runId: localRunId, pages: pages.length, known, address: url, version, reservedUsd: held.reservedUsd } }
+}
+
+// ── Checking again after a deploy ───────────────────────────────────────────
+
+/** The app's newest checks (any status), newest first. */
+async function recentChecks(db: Db, projectId: string): Promise<RecheckRun[]> {
+  const { data } = await db.from('ux_runs').select(RECHECK_COLUMNS).eq('project_id', projectId).eq('kind', 'scorecard').order('started_at', { ascending: false }).limit(10)
+  return (data ?? []) as RecheckRun[]
+}
+
+/** What the website check card says about "Check again after each deploy". */
+async function afterDeployState(db: Db, projectId: string): Promise<{ on: boolean; kind: 'site' | 'signed_in' | null; why: string | null }> {
+  const [{ data }, runs] = await Promise.all([
+    db.from('project_settings').select('screens_recheck_after_deploy').eq('project_id', projectId).maybeSingle(),
+    recentChecks(db, projectId),
+  ])
+  const k = recheckKind(runs.find((r) => r.status === 'done') ?? null)
+  return { on: (data as { screens_recheck_after_deploy?: boolean } | null)?.screens_recheck_after_deploy === true, kind: k.kind, why: k.kind ? null : k.why }
+}
+
+/**
+ * One pass over the apps with "check again after each deploy" on: a check of
+ * the same kind as the newest one, for a production deploy Mushi saw after
+ * it (screens-recheck.ts recheckDue), as the person who turned it on while
+ * they may still start checks. Answers how many it started.
+ */
+async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Promise<number> {
+  const { data, error } = await db.from('project_settings').select('project_id, screens_recheck_by, screens_recheck_tried_at').eq('screens_recheck_after_deploy', true).limit(RECHECK_TICK_APPS)
+  if (error) return 0
+  let started = 0
+  for (const s of (data ?? []) as Array<{ project_id: string; screens_recheck_by: string | null; screens_recheck_tried_at?: string | null }>) {
+    const projectId = s.project_id
+    if (!s.screens_recheck_by) continue
+    const [runs, deployRes, lastAutoRes] = await Promise.all([
+      recentChecks(db, projectId),
+      db.from('deploy_observations').select('observed_at, observed_version, observed_commit').eq('project_id', projectId).eq('environment', 'production').eq('ok', true).order('observed_at', { ascending: false }).limit(1).maybeSingle(),
+      db.from('ux_runs').select('started_at').eq('project_id', projectId).eq('kind', 'scorecard').like('detail', `${RECHECK_DETAIL_PREFIX}%`).order('started_at', { ascending: false }).limit(1).maybeSingle(),
+    ])
+    const deploy = (deployRes.data ?? null) as RecheckDeploy | null
+    const due = recheckDue({
+      deploy,
+      newestCheckAt: runs[0]?.started_at ?? null,
+      lastAutoAt: (lastAutoRes.data as { started_at?: string } | null)?.started_at ?? null,
+      checkOpen: runs.some((r) => r.status === 'queued' || r.status === 'running'),
+      now,
+      triedAt: s.screens_recheck_tried_at ?? null,
+    })
+    if (!due) continue
+    // Marked before the start, whatever comes of it: a refused start is not tried again for this deploy.
+    const { error: markErr } = await db.from('project_settings').update({ screens_recheck_tried_at: now.toISOString() }).eq('project_id', projectId)
+    if (markErr) continue
+    const kind = recheckKind(runs.find((r) => r.status === 'done') ?? null)
+    if (!kind.kind) continue
+    // The person who turned it on must still be an owner or admin of the app.
+    const access = await userCanAccessProject(db, s.screens_recheck_by, projectId)
+    if (!access.allowed || !canSave(access.role)) {
+      slog.info('re-check after deploy skipped: the person who turned it on can no longer start one', { projectId })
+      continue
+    }
+    const address = await savedWebAddress(db, projectId).catch(() => null)
+    if (!address) continue
+    if (kind.kind === 'site') {
+      const r = await startSiteCheck(db, deps, { projectId, userId: s.screens_recheck_by, role: access.role, url: address, viewport: kind.viewport, save: false, actorType: 'system', afterDeploy: due })
+      if (r.ok) started += 1
+      else slog.info('re-check after deploy not started', { projectId, code: r.code })
+      continue
+    }
+    // Signed-in pages: queued for a computer of the person's, which must be able to take it now.
+    const read = await readCaptureRunner(db, projectId, now, CAPTURE_WEB_TAKE).catch(() => null)
+    const runner = read && 'runner' in read ? read.runner : null
+    if (!runner || (runner.state !== 'ready' && runner.state !== 'busy')) continue
+    const { data: acc } = await db.from('project_settings').select('fresh_eyes_accounts').eq('project_id', projectId).maybeSingle()
+    const mode = testAccountMode((acc as { fresh_eyes_accounts?: unknown } | null)?.fresh_eyes_accounts)
+    const q = await queueWebCapture(db, {
+      projectId,
+      userId: s.screens_recheck_by,
+      url: address,
+      viewport: kind.viewport === 'phone' ? { width: 412, height: 915 } : { width: 1440, height: 900 },
+      device: kind.viewport === 'phone' ? 'Phone size' : 'Desktop browser 1440x900',
+      hostname: runner.hostname,
+      // The claim checks the grant again (the person's own computer, within 2 hours).
+      grantAccount: mode !== 'off',
+      now,
+    })
+    if (q.ok && q.created) {
+      await db.from('ux_runs').update({ detail: recheckDetail(due, 'Signed-in pages') }).eq('id', q.run.id)
+      started += 1
+    }
+  }
+  return started
 }
 
 // ── Driving the job ─────────────────────────────────────────────────────────
@@ -555,22 +708,40 @@ async function cancel(c: Ctx): Promise<Response> {
 
 // ── Choosing the pages and the version ──────────────────────────────────────
 
-/** The app's own page visits in the last 7 days, per route (the newest VISITS_READ). Best effort: none on an error. */
+/**
+ * The app's own page visits in the last 7 days from browser sessions, per route
+ * (the newest VISITS_READ). A mobile app's screens are left out: on the web
+ * address they are 404 pages (browserPageVisits). Best effort: none on an error.
+ */
 async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVisits[]> {
-  const { data, error } = await db
-    .from('session_page_views')
-    .select('route')
-    .eq('project_id', projectId)
-    .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
-    .order('ts', { ascending: false })
-    .limit(VISITS_READ)
+  const since = new Date(now.getTime() - VISITS_WINDOW_MS).toISOString()
+  const [views, sessions] = await Promise.all([
+    db
+      .from('session_page_views')
+      .select('route, session_id')
+      .eq('project_id', projectId)
+      .gte('ts', since)
+      .order('ts', { ascending: false })
+      .limit(VISITS_READ),
+    db
+      .from('end_user_sessions')
+      .select('session_id, user_agent')
+      .eq('project_id', projectId)
+      .gte('last_seen_at', since)
+      .order('last_seen_at', { ascending: false })
+      .limit(VISITS_READ),
+  ])
+  const error = views.error ?? sessions.error
   if (error) {
     slog.warn('page visits unreadable; pages ranked by the site map only', { projectId, err: error.message })
     return []
   }
-  const n = new Map<string, number>()
-  for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
-  return [...n].map(([route, visits]) => ({ route, visits }))
+  const { visits, leftOut } = browserPageVisits(
+    (views.data ?? []) as Array<{ route: string | null; session_id: string | null }>,
+    (sessions.data ?? []) as Array<{ session_id: string; user_agent: string | null }>,
+  )
+  if (leftOut) slog.debug('page visits outside a browser left out', { projectId, leftOut })
+  return visits
 }
 
 /**
@@ -616,7 +787,7 @@ async function versionTxt(url: string): Promise<string | null> {
 interface CaptureResult {
   /** Why the page could not be used, or null. */
   why: string | null
-  code?: 'not_loaded'
+  code?: 'not_loaded' | 'not_found'
   /** The version the page states about itself, when it does. */
   version?: { appVersion: string | null; buildNumber: string | null } | null
 }
@@ -666,12 +837,20 @@ async function capturePage(
       if (error) return { why: 'The screenshot could not be stored.', version }
       shots = [name]
     }
-    const notLoaded = shots.length > 0 && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
+    // The site's own not-found page is shown, never scored: an address the site does not have is not a bad page.
+    const notFound = shots.length > 0 && siteNotFound({ statusCode: scrape.metadata?.statusCode, title: scrape.title ?? facts.title, headings: facts.headings })
+    const notLoaded = shots.length > 0 && !notFound && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
     const base = scorecardSurfaceRow({ facts, shots }, { projectId: input.projectId, runRowId: input.runRowId, now: new Date() })
-    const row = { ...base, ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }), ...(notLoaded ? { status: 'blocked', note: notLoaded } : {}) }
+    const row = {
+      ...base,
+      ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }),
+      ...(notLoaded ? { status: 'blocked', note: notLoaded } : {}),
+      ...(notFound ? { status: 'blocked', note: SITE_CHECK_NOT_FOUND_NOTE } : {}),
+    }
     const { error } = await db.from('ux_surfaces').upsert(row, { onConflict: 'run_id,surface_key' })
     if (error) return { why: 'The page could not be saved.', version }
     if (!shots.length) return { why: 'No screenshot came back for this page.', version }
+    if (notFound) return { why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found', version }
     if (notLoaded) return { why: `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons[0] ?? ''}`.trim(), code: 'not_loaded', version }
     return { why: null, version }
   } catch (err) {

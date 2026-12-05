@@ -22,7 +22,7 @@ export interface AiFindingView {
   why: string | null
   fix: string | null
   severity: AiSeverity | null
-  scanner: AiScanner | null
+  scanner: AiScanner | 'endpoint_probes' | null
   file: string | null
   line: number | null
   owasp: string[]
@@ -106,8 +106,9 @@ export function activeAiFindings(findings: readonly AiFindingView[]): AiFindingV
 }
 
 /** Unfiled findings of the latest run: guesses and low ones, not accepted or turned off. */
-export function worthALook(run: AiRunSummary | null | undefined): AiRunFinding[] {
-  return (run?.findings ?? []).filter((f) => f.state === 'listed')
+export function worthALook(run: AiRunSummary | null | undefined, filedKeys: ReadonlySet<string> = new Set()): AiRunFinding[] {
+  // A listed item a person filed to fix shows under To fix, not twice.
+  return (run?.findings ?? []).filter((f) => f.state === 'listed' && !filedKeys.has(f.key))
 }
 
 /** The one status line. Never says "secure". */
@@ -130,7 +131,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
 export function coverageLine(run: AiRunSummary): string {
   const where = run.origin === 'github' ? 'your GitHub repo' : 'the CLI'
   const parts = (['agent_rules', 'mcp_config', 'llm_calls'] as const).map((s) => `${SCANNER_LABEL[s]}: ${run.scanned[s]} file${run.scanned[s] === 1 ? '' : 's'}${run.complete[s] ? '' : ' (partial)'}`)
-  return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source files call a model.`
+  return `Read by ${where}${run.commitSha ? ` at ${run.commitSha.slice(0, 7)}` : ''}. ${parts.join('; ')}. ${run.modelCallFiles} source file${run.modelCallFiles === 1 ? ' calls' : 's call'} a model.`
 }
 
 /**
@@ -195,12 +196,3 @@ export function scanPlan(
   if (ai?.available && !ai.githubConnected) skipped.push(`your repo's agents and model calls (connect GitHub on Connect, or run ${CLI_COMMAND}).`)
   return { supabase, ai: aiOk, running: Boolean((supabase && sec?.running) || (aiOk && ai?.running)), skipped }
 }
-
-type CalloutToneName = 'neutral' | 'info' | 'warn' | 'danger'
-const TONE_RANK: Record<CalloutToneName, number> = { neutral: 0, info: 1, warn: 2, danger: 3 }
-
-/** The worse of two status tones, so one page status shows the most urgent part. */
-export function worstTone(a: CalloutToneName, b: CalloutToneName): CalloutToneName {
-  return TONE_RANK[a] >= TONE_RANK[b] ? a : b
-}
-

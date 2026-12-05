@@ -16,7 +16,7 @@ import type { PersonaFields } from './personas'
 /** A persona as the test page reads it (GET …/fresh-eyes `personas`): the saved fields, no brief. */
 export type FreshEyesPersona = PersonaFields & { id: string }
 
-export type FreshEyesStallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps'
+export type FreshEyesStallReason = 'signup_wall' | 'captcha' | 'external' | 'dead_end' | 'blocked' | 'error' | 'model_gave_up' | 'model_unavailable' | 'out_of_steps' | 'unverified'
 
 export interface FreshEyesStep {
   n: number
@@ -152,6 +152,7 @@ export const STALL_LABEL: Record<FreshEyesStallReason, string> = {
   model_gave_up: 'Did not know what to do next',
   model_unavailable: 'The model did not answer (not your app)',
   out_of_steps: 'Ran out of steps',
+  unverified: 'Not verified: nothing proved the goal',
 }
 
 /** "6 min 12 s", "45 s", "1 h 3 min". */
@@ -311,7 +312,16 @@ function agoText(iso: string, now: number): string {
  * sweep: the button was disabled with no reason). The computer comes first:
  * without one, fixing the fields would not help.
  */
-export function runNowBlocker(input: { runnerCanRun: boolean; runnerSetup: 'install' | 'workers' | 'update' | null; url: string; goal: string }): string | null {
+/**
+ * True when a goal asks the visitor to sign up or sign in. A mode that stops
+ * at the sign-up page cannot finish it (Screens check 2026-12-04: "sign up
+ * … and get to the first diagnosis" ran as a look-around and stopped there).
+ */
+export function goalNeedsAccount(goal: string): boolean {
+  return /\b(sign(?:ing|s)?[ -]?up|create (?:an |your |a new )?account|register|log(?:ging)?[ -]?in|sign(?:ing)?[ -]?in)\b/i.test(goal)
+}
+
+export function runNowBlocker(input: { runnerCanRun: boolean; runnerSetup: 'install' | 'workers' | 'update' | null; url: string; goal: string; mode?: FreshEyesRunMode }): string | null {
   // The computer's state and its fix lead the page (the status block at the top);
   // the button only points at it, so the instruction is not said twice
   // (round-2 sweep 2026-11-18, moved to the top 2026-11-19).
@@ -321,6 +331,9 @@ export function runNowBlocker(input: { runnerCanRun: boolean; runnerSetup: 'inst
   const goal = input.goal.trim()
   if (!goal) return 'Say what a new visitor came to do.'
   if (goal.length > 300) return 'Keep the goal under 300 characters.'
+  if (input.mode && input.mode !== 'account' && goalNeedsAccount(goal)) {
+    return 'This goal needs an account, and this mode stops at the sign-up page. Pick the mode that signs up with a test account, or use a goal a signed-out visitor can reach.'
+  }
   return null
 }
 

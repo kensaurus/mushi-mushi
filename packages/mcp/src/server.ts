@@ -1899,6 +1899,36 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // Endpoint probes (ADR 0107): run (after a person agreed in the console) and read.
+  server.registerTool(
+    'run_ai_probes',
+    {
+      title: titleOf('run_ai_probes'),
+      description: descOf('run_ai_probes'),
+      annotations: annotationsFor('run_ai_probes'),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/ai-probes/run`, { method: 'POST', body: '{}' }));
+    },
+  );
+
+  server.registerTool(
+    'get_ai_probes',
+    {
+      title: titleOf('get_ai_probes'),
+      description: descOf('get_ai_probes'),
+      annotations: annotationsFor('get_ai_probes'),
+      outputSchema: z.looseObject({}),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonResult(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/ai-probes`));
+    },
+  );
+
   server.registerTool(
     'list_ai_scan_findings',
     {

@@ -18,12 +18,12 @@ import { useState } from 'react'
 import { Card, PageStatus, ResultChip, Btn } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
-import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown } from '../../lib/creditPlan'
+import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown, type FirecrawlPace } from '../../lib/creditPlan'
 import type { SpendDownKeyStatus } from '../settings/spendDown'
 import { canChangeSpendDown } from './CursorLevers'
 import type { FirecrawlBalance } from './FirecrawlLevers'
 import { agentCreditsTitle, creditsBackLine, type AgentCreditsState } from '../../lib/agentCredits'
-import { countdownDisplayTone, countdownStatusTone, expiringSpendStatus } from '../../lib/creditsView'
+import { countdownDisplayTone, countdownStatusTone, expiringSpendStatus, worstFirstStatus } from '../../lib/creditsView'
 
 interface Props {
   keys: SpendDownKeyStatus[] | null
@@ -33,6 +33,8 @@ interface Props {
   onChanged: () => void
   /** The fix agents are out of credits (lib/agentCredits.ts): no "Turn on spend-down", no "room for". */
   outOfCredits?: AgentCreditsState | null
+  /** Firecrawl's pace from the watches lower on the page: a balance that runs out first leads the line. */
+  firecrawlPace?: Pick<FirecrawlPace, 'perDay' | 'unused'> | null
 }
 
 const BAR_TONE: Record<CreditCountdown['tone'], string> = {
@@ -69,13 +71,13 @@ function whoCanTurnOn(idle: ReadonlyArray<SpendDownKeyStatus | undefined>): stri
     : 'The person who added each key, or an organization owner or admin for shared keys, can turn it on.'
 }
 
-export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, outOfCredits = null }: Props) {
+export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, outOfCredits = null, firecrawlPace = null }: Props) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   if (keys == null) return <p className="text-xs text-fg-muted">Reading your keys…</p>
 
   const out = outOfCredits?.out ? outOfCredits : null
-  const cards = creditCountdowns({ cursorKeys: keys, firecrawl: balance, outOfCredits: out, now })
+  const cards = creditCountdowns({ cursorKeys: keys, firecrawl: balance, outOfCredits: out, firecrawlPace, now })
   const idle = cards.filter((c) => c.idle)
   const turnOn = idle
     .map((c) => keys.find((k) => k.id === c.id))
@@ -111,7 +113,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
   // Spend-down on is not the same as credits being spent: an unused key and
   // a key whose credits have ended are not fixing bugs (the rows already say so).
   const spendStatus = !out && idle.length === 0 && !allEnded ? expiringSpendStatus(cards, keys) : null
-  const sentence = out
+  const keySentence = out
     ? `${agentCreditsTitle(out)}. ${creditsBackLine(out) ?? ''} Spend-down cannot help until then; the card below says what to do now.`.replace('  ', ' ')
     : idle.length > 0
       ? `${plural(idle.length, 'Cursor key has', 'Cursor keys have')} an expiry date but spend-down is off. ${
@@ -122,13 +124,16 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
       : allEnded
         ? `The credits on ${cards.length === 1 ? 'your key with an expiry date have' : `all ${cards.length} keys with an expiry date have`} ended, so nothing is being spent. Add a new key or expiry date in Settings → AI keys.`
         : spendStatus!.sentence
+  const keyTone = allEnded && !out && idle.length === 0 ? 'warn' : spendStatus ? spendStatus.tone : countdownStatusTone(Boolean(out), idle.length)
+  // The worst condition leads: a Firecrawl balance that runs out before its reset (scorecard C4).
+  const status = worstFirstStatus({ sentence: keySentence, tone: keyTone }, cards)
 
   return (
     <div className="space-y-3" data-testid="credit-countdowns">
       <PageStatus
         // Spend-down off is a nudge (amber); only out of credits is a failure (red). Round-2 review.
-        tone={allEnded && !out && idle.length === 0 ? 'warn' : spendStatus ? spendStatus.tone : countdownStatusTone(Boolean(out), idle.length)}
-        sentence={sentence}
+        tone={status.tone}
+        sentence={status.sentence}
         ariaLabel="Expiring credits"
         action={
           turnOn ? (

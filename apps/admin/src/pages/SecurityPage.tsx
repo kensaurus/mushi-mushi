@@ -1,5 +1,9 @@
 /**
- * SecurityPage — /security, "Security" (ADR 0095).
+ * SecurityPage — /security, "Security" (ADR 0095, 0101, 0107).
+ *
+ * One status: "Ready to ship?" (ADR 0107) over the Supabase check, the AI and
+ * agents scan, the endpoint probes, the security proof in CI and the quality
+ * gate on AI fixes; a row that did not run is "not checked", never a pass.
  *
  * The security check for Supabase apps: prove it's open, fix it, prove it's
  * closed. One status line and one main action (Scan now). Each finding says
@@ -22,14 +26,18 @@
  *       POST /v1/admin/projects/:id/security-check/decide     { action, reportIds, reason?, until? } (console only, audited)
  *       PUT  /v1/admin/projects/:id/security-check/settings   (console session only, audited)
  *       POST /v1/admin/fixes/dispatch                         { reportId, projectId }
+ *       GET  /v1/admin/projects/:id/ai-probes                 (endpoint probes, ADR 0107)
+ *       GET  /v1/admin/projects/:id/security-proof            (CI proof lanes, ADR 0074)
+ *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Badge, Btn, Callout, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
+import { Badge, Btn, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -38,7 +46,12 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
-import { aiStatusLine, scanPlan, worstTone, type AiScanResponse } from '../lib/aiScanView'
+import { AiProbesSection } from '../components/security/AiProbesSection'
+import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
+import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
+import type { AiProbesResponse } from '../lib/aiProbesView'
+import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
+import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
   ADVICE_ONLY,
@@ -46,6 +59,7 @@ import {
   canDecide,
   CHECK_LABEL,
   dayAfter,
+  driftObjects,
   evidenceLine,
   findingAction,
   fixAllPlan,
@@ -58,6 +72,8 @@ import {
   statusLine,
   type SecFindingView,
   type SecResultRow,
+  type SecDecided,
+  withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
 
@@ -90,20 +106,28 @@ export function SecurityPage() {
   // ADR 0101: the AI and agents scan shares the page's one Scan now.
   const aiPath = projectId ? `/v1/admin/projects/${projectId}/ai-scan` : null
   const ai = usePageData<AiScanResponse>(aiPath)
+  // ADR 0107: the endpoint probes, and what "Ready to ship?" reads besides.
+  const probes = usePageData<AiProbesResponse>(projectId ? `/v1/admin/projects/${projectId}/ai-probes` : null)
+  const proof = usePageData<SecurityProofData>(projectId ? `/v1/admin/projects/${projectId}/security-proof` : null)
+  const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
+  const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [watchingSince, setWatchingSince] = useState<number | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [result, setResult] = useState<ActionResult | null>(null)
+  // Decisions the server confirmed, shown until the reloaded page data arrives.
+  const [decided, setDecided] = useState<SecDecided[]>([])
+  useEffect(() => setDecided([]), [data])
   const [confirmFixAll, setConfirmFixAll] = useState(false)
 
   // A scan's result lands without a reload: refresh while either check runs,
   // and for a short window after one starts (the first read can come back
   // before the run is marked running). A hidden tab does no work.
-  const reloadsRef = useRef({ sec: reload, ai: ai.reload })
-  reloadsRef.current = { sec: reload, ai: ai.reload }
-  const anyRunning = Boolean(data?.running || ai.data?.running)
+  const reloadsRef = useRef({ sec: reload, ai: ai.reload, probes: probes.reload })
+  reloadsRef.current = { sec: reload, ai: ai.reload, probes: probes.reload }
+  const anyRunning = Boolean(data?.running || ai.data?.running || probes.data?.running)
   useEffect(() => {
     if (watchingSince == null) return
     const t = setTimeout(() => setWatchingSince(null), SCAN_WATCH_MS)
@@ -115,6 +139,7 @@ export function SecurityPage() {
       if (document.visibilityState === 'hidden') return
       reloadsRef.current.sec()
       reloadsRef.current.ai()
+      reloadsRef.current.probes()
     }, SCAN_POLL_MS)
     return () => clearInterval(t)
   }, [anyRunning, watchingSince])
@@ -183,6 +208,28 @@ export function SecurityPage() {
     reload()
   }
 
+  // "Made outside your migrations": save which objects to remove (the rest are written down), then start the fix.
+  const chooseAndFix = async (f: SecFindingView, remove: string[], reason: string | null) => {
+    if (!path || !projectId || busy !== null) return
+    setBusy(f.reportId)
+    const rows: SecResultRow[] = []
+    try {
+      const saved = driftObjects(f.migration).filter((o) => o.remove).map((o) => o.target)
+      const same = saved.length === remove.length && remove.every((t) => saved.includes(t))
+      if (!same) {
+        const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action: 'remove', reportIds: [f.reportId], objects: remove, reason }) })
+        if (res.ok) rows.push(...((res.data?.results ?? []) as SecResultRow[]))
+        else rows.push({ reportId: f.reportId, title: f.title, outcome: 'failed', detail: `${res.error?.message ?? 'The choice was not saved.'} No fix started.` })
+      }
+      // A choice that did not save never starts a fix with the old draft.
+      if (rows.every((r) => r.outcome === 'chosen')) rows.push(await dispatchOne(f))
+    } finally {
+      setBusy(null)
+    }
+    setResult({ title: 'Fix it', rows, next: rows.some((r) => r.outcome === 'started') ? fixNext : null })
+    reload()
+  }
+
   const fixAll = async () => {
     if (!projectId || !data) return
     const plan = fixAllPlan(data.findings ?? [])
@@ -232,17 +279,34 @@ export function SecurityPage() {
         : 'Reopened findings count as open again. The next scan re-tests them.'
     setResult({ title, rows, next: rows.some((r) => r.outcome !== 'skipped') ? next : null })
     setSelected(new Set())
+    // Show what the server confirmed now; the reload replaces it with the fresh page data.
+    setDecided(rows.filter((r) => r.outcome === 'accepted' || r.outcome === 'later' || r.outcome === 'reopened').map((r) => ({ reportId: r.reportId, outcome: r.outcome, reason, until })))
     reload()
   }
 
-  const status = statusLine(data ?? null)
-  const findings = data?.findings ?? []
+  const view = withDecisions(data ?? null, decided)
+  const status = statusLine(view)
+  const missing = (q: { data: unknown; error: string | null }) => Boolean(q.error && !q.data)
+  const verdict = readyToShip({
+    supabase: { data: view, missing: Boolean(error && !data) },
+    ai: { data: ai.data ?? null, missing: missing(ai) },
+    probes: { data: probes.data ?? null, missing: missing(probes) },
+    proof: { data: proof.data ?? null, missing: missing(proof) },
+    qualityFixes: { data: qFixes.data ?? null, missing: missing(qFixes) },
+    qualityPolicy: { data: qPolicy.data ?? null, missing: missing(qPolicy) },
+    now: new Date(),
+  })
+  const findings = view?.findings ?? []
   const active = activeFindings(findings)
   const later = laterFindings(findings)
   const closed = findings.filter((f) => !active.includes(f) && !later.includes(f))
   const notChecked = data?.lastRun?.summary?.notChecked ?? []
   const accepted = (data?.lastRun?.summary?.findings ?? []).filter((f) => f.accepted)
   const plan = fixAllPlan(findings)
+  // One primary button on the page: the next step. Open Supabase findings first, then the
+  // AI and agents ones; with nothing to fix, Scan now.
+  const aiFixable = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.state === 'open' || f.state === 'reopened').length
+  const primary: 'supabase' | 'ai' | 'scan' = plan.fix.length ? 'supabase' : aiFixable ? 'ai' : 'scan'
   const selectable = active.filter(canDecide)
   const picked = selectable.filter((f) => selected.has(f.reportId))
   const toggle = (id: string, on: boolean) => setSelected((cur) => {
@@ -259,11 +323,11 @@ export function SecurityPage() {
         icon={<IconShieldCheck />}
         purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
         helpTitle="About Security"
-        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. A fix is a migration in a pull request; the finding closes only when a re-test proves it closed."
-        helpHowToUse="Scan now runs every check your connections allow: your Supabase data, and your repo's agent skills, MCP servers and model calls. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
+        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
+        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
-          <Btn size="sm" onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
+          <Btn size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
@@ -273,16 +337,24 @@ export function SecurityPage() {
       {projectId && loading && !data && <Loading text="Loading the security check" />}
       {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
 
-      {data && (
-        <Callout tone={worstTone(status.tone, aiStatus?.tone ?? 'neutral')} label="Status">
-          <span data-testid="security-status">{aiStatus ? `Supabase data: ${status.text}` : status.text}</span>
-          {aiStatus && (
-            <span className="block" data-testid="security-status-ai">
-              AI and agents: {aiStatus.text}
-            </span>
-          )}
-        </Callout>
-      )}
+      <PagePosture
+        slots={[
+          {
+            id: 'ready-to-ship',
+            priority: POSTURE_PRIORITY.status,
+            show: Boolean(data),
+            children: (
+              <ReadyToShipCard
+                verdict={verdict}
+                details={{
+                  supabase: <span data-testid="security-status">{status.text}</span>,
+                  ...(aiStatus ? { ai_scan: <span data-testid="security-status-ai">{aiStatus.text}</span> } : {}),
+                }}
+              />
+            ),
+          },
+        ]}
+      />
 
       {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
 
@@ -298,7 +370,7 @@ export function SecurityPage() {
         <Section
           title="Open findings"
           action={plan.fix.length > 1 ? (
-            <Btn size="sm" variant="ghost" onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
+            <Btn size="sm" variant={primary === 'supabase' ? 'primary' : 'ghost'} onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
               Fix all ({plan.fix.length})
             </Btn>
           ) : null}
@@ -311,10 +383,12 @@ export function SecurityPage() {
               <FindingRow
                 key={f.reportId}
                 f={f}
+                primary={primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === f.reportId}
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
                 onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
                 onFix={() => fix(f)}
+                onChooseFix={(remove, reason) => chooseAndFix(f, remove, reason)}
                 onRetest={() => retest(f)}
                 onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
               />
@@ -341,7 +415,10 @@ export function SecurityPage() {
       )}
 
       {/* ADR 0101: agent skills, MCP servers and model calls, right under the Supabase findings to fix. */}
-      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} />
+      <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />
+
+      {/* ADR 0107: prompt-injection probes against the app's own model endpoint; findings land under To fix above. */}
+      <AiProbesSection projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />
 
       {data?.lastRun && (
         <Section title="What this run checked">
@@ -468,9 +545,15 @@ function BulkBar({ count, busy, onClear, onDecide }: { count: number; busy: bool
   )
 }
 
-function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f: SecFindingView; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
+function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
   const action = findingAction(f)
   const [reason, setReason] = useState('')
+  // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
+  const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration) : []
+  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set(objects.filter((o) => o.remove).map((o) => o.target)))
+  const [confirmFix, setConfirmFix] = useState(false)
+  const [fixWhy, setFixWhy] = useState('')
+  const changed = objects.some((o) => o.remove !== remove.has(o.target))
   const [days, setDays] = useState<number>(90)
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
   const why = reason.trim()
@@ -495,6 +578,11 @@ function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f:
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>
+      {f.newSinceAccepted && f.newSinceAccepted.length > 0 && (
+        <p className="mt-1 text-sm text-fg" data-testid="security-new-since-accepted">
+          Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted.join(', ')}. Accept it again if {f.newSinceAccepted.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
+        </p>
+      )}
       {f.remediation && (
         <p className="mt-1 text-sm">
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>
@@ -508,12 +596,60 @@ function FindingRow({ f, busy, picked, onPick, onFix, onRetest, onDecide }: { f:
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}
+      {objects.length > 0 && (
+        <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
+          <legend className="text-fg-secondary">Tick any that should not exist. Fix it drops those and writes the rest down as they are live.</legend>
+          <ul className="mt-1 flex flex-col">
+            {objects.map((o) => (
+              <li key={o.target}>
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`Remove ${o.target}`}
+                    checked={remove.has(o.target)}
+                    disabled={busy}
+                    onChange={(e) => setRemove((cur) => {
+                      const next = new Set(cur)
+                      if (e.target.checked) next.add(o.target)
+                      else next.delete(o.target)
+                      return next
+                    })}
+                    data-testid="security-drift-remove"
+                    className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  />
+                  <code className="text-xs">{o.target}</code>
+                  <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
       {action && (
         <div className="mt-2">
-          <Btn size="sm" variant={action === 'fix' ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined}>
+          <Btn size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         </div>
+      )}
+      {confirmFix && (
+        <ConfirmDialog
+          title={`Fix it: remove ${remove.size}, keep ${objects.length - remove.size}?`}
+          body="Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
+          confirmLabel="Start the fix"
+          confirmDisabled={changed && !fixWhy.trim()}
+          onConfirm={() => {
+            setConfirmFix(false)
+            onChooseFix(objects.filter((o) => remove.has(o.target)).map((o) => o.target), fixWhy.trim() || null)
+          }}
+          onCancel={() => setConfirmFix(false)}
+        >
+          <div className="flex flex-col gap-2 text-sm" data-testid="security-drift-confirm">
+            {remove.size > 0 && <p><span className="font-medium text-fg">Remove (dropped):</span> {objects.filter((o) => remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
+            {objects.length - remove.size > 0 && <p><span className="font-medium text-fg">Keep (written down as it is live):</span> {objects.filter((o) => !remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
+            {changed && <Input label="Why (kept in the audit log)" value={fixWhy} onChange={(e) => setFixWhy(e.target.value.slice(0, 300))} placeholder="Nothing calls it any more" />}
+          </div>
+        </ConfirmDialog>
       )}
       {canDecide(f) && (
         <details className="mt-2 text-sm" data-testid="security-accept">
@@ -574,18 +710,18 @@ function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId
             </Btn>
           </div>
           <div>
-            <p className="text-fg-secondary">Two test accounts let Mushi check whether one signed-in user can read another user's rows. Use test accounts, never real ones. Account B needs at least one row of its own. The logins are kept in Vault.</p>
+            <p className="text-fg-secondary">Account A is the login Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
               <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />
-              <Input label="Account B email" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
-              <Input label="Account B password" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
+              <Input label="Account B email (optional)" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
+              <Input label="Account B password (optional)" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
             </div>
             <div className="mt-2 flex gap-2">
-              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email || !b.password} onClick={() => save({ testLogins: { a, b } }, 'Test logins saved.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
+              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
                 Save test logins
               </Btn>
-              {settings.testLoginsSet && (
+              {(settings.testLoginsSet || settings.testLoginASet) && (
                 <Btn size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
                   Remove test logins
                 </Btn>

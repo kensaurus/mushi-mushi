@@ -114,8 +114,8 @@ the project are removed.
 2. Copy the **Project ID** and the key from the success panel. If no key was made,
    use **Generate API key** (`report:write`) and copy it immediately.
 3. In your app repo run
-   `MUSHI_API_KEY= mushi connect --project-id  --endpoint <api-url> --wait`
-   (or `mushi init --project-id `). `--project-id` and `--endpoint` are required.
+   `MUSHI_API_KEY=<key> mushi connect --project-id <uuid> --endpoint <api-url> --wait`
+   (or `mushi init --project-id <uuid>`). `--project-id` and `--endpoint` are required.
 4. Click **Send test report** to confirm reports arrive.
 
 ### Sharing with a teammate who only needs read access via AI

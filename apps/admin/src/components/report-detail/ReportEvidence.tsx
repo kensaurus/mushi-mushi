@@ -77,7 +77,7 @@ export function EnvironmentFields({ environment, sessionId }: {
           value: !(viewport.width > 0 && viewport.height > 0) ? (
             <span className="text-2xs text-fg-muted" data-testid="env-viewport-missing">not captured</span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle bg-surface-overlay/45 px-1.5 py-0.5 font-mono tabular-nums text-fg">
+            <span className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle bg-surface-overlay/45 px-1.5 py-0.5 tabular-nums text-fg">
               <span className="text-info">{viewport.width.toLocaleString()}</span>
               <span className="text-fg-faint">×</span>
               <span className="text-info">{viewport.height.toLocaleString()}</span>
@@ -274,7 +274,7 @@ export function PerformanceMetrics({
             hint: tooltip,
             value: (
               <div className="flex flex-col gap-0.5 min-w-0">
-                <span className={`font-mono tabular-nums font-semibold ${PERF_TONE_CLASS[tone]}`}>
+                <span className={`tabular-nums font-semibold ${PERF_TONE_CLASS[tone]}`}>
                   {display}
                 </span>
                 {/* Phase 4b: threshold gauge bar — shows visually how close this vital is
@@ -364,7 +364,7 @@ export function ConsoleLogs({ logs }: { logs: ReportDetail['console_logs'] }) {
           >
             {time ? (
               // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-              <time className="w-[4.5rem] shrink-0 pt-0.5 font-mono text-3xs tabular-nums text-fg-faint">
+              <time className="w-[4.5rem] shrink-0 pt-0.5 text-3xs tabular-nums text-fg-faint">
                 {time}
               </time>
             ) : null}
@@ -482,7 +482,7 @@ function BackendSpanCorrelation({
               </span>
             )}
             {durationMs != null && (
-              <span className="shrink-0 font-mono text-3xs tabular-nums text-fg-faint">
+              <span className="shrink-0 text-3xs tabular-nums text-fg-faint">
                 {durationMs}ms
               </span>
             )}
@@ -547,7 +547,7 @@ export function NetworkLogs({
                 {req.status}
               </Badge>
               <span
-                className={`shrink-0 font-mono text-3xs tabular-nums ${slow ? 'font-semibold text-warn' : 'text-fg-faint'}`}
+                className={`shrink-0 text-3xs tabular-nums ${slow ? 'font-semibold text-warn' : 'text-fg-faint'}`}
               >
                 {req.duration}ms
               </span>

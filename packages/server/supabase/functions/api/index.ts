@@ -35,7 +35,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 // ---------------------------------------------------------------------------
 // Closed-loop evolution + experiment routes.
 // middleware/ and _shared/auth.getOrgIdFromContext now exist — safe to import.
-import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
@@ -45,7 +44,6 @@ import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerCostsRoutes } from './routes/costs.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
-import { registerContentQualityRoutes } from './routes/content-quality.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerBackendRoutes } from './routes/backend.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
@@ -98,7 +96,14 @@ function forwardToApiExt(paths: string[]): void {
 function forwardToApiLoop(paths: string[]): void {
   forwardTo('api-loop', paths);
 }
-function forwardTo(fn: 'api-ext' | 'api-loop', paths: string[]): void {
+/**
+ * The Security page's route groups run in `api-more` (release 2026-12-04 r2): api, api-ext
+ * and api-loop were each within 60 KB of their upload budgets with more of that work coming.
+ */
+function forwardToApiMore(paths: string[]): void {
+  forwardTo('api-more', paths);
+}
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more', paths: string[]): void {
   for (const path of paths) {
     app.all(path, (c) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
@@ -722,8 +727,14 @@ registerCliAuthRoutes(app);
 // endpoints delegate here.
 registerMcpOauthRoutes(app);
 
-// Closed-loop evolution + experiment routes.
-registerLessonsRoutes(app);
+// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-more
+// (api upload budget, 2026-12-04 r2); exact paths, so sync.ts's /v1/sync/lessons/:id stays here.
+forwardToApiMore([
+  '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
+  '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
+  '/v1/admin/lessons/approve-many', '/v1/admin/lessons/reject-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats',
+  '/v1/sync/lessons',
+]);
 registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
@@ -734,6 +745,17 @@ forwardToApiLoop([
   '/v1/admin/releases/:id',
   '/v1/admin/releases/:id/publish',
   '/v1/sdk/me/credits',
+]);
+// The quality gate and rollback (ADR 0102, quality-gate.ts): served by api-more (api, api-ext and
+// api-loop upload budgets, 2026-12-04).
+forwardToApiMore([
+  '/v1/admin/fixes/:id/quality',
+  '/v1/admin/fixes/:id/quality/recheck',
+  '/v1/admin/fixes/:id/quality/approve',
+  '/v1/admin/fixes/:id/revert',
+  '/v1/admin/releases/trains/:id/rollback',
+  '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
@@ -801,7 +823,12 @@ forwardToApiExt([
 ]);
 // Database health (advisors + stats, _shared/db-health.ts): served by api-ext (api size budget).
 forwardToApiExt(['/v1/admin/projects/:id/db-advisors']);
-registerContentQualityRoutes(app);
+// Content quality (content-quality.ts): served by api-more (api upload budget, 2026-12-04 r2).
+forwardToApiMore([
+  '/v1/admin/content-quality', '/v1/admin/content-quality/:id', '/v1/admin/content-quality/:id/regen',
+  '/v1/admin/content-quality/:id/resolve', '/v1/admin/content-quality/stats',
+  '/v1/admin/projects/:pid/content-quality/dismiss', '/v1/content-quality', '/v1/content-quality/callback',
+]);
 registerFeatureBoardRoutes(app);
 registerBackendRoutes(app);
 forwardToApiExt([
@@ -812,7 +839,7 @@ forwardToApiExt([
 // site-audit.ts (ADR 0040); deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/site-audit', '/v1/admin/projects/:id/site-audit/run']);
 // merge-queue.ts (ADR 0041); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/projects/:id/release-settings']);
+forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
 // pipeline.ts (console /pipeline); deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/pipeline/fix/:id']);
 // report-sentry.ts (close a closed report's Sentry issues from the report page); deploy size limit, 2026-10-30.
@@ -875,6 +902,8 @@ forwardToApiLoop([
   '/v1/admin/orgs/:orgId/break-even/overrides',
   '/v1/admin/orgs/:orgId/break-even/lines',
 ]);
+// who-fixes.ts (the console's "Who fixes your bugs, and who pays"): served by api-loop (api size budget, 2026-12-04).
+forwardToApiLoop(['/v1/admin/who-fixes']);
 // Store reviews as reports (store-review-intake.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop([
   '/v1/admin/projects/:id/store/reviews',
@@ -924,11 +953,15 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
   '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
+  // "Check again after each deploy" (ADR 0110 amendment).
+  '/v1/admin/projects/:pid/ux-site-check/after-deploy',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
   '/v1/admin/projects/:pid/ux-captures/automation/run',
   '/v1/admin/projects/:pid/ux-captures/automation/setup',
+  // Screens: "Check signed-in pages" (ux-capture-signed-in.ts, ADR 0110).
+  '/v1/admin/projects/:pid/ux-captures/signed-in',
 ]);
 // "Use the same GitHub access as <app>" (github-share.ts) and Connections for every app
 // (connections.ts): served by api-loop (api size budget, 2026-12-01).
@@ -1022,10 +1055,15 @@ forwardToApiLoop([
 forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
-// The security check for Supabase apps (ADR 0095); api size budget.
-forwardToApiLoop(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
-// The AI and agents scan (ADR 0101): agent skills, MCP configs, model calls; api size budget.
-forwardToApiLoop(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
+// The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):
+// the security check for Supabase apps (ADR 0095),
+forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
+// the AI and agents scan (ADR 0101): agent skills, MCP configs, model calls,
+forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
+// and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
+forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
+// Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
+forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

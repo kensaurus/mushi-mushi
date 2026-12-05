@@ -9,7 +9,8 @@
  *   - "Last seen" names the age (when a report last reinforced the rule);
  *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail;
  *   - a lesson no owner or admin has approved says "Waiting for approval" and offers Approve:
- *     agents don't see it until then (ADR 0089).
+ *     agents don't see it until then (ADR 0089). With `selected`, an owner or admin ticks
+ *     waiting rows and approves them together from the bar above the list.
  */
 
 import { useState } from 'react'
@@ -30,9 +31,19 @@ export interface LessonRuleRow {
   approved_at?: string | null
 }
 
-/** @internal Exported for tests. Active and not approved yet. */
+/** Active and not approved yet. */
 export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): boolean {
   return !row.retired_at && !row.approved_at
+}
+
+/**
+ * The row's second action, named for what it does (2026-12-04: a waiting lesson
+ * offered "Retire", as if it had been in use): Reject a waiting lesson, Retire
+ * an approved one, Restore a retired one.
+ */
+export function lessonRemoveVerb(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): 'Reject' | 'Retire' | 'Restore' {
+  if (row.retired_at) return 'Restore'
+  return lessonWaitsForApproval(row) ? 'Reject' : 'Retire'
 }
 
 /** @internal Exported for tests. A rule's severity as a glyph tone and a word. */
@@ -56,6 +67,9 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   approving = null,
   onApprove,
   canApprove = canEdit,
+  selected,
+  onToggleSelect,
+  appOf,
 }: {
   rows: readonly T[]
   retiring: string | null
@@ -66,6 +80,11 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   onApprove?: (row: T) => void
   /** Owners and admins only; members and viewers see the label but cannot approve. */
   canApprove?: boolean
+  /** Waiting rows ticked for "Approve selected"; with onToggleSelect, waiting rows get a checkbox. */
+  selected?: ReadonlySet<string>
+  onToggleSelect?: (row: T) => void
+  /** All apps: the app each lesson belongs to, shown above its rule. */
+  appOf?: (row: T) => string | null
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
@@ -85,10 +104,29 @@ export function LessonRuleRows<T extends LessonRuleRow>({
         const waiting = lessonWaitsForApproval(r)
         return (
           <li key={r.id} className="flex min-w-0 items-start gap-2 bg-surface px-2.5 py-1.5 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+            {selected && onToggleSelect && canApprove ? (
+              waiting ? (
+                <input
+                  type="checkbox"
+                  className="mt-1 h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  checked={selected.has(r.id)}
+                  onChange={() => onToggleSelect(r)}
+                  aria-label={`Select to approve: ${r.rule_text.slice(0, 80)}`}
+                  data-testid="lesson-select"
+                />
+              ) : (
+                <span className="w-3.5 shrink-0" aria-hidden="true" />
+              )
+            ) : null}
             <span className="mt-0.5 shrink-0" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
             <div className="min-w-0 flex-1">
+              {appOf && appOf(r) ? (
+                <p className="text-2xs font-semibold text-fg-secondary" data-testid="lesson-app">
+                  {appOf(r)}
+                </p>
+              ) : null}
               <p className={`text-xs font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
                 {r.rule_text}
               </p>
@@ -119,6 +157,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             {waiting && onApprove ? (
               <Btn
                 size="sm"
+                // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
+                variant={selected ? 'ghost' : 'primary'}
                 className="shrink-0"
                 disabled={approving === r.id || !canApprove}
                 loading={approving === r.id}
@@ -133,10 +173,18 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               variant="ghost"
               className="shrink-0"
               disabled={retiring === r.id || !canEdit}
-              title={canEdit ? (r.retired_at ? 'Use this rule again' : 'Stop using this rule') : 'Viewers can read lessons but cannot change them.'}
+              title={
+                canEdit
+                  ? r.retired_at
+                    ? 'Use this rule again'
+                    : waiting
+                      ? 'Agents never read this lesson'
+                      : 'Stop using this rule'
+                  : 'Viewers can read lessons but cannot change them.'
+              }
               onClick={() => onRetire(r)}
             >
-              {r.retired_at ? 'Restore' : 'Retire'}
+              {lessonRemoveVerb(r)}
             </Btn>
             <button
               type="button"

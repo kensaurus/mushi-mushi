@@ -146,7 +146,7 @@ function AlertCard({
       <span className="text-xs leading-snug text-fg-secondary">{alert.detail}</span>
       <span className="mt-auto flex items-end justify-between gap-2 pt-1">
         <span className="leading-none">
-          <span className="font-mono text-lg font-bold text-fg tabular-nums">{alert.metric.value}</span>
+          <span className="text-lg font-bold text-fg tabular-nums">{alert.metric.value}</span>
           {/* A word unit is its own word ("4 hits"); a margin alone read "4hits" to a screen reader. */}
           <span className={`${metricUnitSpaced(alert.metric.unit) ? '' : 'ml-0.5 '}text-2xs font-semibold text-fg-secondary`}>
             {metricUnitSpaced(alert.metric.unit) ? ` ${alert.metric.unit}` : alert.metric.unit}

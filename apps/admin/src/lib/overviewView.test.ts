@@ -45,3 +45,16 @@ describe('splitBySessions (round-3 sweep)', () => {
     expect(idle).toEqual([cards[0], cards[2]])
   })
 })
+
+// Screens check 2026-12-04: a green "Healthy" above "Recipe · Needs attention" on the same card.
+describe('Healthy beside the recipe', () => {
+  it('is not said when the recipe needs attention or has an error', () => {
+    const c = card()
+    expect(healthBadgeLabel(c, 'ok')).toBe('Healthy')
+    expect(healthBadgeLabel(c, 'ok', 'ok')).toBe('Healthy')
+    expect(healthBadgeLabel(c, 'ok', 'drift')).toBeNull()
+    expect(healthBadgeLabel(c, 'ok', 'error')).toBeNull()
+    // A real problem badge still shows whatever the recipe says.
+    expect(healthBadgeLabel(card({ critical_reports: 1 }), 'critical', 'drift')).toBe('1 critical')
+  })
+})

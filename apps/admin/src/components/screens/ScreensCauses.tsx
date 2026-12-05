@@ -24,12 +24,17 @@
  *          is shown greyed at the end with its date, never counted. A cause
  *          where screens disagree says so: it lists the screens it compares,
  *          not screens it was "seen on" (R15). `?finding=<key>` opens a cause.
+ *
+ *          Owner 2026-12-04 ("why are all the screens still so low score?"):
+ *          a cause whose bug's fix shipped after the check is listed apart,
+ *          "Fixed since this check: check again to confirm", with its PR, and
+ *          not counted; it no longer reads as an open serious problem.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Card } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
-import { causeDismissed, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
+import { causeCounted, causeDismissed, causeFixedSince, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 
 export type CauseFilter = 'all' | 'serious' | 'many'
@@ -64,11 +69,13 @@ export function ScreensCauses({
   onFilter: (f: CauseFilter) => void
   onOpenScreen: (key: string) => void
   /** Where a verdict is saved: the app, the check shown, and what to do after. Absent: no verdict buttons. */
-  verdicts?: { projectId: string; runId: string; onChanged: () => void } | null
+  verdicts?: Verdicts | null
   /** `?finding=<key>`: the cause to open and scroll to. */
   focusFinding?: string | null
 }) {
-  const live = causes.filter((c) => !causeDismissed(c))
+  const checkedAt = verdicts?.checkedAt ?? null
+  const live = causes.filter((c) => causeCounted(c, checkedAt))
+  const fixed = causes.filter((c) => !causeDismissed(c) && causeFixedSince(c, checkedAt))
   const setAside = causes.filter(causeDismissed)
   // A linked finding is always on screen, even past the first five.
   const linkedAt = focusFinding ? live.findIndex((c) => c.patternKey === focusFinding) : -1
@@ -99,7 +106,7 @@ export function ScreensCauses({
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-fg-muted">{setAside.length ? 'None left: every one is marked not a problem.' : 'None in this check.'}</p>
+          <p className="text-sm text-fg-muted">{fixed.length ? 'None left open: the rest were fixed since this check, or marked not a problem.' : setAside.length ? 'None left: every one is marked not a problem.' : 'None in this check.'}</p>
         )}
         {live.length > FIRST ? (
           <button
@@ -108,6 +115,18 @@ export function ScreensCauses({
             className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline" onClick={() => setAll((v) => !v)} data-testid="screens-causes-all">
             {all ? `Show the first ${FIRST}` : `Show all ${live.length}`}
           </button>
+        ) : null}
+        {fixed.length ? (
+          <details className="mt-3 border-t border-edge-subtle pt-3" open={fixed.some((c) => c.patternKey === focusFinding)} data-testid="screens-causes-fixed">
+            <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-fg-secondary max-sm:min-h-10">
+              Fixed since this check ({fixed.length}): check again to confirm
+            </summary>
+            <ol className="mt-2 flex flex-col divide-y divide-edge-subtle">
+              {fixed.map((c) => (
+                <CauseRow key={c.patternKey} cause={c} rows={rows} onOpenScreen={onOpenScreen} verdicts={verdicts ?? null} focused={c.patternKey === focusFinding} fixed />
+              ))}
+            </ol>
+          </details>
         ) : null}
         {setAside.length ? (
           <details className="mt-3 border-t border-edge-subtle pt-3" open={setAside.some((c) => c.patternKey === focusFinding)} data-testid="screens-causes-set-aside">
@@ -136,12 +155,15 @@ function CauseRow({
   onOpenScreen,
   verdicts,
   focused,
+  fixed = false,
 }: {
   cause: UxScorecardCause
   rows: ScreensCausesRows
   onOpenScreen: (key: string) => void
-  verdicts: { projectId: string; runId: string; onChanged: () => void } | null
+  verdicts: Verdicts | null
   focused: boolean
+  /** Its fix shipped since the check: an OK mark, not a red one. */
+  fixed?: boolean
 }) {
   const [more, setMore] = useState(focused)
   const [listOpen, setListOpen] = useState(false)
@@ -150,7 +172,7 @@ function CauseRow({
     if (focused) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [focused])
   const screens = causeScreenList(c, rows)
-  const serious = causeIsSerious(c)
+  const serious = causeIsSerious(c) && !fixed
   const disagree = c.kind === 'contradiction'
   const { short, detail } = splitCauseTitle(c.title)
   const id = `cause-${c.patternKey.replace(/[^a-z0-9_-]/gi, '-')}`
@@ -173,16 +195,16 @@ function CauseRow({
             ▸
           </span>
         </button>
-        <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
+        <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${fixed ? DOT_TONE.ok : serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
         <p className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-sm font-semibold text-fg">
-          <span className="sr-only">{serious ? 'Serious: ' : 'Other: '}</span>
+          <span className="sr-only">{fixed ? 'Fixed since this check: ' : serious ? 'Serious: ' : 'Other: '}</span>
           {/* One line from sm up (whole on hover); two on a phone, where one line is a few words. */}
           <span className="min-w-0 wrap-break-word max-sm:line-clamp-2 sm:truncate" title={short}>
             {short}
           </span>
           {disagree ? <Badge className="shrink-0">Screens disagree</Badge> : null}
         </p>
-        {verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} compact /> : null}
+        {verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} compact /> : null}
       </div>
       {c.mark && causeDismissed(c) ? <p className={`${indent} text-xs text-fg-muted`}>{markLine(c.mark)}</p> : null}
       {/* Line two: the fix, then where it was seen (the title keeps line one's room). */}
@@ -233,3 +255,6 @@ function CauseRow({
 }
 
 type ScreensCausesRows = ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>>
+
+/** Where a verdict is saved, and when the check shown started (a fix after it is "fixed since this check"). */
+type Verdicts = { projectId: string; runId: string; onChanged: () => void; checkedAt?: string | null }

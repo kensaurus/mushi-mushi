@@ -37,32 +37,24 @@ export function releaseIsEmpty(r: Pick<HomeRelease, 'stations' | 'train'>): bool
   return !r.train && r.stations.every((s) => s.count === 0 && s.stuck === 0)
 }
 
-/**
- * @internal Exported for tests.
- * What the stations count, when it could be read as the open-bug bar or the week's deploys:
- * "54 waiting + 6 being written" sat beside "53 open bugs", and "Deployed 0" beside "51 deploys
- * seen this week" (scorecard 2026-12-02). The stations follow Mushi fix work, so they say so.
- */
-export function releaseScopeNote(r: Pick<HomeRelease, 'stations' | 'waiting'>): string {
-  const inFlight = r.stations.filter((s) => s.id === 'waiting' || s.id === 'fix').reduce((n, s) => n + s.count, 0)
-  const open = r.waiting?.total
-  const differs = open != null && open !== inFlight
-  return differs
-    ? `The stations follow Mushi fix work (${inFlight} on the way), so Deployed counts fixes, not every deploy. Open bugs (${open}) counts bugs still waiting on a decision.`
-    : 'The stations follow Mushi fix work, so Deployed counts fixes, not every deploy.'
-}
+/** The stations before a merge: the work still on its way. */
+const IN_PROGRESS: ReadonlySet<string> = new Set(['waiting', 'fix', 'ci', 'train'])
 
 /**
  * @internal Exported for tests.
- * One status line from the stations' own stuck counts. Health read "Passing" in green while the
+ * One status line from the stations' own counts. Health read "Passing" in green while the
  * stations carried "11 stuck" and "16 stuck" in small type (scorecard 2026-12-02): the stuck work
- * is said once, in words, where the release is. Null when nothing is stuck.
+ * is said once, in words, where the release is. It leads with the total in progress, so the line
+ * adds up with the stations above it: "55 stuck" beside stations of 12 + 43 + 1 + 4 read as a
+ * wrong sum, and a footnote had to explain it (scorecard 2026-12-03). Null when nothing is stuck.
  */
 export function releaseStuckLine(stations: HomeRelease['stations']): string | null {
   const stuck = stations.filter((s) => s.stuck > 0)
   const total = stuck.reduce((n, s) => n + s.stuck, 0)
   if (total === 0) return null
-  return `${total} stuck: ${stuck.map((s) => `${s.stuck} ${stationInSentence(s)}`).join(', ')}.`
+  const inProgress = stations.filter((s) => IN_PROGRESS.has(s.id)).reduce((n, s) => n + s.count, 0)
+  const lead = inProgress > total ? `${inProgress} in progress, ${total} stuck` : `${total} stuck`
+  return `${lead}: ${stuck.map((s) => `${s.stuck} ${stationInSentence(s)}`).join(', ')}.`
 }
 
 /** A station's label mid-sentence: "waiting for a fix", "in CI" (lowercasing the acronym read "1 cI"). */
@@ -91,7 +83,6 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                   </p>
                 )}
                 <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />
-                <p className="text-2xs text-fg-muted" data-testid="home-release-scope">{releaseScopeNote(r)}</p>
               </>
             )}
             <div className="grid gap-2 text-xs text-fg-secondary sm:grid-cols-2">

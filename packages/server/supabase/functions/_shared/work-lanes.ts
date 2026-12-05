@@ -133,7 +133,7 @@ export function laneConfigFromRow(row: {
  * never sees an unknown key. `min_severity` (the drain floor) is server-only
  * the same way: the claim route applies it.
  */
-export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null; agent?: LaneAgent | null }
+export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: LaneTakes | null; agent?: LaneAgent | null }
 
 /**
  * The coding agent a lane runs (work_lanes.agent, ADR 0080); null = the
@@ -151,6 +151,21 @@ export type LaneAgent = (typeof LANE_AGENTS)[number]
  */
 export const MIN_SEVERITIES = ['critical', 'high', 'medium'] as const
 export type MinSeverity = (typeof MIN_SEVERITIES)[number]
+
+/**
+ * A fix lane's "Takes" setting, stored in work_lanes.min_severity (migration
+ * 20261204430000): a severity floor, or `queue_only`: the lane takes only
+ * reports someone queued for it and never a fresh one, whatever its severity
+ * (2026-12-04: "Critical only" still took a fresh critical test report).
+ */
+const QUEUE_ONLY = 'queue_only' as const
+const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY] as const
+type LaneTakes = (typeof LANE_TAKES)[number]
+
+/** True when the lane takes only its queue: the claim reads no ranked report at all. */
+export function takesQueueOnly(minSeverity: string | null | undefined): boolean {
+  return minSeverity === QUEUE_ONLY
+}
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
@@ -172,10 +187,10 @@ export function parseLaneSettings(raw: unknown): Parsed<LaneSettings> {
     out.review_model = reviewModel as string | null
   }
   if (minSeverity !== undefined) {
-    if (minSeverity !== null && (typeof minSeverity !== 'string' || !(MIN_SEVERITIES as readonly string[]).includes(minSeverity))) {
-      return { ok: false, message: `min_severity must be one of ${MIN_SEVERITIES.join(', ')}, or null for every severity.` }
+    if (minSeverity !== null && (typeof minSeverity !== 'string' || !(LANE_TAKES as readonly string[]).includes(minSeverity))) {
+      return { ok: false, message: `min_severity must be one of ${LANE_TAKES.join(', ')}, or null for every severity.` }
     }
-    out.min_severity = minSeverity as MinSeverity | null
+    out.min_severity = minSeverity as LaneTakes | null
   }
   if (Object.keys(rest).length === 0) {
     return Object.keys(out).length === 0 ? { ok: false, message: `Send at least one of ${[...LANE_VERBS, ...SERVER_ONLY_SETTINGS].join(', ')}.` } : { ok: true, value: out }
@@ -233,7 +248,7 @@ export function hostGuardsFrom(raw: unknown): HostGuards {
 
 // ── What the daemon sends ───────────────────────────────────────────────────
 
-export const HOST_STATES = ['starting', 'working', 'idle', 'paused', 'mem-wait', 'gh-quota-wait', 'auth-wait', 'slot-wait', 'backoff', 'stopped', 'draining', 'not-ready', 'switching-account'] as const
+export const HOST_STATES = ['starting', 'working', 'idle', 'paused', 'mem-wait', 'gh-quota-wait', 'auth-wait', 'slot-wait', 'backoff', 'stopped', 'draining', 'not-ready', 'switching-account', 'account-wait'] as const
 export const MAX_LANES_PER_HOST = 20
 
 export interface HeartbeatLane {
@@ -252,10 +267,11 @@ export interface HeartbeatLane {
  * amendment 2026-10-28): `fresh_eyes`, a first-time user test the console
  * queued; `fresh_eyes_persona`, it forwards the persona such a test plays
  * (ADR 0073); `screens_capture`, it found adb and an Android emulator and
- * takes Screens captures of phone apps (ADR 0079). A daemon that predates the
- * list sends none and is offered none.
+ * takes Screens captures of phone apps (ADR 0079); `screens_web`, its mushi-ux
+ * takes a website's signed-in pages in its own browser (ADR 0110). A daemon
+ * that predates the list sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture'] as const
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
 export const HOST_CAN = ['cursor_login', 'lane_agent'] as const
@@ -556,10 +572,11 @@ export const REPORT_INFRA_FAILURES_MAX = 8
 export const REPORT_INFRA_WINDOW_MS = 24 * 3_600_000
 
 /** Reports with REPORT_INFRA_FAILURES_MAX runs or more that ended infra inside the window. */
-export function infraLoopingReports(rows: ReadonlyArray<{ report_id: string | null; failure_kind: string | null; finished_at: string | null }>, now: Date): Set<string> {
+export function infraLoopingReports(rows: ReadonlyArray<{ report_id: string | null; failure_kind: string | null; finished_at: string | null; account_spent?: boolean | null }>, now: Date): Set<string> {
   const n = new Map<string, number>()
   for (const r of rows) {
-    if (!r.report_id || r.failure_kind !== 'infra' || !r.finished_at) continue
+    // ADR 0109: a run a spent Cursor account refused says nothing about the report.
+    if (!r.report_id || r.failure_kind !== 'infra' || !r.finished_at || r.account_spent) continue
     const at = Date.parse(r.finished_at)
     if (Number.isFinite(at) && now.getTime() - at < REPORT_INFRA_WINDOW_MS) n.set(r.report_id, (n.get(r.report_id) ?? 0) + 1)
   }
@@ -581,14 +598,18 @@ const INFRA_BACKOFF_MAX_MS = 30 * 60_000
  * `recent` is the lane's finished claims, newest first.
  */
 export function laneInfraBackoff(
-  recent: ReadonlyArray<{ failure_kind: string | null; detail: string | null; finished_at: string | null }>,
+  recent: ReadonlyArray<{ failure_kind: string | null; detail: string | null; finished_at: string | null; account_spent?: boolean | null }>,
   now: Date,
 ): string | null {
+  // ADR 0109: a refusal by one of the worker's Cursor accounts set that account aside; the worker
+  // already sends the next run to another, so it neither counts nor breaks the streak.
+  const counted = recent.filter((r) => !r.account_spent)
   let streak = 0
-  for (const r of recent) {
+  for (const r of counted) {
     if (r.failure_kind === 'infra' || AGENT_UNAVAILABLE.test(r.detail ?? '')) streak++
     else break
   }
+  recent = counted
   const newest = recent[0]?.finished_at ? Date.parse(recent[0].finished_at) : NaN
   if (streak < 2 || !Number.isFinite(newest)) return null
   const until = newest + Math.min(INFRA_BACKOFF_MS * 2 ** (streak - 2), INFRA_BACKOFF_MAX_MS)
@@ -641,6 +662,12 @@ export interface ClaimDone {
   detail: string | null
   /** A conflict run's pushed merge commit. */
   headAfter: string | null
+  /**
+   * ADR 0109: the worker's Cursor account the run billed, and whether that
+   * account refused it as spent (then the report goes back to the front and
+   * the run counts against neither the lane nor the report).
+   */
+  account: { id: string; spent: boolean } | null
 }
 
 export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
@@ -659,11 +686,86 @@ export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
   if (b.outcome === 'pushed' && !headAfter) return { ok: false, message: 'A pushed outcome needs headAfter, the 40-hex sha of the merge commit.' }
   if (b.outcome === 'gone' && (typeof b.detail !== 'string' || !b.detail.trim())) return { ok: false, message: 'A gone outcome needs detail: how the worker knows the report is already fixed.' }
   const detail = typeof b.detail === 'string' ? b.detail.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, 1000) : null
-  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter } }
+  let account: ClaimDone['account'] = null
+  if (b.account != null) {
+    const a = b.account as Record<string, unknown>
+    if (typeof a !== 'object' || typeof a.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(a.id) || typeof a.spent !== 'boolean') return { ok: false, message: 'account must be { id, spent }.' }
+    if (a.spent && b.outcome !== 'failed') return { ok: false, message: 'A spent account goes with a failed run only.' }
+    account = { id: a.id, spent: a.spent }
+  }
+  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter, account } }
 }
 
 /** True when this infra failure may put the report back in the queue on its own (no automatic requeue in the window). */
 export function mayAutoRequeue(done: Pick<ClaimDone, 'failureKind'>, earlierAuto: ReadonlyArray<{ claimed_at: string }>, now: Date): boolean {
   if (done.failureKind !== 'infra') return false
   return !earlierAuto.some((c) => now.getTime() - Date.parse(c.claimed_at) < AUTO_REQUEUE_WINDOW_MS)
+}
+
+// ── Cursor accounts on a worker (ADR 0109) ──────────────────────────────────
+
+/** A column this database does not have yet (the migration is not applied): read without it. */
+export function missingColumn(e: { code?: string; message?: string } | null | undefined): boolean {
+  return !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|Could not find the .* column/i.test(e.message ?? ''))
+}
+
+/** A select with new columns, and the same select without them when the migration is not applied yet. */
+export async function selectWithFallback<T>(query: (columns: string) => PromiseLike<{ data: T | null; error: { code?: string; message?: string } | null }>, columns: string, without: string): Promise<{ data: T | null; error: { code?: string; message?: string } | null }> {
+  const first = await query(columns)
+  return missingColumn(first.error) ? query(without) : first
+}
+
+export const ROUTING_CAP_MIN = 50
+export const ROUTING_CAP_MAX = 100
+const ROUTING_ACCOUNT_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/** One account's settings, as stored (`work_hosts.account_routing`) and sent in the heartbeat answer. */
+export interface AccountRoutingEntry {
+  id: string
+  priority: number
+  enabled: boolean
+  capFirst: number
+  capOther: number
+}
+
+export interface AccountRouting {
+  paused: boolean
+  allowUnmetered: boolean
+  accounts: AccountRoutingEntry[]
+}
+
+/**
+ * The console's routing settings for one machine, checked field by field.
+ * `known` is the account ids the machine reported: a setting for an id it
+ * does not have is refused, so a typo never silently does nothing.
+ */
+export function parseAccountRoutingInput(raw: unknown, known: ReadonlySet<string>): Parsed<AccountRouting> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send { paused, allowUnmetered, accounts }.' }
+  const d = raw as Record<string, unknown>
+  if (typeof d.paused !== 'boolean') return { ok: false, message: 'paused must be true or false.' }
+  if (typeof d.allowUnmetered !== 'boolean') return { ok: false, message: 'allowUnmetered must be true or false.' }
+  if (!Array.isArray(d.accounts) || d.accounts.length > 8) return { ok: false, message: 'accounts must be a list of at most 8.' }
+  const accounts: AccountRoutingEntry[] = []
+  for (const a of d.accounts as Array<Record<string, unknown>>) {
+    const id = typeof a?.id === 'string' ? a.id : ''
+    if (!ROUTING_ACCOUNT_ID_RE.test(id)) return { ok: false, message: 'Each account needs its id.' }
+    if (!known.has(id)) return { ok: false, message: `This machine has no Cursor account "${id}". Refresh the page; the machine reports its accounts every minute.` }
+    if (accounts.some((x) => x.id === id)) return { ok: false, message: `The account "${id}" is listed twice.` }
+    if (typeof a.priority !== 'number' || !Number.isInteger(a.priority) || a.priority < 1 || a.priority > 99) return { ok: false, message: `${id}: the order must be a whole number from 1 to 99.` }
+    if (typeof a.enabled !== 'boolean') return { ok: false, message: `${id}: enabled must be true or false.` }
+    for (const k of ['capFirst', 'capOther'] as const) {
+      const v = a[k]
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < ROUTING_CAP_MIN || v > ROUTING_CAP_MAX) return { ok: false, message: `${id}: stop at a used percent from ${ROUTING_CAP_MIN} to ${ROUTING_CAP_MAX}.` }
+    }
+    accounts.push({ id, priority: a.priority, enabled: a.enabled, capFirst: Math.round((a.capFirst as number) * 10) / 10, capOther: Math.round((a.capOther as number) * 10) / 10 })
+  }
+  return { ok: true, value: { paused: d.paused, allowUnmetered: d.allowUnmetered, accounts } }
+}
+
+/** The stored settings as the heartbeat answer carries them; anything off-shape is null (the worker keeps its defaults). */
+export function accountRoutingFrom(stored: unknown): AccountRouting | null {
+  if (!stored || typeof stored !== 'object') return null
+  const known = new Set(Array.isArray((stored as { accounts?: unknown }).accounts) ? ((stored as { accounts: Array<{ id?: unknown }> }).accounts.map((a) => String(a?.id ?? ''))) : [])
+  const p = parseAccountRoutingInput(stored, known)
+  return p.ok ? p.value : null
 }

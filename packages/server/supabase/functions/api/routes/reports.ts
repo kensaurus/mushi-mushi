@@ -33,6 +33,10 @@ import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
+import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
+import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
+import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
+import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
@@ -637,6 +641,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
+    // `verdict=already_fixed` (ADR 0104): reports whose latest fix attempt
+    // says the bug is already fixed, so they can be closed together.
+    const verdictParam = c.req.query('verdict')?.trim() ?? '';
+    if (verdictParam && !(REPORT_VERDICT_FILTERS as readonly string[]).includes(verdictParam)) {
+      return c.json(
+        { ok: false, error: { code: 'VALIDATION_ERROR', message: `verdict must be one of: ${REPORT_VERDICT_FILTERS.join(', ')}` } },
+        400,
+      );
+    }
+    let verdictIds: string[] | null = null;
+    if (verdictParam === 'already_fixed') {
+      const found = await alreadyFixedReportIds(db, projectIds);
+      if ('error' in found) return dbError(c, { message: found.error });
+      verdictIds = found.ids;
+    }
+
     // Test, seed and sample reports stay out of the list, as they stay out of
     // the chips (open-bugs.ts), unless the person asks for test reports.
     const includeNonReal = sourceKindParam === 'test';
@@ -726,6 +746,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (sentryEnvParam) query = query.eq('sentry_environment', sentryEnvParam);
       if (sessionParam) query = query.eq('session_id', sessionParam);
       if (endUserParam) query = query.eq('end_user_id', endUserParam);
+      // No match is an empty list, never the whole list.
+      if (verdictIds) query = query.in('id', verdictIds.length ? verdictIds : ['00000000-0000-0000-0000-000000000000']);
       return query;
     };
 
@@ -746,7 +768,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -1256,6 +1278,24 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       ?.known_issues_search_enabled;
     const known_issues_search_enabled = !knownIssuesOptInRes.error && typeof optIn === 'boolean' ? optIn : null;
 
+    // A fix a local worker is running on it right now (ADR 0104): the close
+    // dialogs say closing stops it. null when none, or when it cannot be read.
+    let active_run: { lane: string | null; started_at: string } | null = null;
+    {
+      const { data: run } = await db
+        .from('work_claims')
+        .select('lane_id, claimed_at')
+        .eq('report_id', reportId)
+        .eq('status', 'active')
+        .gt('lease_until', new Date().toISOString())
+        .limit(1);
+      const row = ((run ?? []) as Array<{ lane_id: string; claimed_at: string }>)[0];
+      if (row) {
+        const { data: lane } = await db.from('work_lanes').select('name').eq('id', row.lane_id).maybeSingle();
+        active_run = { lane: (lane as { name?: string } | null)?.name ?? null, started_at: row.claimed_at };
+      }
+    }
+
     return c.json({
       ok: true,
       data: {
@@ -1307,6 +1347,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         anomalies: anomaliesRes.data ?? [],
         known_issues: knownIssuesRes.data ?? [],
         known_issues_search_enabled,
+        active_run,
       },
     });
   });
@@ -1314,6 +1355,30 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
   // "Search again" on "Others who hit this": run the known-issue lookup now
   // (developer index, then GitHub / Stack Overflow) and attach any results
   // not already on the report. Spends the project's own Firecrawl credits.
+  // "Check this commit" (ADR 0104): is the commit an agent named as the fix
+  // on the app's default branch? Reads only the commit that agent named, from
+  // the app's connected GitHub repositories. Closing stays the person's call.
+  app.post('/v1/admin/reports/:id/check-commit', jwtAuth, async (c) => {
+    const idParsed = parseUuidParam(c);
+    if (!idParsed.ok) return idParsed.error;
+    const reportId = idParsed.value;
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+    const { data: report, error } = await db.from('reports').select('id, project_id, created_at').eq('id', reportId).maybeSingle();
+    if (error) return dbError(c, error);
+    const access = report ? await userCanAccessProject(db, userId, report.project_id as string) : { allowed: false };
+    if (!report || !access.allowed) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    }
+    try {
+      const check = await checkVerdictCommit(db, report as { id: string; project_id: string; created_at: string | null });
+      return c.json({ ok: true, data: check });
+    } catch (err) {
+      log.warn('check-commit failed', { reportId, err: String(err) });
+      return c.json({ ok: false, error: { code: 'CHECK_FAILED', message: 'The check could not run. Try again in a minute.' } }, 503);
+    }
+  });
+
   app.post('/v1/admin/reports/:id/known-issues', jwtAuth, async (c) => {
     const idParsed = parseUuidParam(c);
     if (!idParsed.ok) return idParsed.error;
@@ -1625,9 +1690,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
     // `note`: why the change was made, kept as a team note (internal, never
     // sent to the reporter). MCP transition_status sends its `reason` here.
-    const teamNote = typeof body.note === 'string' ? body.note.trim() : '';
+    let teamNote = typeof body.note === 'string' ? body.note.trim() : '';
     if (teamNote.length > 4_000) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'note is at most 4000 chars' } }, 400);
+    }
+    // "How was it fixed?" from the close dialog (a commit, a PR link or a
+    // short note): kept as a team note with the close, so closing carries its
+    // evidence in one step (ADR 0104). Only with a close as fixed.
+    const fixedHow = typeof body.fixed_how === 'string' ? body.fixed_how.trim() : '';
+    if (fixedHow) {
+      if (fixedHow.length > 1_000) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'fixed_how is at most 1000 chars' } }, 400);
+      }
+      if (updates.status !== 'resolved' && updates.status !== 'fixed') {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'fixed_how goes with status "fixed"' } }, 400);
+      }
+      teamNote = [`How it was fixed: ${fixedHow}`, teamNote].filter(Boolean).join('\n\n');
     }
 
     if (typeof updates.status === 'string') {
@@ -1676,6 +1754,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', reportId)
       .in('project_id', projectIds)
       .single();
+    // The status before this change, read once (the stop-on-close below compares against it).
+    const statusBefore = (report as { status?: string | null } | null)?.status ?? null;
 
     if (typeof updates.closed_reason === 'string') {
       const targetStatus = (updates.status as string | undefined) ?? report?.status;
@@ -1685,18 +1765,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           400,
         );
       }
-      // A false alarm means Mushi's check was wrong. On a person's report it
-      // would dismiss their bug and tell them nothing.
-      if (
-        updates.closed_reason === 'false_alarm' &&
-        !closedReasonAllowed('false_alarm', (report as { source?: string | null } | null)?.source)
-      ) {
+      // The reasons Mushi sets itself (the backlog cap, an expiry) are not set by hand.
+      // "Test or false alarm" fits any report since 2026-12-04 (ADR 0104).
+      if (!closedReasonAllowed(updates.closed_reason, (report as { source?: string | null } | null)?.source)) {
         return c.json(
           {
             ok: false,
             error: {
               code: 'VALIDATION_ERROR',
-              message: 'closed_reason "false_alarm" is only for a report Mushi\'s own check filed',
+              message: `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
             },
           },
           400,
@@ -1752,6 +1829,20 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       });
     }
 
+    // Closing stops the fix still running on it (ADR 0104): a dismissed
+    // report's worker run used to go on until someone stopped it by hand.
+    let stoppedWork: CloseStop | null = null;
+    if (report && closesReport(toStoredStatus(statusBefore), updates.status)) {
+      const apiKeyId = c.get('authMethod') === 'apiKey' ? ((c.get('apiKeyId') as string | undefined) ?? null) : null;
+      const res = await stopWorkOnClose(db, [reportId], { now: new Date(), callerApiKeyId: apiKeyId, closedAs: String(updates.status), cancelCloud: cancelCloudAgentAttempt });
+      stoppedWork = res.byReport.get(reportId) ?? EMPTY_CLOSE_STOP;
+      for (const s of res.stopped) {
+        await logAudit(db, s.projectId, userId, 'fix_dispatch.cancelled', 'work_claim', s.id, {
+          source: 'report_closed', lane: s.lane, report_id: s.reportId, kind: s.kind, closed_as: updates.status,
+        }).catch(() => {});
+      }
+    }
+
     // The developer's own words go to the reporter verbatim, as a reply.
     if (report && reporterMessage) {
       const reply = await postReporterReply(db, {
@@ -1766,11 +1857,18 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (teamNote) {
       // A note for a report this caller cannot read must not look saved.
       if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
-      const saved = await postTeamNote(db, { projectId: report.project_id as string, reportId, body: teamNote, authorName: 'API key / MCP' });
-      if (!saved.ok) return c.json({ ok: false, error: { code: 'NOTE_NOT_SAVED', message: saved.error } }, 500);
+      const author = c.get('authMethod') === 'apiKey' ? 'API key / MCP' : 'Team';
+      const saved = await postTeamNote(db, { projectId: report.project_id as string, reportId, body: teamNote, authorName: author });
+      if (!saved.ok) {
+        // The status change already happened: say the change landed and the note did not.
+        if (Object.keys(updates).length > 0) {
+          return c.json({ ok: true, data: { stopped: stoppedWork, message: closeStopMessage(stoppedWork ?? EMPTY_CLOSE_STOP), note_saved: false, warning: `Saved, but the note was not: ${saved.error}. Add it as a team note.` } });
+        }
+        return c.json({ ok: false, error: { code: 'NOTE_NOT_SAVED', message: saved.error } }, 500);
+      }
     }
 
-    return c.json({ ok: true });
+    return c.json({ ok: true, data: { stopped: stoppedWork, message: stoppedWork ? closeStopMessage(stoppedWork) : null, ...(teamNote ? { note_saved: true } : {}) } });
   });
 
   // Bulk mutations on reports — drives the triage table's checkbox toolbar.
@@ -1785,6 +1883,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       value?: unknown;
       /** Close reason for a dismiss; the reporter message follows it ("spam" sends none). */
       reason?: unknown;
+      /** `close_fixed`: how they were fixed, one note kept on each report (ADR 0104). */
+      note?: unknown;
     } | null;
     if (!body || !Array.isArray(body.ids) || body.ids.length === 0) {
       return c.json(
@@ -1797,7 +1897,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'INVALID_INPUT', message: 'No valid ids' } }, 400);
     }
     const action = String(body.action ?? '');
-    const allowedActions = new Set(['set_status', 'set_severity', 'set_category', 'dismiss']);
+    // `close_fixed` (ADR 0104): "Close as fixed" with one shared note, e.g. every
+    // report an agent says is already fixed. Logged as set_status for undo.
+    const allowedActions = new Set(['set_status', 'set_severity', 'set_category', 'dismiss', 'close_fixed']);
     if (!allowedActions.has(action)) {
       return c.json(
         { ok: false, error: { code: 'INVALID_ACTION', message: `Unsupported action: ${action}` } },
@@ -1814,9 +1916,16 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
+    const closeNote = action === 'close_fixed' && typeof body.note === 'string' ? body.note.trim() : '';
+    if (closeNote.length > 1_000) {
+      return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: 'note is at most 1000 chars' } }, 400);
+    }
+
     const updates: Record<string, unknown> = {};
     if (action === 'dismiss') {
       updates.status = 'dismissed';
+    } else if (action === 'close_fixed') {
+      updates.status = 'fixed';
     } else if (action === 'set_status') {
       const allowed = new Set(['new', 'classified', 'fixing', 'fixed', 'dismissed']);
       if (!allowed.has(String(body.value))) {
@@ -1854,6 +1963,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (reasonVerdict.value !== undefined) updates.closed_reason = reasonVerdict.value;
     // Progress counts a bulk dismiss apart from one a person made one at a time.
     if (updates.status === 'dismissed') updates.closed_via = 'bulk';
+    // Fixed by hand records when, as the single-report PATCH does (time-to-fix, release notes).
+    if (updates.status === 'fixed') updates.fixed_at = new Date().toISOString();
 
     // Snapshot pre-update rows so we can fan out reputation events for status
     // transitions, identical to the per-row PATCH path. We also capture
@@ -1864,9 +1975,29 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, reporter_token_hash, status, severity, category, closed_reason')
       .in('id', ids)
       .in('project_id', projectIds);
-    const beforeMap = new Map((before ?? []).map((r) => [r.id, r]));
+    // Copies: the prior state for undo must not follow the rows after the update.
+    const beforeMap = new Map((before ?? []).map((r) => [r.id, { ...r }]));
+    // What each row did, for the result: ids the caller cannot see, and (for
+    // "Close as fixed") reports already closed, are listed with the reason.
+    const failed: Array<{ id: string; reason: string }> = ids
+      .filter((id) => !beforeMap.has(id))
+      .map((id) => ({ id, reason: 'Not found, or not in your apps.' }));
+    const skipped: Array<{ id: string; reason: string }> = [];
+    if (action === 'close_fixed') {
+      for (const [id, r] of beforeMap) {
+        if (closesReport(null, toStoredStatus(String(r.status ?? '')))) {
+          skipped.push({ id, reason: `Already closed (${toStoredStatus(String(r.status ?? ''))}).` });
+          beforeMap.delete(id);
+        }
+      }
+    }
     const allowedIds = [...beforeMap.keys()];
+    // Each row's status before this change, read once (the stop-on-close below compares against it).
+    const statusBefore = new Map(allowedIds.map((id) => [id, String(beforeMap.get(id)?.status ?? '')]));
     if (allowedIds.length === 0) {
+      if (action === 'close_fixed' && (skipped.length || failed.length)) {
+        return c.json({ ok: true, data: { updated: 0, ids: [], mutation_id: null, closed: 0, skipped, failed, stopped: null, message: 'Nothing closed: every report was already closed or not found.' } });
+      }
       return c.json(
         { ok: false, error: { code: 'NOT_FOUND', message: 'No reports matched' } },
         404,
@@ -1903,8 +2034,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .insert({
         admin_id: userId,
         project_id: firstProjectIdForLog,
-        action,
-        payload: { action, value: body.value ?? null, reason: updates.closed_reason ?? null, ids: allowedIds },
+        // The table's action check predates close_fixed; undo treats it as the status change it is.
+        action: action === 'close_fixed' ? 'set_status' : action,
+        payload: { action, value: action === 'close_fixed' ? 'fixed' : body.value ?? null, reason: updates.closed_reason ?? null, ids: allowedIds, ...(closeNote ? { note: closeNote } : {}) },
         prior_state: priorState,
         affected_count: allowedIds.length,
       })
@@ -1939,6 +2071,42 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // Closing stops the fixes still running on them (ADR 0104), in this same request.
+    let stoppedRuns = 0;
+    const stoppedLanes: string[] = [];
+    let stopFailed = 0;
+    let cloudStopped = 0;
+    let cloudLeft = 0;
+    if (typeof updates.status === 'string') {
+      const closing = allowedIds.filter((id) => closesReport(toStoredStatus(statusBefore.get(id)), updates.status));
+      if (closing.length) {
+        const res = await stopWorkOnClose(db, closing, { now: new Date(), closedAs: String(updates.status), cancelCloud: cancelCloudAgentAttempt });
+        for (const st of res.byReport.values()) {
+          stoppedRuns += st.stoppedRuns;
+          cloudStopped += st.cancelledDispatches + st.stoppedCloud;
+          cloudLeft += st.runningCloud;
+          for (const l of st.lanes) if (!stoppedLanes.includes(l)) stoppedLanes.push(l);
+          if (st.failed) stopFailed++;
+        }
+        for (const st of res.stopped) {
+          await logAudit(db, st.projectId, userId, 'fix_dispatch.cancelled', 'work_claim', st.id, {
+            source: 'report_closed', lane: st.lane, report_id: st.reportId, kind: st.kind, closed_as: updates.status, bulk: true,
+          }).catch(() => {});
+        }
+      }
+    }
+
+    // One shared note, kept on each report closed as fixed.
+    const noteMissing: Array<{ id: string; reason: string }> = [];
+    if (closeNote) {
+      for (const id of allowedIds) {
+        const row = beforeMap.get(id)!;
+        const saved = await postTeamNote(db, { projectId: row.project_id as string, reportId: id, body: `How it was fixed: ${closeNote}`, authorName: 'Team' });
+        if (!saved.ok) noteMissing.push({ id, reason: `Closed, but the note was not saved: ${saved.error}` });
+      }
+    }
+    const closed = allowedIds.length;
+
     const firstProjectId = beforeMap.values().next().value?.project_id ?? '';
     await logAudit(db, firstProjectId, userId, 'report.triaged', 'report', undefined, {
       action,
@@ -1947,11 +2115,31 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       count: allowedIds.length,
       ids: allowedIds,
       mutation_id: mutationId,
+      ...(stoppedRuns ? { stopped_runs: stoppedRuns } : {}),
     });
+
+    const parts: string[] = [];
+    if (action === 'close_fixed') parts.push(`Closed ${closed} as fixed.`);
+    if (skipped.length) parts.push(`Skipped ${skipped.length}: already closed.`);
+    if (failed.length) parts.push(`${failed.length} not found or not in your apps.`);
+    if (noteMissing.length) parts.push(`The note was not saved on ${noteMissing.length}: add it as a team note.`);
+    if (stoppedRuns) parts.push(`Stopped ${stoppedRuns === 1 ? 'the fix' : `${stoppedRuns} fixes`} running on ${stoppedLanes.join(', ') || 'a worker'}.`);
+    if (cloudStopped) parts.push(`Stopped ${cloudStopped === 1 ? 'a cloud fix' : `${cloudStopped} cloud fixes`}.`);
+    if (cloudLeft) parts.push(`${cloudLeft === 1 ? 'A cloud agent' : `${cloudLeft} cloud agents`} may still finish, because the service has no stop. Close any PR it opens.`);
+    if (stopFailed) parts.push('Could not check every report for a running fix: look on Fix progress > Workers.');
 
     return c.json({
       ok: true,
-      data: { updated: allowedIds.length, ids: allowedIds, mutation_id: mutationId },
+      data: {
+        updated: allowedIds.length,
+        ids: allowedIds,
+        mutation_id: mutationId,
+        closed: typeof updates.status === 'string' && closesReport(null, updates.status) ? closed : 0,
+        skipped,
+        failed: [...failed, ...noteMissing],
+        stopped: { runs: stoppedRuns, lanes: stoppedLanes, cloud: cloudStopped, cloudLeft },
+        message: parts.length ? parts.join(' ') : null,
+      },
     });
   });
 
@@ -2026,6 +2214,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (action === 'dismiss' || action === 'set_status') {
         if (prev.status !== null) patch.status = prev.status;
         if (prev.closed_reason !== undefined) patch.closed_reason = prev.closed_reason;
+        // A bulk close as fixed stamped fixed_at (ADR 0104): back to an open status clears it, as PATCH does.
+        if (prev.status !== null && OPEN_AGAIN.has(prev.status)) patch.fixed_at = null;
       } else if (action === 'set_severity') {
         patch.severity = prev.severity;
       } else if (action === 'set_category') {

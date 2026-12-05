@@ -938,9 +938,9 @@ export interface WorkOptions {
 /** `gone`: the report is already fixed on the base branch (its own check no longer reproduces, or the agent found the fix there); it is closed, see work-recheck.ts. */
 type WorkResult = 'pr_opened' | 'no_change' | 'verdict' | 'timeout' | 'skipped' | 'stopped' | 'failed' | 'gone'
 
-/** @internal Exported for tests only. Where a local worker run happened, for the PR body (hashed host id, lane id). */
+/** @internal Exported for tests only. Where a local worker run happened, for the PR body (hashed host id, lane id, model; ADR 0102). */
 export function agentRunWhere(identity: AgentRunIdentity | undefined): string {
-  const parts = [identity?.hostId ? `host ${identity.hostId.slice(0, 12)}` : '', identity?.laneId ? `lane ${identity.laneId}` : ''].filter(Boolean)
+  const parts = [identity?.model ? `model ${identity.model}` : '', identity?.hostId ? `host ${identity.hostId.slice(0, 12)}` : '', identity?.laneId ? `lane ${identity.laneId}` : ''].filter(Boolean)
   return parts.length > 0 ? ` (${parts.join(', ')})` : ''
 }
 
@@ -1657,7 +1657,10 @@ export async function fetchCursorKeyAccount(key: string, fetchImpl: typeof fetch
  */
 export function cursorKeySignIn(a: CursorKeyAnswer): { state: AgentSignIn; detail: string; output: string } {
   if ('error' in a) return { state: 'unknown', detail: a.error, output: '' }
-  if (a.status === 401 || a.status === 403) return { state: 'signed_out', detail: `Cursor refused the API key (HTTP ${a.status})`, output: '' }
+  if (a.status === 401) return { state: 'signed_out', detail: 'Cursor refused the API key (HTTP 401): it is wrong, expired or deleted', output: '' }
+  // A fine-grained key with only "Cursor CLI and SDK" runs the agent but may not read its own account
+  // (P4, 2026-12-04): the worker cannot tell whose credits it spends, so it says which permission to add.
+  if (a.status === 403) return { state: 'signed_out', detail: 'Cursor refused the API key (HTTP 403): give the key the "Agents" permission too, so the worker can read which account it spends', output: '' }
   if (a.status !== 200) return { state: 'unknown', detail: `Cursor answered HTTP ${a.status}`, output: '' }
   return { state: 'signed_in', detail: 'logged in (API key)', output: a.email ? `Logged in as ${a.email} (API key)` : 'Logged in (API key)' }
 }

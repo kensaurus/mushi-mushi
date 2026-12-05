@@ -180,7 +180,7 @@ Before opening anything, Mushi Mushi rebuilds the advice. It opens only fixes it
 
 After the merge, Mushi Mushi measures each changed workflow once, even when two fixes changed the same file. The saving isn't counted twice.
 
-From the terminal, run `mushi runner fix --all` to preview and `mushi runner fix --all --apply` to open. Follow each repo with `mushi runner fix-status --bundle `. In your editor, use the MCP tools `preview_ci_cost_fix_rollout`, `apply_ci_cost_fix_rollout` and `get_ci_cost_fix_bundle`.
+From the terminal, run `mushi runner fix --all` to preview and `mushi runner fix --all --apply` to open. Follow each repo with `mushi runner fix-status --bundle <id>`. In your editor, use the MCP tools `preview_ci_cost_fix_rollout`, `apply_ci_cost_fix_rollout` and `get_ci_cost_fix_bundle`.
 
 ## When nothing has reported in
 

@@ -408,7 +408,7 @@ export function StoragePage() {
                       {r.name}
                       {isActive ? <span className="ml-1.5 text-3xs font-semibold text-fg-secondary">This app</span> : null}
                     </td>
-                    <td className="text-right font-mono tabular-nums">{r.objects.toLocaleString()}</td>
+                    <td className="text-right tabular-nums">{r.objects.toLocaleString()}</td>
                     <td className="pl-3 whitespace-nowrap">
                       {r.lastWrite ? (
                         <time dateTime={r.lastWrite} title={consoleDate(r.lastWrite, { time: true })} className="text-fg-muted">
@@ -425,7 +425,7 @@ export function StoragePage() {
             <tfoot>
               <tr className="font-semibold">
                 <td className="pt-1.5">All apps</td>
-                <td className="pt-1.5 text-right font-mono tabular-nums">
+                <td className="pt-1.5 text-right tabular-nums">
                   {usageList.reduce((n, r) => n + r.objects, 0).toLocaleString()}
                 </td>
                 <td />

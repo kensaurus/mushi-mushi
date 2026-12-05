@@ -226,6 +226,20 @@ describe('coalesce key carries the scope', () => {
     await m.apiFetch('/v1/admin/setup')
     expect(calls.filter((c) => c.url.endsWith('/v1/admin/setup'))).toHaveLength(2)
   })
+
+  // 2026-12-04: the header's AI-key badge and plan were re-read on every page view.
+  it('holds the AI-key badge and billing reads too, for longer than a page change', async () => {
+    const calls: Call[] = []
+    vi.stubGlobal('fetch', directoryFetch(calls))
+    const m = await freshModules()
+    await m.apiFetch('/v1/admin/privacy-status?project_id=p1')
+    await m.apiFetch('/v1/admin/billing')
+    await new Promise((r) => setTimeout(r, 250))
+    await m.apiFetch('/v1/admin/privacy-status?project_id=p1')
+    await m.apiFetch('/v1/admin/billing')
+    expect(calls.filter((c) => c.url.includes('/v1/admin/privacy-status'))).toHaveLength(1)
+    expect(calls.filter((c) => c.url.endsWith('/v1/admin/billing'))).toHaveLength(1)
+  })
 })
 
 describe('team project list is one read whatever the caller scope', () => {

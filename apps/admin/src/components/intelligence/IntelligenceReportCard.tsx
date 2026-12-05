@@ -41,7 +41,7 @@ export function IntelligenceReportCard({ report, onDownload }: Props) {
         <Stat label="Fix attempts" value={report.stats?.fixes?.total?.toLocaleString() ?? '—'} />
         <div title="Share of fix attempts that finished without errors this week.">
           <div className="text-3xs font-semibold text-fg-secondary">Completion</div>
-          <div className="mt-0.5 font-mono tabular-nums">
+          <div className="mt-0.5 tabular-nums">
             <Pct value={completionPct} precision={0} direction="higher-better" />
           </div>
         </div>
@@ -85,7 +85,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-3xs font-semibold text-fg-secondary">{label}</div>
-      <div className="mt-0.5 font-mono text-sm tabular-nums text-fg">{value}</div>
+      <div className="mt-0.5 text-sm tabular-nums text-fg">{value}</div>
     </div>
   )
 }

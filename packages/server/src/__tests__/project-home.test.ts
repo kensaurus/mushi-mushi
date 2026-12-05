@@ -198,7 +198,7 @@ describe('release', () => {
     // and "In train" was internal jargon. "47 Fixes, all stuck" sat beside
     // "3 fix PRs open" (live walk 2026-12-01): the station says what it counts.
     const labels = buildStations([stage('pr', 1, 0)]).map((s) => s.label)
-    expect(labels).toEqual(['Waiting for a fix', 'Being written or reviewed', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
+    expect(labels).toEqual(['Waiting for a fix', 'Being written or reviewed', 'CI', 'Waiting to merge', 'Fixes merged', 'Fixes deployed'])
   })
 
   it("adds up to Progress's Stuck: the stuck before a fix starts sit in Waiting for a fix (re-check 2026-12-01 night)", () => {
@@ -289,6 +289,19 @@ describe('buildNeedsYou', () => {
     // A stuck worker outranks a held PR: the PRs wait on it.
     const ranked = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: [stage('review', 4, 4, [group('hold', '4 PRs: The AI review says hold; a person decides', 4)])], sdk: null, workers: workers.slice(0, 1) })
     expect(ranked.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'pipeline_hold'])
+  })
+
+  // Scorecard 2026-12-03: the one primary button (the console gives it to the first row) sat on
+  // "host-a is offline", above 47 bugs that needed a decision and a red CI.
+  it('ranks a worker problem that holds no work up under the bugs that need you and a red CI', () => {
+    const offline = { id: 'host_offline:h1', severity: 'danger' as const, title: 'host-a is offline' }
+    const stuck = { id: 'run_stuck:c1', severity: 'danger' as const, title: 'a run has held an agent space for 4 h' }
+    const base = { projectId: 'p1', health: [sig('ci', 'bad')], criticalWaiting: 0, pipeline: null, sdk: null, fixQueue: { needs_you: 47 } }
+    expect(buildNeedsYou({ ...base, workers: [offline] }).map((i) => i.id)).toEqual(['fixes_need_you', 'ci_red', 'worker_host_offline:h1'])
+    // A run that holds work up still leads, and it is the worker row shown even when listed second.
+    const both = buildNeedsYou({ ...base, workers: [offline, stuck] })
+    expect(both.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'fixes_need_you', 'ci_red'])
+    expect(both[0]!.text).toContain('(1 more worker problem on Workers)')
   })
 
   // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.

@@ -229,7 +229,7 @@ export function DirectionCard({
                   {p.pass === null && p.problem && <span className="block text-2xs text-fg-muted">{p.problem}</span>}
                 </DataTableCell>
                 <DataTableCell align="right">
-                  <span className="block font-mono tabular-nums" data-testid="direction-contrast-ratio">
+                  <span className="block tabular-nums" data-testid="direction-contrast-ratio">
                     {formatRatio(p.ratio)}
                   </span>
                   <span className="block text-2xs text-fg-faint">≥{p.min}</span>

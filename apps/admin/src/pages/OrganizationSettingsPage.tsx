@@ -25,7 +25,7 @@ import { Badge,
   SelectField,
   Tooltip, } from '../components/ui'
 import { usePageCopy } from '../lib/copy'
-import { IconCheck, IconClock, IconCopy, IconNote, IconResend, IconTrash, IconUndo } from '../components/icons'
+import { IconCheck, IconClock, IconCopy, IconNote, IconResend, IconUndo } from '../components/icons'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
@@ -1105,15 +1105,21 @@ export function OrganizationSettingsPage() {
                           onClick={() => setPendingCancel(invite)}
                           aria-label={`Cancel invitation for ${invite.email}`}
                           title={`Cancel invitation for ${invite.email}`}
-                          className="px-2 text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
+                          className="text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
                         >
-                          <IconTrash />
+                          Cancel
                         </Btn>
                       ) : (
                         <Tooltip content="Only owners and admins can cancel invitations.">
                           <span className="inline-flex">
-                            <Btn size="sm" variant="ghost" disabled className="px-2 text-fg-faint">
-                              <IconTrash />
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              disabled
+                              aria-label={`Cancel invitation for ${invite.email}`}
+                              className="text-fg-faint"
+                            >
+                              Cancel
                             </Btn>
                           </span>
                         </Tooltip>

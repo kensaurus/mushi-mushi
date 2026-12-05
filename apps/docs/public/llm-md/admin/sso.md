@@ -61,9 +61,9 @@ it. Every domain you enter gets a DNS record to add, shown under
 
 | Record | Value |
 |--------|-------|
-| Name | `_mushi-verification.` |
+| Name | `_mushi-verification.<your domain>` |
 | Type | `TXT` |
-| Value | `mushi-domain-verification=` |
+| Value | `mushi-domain-verification=<token>` |
 
 Add the record at your DNS host, then press **Check**. DNS changes can take up
 to an hour to show. Once the record is found the domain shows **Verified** and

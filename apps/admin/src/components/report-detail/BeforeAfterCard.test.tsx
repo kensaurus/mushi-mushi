@@ -28,11 +28,11 @@ const report = {
   ],
 } as unknown as ReportDetail
 
-const render = () => {
+const render = (r: ReportDetail = report) => {
   const host = document.createElement('div')
   host.innerHTML = renderToStaticMarkup(
     <MemoryRouter>
-      <BeforeAfterCard report={report} />
+      <BeforeAfterCard report={r} />
     </MemoryRouter>,
   )
   return host
@@ -60,5 +60,34 @@ describe('BeforeAfterCard', () => {
     const after = render().querySelector('[data-testid="before-after-after"]')!
     expect(after.textContent).toContain('2 files changed, 12 lines — via mcp')
     expect(after.querySelector('a[href="https://example.test/pr/485"]')).not.toBeNull()
+  })
+
+  // Console walk 2026-12-04 (report page gap A): a fix shipped in a batch said "PR merged" and a red
+  // "CI failed" for its own closed PR, under a header that said it shipped in the batch.
+  it('a fix shipped in a batch PR names the batch, not its own closed PR as merged or its CI', () => {
+    const shipped = {
+      ...report,
+      status: 'fixed',
+      fix_attempts: [{
+        id: 'f1', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed', check_run_conclusion: 'failure',
+        merged_via_pr_number: 1698, merged_via_pr_url: 'https://github.com/o/r/pull/1698', files_changed: ['a.ts'],
+      }],
+    } as unknown as ReportDetail
+    const after = render(shipped).querySelector('[data-testid="before-after-after"]')!
+    expect(after.textContent).toContain('PR #1692 closed, folded into #1698 (merged)')
+    expect(after.textContent).not.toMatch(/PR merged|CI failure/)
+    expect(after.querySelector('a[href="https://github.com/o/r/pull/1698"]')?.textContent).toBe('Batch PR #1698 ↗')
+  })
+
+  it('folded and not merged yet says so, and a fix closed by hand is never called merged', () => {
+    const folded = {
+      ...report,
+      status: 'fixing',
+      custom_metadata: { folded_into: { pr_number: 1698 } },
+      fix_attempts: [{ id: 'f1', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed', check_run_conclusion: 'failure' }],
+    } as unknown as ReportDetail
+    expect(render(folded).querySelector('[data-testid="before-after-after"]')!.textContent).toContain('PR #1692 closed, folded into #1698 (not merged yet)')
+    const byHand = { ...report, status: 'fixed', fix_attempts: [{ id: 'f1', pr_url: null, pr_number: null, pr_state: null, agent: 'mcp' }] } as unknown as ReportDetail
+    expect(render(byHand).querySelector('[data-testid="before-after-after"]')!.textContent).not.toContain('PR merged')
   })
 })

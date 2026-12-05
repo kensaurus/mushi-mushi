@@ -870,7 +870,7 @@ export function ExplorePage() {
       </div>
     ) : null
   const mapReadout = (
-    <InlineProof className="min-w-0 !shrink truncate font-mono tabular-nums border-0 bg-transparent px-0 py-0">
+    <InlineProof className="min-w-0 !shrink truncate tabular-nums border-0 bg-transparent px-0 py-0">
       {nodes.length}/{allNodes.length} nodes · {edges.length}/{allEdges.length} edges
       {activeTab === 'graph' && folderView ? ` · ${folderView.boxes.length} boxes` : ''}
     </InlineProof>

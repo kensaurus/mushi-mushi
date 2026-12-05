@@ -6,6 +6,7 @@
  *   POST   /v1/admin/merge-queue        { fixIds: string[] } queue fixes' PRs to merge when they can
  *   GET    /v1/admin/merge-queue        ?projectId= the queue (active rows, and merges of the last 24 h)
  *   DELETE /v1/admin/merge-queue/:id    take a PR out of the queue
+ *   POST   /v1/admin/merge-queue/:id/restore  put it back (Undo), within 15 minutes of taking it out
  *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers?, autoDecide?, mergeWithoutCi? } (ADR 0044, 0055, 0083)
  *
  * The worker is `merge-queue` (cron every 5 minutes, and right after a
@@ -26,6 +27,7 @@ import { parsePrRepoRef } from '../../_shared/fix-merge.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
+import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
 
 const qlog = log.child('merge-queue-routes');
 
@@ -34,7 +36,11 @@ type Ctx = Context<{ Variables: Variables }>;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PER_REQUEST = 200;
 const ROW_COLUMNS =
-  'id, fix_attempt_id, project_id, repo, pr_number, state, detail, head_sha, queued_at, updated_at, merged_at, conflict_agents';
+  'id, fix_attempt_id, project_id, repo, pr_number, state, detail, head_sha, queued_at, updated_at, merged_at, conflict_agents, train_id, claimed_until';
+/** The detail a person's Remove writes; only such a row can be put back. */
+const REMOVED_BY_PERSON = 'Taken out of the queue.';
+/** How long after Remove a person can put the PR back with Undo. */
+const RESTORE_WINDOW_MS = 15 * 60_000;
 
 function runSoon(projectId: string): void {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -188,6 +194,22 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       .order('queued_at', { ascending: true })
       .limit(500);
     if (error) return dbError(c, error);
+    // A PR closed or merged since it was queued leaves the queue now, so the
+    // panel and its "next train leaves" line never count it (2026-12-04).
+    type QueueRead = Record<string, unknown> & {
+      id: string;
+      fix_attempt_id: string;
+      state: string;
+      head_sha: string | null;
+      train_id?: string | null;
+      claimed_until?: string | null;
+    };
+    const read = (data ?? []) as QueueRead[];
+    const settled = await settleClosedQueueRows(db, read).catch(() => new Map<string, never>());
+    const current: QueueRead[] = read.map((r) => {
+      const s = settled.get(r.id);
+      return s ? { ...r, state: s.state, detail: s.detail, merged_at: s.merged_at } : r;
+    });
     // Release trains (ADR 0044): the active ones and those of the last 24 h, and each app's cadence.
     const [{ data: trains }, { data: settings }] = await Promise.all([
       db
@@ -199,11 +221,11 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         .limit(100),
       releaseSettings(db, projectIds),
     ]);
-    const proofs = await rowProofs(db, (data ?? []) as Array<{ fix_attempt_id: string; head_sha: string | null }>);
+    const proofs = await rowProofs(db, current);
     return c.json({
       ok: true,
       data: {
-        rows: ((data ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string; head_sha: string | null }>).map((r) => ({
+        rows: current.map((r) => ({
           ...r,
           proof: proofs.get(`${r.fix_attempt_id}:${r.head_sha ?? ''}`) ?? { state: 'not_run', label: 'Proof: not run' },
         })),
@@ -282,7 +304,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const id = c.req.param('id') ?? '';
     if (!UUID_RE.test(id)) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Not a queue id.' } }, 400);
     const db = getServiceClient();
-    const { data: row, error } = await db.from('fix_merge_queue').select('id, project_id, state').eq('id', id).maybeSingle();
+    const { data: row, error } = await db.from('fix_merge_queue').select('id, project_id, state, repo, pr_number, fix_attempt_id').eq('id', id).maybeSingle();
     if (error) return dbError(c, error);
     if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not in the queue.' } }, 404);
     const access = await userCanAccessProject(db, userId, row.project_id);
@@ -290,11 +312,74 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const denied = denyViewerWrite(c, access.role, 'change the merge queue');
     if (denied) return denied;
     if (row.state === 'merged') return c.json({ ok: false, error: { code: 'ALREADY_MERGED', message: 'This pull request is already merged.' } }, 409);
+    const fromState = row.state;
     const { error: upErr } = await db
       .from('fix_merge_queue')
-      .update({ state: 'removed', detail: 'Taken out of the queue.', updated_at: new Date().toISOString(), claimed_until: null })
+      .update({ state: 'removed', detail: REMOVED_BY_PERSON, updated_at: new Date().toISOString(), claimed_until: null })
       .eq('id', id);
     if (upErr) return dbError(c, upErr);
-    return c.json({ ok: true, data: { id, state: 'removed' } });
+    // Taking a PR out of the queue changes what Mushi merges on its own: audited like queueing it (2026-12-04).
+    await logAudit(db, row.project_id, userId, 'settings.updated', 'fix_merge_queue', id, {
+      removed: true,
+      repo: row.repo ?? null,
+      pr_number: row.pr_number ?? null,
+      fix_attempt_id: row.fix_attempt_id ?? null,
+      from_state: fromState,
+    }).catch(() => {});
+    return c.json({ ok: true, data: { id, state: 'removed', restoreWithinMinutes: RESTORE_WINDOW_MS / 60_000 } });
+  });
+
+  // Undo for Remove (2026-12-04): a PR a person took out goes back in the
+  // queue, audited, within RESTORE_WINDOW_MS and only while it is still open.
+  app.post('/v1/admin/merge-queue/:id/restore', jwtAuth, async (c: Ctx) => {
+    const userId = c.get('userId') as string;
+    const id = c.req.param('id') ?? '';
+    if (!UUID_RE.test(id)) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Not a queue id.' } }, 400);
+    const db = getServiceClient();
+    const { data: row, error } = await db
+      .from('fix_merge_queue')
+      .select('id, project_id, state, detail, updated_at, repo, pr_number, fix_attempt_id')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) return dbError(c, error);
+    if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not in the queue.' } }, 404);
+    const access = await userCanAccessProject(db, userId, row.project_id);
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not in the queue.' } }, 404);
+    const denied = denyViewerWrite(c, access.role, 'change the merge queue');
+    if (denied) return denied;
+    if (row.state !== 'removed' || row.detail !== REMOVED_BY_PERSON) {
+      return c.json({ ok: false, error: { code: 'NOT_RESTORABLE', message: 'Only a pull request someone took out of the queue can be put back.' } }, 409);
+    }
+    const removedAt = Date.parse(row.updated_at ?? '');
+    if (!Number.isFinite(removedAt) || Date.now() - removedAt > RESTORE_WINDOW_MS) {
+      return c.json({ ok: false, error: { code: 'RESTORE_EXPIRED', message: `Undo works for ${RESTORE_WINDOW_MS / 60_000} minutes. Queue the fix again from its row.` } }, 409);
+    }
+    const { data: attempt, error: aErr } = await db.from('fix_attempts').select('pr_state, merged_at').eq('id', row.fix_attempt_id).maybeSingle();
+    if (aErr) return dbError(c, aErr);
+    if (attempt?.merged_at || attempt?.pr_state === 'merged') {
+      return c.json({ ok: false, error: { code: 'ALREADY_MERGED', message: 'This pull request is already merged.' } }, 409);
+    }
+    if (attempt?.pr_state === 'closed') {
+      return c.json({ ok: false, error: { code: 'PR_CLOSED', message: 'This pull request is closed. Reopen it on GitHub, then queue the fix again.' } }, 409);
+    }
+    // Compare-and-set: a second Undo, or a re-queue in between, changes nothing.
+    const { data: back, error: upErr } = await db
+      .from('fix_merge_queue')
+      .update({ state: 'queued', detail: 'Put back in the queue.', updated_at: new Date().toISOString(), claimed_until: null })
+      .eq('id', id)
+      .eq('state', 'removed')
+      .select('id');
+    if (upErr) return dbError(c, upErr);
+    if (!back || (back as unknown[]).length === 0) {
+      return c.json({ ok: false, error: { code: 'NOT_RESTORABLE', message: 'Only a pull request someone took out of the queue can be put back.' } }, 409);
+    }
+    await logAudit(db, row.project_id, userId, 'settings.updated', 'fix_merge_queue', id, {
+      restored: true,
+      repo: row.repo ?? null,
+      pr_number: row.pr_number ?? null,
+      fix_attempt_id: row.fix_attempt_id ?? null,
+    }).catch(() => {});
+    runSoon(row.project_id);
+    return c.json({ ok: true, data: { id, state: 'queued' } });
   });
 }

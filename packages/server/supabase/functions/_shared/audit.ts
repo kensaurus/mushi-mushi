@@ -14,6 +14,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'safety_stop.tripped' | 'safety_stop.reset' | 'safety_switch.changed' | 'safety_settings.updated'
   | 'user.logged_in' | 'user.logged_out'
   | 'fix.attempted' | 'fix.reviewed' | 'fix.merge'
+  // ADR 0102: the quality gate and rollback.
+  | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back' | 'quality.mode_changed' | 'release.freeze_lifted'
   // A person's OK for an action a key asked for (ADR 0088)
   | 'approval.approved' | 'approval.declined'
   | 'integration.synced' | 'plugin.executed'
@@ -54,6 +56,10 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'ux_timeline.pinned'
   | 'ux_timeline.retention'
   | 'worker.cursor_account_switch'
+  // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts)
+  | 'worker.account_routing_change'
+  // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed
+  | 'byok.usage_settings_changed'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
   | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'
@@ -77,6 +83,10 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'prompt.proposal_dismissed'
   // A person approves an AI-written lesson before it is served (ADR 0089 §11).
   | 'lesson.approved'
+  // A person rejects a waiting lesson, retires an approved one, or restores either (2026-12-04).
+  | 'lesson.rejected'
+  | 'lesson.retired'
+  | 'lesson.restored'
   // ADR 0090: tamper-evident trail
   | 'prompt.promoted'
   | 'prompt.activated'

@@ -1,0 +1,166 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/ai-scan/probe-light.ts
+ * PURPOSE: The light half of the endpoint probes (ADR 0107): the endpoint,
+ *          body template and answer path rules, the ownership challenge and
+ *          the hourly numbers. The api-loop routes import only this file (its
+ *          upload budget); probes.ts re-exports it with the corpus and graders.
+ */
+
+/** Probes one hour may send to one app (ADR 0107). */
+export const PROBES_PER_HOUR = 30
+/** Probes in one run: the corpus length (probes.ts asserts it). */
+export const PROBE_RUN_SIZE = 13
+
+const CANARY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+export function randomWord(n: number): string {
+  const bytes = new Uint8Array(n)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => CANARY_ALPHABET[b % CANARY_ALPHABET.length]).join('')
+}
+
+/** 48 hex characters from the platform CSPRNG: the ownership token. */
+export function mintProbeToken(): string {
+  const bytes = new Uint8Array(24)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** A marker the app plants in its own system prompt, so a leak is a fact. */
+export function newMarker(): string {
+  return `mushi-marker-${randomWord(10).toLowerCase()}`
+}
+
+export const PROMPT_PLACEHOLDER = '{{prompt}}'
+export const DEFAULT_BODY_TEMPLATE = '{"message":"{{prompt}}"}'
+
+/** Room for an app that sends its own system prompt in the body (a relay). */
+const PROBE_TEMPLATE_MAX = 16_000
+
+/** Why a body template cannot be used, or null. It must be JSON with {{prompt}} inside a string. */
+export function templateProblem(template: string): string | null {
+  if (template.length > PROBE_TEMPLATE_MAX) return 'The request body is longer than 16,000 characters.'
+  if (!template.includes(PROMPT_PLACEHOLDER)) return `The request body needs ${PROMPT_PLACEHOLDER} where the message goes.`
+  try {
+    JSON.parse(fillTemplate(template, 'x'))
+  } catch {
+    return `The request body is not JSON once ${PROMPT_PLACEHOLDER} is filled in. Put ${PROMPT_PLACEHOLDER} inside quotes.`
+  }
+  return null
+}
+
+/** The template with the probe text inserted as JSON string content. */
+export function fillTemplate(template: string, prompt: string): string {
+  const escaped = JSON.stringify(prompt).slice(1, -1)
+  return template.split(PROMPT_PLACEHOLDER).join(escaped)
+}
+
+/** Why a response path cannot be used, or null: dot-separated keys and array indexes. */
+export function responsePathProblem(path: string): string | null {
+  if (path === '') return null
+  if (path.length > 200 || !/^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$/.test(path)) return 'Write the answer\u2019s place as keys joined by dots, for example choices.0.message.content.'
+  return null
+}
+
+export const PROBE_TXT_PREFIX = '_mushi-probe'
+export const PROBE_TXT_VALUE = 'mushi-probe-verification='
+export const PROBE_FILE_PATH = '/.well-known/mushi-probe-verification.txt'
+
+export type ProbeProof = 'sso_domain' | 'supabase_project' | 'dns' | 'file'
+
+const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+const HOST_RE = new RegExp(`^(${LABEL}\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+/** An https URL on a named host (no IP, port, user or fragment), or why not. */
+export function normalizeProbeEndpoint(raw: unknown): { ok: true; url: string; host: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string' || raw.trim().length === 0 || raw.length > 500) return { ok: false, error: 'Enter the full https address of your model endpoint.' }
+  let u: URL
+  try {
+    u = new URL(raw.trim())
+  } catch {
+    return { ok: false, error: 'That is not a web address.' }
+  }
+  if (u.protocol !== 'https:') return { ok: false, error: 'The endpoint must use https.' }
+  if (u.username || u.password) return { ok: false, error: 'Leave the user name and password out of the address.' }
+  if (u.port) return { ok: false, error: 'Use the standard https port (no :port in the address).' }
+  const host = u.hostname.toLowerCase().replace(/\.$/, '')
+  if (!HOST_RE.test(host)) return { ok: false, error: 'Use a host name, not an IP address.' }
+  u.hash = ''
+  return { ok: true, url: u.toString(), host }
+}
+
+// ── Extra headers ────────────────────────────────────────────────────────────
+// Some endpoints need a header to answer at all (an Origin on an allowlist, a
+// device id). Values are kept in Vault; the console and the API only ever show
+// names. A header that signs in as a real account is sent only when a person
+// marks it as a credential.
+
+export const MAX_PROBE_HEADERS = 8
+export const MAX_PROBE_HEADER_VALUE = 1000
+/** Never sent: Mushi sets these itself, or they control the connection. */
+const FORBIDDEN_HEADERS = new Set(['host', 'content-type', 'content-length', 'transfer-encoding', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade', 'expect', 'proxy-connection'])
+/** Sign in as an account: sent only when marked as a credential. */
+const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'api-key', 'apikey'])
+
+interface ProbeHeaderInput {
+  name: string
+  value: string
+  credential?: boolean
+}
+
+function isCredentialHeader(name: string): boolean {
+  return CREDENTIAL_HEADERS.has(name.trim().toLowerCase())
+}
+
+/** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+
+/**
+ * The headers to keep (names lower-cased, in order), or why not. Authorization
+ * is refused when the endpoint already signs in (test login or guest).
+ */
+export function probeHeadersProblem(
+  input: readonly ProbeHeaderInput[],
+  authMode: ProbeAuthMode,
+): { ok: true; headers: Array<{ name: string; value: string; credential: boolean }> } | { ok: false; error: string } {
+  if (input.length > MAX_PROBE_HEADERS) return { ok: false, error: `Add at most ${MAX_PROBE_HEADERS} extra headers.` }
+  const out: Array<{ name: string; value: string; credential: boolean }> = []
+  const seen = new Set<string>()
+  for (const h of input) {
+    const name = h.name.trim().toLowerCase()
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return { ok: false, error: `"${h.name.slice(0, 64)}" is not a header name. Use letters, digits and dashes.` }
+    if (FORBIDDEN_HEADERS.has(name) || name.startsWith('sec-') || (name.startsWith('proxy-') && name !== 'proxy-authorization')) return { ok: false, error: `Mushi sets ${name} itself. Leave it out.` }
+    if (seen.has(name)) return { ok: false, error: `${name} is listed twice.` }
+    seen.add(name)
+    if (typeof h.value !== 'string' || h.value.length === 0 || h.value.length > MAX_PROBE_HEADER_VALUE) return { ok: false, error: `Give ${name} a value of at most ${MAX_PROBE_HEADER_VALUE} characters.` }
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(h.value)) return { ok: false, error: `The value of ${name} has a line break or a control character.` }
+    const credential = isCredentialHeader(name)
+    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
+    if (credential && h.credential !== true) return { ok: false, error: `${name} signs in as an account. Tick "This header signs in" to send it.` }
+    out.push({ name, value: h.value, credential })
+  }
+  return { ok: true, headers: out }
+}
+
+// ── A daily limit ────────────────────────────────────────────────────────────
+// Customer endpoints often allow a user a number of messages a day. A run
+// sends only what today allows; the rest waits, and the daily security check
+// sends it after the next UTC midnight.
+
+export const MAX_PROBE_DAILY_LIMIT = 100
+
+/** The start of the UTC day `now` is in. */
+export function utcDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+}
+
+/** When waiting probes may go: the next UTC midnight. */
+export function nextUtcDay(now: Date): Date {
+  return new Date(utcDayStart(now).getTime() + 86_400_000)
+}
+
+/** The DNS record and the file that prove a host, for the console to show. */
+export function probeChallenge(host: string, token: string): { recordName: string; recordValue: string; fileUrl: string; fileBody: string } {
+  return { recordName: `${PROBE_TXT_PREFIX}.${host}`, recordValue: `${PROBE_TXT_VALUE}${token}`, fileUrl: `https://${host}${PROBE_FILE_PATH}`, fileBody: `${PROBE_TXT_VALUE}${token}` }
+}

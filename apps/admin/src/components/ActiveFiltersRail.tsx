@@ -88,7 +88,7 @@ function FilterChipRemovable({ filter }: { filter: ActiveFilter }) {
       className={`inline-flex items-center gap-1 rounded-sm px-2 py-px text-2xs ${TONE_CLASS[tone]}`}
     >
       <span className="text-fg-faint">{filter.label}:</span>
-      <span className="font-mono tabular-nums">{filter.value}</span>
+      <span className="tabular-nums">{filter.value}</span>
       <button
         type="button"
         onClick={filter.onClear}

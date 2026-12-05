@@ -12,7 +12,12 @@
 // MCP (read_only=true, the app's own token) and runs read-only live tests on
 // https://<ref>.supabase.co. Nothing is written to the customer's project.
 // Outbound hosts: mcp.supabase.com, <ref>.supabase.co, the app's own
-// deploy-target site (publicFetch, SSRF-guarded).
+// deploy-target site (publicFetch, SSRF-guarded), and api.github.com for the
+// SQL migrations of the app's connected repo (its own GitHub App token, read only).
+//
+// Also (ADR 0107) kind "ai_probe_verify" (who owns the endpoint's host: DNS
+// over HTTPS, the /.well-known file) and kind "ai_probe" (the endpoint
+// probes, sent only to a host the app proved and a person agreed to).
 // ============================================================
 
 import { getServiceClient } from '../_shared/db.ts'
@@ -22,11 +27,16 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
 import { dereferenceMaybeVault } from '../_shared/settings-secrets.ts'
 import { publicFetch } from '../_shared/safe-fetch.ts'
-import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
-import { getDefaultHead, listTree, readBlobsGraphql, resolveRecipeRepo } from '../_shared/recipe-github.ts'
+import { readRepoMigrations } from '../_shared/security-check/drift-repo.ts'
+import { dbSecurityLease, liveSecurityMcp, pickPublicKey, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
+import { getDefaultHead, listTree, readBlobsGraphql, readBlobText, resolveRecipeRepo } from '../_shared/recipe-github.ts'
 import { runGithubAiScan, type GithubScanDeps } from '../_shared/ai-scan/github.ts'
-import { recordPush } from '../_shared/ai-scan/record.ts'
+import { fileListedFinding, recordPush } from '../_shared/ai-scan/record.ts'
 import type { AiPushBody } from '../_shared/ai-scan/settings.ts'
+import { dueProbeResumes, runProbes, verifyProbeTarget, PROBE_TIMEOUT_MS, type ProbeRunDeps, type ProbeTrigger } from '../_shared/ai-scan/probe-run.ts'
+import { invokeProbes } from '../_shared/ai-scan/invoke.ts'
+import { lookupTxt } from '../_shared/sso-domains.ts'
+import { signIn } from '../_shared/security-check/probe.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -53,6 +63,8 @@ const deps: SecurityCheckDeps = {
     const r = await publicFetch(url, { maxBytes: 5 * 1024 * 1024, accept: 'text/html,application/javascript,*/*' })
     return { status: r.status, text: r.text }
   },
+  repoMigrations: (db, projectId) =>
+    readRepoMigrations(db, projectId, { resolveRepo: resolveRecipeRepo, getDefaultHead, listTree, readBlobs: readBlobsGraphql, readBlobText }),
 }
 
 // The AI and agents scan of the app's GitHub repo (ADR 0101): same function, same internal caller.
@@ -64,6 +76,81 @@ const aiDeps: GithubScanDeps = {
   readBlobs: readBlobsGraphql,
 }
 const AI_TRIGGERS = ['manual', 'mcp', 'fix_merged'] as const
+
+// Endpoint probes (ADR 0107): every request through publicFetch (SSRF-checked, no redirect on a POST).
+const probeDeps: ProbeRunDeps = {
+  now: () => new Date(),
+  post: async (url, body, authorization, headers) => {
+    try {
+      const r = await publicFetch(url, { jsonPost: { body, headers, ...(authorization ? { authorization } : {}) }, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: 256 * 1024, accept: 'application/json, text/plain;q=0.9, */*;q=0.5' })
+      return { status: r.status, text: r.text }
+    } catch (e) {
+      return { error: String((e as Error)?.message ?? e).slice(0, 160) }
+    }
+  },
+  fetchText: async (url) => {
+    try {
+      const r = await publicFetch(url, { maxBytes: 4096, accept: 'text/plain' })
+      return { status: r.status, text: r.text, finalUrl: r.finalUrl }
+    } catch {
+      return null
+    }
+  },
+  lookupTxt: (name) => lookupTxt(name),
+  resolvePat: (db, projectId) => resolveSupabasePat(db as never, projectId),
+  tokenReadsProject: async (ref, token) => {
+    // The same read-only query that checks a Supabase token when it is saved (byok-validation.ts).
+    const r = await fetch(`https://api.supabase.com/v1/projects/${encodeURIComponent(ref)}/database/query/read-only`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'select 1' }),
+      signal: AbortSignal.timeout(8_000),
+    })
+    await r.body?.cancel()
+    return r.ok
+  },
+  readSecret: (db, ref) => dereferenceMaybeVault(db as never, ref),
+  // The same read-only Supabase MCP call the Supabase check uses to find the publishable key.
+  readPublicKey: async (ref, token) => {
+    const r = await liveSecurityMcp((u, init) => fetch(u, init))(ref, token).tool('get_publishable_keys', {})
+    return r.error ? null : pickPublicKey(r.text)
+  },
+  // supabase-js signInAnonymously: POST /auth/v1/signup with no email. Works only when the app turned anonymous sign-ins on.
+  signInAnonymously: async (ref, publicKey) => {
+    try {
+      const r = await fetch(`https://${encodeURIComponent(ref)}.supabase.co/auth/v1/signup`, {
+        method: 'POST',
+        headers: { apikey: publicKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: {} }),
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      })
+      const j = (await r.json().catch(() => null)) as { access_token?: unknown; msg?: unknown; message?: unknown; error_description?: unknown } | null
+      if (r.ok && typeof j?.access_token === 'string') return { token: j.access_token }
+      const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
+      return { error: `sign-up answered HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
+    } catch (e) {
+      return { error: `the guest sign-in request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    }
+  },
+  signIn: async (ref, publicKey, email, password) => {
+    const s = await signIn({ ref, publicKey }, { email, password }, (u, init) => fetch(u, init))
+    return typeof s === 'string' ? { error: s } : { token: s.token }
+  },
+}
+
+async function aiProbe(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; kind?: unknown }): Promise<Response> {
+  if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+  try {
+    if (body.kind === 'ai_probe_verify') return json({ ok: true, data: await verifyProbeTarget(db, body.projectId, probeDeps) })
+    const trigger = (['manual', 'mcp', 'fix_merged', 'resume'] as const).find((t) => t === body.trigger) ?? 'manual'
+    const out = await runProbes(db, body.projectId, trigger as ProbeTrigger, probeDeps)
+    return json({ ok: true, data: out.status === 'done' ? { status: 'done', runId: out.summary.runId, sentence: out.summary.sentence } : out })
+  } catch (err) {
+    const message = String((err as Error)?.message ?? err).slice(0, 300)
+    slog.error('ai probe failed', { projectId: body.projectId, err: message })
+    return json({ ok: false, error: /does not exist|schema cache/i.test(message) ? 'NOT_SET_UP' : 'The probes could not run.' }, 500)
+  }
+}
 
 async function aiScan(db: ReturnType<typeof getServiceClient>, body: { projectId?: unknown; trigger?: unknown; runId?: unknown }): Promise<Response> {
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
@@ -90,6 +177,15 @@ async function handler(req: Request): Promise<Response> {
   const db = getServiceClient()
   const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
+  if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify') return aiProbe(db, body)
+  if (body.kind === 'ai_scan_file') {
+    // A person filed a "Worth a look" item to fix it (ADR 0101); the api-more route checked access.
+    const pid = (body as { projectId?: unknown }).projectId
+    const key = (body as { key?: unknown }).key
+    if (typeof pid !== 'string' || !UUID_RE.test(pid) || typeof key !== 'string' || key.length > 300) return json({ ok: false, error: 'projectId and key are required' }, 400)
+    const out = await fileListedFinding(db, pid, key, new Date())
+    return 'error' in out ? json({ ok: false, error: out.error }, 409) : json({ ok: true, data: out })
+  }
   if (body.kind === 'ai_scan_push') {
     // A CLI push the api-loop route already authenticated and validated (ADR 0101).
     const pid = (body as { projectId?: unknown }).projectId
@@ -133,7 +229,11 @@ async function handler(req: Request): Promise<Response> {
       results.push({ projectId, status: 'error' })
     }
   }
-  return json({ ok: true, data: { total: ids.length, checked: results.length, results } })
+  // Endpoint probes waiting for the endpoint's next day (ADR 0107): each goes as its own call,
+  // so a round never eats the sweep's time.
+  const resumed = await dueProbeResumes(db, new Date()).catch(() => [] as string[])
+  for (const projectId of resumed) invokeProbes(projectId, 'resume')
+  return json({ ok: true, data: { total: ids.length, checked: results.length, results, probesResumed: resumed.length } })
 }
 
 if (typeof Deno !== 'undefined') {

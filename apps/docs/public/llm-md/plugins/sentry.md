@@ -28,7 +28,7 @@ No plugin needed. This is built into the hosted API:
 1. In Sentry: **Settings → Developer Settings → Custom Integrations → Create
    New Integration → Internal Integration**. Set its webhook URL to the
    **Receive URL** shown on the Mushi Mushi Sentry card
-   (`/v1/webhooks/sentry?projectId=<your-project-id>`), subscribe to the
+   (`<api>/v1/webhooks/sentry?projectId=<your-project-id>`), subscribe to the
    **issue** resource, enable **Alert Rule Action**, and give it **Issue &
    Event: Read & Write**.
 2. In the Mushi Mushi console, open **Integrations → Sentry** and paste the integration's
@@ -44,7 +44,7 @@ No plugin needed. This is built into the hosted API:
 
 Issues that already exist never fire again. Pull them in with **Import** on
 the Sentry card, the `import_sentry_issues` MCP tool, or
-`POST /v1/admin/projects//sentry/import` with
+`POST /v1/admin/projects/<id>/sentry/import` with
 `{ "issueIds": ["WEB-12"] }` (ids or short ids, at most 10) or
 `{ "query": "is:unresolved", "limit": 5 }`.
 
@@ -136,7 +136,7 @@ filed as asked.
 Nothing disappears silently: the Sentry card lists how many issues of each
 kind were not filed as bugs in the last 30 days. The settings are on the
 Sentry card under **What Mushi files from Sentry**, or
-`GET`/`PUT /v1/admin/projects//sentry/policy`:
+`GET`/`PUT /v1/admin/projects/<id>/sentry/policy`:
 
 ```json
 {
@@ -161,7 +161,7 @@ with a verdict instead of a PR. Mushi Mushi tells Sentry:
 | --- | --- | --- |
 | Already fixed | The report is resolved. If another attempt's PR is still open, it waits, and resolves when that PR closes without a merge | Resolved, with a comment |
 | Nothing in the code explains it | The report stays as it is | Archived until it escalates (**Archive it in Sentry when nothing in the code explains it**, on by default) and a comment with the reason and the report link |
-| Needs a person | The report stays as it is | A comment with the reason and the report link, once per issue; assigned to **Assign issues that need a person to** when set (`user:`, `team:`, a username or an email) |
+| Needs a person | The report stays as it is | A comment with the reason and the report link, once per issue; assigned to **Assign issues that need a person to** when set (`user:<id>`, `team:<id>`, a username or an email) |
 | The code is in another repo | The report stays as it is | A comment, never archived. If the issue belongs to another app's Sentry project, it is filed under that app |
 
 Comments and archiving are on by default for every project. Turn them off

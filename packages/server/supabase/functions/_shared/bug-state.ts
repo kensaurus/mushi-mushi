@@ -106,6 +106,13 @@ interface BugState {
    */
   agent_verdict?: string
   /**
+   * Its fix PR closed without merging and the line says "or close the bug":
+   * the bug page offers "Close as fixed" beside the main button, asking how it
+   * was fixed (P-SBC2, live walk 2026-12-04: the only close was the Status
+   * select further down, with no place for the evidence).
+   */
+  close_offered?: boolean
+  /**
    * `live`: when the first production deploy containing the fix ran (ISO).
    * The console says "Live since 22 Nov" in the viewer's own day: the
    * server cannot know it (re-check 2026-12-01 night, R10).
@@ -201,6 +208,12 @@ export interface BugStateReport extends FixOfferInput {
   processing_error?: string | null
   /** A diagnosis exists (stage 1 or stage 2 ran, or a person classified it). */
   diagnosed: boolean
+  /**
+   * custom_metadata.folded_into.pr_number: its fix PR closed because it was
+   * folded into this batch PR, and the report stays in Fixing until the batch
+   * ships (fix-merge.ts F8).
+   */
+  folded_into_pr?: number | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -218,6 +231,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'confidence',
   'processing_error',
   'metadata_source:custom_metadata->>source',
+  'folded_into_pr:custom_metadata->folded_into->>pr_number',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -269,6 +283,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
+    folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -332,7 +347,9 @@ export function agentReasonHead(error: string | null | undefined): string | null
     .replace(/\s+/g, ' ')
     .trim()
   if (!text) return null
-  const sentences = text.match(/[^.!?]+[.!?]?/g) ?? [text]
+  // A sentence ends at . ! ? before a space and a capital or digit, never inside
+  // a file name: "The root .mcp.json launches ..." once read as "The root ."
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/)
   const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x)) ?? null
   if (!pick) return null
   return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick
@@ -520,17 +537,34 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
     return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category, agent_reason: agentReasonHead(latest.error) }
   }
+  // Folded into a batch PR (F8): the report stays in Fixing until the batch
+  // ships, so the chip says Fixing too, never Diagnosed beside a Status of
+  // Fixing (console walk 2026-12-04, report page gap B).
+  if (latest.pr_state === 'closed' && report.folded_into_pr != null && (report.status ?? '').toLowerCase() === 'fixing') {
+    return {
+      ...make(
+        'drafting',
+        `${prName(latest).replace(/^the/, 'The')} closed, folded into PR #${report.folded_into_pr}. The bug stays in Fixing until #${report.folded_into_pr} ships.`,
+        NONE,
+        fixOffered,
+      ),
+      label: 'Fixing',
+    }
+  }
   // A closed PR is a decision someone already made (closed by hand, or by
   // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,
   // waiting for a fix. It counted as "Needs you" until 2026-12-01 (48 of
   // glot.it's 230).
   if (latest.pr_state === 'closed') {
-    return make(
-      'diagnosed',
-      `${prName(latest).replace(/^the/, 'The')} was closed without merging. Copy the fix prompt to try again, or close the bug.`,
-      fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
-      fixOffered,
-    )
+    return {
+      ...make(
+        'diagnosed',
+        `${prName(latest).replace(/^the/, 'The')} was closed without merging. Copy the fix prompt to try again, or close the bug.`,
+        fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
+        fixOffered,
+      ),
+      close_offered: true,
+    }
   }
   const conclusion = (latest.check_run_conclusion ?? '').toLowerCase()
   if (latest.pr_url && !isAttemptMerged(latest) && CI_HARD_FAIL.has(conclusion)) {

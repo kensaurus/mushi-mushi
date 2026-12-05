@@ -80,6 +80,12 @@ verify_jwt = false
 [functions.api-loop]
 verify_jwt = false
 
+# The third overflow half (api-more/index.ts, 2026-12-04 r2): the Security
+# page's groups (security check, AI and agents scan, endpoint probes). api
+# forwards them; the CLI's scan push arrives with an API key, not a JWT.
+[functions.api-more]
+verify_jwt = false
+
 # Internal pipeline functions invoked server-to-server from `api` using the
 # service-role key. After Supabase rotated to the new sb_secret_* key format,
 # the platform gateway started rejecting these inter-function calls with

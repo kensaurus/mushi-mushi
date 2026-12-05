@@ -20,7 +20,7 @@ npx supabase functions deploy api
 
   Run deploy commands from `packages/server/`: the Supabase CLI looks for `supabase/functions/` under the current directory. From the repo root it fails with "entrypoint path does not exist".
 
-A plain `supabase functions deploy` leaves the deploy unstamped, so `/health` reports `"version": "dev"`. To stamp the commit, re-run `selfhost up`, or deploy with `SUPABASE_PROJECT_REF=<your-ref> node scripts/deploy-edge-function.mjs `. Supabase keeps the uploaded bundle as the source of truth, so a deploy from a stale checkout silently drops newer routes.
+A plain `supabase functions deploy` leaves the deploy unstamped, so `/health` reports `"version": "dev"`. To stamp the commit, re-run `selfhost up`, or deploy with `SUPABASE_PROJECT_REF=<your-ref> node scripts/deploy-edge-function.mjs <name>`. Supabase keeps the uploaded bundle as the source of truth, so a deploy from a stale checkout silently drops newer routes.
 
 ## Check what is deployed
 
@@ -54,7 +54,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 | `inventory-gates` | manual | Runs gate checks (dead handlers, mock leaks) |
 | `a2a-push-notify` | manual / agents | Sends A2A protocol notifications to connected agents |
 | `test-gen-from-report` | manual | Generates a Playwright test from a report, opens draft PR |
-| `telegram-webhook` | Telegram Bot API | Voice-note inbox: secret-token auth, `/start ` project binding, transcript + inline-keyboard confirmation |
+| `telegram-webhook` | Telegram Bot API | Voice-note inbox: secret-token auth, `/start <code>` project binding, transcript + inline-keyboard confirmation |
 | `cursor-webhook` | Cursor Cloud Agent (v0 callback) | Receives `statusChange` callbacks, writes `fix_attempts.pr_url`, notifies |
 | `agent-status-poll` | cron (`5-55/5`) | Polls open Cursor / GitHub cloud-agent runs and closes them (PR URL, failure) |
 | `agent-pr-review` | cron (`3-53/10`) + re-run route | Reviews each fix PR with Claude Opus 5.5 on the project's Anthropic key; a merge verdict readies the draft (with no review possible, a fix-worker draft falls back to its own self-check), and a "hold" blocks merging from Mushi Mushi without an override |

@@ -45,6 +45,19 @@ describe('pipeline helpers', () => {
     ])
   })
 
+  // ADR 0104: What's stuck's "It is fixed: close" keeps how it was fixed with each close.
+  it('mark_fixed sends "How was it fixed?" as fixed_how with each close', async () => {
+    state.respond = () => ({ ok: true, data: {} })
+    await runPipelineAction('mark_fixed', ['f1', 'f2'], 'fixed in #1479', ['r1', 'r2'])
+    expect(state.posts).toEqual([
+      { path: '/v1/admin/reports/r1', body: { status: 'fixed', fixed_how: 'fixed in #1479' } },
+      { path: '/v1/admin/reports/r2', body: { status: 'fixed', fixed_how: 'fixed in #1479' } },
+    ])
+    state.posts = []
+    await runPipelineAction('mark_fixed', ['f1'], undefined, ['r1'])
+    expect(state.posts).toEqual([{ path: '/v1/admin/reports/r1', body: { status: 'fixed' } }])
+  })
+
   it('pipeline actions go in chunks of 10 and a failed request marks each PR', async () => {
     state.respond = () => ({ ok: false, error: { code: 'X', message: 'Server down.' } })
     const ids = Array.from({ length: 30 }, (_, i) => `f${i}`)

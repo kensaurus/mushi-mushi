@@ -60,11 +60,35 @@ function reasonValues(): string[] {
 }
 
 describe('DismissReportDialog', () => {
-  it('explains the reporter is told and sends nothing before confirm', async () => {
+  // Since 2026-12-04 the dialog reads the report to name a running fix; it still changes nothing before confirm.
+  const patches = () => apiFetch.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PATCH')
+
+  it('explains the reporter is told and changes nothing before confirm', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
     await render()
     expect(document.body.textContent).toContain('The reporter gets the message below, and it cannot be taken back.')
     expect(document.body.textContent).toContain('The reporter sees “Closed.”')
-    expect(apiFetch).not.toHaveBeenCalled()
+    expect(patches()).toEqual([])
+  })
+
+  it('names a fix running on the report, and its button says dismissing stops it', async () => {
+    apiFetch.mockImplementation(async (_path: string, init?: { method?: string }) =>
+      init?.method === 'PATCH' ? { ok: true, data: null } : { ok: true, data: { active_run: { lane: 'app-lane', started_at: '2026-12-04T00:00:00Z' } } },
+    )
+    await render()
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1')
+    expect(document.body.querySelector('[data-testid="dismiss-running-fix"]')?.textContent).toBe(
+      'A fix is running on the app-lane worker right now. Closing stops it.',
+    )
+    expect(button('Dismiss and stop the fix')).toBeDefined()
+    expect(button('Dismiss')).toBeUndefined()
+  })
+
+  it('with nothing running, the button stays "Dismiss" and no line shows', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: { active_run: null } })
+    await render()
+    expect(document.body.querySelector('[data-testid="dismiss-running-fix"]')).toBeNull()
+    expect(button('Dismiss')).toBeDefined()
   })
 
   // 2026-10-09: the row × closed with no reason; only the report page could give one.
@@ -84,11 +108,12 @@ describe('DismissReportDialog', () => {
     )
   })
 
-  it('Keep / Cancel closes without a request', async () => {
+  it('Keep / Cancel closes without a change', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
     const { onClose } = await render()
     await act(async () => button('Cancel')?.click())
     expect(onClose).toHaveBeenCalled()
-    expect(apiFetch).not.toHaveBeenCalled()
+    expect(patches()).toEqual([])
   })
 
   it('Dismiss sends one PATCH and reloads the list', async () => {
@@ -99,19 +124,20 @@ describe('DismissReportDialog', () => {
     expect(onDismissed).toHaveBeenCalledTimes(1)
   })
 
-  it('offers a false alarm only when Mushi Mushi filed the report, and stores it', async () => {
+  // Since 2026-12-04 (ADR 0104) a person's own test report closes as "Test or false alarm" too.
+  it('offers "Test or false alarm" on a person’s report and on a check, and stores it', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
-    await render({ id: 'r1', source: 'widget' })
-    expect(reasonValues()).not.toContain('false_alarm')
-
     await render({ id: 'r1', source: 'site_audit' })
+    expect(reasonValues()).toContain('false_alarm')
+
+    await render({ id: 'r1', source: 'widget' })
     expect(reasonValues()).toContain('false_alarm')
     const select = document.body.querySelector('select') as HTMLSelectElement
     await act(async () => {
       select.value = 'false_alarm'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(document.body.textContent).toContain("Closed as a false alarm: nobody is told. Mushi Mushi's check was wrong.")
+    expect(document.body.textContent).toContain('Closed as a test or false alarm: nobody is told.')
     await act(async () => button('Dismiss')?.click())
     expect(apiFetch).toHaveBeenCalledWith(
       '/v1/admin/reports/r1',

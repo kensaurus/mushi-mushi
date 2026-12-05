@@ -78,17 +78,125 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
     .join(' · ')
 }
 
-/** Days after which a check is called out of date: about one release cycle. */
-const STALE_CHECK_DAYS = 7
+/**
+ * Days after which a check is called out of date. Three, not seven (owner
+ * 2026-12-04: a 12-day-old check headlined the page in a small muted line,
+ * and every app's "check again" bar is "over 3 days old").
+ */
+const STALE_CHECK_DAYS = 3
+
+/** The lead line of an out-of-date check: its age, the fixes since, and what that means for its scores. */
+export interface CheckAgain {
+  days: number
+  fixes: number
+  /** "Your last check is 12 days old, and 48 fixes shipped since." */
+  line: string
+  /** "These scores are from 21 Nov, before them." */
+  scoresNote: string
+}
 
 /**
- * "This check is 11 days old." when the check is older than a week, else null. An 11-day-old
- * check read as the app's current state (scorecard 2026-12-02).
+ * Pure: the check is out of date: three days old or more, or one of its own
+ * problems was fixed after it ran (owner 2026-12-04: "why are all the screens
+ * still so low score?": the only check was 12 days old, with 48 fixes merged
+ * since). Any merged fix alone does not make it out of date: an active app
+ * merges several a day, and the line would never go away. `fixes` (all the
+ * app's fixes since) only words it. Null while the check is current. Leads the
+ * page with "Check again"; its scores read as from before.
  */
-export function staleCheckNote(startedAt: string | null | undefined, now: number = Date.now()): string | null {
+export function checkAgain(
+  startedAt: string | null | undefined,
+  since: { fixes?: number | null; fixedFindings?: number | null } | null | undefined,
+  now: number = Date.now(),
+): CheckAgain | null {
   if (!startedAt) return null
   const t = Date.parse(startedAt)
   if (!Number.isFinite(t)) return null
-  const days = Math.floor((now - t) / 86_400_000)
-  return days >= STALE_CHECK_DAYS ? `This check is ${days} days old, so it may not show your app as it is now.` : null
+  const days = Math.max(0, Math.floor((now - t) / 86_400_000))
+  const fixes = Math.max(0, since?.fixes ?? 0)
+  const fixed = Math.max(0, since?.fixedFindings ?? 0)
+  const old = days >= STALE_CHECK_DAYS
+  if (!old && fixed === 0) return null
+  const age = days === 0 ? 'from today' : days === 1 ? '1 day old' : `${days} days old`
+  const when = day(startedAt)
+  const line = !old
+    ? `Your last check is ${age}, and ${fixed === 1 ? '1 of its problems was' : `${fixed} of its problems were`} fixed since.`
+    : fixes
+      ? `Your last check is ${age}, and ${fixes === 1 ? '1 fix' : `${fixes} fixes`} shipped since.`
+      : `Your last check is ${age}. Your app may have changed since.`
+  const n = old ? fixes : fixed
+  return { days, fixes, line, scoresNote: n ? `These scores are from ${when}, before ${n === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.` }
+}
+
+/** What a check that ended with an error left out, in one line. Null when it finished whole. */
+export interface StoppedEarly {
+  line: string
+  /** The server's own words, for the hover text. */
+  detail: string
+}
+
+/**
+ * A check that finished but stopped early (live re-score 2026-12-04: two
+ * website checks ran out of the AI budget held for them; Overview only lacked
+ * "Fix these first", and "with 5 not scored" never said why). Says why in
+ * plain words, how many pages were not reviewed, and whether the problems
+ * were grouped. `unreviewed`: pictures the check took but did not score.
+ */
+export function stoppedEarly(run: { status: string; error?: string | null }, unreviewed: number): StoppedEarly | null {
+  const error = (run.error ?? '').replace(/\s+/g, ' ').trim()
+  if (run.status !== 'done' || !error) return null
+  const budget = /AI budget (it reserved|held for it)/i.test(error)
+  const ungrouped = /^Grouping did not finish/i.test(error)
+  const why = budget ? 'the AI budget held for it ran out' : 'it hit an error'
+  const left = [
+    unreviewed > 0 ? `${unreviewed} ${unreviewed === 1 ? 'page was' : 'pages were'} not reviewed` : null,
+    ungrouped ? 'its problems were not grouped, so Fix these first is missing' : null,
+  ].filter(Boolean)
+  const tail = left.length ? ` ${left.join(', and ').replace(/^./, (c) => c.toUpperCase())}.` : ''
+  return { line: `This check stopped early: ${why}.${tail}`, detail: error.slice(0, 400) }
+}
+
+/** Why a phone capture holds only its launch screen, and what to do. */
+export interface LaunchOnly {
+  line: string
+  next: string
+}
+
+/** Where the docs say how a capture walks more than the launch screen. */
+export const LAUNCH_ONLY_DOCS = 'https://kensaur.us/mushi-mushi/docs/admin/screens#only-the-launch-screen'
+
+/**
+ * A phone capture that took only the launch screen (live re-score
+ * 2026-12-04: yen-yen planned 25 screens and took 1; the worker logged "no
+ * WebView devtools", the console said only "1 of 53 screens"). Two causes,
+ * both read from the stored plan: the app showed no web view the computer
+ * could steer, or Mushi knew no other screen to open. Null for any other
+ * check, and for a Maestro flow (it walks the screens the app owner picked).
+ */
+export function launchOnly(
+  run: Pick<UxScorecardRun, 'status'> & Partial<Pick<UxScorecardRun, 'capture_source' | 'saved' | 'appCapture'>>,
+): LaunchOnly | null {
+  const a = run.appCapture
+  if (run.status !== 'done' || !a || run.saved !== 1 || run.capture_source === 'maestro') return null
+  const maestro = 'add a Maestro flow at .maestro/mushi-screens.yaml in your repo'
+  if (a.planned > 1) {
+    const other = a.planned - 1
+    return {
+      line: `Only the launch screen was taken. Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view it can steer.`,
+      next: `A native app: ${maestro}, and the next capture walks it. A web view app (Capacitor): capture a debug build.`,
+    }
+  }
+  if ((a.known ?? 0) <= 1) {
+    return {
+      line: 'Only the launch screen was taken. Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
+      next: `The next capture adds the screens people open (the Mushi SDK sends them). To pick the screens yourself, ${maestro}.`,
+    }
+  }
+  return null
+}
+
+/** The deploy an automatic check followed ("After deploy 1.4.2"), from its run row's detail; null for a check someone started. */
+export function afterDeployOf(detail: string | null | undefined): string | null {
+  const m = /^After deploy ([^·]{1,60}?)\s*(·|$)/.exec(detail ?? '')
+  return m ? `after deploy ${m[1]!.trim()}` : null
 }
