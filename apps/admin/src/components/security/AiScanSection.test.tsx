@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   data: null as unknown,
   tokens: null as unknown,
   failPaths: [] as string[],
+  together: null as unknown,
   mutations: [] as Array<{ path: string; body: string | undefined }>,
 }))
 
@@ -27,6 +28,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
     state.mutations.push({ path, body: init?.body })
     if (state.failPaths.some((id) => init?.body?.includes(`"${id}"`))) return { ok: false, error: { message: 'No fix lane for this app.' } }
     if (path.endsWith('/ai-scan/file')) return { ok: true, data: { reportId: 'r-new' } }
+    if (path.endsWith('/fixes/together')) return state.together ? { ok: true, data: state.together } : { ok: false, error: { message: 'No fix lane for this app.' } }
     return { ok: true, data: {} }
   },
 }))
@@ -98,6 +100,7 @@ beforeEach(() => {
   root = createRoot(host)
   state.mutations = []
   state.failPaths = []
+  state.together = null
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -185,14 +188,35 @@ describe('AiScanSection', () => {
     expect([...host.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Scan repo now')
   })
 
-  it('Fix all starts one fix per open finding and lists what could not start, and why', async () => {
+  it('Fix all makes ONE request, so findings in one file share one pull request, and says what stayed out and why', async () => {
     await render(response({ findings: [finding(), finding({ reportId: 'r3', key: 'k4', title: 'Secret written into an MCP config', file: '.cursor/mcp.json' })] }))
-    state.failPaths = ['r3']
+    state.together = {
+      via: 'worker',
+      lane: { id: 'l1', name: 'solo-boss' },
+      groups: [{ leadReportId: 'r1', reportIds: ['r1'] }],
+      skipped: [{ reportId: 'r3', code: 'already_fixing', reason: 'A fix is already running for it.' }],
+      splitReason: null,
+      notStarted: [],
+    }
     await click('Fix all 2')
-    expect(state.mutations.filter((m) => m.path === '/v1/admin/fixes/dispatch')).toHaveLength(2)
+    expect(state.mutations.filter((m) => m.path === '/v1/admin/fixes/dispatch')).toHaveLength(0)
+    const together = state.mutations.filter((m) => m.path === '/v1/admin/projects/p1/fixes/together')
+    expect(together).toHaveLength(1)
+    expect(JSON.parse(together[0]!.body!)).toEqual({ reportIds: ['r1', 'r3'], via: 'auto' })
     const result = host.querySelector('[data-testid="ai-scan-fix-all-result"]')!.textContent!
-    expect(result).toContain('Started 1. 1 could not start:')
-    expect(result).toContain('Secret written into an MCP config (.cursor/mcp.json): No fix lane for this app.')
+    expect(result).toContain('One pull request for 1 finding, on your worker lane solo-boss. 1 finding skipped.')
+    expect(result).toContain('Going in: MCP server runs an unpinned package (.mcp.json). The pull request, on its own.')
+    expect(result).toContain('Left out: Secret written into an MCP config (.cursor/mcp.json). A fix is already running for it.')
+    expect(result).toContain('Your worker takes it after what it is working on now.')
+  })
+
+  it('Fix all that cannot start names every finding and the reason', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r3', key: 'k4', title: 'Secret written into an MCP config', file: '.cursor/mcp.json' })] }))
+    await click('Fix all 2')
+    const result = host.querySelector('[data-testid="ai-scan-fix-all-result"]')!.textContent!
+    expect(result).toContain('Nothing started.')
+    expect(result).toContain('Not started: MCP server runs an unpinned package (.mcp.json). No fix lane for this app.')
+    expect(result).toContain('Not started: Secret written into an MCP config (.cursor/mcp.json). No fix lane for this app.')
   })
 
   it('a merged fix waits for its re-scan; a model-call finding on a partial scan says to run the CLI', async () => {

@@ -6,6 +6,19 @@
 import { describe, expect, it } from 'vitest'
 import { plainText, proposedFixSentences, proposedFixText, startsWithCode } from './proposedFix'
 
+describe('plainText keeps what the agent quoted (live 2026-12-05)', () => {
+  it('a code span, a glob and snake_case survive; emphasis marks go', () => {
+    // The Fixes row read "through Bash()" for this summary.
+    expect(plainText('The project settings allow every Bash command without a prompt through `Bash(*)`.')).toBe(
+      'The project settings allow every Bash command without a prompt through Bash(*).',
+    )
+    expect(plainText('Keep mcp__playwright__* and ETAX_PAY_STEPS / `ETAX_UNVERIFIED`, a **narrow** _one-line_ *change*.')).toBe(
+      'Keep mcp__playwright__* and ETAX_PAY_STEPS / ETAX_UNVERIFIED, a narrow one-line change.',
+    )
+    expect(plainText('* one\n* two')).toBe('one two')
+  })
+})
+
 describe('proposedFixSentences', () => {
   it('nothing stored, nothing said', () => {
     expect(proposedFixSentences(null)).toEqual([])

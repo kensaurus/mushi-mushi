@@ -16,6 +16,10 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'fix.attempted' | 'fix.reviewed' | 'fix.merge'
   // Fix selected together (ADR 0111): one row per report a combined fix took
   | 'fix.together_requested'
+  // 'Answer and try again': a person answered the agent's question and retried (person-answer.ts)
+  | 'fix.answered_and_retried'
+  // 'Ask for changes': a person closed a fix's open PR to have it redone with their text (fix-together.ts fixRedo)
+  | 'fix.changes_requested'
   // ADR 0102: the quality gate and rollback.
   | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back' | 'quality.mode_changed' | 'release.freeze_lifted'
   // ADR 0116: "Mushi check" on every pull request: its mode changed, an owner overrode one head.

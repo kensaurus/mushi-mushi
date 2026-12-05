@@ -36,7 +36,8 @@ import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
 import { invokeSecurityCheck, type SecurityCheckTrigger } from '../../_shared/security-check/invoke.ts'
-import { latestSecurityRun, listSecurityFindings, securityLeaseHeldUntil, securityTablesMissing } from '../../_shared/security-check/read.ts'
+import { latestSecurityRun, listSecurityFindings, securityLeaseHeldUntil, securityTablesMissing, type BeingFixed } from '../../_shared/security-check/read.ts'
+import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts'
 import { parseOverrides, SEC_RULE_IDS } from '../../_shared/security-check/check.ts'
 import { decideFindings } from '../../_shared/security-check/decide.ts'
 import { runStatusTransitionSideEffects } from '../../_shared/report-transition.ts'
@@ -63,6 +64,8 @@ export interface SecurityRouteDeps {
   /** The shared "report status changed" side effects (plugin event, Sentry links), as the reports PATCH runs them. */
   transition: typeof runStatusTransitionSideEffects
   now: () => Date
+  /** Reports with a fix on the way and no PR yet (fix-in-flight.ts); omitted = the real read. */
+  beingFixed?: BeingFixed
 }
 
 export const defaultSecurityRouteDeps: SecurityRouteDeps = {
@@ -158,7 +161,7 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
   if (await securityTablesMissing(db)) return c.json({ ok: true, data: { available: false } })
   const [lastRun, findings, heldUntil, settingsRes, psRes] = await Promise.all([
     latestSecurityRun(db, access.projectId, deps.now()),
-    listSecurityFindings(db, access.projectId, deps.now()),
+    listSecurityFindings(db, access.projectId, deps.now(), deps.beingFixed ?? (reportsBeingFixed as BeingFixed)),
     securityLeaseHeldUntil(db, access.projectId, deps.now()),
     db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle(),
     db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle(),

@@ -42,6 +42,7 @@ import { fileListedInFunction, invokeAiScan, pushAiScanToFunction, type AiScanIn
 // Light imports only: the scanner and the recorder run in the security-check function (api-loop upload budget).
 import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
 import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
+import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -68,6 +69,8 @@ export interface AiScanRouteDeps {
   /** File a listed finding (the security-check function in production). */
   fileListed: (db: Db, projectId: string, key: string) => Promise<{ reportId: string }>
   now: () => Date
+  /** Reports with a fix on the way and no PR yet (fix-in-flight.ts); omitted = the real read. */
+  beingFixed?: (db: Db, projectId: string, reportIds: readonly string[], now: Date) => Promise<Set<string>>
 }
 
 export const defaultAiScanRouteDeps: AiScanRouteDeps = {
@@ -114,10 +117,14 @@ export function reportState(
   status: string,
   resolutionKind: string | null,
   merged: { fixedAt?: string | null; stillOpenAt?: string | null } = {},
+  /** A fix is on the way with no PR yet (a dispatch, a worker claim or queue): Fix all must not leave the rows reading Open. */
+  inFlight = false,
 ): 'open' | 'fixing' | 'reopened' | 'merged_rescan_pending' | 'merged_still_open' | 'dismissed' | 'closed_proven' | 'closed' {
   if (status === 'fixing' || status === 'in_progress') return 'fixing'
+  const open = status === 'reopened' || (AI_OPEN_STATUSES as readonly string[]).includes(status)
+  if (open && inFlight) return 'fixing'
   if (status === 'reopened') return 'reopened'
-  if ((AI_OPEN_STATUSES as readonly string[]).includes(status)) return 'open'
+  if (open) return 'open'
   if (status === 'fixed') {
     const seen = merged.stillOpenAt ? Date.parse(merged.stillOpenAt) : NaN
     const fixed = merged.fixedAt ? Date.parse(merged.fixedAt) : NaN
@@ -158,7 +165,10 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   const last = rows.find((r) => r.status === 'done') ?? null
   const lastProblem = rows.find((r) => r.status === 'error' || r.status === 'not_connected')
   const seen = new Set<string>()
-  const findings = ((reports.data ?? []) as Array<Record<string, unknown>>)
+  const reportRows = (reports.data ?? []) as Array<Record<string, unknown>>
+  const openIds = reportRows.filter((r) => r.status === 'reopened' || (AI_OPEN_STATUSES as readonly string[]).includes(String(r.status))).map((r) => String(r.id))
+  const inFlight = await (deps.beingFixed ?? reportsBeingFixed)(db, a.projectId, openIds, deps.now()).catch(() => new Set<string>())
+  const findings = (reportRows as Array<Record<string, unknown>>)
     .filter((r) => {
       const k = String(r.pattern_key ?? r.id)
       if (seen.has(k)) return false
@@ -184,7 +194,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         file: meta.file ?? null,
         line: meta.line ?? null,
         owasp: meta.owasp ?? [],
-        state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }),
+        state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }, inFlight.has(String(r.id))),
         proof: resolution?.kind === 'ai_rescan' || resolution?.kind === 'ai_probe' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,
       }

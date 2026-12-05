@@ -104,7 +104,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // + ADR 0117 POST /v1/admin/quality/held-reverts (Keep the fix on a revert Mushi held for a person).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0111: fix selected findings together in one pull request.
-  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).

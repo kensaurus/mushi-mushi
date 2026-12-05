@@ -25179,6 +25179,25 @@ Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
 the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
+When the coding agent stopped to ask you something (an approved version, where a
+test goes, whether a narrower scope is fine), the row reads **Your decision** and
+offers **Answer and try again** next to **Not a code bug**, **It is fixed: close**
+and **Send to my worker**. It shows the agent's question; type your answer (at
+most 1,500 characters) and press **Try again with my answer**. The retry sends
+your answer to the agent with its question, as your decision for this fix. It
+never widens what the agent may touch. Only a console session can answer: a key
+can ask for a fix, but cannot answer for a person.
+
+When a fix opened a pull request that is close but not right, open the fix and
+press **Ask for changes** next to the PR link. Write what to change (at most 1,500
+characters) and press **Close it and redo the fix**. Mushi closes the pull request
+and does the fix again with your words, for the same findings: a fix of several
+findings stays one pull request. It goes back to the worker that made it, or to
+Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. The
+comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
+too old to pass your words to its agent, or a safety stop holds fixes, nothing
+closes: the message says what to update, and the pull request stays open.
+
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
@@ -31181,8 +31200,9 @@ of them is a high finding. For the team: push a run with `--list-tools
 ### Bugs, guesses and "closed"
 
 - A fact at medium or above becomes a bug with **Fix it**, like any other
-  finding. **Fix all** starts one fix per open finding and lists any that could
-  not start, with the reason. Guesses (injection wording, the server combination, request text in
+  finding. **Fix all** sends them as one request ([fixed together](/admin/fix-together)),
+  so findings in one file share one pull request, and lists each one as going in,
+  left out or not started, with the reason. Guesses (injection wording, the server combination, request text in
   the system prompt, output into HTML or code, tools that run commands) and low
   findings are listed under **Worth a look** and never filed on their own.
   Each has **Fix it**, which files it under **To fix** and starts the fix, and

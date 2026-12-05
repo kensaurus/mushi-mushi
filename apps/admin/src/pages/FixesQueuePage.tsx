@@ -177,7 +177,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
         <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
           {state.agent_verdict ? (
-            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} lead={primary} />
+            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
           ) : (
             <MainAction state={state} bugPath={bugPath} primary={primary} />
           )}

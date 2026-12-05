@@ -95,10 +95,10 @@ class FakeApp {
   routes: Array<{ method: string; path: string; handlers: Handler[] }> = []
   get(path: string, ...handlers: Handler[]) { this.routes.push({ method: 'GET', path, handlers }) }
   post(path: string, ...handlers: Handler[]) { this.routes.push({ method: 'POST', path, handlers }) }
-  async post$(path: string, body: unknown): Promise<Res> {
+  async post$(path: string, body: unknown, extraVars: Record<string, unknown> = {}): Promise<Res> {
     const route = this.routes.find((r) => r.method === 'POST' && r.path === path)
     if (!route) throw new Error(`no route POST ${path}`)
-    const vars: Record<string, unknown> = { userId: USER, authMethod: 'jwt', requestId: 'req-1' }
+    const vars: Record<string, unknown> = { userId: USER, authMethod: 'jwt', requestId: 'req-1', ...extraVars }
     const c = {
       req: { json: async () => body, header: () => undefined, param: () => undefined, query: () => undefined },
       get: (k: string) => vars[k],
@@ -233,5 +233,35 @@ describe('POST /v1/admin/fixes/dispatch cursorAutoCreatePR (mushi fix --no-auto-
       expect(r.status, String(bad)).toBe(400)
       expect(r.body.error?.code).toBe('INVALID_AUTO_CREATE_PR')
     }
+  })
+})
+
+describe('POST /v1/admin/fixes/dispatch answer ("Answer and try again")', () => {
+  it("keeps the person's answer on the job, with who and when, and starts the fix", async () => {
+    const { db, app } = setup()
+    const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: '  Pin @playwright/mcp@0.0.86.\nKeep Playwright.  ' })
+    expect(res.status).toBe(200)
+    const meta = db.table('fix_dispatch_jobs')[0].dispatch_metadata as { person_answer?: { text: string; at: string; by: string } }
+    expect(meta.person_answer).toMatchObject({ text: 'Pin @playwright/mcp@0.0.86.\nKeep Playwright.', by: USER })
+    expect(meta.person_answer?.at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(state.invoked).toHaveLength(1)
+  })
+
+  it('a blank answer is a plain retry; a long one is refused whole and queues nothing', async () => {
+    const { db, app } = setup()
+    expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: '   ' })).status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'x'.repeat(1501) })
+    expect(long.status).toBe(400)
+    expect(long.body.error?.code).toBe('INVALID_ANSWER')
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(1)
+  })
+
+  it('a key cannot answer for a person (ADR 0088): 403 and nothing queued', async () => {
+    const { db, app } = setup()
+    const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'Drop the tests.' }, { authMethod: 'apiKey', apiKeyId: 'k1' })
+    expect(res.status).toBe(403)
+    expect(res.body.error?.code).toBe('ANSWER_CONSOLE_ONLY')
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
   })
 })
