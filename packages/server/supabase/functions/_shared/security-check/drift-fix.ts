@@ -28,6 +28,8 @@ interface DriftDraft {
   kept: string[]
   /** Short stable id of this draft, in the PR title: the same draft reads as the same fix. */
   id: string
+  /** The objects the scan attributed to this app (facts.owned), or null for a draft from before attribution. */
+  owned: string[] | null
 }
 
 /** FNV-1a, 32 bits: a stable short id for a draft (not a security hash). */
@@ -43,7 +45,7 @@ function shortId(text: string): string {
 /** The draft of a drift finding's report, or null for any other report. */
 export function driftDraftOf(report: { source?: unknown; environment?: unknown }): DriftDraft | null {
   if (report.source !== 'security_check') return null
-  const sc = (report.environment as { securityCheck?: { ruleId?: unknown; migration?: unknown } } | null | undefined)?.securityCheck
+  const sc = (report.environment as { securityCheck?: { ruleId?: unknown; migration?: unknown; facts?: { owned?: unknown } } } | null | undefined)?.securityCheck
   if (!sc || sc.ruleId !== 'live_only' || typeof sc.migration !== 'string' || !sc.migration.trim()) return null
   const choices = driftChoices(sc.migration)
   if (choices.length === 0) return null
@@ -53,7 +55,17 @@ export function driftDraftOf(report: { source?: unknown; environment?: unknown }
     removed: choices.filter((c) => c.choice === 'remove').map((c) => c.target),
     kept: choices.filter((c) => c.choice === 'keep').map((c) => c.target),
     id: shortId(sql),
+    owned: Array.isArray(sc.facts?.owned) ? (sc.facts!.owned as unknown[]).filter((x): x is string => typeof x === 'string') : null,
   }
+}
+
+/** Why the draft must not be written: it drops an object the scan did not attribute to this app. Null when it may. */
+export function driftOwnershipRefusal(d: DriftDraft): string | null {
+  if (!d.owned) return null
+  const mine = new Set(d.owned)
+  const foreign = d.removed.filter((t) => !mine.has(t))
+  if (!foreign.length) return null
+  return `${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? ` and ${foreign.length - 3} more` : ''} ${foreign.length === 1 ? 'is' : 'are'} not this app's: Mushi drops only objects the scan found to be this app's own. Scan again, then choose.`
 }
 
 const VERSIONED = /^(\d{4,})_[^/]+\.sql$/

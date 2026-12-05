@@ -15,6 +15,7 @@ import {
   driftFixOutput,
   driftFixTitle,
   driftMigrationTargets,
+  driftOwnershipRefusal,
   driftRetryBlock,
   driftSharedDbRefusal,
   migrationCountEdits,
@@ -238,5 +239,21 @@ describe('a shared Supabase database gets no drift migration', () => {
     expect(await driftSharedDbRefusal(reader([{ project_id: 'x', supabase_project_ref: null }]), 'x')).toBeNull()
     expect(await driftSharedDbRefusal(reader(rows, 'mine'), 'mm')).toContain('shares its Supabase database')
     expect(await driftSharedDbRefusal(reader(rows, 'others'), 'mm')).toContain('shares its Supabase database')
+  })
+})
+
+describe('only objects the scan attributed to this app are dropped', () => {
+  const chosen = setDriftChoices(DRAFT, new Set(['public.execute_sql', 'public.projects.projects_owner_select']))
+  const withOwned = (owned: unknown) => ({ source: 'security_check', environment: { securityCheck: { ruleId: 'live_only', migration: chosen, facts: { owned } } } })
+
+  it('refuses a removal of an object that is not in the owned list, and names it', () => {
+    const d = driftDraftOf(withOwned(['public.execute_sql', 'public.project_api_keys.api_keys_owner_select']))!
+    expect(driftOwnershipRefusal(d)).toBe("public.projects.projects_owner_select is not this app's: Mushi drops only objects the scan found to be this app's own. Scan again, then choose.")
+  })
+
+  it('allows removals that are all owned, and a draft from before attribution', () => {
+    expect(driftOwnershipRefusal(driftDraftOf(withOwned(['public.execute_sql', 'public.projects.projects_owner_select']))!)).toBeNull()
+    expect(driftDraftOf(report(chosen))!.owned).toBeNull()
+    expect(driftOwnershipRefusal(driftDraftOf(report(chosen))!)).toBeNull()
   })
 })

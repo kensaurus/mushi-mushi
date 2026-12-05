@@ -187,7 +187,7 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
-import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
+import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
@@ -1342,6 +1342,8 @@ ${
         };
         const sharedDb = await driftSharedDbRefusal(db, dispatch.project_id);
         if (sharedDb) return await stop(sharedDb);
+        const notOwned = driftOwnershipRefusal(driftDraft!);
+        if (notOwned) return await stop(notOwned);
         if (!ghToken || !base) return await stop('Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
         const { data: prior } = await db.from('fix_attempts').select('summary, pr_state, pr_number').eq('report_id', dispatch.report_id).not('pr_number', 'is', null);
         const again = driftRetryBlock(driftDraft!, (prior ?? []) as Array<{ summary: string | null; pr_state: string | null; pr_number: number | null }>);
