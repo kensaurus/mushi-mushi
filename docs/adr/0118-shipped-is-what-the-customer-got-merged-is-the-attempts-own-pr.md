@@ -33,14 +33,19 @@ Readers pick by what they mean:
   activation funnel, and the `fixes_succeeded` meter. Billing is unchanged for customers:
   a shipped report is a succeeded fix, metered once.
 - **Engineering records** read the attempt's own merge, or `shipped_as_is`: agent
-  behaviour per day and the per-model run outcomes. The quality gate and the regression
-  watch already work from Mushi's own merges (`fix_merge_gates`).
+  behaviour per day (merges and regressions) and the per-model run outcomes.
+- **The 72 h regression watch** follows what shipped: ADR 0116 gives a batch-shipped fix a
+  `fix_merge_gates` row at the batch's merge commit, so safety stops see it. A regression
+  it finds counts against the attempt's engineering record only for an own merge or an
+  as-is ship.
 - **PR actions** (follow-ups, CI repair, review, verify) keep reading the attempt's own PR
   state; a batch-shipped attempt's PR is closed, and a shipped fix gets no follow-up.
 
-A one-off correction gives the 282 attempts `merged_at = null`, `pr_state = 'closed'`,
-keeps `shipped_at` and `merged_via_pr_*`, and marks the 28 whose ship evidence was their
-head commit as `shipped_as_is`.
+A one-off correction gives the attempts merged only through another PR (282 when first
+counted, 285 on 2026-12-05 08:25Z, 29 of them as-is) `merged_at = null`, `pr_state =
+'closed'`, keeps `shipped_at` and `merged_via_pr_*`, and marks those whose ship evidence
+was their head commit as `shipped_as_is`. It runs right after the release merges, never
+before: older code would re-promote the corrected rows.
 
 ## Consequences
 
