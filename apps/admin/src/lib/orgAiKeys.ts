@@ -6,7 +6,7 @@
  *          is still saved. Pure, so the wording is tested without rendering.
  */
 
-export type OrgKeyRemoval = 'yes' | 'if_dead' | 'no'
+type OrgKeyRemoval = 'yes' | 'if_dead' | 'no'
 
 export interface OrgAiKey {
   id: string

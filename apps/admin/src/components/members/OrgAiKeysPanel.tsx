@@ -87,7 +87,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
             : `No key is shared by ${orgName}. Add one from an app's Settings, AI keys, and choose "All apps".`}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
           {data.keys.map((k) => {
             const health = orgKeyHealthWord(k)
             const action = orgKeyRemoveLabel(k)
@@ -95,7 +95,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
               <li key={k.id} className="flex flex-wrap items-start justify-between gap-3 p-3" data-testid={`org-ai-key-${k.id}`}>
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
-                    {k.providerName} {k.keyHint ? <span className="font-mono text-fg-muted">{k.keyHint}</span> : null}
+                    {k.providerName} {k.keyHint ? <span className="text-fg-muted">{k.keyHint}</span> : null}
                   </p>
                   <p className="text-xs text-fg-muted">{orgKeyScopeLine(k, orgName)}</p>
                   <p className={`text-xs ${TONE_CLASS[health.tone]}`}>{health.word}</p>
