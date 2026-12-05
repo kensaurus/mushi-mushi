@@ -25543,6 +25543,11 @@ reason (audited).
 With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
 closes nothing on its own, and only fixes a person queues can merge.
 
+Turning **Decide for me** on asks why (5 to 300 characters); turning it off
+takes a reason if you give one. The reason goes into the audit log, and the
+panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
+5 Dec 14:43: pause auto-merge during the audit".
+
 #### Mushi check on every pull request
 
 The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull
@@ -30712,8 +30717,8 @@ here.
 The quickest way is from the console: under **Upgrade PRs fail `npm ci`? Add the
 lockfile helper**, click **Add it for me (opens a PR)**, or **Add lockfile
 workflow** on an app row whose upgrade PR is open. Mushi Mushi opens one PR that
-adds the file below. Review it, change `runs-on` if you use your own runner, and
-merge it. Nothing runs until you merge.
+adds the file below. Review it and merge it. It runs on GitHub's runner unless the
+repository variable `LINUX_RUNNER` names your own runner. Nothing runs until you merge.
 
 To add it by hand, save this as `.github/workflows/mushi-sdk-lockfile.yml` on
 your default branch. The console shows the same file with a copy button.
@@ -30740,7 +30745,8 @@ jobs:
   lockfile:
     # Never react to this workflow's own lockfile commit.
     if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    # Your own runner? Set the repository variable LINUX_RUNNER to its label.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
@@ -30956,6 +30962,18 @@ functions.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
+- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+  newest number in your migrations folder plus one (or the time now, when
+  later), named `<version>_record_live_objects.sql`, and the same file in any
+  folder that copies your migrations folder. The same draft does not open a
+  second pull request after you closed the first: change your choice first.
+- **A fix that stops says so** under the finding: "The last fix stopped:" with
+  the reason and a link to the attempt.
+- **Checks that count files.** A new migration changes the migration count that
+  READMEs state. The same pull request updates every README line that states
+  the current count; a line with another number is listed in the pull request
+  as not updated. If a check still fails, the finding says "Checks failing on
+  PR #N" with the check names. Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new

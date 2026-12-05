@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **991** routes.
+> Generated: 2026-12-05 · **994** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 518 |
+| `jwtAuth` | 521 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -545,6 +545,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/store/reviews` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/store-review-intake.ts` |
 | POST | `/v1/admin/projects/:id/store/reviews/pull` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/store-review-intake.ts` |
 | PUT | `/v1/admin/projects/:id/store/reviews/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/store-review-intake.ts` |
+| GET | `/v1/admin/projects/:id/supabase-token/reuse` | `jwtAuth` | `packages/server/supabase/functions/api/routes/supabase-token-reuse.ts` |
+| POST | `/v1/admin/projects/:id/supabase-token/reuse` | `jwtAuth` | `packages/server/supabase/functions/api/routes/supabase-token-reuse.ts` |
 | POST | `/v1/admin/projects/:id/sync-ci-secrets` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-ci-secrets.ts` |
 | POST | `/v1/admin/projects/:id/test-report` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/verify-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/verify.ts` |
@@ -660,6 +662,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | PUT | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | GET | `/v1/admin/quality/fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| POST | `/v1/admin/quality/held-reverts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/graph-query.ts` |
 | GET | `/v1/admin/query/history` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | DELETE | `/v1/admin/query/history/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
