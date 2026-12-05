@@ -303,6 +303,13 @@
           "ffmpeg"
         ]
       },
+      "examples/e2e-dogfood": {
+        "entry": [
+          "playwright.config.ts!",
+          "ci-reporter.ts!",
+          "tests/**/*.spec.ts!"
+        ]
+      },
       "apps/admin": {
         "entry": [
           "src/stubs/rrweb.ts",
