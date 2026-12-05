@@ -143,6 +143,14 @@ list is empty (`slack-operator-fence.test.ts`). A report card carries, by field 
 It never carries a screenshot, the reporter's name or email, console or network
 logs, or a Sentry link.
 
+## Upgrade (2026-12-05)
+
+Mushi is a public project, so a workspace that already had Slack set up keeps its old behaviour:
+the migration fills its row with `release_mode = 'each'`, `warn_delivery = 'post'` and
+`reopen_window_min = 0`. The defaults in points 2, 4 and 5 apply to workspaces set up from then
+on. An owner moves an existing workspace to them under Ops > Slack. Repeats of one open incident
+edit its one message for every workspace (point 1).
+
 ## Consequences
 
 - Expected volume for the audited 14 days:

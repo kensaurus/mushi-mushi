@@ -38,7 +38,8 @@
 --                      post no card; they are summed up here on Mondays)
 --
 -- Additive: the code selects `*` and treats a missing column as "rules off",
--- so it runs before and after this migration.
+-- so it runs before and after this migration. Existing workspaces get the old
+-- values (each / post / 0); new ones daily / digest / 360.
 --
 -- The sweep (escalations, the daily digest and the quiet-hours flush) runs
 -- every 5 minutes: POST api-loop/v1/internal/ops/sweep.
@@ -49,6 +50,8 @@
 --   select column_name from information_schema.columns where table_name = 'ops_slack_settings'
 --     and column_name in ('release_mode','warn_delivery','digest_hour','timezone','quiet_start_hour','quiet_end_hour',
 --                         'escalate_after_min','escalate_to','reopen_window_min','last_digest_at','last_weekly_digest_at');  -- 11
+--   select release_mode, warn_delivery, reopen_window_min, count(*) from ops_slack_settings group by 1,2,3;
+--     -- right after the apply: every row each / post / 0
 --   select jobname, schedule from cron.job where jobname = 'mushi-ops-sweep';
 
 ALTER TABLE public.ops_events
@@ -74,17 +77,27 @@ CREATE INDEX IF NOT EXISTS ops_events_held_unsent
   WHERE held_for IN ('digest', 'quiet') AND digest_sent_at IS NULL;
 
 ALTER TABLE public.ops_slack_settings
-  ADD COLUMN IF NOT EXISTS release_mode text NOT NULL DEFAULT 'daily',
-  ADD COLUMN IF NOT EXISTS warn_delivery text NOT NULL DEFAULT 'digest',
+  ADD COLUMN IF NOT EXISTS release_mode text NOT NULL DEFAULT 'each',
+  ADD COLUMN IF NOT EXISTS warn_delivery text NOT NULL DEFAULT 'post',
   ADD COLUMN IF NOT EXISTS digest_hour smallint NOT NULL DEFAULT 9,
   ADD COLUMN IF NOT EXISTS timezone text NOT NULL DEFAULT 'UTC',
   ADD COLUMN IF NOT EXISTS quiet_start_hour smallint,
   ADD COLUMN IF NOT EXISTS quiet_end_hour smallint,
   ADD COLUMN IF NOT EXISTS escalate_after_min integer,
   ADD COLUMN IF NOT EXISTS escalate_to text,
-  ADD COLUMN IF NOT EXISTS reopen_window_min integer NOT NULL DEFAULT 360,
+  ADD COLUMN IF NOT EXISTS reopen_window_min integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_digest_at timestamptz,
   ADD COLUMN IF NOT EXISTS last_weekly_digest_at timestamptz;
+
+-- Upgrade (public OSS rule, 2026-12-05): workspaces that exist now keep their old Slack
+-- behaviour: each release its own message, warnings posted at once, no reopen window (the ADD
+-- COLUMN values above fill them). Workspaces connected from now on get the new defaults below.
+-- An owner changes either under Ops > Slack. Repeats of one open incident edit its one message
+-- for everyone (ADR 0120's core rule).
+ALTER TABLE public.ops_slack_settings
+  ALTER COLUMN release_mode SET DEFAULT 'daily',
+  ALTER COLUMN warn_delivery SET DEFAULT 'digest',
+  ALTER COLUMN reopen_window_min SET DEFAULT 360;
 
 ALTER TABLE public.ops_slack_settings DROP CONSTRAINT IF EXISTS ops_slack_settings_rules_check;
 ALTER TABLE public.ops_slack_settings ADD CONSTRAINT ops_slack_settings_rules_check CHECK (
