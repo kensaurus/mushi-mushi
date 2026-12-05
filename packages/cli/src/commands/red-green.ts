@@ -56,13 +56,64 @@ interface Group {
   label: string
 }
 
+type JsKind = 'vitest' | 'jest'
+type Runner = { kind: JsKind; bin: string; cwd: string } | { kind: 'node-test'; cwd: string }
+
+const RUNNER_BINS = [['vitest', 'node_modules/vitest/vitest.mjs'], ['jest', 'node_modules/jest/bin/jest.js']] as const
+
 /** The runner binary a package uses, found under node_modules from `dir` up to the worktree. */
-function jsRunner(wt: string, dir: string): { kind: 'vitest' | 'jest'; bin: string } | null {
+function jsRunner(wt: string, dir: string, only?: JsKind): { kind: JsKind; bin: string } | null {
   for (let d = dir; ; d = dirname(d)) {
-    for (const [kind, rel] of [['vitest', 'node_modules/vitest/vitest.mjs'], ['jest', 'node_modules/jest/bin/jest.js']] as const) {
-      if (existsSync(join(d, rel)) && usesRunner(dir, wt, kind)) return { kind, bin: join(d, rel) }
+    for (const [kind, rel] of RUNNER_BINS) {
+      if (only && kind !== only) continue
+      if (existsSync(join(d, rel)) && (only !== undefined || usesRunner(dir, wt, kind))) return { kind, bin: join(d, rel) }
     }
     if (relative(wt, d) === '' || dirname(d) === d) return null
+  }
+}
+
+/**
+ * The runner a package.json script uses for this exact test file (or a folder
+ * holding it), from the file's package up to the worktree. A repo that keeps
+ * `node --test` guard tests beside a vitest app names them in a script; the
+ * package's main runner would not even pick them up.
+ */
+function scriptRunner(wt: string, file: string): Runner | null {
+  const abs = join(wt, file)
+  for (let d = dirname(abs); ; d = dirname(d)) {
+    const pkg = join(d, 'package.json')
+    if (existsSync(pkg)) {
+      let scripts: Record<string, unknown> = {}
+      try {
+        scripts = (JSON.parse(readFileSync(pkg, 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+      } catch {
+        /* unreadable package.json: keep looking up */
+      }
+      const rel = relative(d, abs).replace(/\\/g, '/')
+      for (const script of Object.values(scripts)) {
+        if (typeof script !== 'string') continue
+        for (const segment of script.split(/&&|\|\||;/)) {
+          const tokens = segment.trim().split(/\s+/).map((t) => t.replace(/^['"]|['"]$/g, '').replace(/^\.\//, '').replace(/\/$/, ''))
+          if (!tokens.some((t) => t !== '' && (t === rel || rel.startsWith(`${t}/`)))) continue
+          if (/(^|\s)node(\.exe)?\s(.*\s)?--test(\s|=|$)/.test(segment)) return { kind: 'node-test', cwd: d }
+          for (const kind of ['vitest', 'jest'] as const) {
+            if (!new RegExp(`\\b${kind}\\b`).test(segment)) continue
+            const r = jsRunner(wt, d, kind)
+            if (r) return { ...r, cwd: d }
+          }
+        }
+      }
+    }
+    if (relative(wt, d) === '' || dirname(d) === d) return null
+  }
+}
+
+/** A file written for Node's own runner (`import … from 'node:test'`). */
+function importsNodeTest(abs: string): boolean {
+  try {
+    return /\bfrom\s+['"]node:test['"]|\brequire\(\s*['"]node:test['"]\s*\)/.test(readFileSync(abs, 'utf8'))
+  } catch {
+    return false
   }
 }
 
@@ -108,17 +159,19 @@ export function testCommands(wt: string, tests: readonly string[], node = proces
       continue
     }
     const dir = packageDir(wt, t)
-    const runner = jsRunner(wt, dir)
+    const found = jsRunner(wt, dir)
+    const runner: Runner | null =
+      scriptRunner(wt, t) ?? (importsNodeTest(join(wt, t)) ? { kind: 'node-test', cwd: dir } : found ? { ...found, cwd: dir } : null)
     if (!runner) return null
-    const key = `${runner.kind}:${dir}`
+    const key = `${runner.kind}:${runner.cwd}`
     const g = groups.get(key) ?? {
       cmd: node,
-      args: runner.kind === 'vitest' ? [runner.bin, 'run'] : [runner.bin],
-      cwd: dir,
-      label: runner.kind === 'vitest' ? 'vitest run' : 'jest',
+      args: runner.kind === 'node-test' ? ['--test'] : runner.kind === 'vitest' ? [runner.bin, 'run'] : [runner.bin],
+      cwd: runner.cwd,
+      label: runner.kind === 'node-test' ? 'node --test' : runner.kind === 'vitest' ? 'vitest run' : 'jest',
       files: [],
     }
-    g.files.push(relative(dir, join(wt, t)).replace(/\\/g, '/'))
+    g.files.push(relative(runner.cwd, join(wt, t)).replace(/\\/g, '/'))
     groups.set(key, g)
   }
   return [...groups.values()].map(({ files, ...g }) => ({ ...g, args: [...g.args, ...files], label: `${g.label} ${files.join(' ')}` }))
@@ -128,12 +181,21 @@ function tail(p: Proc): string {
   return `${p.stdout}\n${p.stderr}`.trim().split('\n').filter((l) => l.trim()).slice(-3).join(' ').slice(0, 300)
 }
 
-async function runAll(groups: readonly Group[], deps: RedGreenDeps): Promise<{ ok: boolean; detail: string }> {
+/** vitest and jest say this, and exit 1, when their include globs leave the named file out. */
+const NOT_PICKED_UP = /No test files found|No tests found/
+
+async function runAll(groups: readonly Group[], deps: RedGreenDeps): Promise<{ ok: boolean; detail: string; notPickedUp?: string }> {
   for (const g of groups) {
     const p = await deps.run(g.cmd, g.args, g.cwd)
+    if (p.code !== 0 && !p.timedOut && NOT_PICKED_UP.test(`${p.stdout}\n${p.stderr}`)) return { ok: false, detail: tail(p), notPickedUp: g.label }
     if (p.code !== 0) return { ok: false, detail: p.timedOut ? 'timed out' : tail(p) }
   }
   return { ok: true, detail: '' }
+}
+
+/** A runner that never ran the test proves nothing either way. */
+function notPickedUp(label: string): RedGreen {
+  return { state: 'skipped', reason: `\`${label}\` did not pick up the agent's test (the runner's include leaves it out), so it proves nothing` }
 }
 
 /**
@@ -164,6 +226,7 @@ export async function localRedGreen(wt: string, deps: RedGreenDeps): Promise<Red
   const command = groups.map((g) => g.label).join('; ')
 
   const green = await runAll(groups, deps)
+  if (green.notPickedUp) return notPickedUp(green.notPickedUp)
   if (!green.ok) return { state: 'fails_with_fix', command, detail: green.detail }
 
   // Without the fix: each changed source file as it was on the base.
@@ -179,6 +242,7 @@ export async function localRedGreen(wt: string, deps: RedGreenDeps): Promise<Red
     const onBase = sources.filter((s) => s.status !== 'A').map((s) => s.path)
     if (onBase.length > 0) await deps.git(['restore', '--source=HEAD', '--worktree', '--', ...onBase])
     const red = await runAll(groups, deps)
+    if (red.notPickedUp) return notPickedUp(red.notPickedUp)
     return red.ok ? { state: 'passes_without_fix', command } : { state: 'proven', command }
   } catch (err) {
     return { state: 'skipped', reason: `the base files could not be put back for the check (${err instanceof Error ? err.message : String(err)})` }
