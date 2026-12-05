@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **994** routes.
+> Generated: 2026-12-05 · **996** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,9 +11,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 521 |
+| `jwtAuth` | 522 |
 | `jwtOrApiKey` | 1 |
-| `public` | 73 |
+| `public` | 74 |
 | `unknown` | 71 |
 
 ## Routes by path
@@ -328,6 +328,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | PUT | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/admin/ops/slack-settings/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| POST | `/v1/admin/ops/slack-settings/test-incident` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | GET | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | PUT | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/org/integrations/platform/:kind` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
@@ -861,6 +862,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/intake/voice/upload-url` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | POST | `/v1/internal/approvals/:id/approve` | `public` | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/internal/ops/sentry` | `public` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| POST | `/v1/internal/ops/sweep` | `public` | `packages/server/supabase/functions/api/routes/ops-sweep.ts` |
 | POST | `/v1/internal/ux-site-check/tick` | `public` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/invitations/accept` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/invitations/preview` | `public` | `packages/server/supabase/functions/api/routes/organizations.ts` |

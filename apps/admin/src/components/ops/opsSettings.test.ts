@@ -5,6 +5,7 @@ vi.mock('../../lib/env', () => ({ RESOLVED_EXTERNAL_API_URL: 'https://proj.supab
 
 const { slackBotStatus } = await import('./SlackBotCard')
 const { opsKeySnippets } = await import('./OpsKeyRow')
+const { rulesSummary } = await import('./OpsAlertRules')
 
 const base = {
   enabled: true,
@@ -39,5 +40,26 @@ describe('ops key snippets', () => {
     expect(s[0].text).toBe('supabase secrets set MUSHI_OPS_KEY=mushi_k MUSHI_API_URL=https://api.test/functions/v1/api')
     expect(s[1].text).toContain('gh secret set MUSHI_OPS_KEY --body "mushi_k"')
     expect(s[2].text).toContain('$MUSHI_API_URL/v1/ops/events')
+  })
+})
+
+describe('alert rules summary (ADR 0120)', () => {
+  const rules = {
+    available: true,
+    releaseMode: 'daily' as const,
+    warnDelivery: 'digest' as const,
+    digestHour: 9,
+    timezone: 'Asia/Tokyo',
+    quietStartHour: null,
+    quietEndHour: null,
+    escalateAfterMin: null,
+    escalateTo: null,
+    reopenWindowMin: 360,
+  }
+  it('says in one line what reaches Slack and when', () => {
+    expect(rulesSummary(rules)).toBe('one release message per app per day · warnings in a digest at 09:00 · no escalation (Asia/Tokyo)')
+    expect(rulesSummary({ ...rules, releaseMode: 'each', warnDelivery: 'post', quietStartHour: 22, quietEndHour: 7, escalateAfterMin: 30 })).toBe(
+      'one message per release · warnings posted at once · quiet 22:00–07:00 · unacknowledged urgent alerts escalate after 30 min (Asia/Tokyo)',
+    )
   })
 })

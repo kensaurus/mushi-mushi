@@ -27,7 +27,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
   { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
-  { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
   // Moved from api-loop for its size budget (2026-12-04).
@@ -44,6 +43,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
   { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 7 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
+  // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
+  { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
@@ -112,6 +113,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
+  { file: 'ops', register: 'registerOpsRoutes', count: 11 },
 ]
 
 describe('route groups that run in api-more', () => {
