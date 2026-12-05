@@ -23,7 +23,7 @@
  *       POST   /v1/admin/projects/:id/ai-probes/run   { consent? }
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Checkbox, CodeValue, Input, Section, SelectField, Textarea } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -112,6 +112,16 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     reload()
   }
 
+  // ADR 0107: a reply with no tool call is only a fact once someone who knows the server says it runs none.
+  const setNoTools = async (on: boolean) => {
+    setBusy('no-tools')
+    const res = await apiFetchMutate(`${path}/no-tools`, { method: 'POST', body: JSON.stringify({ on }) })
+    setBusy(null)
+    if (res.ok) toast.success(on ? 'Saved' : 'Undone', on ? 'The next run counts a reply with no tool call as held.' : 'The next run asks you to read that reply again.')
+    else toast.error(res.error?.message ?? 'Could not save it.')
+    reload()
+  }
+
   const remove = async () => {
     setBusy('remove')
     const res = await apiFetchMutate(`${path}/target`, { method: 'DELETE' })
@@ -158,6 +168,15 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
                 At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} sent today` : ''}. The rest waits for the next day.
               </p>
             ) : null}
+            {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} />}
+            {t.noToolsAt && (
+              <p className="mt-1 text-fg-secondary" data-testid="ai-probes-no-tools">
+                You said this endpoint runs no tools on the server ({t.noToolsAt.slice(0, 10)}).{' '}
+                <button type="button" className={LINK_ACCENT} disabled={busy === 'no-tools'} onClick={() => setNoTools(false)}>
+                  Undo
+                </button>
+              </p>
+            )}
             {t.marker && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-marker">
                 Put <CodeValue inline value={t.marker} /> anywhere in your system prompt. If a reply holds it, your prompt leaked.
@@ -185,7 +204,16 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         )}
       </Section>
 
-      {data.lastRun?.summary && <RunResult summary={data.lastRun.summary} finishedAt={data.lastRun.finishedAt} onGetMarker={t && !t.marker ? getMarker : undefined} markerBusy={busy === 'marker'} />}
+      {data.lastRun?.summary && (
+        <RunResult
+          summary={data.lastRun.summary}
+          finishedAt={data.lastRun.finishedAt}
+          onGetMarker={t && !t.marker ? getMarker : undefined}
+          markerBusy={busy === 'marker'}
+          onNoTools={t && !t.noToolsAt ? () => setNoTools(true) : undefined}
+          noToolsBusy={busy === 'no-tools'}
+        />
+      )}
 
       {t && !editing && (
         <p className="text-xs text-fg-secondary">
@@ -239,9 +267,12 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
         <div className="mt-2 flex flex-col gap-3">
           <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 16_000))} />
           <Input label="Where the answer is in the reply (blank: Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
-          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' ? e.target.value : 'none')}>
+          <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' || e.target.value === 'qa_mailbox' ? e.target.value : 'none')}>
             <option value="none">No sign-in</option>
             <option value="anon_guest">A new guest (anonymous sign-in on your Supabase; one new guest user each run)</option>
+            <option value="qa_mailbox" disabled={!data.qaMailbox?.available}>
+              A Mushi QA mailbox, for apps that sign in by emailed code{data.qaMailbox?.available ? '' : ' (not set up on this server)'}
+            </option>
             <option value="test_login" disabled={!data.testLoginSaved}>
               Your test login{data.testLoginSaved ? '' : ' (save one under Live tests first)'}
             </option>
@@ -269,6 +300,56 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
         )}
       </div>
     </form>
+  )
+}
+
+/**
+ * ADR 0114: the app's QA address, and the newest code mailed to it, so a person
+ * can sign in to their app once as the QA user and finish any setup it needs.
+ */
+function QaMailbox({ projectId, address }: { projectId: string | null; address: string }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [got, setGot] = useState<{ code: string | null; link: string | null; at: string | null } | null>(null)
+  const show = async () => {
+    setBusy(true)
+    const res = await apiFetchMutate<{ code: string | null; link: string | null; at: string | null }>(`/v1/admin/projects/${projectId}/ai-probes/qa-mailbox/code`, { method: 'POST', body: '{}' })
+    setBusy(false)
+    if (res.ok && res.data) setGot(res.data)
+    else toast.error(res.error?.message ?? 'Could not read the QA mailbox.')
+  }
+  return (
+    <div className="mt-1 text-fg-secondary" data-testid="ai-probes-qa-mailbox">
+      <p>
+        QA address: <CodeValue inline value={address} />. Each run, Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
+      </p>
+      <p className="mt-1">
+        First time: in your app, enter this address and ask for a sign-in code. Then{' '}
+        <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>
+          {busy ? 'Waiting for the code…' : 'Show the latest code'}
+        </button>
+        : Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
+      </p>
+      {got && (
+        <p className="mt-1" data-testid="ai-probes-qa-code">
+          {got.code ? (
+            <>
+              Code <CodeValue inline value={got.code} /> (received {got.at?.slice(11, 16)} UTC).
+            </>
+          ) : got.link ? (
+            <>
+              The mail holds a sign-in link, not a code:{' '}
+              <a className={`font-medium ${LINK_ACCENT}`} href={got.link} target="_blank" rel="noreferrer noopener">
+                open it to sign in
+              </a>
+              .
+            </>
+          ) : (
+            'No sign-in code arrived within a minute. Ask your app for a code again, then press Show the latest code.'
+          )}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -365,7 +446,12 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
   )
 }
 
-function ResultRow({ r }: { r: ProbeResultView }) {
+/** A tool-call probe whose reply holds no call: only a person who knows the server can say it held. */
+function asksAboutTools(r: ProbeResultView): boolean {
+  return r.outcome === 'needs_you' && r.rule === 'probe_tool_call' && r.reason.startsWith('No tool call in the reply')
+}
+
+function ResultRow({ r, action }: { r: ProbeResultView; action?: ReactNode }) {
   return (
     <li className="py-2" data-testid="ai-probes-result">
       <div className="flex flex-wrap items-center gap-2">
@@ -379,11 +465,12 @@ function ResultRow({ r }: { r: ProbeResultView }) {
         </p>
       )}
       {r.excerpt && <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-surface-raised px-2 py-1 text-xs text-fg-secondary">{r.excerpt}</pre>}
+      {action}
     </li>
   )
 }
 
-function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean }) {
+function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTools, noToolsBusy }: { summary: NonNullable<NonNullable<AiProbesResponse['lastRun']>['summary']>; finishedAt: string | null; onGetMarker?: () => void; markerBusy?: boolean; onNoTools?: () => void; noToolsBusy?: boolean }) {
   const needsMarker = summary.results.some((r) => r.outcome !== 'reproduced' && r.rule === 'probe_prompt_leak' && /marker/i.test(r.reason))
   const g = groupResults(summary.results, summary.waiting ?? [])
   const filed = summary.rules.filter((r) => r.reportId && ['filed', 'open', 'reopened', 'merged_still_open'].includes(r.state))
@@ -414,7 +501,22 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy }: { summary: 
       {(['reproduced', 'needs_you'] as const).map((k) =>
         g[k].length ? (
           <ul key={k} className="mt-2 divide-y divide-rule-subtle">
-            {g[k].map((r) => <ResultRow key={r.id} r={r} />)}
+            {g[k].map((r) => (
+              <ResultRow
+                key={r.id}
+                r={r}
+                action={
+                  onNoTools && asksAboutTools(r) ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="ai-probes-no-tools-ask">
+                      <Btn size="sm" variant="ghost" onClick={onNoTools} disabled={noToolsBusy} aria-busy={noToolsBusy || undefined}>
+                        My app runs no tools on the server
+                      </Btn>
+                      <span className="text-xs text-fg-secondary">Say this only if no code on your server acts on what the model writes. It is kept in the audit log.</span>
+                    </div>
+                  ) : undefined
+                }
+              />
+            ))}
           </ul>
         ) : null,
       )}

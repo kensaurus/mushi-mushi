@@ -102,6 +102,16 @@ export function humanizeFixError(
       raw,
     };
   }
+  // Git had no name and email to commit with: not a hook (2026-12-04: sandboxed CLI 0.44.0, whose
+  // excerpt quoted a Node warning instead of git's own "Committer identity unknown").
+  if (m.includes('git commit failed') && (m.includes('committer identity unknown') || m.includes('please tell me who you are') || m.includes('unable to auto-detect email'))) {
+    return {
+      title: "The local worker couldn't commit: git has no name and email on that machine.",
+      hint: 'Update the Mushi Mushi CLI on that machine (npm i -g @mushi-mushi/cli@latest gives sandboxed runs their own), or set git user.name and user.email there. Then send the fix again.',
+      severity: 'hard',
+      raw,
+    };
+  }
   if (m.includes('git commit failed')) {
     return {
       title: "The local worker couldn't commit: a pre-commit check failed.",

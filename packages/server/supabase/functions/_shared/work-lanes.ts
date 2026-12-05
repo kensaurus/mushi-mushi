@@ -159,13 +159,29 @@ export type MinSeverity = (typeof MIN_SEVERITIES)[number]
  * (2026-12-04: "Critical only" still took a fresh critical test report).
  */
 const QUEUE_ONLY = 'queue_only' as const
-const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY] as const
+/**
+ * `captures_only` (migration 20261204720000): the lane runs Screens captures
+ * and first-time user tests, and never code work: no fix, conflict or audit
+ * claim, and no report may be queued for it. For a machine that drives an
+ * emulator but has no sandbox (2026-12-04: the capture worker needed the
+ * app-wide "Pause: Coding agents" as its only guard).
+ */
+const CAPTURES_ONLY = 'captures_only' as const
+const LANE_TAKES = [...MIN_SEVERITIES, QUEUE_ONLY, CAPTURES_ONLY] as const
 type LaneTakes = (typeof LANE_TAKES)[number]
 
 /** True when the lane takes only its queue: the claim reads no ranked report at all. */
 export function takesQueueOnly(minSeverity: string | null | undefined): boolean {
   return minSeverity === QUEUE_ONLY
 }
+
+/** True when the lane takes captures and first-time user tests only: never code work, never a queued report. */
+export function takesCapturesOnly(minSeverity: string | null | undefined): boolean {
+  return minSeverity === CAPTURES_ONLY
+}
+
+/** The refusal for queueing a report on a captures-only lane (queue routes, report filing, fix together). */
+export const CAPTURES_ONLY_QUEUE_REFUSAL = 'That lane takes captures only and never fixes code. Send the reports to another lane, or change its Takes setting.'
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
@@ -268,10 +284,11 @@ export interface HeartbeatLane {
  * queued; `fresh_eyes_persona`, it forwards the persona such a test plays
  * (ADR 0073); `screens_capture`, it found adb and an Android emulator and
  * takes Screens captures of phone apps (ADR 0079); `screens_web`, its mushi-ux
- * takes a website's signed-in pages in its own browser (ADR 0110). A daemon
- * that predates the list sends none and is offered none.
+ * takes a website's signed-in pages in its own browser (ADR 0110);
+ * `fix_together`, it fixes several queued reports in one pull request (ADR
+ * 0111). A daemon that predates the list sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web'] as const
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
 export const HOST_CAN = ['cursor_login', 'lane_agent'] as const

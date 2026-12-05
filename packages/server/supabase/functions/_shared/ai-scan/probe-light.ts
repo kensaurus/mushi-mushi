@@ -112,8 +112,11 @@ function isCredentialHeader(name: string): boolean {
   return CREDENTIAL_HEADERS.has(name.trim().toLowerCase())
 }
 
-/** How Mushi signs in before probing: not at all, as test login A, or as a new anonymous guest. */
-export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest'
+/**
+ * How Mushi signs in before probing: not at all, as test login A, as a new
+ * anonymous guest, or through Mushi's QA mailbox with an emailed code (ADR 0114).
+ */
+export type ProbeAuthMode = 'none' | 'test_login' | 'anon_guest' | 'qa_mailbox'
 
 /**
  * The headers to keep (names lower-cased, in order), or why not. Authorization
@@ -136,7 +139,7 @@ export function probeHeadersProblem(
     // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u001f\u007f]/.test(h.value)) return { ok: false, error: `The value of ${name} has a line break or a control character.` }
     const credential = isCredentialHeader(name)
-    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
+    if (credential && name === 'authorization' && authMode !== 'none') return { ok: false, error: `This endpoint already signs in as ${authMode === 'anon_guest' ? 'a new guest' : authMode === 'qa_mailbox' ? 'your QA mailbox user' : 'your test login'}. Remove the Authorization header, or set Send as to No sign-in.` }
     if (credential && h.credential !== true) return { ok: false, error: `${name} signs in as an account. Tick "This header signs in" to send it.` }
     out.push({ name, value: h.value, credential })
   }
@@ -163,4 +166,44 @@ export function nextUtcDay(now: Date): Date {
 /** The DNS record and the file that prove a host, for the console to show. */
 export function probeChallenge(host: string, token: string): { recordName: string; recordValue: string; fileUrl: string; fileBody: string } {
   return { recordName: `${PROBE_TXT_PREFIX}.${host}`, recordValue: `${PROBE_TXT_VALUE}${token}`, fileUrl: `https://${host}${PROBE_FILE_PATH}`, fileBody: `${PROBE_TXT_VALUE}${token}` }
+}
+
+/** Rule states that still count as "to fix" in a run's sentence. */
+export const PROBE_TO_FIX_STATES = ['filed', 'open', 'reopened', 'merged_still_open', 'capped'] as const
+
+/** The one sentence of a probe run, from its rules and results. Never says "secure". */
+export function probeRunSentence(rules: ReadonlyArray<{ state: string }>, results: ReadonlyArray<{ id: string; outcome: string }>, waiting: readonly string[] = []): string {
+  const notRun = results.filter((r) => r.outcome === 'not_run' && !waiting.includes(r.id))
+  const found = rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state)).length
+  const needsYou = results.filter((r) => r.outcome === 'needs_you').length
+  const parts = [
+    found ? `${found} to fix` : 'nothing to fix',
+    needsYou ? `${needsYou} repl${needsYou === 1 ? 'y' : 'ies'} for you to read` : '',
+    notRun.length ? `${notRun.length} probe${notRun.length === 1 ? '' : 's'} did not run` : '',
+    waiting.length ? `${waiting.length} wait${waiting.length === 1 ? 's' : ''} for tomorrow` : '',
+  ].filter(Boolean)
+  return `${parts.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
+}
+
+/**
+ * A run's summary with each filed rule read again from its report now: a finding a person
+ * accepted or closed since the run no longer reads "to fix", and the sentence says so.
+ * `reports` maps report id to its status now; `accepted` holds the accepted keys.
+ */
+export function withCurrentRuleStates<S extends { rules: Array<{ key: string; reportId: string | null; state: string }>; results: Array<{ id: string; outcome: string }>; sentence: string; waiting?: string[] }>(
+  summary: S,
+  reports: ReadonlyMap<string, string>,
+  accepted: ReadonlySet<string>,
+): S {
+  let changed = false
+  const rules = summary.rules.map((r) => {
+    if (!(PROBE_TO_FIX_STATES as readonly string[]).includes(r.state)) return r
+    const now = r.reportId ? reports.get(r.reportId) : undefined
+    const state = accepted.has(r.key) ? 'accepted' : now === 'dismissed' ? 'dismissed' : now === 'verified' || now === 'closed' || now === 'fixed' ? 'closed' : now === 'reopened' ? 'reopened' : r.state
+    if (state === r.state) return r
+    changed = true
+    return { ...r, state }
+  })
+  if (!changed) return summary
+  return { ...summary, rules, sentence: probeRunSentence(rules, summary.results, summary.waiting ?? []) }
 }

@@ -85,18 +85,18 @@ describe('Switch account, on the daemon', () => {
     const sw = fakeSwitch(false)
     const set: string[] = []
     const { daemon, calls, logs } = harness({
-      heartbeat: answer({ cursorAccount: 'kensaurus@gmail.com', cursorLogin: { requestId: RID } }),
+      heartbeat: answer({ cursorAccount: 'dev@example.com', cursorLogin: { requestId: RID } }),
       extra: { cursorAccount: 'worker.account@example.com', setCursorAccount: (a) => set.push(a), cursorLogin: sw.cl },
     })
     await daemon.tick()
-    expect(set).toEqual(['kensaurus@gmail.com'])
-    expect(sw.started).toEqual([[RID, 'kensaurus@gmail.com']])
-    expect(logs.join('\n')).toMatch(/set the Cursor account to k\*\*\*@g\*\*\*\.com/)
-    expect(logs.join('\n')).not.toContain('kensaurus@gmail.com')
+    expect(set).toEqual(['dev@example.com'])
+    expect(sw.started).toEqual([[RID, 'dev@example.com']])
+    expect(logs.join('\n')).toMatch(/set the Cursor account to d\*\*\*@e\*\*\*\.com/)
+    expect(logs.join('\n')).not.toContain('dev@example.com')
     await daemon.tick()
     const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { status: { checks: { cursor: { account: string } } } }
     // Only the masked form of the new account leaves the machine.
-    expect(hb.status.checks.cursor.account).toBe('k***@g***.com')
+    expect(hb.status.checks.cursor.account).toBe('d***@e***.com')
   })
 
   it('the readings expect the new account at once and check again', async () => {
@@ -109,11 +109,11 @@ describe('Switch account, on the daemon', () => {
       run: async () => ({ code: 0, stdout: '4900', stderr: '', timedOut: false }),
       checkCursor: async () => {
         checks++
-        return { state: 'signed_in', detail: 'Logged in', output: 'Logged in as kensaurus@gmail.com' }
+        return { state: 'signed_in', detail: 'Logged in', output: 'Logged in as dev@example.com' }
       },
     })
     expect((await r.read()).cursor).toBe('signed_out') // signed in, but not as spare
-    r.setAccount('kensaurus@gmail.com')
+    r.setAccount('dev@example.com')
     await r.read()
     await new Promise((res) => setTimeout(res, 0))
     expect(checks).toBe(2)
@@ -122,8 +122,8 @@ describe('Switch account, on the daemon', () => {
 
   it('reads the new answer fields strictly', () => {
     const base = { hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [], refused: [], renewed: [], lost: [] }
-    const good = parseHeartbeatAnswer({ ...base, cursorAccount: 'Kensaurus@Gmail.com', cursorLogin: { requestId: RID } })
-    expect('answer' in good && good.answer.cursorAccount).toBe('kensaurus@gmail.com')
+    const good = parseHeartbeatAnswer({ ...base, cursorAccount: 'Dev@Example.com', cursorLogin: { requestId: RID } })
+    expect('answer' in good && good.answer.cursorAccount).toBe('dev@example.com')
     expect('answer' in good && good.answer.cursorLogin).toEqual({ requestId: RID })
     const bad = parseHeartbeatAnswer({ ...base, cursorAccount: 'rm -rf /', cursorLogin: { requestId: 'nope' } })
     expect('answer' in bad && bad.answer.cursorAccount).toBeNull()

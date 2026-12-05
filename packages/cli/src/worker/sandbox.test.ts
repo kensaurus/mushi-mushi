@@ -792,6 +792,23 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
   }, 120_000)
 })
 
+// ADR 0112: a fix's branch capture shows the capture browsers read-only, and nothing a key lives in.
+describe('the browsers a branch capture drives', () => {
+  const target: BoxTarget = { wt: '/home/u/.cache/mushi/work/clone/abcd1234', repoDir: '/home/u/src/clone', git: null, gitFile: null }
+  const mounts = (extraRo: string[]) =>
+    boxMounts({ home: '/home/u', sandboxHome: '/s/home', runDir: '/s/rt-1', tools: [], target, sanitizedConfig: null, exists: () => true, extraRo })
+
+  it("shows Playwright's folder read-only on top of the hidden home; never home itself or a key folder", () => {
+    const m = mounts(['/home/u/.cache/ms-playwright', '/home/u', '/home/u/.ssh', '/home/u/.config/gh', 'relative/dir'])
+    const extra = m.filter((x) => 'src' in x && ['/home/u/.cache/ms-playwright', '/home/u', '/home/u/.ssh', '/home/u/.config/gh'].includes(x.src))
+    expect(extra).toEqual([{ op: 'ro', src: '/home/u/.cache/ms-playwright', dest: '/home/u/.cache/ms-playwright' }])
+    const homeTmpfs = m.findIndex((x) => x.op === 'tmpfs' && x.dest === '/home/u')
+    const shown = m.findIndex((x) => 'src' in x && x.src === '/home/u/.cache/ms-playwright')
+    expect(shown).toBeGreaterThan(homeTmpfs)
+    expect(mounts([]).some((x) => 'src' in x && x.src.includes('ms-playwright'))).toBe(false)
+  })
+})
+
 describe('one Cursor account per run (ADR 0109)', () => {
   const base = { PATH: '/usr/bin', HOME: '/home/u', CURSOR_API_KEY: 'k-default', CURSOR_API_KEY_MAIN: 'k-main', CURSOR_API_KEY_SPARE: 'k-spare' }
 

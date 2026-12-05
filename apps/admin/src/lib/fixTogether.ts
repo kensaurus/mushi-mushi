@@ -1,0 +1,108 @@
+/**
+ * FILE: apps/admin/src/lib/fixTogether.ts
+ * PURPOSE: "Fix selected together" (ADR 0111): several findings, one pull
+ *          request. The call, and the result panel's words: what went in (one
+ *          line per pull request), what was skipped and why, the split.
+ */
+
+import { apiFetchMutate } from './supabase'
+
+/** Most findings one request takes (the server's TOGETHER_MAX_SELECTED). */
+export const FIX_TOGETHER_MAX = 20
+
+interface FixTogetherGroup {
+  leadReportId: string
+  reportIds: string[]
+  dispatchId?: string
+}
+
+interface FixTogetherSkip {
+  reportId: string
+  code: 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo'
+  reason: string
+}
+
+export interface FixTogetherResult {
+  via: 'worker' | 'cloud'
+  lane: { id: string; name: string } | null
+  groups: FixTogetherGroup[]
+  skipped: FixTogetherSkip[]
+  splitReason: string | null
+  notStarted: Array<{ reportIds: string[]; reason: string }>
+}
+
+export type FixTogetherVia = 'auto' | 'worker' | 'cloud'
+
+export async function startFixTogether(
+  projectId: string,
+  reportIds: readonly string[],
+  opts: { via?: FixTogetherVia; laneId?: string | null } = {},
+): Promise<{ ok: true; data: FixTogetherResult } | { ok: false; message: string }> {
+  const res = await apiFetchMutate<FixTogetherResult>(`/v1/admin/projects/${encodeURIComponent(projectId)}/fixes/together`, {
+    method: 'POST',
+    body: JSON.stringify({ reportIds: [...reportIds].slice(0, FIX_TOGETHER_MAX), via: opts.via ?? 'auto', ...(opts.laneId ? { laneId: opts.laneId } : {}) }),
+  })
+  if (!res.ok || !res.data) return { ok: false, message: res.error?.message ?? 'The fix could not start. Try again.' }
+  const d = res.data as Partial<FixTogetherResult>
+  return {
+    ok: true,
+    data: {
+      via: d.via === 'worker' ? 'worker' : 'cloud',
+      lane: d.lane ?? null,
+      groups: Array.isArray(d.groups) ? d.groups : [],
+      skipped: Array.isArray(d.skipped) ? d.skipped : [],
+      splitReason: d.splitReason ?? null,
+      notStarted: Array.isArray(d.notStarted) ? d.notStarted : [],
+    },
+  }
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Who fixes them, in plain words. */
+function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane'>): string {
+  return r.via === 'worker' && r.lane ? `your worker lane ${r.lane.name}` : 'Mushi cloud'
+}
+
+/** The result panel's one status line. */
+export function fixTogetherHeadline(r: FixTogetherResult): string {
+  const went = r.groups.reduce((n, g) => n + g.reportIds.length, 0)
+  if (r.groups.length === 0) {
+    return r.notStarted.length ? 'Nothing started. See why below.' : 'Nothing could go in. See why below.'
+  }
+  const prs = r.groups.length === 1 ? 'One pull request' : `${r.groups.length} pull requests`
+  const skipped = r.skipped.length ? ` ${plural(r.skipped.length, 'finding')} skipped.` : ''
+  return `${prs} for ${plural(went, 'finding')}, on ${fixTogetherWhere(r)}.${skipped}`
+}
+
+export interface FixTogetherRow {
+  reportId: string
+  title: string
+  outcome: 'started' | 'skipped' | 'failed'
+  detail: string
+}
+
+/** One row per selected finding, in pull request order, then the skipped and not started ones. */
+export function fixTogetherRows(r: FixTogetherResult, titleOf: (id: string) => string): FixTogetherRow[] {
+  const rows: FixTogetherRow[] = []
+  const many = r.groups.length > 1
+  r.groups.forEach((g, i) => {
+    const pr = many ? `Pull request ${i + 1} of ${r.groups.length}` : 'The pull request'
+    for (const id of g.reportIds) {
+      const others = g.reportIds.length - 1
+      rows.push({ reportId: id, title: titleOf(id), outcome: 'started', detail: others ? `${pr}, with ${plural(others, 'other finding')}.` : `${pr}, on its own.` })
+    }
+  })
+  for (const s of r.skipped) rows.push({ reportId: s.reportId, title: titleOf(s.reportId), outcome: 'skipped', detail: s.reason })
+  for (const n of r.notStarted) for (const id of n.reportIds) rows.push({ reportId: id, title: titleOf(id), outcome: 'failed', detail: n.reason })
+  return rows
+}
+
+/** What happens next, once something started. */
+export function fixTogetherNext(r: FixTogetherResult): string | null {
+  if (r.groups.length === 0) return null
+  const where = r.via === 'worker'
+    ? 'Your worker takes it after what it is working on now.'
+    : 'Mushi cloud starts it now.'
+  return `${where} Each finding shows the pull request on its page and on Fixes. When it merges, every finding in it is marked fixed; if it closes without merging, they all go back to open.`
+}

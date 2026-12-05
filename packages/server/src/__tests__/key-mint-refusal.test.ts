@@ -12,13 +12,13 @@ const { keyMintRefusalMessage } = await import('../../supabase/functions/api/rou
 describe('keyMintRefusalMessage', () => {
   it('names the account, its role, the organization and who can promote it', () => {
     const text = keyMintRefusalMessage({
-      signedInAs: 'kensaurus@gmail.com',
+      signedInAs: 'dev@example.com',
       role: 'member',
       organization: 'Mushi Mushi',
       canPromote: ['owner@example.com'],
       teamUrl: 'https://example.com/admin/team',
     })
-    expect(text).toContain('You approved as kensaurus@gmail.com, a member of Mushi Mushi.')
+    expect(text).toContain('You approved as dev@example.com, a member of Mushi Mushi.')
     expect(text).toContain('needs an owner or admin')
     expect(text).toContain('Owners and admins here: owner@example.com.')
     expect(text).toContain('https://example.com/admin/team')

@@ -37,6 +37,11 @@ interface FixAttempt {
   check_run_status?: string | null
   check_run_conclusion?: string | null
   ci_infra?: CiInfraVerdict | null
+  pr_state?: string | null
+  merged_at?: string | null
+  /** The merged PR the fix shipped in when its own PR closed unmerged (a batch, F1). */
+  merged_via_pr_number?: number | null
+  merged_via_pr_url?: string | null
   review_passed?: boolean
   review_reasoning?: string | null
   error?: string
@@ -83,9 +88,11 @@ interface Props {
   hasFixHistory?: boolean
   /** The page already shows the attempt's raw error once (the bug page's Details fold): leave it out here. */
   attemptErrorShownAbove?: boolean
+  /** The batch PR the report's fix PR was folded into (reports.custom_metadata.folded_into), if any. */
+  foldedInto?: number | null
 }
 
-export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true, attemptErrorShownAbove = false }: Props) {
+export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true, attemptErrorShownAbove = false, foldedInto = null }: Props) {
   const [latest, setLatest] = useState<FixAttempt | null>(null)
   const [loading, setLoading] = useState(true)
   const platform = usePlatformIntegrations()
@@ -148,6 +155,10 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
   if (stage === 'idle' && !latest) return null
 
   const traceUrl = platform.traceUrl(latest?.langfuse_trace_id)
+  // The fix's own PR closed (P-SBC4, 2026-12-04): its CI result is history, never a red badge under a
+  // page that says the bug is live through the batch that shipped it. Name the PR that matters instead.
+  const shippedVia = latest?.merged_via_pr_number ? { number: latest.merged_via_pr_number, url: latest.merged_via_pr_url ?? null } : null
+  const ownPrClosed = !dispatchState.prUrl && (shippedVia != null || (latest?.pr_state === 'closed' && !latest.merged_at))
   const isInFlight = isInFlightStage
   const tokenStr = totalTokens(latest)
 
@@ -200,9 +211,17 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
       ) : null}
 
       <ActionPillRow className="mt-2">
+        {shippedVia && !dispatchState.prUrl && (
+          <ActionPill href={shippedVia.url ?? undefined} tone="brand">
+            Shipped in PR #{shippedVia.number}{shippedVia.url ? ' ↗' : ''}
+          </ActionPill>
+        )}
+        {ownPrClosed && !shippedVia && foldedInto != null && (
+          <ActionPill tone="neutral">Folded into PR #{foldedInto}</ActionPill>
+        )}
         {(dispatchState.prUrl ?? latest?.pr_url) && (
-          <ActionPill href={dispatchState.prUrl ?? latest?.pr_url} tone="brand">
-            View PR{latest?.pr_number ? ` #${latest.pr_number}` : ''} ↗
+          <ActionPill href={dispatchState.prUrl ?? latest?.pr_url} tone={ownPrClosed ? 'neutral' : 'brand'}>
+            {ownPrClosed ? `PR${latest?.pr_number ? ` #${latest.pr_number}` : ''} (closed)` : `View PR${latest?.pr_number ? ` #${latest.pr_number}` : ''}`} ↗
           </ActionPill>
         )}
         {traceUrl && (
@@ -210,7 +229,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
             Langfuse trace ↗
           </ActionPill>
         )}
-        {(latest?.check_run_conclusion || latest?.ci_infra?.infra) && (() => {
+        {!ownPrClosed && (latest?.check_run_conclusion || latest?.ci_infra?.infra) && (() => {
           // An infra stop is a warning and a plain cancel is neutral (ADR 0033).
           const ci = readFixCi(latest)
           return (

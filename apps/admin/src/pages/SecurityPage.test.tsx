@@ -180,6 +180,21 @@ describe('SecurityPage', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\bsecure\b/)
   })
 
+  it('a check that stopped without finishing says so in the status and under "What this run checked", never "nothing found"', () => {
+    state.data = response({ findings: [], lastRun: { id: 'run3', status: 'error', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: null, summary: { status: 'error', checked: [], notChecked: [], findings: [], sentence: 'This check stopped without finishing. Scan again.' } } })
+    render()
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('This check stopped without finishing. Scan again.')
+    expect(host.textContent).not.toContain('Nothing found in the checks that ran')
+    expect(host.textContent).not.toContain('Checked: nothing')
+  })
+
+  it('while a check runs, "What this run checked" says so instead of "Checked: nothing"', () => {
+    state.data = response({ running: true, lastRun: { id: 'run2', status: 'running', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: null, summary: null } })
+    render()
+    expect(host.textContent).toContain('A check is running. What it checked appears here when it finishes.')
+    expect(host.textContent).not.toContain('Checked: nothing')
+  })
+
   it('Scan now starts a check; without Supabase connected it asks to connect instead', async () => {
     state.data = response()
     render()
@@ -441,6 +456,23 @@ describe('accepting a finding', () => {
     expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('2 accepted.')
   })
 
+  it('fixes ticked findings together in one pull request, the main action of the bar', async () => {
+    state.data = response({ findings: [finding({ reportId: 'a1' }), finding({ reportId: 'a2', title: 'Table open: posts' })] })
+    state.respond = (path) =>
+      path.endsWith('/fixes/together')
+        ? { ok: true, data: { via: 'worker', lane: { id: 'l1', name: 'glot-a' }, groups: [{ leadReportId: 'a1', reportIds: ['a1', 'a2'] }], skipped: [], splitReason: null, notStarted: [] } }
+        : { ok: true, data: {} }
+    render()
+    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    const bar = host.querySelector('[data-testid="security-bulk"]')!
+    await act(async () => button(bar, 'Fix 2 together')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/fixes/together', body: JSON.stringify({ reportIds: ['a1', 'a2'], via: 'auto' }) }])
+    const result = host.querySelector('[data-testid="security-result"]')!
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('One pull request for 2 findings, on your worker lane glot-a.')
+    expect(result.textContent).toContain('The pull request, with 1 other finding.')
+    expect(result.textContent).toContain('Your worker takes it after what it is working on now.')
+  })
+
   it('sets ticked findings for later, to a day ahead', async () => {
     state.data = response({ findings: [finding({ reportId: 'a1' }), finding({ reportId: 'a2' })] })
     decideAnswers('later')
@@ -493,18 +525,23 @@ describe('Fix all', () => {
     finding({ reportId: 'f4', title: 'Advisor: no policy', ruleId: 'supabase_advisor', advisorLevel: 'INFO', migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' } }),
   ]
 
-  it('starts only the findings with a real migration, after a confirm, and says what it skipped and why', async () => {
+  // ADR 0111 (2026-12-04): Fix all is ONE request for one pull request (the fewest when they do not
+  // fit), not one dispatch per finding. The server says which stayed out and why.
+  it('starts only the findings with a real migration, after a confirm, in one pull request, and says what it skipped and why', async () => {
     state.data = response({ findings: findings() })
-    state.respond = (_path, body) => (JSON.parse(body ?? '{}').reportId === 'f2' ? { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A fix is already running for this report.' } } : { ok: true, data: {} })
+    state.respond = (path) =>
+      path.endsWith('/fixes/together')
+        ? { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'f1', reportIds: ['f1'], dispatchId: 'd1' }], skipped: [{ reportId: 'f2', code: 'already_fixing', reason: 'A fix is already running for it.' }], splitReason: null, notStarted: [] } }
+        : { ok: true, data: {} }
     render()
     await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
     // Nothing starts before the confirm.
     expect(state.mutations).toEqual([])
-    await act(async () => button(document.body, 'Start 2 fixes')!.click())
-    expect(state.mutations.map((m) => JSON.parse(m.body!).reportId)).toEqual(['f1', 'f2'])
+    await act(async () => button(document.body, 'Start the fix')!.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/fixes/together', body: JSON.stringify({ reportIds: ['f1', 'f2'], via: 'auto' }) }])
     const result = host.querySelector('[data-testid="security-result"]')!
-    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('1 fix started, 1 failed, 2 skipped.')
-    expect(result.textContent).toContain('A fix is already running for this report.')
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('One pull request for 1 finding, on Mushi cloud. 3 findings skipped.')
+    expect(result.textContent).toContain('A fix is already running for it.')
     expect(result.textContent).toContain('the proposed migration only lists options')
     expect(result.textContent).toContain('Nothing to fix: accept it')
     // What the scan left out is on the result too.
@@ -532,7 +569,7 @@ describe('Fix all', () => {
     render()
     await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
     // Start it, and look before its dispatches settle.
-    act(() => { button(document.body, 'Start 2 fixes')!.click() })
+    act(() => { button(document.body, 'Start the fix')!.click() })
     const fixButtons = [...host.querySelectorAll('[data-testid="security-finding"] button')].filter((b) => b.textContent === 'Fix it') as HTMLButtonElement[]
     expect(fixButtons.length).toBeGreaterThan(0)
     expect(fixButtons.every((b) => b.disabled)).toBe(true)

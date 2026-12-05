@@ -26,16 +26,20 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import {
+  acceptExample,
   activeAiFindings,
   AI_SEVERITY_LABEL,
   AI_STATE_LABEL,
   aiStatusLine,
   CLI_COMMAND,
+  acceptedNote,
   coverageLine,
+  filedAiKeys,
   runChanges,
   stageLine,
   whereLine,
   withAcceptedKey,
+  withoutAcceptedKey,
   worthALook,
   type AiFindingView,
   type AiRunFinding,
@@ -80,6 +84,25 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     setBusy(null)
     if (res.ok) toast.success('Fix started', 'A pull request opens on Fixes.')
     else toast.error(res.error?.message ?? 'The fix could not start.')
+    reload()
+  }
+
+  // Reopen a finding a person accepted: off the accept list, the report back open, and the next scan files it again.
+  const reopen = async (f: AiFindingView) => {
+    if (!path || !data.settings) return
+    setBusy(f.reportId)
+    if (f.key && acceptedNote(data.settings, f.key)) {
+      const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides: withoutAcceptedKey(data.settings, f.key) }) })
+      if (!saved.ok) {
+        setBusy(null)
+        toast.error(saved.error?.message ?? 'Could not reopen it.')
+        return
+      }
+    }
+    const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'reopened' }) })
+    setBusy(null)
+    if (res.ok) toast.success('Reopened', 'It is back under To fix.')
+    else toast.error(res.error?.message ?? 'Taken off the accept list, but the report could not be reopened. Reopen it on the report.')
     reload()
   }
 
@@ -164,7 +187,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const run = data.lastRun?.summary ?? null
   const changes = run ? runChanges(run, findings) : null
   // Listed items a person already filed (any report not closed) show under To fix instead.
-  const worth = worthALook(run, new Set((data.findings ?? []).filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? '')))
+  const worth = worthALook(run, filedAiKeys(findings))
   const toApprove = run?.toolsToApprove ?? []
   const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
 
@@ -305,13 +328,28 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           </Btn>
           {showClosed && (
             <ul className="mt-2 flex flex-col gap-2">
-              {closed.map((f) => (
-                <li key={f.reportId} className="text-sm">
-                  <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
-                  <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                  {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
-                </li>
-              ))}
+              {closed.map((f) => {
+                const note = f.state === 'dismissed' ? acceptedNote(data.settings, f.key) : null
+                return (
+                  <li key={f.reportId} className="text-sm" data-testid="ai-scan-closed-row">
+                    <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
+                    <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                    {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                    {note && (
+                      <p className="mt-1 text-fg-secondary" data-testid="ai-scan-accepted-reason">
+                        Accepted{note.at ? ` on ${note.at}` : ''}: {note.reason ?? 'no reason given'}
+                      </p>
+                    )}
+                    {f.state === 'dismissed' && (
+                      <div className="mt-1">
+                        <Btn size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
+                          Reopen
+                        </Btn>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </Section>
@@ -357,7 +395,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         <details className="mt-2 text-sm" data-testid="ai-scan-accept">
           <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
-            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Our own package, released with this repo" />
+            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder={acceptExample(f.scanner)} />
             <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
               Accept for this app
             </Btn>

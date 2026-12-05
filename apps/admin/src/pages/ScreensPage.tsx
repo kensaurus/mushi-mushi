@@ -68,6 +68,7 @@ import {
   isNotLoaded,
   manyScreenCauses,
   PAGES_KNOWN_HINT,
+  notCheckedReason,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
@@ -159,7 +160,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const label = row?.label ?? unscored?.label ?? key
       // A page that did not finish loading is shown, never scored or counted (batch 4).
       // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true }
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -313,7 +314,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     return `/screens${s ? `?${s}` : ''}`
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
-  const pagesLine = pagesKnownLine(run)
+  const pagesLine = pagesKnownLine(run, screens.filter((s) => s.notChecked).length)
   // The newest check only: an older one picked on purpose is already labelled with its date.
   // Out of date: 3 days old, or one of this check's own problems was fixed since (not any merged fix).
   const fixedFindings = data!.causes.filter((c) => causeFixedSince(c, run.started_at)).length

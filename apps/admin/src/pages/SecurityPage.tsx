@@ -42,6 +42,7 @@ import { IconShieldCheck } from '../components/icons'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
+import { fixTogetherHeadline, fixTogetherNext, fixTogetherRows, startFixTogether } from '../lib/fixTogether'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
@@ -64,6 +65,7 @@ import {
   findingAction,
   fixAllPlan,
   laterFindings,
+  lastRunStopped,
   liveTestsLine,
   RESULT_LABEL,
   resultSentence,
@@ -89,6 +91,8 @@ interface ActionResult {
   rows: SecResultRow[]
   /** What happens next, in one sentence. */
   next: string | null
+  /** The status line when the counts would mislead (a combined fix: one pull request, several findings). */
+  headline?: string
 }
 
 /** "Fix later" choices, in days from today. */
@@ -230,22 +234,39 @@ export function SecurityPage() {
     reload()
   }
 
+  // ADR 0111: several findings go into ONE pull request (the fewest, when they do not fit in one).
+  // The server checks each one (already being fixed, closed, not fixable) and says why it stayed out.
+  const fixTogether = async (fs: readonly SecFindingView[], title: string, alsoSkipped: SecResultRow[] = []) => {
+    if (!projectId || busy !== null || fs.length === 0) return
+    setBusy('fix-all')
+    let rows: SecResultRow[] = []
+    let next: string | null = null
+    let headline: string | undefined
+    try {
+      if (fs.length === 1) rows = [await dispatchOne(fs[0]!)]
+      else {
+        const res = await startFixTogether(projectId, fs.map((f) => f.reportId))
+        const titleOf = (id: string) => fs.find((f) => f.reportId === id)?.title ?? id.slice(0, 8)
+        if (!res.ok) rows = fs.map((f) => ({ reportId: f.reportId, title: f.title, outcome: 'failed' as const, detail: res.message }))
+        else {
+          rows = fixTogetherRows(res.data, titleOf)
+          next = fixTogetherNext(res.data)
+          headline = fixTogetherHeadline({ ...res.data, skipped: [...res.data.skipped, ...alsoSkipped.map((r) => ({ reportId: r.reportId, code: 'not_fixable' as const, reason: r.detail }))] })
+        }
+      }
+    } finally {
+      setBusy(null)
+    }
+    setResult({ title, rows: [...rows, ...alsoSkipped], next: next ?? (rows.some((r) => r.outcome === 'started') ? fixNext : null), ...(headline ? { headline } : {}) })
+    setSelected(new Set())
+    reload()
+  }
+
   const fixAll = async () => {
     if (!projectId || !data) return
     const plan = fixAllPlan(data.findings ?? [])
     setConfirmFixAll(false)
-    if (busy !== null) return
-    setBusy('fix-all')
-    const rows: SecResultRow[] = []
-    try {
-      // One at a time: each start is checked on its own (a fix already running, a report that moved).
-      for (const f of plan.fix) rows.push(await dispatchOne(f))
-    } finally {
-      setBusy(null)
-    }
-    for (const s of plan.skip) rows.push({ reportId: s.f.reportId, title: s.f.title, outcome: 'skipped', detail: s.why })
-    setResult({ title: 'Fix all', rows, next: rows.some((r) => r.outcome === 'started') ? fixNext : null })
-    reload()
+    await fixTogether(plan.fix, 'Fix all', plan.skip.map((s) => ({ reportId: s.f.reportId, title: s.f.title, outcome: 'skipped' as const, detail: s.why })))
   }
 
   // One request: the app's choice and each finding's report change together (POST …/decide).
@@ -376,7 +397,7 @@ export function SecurityPage() {
           ) : null}
         >
           {picked.length > 0 && (
-            <BulkBar count={picked.length} busy={busy !== null} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} />
+            <BulkBar count={picked.length} busy={busy !== null} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} onFixTogether={picked.length > 1 ? () => void fixTogether(picked, 'Fix selected together') : null} />
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="security-findings">
             {active.map((f) => (
@@ -423,7 +444,11 @@ export function SecurityPage() {
       {data?.lastRun && (
         <Section title="What this run checked">
           <p className="text-sm text-fg-secondary">
-            Checked: {(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.
+            {data.running
+              ? 'A check is running. What it checked appears here when it finishes.'
+              : data.lastRun.status === 'error'
+                ? lastRunStopped(data.lastRun)
+                : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
           </p>
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
@@ -472,9 +497,9 @@ export function SecurityPage() {
 
       {confirmFixAll && (
         <ConfirmDialog
-          title={`Start ${plan.fix.length} fixes?`}
-          body={`Mushi starts one fix for each open finding that has a proposed migration. Each opens its own pull request for you to review before it merges.${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
-          confirmLabel={`Start ${plan.fix.length} fixes`}
+          title={`Fix ${plan.fix.length} findings together?`}
+          body={`Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
+          confirmLabel="Start the fix"
           onConfirm={fixAll}
           onCancel={() => setConfirmFixAll(false)}
         />
@@ -490,7 +515,7 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
   return (
     <Section title={`Result: ${result.title}`} action={<Btn size="sm" variant="ghost" onClick={onClose}>Close</Btn>}>
       <div data-testid="security-result" className="flex flex-col gap-2 text-sm">
-        <p className="font-medium text-fg" data-testid="security-result-sentence">{resultSentence(result.rows)}</p>
+        <p className="font-medium text-fg" data-testid="security-result-sentence">{result.headline ?? resultSentence(result.rows)}</p>
         <ul className="flex flex-col gap-1.5">
           {result.rows.map((r) => (
             <li key={r.reportId} data-testid="security-result-row">
@@ -523,13 +548,19 @@ function LaterPicker({ value, onChange }: { value: number; onChange: (days: numb
 }
 
 /** Shown while findings are ticked: one reason, then accept them all or put them all off. */
-function BulkBar({ count, busy, onClear, onDecide }: { count: number; busy: boolean; onClear: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
+function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { count: number; busy: boolean; onClear: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; onFixTogether?: (() => void) | null }) {
   const [reason, setReason] = useState('')
   const [days, setDays] = useState<number>(90)
   const why = reason.trim()
   return (
     <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-rule-subtle p-2 text-sm" data-testid="security-bulk">
       <span className="self-center font-medium text-fg">{count} selected</span>
+      {/* ADR 0111: the main action for several findings: one pull request that fixes them all. */}
+      {onFixTogether && (
+        <Btn size="sm" variant="primary" disabled={busy} aria-busy={busy || undefined} onClick={onFixTogether} data-testid="security-fix-together">
+          Fix {count} together
+        </Btn>
+      )}
       <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Server-only tables: no one else can reach them" />
       <Btn size="sm" disabled={busy || !why} aria-busy={busy || undefined} onClick={() => onDecide('accept', why, null)}>
         Accept {count} as meant to be

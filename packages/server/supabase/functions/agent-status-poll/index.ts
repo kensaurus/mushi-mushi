@@ -97,6 +97,8 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     .from('fix_attempts')
     .select(ATTEMPT_COLUMNS)
     .in('agent', kinds)
+    // A combined fix's children have no vendor run of their own (ADR 0111).
+    .is('combined_into', null)
     .in('status', OPEN_STATUSES)
     .lt('started_at', maxAgeIso)
     .order('started_at', { ascending: true })
@@ -122,6 +124,8 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     .from('fix_attempts')
     .select(ATTEMPT_COLUMNS)
     .in('agent', kinds)
+    // A combined fix's children have no vendor run of their own (ADR 0111).
+    .is('combined_into', null)
     .in('status', OPEN_STATUSES)
     .lt('started_at', minAgeIso)
     .gte('started_at', maxAgeIso)

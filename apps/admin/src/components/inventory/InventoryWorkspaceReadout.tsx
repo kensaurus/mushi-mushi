@@ -23,7 +23,7 @@ export function InventoryWorkspaceReadout({
 }: InventoryWorkspaceReadoutProps) {
   if (!projectId) return null
 
-  const inventoryUrl = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/inventory?project_id=${projectId}`
+  const inventoryUrl = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/inventory/${encodeURIComponent(projectId)}`
 
   const rows: DetailRowItem[] = [
     {

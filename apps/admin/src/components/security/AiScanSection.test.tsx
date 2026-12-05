@@ -144,6 +144,8 @@ describe('AiScanSection, Worth a look', () => {
   it('an item already filed shows under To fix, not twice', async () => {
     await render(response({ findings: [finding(), finding({ reportId: 'r5', key: 'k2', title: 'Prompt-injection wording in agent instructions', state: 'fixing' })] }))
     expect(host.querySelector('[data-testid="ai-scan-worth"]')).toBeNull()
+    // The status line (and Ready to ship, which reads it) counts it once too.
+    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toBe('2 to fix.')
   })
 })
 
@@ -158,6 +160,22 @@ describe('AiScanSection', () => {
     expect(host.querySelector('[data-testid="ai-scan-cli"]')?.textContent).toContain('npx mushi-mushi security scan --push')
     expect(host.querySelector('[data-testid="ai-scan-coverage"]')?.textContent).toContain('(partial)')
     expect(host.textContent?.toLowerCase()).not.toMatch(/\bsecure\b/)
+  })
+
+  it('"Meant to be this way?" suggests a reason that fits the kind of finding', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r7', key: 'ai_probe:probe_markup:api.example.com', title: 'Your model writes an image link a message asked for', scanner: 'endpoint_probes', file: null, line: null })] }))
+    const boxes = [...host.querySelectorAll('[data-testid="ai-scan-accept"] input')].map((i) => (i as HTMLInputElement).placeholder)
+    expect(boxes).toEqual(['Our own package, released with this repo', 'Our app shows replies as plain text'])
+  })
+
+  it('a closed finding a person accepted shows why and when, and Reopen takes it off the list and reopens the report', async () => {
+    await render(response({ findings: [finding({ reportId: 'r5', key: 'k9', title: 'Your model writes an image link a message asked for', state: 'dismissed' })] }))
+    await click('Show 1 closed')
+    expect(host.querySelector('[data-testid="ai-scan-accepted-reason"]')!.textContent).toBe('Accepted on 2026-12-01: ours')
+    await click('Reopen')
+    expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/settings', '/v1/admin/reports/r5'])
+    expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toEqual([])
+    expect(JSON.parse(state.mutations[1]!.body!)).toEqual({ status: 'reopened' })
   })
 
   it('Fix it dispatches through the normal fix pipeline', async () => {

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-04 · **980** routes.
+> Generated: 2026-12-05 · **987** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 507 |
+| `jwtAuth` | 514 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -187,6 +187,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/fixes/:id/quality` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/quality/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/quality/recheck` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
+| POST | `/v1/admin/fixes/:id/quality/score-screens` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/refresh-ci` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes/:id/revert` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/review` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -387,6 +388,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | PATCH | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/projects/:id/ai-probes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| POST | `/v1/admin/projects/:id/ai-probes/no-tools` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| POST | `/v1/admin/projects/:id/ai-probes/qa-mailbox/code` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | DELETE | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | PUT | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
@@ -446,6 +449,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | POST | `/v1/admin/projects/:id/fixes/dry-run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
+| POST | `/v1/admin/projects/:id/fixes/together` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
 | POST | `/v1/admin/projects/:id/github/connect` | `jwtAuth` | `packages/server/supabase/functions/api/routes/github-connect.ts` |
 | POST | `/v1/admin/projects/:id/github/repo` | `jwtAuth` | `packages/server/supabase/functions/api/routes/github-connect.ts` |
 | POST | `/v1/admin/projects/:id/github/repos` | `jwtAuth` | `packages/server/supabase/functions/api/routes/github-connect.ts` |
@@ -502,6 +506,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/reporter-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | POST | `/v1/admin/projects/:id/reports` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-file.ts` |
 | POST | `/v1/admin/projects/:id/runner-key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
+| PUT | `/v1/admin/projects/:id/screens-scoring` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/projects/:id/sdk-config` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/projects/:id/sdk-config` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/projects/:id/sdk-diagnostics` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-ci-secrets.ts` |
@@ -650,6 +655,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/published-apps/:projectId/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | GET | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | PUT | `/v1/admin/published-apps/:projectId/targeting` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
+| GET | `/v1/admin/quality/fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/graph-query.ts` |
 | GET | `/v1/admin/query/history` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | DELETE | `/v1/admin/query/history/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -814,6 +820,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/work/lanes/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | PUT | `/v1/admin/work/lanes/:id/queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/admin/work/lanes/:id/queue/move` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
+| POST | `/v1/admin/work/lanes/:id/queue/move-all` | `jwtAuth` | `packages/server/supabase/functions/api/routes/work.ts` |
 | GET | `/v1/admin/work/stats` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/work-status.ts` |
 | GET | `/v1/admin/workspace/projects` | `unknown` | `packages/server/supabase/functions/api/routes/workspace-nav-meta.ts` |
 | GET | `/v1/agent-card` | `public` | `packages/server/supabase/functions/api/routes/discovery.ts` |

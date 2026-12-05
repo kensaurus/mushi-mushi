@@ -565,8 +565,9 @@ forwardToApiExt([
 
 registerRepoDigestRoutes(app);
 
-// The codebase diagram and its public page (repo-diagram.ts): served by api-loop (api size budget, 2026-12-01).
-forwardToApiLoop([
+// The codebase diagram and its public page (repo-diagram.ts): served by api-more (api size budget 2026-12-01;
+// moved from api-loop at its own budget, 2026-12-05).
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/diagram',
   '/v1/admin/projects/:id/codebase/diagram/overlay',
   '/v1/admin/projects/:id/codebase/diagram/publish-preview',
@@ -752,10 +753,14 @@ forwardToApiMore([
   '/v1/admin/fixes/:id/quality',
   '/v1/admin/fixes/:id/quality/recheck',
   '/v1/admin/fixes/:id/quality/approve',
+  '/v1/admin/fixes/:id/quality/score-screens',
   '/v1/admin/fixes/:id/revert',
   '/v1/admin/releases/trains/:id/rollback',
   '/v1/admin/projects/:id/quality-policy',
+  '/v1/admin/projects/:id/screens-scoring',
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
+  // The Security page's Ready to ship row reads the gate's newest verdicts here.
+  '/v1/admin/quality/fixes',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
@@ -1061,7 +1066,9 @@ forwardToApiMore(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:
 // the AI and agents scan (ADR 0101): agent skills, MCP configs, model calls,
 forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-scan/*', '/v1/ingest/ai-scan']);
 // and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
-forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run']);
+forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run', '/v1/admin/projects/:id/ai-probes/qa-mailbox/code', '/v1/admin/projects/:id/ai-probes/no-tools']);
+// Fix selected together (ADR 0111): several findings, one pull request.
+forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
 forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.

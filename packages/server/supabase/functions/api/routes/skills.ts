@@ -37,6 +37,7 @@ import {
 } from '../../_shared/skill-catalog.ts'
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
 import { stopCursorAgentLatestRun, type CursorStopOutcome } from '../../_shared/agent-adapters.ts'
+import { loadReportDisplayTitles } from '../../_shared/report-display-title.ts'
 import type { Variables } from '../types.ts'
 
 const app = new Hono<{ Variables: Variables }>()
@@ -492,7 +493,13 @@ function skillsRoutes() {
 
     const { data, error, count } = await q
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
-    return c.json({ ok: true, data: data ?? [], total: count, page, limit })
+    const rows = (data ?? []) as Array<{ report_id?: string | null }>
+    const titles = await loadReportDisplayTitles(db(), rows.map((r) => r.report_id))
+    const withTitles = rows.map((r) => ({
+      ...r,
+      report_title: r.report_id ? titles.get(r.report_id) ?? null : null,
+    }))
+    return c.json({ ok: true, data: withTitles, total: count, page, limit })
   })
 
   // Start a pipeline run
@@ -736,7 +743,16 @@ function skillsRoutes() {
       .eq('run_id', runId)
       .order('step_index', { ascending: true })
 
-    return c.json({ ok: true, data: { ...run, steps: steps ?? [] } })
+    const reportId = typeof run.report_id === 'string' ? run.report_id : null
+    const titles = await loadReportDisplayTitles(db(), [reportId])
+    return c.json({
+      ok: true,
+      data: {
+        ...run,
+        steps: steps ?? [],
+        report_title: reportId ? titles.get(reportId) ?? null : null,
+      },
+    })
   })
 
   // Abort a pipeline run. Open steps are closed as skipped. In cloud mode each

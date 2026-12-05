@@ -131,6 +131,11 @@ function laterPart(later: readonly SecFindingView[]): string | null {
 }
 
 /** The page's one status line. */
+/** Why the last run did not finish, in its own words. */
+export function lastRunStopped(run: NonNullable<SecurityCheckResponse['lastRun']>): string {
+  return run.summary?.sentence?.trim() || 'The last check stopped with an error. Scan again.'
+}
+
 export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 'warn' | 'info' | 'neutral'; text: string } {
   if (!d) return { tone: 'neutral', text: 'Loading the security check.' }
   if (!d.available) return { tone: 'neutral', text: 'The security check is not set up on this server yet.' }
@@ -138,6 +143,11 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   if (d.running) return { tone: 'info', text: 'A check is running. The result appears here when it finishes.' }
   if (!d.lastRun) return { tone: 'info', text: 'No check has run yet. Scan now to see what is open.' }
   const active = activeFindings(d.findings ?? [])
+  // A run that stopped proves nothing: say so, never "nothing found".
+  if (d.lastRun.status === 'error') {
+    const earlier = active.length ? ` ${active.length} open finding${active.length === 1 ? '' : 's'} from earlier checks.` : ''
+    return { tone: 'warn', text: `${lastRunStopped(d.lastRun)}${earlier}` }
+  }
   const later = laterPart(laterFindings(d.findings ?? []))
   const proven = active.filter((f) => f.severity === 'critical').length
   const notLive = active.filter((f) => f.state === 'merged_not_live').length

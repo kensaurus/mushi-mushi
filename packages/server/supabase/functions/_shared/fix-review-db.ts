@@ -187,6 +187,8 @@ export async function loadReviewsForPr(
     .select('id, pr_url')
     .eq('project_id', input.projectId)
     .eq('pr_number', input.number)
+    // Reviews belong to a combined fix's lead (ADR 0111).
+    .is('combined_into', null)
     .limit(50)
   if (attemptErr) return { rows: [], attemptIds: [], error: attemptErr.message }
   const attemptIds = new Set(

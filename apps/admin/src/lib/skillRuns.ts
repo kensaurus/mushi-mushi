@@ -25,6 +25,8 @@ export interface SkillRun {
   status: 'active' | 'done' | 'stopped'
   stop_reason: string | null
   current_report_id: string | null
+  /** The bug's title, when the list could read it. The short id stays beside it. */
+  report_title?: string | null
   /** A local worker lane runs the rounds (ADR 0042 amendment); null = the app's Cursor key in the cloud. */
   lane_id?: string | null
   history: Array<{ round: number; reportId: string; outcome: string; prUrl?: string | null }>

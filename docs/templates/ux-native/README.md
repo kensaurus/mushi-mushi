@@ -17,7 +17,8 @@ You may not need these scripts at all. On the Screens page:
   Studio's emulator takes the screens (ADR 0079; see
   `docs/operators/local-workers.md`, "Screens captures of a phone app"). No
   emulator runs on GitHub. With no WebView, the worker uses your Maestro flow at
-  `.maestro/mushi-screens.yaml` when there is one, else the launch screen.
+  `.maestro/mushi-screens.yaml` when there is one, else it opens each screen by
+  your app's own link (`<scheme>://<path>`, ADR 0113), else the launch screen.
 
 The scripts below are the same steps, by hand.
 

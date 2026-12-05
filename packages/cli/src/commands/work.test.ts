@@ -234,6 +234,23 @@ describe('failureTail', () => {
     expect(failureTail({ stdout: 'x'.repeat(50), stderr: '' }, 10)).toBe(`[…] ${'x'.repeat(10)}`)
   })
 
+  // 2026-12-04: a sandboxed commit failed on "Committer identity unknown", and the stored error
+  // quoted the Node warning printed after it.
+  it("leaves out Node's own runtime warnings, unless they are all there is", () => {
+    const stderr = [
+      'Author identity unknown',
+      '*** Please tell me who you are.',
+      "fatal: unable to auto-detect email address (got 'mushi@sandbox.(none)')",
+      '(node:130) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.',
+      '(Use `node --trace-warnings ...` to show where the warning was created)',
+    ].join('\n')
+    const out = failureTail({ stdout: '', stderr })
+    expect(out).toContain('unable to auto-detect email address')
+    expect(out).not.toContain('UNDICI')
+    expect(out).not.toContain('trace-warnings')
+    expect(failureTail({ stdout: '', stderr: '(node:7) Warning: something odd' })).toBe('(node:7) Warning: something odd')
+  })
+
   it('drops terminal colour codes from a hook run', () => {
     const stdout = '\u001b[38;2;56;56;56m│\u001b[0m \u001b[1;31mtypecheck\u001b[0m failed'
     const out = failureTail({ stdout, stderr: '' })

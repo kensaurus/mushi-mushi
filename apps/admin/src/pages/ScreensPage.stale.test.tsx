@@ -170,3 +170,27 @@ describe('Screens with a phone capture of only the launch screen (live re-score 
     expect(byTest('screens-launch-only')).toBeNull()
   })
 })
+
+describe('Screens with a phone capture that opened screens by their links (ADR 0113)', () => {
+  it('shows a screen its link did not reach as Not checked, with why, and counts it on the check line', () => {
+    const r = { ...run(new Date(Date.now() - DAY).toISOString()), platform: 'android', capture_source: 'adb', start_url: null, saved: 3, appCapture: { planned: 3, known: 3 } }
+    const why = 'The app showed Launch screen instead. It may need sign-in or onboarding first.'
+    state.data = scorecard({
+      run: r,
+      runs: [r],
+      rows: scorecard().rows,
+      unscored: [{ key: '/settings/data', label: 'Settings data', status: 'blocked', note: `Not checked: ${why}`, notChecked: true }],
+      shots: { '/credits': 'https://x/1.png', '/ci': 'https://x/2.png', '/settings/data': 'https://x/3.png' },
+      fixesSince: { count: 0, latestAt: null },
+    })
+    mount()
+    expect(byTest('screens-coverage')!.textContent).toBe('3 of 3 screens · 1 not checked')
+    expect(byTest('screens-launch-only')).toBeNull()
+    const card = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Settings data'))!
+    expect(card.textContent).toContain('Not checked')
+    // jsdom has no scrollIntoView; the review scrolls itself into view when it opens.
+    Element.prototype.scrollIntoView = () => {}
+    act(() => card.click())
+    expect(byTest('screen-not-ready')!.textContent).toBe(`Not checked: ${why} It has no score and is not counted in the numbers above.`)
+  })
+})

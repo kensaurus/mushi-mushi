@@ -135,6 +135,16 @@ describe('readyToShip', () => {
     expect(row(readyToShip(all({ probes: { data: { ...probes(), running: true, lastRun: null } } })), 'probes')).toMatchObject({ state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' })
   })
 
+  it('supabase: a check that stopped without finishing says so, never "never scanned" or OK', () => {
+    const stopped = sec({ lastRun: { id: 's3', status: 'error', trigger: 'manual', started_at: RECENT, finished_at: null, summary: { status: 'error', checked: [], notChecked: [], findings: [], sentence: 'This check stopped without finishing. Scan again.' } } })
+    expect(row(readyToShip(all({ supabase: { data: stopped } })), 'supabase')).toMatchObject({ state: 'not_checked', detail: 'This check stopped without finishing. Scan again.' })
+  })
+
+  it('supabase: while a check runs (its run has no finish time yet), the row says so instead of "never scanned"', () => {
+    const running = sec({ running: true, lastRun: { id: 's2', status: 'running', trigger: 'manual', started_at: RECENT, finished_at: null, summary: null } })
+    expect(row(readyToShip(all({ supabase: { data: running } })), 'supabase')).toMatchObject({ state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' })
+  })
+
   it('probes: an app whose fully read code calls no model has nothing to probe', () => {
     const noModel = ai({ lastRun: { ...ai().lastRun!, summary: { ...ai().lastRun!.summary!, modelCallFiles: 0 } } })
     expect(row(readyToShip(all({ ai: { data: noModel }, probes: { data: { available: true, target: null } } })), 'probes')).toMatchObject({ state: 'ok', detail: 'No code in your repo calls a model.' })

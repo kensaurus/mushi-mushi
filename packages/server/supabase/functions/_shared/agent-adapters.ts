@@ -48,6 +48,7 @@ import { generateCursorCloudBranchName, validateFixBranchName } from './github-p
 import { notifyTeamFixEvent } from './team-notify.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
+import { moveCombinedReportsToFixing } from './fix-together-fanout.ts'
 import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
@@ -862,6 +863,7 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
     .select('id, project_id, report_id, created_at')
     .eq('pr_url', prUrl)
     .neq('id', target.attemptId)
+    .is('combined_into', null)
     .limit(1)
     .maybeSingle()
   const holder = data as { id: string; project_id: string; report_id: string | null; created_at?: string | null } | null
@@ -1138,6 +1140,8 @@ export async function applyCloudAgentOutcome(
       })
       .eq('id', target.reportId)
       .eq('project_id', target.projectId)
+    // A combined fix (ADR 0111): every report it fixes goes to Fixing with the PR.
+    await moveCombinedReportsToFixing(db as never, target.attemptId, { url: outcome.prUrl, branch: outcome.branch ?? null }, async () => undefined)
 
     await insertFixEvent(db, {
       fix_attempt_id: target.attemptId,

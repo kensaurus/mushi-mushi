@@ -380,6 +380,8 @@ async function matchCloudAttemptByHeadRef(
     .in('project_id', projectIds)
     .eq('branch_name', headRef)
     .is('pr_url', null)
+    // A combined fix's lead owns its branch and PR (ADR 0111).
+    .is('combined_into', null)
     .in('agent', cloudKinds)
     .order('started_at', { ascending: false })
     .limit(1);
@@ -393,6 +395,7 @@ async function matchCloudAttemptByHeadRef(
     .in('project_id', projectIds)
     .eq('report_id', parsed.reportId)
     .is('pr_url', null)
+    .is('combined_into', null)
     .in('agent', cloudKinds)
     .in('status', ['running', 'queued'])
     .order('started_at', { ascending: false })
@@ -500,6 +503,8 @@ async function handlePullRequestState(
     .from('fix_attempts')
     .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state')
     .in('pr_url', prUrlForms)
+    // A combined fix's children carry its PR too; the lead owns it (ADR 0111).
+    .is('combined_into', null)
     // Both spellings can match (a row from before canonical URLs and one
     // after): newest first, so maybeSingle never errors on two rows.
     .order('created_at', { ascending: false })
@@ -556,6 +561,7 @@ async function handlePullRequestState(
       .from('fix_attempts')
       .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state')
       .in('pr_url', prUrlForms)
+      .is('combined_into', null)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -707,7 +713,8 @@ async function handleCheckRun(
   // Prefer matching by branch name; fall back to commit SHA for CI runs
   // that only report a detached head. Newest first: a retried dispatch
   // reuses its branch name, and maybeSingle errors on two rows.
-  const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds);
+  // Lead rows only: a combined fix's children take its CI from the lead (ADR 0111).
+  const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds).is('combined_into', null);
   const { data: attempt } = await (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
     .order('created_at', { ascending: false })
     .limit(1)
@@ -911,6 +918,7 @@ async function emitCommitEventsForPush(
     .select('id, project_id, commit_sha')
     .eq('project_id', projectId)
     .eq('branch', branch)
+    .is('combined_into', null)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -974,6 +982,8 @@ async function handleFixPrMerged(payload: {
       'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, summary, rationale, files_changed',
     )
     .in('pr_url', prUrlForms)
+    // A combined fix's children carry its PR too; the lead owns it (ADR 0111).
+    .is('combined_into', null)
     // Both spellings can match (a row from before canonical URLs and one
     // after): newest first, so maybeSingle never errors on two rows.
     .order('created_at', { ascending: false })

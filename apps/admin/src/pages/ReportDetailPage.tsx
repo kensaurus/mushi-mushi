@@ -876,6 +876,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         reportId={report.id}
         dispatchState={dispatchState}
         hasFixHistory={(report.fix_attempts?.length ?? 0) > 0}
+        // The batch its fix PR was folded into (F8): the Fix progress card names it instead of the closed PR's CI.
+        foldedInto={((n) => (typeof n === 'number' ? n : null))((report.custom_metadata?.folded_into as { pr_number?: unknown } | undefined)?.pr_number)}
         // The Details fold above already carries the raw error (U9: it showed three times).
         attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />

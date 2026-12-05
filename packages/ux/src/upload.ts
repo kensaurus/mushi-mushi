@@ -11,6 +11,7 @@
  *   <dir>/pages/<screen>/facts.json       optional: any of the page facts
  *   <dir>/pages/<screen>/window.xml       optional: `adb exec-out uiautomator dump /dev/tty`
  *   <dir>/pages/<screen>/hierarchy.json   optional: `maestro hierarchy`
+ *   <dir>/pages/<screen>/not-checked.txt  optional: why the capture did not check it (kept, never scored)
  *
  * Steps: read and check every screen (a real PNG, at most 8 MB), POST
  * /v1/ux/captures (one run, its scoring budget reserved), PUT each PNG to its
@@ -57,6 +58,46 @@ export interface CapturedScreen {
   folder: string
   facts: UxPageFacts
   shots: Array<'early' | 'settled'>
+  /** Why this screen was not checked (its folder's not-checked.txt): its picture is kept, it is never scored. */
+  notChecked?: string
+}
+
+/** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). @internal Exported for tests only. */
+export const NOT_CHECKED_FILE = 'not-checked.txt'
+/** The page note a not-checked screen closes with; the Screens page reads this prefix. @internal Exported for tests only. */
+export const NOT_CHECKED_NOTE = 'Not checked: '
+
+/** @internal Exported for tests only. Pure: one plain line, at most 300 characters, or null. */
+export function notCheckedReason(raw: string): string | null {
+  const line = raw.replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+  return line || null
+}
+
+/**
+ * @internal Exported for tests. Pure (ADR 0112): the keys of both sides of every base/head pair whose
+ * settled pictures differ (or either side has no picture hash), in input
+ * order. Keys look like /__base__/settings and /__head__/settings.
+ */
+export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: string | null }>): string[] {
+  const side = (k: string) => /^\/__(base|head)__(\/.*)?$/.exec(k)
+  const byPath = new Map<string, { base?: { key: string; hash: string | null }; head?: { key: string; hash: string | null } }>()
+  for (const s of screens) {
+    const m = side(s.key)
+    if (!m) continue
+    const p = m[2] || '/'
+    const e = byPath.get(p) ?? {}
+    e[m[1] as 'base' | 'head'] = s
+    byPath.set(p, e)
+  }
+  const out = new Set<string>()
+  for (const e of byPath.values()) {
+    if (!e.base || !e.head) continue
+    if (!e.base.hash || !e.head.hash || e.base.hash !== e.head.hash) {
+      out.add(e.base.key)
+      out.add(e.head.key)
+    }
+  }
+  return screens.map((s) => s.key).filter((k) => out.has(k))
 }
 
 /** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
@@ -93,7 +134,8 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
     else if (existsSync(join(folder, 'hierarchy.json'))) nodes = parseMaestroHierarchy(readFileSync(join(folder, 'hierarchy.json'), 'utf8'))
     const facts = nativeFacts({ folder: name, given, nodes, png: settledSize, scale: opts.scale })
     // The page's identity as the server keys it (as readCaptures does), so the upload URLs match.
-    out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots] })
+    const notChecked = existsSync(join(folder, NOT_CHECKED_FILE)) ? notCheckedReason(readFileSync(join(folder, NOT_CHECKED_FILE), 'utf8')) : null
+    out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots], ...(notChecked ? { notChecked } : {}) })
     nameKeys.push(scorecardPageKey(typeof given?.key === 'string' && given.key ? given.key : screenPath(name)))
   }
   // Screens that share a path (a phone app whose facts.json says "/" on every screen) are keyed by their own names.
@@ -149,6 +191,13 @@ export interface UploadOptions {
   score?: boolean
   /** With score: file the top causes as reports. */
   file?: boolean
+  /**
+   * ADR 0112, a fix's branch capture: for each base/head pair of screens
+   * (keys /__base__<path> and /__head__<path>) whose settled pictures differ,
+   * ask the judge once more on both sides, so a drop never rests on one
+   * judgment. An unchanged picture keeps its cached score and is not asked.
+   */
+  confirmChanged?: boolean
   /** With file: show what would be filed. */
   dryRun?: boolean
   /** Which build the screens show; a field given here wins over `<dir>/build.json`. */
@@ -254,8 +303,11 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
 
   // Score on the server: one model call a screen, on the run's reservation.
   const scores = new Map<string, UxPageScore>()
-  const labels = screens.map((s) => s.facts.label)
-  await pool(screens, opts.concurrency ?? 3, async (s) => {
+  // A screen the capture did not check (its link showed another screen) keeps its picture and is never scored.
+  const toScore = screens.filter((s) => !s.notChecked)
+  if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
+  const labels = toScore.map((s) => s.facts.label)
+  await pool(toScore, opts.concurrency ?? 3, async (s) => {
     // The picture's hash: an unchanged screen keeps its score from the cache (ADR 0072) instead of a new, different sample.
     const shotHash = settledShotHash(s.folder)
     const ask = () =>
@@ -280,6 +332,19 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
       progress(`could not score ${s.facts.key}: ${apiError(r)}`)
     }
   })
+  if (opts.confirmChanged) {
+    const confirm = changedPairKeys(screens.map((s) => ({ key: s.facts.key, hash: settledShotHash(s.folder) })))
+    await pool(screens.filter((s) => confirm.includes(s.facts.key)), opts.concurrency ?? 3, async (s) => {
+      const r = await api(
+        cfg,
+        `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/score`,
+        { method: 'POST', body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.facts.key) ?? [], app: opts.app ?? 'this app', about: opts.about, other_pages: labels.filter((l) => l !== s.facts.label), confirm: true }) },
+        doFetch,
+      )
+      if (r.ok) progress(`second look at ${s.facts.key}: ${(r.body as { data?: { score?: UxPageScore } } | null)?.data?.score?.overall ?? '?'}/10`)
+      else result.errors.push(`${s.facts.key} (second look): ${apiError(r)}`)
+    })
+  }
   result.scored = scores.size
   result.mean = scores.size ? Math.round(([...scores.values()].reduce((n, x) => n + x.overall, 0) / scores.size) * 10) / 10 : null
   result.typical = typicalScore([...scores.values()].map((x) => x.overall))
@@ -304,7 +369,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         // A check sent in parts closes from the pages the server holds; one part sends them, as before.
         ...(parts.length > 1
           ? { pages: [], fromSaved: true }
-          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: 'Not scored.' }) })) }),
+          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : 'Not scored.' }) })) }),
         causes: result.causes,
       }),
     },

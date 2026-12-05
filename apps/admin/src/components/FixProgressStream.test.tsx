@@ -103,3 +103,42 @@ describe('FixProgressStream', () => {
     expect(container.querySelector('[data-testid="fix-progress-attempt-error"]')).toBeNull()
   })
 })
+
+// P-SBC4 (2026-12-04): the card showed "View PR #1363" and a red "CI failed" for a worker PR that
+// closed when its change shipped in batch #1420, under a page header that said Live via #1420.
+describe('FixProgressStream: a fix whose own PR closed', () => {
+  async function renderClosed(attempt: Record<string, unknown>, foldedInto: number | null = null) {
+    n += 1
+    api.fetch.mockResolvedValue({ ok: true, data: { fixes: [{ id: 'f1', agent: 'mcp', started_at: '2026-12-04T00:00:00Z', ...attempt }] } })
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(FixProgressStream, { reportId: `r${n}`, dispatchState: { status: 'idle' } as unknown as DispatchState, foldedInto })))
+    })
+    await act(async () => {})
+  }
+  const closedPr = { status: 'completed', pr_url: 'https://github.com/o/r/pull/1363', pr_number: 1363, pr_state: 'closed', check_run_conclusion: 'failure' }
+
+  it('shipped in a batch: names the batch PR first, the closed PR plainly, and no CI result', async () => {
+    await renderClosed({ ...closedPr, merged_at: '2026-12-04T10:07:00Z', merged_via_pr_number: 1420, merged_via_pr_url: 'https://github.com/o/r/pull/1420' })
+    const text = container.textContent ?? ''
+    expect(text).toContain('Shipped in PR #1420')
+    expect(text).toContain('PR #1363 (closed)')
+    expect(text).not.toContain('View PR #1363')
+    expect(text).not.toMatch(/CI failed/i)
+    expect(container.querySelector('a[href="https://github.com/o/r/pull/1420"]')).not.toBeNull()
+  })
+
+  it('folded into a batch that has not shipped: says so, and no CI result', async () => {
+    await renderClosed(closedPr, 1420)
+    const text = container.textContent ?? ''
+    expect(text).toContain('Folded into PR #1420')
+    expect(text).toContain('PR #1363 (closed)')
+    expect(text).not.toMatch(/CI failed/i)
+  })
+
+  it('an open PR keeps its View PR link and CI result', async () => {
+    await renderClosed({ ...closedPr, pr_state: 'open' })
+    const text = container.textContent ?? ''
+    expect(text).toContain('View PR #1363')
+    expect(text).toMatch(/CI failed/i)
+  })
+})

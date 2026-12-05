@@ -22,11 +22,14 @@ import { laneRunStatus, runOutcomeStatus } from './pipelineRunStatus'
 import {
   durationLabel,
   LANE_MODES,
+  laneCapturesOnly,
   laneCountsLine,
   laneRuns,
   MIN_SEVERITY_OPTIONS,
   MODEL_RE,
   modelPool,
+  moveWholeQueue,
+  MOVED_REASON_WORDS,
   OUTCOME_LABEL,
   reportIdsIn,
   sinceLabel,
@@ -171,8 +174,10 @@ interface Props {
   onQueue: (lane: WorkerLane, reportIds: string[], add?: QueueAdd) => Promise<WriteResult>
   /** Move one queued report, or take it out (one or two rows, any queue length). */
   onMove: (lane: WorkerLane, reportId: string, to: QueueMove) => Promise<WriteResult>
-  /** After a run was stopped. */
+  /** After a run was stopped, or the queue moved. */
   onChanged?: () => void
+  /** This person's other lanes for the same app that can take reports (for "Move all to"). */
+  moveTargets?: WorkerLane[]
 }
 
 /** A run that holds an agent space this long is a problem (the server's RUN_STUCK_MS). */
@@ -261,7 +266,7 @@ function RunTitle({ reportId, title, className }: { reportId: string | null; tit
   )
 }
 
-export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged }: Props) {
+export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged, moveTargets = [] }: Props) {
   const c = lane.config
   const [reviewModel, setReviewModel] = useState(lane.reviewModel ?? '')
   const reviewModelError = reviewModel && !MODEL_RE.test(reviewModel) ? 'Letters, digits, ".", "_", ":" and "-" only.' : undefined
@@ -270,6 +275,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<WriteResult | null>(null)
   const [pasted, setPasted] = useState('')
+  const [moveTo, setMoveTo] = useState('')
+  const [askMove, setAskMove] = useState(false)
+  const moveTarget = moveTargets.find((t) => t.id === (moveTo || moveTargets[0]?.id)) ?? null
   const pastedIds = reportIdsIn(pasted)
   // The machine being offline wins: its last word ("idle") is stale and the lane takes nothing
   // (lanes read "idle" and "Taking reports" on an offline machine, round-2 review 2026-11-18).
@@ -325,7 +333,10 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   }
   const last = lane.queue.length - 1
   // Conflicts and audit lanes find their own work; they read no queue (the server refuses one).
-  const takesQueue = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
+  // Takes "Captures only": captures and first-time user tests, never a report. Its queue shows
+  // only while reports queued before the switch still wait, so they can be moved or removed.
+  const capturesOnly = laneCapturesOnly(lane)
+  const takesQueue = (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill') && (!capturesOnly || lane.queue.length > 0)
   // Takes "Queue only": the lane never takes a report on its own (the server's claim route).
   const queueOnly = c.mode === 'fix' && lane.minSeverity === 'queue_only'
 
@@ -448,7 +459,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             ))}
           </SelectField>
           <p className="text-2xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
-            {queueOnly
+            {capturesOnly
+              ? 'Screens captures and first-time user tests only. It never fixes code, and no report can be sent here.'
+              : queueOnly
               ? 'Only the reports you queue below. It never takes a new report on its own, whatever its severity.'
               : 'Worst first, one report per duplicate group. Reports you queue below go whatever their severity.'}
           </p>
@@ -533,8 +546,54 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         <p className="text-2xs font-medium text-fg-secondary">
           Queue ({lane.queue.length}{dupeCount > 0 ? `, ${dupeCount} with the same title as one above` : ''}): taken first, top to bottom
         </p>
-        {c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
+        {capturesOnly ? (
+          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
+            This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.
+          </p>
+        ) : host?.revoked && lane.queue.length > 0 ? (
+          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
+            This machine was revoked, so these reports never run here. Move them to another lane.
+          </p>
+        ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
           <p className="text-2xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
+        )}
+        {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
+          moveTargets.length === 0 ? (
+            <p className="text-2xs text-fg-muted" data-testid={`${testId}-move-none`}>
+              No other lane of yours serves this app yet. Add one on a working machine, then move them there.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2" data-testid={`${testId}-move`}>
+              <div className="w-56">
+                <SelectField id={`${testId}-move-to`} label="Move them to" value={moveTo || moveTargets[0]!.id} onChange={(e) => setMoveTo(e.target.value)} data-testid={`${testId}-move-to`}>
+                  {moveTargets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <Btn size="sm" variant="primary" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
+                Move all {lane.queue.length}
+              </Btn>
+            </div>
+          )
+        )}
+        {askMove && moveTarget && (
+          <ConfirmDialog
+            title={`Move ${lane.queue.length === 1 ? 'the report' : `all ${lane.queue.length} reports`} to ${moveTarget.name}?`}
+            body={`${host?.revoked ? 'This machine was revoked' : 'This lane takes captures only'}, so they never run here. They go to the end of ${moveTarget.name}'s queue, and each one there says where it came from.`}
+            confirmLabel="Move them"
+            loading={busy === 'move-all'}
+            onCancel={() => setAskMove(false)}
+            onConfirm={async () => {
+              setBusy('move-all')
+              setNote(await moveWholeQueue(lane, moveTarget))
+              setBusy(null)
+              setAskMove(false)
+              onChanged?.()
+            }}
+          />
         )}
         {lane.queue.length === 0 ? (
           <p className="text-2xs text-fg-muted">
@@ -556,6 +615,24 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   <span className="shrink-0 whitespace-nowrap text-2xs text-warn-foreground" data-testid={`${testId}-queue-${q.reportId}-dupe`} title="Same title as a report above: probably the same bug. Remove one.">
                     same as #{dupes[i]}
                   </span>
+                )}
+                {q.movedFrom && (
+                  <span className="shrink-0 whitespace-nowrap text-2xs text-fg-muted" data-testid={`${testId}-queue-${q.reportId}-moved`}>
+                    moved from {q.movedFrom.lane ?? 'another lane'}
+                    {q.movedFrom.reason && MOVED_REASON_WORDS[q.movedFrom.reason] ? `: ${MOVED_REASON_WORDS[q.movedFrom.reason]}` : ''}
+                  </span>
+                )}
+                {q.openPr && (
+                  <a
+                    href={q.openPr.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 whitespace-nowrap text-2xs text-fg-muted underline hover:text-fg"
+                    title="The lane takes it once this pull request is merged or closed."
+                    data-testid={`${testId}-queue-${q.reportId}-open-pr`}
+                  >
+                    waits: {q.openPr.number ? `PR #${q.openPr.number}` : 'its PR'} is open
+                  </a>
                 )}
                 {q.severity && <Badge tone="neutral">{q.severity}</Badge>}
                 <span className="flex shrink-0 gap-0.5">

@@ -1,0 +1,54 @@
+# 0111. Fix selected findings together, in one pull request
+
+Status: Accepted (2026-12-04). The owner delegated decisions to the lead and its agents on 2026-12-04 ("proceed and decide and approve all for me"), and asked for "fix everything at once" from the console.
+Date: 2026-12-04
+
+Related: ADR [0048](0048-local-workers.md) (local workers, claims and leases), ADR [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) §6 (one PR per bug), ADR [0088](0088-every-merge-path-same-gates-and-a-person-approves-agent-merges.md) (a key asks, a person approves), ADR [0095](0095-security-check-for-supabase-apps.md) (Security page), ADR [0104](0104-closing-a-report-stops-its-fix-and-carries-evidence.md) (closing stops a fix).
+
+Code: migration `20261204700000_fix_together.sql`; `_shared/fix-together.ts` (plan, skip reasons, split, combined packet, the edge model's numbered report); `_shared/fix-together-fanout.ts` (children, per-report moves, child attempts for a local claim); `_shared/fix-merge.ts` (`finalizeFixMerge` and `finalizeFixClosedUnmerged` fan out); `api/routes/fix-together.ts` (served by `api-more`); `api/routes/work.ts` (combined claims); `fix-worker/index.ts` (combined cloud dispatch); `_shared/fix-agent-contract.ts` and its CLI copy (`alsoReports`); CLI `commands/work.ts`, `worker/daemon.ts`. Console: `lib/fixTogether.ts`, `components/reports/FixTogetherButton.tsx`, `pages/ReportsPage.tsx`, `pages/SecurityPage.tsx`. Tests: `fix-together-migration.runtime.test.ts`, `fix-together.test.ts`, `fix-together-fanout.test.ts`, `fix-together-attach.test.ts`, `fix-together-route.test.ts`, `work-routes.test.ts`, CLI `work-combined.test.ts`, console `FixTogetherButton.test.tsx`, `SecurityPage.test.tsx`.
+
+## Context
+
+A person who ticks five findings on Bugs or Security wants them fixed at once and shipped as one change. Mushi made one pull request per report: five PRs, five reviews, five merges, and the person folded them into a batch PR by hand. `fix_attempts.report_id` names one report, and both fix paths (the cloud fix-worker and a local worker's claim) built a fix packet for one report.
+
+Every per-report reader reads that report's attempts: the report page, `bug_state`, the fix truth, the Fixes queue, the fixing sweep, the release sweep, CI sync. A model where one attempt names several reports would have meant changing all of them.
+
+## Decision
+
+1. **One attempt per report stays the rule.** A combined fix has a **lead** attempt (the first selected report's), which owns the pull request, and a **child** attempt for every other report, with `fix_attempts.combined_into` pointing at the lead. Every per-report reader keeps working unchanged.
+2. **The database keeps a child equal to its lead.** Triggers copy the lead's run and PR state onto each child when the child is made and after every write to the lead, whoever writes it: fix-worker, a cloud agent's webhook, CI sync, the merge queue, the release check. The state copied is status, branch, PR URL, number and state, commit, CI, merged, shipped via, reverted and live. A child never gets the lead's vendor run ids or token counts, so cost and vendor polling count once. A child whose report was closed meanwhile is `cancelled` and no longer copied. A child must name a lead (never another child), in the same app, for another report.
+3. **The lead alone owns the pull request.** `uq_fix_attempts_pr_url` now covers lead rows only, because children carry the same URL. Lookups by pull request, branch or commit read leads only. So do the PR sweeps: review, merge decision, vendor poll, live check, release check and CI sync. Counts of PRs opened read leads only. "PRs merged" stays per report, because each report was fixed.
+4. **What belongs to a report fans out in code, from the choke points.**
+   - `finalizeFixMerge` and `finalizeFixClosedUnmerged` run once for the lead and once per child, each on its own. That covers the report status, the reporter's notice, plugin events, Sentry resolve-back, the security re-test and `fixes_succeeded`.
+   - A child that throws is logged and the others still run. The fixing sweep heals the one left behind, because it reads the child's copied state like any attempt.
+   - A combined PR closed because it was folded into a batch holds every report behind the batch. GitHub is asked once.
+   - When the PR opens, each report moves to Fixing with its link: in fix-worker, in a cloud agent's outcome, and on a local worker's PATCH.
+5. **Reports are taken when they are combined, not when the PR opens.**
+   - Cloud: the fix-worker makes the child attempts right after the lead's. A single "Fix it" on a report inside a running combined dispatch answers `ALREADY_DISPATCHED`.
+   - Local: the queue row carries `work_queue.combined_report_ids`. The claim makes a child claim per report (`work_claims.combined_into`), so `uq_work_claims_active_report` keeps every other lane and cloud fix off them. Child claims are renewed and ended with the lead. A machine failure requeues the fix whole, never a child alone. Other lanes' ranked lists skip reports inside a queued combined fix.
+6. **Only a daemon that says it can runs a combined fix.** The CLI sends `takes: fix_together` (new `work_hosts_takes_check` value). An older daemon would fix only the lead and strand the others, so it is never offered one. The console shows such a lane as "update Mushi on that machine to use it", and the route answers `WORKER_TOO_OLD` with the command.
+7. **One packet, one section per report, inside the budget.**
+   - Cloud agents and local workers get a section per report, each with its own fenced diagnosis cut to its share. The task asks for every report in one PR, with one `Mushi report: <id>` line each.
+   - The edge fix model reads one numbered report built from all of them; the lead's device evidence stays.
+   - At most 6 reports go in one PR. More are split into the fewest PRs of near-equal size, and the result says so.
+8. **One PR body line per report.** `fixPrBody` takes the other reports (`alsoReports`). The CLI copy stays byte-identical. The indexer, the fold check and the release check already read every `Mushi report:` line.
+9. **A report inside an open combined PR is not fixed alone.**
+   - "Fix it" on it answers `IN_COMBINED_FIX` with the PR number: close that PR first.
+   - One report's own fix never reuses or closes a combined PR (`loadReportFixPrs` leaves combined PRs out).
+   - Closing a child's report stops only its child claim. Closing the lead's report stops the combined run (ADR 0104), so the person sees the run stop.
+10. **Console: one main action, then the result.**
+    - Bugs: "Fix selected together" is the bulk bar's main button. It asks one thing: your worker lane, or Mushi cloud.
+    - Security: the bulk bar's "Fix N together" and "Fix all" each make one request.
+    - The result says how many pull requests for how many findings, and where they run. It lists each finding: going in (which PR), skipped and why (already being fixed, closed, not fixable, no repo, another repo), or not started and why. Then it says what happens next.
+    - The route is console-session only. A key asks for one fix at a time through approvals (ADR 0088). Each report that goes in writes one `fix.together_requested` audit row.
+
+## Consequences
+
+- Five findings make one PR, one review and one merge, and all five reports move together: merged means fixed, and closed without merging means back to open.
+- A combined fix is all or nothing at merge time. A person who wants one report out closes the PR and fixes them again.
+- A local combined fix needs the new CLI on the worker machine. Until it is updated, "Fix selected together" offers Mushi cloud.
+- An agent's no-PR verdict on a combined run, such as "already fixed", is applied to the lead's report only. The others stay open with the run's reason on their attempt.
+- Rejected:
+  - One attempt naming several reports (`report_ids uuid[]`): every per-report reader would change.
+  - Folding N single PRs into a batch after the fact: N agent runs, N reviews, and the fold is guessed from PR bodies.
+  - Mirroring in code at each writer: one missed writer leaves a child stale. The trigger covers every writer.

@@ -133,6 +133,12 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   if (!safety.allowed) {
     return { ok: false, code: safety.code, message: safety.reason }
   }
+  // "Pause: Coding agents" stops the fix itself (fix_paused): the fix worker
+  // would only skip the job, so queue nothing and say why.
+  const fixGate = await safetyCheck(db, input.projectId, 'fix', { readOnly: true, log: { error: (m, meta) => log.error(m, { scope: 'dispatch', ...meta }) } })
+  if (!fixGate.allowed) {
+    return { ok: false, code: fixGate.code, message: fixGate.reason }
+  }
 
   // A reporter's feature request is not a defect to auto-fix until a human
   // re-categorizes it (Slack card, Linear agent, modernizer all land here).

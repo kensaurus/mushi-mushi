@@ -50,6 +50,7 @@ import { REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../
 import { runInBackground } from '../../_shared/background.ts';
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
+import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
@@ -730,6 +731,21 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         if (r.verdict && !verdicts.has(r.fix_attempt_id)) verdicts.set(r.fix_attempt_id, { verdict: r.verdict, headSha: r.head_sha ?? null });
       }
     }
+    // ADR 0112: the newest quality verdict per fix and its screens line ("Screens: 7 → 5 on /settings
+    // (held)"), so the row says it without opening the fix. A read failure leaves them null.
+    const screens = new Map<string, { line: string; status: string; verdict: string; headSha: string }>();
+    if (fixes.length > 0) {
+      const { data: checks } = await db
+        .from('fix_quality_checks')
+        .select('fix_attempt_id, head_sha, verdict, checks, evaluated_at')
+        .in('fix_attempt_id', fixes.map((f) => f.id as string))
+        .order('evaluated_at', { ascending: false });
+      for (const q of (checks ?? []) as Array<{ fix_attempt_id: string; head_sha: string; verdict: string; checks: unknown }>) {
+        if (screens.has(q.fix_attempt_id)) continue;
+        const sc = (Array.isArray(q.checks) ? q.checks : []).find((x: { id?: string }) => x?.id === 'screens') as { label?: string; status?: string } | undefined;
+        if (sc?.label && sc.status && sc.status !== 'not_needed') screens.set(q.fix_attempt_id, { line: sc.label.slice(0, 160), status: sc.status, verdict: q.verdict, headSha: q.head_sha });
+      }
+    }
     const enriched = fixes.map((f) => {
       const t = loaded.truths.get(f.report_id as string);
       const report = loaded.reports.get(f.report_id as string);
@@ -748,6 +764,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         credential_block: t && t.latestAttemptId === f.id ? t.credential : null,
         review_verdict: verdicts.get(f.id as string)?.verdict ?? null,
         review_head_sha: verdicts.get(f.id as string)?.headSha ?? null,
+        screens_line: screens.get(f.id as string)?.line ?? null,
+        screens_status: screens.get(f.id as string)?.status ?? null,
+        quality_verdict: screens.get(f.id as string)?.verdict ?? null,
       };
     });
 
@@ -792,8 +811,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .single();
 
     if (error) return dbError(c, error);
+    // A combined claim (ADR 0111): its other reports each get an attempt under this one.
+    const combined = await attachCombinedAttempts(db, { attemptId: fix!.id, reportId: report.id, projectId: report.project_id, agent: body.agent ?? 'claude_code' });
 
-    return c.json({ ok: true, data: { fixId: fix!.id } });
+    return c.json({ ok: true, data: { fixId: fix!.id, ...(combined.length ? { combinedReportIds: combined } : {}) } });
     }); // withIdempotency
   });
 
@@ -1025,7 +1046,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
   // the person accepted an MCP elicitation for exactly this fix and key.
   // ---------------------------------------------------------------------------
   app.post('/v1/admin/fixes/:id/merge', adminOrApiKey({ scope: 'fixes:merge' }), async (c) => {
-    const fixId = c.req.param('id')!;
+    const db0 = getServiceClient();
+    // A combined fix's other reports (ADR 0111) merge through the lead, which owns the PR and its review.
+    const fixId = await leadAttemptId(db0, c.req.param('id')!);
     const userId = c.get('userId') as string;
     const authMethod = c.get('authMethod') as string | undefined;
     const db = getServiceClient();
@@ -1076,9 +1099,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
   // running is a 409, and each fix is limited to 3 re-runs an hour.
   // ---------------------------------------------------------------------------
   app.post('/v1/admin/fixes/:id/review', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
-    const fixId = c.req.param('id')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
+    // A combined fix (ADR 0111) is reviewed once, on its lead.
+    const fixId = await leadAttemptId(db, c.req.param('id')!);
 
     const { data: attempt, error: fetchErr } = await db
       .from('fix_attempts')
@@ -1268,10 +1292,12 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // GitHub webhook handler (push / pull_request / check_run) and ci-sync.
     // Stored rows win per kind; stages they lack are filled from the attempt
     // columns (see _shared/fix-timeline.ts).
+    // A combined fix's other reports (ADR 0111) show the lead's events, review and checks: one PR.
+    const prAttemptId = await leadAttemptId(db, fix.id);
     const { data: storedEvents } = await db
       .from('fix_events')
       .select('kind, status, label, detail, at')
-      .eq('fix_attempt_id', fix.id)
+      .eq('fix_attempt_id', prAttemptId)
       .order('at', { ascending: true })
       .limit(200);
 
@@ -1288,8 +1314,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // ADR 0035: the merge gates for the current head, the automatic-merge
     // outcome and any regression after a Mushi merge.
     const [review, verification] = await Promise.all([
-      loadFixReview(db, fix.id, (fix.commit_sha as string | null) ?? null),
-      loadFixVerification(db, fix.id, (fix.commit_sha as string | null) ?? null),
+      loadFixReview(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
+      loadFixVerification(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
     ]);
 
     if (storedEvents && storedEvents.length > 0) {
@@ -1911,6 +1937,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           .eq('id', fix.report_id)
           .in('project_id', projectIds)
           .in('status', OPEN_FOR_FIXING);
+        // A combined fix (ADR 0111): every report it fixes goes to Fixing with the PR.
+        await moveCombinedReportsToFixing(db, fixId, { url: updates.pr_url as string, branch: (updates.branch as string | undefined) ?? fix.branch }, async () => undefined);
         try {
           dispatchPluginEventDetached(db, fix.project_id, 'fix.applied', {
             report: { id: fix.report_id },

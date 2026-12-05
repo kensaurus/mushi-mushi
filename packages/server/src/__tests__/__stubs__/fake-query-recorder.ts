@@ -28,7 +28,7 @@ export type FakeResolver = (q: FakeQuery) => FakeResult | Promise<FakeResult>
 
 const FILTER_METHODS = [
   'eq', 'neq', 'is', 'in', 'lt', 'lte', 'gt', 'gte', 'or', 'not', 'like', 'ilike',
-  'contains', 'match', 'range', 'order', 'limit',
+  'contains', 'overlaps', 'match', 'range', 'order', 'limit',
 ] as const
 
 export function createFakeDb(resolve: FakeResolver) {

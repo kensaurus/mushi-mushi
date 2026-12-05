@@ -30,7 +30,9 @@
  *        `repository_dispatch` with { platform, mushi_run }: the workflow only
  *        builds the APK and tells Mushi; that computer takes the screens.
  *        202 { actionsUrl, runId, capturedOn }. One open capture per app: a
- *        second press answers the open one. 409 WORKFLOW_OUTDATED when the repo
+ *        second press answers the open one (already: true), unless its build
+ *        already failed on GitHub: that one ends, naming the step, and the
+ *        press starts a new capture. 409 WORKFLOW_OUTDATED when the repo
  *        still has the old emulator workflow. Otherwise (iOS, or no computer
  *        can capture) it fires the dispatch as before: 202 { actionsUrl,
  *        reason } with the plain reason a computer cannot. 6 an hour.
@@ -85,6 +87,7 @@ import {
   githubRefusal,
   SCREENS_KEY_LABEL,
   SCREENS_KEY_SCOPES,
+  SCREENS_LANDED_STATUSES,
   SCREENS_SECRET_NAME,
   SCREENS_VARIABLE_NAME,
   SCREENS_WORKFLOW_SOURCES,
@@ -264,13 +267,14 @@ async function prChecksFor(r: RepoAccess & { token: string }, number: number): P
   }
 }
 
-/** The newest capture the workflow sent (Maestro, adb or the iOS simulator); null when none. */
+/** The newest capture the workflow sent (Maestro, adb or the iOS simulator) whose screens landed; null when none. */
 async function lastWorkflowCapture(db: Db, projectId: string): Promise<{ at: string; platform: string | null; status: string | null } | null> {
   const { data, error } = await db
     .from('ux_runs')
     .select('started_at, platform, status')
     .eq('project_id', projectId)
     .in('capture_source', [...SCREENS_WORKFLOW_SOURCES])
+    .in('status', [...SCREENS_LANDED_STATUSES])
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -296,6 +300,24 @@ async function failedStepOf(r: RepoAccess & { token: string }, runId: number): P
   const j = (await res.json().catch(() => null)) as { jobs?: Array<{ steps?: Array<{ name?: string; conclusion?: string | null }> }> } | null
   for (const job of j?.jobs ?? []) for (const s of job.steps ?? []) if (s.conclusion === 'failure' && s.name) return s.name
   return null
+}
+
+/**
+ * A capture still waiting for a build that already failed on GitHub ends now, naming the failed
+ * step (re-capture 2026-12-04). The card's GET runs it while it polls; Capture now runs it first,
+ * so a press after a failed build starts a new capture instead of answering the dead one
+ * (lets-talk 2026-12-04: "Capture again" answered the queued capture and nothing ran). True when
+ * one was ended.
+ */
+async function endCaptureWhoseBuildFailed(db: Db, projectId: string, r: RepoAccess & { token: string }, lastRun: Awaited<ReturnType<typeof lastWorkflowRun>>): Promise<boolean> {
+  if (!lastRun || lastRun.ghStatus !== 'completed' || lastRun.conclusion === 'success') return false
+  const open = (await workerCaptureRuns(db, projectId, 5).catch(() => [])).find((x) => x.status === 'queued') ?? null
+  if (!open) return false
+  const step = lastRun.id != null ? await failedStepOf(r, lastRun.id).catch(() => null) : null
+  const why = captureBuildFailure(readWorkerCaptureProgress(open.current_progress), open, { event: lastRun.event, status: lastRun.ghStatus, conclusion: lastRun.conclusion, createdAt: lastRun.startedAt }, step)
+  if (!why) return false
+  await failQueuedCapture(db, open.id, why, new Date()).catch(() => undefined)
+  return true
 }
 
 /** Open the setup pull request and remember it in the audit log (the GET reads it back). */
@@ -380,15 +402,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     // A capture still waiting for a build that already failed on GitHub ends now, naming the failed step (re-capture 2026-12-04).
     let workerNow = workers
     const waiting = workers.workerRun && workers.workerRun.status === 'queued' && lastRun?.ghStatus === 'completed' && lastRun.conclusion !== 'success'
-    if (waiting && lastRun) {
-      const open = (await workerCaptureRuns(db, projectId, 5).catch(() => [])).find((x) => x.status === 'queued') ?? null
-      const step = lastRun.id != null ? await failedStepOf(withToken, lastRun.id).catch(() => null) : null
-      const why = open ? captureBuildFailure(readWorkerCaptureProgress(open.current_progress), open, { event: lastRun.event, status: lastRun.ghStatus, conclusion: lastRun.conclusion, createdAt: lastRun.startedAt }, step) : null
-      if (open && why) {
-        await failQueuedCapture(db, open.id, why, new Date()).catch(() => undefined)
-        workerNow = await workerState(db, projectId, new Date())
-      }
-    }
+    if (waiting && (await endCaptureWhoseBuildFailed(db, projectId, withToken, lastRun))) workerNow = await workerState(db, projectId, new Date())
     const prChecks = pr && prNow === 'open' ? await prChecksFor(withToken, pr.number).catch(() => null) : null
     return c.json({
       ok: true,
@@ -478,6 +492,8 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     }
     let queued: { runId: string; rowId: string } | null = null
     if (onWorker) {
+      // A capture whose build already failed is ended first, so this press starts a new one.
+      await endCaptureWhoseBuildFailed(db, projectId, { ...r, token: r.token }, await lastWorkflowRun({ ...r, token: r.token }).catch(() => null))
       const q = await queueWorkerCapture(db, { projectId, userId, repo: `${r.owner}/${r.repo}`, hostname: runner!.hostname, now, admit: async () => (await claimTenantRateLimit(db, `project:${projectId}:ux_capture_run`, RUNS_PER_HOUR, 3600)).allowed })
       if (!q.ok) return jsonError(c, q.code, q.message, q.status)
       // A capture already open: answer it instead of building again.

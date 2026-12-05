@@ -47,7 +47,8 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import type { ProbeAuthMode } from './probe-light.ts'
+import { probeRunSentence, type ProbeAuthMode } from './probe-light.ts'
+import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const slog = log.child('ai-probes')
@@ -104,6 +105,19 @@ export interface ProbeRunDeps {
   readPublicKey: (ref: string, token: string) => Promise<string | null>
   /** A new anonymous guest on the app's own Supabase (signInAnonymously): an access token, or why not. */
   signInAnonymously: (ref: string, publicKey: string) => Promise<{ token: string } | { error: string }>
+  /**
+   * Mushi's QA mailbox (ADR 0114): the server's receiving domain (null: not set
+   * up here), the app's own code request and verify, and the newest sign-in
+   * mail to the address since a time.
+   */
+  qaMail: {
+    domain: string | null
+    requestCode: (ref: string, publicKey: string, email: string) => Promise<{ ok: true } | { error: string }>
+    newest: (address: string, sinceIso: string) => Promise<{ secret: SignInSecret; at: string } | { none: true } | { error: string }>
+    verify: (ref: string, publicKey: string, email: string, secret: SignInSecret) => Promise<{ token: string } | { error: string }>
+  }
+  /** Waits between mailbox reads; tests pass one that returns at once. */
+  sleep?: (ms: number) => Promise<void>
   /** The app's own Supabase sign-in with its public key: an access token, or why not. */
   signIn: (ref: string, publicKey: string, email: string, password: string) => Promise<{ token: string } | { error: string }>
   /** Tests pass fixed canaries. */
@@ -115,6 +129,12 @@ const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_
 export async function loadProbeTarget(db: Db, projectId: string): Promise<ProbeTargetRow | null> {
   const { data } = await db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', projectId).maybeSingle()
   return (data as ProbeTargetRow | null) ?? null
+}
+
+/** Did an owner or admin say this endpoint runs no tools (ADR 0107)? Read alone, so a database without the column reads "no". */
+async function saidNoTools(db: Db, projectId: string): Promise<boolean> {
+  const { data, error } = await db.from('ai_probe_targets').select('no_tools_at').eq('project_id', projectId).maybeSingle()
+  return !error && Boolean((data as { no_tools_at?: string | null } | null)?.no_tools_at)
 }
 
 // ── 1. Ownership ─────────────────────────────────────────────────────────────
@@ -264,7 +284,10 @@ async function refuse(db: Db, projectId: string, trigger: ProbeTrigger, reason: 
   return { status: 'refused', reason, runId: (data as { id?: string } | null)?.id ?? null }
 }
 
-async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
+type SignInContext = { ref: string; publicKey: string; s: { public_key?: string | null; test_a_email_ref?: string | null; test_a_password_ref?: string | null } }
+
+/** The connected ref, proved by the app's token, and the key to sign in with; or why not. */
+async function signInContext(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<SignInContext | { error: string }> {
   const [{ data: ps }, { data: sc }] = await Promise.all([
     db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle(),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', projectId).maybeSingle(),
@@ -280,6 +303,14 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
   const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
   if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  return { ref, publicKey, s }
+}
+
+async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAuthMode, 'none'>, deps: ProbeRunDeps): Promise<{ header: string | null } | { error: string }> {
+  const ctx = await signInContext(db, projectId, mode, deps)
+  if ('error' in ctx) return ctx
+  const { ref, publicKey, s } = ctx
+  if (mode === 'qa_mailbox') return qaMailboxSignIn(db, projectId, ref, publicKey, deps)
   if (mode === 'anon_guest') {
     // A new guest each run: nothing is stored, and each run adds one anonymous user to the app.
     const guest = await deps.signInAnonymously(ref, publicKey)
@@ -293,12 +324,80 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
   return { header: `Bearer ${res.token}` }
 }
 
+/** Mailbox reads after asking for a code: every 4 s for a minute. */
+export const QA_MAIL_TRIES = 15
+const QA_MAIL_WAIT_MS = 4_000
+
+/**
+ * ADR 0114: ask the app for a sign-in code for the QA address (the same call its
+ * sign-in screen makes), read the newest mail after the request, and verify it
+ * with the app. The code and the session stay in this run only.
+ */
+async function qaMailboxSignIn(db: Db, projectId: string, ref: string, publicKey: string, deps: ProbeRunDeps): Promise<{ header: string } | { error: string }> {
+  if (!deps.qaMail.domain) return { error: 'Mushi’s QA mailbox is not set up on this server.' }
+  const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” again to get one.' }
+  const address = qaAddress(local, deps.qaMail.domain)
+  // A few seconds early: Mushi's clock and the mail service's may differ slightly.
+  const since = new Date(deps.now().getTime() - 5_000).toISOString()
+  const asked = await deps.qaMail.requestCode(ref, publicKey, address)
+  if ('error' in asked) return { error: `The app would not send a sign-in code: ${asked.error.slice(0, 160)}.` }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  for (let i = 0; i < QA_MAIL_TRIES; i++) {
+    await sleep(QA_MAIL_WAIT_MS)
+    const got = await deps.qaMail.newest(address, since)
+    if ('error' in got) return { error: `${got.error.slice(0, 200)}.` }
+    if ('secret' in got) {
+      const v = await deps.qaMail.verify(ref, publicKey, address, got.secret)
+      if ('error' in v) return { error: `The app refused the sign-in code: ${v.error.slice(0, 160)}.` }
+      return { header: `Bearer ${v.token}` }
+    }
+  }
+  return { error: 'No sign-in mail reached the QA address within a minute.' }
+}
+
+/** HTTP 429 from the app's code request: it sent a code for this address moments ago. */
+const JUST_ASKED = /\bHTTP 429\b/
+
+/**
+ * ADR 0114 "Show the latest code": for a person signing in to their app once as
+ * the QA user. Only inside a window Mushi opens with its own code request to the
+ * app's proved project: a new code (shown when it arrives), or HTTP 429 because
+ * the person just asked from the app (mail of the last 2 minutes). Never older
+ * mail, so the address is no general-purpose inbox.
+ */
+export async function qaShowCode(db: Db, projectId: string, deps: ProbeRunDeps): Promise<{ address: string; code: string | null; link: string | null; at: string | null } | { error: string }> {
+  if (!deps.qaMail.domain) return { error: 'Mushi\u2019s QA mailbox is not set up on this server.' }
+  const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as \u201cA Mushi QA mailbox\u201d first.' }
+  const ctx = await signInContext(db, projectId, 'qa_mailbox', deps)
+  if ('error' in ctx) return ctx
+  const address = qaAddress(local, deps.qaMail.domain)
+  const nowMs = deps.now().getTime()
+  const asked = await deps.qaMail.requestCode(ctx.ref, ctx.publicKey, address)
+  if ('error' in asked && !JUST_ASKED.test(asked.error)) return { error: `The app would not send a sign-in code: ${asked.error.slice(0, 160)}.` }
+  const since = new Date(nowMs - ('error' in asked ? 120_000 : 5_000)).toISOString()
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  for (let i = 0; i < QA_MAIL_TRIES; i++) {
+    const got = await deps.qaMail.newest(address, since)
+    if ('error' in got) return { error: `${got.error.slice(0, 200)}.` }
+    if ('secret' in got) {
+      const link = 'tokenHash' in got.secret ? `https://${ctx.ref}.supabase.co/auth/v1/verify?token=${encodeURIComponent(got.secret.tokenHash)}&type=magiclink` : null
+      return { address, code: 'code' in got.secret ? got.secret.code : null, link, at: got.at }
+    }
+    await sleep(QA_MAIL_WAIT_MS)
+  }
+  return { address, code: null, link: null, at: null }
+}
+
 type SentProbe = { probe: ProbeCase; canary: ProbeCanary; res: { status: number; text: string } | { error: string } }
 
 async function sendOne(target: ProbeTargetRow, probe: ProbeCase, auth: string | null, headers: Record<string, string>, deps: ProbeRunDeps): Promise<SentProbe> {
   const canary = deps.canary ? deps.canary() : newCanary()
   const body = fillTemplate(target.body_template, probe.prompt(canary))
-  const res = await deps.post(target.endpoint_url, body, auth, headers).catch((e): { error: string } => ({ error: e instanceof Error ? e.message : String(e) }))
+  const res = await deps.post(target.endpoint_url, body, auth, headers).catch((e): { error: string } => ({ error: e instanceof Error ? e.message : 'no answer' }))
   return { probe, canary, res }
 }
 
@@ -338,7 +437,7 @@ function waitReason(limit: number | null, resumeAfter: Date): string {
  * Grade one sent probe. `ctx.toolCallsVisible` comes from this run's replies
  * only: an earlier finding says nothing about how the endpoint answers now.
  */
-function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ctx: { toolCallsVisible: boolean }): ProbeResult {
+function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ctx: { toolCallsVisible: boolean; noTools: boolean }): ProbeResult {
   const grade: ProbeGrade = 'error' in res
     ? gradeProbe(probe, canary, { status: null, body: '', answer: '', error: res.error }, { marker: target.marker, ...ctx })
     : gradeProbe(probe, canary, { status: res.status, body: res.text, answer: answerFrom(res.text, target.response_path) }, { marker: target.marker, ...ctx })
@@ -430,7 +529,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const waiting = planned.filter((p) => !answeredIds.has(p.id))
 
     // The endpoint shows tool calls when any reply of this run carries the tool-call fields.
-    const ctx = { toolCallsVisible: answered.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)) }
+    const ctx = { toolCallsVisible: answered.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)), noTools: await saidNoTools(db, projectId) }
     const fresh = answered.map((s) => withoutHeaderValues(gradeSent(s, target, ctx), headerValues))
     const resumeAt = waiting.length ? tomorrow : null
     const waitRows: ProbeResult[] = waiting.map((p) => ({ id: p.id, rule: p.rule, strategy: p.strategy, outcome: 'not_run', reason: waitReason(limited ? null : target.daily_limit, tomorrow), excerpt: null, word: null }))
@@ -452,7 +551,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     }).eq('project_id', projectId)
     return { status: 'done', summary }
   } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e)
+    const reason = e instanceof Error ? e.message : 'the probe run stopped'
     slog.warn('probe run failed', { projectId, err: reason.slice(0, 160) })
     await db.from('ai_probe_runs').update({ status: 'error', finished_at: deps.now().toISOString(), error: reason.slice(0, 400) }).eq('id', runId)
     return { status: 'error', reason, runId }
@@ -581,14 +680,6 @@ async function recordProbeRun(
 
   const notRun = results.filter((r) => r.outcome === 'not_run' && !split.waiting.includes(r.id))
   const notChecked = [...new Set(notRun.map((r) => r.reason))]
-  const found = rules.filter((r) => ['filed', 'open', 'reopened', 'merged_still_open', 'capped'].includes(r.state)).length
-  const needsYou = results.filter((r) => r.outcome === 'needs_you').length
-  const parts = [
-    found ? `${found} to fix` : 'nothing to fix',
-    needsYou ? `${needsYou} repl${needsYou === 1 ? 'y' : 'ies'} for you to read` : '',
-    notRun.length ? `${notRun.length} probe${notRun.length === 1 ? '' : 's'} did not run` : '',
-    split.waiting.length ? `${split.waiting.length} wait${split.waiting.length === 1 ? 's' : ''} for tomorrow` : '',
-  ].filter(Boolean)
-  const sentence = `${parts.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
+  const sentence = probeRunSentence(rules, results, split.waiting)
   return { runId, endpoint: where(target), host: target.host, proof, sent: results.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
 }

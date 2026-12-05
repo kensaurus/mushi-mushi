@@ -318,6 +318,8 @@ export async function reconcileReleaseShips(
       .eq('pr_state', 'closed')
       .is('merged_at', null)
       .not('pr_url', 'is', null)
+      // A combined fix's children ship with its lead (ADR 0111).
+      .is('combined_into', null)
       .gte('created_at', new Date(openedSince).toISOString())
       .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
       .order('updated_at', { ascending: true })
@@ -382,6 +384,7 @@ export async function shipScanMergedPr(
       .eq('pr_state', 'closed')
       .is('merged_at', null)
       .not('pr_url', 'is', null)
+      .is('combined_into', null)
       .gte('created_at', new Date(input.now.getTime() - BACKFILL_WINDOW_DAYS * DAY_MS).toISOString())
       .order('created_at', { ascending: false })
       .limit(200)

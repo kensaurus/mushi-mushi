@@ -16,6 +16,12 @@
  *   DELETE /v1/admin/projects/:id/ai-probes/target   jwtAuth, non-viewers, audited
  *   POST   /v1/admin/projects/:id/ai-probes/verify   jwtAuth, non-viewers, 20/h
  *          Check who owns the host now (waits for the answer).
+ *   POST   /v1/admin/projects/:id/ai-probes/qa-mailbox/code   jwtAuth, owners and admins, 20/h, audited
+ *          ADR 0114: Mushi asks the app's proved project for a sign-in code for
+ *          the QA address and shows the code that arrives (or, when the app just
+ *          sent one, the one from the last 2 minutes), so a person can sign in
+ *          once as the QA user. Runs in the security-check function. The code is
+ *          shown, never stored or audited.
  *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
  *          { consent? }: the first run needs consent: true from a person in
  *          the console (an API key cannot agree). Refuses without proof, past
@@ -31,9 +37,11 @@ import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
-import { invokeProbes, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
+import { invokeProbes, qaCodeInFunction, verifyProbesInFunction, type ProbeInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
+import { mintQaLocal, qaAddress, qaMailDomain } from '../../_shared/ai-scan/qa-mail.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { parseAiOverrides } from '../../_shared/ai-scan/settings.ts'
 import type { Variables } from '../types.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
@@ -50,6 +58,8 @@ import {
   responsePathProblem,
   utcDayStart,
   templateProblem,
+  withCurrentRuleStates,
+  PROBE_TO_FIX_STATES,
   type ProbeAuthMode,
 } from '../../_shared/ai-scan/probe-light.ts'
 
@@ -64,9 +74,11 @@ export interface AiProbeRouteDeps {
   claimRateLimit: typeof claimTenantRateLimit
   logAudit: typeof logAudit
   /** The security-check function: verify waits for the answer, run goes in the background. */
-  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void }
+  probes: { verify: (projectId: string) => Promise<unknown>; run: (projectId: string, trigger: ProbeInvokeTrigger) => void; qaCode: (projectId: string) => Promise<unknown> }
   /** Extra header values go to Vault; the row keeps the `vault://` ref. */
   storeSecret: typeof storeSettingsSecret
+  /** Mushi's QA mailbox (ADR 0114): the receiving domain, or null when it is not set up here. */
+  qaMail: { domain: () => string | null }
   now: () => Date
 }
 
@@ -78,14 +90,18 @@ export const defaultAiProbeRouteDeps: AiProbeRouteDeps = {
   callerCanAccessProject,
   claimRateLimit: claimTenantRateLimit,
   logAudit,
-  probes: { verify: verifyProbesInFunction, run: invokeProbes },
+  probes: { verify: verifyProbesInFunction, run: invokeProbes, qaCode: qaCodeInFunction },
   storeSecret: storeSettingsSecret,
+  qaMail: {
+    domain: () => ((Deno.env.get('RESEND_RECEIVING_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim()) ? qaMailDomain(Deno.env.get('MUSHI_QA_MAIL_DOMAIN')) : null),
+  },
   now: () => new Date(),
 }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A running row older than this was cut off (probe-run.ts PROBE_RUN_STALE_MS). */
 const PROBE_RUN_STALE_MS = 15 * 60_000
 export const PROBE_VERIFIES_PER_HOUR = 20
+export const QA_CODE_READS_PER_HOUR = 20
 // headers_ref is never selected here: header values stay in Vault and the security-check function.
 const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at, header_names, credential_headers, daily_limit, round, resume_after'
 /** Vault secret kind for the extra headers (settingsSecretName). */
@@ -97,6 +113,69 @@ export function registerAiProbeRoutes(app: Hono<{ Variables: Variables }>, deps:
   app.delete('/v1/admin/projects/:id/ai-probes/target', deps.jwtAuth, (c) => deleteTarget(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/verify', deps.jwtAuth, (c) => verify(c, deps))
   app.post('/v1/admin/projects/:id/ai-probes/run', deps.adminOrApiKeyWrite, (c) => startRun(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/qa-mailbox/code', deps.jwtAuth, (c) => qaCode(c, deps))
+  app.post('/v1/admin/projects/:id/ai-probes/no-tools', deps.jwtAuth, (c) => setNoTools(c, deps))
+}
+
+/** This app's QA address, or null (no mailbox minted, or not set up on this server). */
+async function qaAddressOf(db: Db, projectId: string, domain: string | null): Promise<string | null> {
+  if (!domain) return null
+  const { data, error } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
+  if (error) return null
+  const local = (data as { local_part?: string | null } | null)?.local_part ?? null
+  return local ? qaAddress(local, domain) : null
+}
+
+/** ADR 0114: a code Mushi asked the app for, for a person to sign in once as the QA user. Owners and admins. */
+async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const acc = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const role = (acc.role as string | null | undefined) ?? null
+  if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can see a sign-in code for the QA address.', 403)
+  if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi’s QA mailbox is not set up on this server.', 503)
+  if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” first.', 404)
+  const rate = await deps.claimRateLimit(db as never, `project:${projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
+  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429)
+  let out: { address?: string; code?: string | null; link?: string | null; at?: string | null; error?: string }
+  try {
+    out = (await deps.probes.qaCode(projectId)) as typeof out
+  } catch (e) {
+    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${e instanceof Error ? e.message.slice(0, 160) : 'no answer'}`, 502)
+  }
+  if (out.error) return jsonError(c, 'UPSTREAM_ERROR', out.error, 502)
+  // Who asked, never the code.
+  await audit(deps, db, c, projectId, 'settings.updated', { qaMailboxCodeShown: Boolean(out.code || out.link) })
+  return c.json({ ok: true, data: { address: out.address ?? null, code: out.code ?? null, link: out.link ?? null, at: out.at ?? null } })
+}
+
+const noToolsSchema = z.object({ on: z.boolean() })
+
+/**
+ * ADR 0107 (amended 2026-12-05): an owner or admin says the endpoint runs no
+ * tools on the server, so a reply with no tool call holds instead of asking a
+ * person every run. Audited; cleared when the address changes.
+ */
+async function setNoTools(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'project id must be a uuid', 400)
+  const acc = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  const role = (acc.role as string | null | undefined) ?? null
+  if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can say what this endpoint runs.', 403)
+  const parsed = noToolsSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', 'on must be true or false', 400)
+  const { data: had, error: readErr } = await db.from('ai_probe_targets').select('project_id').eq('project_id', projectId).maybeSingle()
+  if (tablesMissing(readErr)) return jsonError(c, 'NOT_SET_UP', 'Endpoint probes are not set up on this server yet.', 503)
+  if (!had) return jsonError(c, 'NOT_FOUND', 'Set up the endpoint first.', 404)
+  const on = parsed.data.on
+  const { error } = await db.from('ai_probe_targets').update({ no_tools_at: on ? deps.now().toISOString() : null, no_tools_by: on ? (c.get('userId') ?? null) : null }).eq('project_id', projectId)
+  if (error) return jsonError(c, 'DB_ERROR', 'Could not save it. Nothing was changed.', 500)
+  await audit(deps, db, c, projectId, 'settings.updated', { probeNoTools: on })
+  return getProbes(c, deps)
 }
 
 async function access(c: Context, deps: AiProbeRouteDeps, db: Db, write: string | null): Promise<{ projectId: string } | Response> {
@@ -153,15 +232,35 @@ async function budget(db: Db, projectId: string, now: Date, runSize: number = PR
   return { perHour: PROBES_PER_HOUR, runSize, sentLastHour, nextAt }
 }
 
+/** ADR 0107: the last run as it reads now: a finding accepted or closed since the run is no longer "to fix". */
+async function currentSummary(db: Db, projectId: string, summary: unknown): Promise<unknown> {
+  const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string }>; sentence?: string; waiting?: string[] } | null
+  if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
+  const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))
+  if (!filed.length) return summary
+  const ids = filed.map((r) => r.reportId).filter((id): id is string => typeof id === 'string')
+  const [reps, set] = await Promise.all([
+    ids.length ? db.from('reports').select('id, status').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
+    db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle(),
+  ])
+  // Unreadable now: show the run as it was, never a guess.
+  if (reps.error || set.error) return summary
+  const statuses = new Map(((reps.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
+  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
+  return withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], statuses, accepted)
+}
+
 async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, null)
   if (a instanceof Response) return a
-  const [t, runs, sc, ps] = await Promise.all([
+  const [t, runs, sc, ps, nt] = await Promise.all([
     db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', a.projectId).maybeSingle(),
     db.from('ai_probe_runs').select('id, trigger, status, sent, started_at, finished_at, summary, error').eq('project_id', a.projectId).order('started_at', { ascending: false }).limit(10),
     db.from('security_check_settings').select('public_key, test_a_email_ref, test_a_password_ref').eq('project_id', a.projectId).maybeSingle(),
     db.from('project_settings').select('supabase_project_ref').eq('project_id', a.projectId).maybeSingle(),
+    // Read alone: a database without the column reads "not said".
+    db.from('ai_probe_targets').select('no_tools_at').eq('project_id', a.projectId).maybeSingle(),
   ])
   if (tablesMissing(t.error) || tablesMissing(runs.error)) return c.json({ ok: true, data: { available: false } })
   if (t.error || runs.error) return jsonError(c, 'DB_ERROR', 'Could not read the endpoint probes.', 500)
@@ -196,10 +295,12 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
             dailyLimit: row.daily_limit ?? null,
             waiting: ((row.round as { waiting?: unknown } | null)?.waiting as string[] | undefined) ?? [],
             resumeAfter: row.resume_after ?? null,
+            // ADR 0107: when an owner or admin said this endpoint runs no tools, or null.
+            noToolsAt: nt.error ? null : (((nt.data ?? null) as { no_tools_at?: string | null } | null)?.no_tools_at ?? null),
           }
         : null,
       running,
-      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: last.summary } : null,
+      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: await currentSummary(db, a.projectId, last.summary) } : null,
       lastProblem: problem && (!last || Date.parse(String(problem.started_at)) > Date.parse(String(last.started_at))) ? { status: problem.status, error: problem.error, at: problem.started_at } : null,
       budget: await budget(db, a.projectId, now, plannedSize(row)),
       sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,
@@ -208,6 +309,8 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
       // The Supabase project connected to this app: its functions host is proved by the connection.
       supabaseRef: ((ps.data ?? null) as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null,
       defaultBodyTemplate: DEFAULT_BODY_TEMPLATE,
+      // ADR 0114: whether this server has a QA mailbox, and this app's address once chosen.
+      qaMailbox: { available: Boolean(deps.qaMail.domain()), address: await qaAddressOf(db, a.projectId, deps.qaMail.domain()) },
     },
   })
 }
@@ -216,7 +319,7 @@ const targetSchema = z.object({
   endpointUrl: z.string().max(500),
   bodyTemplate: z.string().max(16_000).optional(),
   responsePath: z.string().max(200).nullable().optional(),
-  authMode: z.enum(['none', 'test_login', 'anon_guest']).optional(),
+  authMode: z.enum(['none', 'test_login', 'anon_guest', 'qa_mailbox']).optional(),
   marker: z.enum(['new', 'none']).optional(),
   /** The endpoint's own messages-a-day limit for the login Mushi sends as; null: none. */
   dailyLimit: z.number().int().min(1).max(MAX_PROBE_DAILY_LIMIT).nullable().optional(),
@@ -245,6 +348,12 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const pp = path ? responsePathProblem(path) : null
   if (pp) return jsonError(c, 'VALIDATION_ERROR', pp, 400)
   const authMode = body.authMode ?? (prev?.auth_mode as ProbeAuthMode | undefined) ?? 'none'
+  if (authMode === 'qa_mailbox') {
+    if (!deps.qaMail.domain()) return jsonError(c, 'VALIDATION_ERROR', 'Mushi\u2019s QA mailbox is not set up on this server. Choose another way to sign in.', 400)
+    // One address per app, minted once and kept when the endpoint is removed.
+    const { error: mErr } = await db.from('ai_qa_mailboxes').upsert({ project_id: a.projectId, local_part: mintQaLocal(), created_by: c.get('userId') ?? null }, { onConflict: 'project_id', ignoreDuplicates: true })
+    if (mErr) return jsonError(c, tablesMissing(mErr) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not give this app a QA address.', tablesMissing(mErr) ? 503 : 500)
+  }
   const marker = body.marker === 'new' ? newMarker() : body.marker === 'none' ? null : ((prev?.marker as string | null | undefined) ?? null)
   const dailyLimit = body.dailyLimit === undefined ? ((prev?.daily_limit as number | null | undefined) ?? null) : body.dailyLimit
   const prevCredentials = ((prev?.credential_headers as string[] | null | undefined) ?? []).slice().sort()
@@ -273,6 +382,7 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   const nowIso = deps.now().toISOString()
   // What a person agreed to is this address, this way of signing in and any credential header; a change asks again.
   const changed = !prev || prev.endpoint_url !== ep.url || prev.auth_mode !== authMode || credentialsChanged
+  const noToolsCleared = Boolean(prev && prev.endpoint_url !== ep.url)
   const hostChanged = !prev || prev.host !== ep.host
   const row: Record<string, unknown> = {
     project_id: a.projectId,
@@ -295,6 +405,8 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   }
   const { error } = await db.from('ai_probe_targets').upsert(row, { onConflict: 'project_id' })
   if (error) return jsonError(c, tablesMissing(error) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not save the endpoint.', tablesMissing(error) ? 503 : 500)
+  // "Runs no tools" was said about the old address (its own update: a database without the column still saves).
+  if (noToolsCleared) await db.from('ai_probe_targets').update({ no_tools_at: null, no_tools_by: null }).eq('project_id', a.projectId)
   await audit(deps, db, c, a.projectId, 'settings.updated', {
     host: ep.host,
     authMode,

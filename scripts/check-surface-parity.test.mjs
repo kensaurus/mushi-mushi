@@ -652,3 +652,25 @@ test('a binding in a sibling scope, or a later declarator, does not unsettle a r
   }]
   assert.deepEqual(extractDynamicCalls(files), [])
 })
+
+test('a console literal that matches no server route fails unless noRoute gives a reason', () => {
+  // A route removed while a page still reads it: the page's call answers 404 in production.
+  const routes = extractServerRoutes([{
+    file: 'routes/quality.ts',
+    source: "app.get('/v1/admin/projects/:id/quality-policy', jwtAuth, async (c) => {})",
+  }])
+  const file = 'apps/admin/src/pages/SecurityPage.tsx'
+  const files = [{ file, source: "usePageData(`/v1/admin/quality/fixes?projectId=${projectId}`)\nusePageData(`/v1/admin/projects/${projectId}/quality-policy`)\n" }]
+  const { used: seen, unresolved } = consoleRoutes(extractAdminLiterals(files), routes)
+  assert.deepEqual(unresolved.map((u) => u.literal), ['/v1/admin/quality/fixes?projectId=${}'])
+  const routeMap = mapping({ 'GET /v1/admin/projects/:id/quality-policy': { allow: 'jwt-only' } })
+  const failing = checkParity({ used: seen, mapping: routeMap, mcpTools, cliCommands, unresolved })
+  assert.equal(failing.errors.length, 1)
+  assert.match(failing.errors[0], /SecurityPage\.tsx: \/v1\/admin\/quality\/fixes\?projectId=\$\{\} matches no server route/)
+  const allowed = { ...routeMap, noRoute: { [file]: { '/v1/admin/quality/fixes?projectId=${}': 'a prefix the page extends' } } }
+  assert.deepEqual(checkParity({ used: seen, mapping: allowed, mcpTools, cliCommands, unresolved }).errors, [])
+  // Once the route exists again the reason is stale.
+  const stale = checkParity({ used: seen, mapping: allowed, mcpTools, cliCommands, unresolved: [] })
+  assert.equal(stale.errors.length, 1)
+  assert.match(stale.errors[0], /noRoute .*SecurityPage\.tsx .*stale entry/)
+})

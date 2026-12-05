@@ -1,15 +1,18 @@
 /**
  * FILE: examples/e2e-dogfood/tests/teams.spec.ts
- * PURPOSE: Teams v1 smoke. Invites kensaurus@gmail.com from the test tenant,
+ * PURPOSE: Teams v1 smoke. Invites a teammate account from the test tenant,
  *          accepts in a second browser context, and verifies the roster.
  *
  * WHERE IT RUNS: on demand, against the local Supabase stack or a disposable
  * project, never in CI. By a 2026-09 decision there is no CI Supabase project,
  * and the CI e2e job stays opt-in (vars.ENABLE_E2E_CI). Run it with
  * VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
- * TEST_USER_EMAIL / TEST_USER_PASSWORD and KENSAURUS_TEST_PASSWORD set; without
- * them it reports what is missing instead of running. It writes rows (a test
- * team, an invite, a membership), so never point it at production.
+ * TEST_USER_EMAIL / TEST_USER_PASSWORD set; without
+ * them it reports what is missing instead of running. The teammate is
+ * teammate@example.com, made (or its password reset) through the service role
+ * each run; TEAMMATE_EMAIL with KENSAURUS_TEST_PASSWORD use an existing account
+ * instead. It writes rows (a test team, an invite, a membership, that user), so
+ * never point it at production.
  */
 
 import { expect, test, type Browser, type Page, type APIRequestContext } from '@playwright/test'
@@ -24,8 +27,10 @@ const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''
 const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? ''
 const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? ''
-const TEAMMATE_EMAIL = 'kensaurus@gmail.com'
-const TEAMMATE_PASSWORD = process.env.KENSAURUS_TEST_PASSWORD ?? ''
+// An existing account when both are set; otherwise a fixture account this test makes for itself.
+const OWN_TEAMMATE = !!process.env.TEAMMATE_EMAIL && !!process.env.KENSAURUS_TEST_PASSWORD
+const TEAMMATE_EMAIL = OWN_TEAMMATE ? process.env.TEAMMATE_EMAIL! : 'teammate@example.com'
+const TEAMMATE_PASSWORD = OWN_TEAMMATE ? process.env.KENSAURUS_TEST_PASSWORD! : `e2e-${crypto.randomUUID()}`
 
 // Seeding goes through the service-role client on the tables themselves (as full-pdca.spec.ts
 // does), never a SQL-running RPC. Built lazily: createClient throws on an empty key before the
@@ -36,12 +41,13 @@ const db = SERVICE_KEY && SUPABASE_URL
 
 test.describe('Teams v1 invitations', () => {
   test.skip(
-    !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD || !TEAMMATE_PASSWORD,
-    'Requires Supabase URL/anon/service keys, TEST_USER_*, KENSAURUS_TEST_PASSWORD',
+    !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
+    'Requires Supabase URL/anon/service keys, TEST_USER_*',
   )
 
-  test('invites kensaurus and accepts the invite in a second context', async ({ page, browser, request }) => {
+  test('invites a teammate and accepts the invite in a second context', async ({ page, browser, request }) => {
     const owner = await loginViaRest(request, TEST_USER_EMAIL, TEST_USER_PASSWORD)
+    if (!OWN_TEAMMATE) await ensureFixtureTeammate()
     const teammate = await loginViaRest(request, TEAMMATE_EMAIL, TEAMMATE_PASSWORD)
     const orgId = await seedOwnerOrg(owner.user.id)
     // A rerun starts clean: no pending invite or membership left from an earlier run.
@@ -163,6 +169,18 @@ async function latestInviteToken(orgId: string, email: string): Promise<string> 
   const token = (data as Array<{ token: string }> | null)?.[0]?.token
   expect(token).toBeTruthy()
   return token!
+}
+
+/** The fixture teammate exists, confirmed, with this run's password (a rerun resets it). */
+async function ensureFixtureTeammate(): Promise<void> {
+  const made = await db.auth.admin.createUser({ email: TEAMMATE_EMAIL, password: TEAMMATE_PASSWORD, email_confirm: true })
+  if (!made.error) return
+  const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 })
+  expect(error).toBeNull()
+  const existing = data.users.find((u) => u.email?.toLowerCase() === TEAMMATE_EMAIL)
+  expect(existing, `could not make ${TEAMMATE_EMAIL}: ${made.error.message}`).toBeTruthy()
+  const reset = await db.auth.admin.updateUserById(existing!.id, { password: TEAMMATE_PASSWORD, email_confirm: true })
+  expect(reset.error).toBeNull()
 }
 
 /** Only this test's org: the teammate's membership and invitations elsewhere are left alone. */

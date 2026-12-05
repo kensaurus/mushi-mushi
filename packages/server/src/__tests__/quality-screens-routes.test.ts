@@ -1,0 +1,151 @@
+/**
+ * FILE: packages/server/src/__tests__/quality-screens-routes.test.ts
+ * PURPOSE: The console's branch screen scoring routes (ADR 0112):
+ *          - Score this fix's screens queues a capture of its base and head,
+ *            carries the presser's grant, and says why when it cannot;
+ *          - an owner or admin sets how the app is served; only an owner gives
+ *            the standing sign-in grant (a reason, 30 days at most), written
+ *            with its audit row, and anyone allowed can revoke it at once.
+ */
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+
+const P = '1000000c-0000-4000-8000-000000000001'
+const USER = '2000000c-0000-4000-8000-000000000001'
+const FIX = '3000000c-0000-4000-8000-000000000001'
+const HEAD = 'd'.repeat(40)
+
+const state = vi.hoisted(() => ({ db: null as unknown, role: 'owner' as string, auditDown: false, prOpen: true }))
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
+    c.set('userId', USER)
+    c.set('authMethod', 'jwt')
+    await next()
+  }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
+})
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
+vi.mock('../../supabase/functions/_shared/audit-required.ts', () => ({
+  requireAudit: async (c: { json: (b: unknown, s: number) => Response }, db: FakeDb, entry: Record<string, unknown>) => {
+    if (state.auditDown) return c.json({ ok: false, error: { code: 'AUDIT_UNAVAILABLE' } }, 503)
+    db.table('audit_logs').push(entry)
+    return null
+  },
+}))
+vi.mock('../../supabase/functions/_shared/llm-reservations.ts', () => ({ reserveRunBudget: async () => ({ ok: true }), releaseRunBudget: async () => null, scorecardReserveUsd: () => 0.1 }))
+vi.mock('../../supabase/functions/_shared/screens-capture-plan.ts', () => ({ pageVisits: async () => [] }))
+vi.mock('../../supabase/functions/_shared/github.ts', () => ({
+  resolveProjectGithubToken: async () => 'gh-token',
+  installationIdForAttempt: async () => 1,
+  fetchPullRequestDetails: async () => ({ headSha: HEAD, title: 'fix: settings', state: state.prOpen ? 'open' : 'closed', merged: false }),
+  fetchPullRequestFiles: async () => ({ files: [{ filename: 'app/settings/page.tsx', patch: '' }], complete: true }),
+}))
+vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, userCanAccessProject: async () => ({ allowed: true, role: state.role }) }
+})
+vi.mock('../../supabase/functions/api/viewer-gate.ts', () => ({
+  denyViewerWrite: (c: { json: (b: unknown, s: number) => Response }, role: string | null) => (role === 'viewer' ? c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403) : null),
+}))
+
+let app: Hono
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  const { registerQualityGateRoutes } = await import('../../supabase/functions/api/routes/quality-gate.ts')
+  app = new Hono()
+  registerQualityGateRoutes(app as never)
+})
+
+let db: FakeDb
+beforeEach(() => {
+  state.role = 'owner'
+  state.auditDown = false
+  state.prOpen = true
+  db = makeFakeDb(
+    {
+      fix_attempts: [{ id: FIX, project_id: P, report_id: null, agent: 'cursor', branch: 'mushi/fix-1', pr_url: 'https://github.com/acme/app/pull/7', pr_number: 7, pr_state: 'open', commit_sha: HEAD, summary: null, llm_model: null, merged_at: null, merge_commit_sha: null, merged_via_pr_number: null, merged_via_pr_url: null, repo_id: null }],
+      project_settings: [{ project_id: P, screens_serve_command: 'npm run dev -- --port {port}', screens_signin_grant_until: null, screens_signin_grant_by: null, screens_signin_grant_reason: null, screens_signin_granted_at: null, ux_scorecard_viewport: null }],
+      ux_runs: [],
+      audit_logs: [],
+    },
+    { autoId: true },
+  )
+  state.db = db
+})
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await app.request(path, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  return { status: res.status, json: (await res.json()) as Record<string, any> }
+}
+
+describe('POST /v1/admin/fixes/:id/quality/score-screens', () => {
+  it("queues this head's capture with the presser's grant, once; Score again queues another", async () => {
+    const r = await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})
+    expect(r.status).toBe(200)
+    expect(r.json.data).toMatchObject({ queued: true, headSha: HEAD })
+    expect(db.table('ux_runs')[0]).toMatchObject({ account_granted_by: USER, current_progress: { kind: 'branch_capture', sign_in: 'pressed', head_sha: HEAD } })
+    expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})).json.data).toMatchObject({ queued: false })
+    db.table('ux_runs')[0]!.status = 'done'
+    expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, { again: true })).json.data).toMatchObject({ queued: true })
+    expect(db.table('ux_runs')).toHaveLength(2)
+  })
+
+  it('a member asks signed out; a viewer cannot; no serve command and a closed PR say why', async () => {
+    state.role = 'member'
+    await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})
+    expect(db.table('ux_runs')[0]).toMatchObject({ account_granted_by: null, current_progress: { sign_in: null } })
+    state.role = 'viewer'
+    expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, { again: true })).status).toBe(403)
+    state.role = 'owner'
+    db.table('project_settings')[0]!.screens_serve_command = null
+    const none = await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, { again: true })
+    expect(none.status).toBe(409)
+    expect(none.json.error).toMatchObject({ code: 'NO_SERVE_COMMAND' })
+    state.prOpen = false
+    expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})).json.error).toMatchObject({ code: 'PR_NOT_OPEN' })
+  })
+})
+
+describe('PUT /v1/admin/projects/:id/screens-scoring', () => {
+  it('an admin sets the serve command; only an owner gives the standing grant, with a reason, for 30 days at most', async () => {
+    state.role = 'admin'
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { serveCommand: 'pnpm dev --port {port}' })).status).toBe(200)
+    expect(db.table('project_settings')[0]).toMatchObject({ screens_serve_command: 'pnpm dev --port {port}' })
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: { days: 30, reason: 'hold design regressions' } })).status).toBe(403)
+    state.role = 'owner'
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: { days: 31, reason: 'too long' } })).status).toBe(400)
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: { days: 30, reason: '' } })).status).toBe(400)
+    const ok = await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: { days: 30, reason: 'owner 2026-12-04: hold AI fixes that make design worse' } })
+    expect(ok.status).toBe(200)
+    const row = db.table('project_settings')[0]!
+    expect(row).toMatchObject({ screens_signin_grant_by: USER, screens_signin_grant_reason: 'owner 2026-12-04: hold AI fixes that make design worse' })
+    expect(Date.parse(row.screens_signin_grant_until as string) - Date.now()).toBeGreaterThan(29 * 86_400_000)
+    expect(db.table('audit_logs')[0]).toMatchObject({ resourceType: 'screens_signin_grant', metadata: { granted: true, days: 30 } })
+  })
+
+  it('revoking clears the grant with an audit row; with the audit store down nothing changes', async () => {
+    db.table('project_settings')[0]!.screens_signin_grant_until = '2027-01-01T00:00:00Z'
+    db.table('project_settings')[0]!.screens_signin_grant_by = USER
+    state.auditDown = true
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: null })).status).toBe(503)
+    expect(db.table('project_settings')[0]!.screens_signin_grant_until).toBe('2027-01-01T00:00:00Z')
+    state.auditDown = false
+    expect((await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: null })).status).toBe(200)
+    expect(db.table('project_settings')[0]).toMatchObject({ screens_signin_grant_until: null, screens_signin_grant_by: null })
+    expect(db.table('audit_logs')[0]).toMatchObject({ metadata: { revoked: true } })
+  })
+
+  it('the policy read shows the serve command and an active grant only', async () => {
+    db.table('project_settings')[0]!.screens_signin_grant_until = '2020-01-01T00:00:00Z'
+    const r = await call('GET', `/v1/admin/projects/${P}/quality-policy`)
+    expect(r.json.data.screens).toMatchObject({ serveCommand: 'npm run dev -- --port {port}', signInGrant: null, grantMaxDays: 30 })
+  })
+})

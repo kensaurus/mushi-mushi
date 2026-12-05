@@ -350,6 +350,41 @@ listed as **Not checked** with every verdict; they never count as a pass. A
 screen change that neither a screen score nor a user test checked is
 **Needs you**.
 
+##### A fix's screens, before and after
+
+When a fix changes screens or copy, a worker of your app scores them on the
+fix's own branch (ADR 0112). It serves the commit the fix started from and the
+fix's latest commit, one after the other, in its sandbox with no secrets, using
+the command you set under **Quality gate → Change → Fix screens** (for example
+`npm run dev -- --port {port}`). It takes the same pages from both: your start
+page, the pages the fix changes, then your most visited pages, 8 at most.
+
+- A page that looks the same on both sides is not compared.
+- A changed page **holds** the fix when its score fell by your hold line
+  (2 points by default) on two looks at each side. A single look can move by
+  half a point, sometimes 3, with no code change, so one look never holds a
+  fix.
+- A page that loaded before the fix and does not load with it holds the fix.
+- A page Mushi Mushi could not compare (it needs a sign-in, it did not load
+  without your secrets, or it has no "before") is **Not checked**, and a
+  person looks.
+
+The fix's row says it in one line, such as **Screens: 7 → 5 on /settings
+(held)**. Its details show how many pages were compared, why the rest were
+not, and the noise: "4 of 6 pages compared · 2 need a sign-in · noise ±0.5,
+held at a drop of 2".
+
+Captures run signed out. To check pages behind a sign-in, press **Score this
+fix's screens** on the fix (an owner or admin; it signs in with one of your
+test accounts, on your own computer, within 2 hours), or let automatic
+captures sign in under **Fix screens → Let them sign in**: an owner gives a
+reason and a length (7 to 30 days). The reason goes to the audit log, and
+**Revoke** stops it at once. Only your app's test accounts are used, never a
+real user's, and only on your app's own worker.
+
+Without a serve command nothing is captured, and the fix says which setting
+to fill. A worker takes these captures only with its sandbox on.
+
 A model loses your app's trust when two of its fixes were reverted, or when
 three or more of its fixes (30% or more) were held or reverted, in the last 30
 days. Until its record improves, a person looks at every fix it makes. The

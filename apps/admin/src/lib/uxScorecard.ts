@@ -294,7 +294,7 @@ export interface UxScorecardData {
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -484,8 +484,10 @@ export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): bool
  * day: the site map plus the pages visitors opened in the last 7 days, so it
  * moves between two checks of one version, as 247 and 252 did on 1 Dec), "5
  * of 12 screens" for a phone capture (R4). Null when the check does not know.
+ * `notChecked`: phone screens whose link showed another screen (ADR 0113),
+ * said so the count reads true ("12 of 53 screens · 3 not checked").
  */
-export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>): string | null {
+export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>, notChecked = 0): string | null {
   const s = run.siteCheck
   // Addresses that showed the site's not-found page are said, so the count reads true (live re-score 2026-12-04).
   const notFound = s && (s.notFound ?? 0) > 0 ? ` · ${s.notFound} not found` : ''
@@ -494,9 +496,19 @@ export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<
   const a = run.appCapture
   // A capture queued before the plan counted the app's screens says nothing, never "5 of 5".
   if (!a || !(a.planned > 0) || a.known == null) return null
-  const known = Math.max(a.known, a.planned)
   const taken = typeof run.saved === 'number' ? run.saved : a.planned
-  return `${taken} of ${known} ${known === 1 ? 'screen' : 'screens'}`
+  // A capture that also opened the app's own routes can take more than Mushi knew of: never "12 of 1".
+  const known = Math.max(a.known, a.planned, taken)
+  return `${taken} of ${known} ${known === 1 ? 'screen' : 'screens'}${notChecked > 0 ? ` · ${notChecked} not checked` : ''}`
+}
+
+/** The page note a phone screen closes with when its capture did not check it (the server's UX_NOT_CHECKED_NOTE). */
+const NOT_CHECKED_NOTE = 'Not checked: '
+
+/** Why a phone screen was not checked, from its page note ("The app showed Launch screen instead. …"), or a plain fallback. */
+export function notCheckedReason(note: string | null | undefined): string {
+  const n = (note ?? '').trim()
+  return n.startsWith(NOT_CHECKED_NOTE) && n.length > NOT_CHECKED_NOTE.length ? n.slice(NOT_CHECKED_NOTE.length) : 'The capture could not open this screen.'
 }
 
 /** Why a website check's page total can move between two checks of one version (the line's tooltip). */
