@@ -108,6 +108,17 @@ function render() {
 }
 
 describe('SecurityPage', () => {
+  it('a fix PR with failing checks says which, and that nothing merges until they pass', () => {
+    state.data = response({ findings: [finding({ state: 'fixing', fixPrUrl: 'https://github.com/acme/app/pull/7', prChecks: { prNumber: 7, failing: ['Build & Test'] } })] })
+    render()
+    const line = host.querySelector('[data-testid="security-pr-checks"]')!
+    expect(line.textContent).toContain('Checks failing on PR #7: Build & Test. Mushi merges nothing until they pass.')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('https://github.com/acme/app/pull/7')
+    state.data = response({ findings: [finding({ state: 'fixing' })] })
+    render()
+    expect(host.querySelector('[data-testid="security-pr-checks"]')).toBeNull()
+  })
+
   it('says when the last fix of an open finding stopped, with why and a link to it', () => {
     state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa1', why: 'Agent says this needs a person: no migration in view.', at: '2026-12-05T04:23:28Z' } })] })
     render()
@@ -638,6 +649,10 @@ describe('made outside your migrations', () => {
     expect(document.body.textContent).toContain('Fix it: remove 1, keep 1?')
     expect(dialog.textContent).toContain('Remove (dropped): public.execute_sql')
     expect(dialog.textContent).toContain('Keep (written down as it is live): public.grant_admin')
+    // Before Fix it: which checks a new migration can break, and that nothing merges red.
+    expect(dialog.querySelector('[data-testid="security-drift-checks-note"]')!.textContent).toBe(
+      'Adding a migration can make checks that count files fail. Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi merges nothing until checks pass.',
+    )
     const start = button(document.body, 'Start the fix')!
     expect(start.disabled).toBe(true)
     await type(dialog.querySelector('input')!, 'Nothing calls it any more')

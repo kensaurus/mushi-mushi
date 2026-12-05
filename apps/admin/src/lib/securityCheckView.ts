@@ -50,6 +50,8 @@ export interface SecFindingView {
   fixPrUrl: string | null
   /** The latest fix stopped without a pull request (servers from 2026-12-05 on). */
   lastFix?: { attemptId: string; why: string; at: string } | null
+  /** The fix's open PR when its checks fail, with the failing checks by name (servers from 2026-12-05 on). */
+  prChecks?: { prNumber: number; failing: string[] } | null
   firstSeenAt: string
   updatedAt: string | null
 }

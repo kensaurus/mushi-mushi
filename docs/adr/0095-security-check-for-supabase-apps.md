@@ -208,3 +208,16 @@ answers: is it open, fix it, and is it closed now.
 - **Kept functions keep their grants.** The SQL runner can return the EXECUTE
   grantee array in its text form (`{postgres,service_role}`); the draft read it as
   a string and granted to `"{"`, `p`, `o`, ... (seen live). `roleList` reads both forms.
+- **The PR opens green (2026-12-05, owner via lead).** A new migration changes the
+  migration count that READMEs state and checks like docs-stats compare. Mushi's own
+  repo states it in 24 READMEs. The fix reads the tracked READMEs (at most 100) at
+  the base commit and bumps each line that states the current number of SQL files in
+  the target migrations folder ("652 SQL migrations", "| SQL migrations | 652 |") by
+  one, as whole-line find/replace edits. A line with another number, or a line that
+  repeats in its file, is left alone and listed under "Not updated" in the PR body.
+  CI repair (ADR 0032) is not the fallback: it runs only on cloud-agent PRs.
+- **Honest state.** The Fix it confirm says a new migration can break checks that
+  count files, what Mushi updates, and that Mushi merges nothing until checks pass
+  (every service merge needs CI passed on the head, gated-merge.ts). While the fix's
+  open PR has failing checks the finding says "Checks failing on PR #N: <check
+  names>", from `ci_jobs` on that PR's head.

@@ -187,7 +187,7 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
-import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftRetryBlock } from '../_shared/security-check/drift-fix.ts';
+import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftRetryBlock, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
@@ -1333,6 +1333,7 @@ ${
       };
 
       // A drift finding's fix is its draft, written unchanged: no model call (drift-fix.ts).
+      const driftReads = new Map<string, BaseFileState>();
       const driftFix = async (): Promise<FixOutput | Response> => {
         usedModel = 'none (Mushi draft)';
         const stop = (why: string) => {
@@ -1345,9 +1346,18 @@ ${
         if (again) return await stop(again);
         const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
         if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
-        const targets = driftMigrationTargets((tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path), new Date());
+        const blobs = (tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path);
+        const targets = driftMigrationTargets(blobs, new Date());
         if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the Security page as a migration by hand.`);
-        return driftFixOutput(driftDraft!, targets);
+        // READMEs that state the migration count (docs-stats style checks): read at the base, bump the ones that match.
+        const readmes: Array<{ path: string; text: string }> = [];
+        for (const path of readmePaths(blobs)) {
+          const state = await fetchBaseFileState(ghToken, repo.owner, repo.repo, base.sha, path);
+          driftReads.set(path, state);
+          if (state.kind === 'exists') readmes.push({ path, text: state.contents });
+        }
+        const from = migrationFileCount(blobs, targets.primary);
+        return driftFixOutput(driftDraft!, targets, { ...migrationCountEdits(readmes, from), from });
       };
       const firstFix = driftDraft ? await driftFix() : await generateFix(null);
       if (firstFix instanceof Response) return firstFix;
@@ -1400,7 +1410,7 @@ ${
       // already read there). Edits that do not match exactly once go back to
       // the model once with the precise error; a second failure stops the
       // attempt. A guess is never written.
-      const baseStates = new Map<string, BaseFileState>(fullContext.states);
+      const baseStates = new Map<string, BaseFileState>([...fullContext.states, ...driftReads]);
       let materialized: ProposedFile[] | null = null;
       if (ghToken && base) {
         const readMissing = async (f: FixOutput) => {

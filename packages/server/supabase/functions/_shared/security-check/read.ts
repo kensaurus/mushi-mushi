@@ -86,12 +86,25 @@ export interface SecFindingView {
   fixPrUrl: string | null
   /** An open finding whose latest fix stopped without a pull request: which attempt, why, when. */
   lastFix: { attemptId: string; why: string; at: string } | null
+  /** The fix's open pull request, when its checks fail: the PR and the failing checks by name. */
+  prChecks: { prNumber: number; failing: string[] } | null
   firstSeenAt: string
   updatedAt: string | null
 }
 
 /** A fix attempt as the Security page reads it. */
-interface SecFixAttemptRow { id: string; report_id: string; status: string | null; error: string | null; pr_number: number | null; created_at: string }
+interface SecFixAttemptRow { id: string; report_id: string; status: string | null; error: string | null; pr_number: number | null; created_at: string; pr_state?: string | null; check_run_conclusion?: string | null; commit_sha?: string | null }
+
+/** The PR's failing checks for the page: only an open PR whose checks failed. @internal Exported for tests. */
+export function failingChecks(latest: SecFixAttemptRow | undefined, jobs: ReadonlyArray<{ pr_number: number | null; head_sha: string | null; job_name: string | null; conclusion: string | null }>): SecFindingView['prChecks'] {
+  if (!latest?.pr_number || (latest.pr_state && latest.pr_state !== 'open' && latest.pr_state !== 'draft')) return null
+  if ((latest.check_run_conclusion ?? '').toLowerCase() !== 'failure') return null
+  const names = [...new Set(jobs
+    .filter((j) => j.pr_number === latest.pr_number && j.conclusion === 'failure' && (!latest.commit_sha || !j.head_sha || j.head_sha === latest.commit_sha))
+    .map((j) => j.job_name ?? '')
+    .filter(Boolean))]
+  return { prNumber: latest.pr_number, failing: names.slice(0, 5) }
+}
 
 /** The latest attempt, when it stopped without a pull request: the page says so instead of a plain "Open". @internal Exported for tests. */
 export function stoppedFix(latest: SecFixAttemptRow | undefined): SecFindingView['lastFix'] {
@@ -101,7 +114,7 @@ export function stoppedFix(latest: SecFixAttemptRow | undefined): SecFindingView
   return { attemptId: latest.id, why: (latest.error ?? '').trim().slice(0, 400) || 'It stopped without saying why.', at: latest.created_at }
 }
 
-export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?: SecFixAttemptRow): SecFindingView {
+export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?: SecFixAttemptRow, ciJobs: ReadonlyArray<{ pr_number: number | null; head_sha: string | null; job_name: string | null; conclusion: string | null }> = []): SecFindingView {
   const sc = ((r.environment ?? {}) as { securityCheck?: Record<string, unknown> }).securityCheck ?? {}
   const res = ((r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string } }).resolution
   const sev = r.severity && ['critical', 'high', 'medium', 'low'].includes(r.severity) ? (r.severity as SecSeverity) : null
@@ -126,6 +139,7 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
     newSinceAccepted: facts.acceptanceLapsed === true && Array.isArray(facts.newSinceAccepted) ? (facts.newSinceAccepted as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 20) : null,
     fixPrUrl: r.fix_pr_url,
     lastFix: findingState(r, now) === 'open' ? stoppedFix(latestFix) : null,
+    prChecks: failingChecks(latestFix, ciJobs),
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,
   }
@@ -153,19 +167,33 @@ export async function listSecurityFindings(db: Db, projectId: string, now: Date 
     .limit(500)
   if (error) return null
   const rows = (data ?? []) as SecReportRow[]
-  // The latest fix of each open finding, so a fix that stopped is said, not hidden behind "Open".
-  const openIds = rows.filter((r) => findingState(r, now) === 'open').map((r) => r.id)
+  // The latest fix of each open or fixing finding: a fix that stopped, or a PR whose checks fail, is
+  // said on the page, not hidden behind "Open" or "Fix in progress".
+  const liveIds = rows.filter((r) => ['open', 'fixing'].includes(findingState(r, now))).map((r) => r.id)
   const latest = new Map<string, SecFixAttemptRow>()
-  if (openIds.length) {
+  let ciJobs: Array<{ pr_number: number | null; head_sha: string | null; job_name: string | null; conclusion: string | null }> = []
+  if (liveIds.length) {
     const { data: attempts } = await db
       .from('fix_attempts')
-      .select('id, report_id, status, error, pr_number, created_at')
-      .in('report_id', openIds.slice(0, 200))
+      .select('id, report_id, status, error, pr_number, created_at, pr_state, check_run_conclusion, commit_sha')
+      .in('report_id', liveIds.slice(0, 200))
       .order('created_at', { ascending: false })
       .limit(1000)
     for (const a of (attempts ?? []) as SecFixAttemptRow[]) if (!latest.has(a.report_id)) latest.set(a.report_id, a)
+    const redPrs = [...latest.values()].filter((a) => a.pr_number && (a.check_run_conclusion ?? '').toLowerCase() === 'failure').map((a) => a.pr_number as number)
+    if (redPrs.length) {
+      const { data: jobs } = await db
+        .from('ci_jobs')
+        .select('pr_number, head_sha, job_name, conclusion')
+        .eq('project_id', projectId)
+        .in('pr_number', redPrs.slice(0, 50))
+        .eq('conclusion', 'failure')
+        .order('completed_at', { ascending: false })
+        .limit(200)
+      ciJobs = (jobs ?? []) as typeof ciJobs
+    }
   }
-  return rankFindings(rows.map((r) => findingView(r, now, latest.get(r.id))))
+  return rankFindings(rows.map((r) => findingView(r, now, latest.get(r.id), ciJobs)))
 }
 
 /**

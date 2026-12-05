@@ -16,9 +16,12 @@ import {
   driftFixTitle,
   driftMigrationTargets,
   driftRetryBlock,
+  migrationCountEdits,
+  migrationFileCount,
+  readmePaths,
 } from '../../supabase/functions/_shared/security-check/drift-fix.ts'
 import { fixSchema } from '../../supabase/functions/_shared/fix-schema.ts'
-import { findingView, stoppedFix } from '../../supabase/functions/_shared/security-check/read.ts'
+import { failingChecks, findingView, stoppedFix } from '../../supabase/functions/_shared/security-check/read.ts'
 
 const HEADER = '-- These policies and functions exist in your live database, but no SQL file in acme/app@abc1234 creates them.'
 const DRAFT = [
@@ -151,5 +154,65 @@ describe('a kept function keeps its own grants', () => {
     expect(grants).toHaveLength(2)
     expect(grants.join(' ')).toContain('service_role;')
     expect(sql).not.toContain('to "{"')
+  })
+})
+
+describe('the PR opens green: README migration counts (docs-stats)', () => {
+  const tree = ['README.md', 'packages/a/README.md', 'node_modules/x/README.md', 'docs/stats.md', 'supabase/migrations/0001_a.sql', 'supabase/migrations/0002_b.sql', 'supabase/migrations/notes.txt', 'supabase/seed.sql']
+
+  it('reads tracked READMEs only, and counts the SQL files in the folder the migration goes to', () => {
+    expect(readmePaths(tree)).toEqual(['README.md', 'packages/a/README.md'])
+    expect(migrationFileCount(tree, 'supabase/migrations/0003_record_live_objects.sql')).toBe(2)
+  })
+
+  it('bumps only lines that state the current count, both forms, and names the rest', () => {
+    const files = [
+      { path: 'README.md', text: 'Intro
+<sub>82 edge functions · 652 SQL migrations · 19 agents</sub>
+End' },
+      { path: 'docs/README.md', text: '| SQL migrations | 652 |
+| Old | x |' },
+      { path: 'packages/old/README.md', text: 'Back then: 376 SQL migrations.' },
+      { path: 'packages/dup/README.md', text: '652 SQL migrations
+652 SQL migrations' },
+      { path: 'packages/none/README.md', text: 'No count here.' },
+    ]
+    const out = migrationCountEdits(files, 652)
+    expect(out.files).toEqual([
+      { path: 'README.md', edits: [{ find: '<sub>82 edge functions · 652 SQL migrations · 19 agents</sub>', replace: '<sub>82 edge functions · 653 SQL migrations · 19 agents</sub>' }], lines: [2] },
+      { path: 'docs/README.md', edits: [{ find: '| SQL migrations | 652 |', replace: '| SQL migrations | 653 |' }], lines: [1] },
+    ])
+    expect(out.skipped).toEqual([
+      { path: 'packages/old/README.md', line: 1, why: 'it says 376, but the folder has 652 migration files' },
+      { path: 'packages/dup/README.md', line: 1, why: 'the same line appears more than once in the file' },
+      { path: 'packages/dup/README.md', line: 2, why: 'the same line appears more than once in the file' },
+    ])
+  })
+
+  it('the fix adds the README edits and says what it changed and what it left in the PR body', () => {
+    const d = driftDraftOf(report(DRAFT))!
+    const counts = migrationCountEdits([{ path: 'README.md', text: '652 SQL migrations' }, { path: 'a/README.md', text: '9 SQL migrations' }], 652)
+    const fix = driftFixOutput(d, { primary: 'supabase/migrations/0653_record_live_objects.sql', mirrors: [] }, { ...counts, from: 652 })
+    expect(fix.files.map((f) => f.path)).toEqual(['supabase/migrations/0653_record_live_objects.sql', 'README.md'])
+    expect(fix.files[1]).toMatchObject({ edits: [{ find: '652 SQL migrations', replace: '653 SQL migrations' }] })
+    expect(fix.rationale).toContain('updates the migration count (652 to 653) in README.md:1')
+    expect(fix.rationale).toContain('Not updated: a/README.md:1 (it says 9, but the folder has 652 migration files)')
+  })
+})
+
+describe('a red fix PR on the Security page', () => {
+  const jobs = [
+    { pr_number: 7, head_sha: 'h2', job_name: 'Build & Test', conclusion: 'failure' },
+    { pr_number: 7, head_sha: 'h1', job_name: 'Old run', conclusion: 'failure' },
+    { pr_number: 8, head_sha: 'h2', job_name: 'Other PR', conclusion: 'failure' },
+  ]
+  const a = (over: Record<string, unknown> = {}) => ({ id: 'fa', report_id: 'r', status: 'completed', error: null, pr_number: 7, created_at: '2026-12-05T05:00:00Z', pr_state: 'open', check_run_conclusion: 'failure', commit_sha: 'h2', ...over })
+
+  it('names the failing checks of the PR head, and nothing for a green, merged or PR-less fix', () => {
+    expect(failingChecks(a(), jobs)).toEqual({ prNumber: 7, failing: ['Build & Test'] })
+    expect(failingChecks(a({ check_run_conclusion: 'success' }), jobs)).toBeNull()
+    expect(failingChecks(a({ pr_state: 'merged' }), jobs)).toBeNull()
+    expect(failingChecks(a({ pr_number: null }), jobs)).toBeNull()
+    expect(failingChecks(a(), [])).toEqual({ prNumber: 7, failing: [] })
   })
 })

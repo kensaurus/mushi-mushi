@@ -10,6 +10,11 @@
  *
  *          A second try with the same draft after its PR was closed stops with a plain
  *          reason instead of opening the same PR again.
+ *
+ *          A new migration changes the migration count some READMEs state (and checks
+ *          like docs-stats compare). So the PR opens green, the fix also bumps every
+ *          README line that states the CURRENT count of SQL files in the migrations
+ *          folder, and only those: a line with any other number is listed, not touched.
  */
 
 import type { FixOutput } from '../fix-schema.ts'
@@ -91,13 +96,74 @@ export function driftMigrationTargets(paths: readonly string[], now: Date, slug 
   return { primary: join(primaryDir), mirrors: mirrors.map(join), version: next }
 }
 
+/** README lines that state the migration count, in the two forms repos use ("652 SQL migrations", "| SQL migrations | 652 |"). */
+const COUNT_FORMS: ReadonlyArray<{ re: RegExp; num: number }> = [
+  { re: /\b(\d{1,6})( SQL migrations\b)/g, num: 1 },
+  { re: /(\|\s*SQL migrations\s*\|\s*)(\d{1,6})(\s*\|)/g, num: 2 },
+]
+
+/** The tracked READMEs to read for count lines (not vendored or built ones), at most 100. */
+export function readmePaths(paths: readonly string[]): string[] {
+  return paths.filter((p) => /(^|\/)README\.md$/i.test(p) && !/(^|\/)(node_modules|vendor|dist|build)\//.test(p)).sort().slice(0, 100)
+}
+
+/** How many SQL files sit directly in the folder the new migration goes to (before it is added). */
+export function migrationFileCount(paths: readonly string[], primary: string): number {
+  const dir = dirOf(primary)
+  return paths.filter((p) => dirOf(p) === dir && /\.sql$/i.test(p)).length
+}
+
+interface CountEdits {
+  /** One entry per file: find/replace edits, each a whole line that occurs once in its file. */
+  files: Array<{ path: string; edits: Array<{ find: string; replace: string }>; lines: number[] }>
+  /** Count lines left alone, with why. */
+  skipped: Array<{ path: string; line: number; why: string }>
+}
+
+/**
+ * Bump each README line that states `count` (the real number of migration files) to `count + 1`.
+ * A line that states another number is skipped and named: Mushi does not know it is the same count.
+ */
+export function migrationCountEdits(files: ReadonlyArray<{ path: string; text: string }>, count: number): CountEdits {
+  const out: CountEdits = { files: [], skipped: [] }
+  for (const f of files) {
+    const lines = f.text.split(/\n/)
+    const edits: Array<{ find: string; replace: string }> = []
+    const at: number[] = []
+    lines.forEach((line, i) => {
+      let next = line
+      let matched = false
+      for (const form of COUNT_FORMS) {
+        next = next.replace(form.re, (...m: string[]) => {
+          matched = true
+          const n = Number(m[form.num])
+          if (n !== count) {
+            out.skipped.push({ path: f.path, line: i + 1, why: `it says ${n}, but the folder has ${count} migration files` })
+            return m[0]!
+          }
+          return form.num === 1 ? `${count + 1}${m[2]}` : `${m[1]}${count + 1}${m[3]}`
+        })
+      }
+      if (!matched || next === line) return
+      if (lines.filter((l) => l === line).length > 1) {
+        out.skipped.push({ path: f.path, line: i + 1, why: 'the same line appears more than once in the file' })
+        return
+      }
+      edits.push({ find: line, replace: next })
+      at.push(i + 1)
+    })
+    if (edits.length) out.files.push({ path: f.path, edits, lines: at })
+  }
+  return out
+}
+
 /** The PR title for a draft; the same draft gives the same title. @internal Exported for tests. */
 export function driftFixTitle(d: DriftDraft): string {
   return `fix(db): write down live policies and functions (draft ${d.id})`
 }
 
 /** The fix for a drift finding: the draft as a new file in the migrations folder and its mirrors. */
-export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirrors: string[] }): FixOutput {
+export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirrors: string[] }, counts: CountEdits & { from?: number } = { files: [], skipped: [] }): FixOutput {
   const list = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} and ${xs.length - 4} more` : xs.join(', '))
   const decided = d.removed.length
     ? `On the Security page a person chose to remove ${d.removed.length} (${list(d.removed)}) and keep ${d.kept.length}.`
@@ -109,8 +175,15 @@ export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirror
       `These policies and functions exist in your live database but in no migration, so a fresh database, a branch or a restore would differ from it. ${decided}`,
       'The SQL is the draft Mushi read from your live catalog, unchanged: kept objects are written down as they are live (no live change), removed ones are dropped.',
       'Review the drops, merge, then apply the migration with your normal migration step.',
-    ].join(' ').slice(0, 2000),
-    files: [targets.primary, ...targets.mirrors].map((path) => ({ path, contents: d.sql, reason })),
+      counts.files.length && counts.from != null
+        ? `It also updates the migration count (${counts.from} to ${counts.from + 1}) in ${list(counts.files.map((f) => `${f.path}:${f.lines.join(',')}`))}.`
+        : null,
+      counts.skipped.length ? `Not updated: ${list(counts.skipped.map((s) => `${s.path}:${s.line} (${s.why})`))}.` : null,
+    ].filter(Boolean).join(' ').slice(0, 2000),
+    files: [
+      ...[targets.primary, ...targets.mirrors].map((path) => ({ path, contents: d.sql, reason })),
+      ...counts.files.map((f) => ({ path: f.path, edits: f.edits, reason: 'The migration count this file states, plus the new migration' })),
+    ],
     needsHumanReview: false,
   }
 }

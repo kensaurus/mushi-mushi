@@ -139,6 +139,11 @@ functions.
   second pull request after you closed the first: change your choice first.
 - **A fix that stops says so** under the finding: "The last fix stopped:" with
   the reason and a link to the attempt.
+- **Checks that count files.** A new migration changes the migration count that
+  READMEs state. The same pull request updates every README line that states
+  the current count; a line with another number is listed in the pull request
+  as not updated. If a check still fails, the finding says "Checks failing on
+  PR #N" with the check names. Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new
