@@ -58,6 +58,7 @@ import {
   activeFindings,
   ADVICE_ONLY_SHORT,
   adviceOnly,
+  canBulkPick,
   canDecide,
   CHECK_LABEL,
   dayAfter,
@@ -333,7 +334,9 @@ export function SecurityPage() {
   // AI and agents ones; with nothing to fix, Scan now.
   const aiFixable = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.state === 'open' || f.state === 'reopened').length
   const primary: 'supabase' | 'ai' | 'scan' = plan.fix.length ? 'supabase' : aiFixable ? 'ai' : 'scan'
-  const selectable = active.filter(canDecide)
+  // A shared database's drift finding is never in a bulk action, even if it was ticked before a reload.
+  const sharedDb = data?.sharedDatabase ?? null
+  const selectable = active.filter((f) => canBulkPick(f, sharedDb))
   const picked = selectable.filter((f) => selected.has(f.reportId))
   const toggle = (id: string, on: boolean) => setSelected((cur) => {
     const next = new Set(cur)
@@ -418,12 +421,12 @@ export function SecurityPage() {
                 primary={primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === f.reportId}
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
-                onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
+                onPick={canBulkPick(f, sharedDb) ? (on) => toggle(f.reportId, on) : null}
                 onFix={() => fix(f)}
                 onChooseFix={(remove, reason) => chooseAndFix(f, remove, reason)}
                 onRetest={() => retest(f)}
                 onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
-                sharedDb={data?.sharedDatabase ?? null}
+                sharedDb={sharedDb}
               />
             ))}
           </ul>

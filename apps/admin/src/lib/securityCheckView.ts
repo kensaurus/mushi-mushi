@@ -262,6 +262,16 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
   return f.state === 'open' && f.target !== null
 }
 
+/**
+ * Whether a finding can be ticked for a bulk action (accept, set for later, fix together). A
+ * "made outside your migrations" finding on a database other apps share never can: its objects
+ * belong to more than one app, so it is decided on its own row, where the page says which are
+ * this app's and asks object by object (2026-12-05).
+ */
+export function canBulkPick(f: Pick<SecFindingView, 'state' | 'target' | 'ruleId'>, sharedDb: unknown): boolean {
+  return canDecide(f) && !(f.ruleId === 'live_only' && sharedDb != null)
+}
+
 
 /**
  * What "Fix all" starts and what it leaves, with why. Only open findings with

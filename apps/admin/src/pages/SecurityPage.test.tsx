@@ -783,6 +783,36 @@ describe('made outside your migrations', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
+  it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {
+    const other = finding({ reportId: 'a1', title: 'Table open: posts' })
+    const sorted = { sharedWith: ['yen-yen'], owned: ['public.grant_admin'], unclaimed: [], unclaimedCount: 0, excludedCount: 0, ownerNote: null }
+    decideAnswers('accepted')
+    // Before a scan knew the database is shared, both rows could be ticked.
+    state.data = response({ findings: [driftFinding(), other] })
+    render()
+    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    expect(host.querySelector('[data-testid="security-bulk"]')!.textContent).toContain('2 selected')
+    // The next read says it is shared, read-only or sorted by owner alike: the drift row has no box
+    // and leaves the selection, so no bulk action (accept, later, fix together) can carry it.
+    for (const drift of [undefined, sorted]) {
+      state.data = response({ findings: [{ ...driftFinding(), ...(drift ? { drift } : {}) }, other], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
+      render()
+      const driftRow = [...host.querySelectorAll('[data-testid="security-finding"]')].find((r) => r.textContent?.includes('made outside your migrations'))!
+      expect(driftRow.querySelector('[data-testid="security-pick"]')).toBeNull()
+      expect(host.querySelectorAll('[data-testid="security-pick"]')).toHaveLength(1)
+      const bar = host.querySelector('[data-testid="security-bulk"]')!
+      expect(bar.textContent).toContain('1 selected')
+      expect(bar.querySelector('[data-testid="security-fix-together"]')).toBeNull()
+    }
+    const bar = host.querySelector('[data-testid="security-bulk"]')!
+    await type(bar.querySelector('input')!, 'Checked by hand')
+    await act(async () => button(bar, 'Accept 1 as meant to be')!.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'accept', reportIds: ['a1'], reason: 'Checked by hand' }) },
+    ])
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
   it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
     const plan = fixAllPlan([finding({}), driftFinding()])
     expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])
