@@ -7,7 +7,7 @@
  *   POST  /v1/admin/projects/:pid/safety/stops/:id/reset { reason } owner or admin, console session
  *   PUT   /v1/admin/projects/:pid/safety/switches        { fix, dispatch, merge, llm, reason } owner or admin
  *   PATCH /v1/admin/projects/:pid/safety/settings        thresholds within bounds, owner or admin
- *   PUT   /v1/admin/safety/platform                      { fix, dispatch, merge, llm, reason } the operator only
+ *   PUT   /v1/admin/safety/platform                      { fix, dispatch, merge, llm, loadFreeze?, reason } the operator only
  *   PUT   /v1/admin/projects/:pid/safety/widget          { paused, versions?, reason } owner or admin (ADR 0122)
  *   PUT   /v1/admin/safety/platform/widget               { paused, versions?, reason } the operator only
  *   PUT   /v1/admin/projects/:pid/safety/ring            { ring: 0 | 1, reason } owner or admin (ADR 0122)
@@ -28,6 +28,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
+import { resetHealthSignalsCache } from '../../_shared/health-signals.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
 import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
@@ -74,14 +75,19 @@ export function parseSafetySettings(body: Record<string, unknown>): { ok: true; 
   return { ok: true, patch }
 }
 
-/** A switch body, or the problem. Every flag is required, so a missing one is never read as "on". */
-export function parseSwitches(body: Record<string, unknown>): { ok: true; value: { fix: boolean; dispatch: boolean; merge: boolean; llm: boolean; reason: string } } | { ok: false; message: string } {
+/**
+ * A switch body, or the problem. Every flag is required, so a missing one is never read as "on".
+ * `loadFreeze` (the platform load freeze) is optional: absent keeps the stored value.
+ */
+export function parseSwitches(body: Record<string, unknown>): { ok: true; value: { fix: boolean; dispatch: boolean; merge: boolean; llm: boolean; loadFreeze?: boolean; reason: string } } | { ok: false; message: string } {
   for (const k of ['fix', 'dispatch', 'merge', 'llm']) {
     if (typeof body[k] !== 'boolean') return { ok: false, message: `${k} must be true or false.` }
   }
+  if (body.loadFreeze !== undefined && typeof body.loadFreeze !== 'boolean') return { ok: false, message: 'loadFreeze must be true or false.' }
   const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
   if (reason.length < 5) return { ok: false, message: 'Say why in a few words (at least 5 characters).' }
-  return { ok: true, value: { fix: body.fix as boolean, dispatch: body.dispatch as boolean, merge: body.merge as boolean, llm: body.llm as boolean, reason: reason.slice(0, 500) } }
+  const value = { fix: body.fix as boolean, dispatch: body.dispatch as boolean, merge: body.merge as boolean, llm: body.llm as boolean, reason: reason.slice(0, 500) }
+  return { ok: true, value: typeof body.loadFreeze === 'boolean' ? { ...value, loadFreeze: body.loadFreeze } : value }
 }
 
 export interface SafetyRouteDeps {
@@ -132,7 +138,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const now = deps.now()
     const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().slice(0, 10)
     const since = new Date(now.getTime() - 35 * 86_400_000).toISOString().slice(0, 10)
-    const [stops, switches, settings, events, daily, drift, widget] = await Promise.all([
+    const [stops, switches, settings, events, daily, drift, widget, freeze] = await Promise.all([
       db.from('safety_stops').select('id, scope, cause, message, detail, tripped_at, reset_at, reset_by, reset_reason').eq('project_id', projectId).order('tripped_at', { ascending: false }).limit(30),
       db.from('automation_switches').select('project_id, fix_paused, dispatch_paused, merge_paused, llm_paused, reason, updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
       db.from('project_settings').select(SETTINGS_COLUMNS).eq('project_id', projectId).maybeSingle(),
@@ -141,6 +147,8 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
       db.rpc('agent_behaviour_drift', { p_project: projectId, p_day: yesterday }),
       // ADR 0122, read on its own: before its migration lands the rest of the page still loads.
       db.from('automation_switches').select('project_id, widget_paused, widget_paused_versions, widget_reason, widget_updated_at').or(`project_id.is.null,project_id.eq.${projectId}`),
+      // The platform load freeze, read on its own: before its migration lands the page still loads.
+      db.from('automation_switches').select('load_frozen').is('project_id', null).maybeSingle(),
     ])
     // ADR 0122: the app's release ring and the flags in flight, read on their own like the widget.
     const [ringRow, flagRows, changeFailure] = await Promise.all([
@@ -175,6 +183,8 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
                 return { name: f.name, description: f.description, stage: o?.stage ?? f.stage, codeStage: f.stage, removeBy: f.removeBy, override: o ? { reason: o.reason, updatedAt: o.updated_at } : null }
               }),
             },
+        // null: the load freeze could not be read (or its migration has not landed).
+        loadFreeze: freeze.error ? null : Boolean((freeze.data as { load_frozen?: boolean } | null)?.load_frozen),
         widget: widget.error ? null : { platform: widgetView(widgetRows.find((r) => r.project_id == null)), project: widgetView(widgetRows.find((r) => r.project_id === projectId)) },
         thresholds,
         bounds: SAFETY_SETTING_BOUNDS,
@@ -221,6 +231,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const parsed = parseSwitches((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value
+    if (v.loadFreeze !== undefined) return fail(c, 'VALIDATION_ERROR', 'The load freeze is a platform switch: only the Mushi operator sets it.', 400)
     const meta = { fix: v.fix, dispatch: v.dispatch, merge: v.merge, llm: v.llm, reason: v.reason }
     const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_switch.changed', resourceType: 'automation_switches', metadata: meta })
     if (refused) return refused
@@ -327,8 +338,11 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value
     const db = deps.getServiceClient()
-    const { data, error } = await db.rpc('safety_set_switches', { p_project: null, p_actor: userId, p_fix: v.fix, p_dispatch: v.dispatch, p_merge: v.merge, p_llm: v.llm, p_reason: v.reason })
+    // p_load_freeze is sent only when the body set it: left out, the stored freeze stays as it is.
+    const args = { p_project: null, p_actor: userId, p_fix: v.fix, p_dispatch: v.dispatch, p_merge: v.merge, p_llm: v.llm, p_reason: v.reason }
+    const { data, error } = await db.rpc('safety_set_switches', v.loadFreeze === undefined ? args : { ...args, p_load_freeze: v.loadFreeze })
     if (error) return fail(c, 'DB_ERROR', 'Could not change the platform switches.', 500)
+    if (v.loadFreeze !== undefined) resetHealthSignalsCache()
     return c.json({ ok: true, data: { switches: data } })
   })
 }

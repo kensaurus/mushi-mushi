@@ -41,8 +41,8 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   work_queue: { migration: '20261205951700_work_queue_person_answer', columns: ['person_answer'] },
   work_claims: { migration: '20261205951700_work_queue_person_answer', columns: ['person_answer'] },
   automation_switches: {
-    migration: '20261206100000_widget_switch',
-    columns: ['widget_paused', 'widget_paused_versions', 'widget_reason', 'widget_updated_at'],
+    migration: '20261206100000_widget_switch + 20261207130000_load_freeze_switch',
+    columns: ['widget_paused', 'widget_paused_versions', 'widget_reason', 'widget_updated_at', 'load_frozen'],
   },
   project_settings: { migration: '20261206110000_release_rings', columns: ['release_ring'] },
   release_flags: {
