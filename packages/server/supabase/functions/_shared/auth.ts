@@ -13,6 +13,7 @@ import { classifySdkOrigin, funnelStepForOriginKind, OriginWriteThrottle } from 
 import { emitFunnelStep, funnelStepMemo } from './funnel-steps.ts'
 import { createTtlCache } from './ttl-cache.ts'
 import { mfaDenial } from './mfa-policy.ts'
+import { requestBucketDenial } from './request-bucket-gate.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -685,6 +686,14 @@ async function authenticateApiKey(
     if (exposed) return exposed
   }
 
+  // The key's own request bucket (determinism T2); off unless PER_USER_REQUEST_BUCKET is set.
+  // The SDK ingest path (apiKeyAuth) is not bucketed here: one public key serves every end user
+  // of an app, and ingest has its own quota.
+  if (keyRow.id) {
+    const throttled = await requestBucketDenial(c, { type: 'key', id: keyRow.id })
+    if (throttled) return throttled
+  }
+
   const ownerId = keyRow.owner_user_id
   if (!ownerId) {
     return authError(
@@ -961,6 +970,12 @@ export async function jwtAuth(c: Context, next: Next) {
   if (!user) {
     return authError(c, 'INVALID_TOKEN', 'Invalid or expired auth token')
   }
+
+  // Per-user request bucket (request-bucket-gate.ts, determinism T2), before any database read.
+  // Off unless the operator sets PER_USER_REQUEST_BUCKET. The pre-verified fan-out path above
+  // never takes a token: its sub-requests are one action of a person already counted here.
+  const throttled = await requestBucketDenial(c, { type: 'user', id: user.id })
+  if (throttled) return throttled
 
   // A member of a team that requires two-step sign-in needs an aal2
   // session for every console call (ADR 0093). Checked before anything else
