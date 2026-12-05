@@ -103,14 +103,8 @@ import {
   type ReviewVerdict,
 } from '../_shared/fix-review.ts'
 import {
-  attributeCiFailure,
   autoMergeDecision,
-  CI_ATTRIBUTION_COMMITS,
-  CI_CONFIRM_WAIT_MS,
   ciFailedOnMerge,
-  failingCheckNames,
-  securityFixReason,
-  type CiAttribution,
   evaluateVerification,
   lockfileAllowance,
   type DependencyReportLike,
@@ -154,6 +148,7 @@ import {
   openRevertPr,
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
+import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, failingCheckNames, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'

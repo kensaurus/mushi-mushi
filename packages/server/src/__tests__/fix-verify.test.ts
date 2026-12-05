@@ -8,10 +8,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { attributeCiFailure, raisedVersionFloors, securityFixReason } from '../../supabase/functions/_shared/revert-guard.ts'
 import {
-  attributeCiFailure,
-  raisedVersionFloors,
-  securityFixReason,
   analyzeDiff,
   autoMergeDecision,
   budgetGate,
@@ -821,6 +819,10 @@ describe('revert guards: CI attribution and security fixes', () => {
       [{ sha: 'l1', checks: [run('test', 'skipped')] }, { sha: 'l2', checks: [run('test', 'failure')] }],
     )
     expect(a).toMatchObject({ verdict: 'caused', checks: [{ name: 'test', blame: 'caused', before: { sha: 'p2', outcome: 'pass' }, after: { sha: 'l2', outcome: 'fail' } }] })
+  })
+
+  it('a failure whose every check passed on a re-run of the same commit is a flake, not the fix', () => {
+    expect(attributeCiFailure([], [], [])).toMatchObject({ verdict: 'not_caused', sentence: 'Every failing check passed when it ran again on the same commit.' })
   })
 
   it('one check the fix broke is enough to call it caused; a check that never ran before stays unknown', () => {
