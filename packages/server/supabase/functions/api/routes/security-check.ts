@@ -31,6 +31,7 @@ import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
@@ -329,6 +330,17 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
     return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Try again when it finishes.', 409)
   }
   const userId = c.get('userId') as string
+  // Audit first (ADR 0090): accepting a risk, putting it off, reopening or removing is recorded
+  // before anything changes. No row, no change. The per-finding outcomes follow below.
+  const refused = await requireAudit(c, db as never, {
+    projectId: access.projectId,
+    actorId: userId,
+    action: 'security_check.decided',
+    resourceType: 'security_check_settings',
+    resourceId: access.projectId,
+    metadata: { decision: body.action, reason, until: body.until ?? null, reportIds: body.reportIds.slice(0, 100), ...(body.objects ? { objects: body.objects.slice(0, 100) } : {}) },
+  })
+  if (refused) return refused
   const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null, objects: body.objects ?? null }, deps.now())
   if ('error' in out) return jsonError(c, out.conflict ? 'CONFLICT' : 'VALIDATION_ERROR', out.error, out.conflict ? 409 : 400)
   for (const t of out.transitions) {

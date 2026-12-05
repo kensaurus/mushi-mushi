@@ -1052,6 +1052,29 @@ describe('security check routes', () => {
       expect(db.table('security_check_settings')).toEqual([])
     })
 
+    // Stage 7 audit 2026-12-05: a decision used to stand when its audit row could not be written.
+    it('no audit row, no decision: the choice and the report stay as they were', async () => {
+      const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
+        autoId: true,
+        failWrite: (table, op) => (table === 'audit_logs' && op === 'insert' ? { code: '57P01', message: 'down' } : null),
+      })
+      const res = await post(app(db).a, { action: 'accept', reportIds: [R(1)], reason: 'Checked by hand' })
+      expect(res.status).toBe(503)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('AUDIT_UNAVAILABLE')
+      expect(report(db, 1).status).toBe('classified')
+      expect(db.table('security_check_settings')).toEqual([])
+    })
+
+    it('role matrix: a member and an admin decide, a viewer cannot; the audit row is written first', async () => {
+      for (const [role, status] of [['viewer', 403], ['member', 200], ['admin', 200]] as const) {
+        const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+        const res = await post(app(db, role).a, { action: 'accept', reportIds: [R(1)], reason: 'Checked by hand' })
+        expect(res.status, role).toBe(status)
+        expect(db.table('audit_logs').filter((x) => x.action === 'security_check.decided'), role).toHaveLength(status === 200 ? 1 : 0)
+        expect(report(db, 1).status, role).toBe(status === 200 ? 'dismissed' : 'classified')
+      }
+    })
+
     it('a failed save changes no report', async () => {
       const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
         autoId: true,
