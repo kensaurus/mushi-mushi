@@ -14,6 +14,7 @@ import {
   llmKeyCheck,
   observabilityCheck,
   runtimeUrlCheck,
+  scheduledJobsCheck,
   screenshotsBucketCheck,
   sentryDsnSet,
 } from '../../supabase/functions/_shared/doctor-checks.ts'
@@ -95,5 +96,40 @@ describe('consoleUrlCheck and observabilityCheck', () => {
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN_SERVER' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet(() => undefined)).toBe(false)
+  })
+})
+
+describe('scheduledJobsCheck', () => {
+  const row = (key: string, word: string, tone: string, reason: string) => ({ key, word, tone, reason })
+
+  it('passes with the page’s own count when nothing needs you', () => {
+    const c = scheduledJobsCheck([row('fix-verifier', 'OK', 'ok', 'Finished in 13 s'), row('qa-story-runner', 'Running', 'info', 'Started 1 min ago')])
+    expect(c).toMatchObject({ name: 'scheduled_jobs', label: 'Scheduled jobs', status: 'pass' })
+    expect(c.summary).toBe('1 of 2 scheduled jobs OK; none needs you.')
+  })
+
+  it('names each job that needs you with its reason, and fails on a failed one (2026-12-05)', () => {
+    const c = scheduledJobsCheck([
+      row('fix-verifier', 'Needs you', 'danger', 'Stopped without finishing'),
+      row('ci-sync', 'Needs you', 'danger', '1 of 1 calls returned non-2xx [504]'),
+      row('vuln-watch', 'Needs you', 'warn', 'No answer within the time limit'),
+      row('judge-batch', 'OK', 'ok', 'Finished in 40 s'),
+    ])
+    expect(c.status).toBe('fail')
+    expect(c.summary).toBe(
+      '3 scheduled jobs need you: fix-verifier (Stopped without finishing), ci-sync (1 of 1 calls returned non-2xx [504]), vuln-watch (No answer within the time limit).',
+    )
+    expect(c.fixHref).toBe('/health?tab=cron')
+  })
+
+  it('warns when only late or unanswered jobs need you, and caps the list at five', () => {
+    const many = Array.from({ length: 7 }, (_, i) => row(`job-${i}`, 'Needs you', 'warn', 'No answer within the time limit'))
+    const c = scheduledJobsCheck(many)
+    expect(c.status).toBe('warn')
+    expect(c.summary).toMatch(/^7 scheduled jobs need you: .* and 2 more\.$/)
+  })
+
+  it('an unreadable catalog warns instead of claiming health', () => {
+    expect(scheduledJobsCheck(null)).toMatchObject({ status: 'warn', summary: 'Could not read the scheduled jobs.' })
   })
 })
