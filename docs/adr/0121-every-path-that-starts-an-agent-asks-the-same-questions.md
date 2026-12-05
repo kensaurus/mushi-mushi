@@ -54,7 +54,10 @@ rules were meant to stop:
    is refused with a reason the console shows (`no_model` on follow-ups, a blocked conflict
    row, a failed fix or skill step); a model the key does not list is refused as before. The
    column `cursor_default_model` has no default. Every claim records its model: fix, conflict,
-   audit and combined-fix children; a lane with no model records "<agent> default".
+   audit and combined-fix children; a lane with no model records "<agent> default". A worker
+   that falls back to another agent or model sends `ranAs` with the outcome: the claim then
+   names what ran and keeps the lane's ask (`asked_model`, `asked_agent`), the fix's model
+   follows, and the console reads "ran on X (lane asked for Y)".
 
 ## Consequences
 
