@@ -14,7 +14,8 @@ vi.mock('node:child_process', () => ({
   },
 }))
 
-import { registerUxCommands } from './ux.js'
+import { readFileSync } from 'node:fs'
+import { registerUxCommands, UX_PACKAGE } from './ux.js'
 
 async function run(args: string[]) {
   const program = new Command().exitOverride()
@@ -40,7 +41,7 @@ describe('mushi ux', () => {
     expect(call?.argv.slice(1)).toEqual([
       '--yes',
       '--package',
-      '@mushi-mushi/ux@^0.5.0',
+      '@mushi-mushi/ux@^0.7.0',
       'mushi-ux',
       'run',
       '--dev',
@@ -79,5 +80,22 @@ describe('mushi ux', () => {
     expect(filing?.env).toMatchObject({ MUSHI_API_KEY: 'mushi_k', MUSHI_PROJECT_ID: '542b34e0-019e-41fe-b900-7b637717bb86' })
     const dry = await run(['fresh-eyes', '--url', 'https://app.test', '--goal', 'x', '--dry-run'])
     expect(dry?.env?.MUSHI_API_KEY).toBe(process.env.MUSHI_API_KEY)
+  })
+})
+
+// N14 2026-12-05: the CLI asked npx for ux ^0.5.0, which on 0.x never reaches 0.6 or 0.7, so the
+// worker's branch capture ran `mushi-ux capture` on 0.5.2: "unknown command 'capture'".
+describe('the ux package the CLI runs', () => {
+  it('is a range the workspace @mushi-mushi/ux version is in (0.x caret: same minor)', () => {
+    const ux = JSON.parse(readFileSync(new URL('../../../ux/package.json', import.meta.url), 'utf8')) as { version: string }
+    const m = /^@mushi-mushi\/ux@\^(\d+)\.(\d+)\.(\d+)$/.exec(UX_PACKAGE)
+    expect(m).not.toBeNull()
+    const [maj, min, pat] = m!.slice(1).map(Number) as [number, number, number]
+    const [vMaj, vMin, vPat] = ux.version.split(/[.-]/).map(Number) as [number, number, number]
+    expect(vMaj).toBe(maj)
+    // Caret on 0.x pins the minor; on 1+ it pins the major only.
+    if (maj === 0) expect(vMin).toBe(min)
+    else expect(vMin).toBeGreaterThanOrEqual(min)
+    expect(vMin > min || vPat >= pat).toBe(true)
   })
 })
