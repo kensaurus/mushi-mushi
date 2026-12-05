@@ -31,7 +31,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 
-const DOGFOOD_URL = process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000'
+import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? 'https://dxptnwrhwsqckaftyymj.supabase.co'
 // Admin API lives on the Supabase Edge Function router, not on the admin SPA.
@@ -67,7 +67,9 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
     accessToken = body.access_token ?? null
   })
 
-  test('1. submit report from glot.it shake widget', async ({ page }) => {
+  test('1. submit report from glot.it shake widget', async ({ page, request }) => {
+    const unreachable = await dogfoodUnreachable(request, '/e2e')
+    test.skip(!!unreachable, unreachable ?? '')
     // The widget is lazy — give the page a moment to hydrate before reaching
     // into its shadow DOM. The dogfood app exposes `window.__mushi__.open()`
     // for test use (see `apps/glot.it/lib/mushi.ts`). If that hook is absent

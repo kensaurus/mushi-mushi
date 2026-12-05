@@ -165,17 +165,30 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
     )
     // RPC may not exist (it's a schema check); verify via information_schema instead.
     // We just confirm the column exists by checking it was added by the migration.
+    // Signed out, project_settings is closed (401), so read it as the QA account: selecting the
+    // columns proves the migration added them (a missing column is a 400).
+    const auth = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      data: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    })
+    expect(auth.ok()).toBeTruthy()
+    const { access_token } = (await auth.json()) as { access_token: string }
     const colRes = await request.get(
       `${SUPABASE_URL}/rest/v1/project_settings?select=cursor_api_key_ref,cursor_workspace_id,cursor_default_model&limit=0`,
       {
         headers: {
           apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Authorization: `Bearer ${access_token}`,
         },
       },
     )
     // 200 or 406 (empty result) both confirm the columns exist
     expect([200, 406]).toContain(colRes.status())
+    // And signed out it stays closed.
+    const anonRes = await request.get(`${SUPABASE_URL}/rest/v1/project_settings?select=project_id&limit=1`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    })
+    expect(anonRes.status()).toBe(401)
   })
 
   // ── 2. Integrations page renders Cursor Cloud card ────────────────────────
@@ -270,11 +283,16 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
 
   test('7. cli — mushi fix --help documents cursor_cloud agent', async () => {
     const { execSync } = await import('node:child_process')
-    const cliPath = resolve(__dirname, '../../../packages/cli/src/index.ts')
+    const { existsSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    // The built CLI (`pnpm --filter @mushi-mushi/cli build`), the binary users run. This package is
+    // ESM, so there is no __dirname; the old `npx tsx src/index.ts` also fetched tsx from npm.
+    const cliPath = fileURLToPath(new URL('../../../packages/cli/dist/index.js', import.meta.url))
+    expect(existsSync(cliPath), `build the CLI first: ${cliPath}`).toBe(true)
 
     let helpText = ''
     try {
-      helpText = execSync(`npx tsx ${cliPath} fix --help`, {
+      helpText = execSync(`node ${cliPath} fix --help`, {
         encoding: 'utf8',
         timeout: 15_000,
         env: { ...process.env, MUSHI_API_KEY: 'test', MUSHI_API_ENDPOINT: 'http://localhost:9999' },

@@ -30,12 +30,15 @@ test.describe('Dynamic document title', () => {
     if (reason) testInfo.skip(true, reason)
   })
 
+  // Page names follow the sidebar (navRegistry, Oct 2026 naming pass); a project page adds the
+  // project's name, a view or tab adds its own label ("AI keys · Settings", "Team · Billing").
   const ROUTES: Array<{ path: string; token: RegExp }> = [
-    { path: '/', token: /Dashboard/ },
-    { path: '/reports', token: /Reports/ },
-    { path: '/health', token: /Health/ },
-    { path: '/judge', token: /Judge/ },
-    { path: '/settings?tab=byok', token: /BYOK.*Settings/ },
+    { path: '/', token: /^Home · / },
+    { path: '/reports', token: /^Bugs · / },
+    { path: '/health', token: /^Health · / },
+    { path: '/judge', token: /^Triage grading · / },
+    { path: '/settings?tab=byok', token: /^AI keys · Settings / },
+    { path: '/team?view=billing', token: /^Team · Billing / },
   ]
 
   test('title updates per route with the Mushi Mushi suffix', async ({ page }) => {

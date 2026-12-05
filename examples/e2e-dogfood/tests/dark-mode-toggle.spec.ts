@@ -1,77 +1,47 @@
 /**
- * FILE: examples/e2e-dogfood/tests/dark-mode-toggle.spec.ts
- * PURPOSE: Round 9 (2026-05-21) — verify the dark mode toggle in the sidebar
- *          footer flips the `dark` class on the document root without a full
- *          page reload. ThemeSidebarToggle.tsx was confirmed ALREADY SHIPPED.
+ * Theme switch: the account menu's Theme control (DisplayPreferences) flips
+ * the console between light and dark and remembers the choice.
+ *
+ * The theme moved from a sidebar toggle into the account menu, and is applied
+ * as `data-theme` on <html> (lib/useTheme.ts), not a `dark` class. Light is
+ * the default (owner, 2026-11-17).
  */
+import { test, expect, type Page } from '@playwright/test'
+import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
-import { test, expect } from '@playwright/test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+const THEME_KEY = 'mushi:theme:v1'
 
-const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
-
-function loadEnvFile(relPath: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  try {
-    const raw = readFileSync(resolve(__dirname, '../../../', relPath), 'utf8')
-    for (const line of raw.split('\n')) {
-      const trimmed = line.replace(/\r$/, '').trim()
-      if (!trimmed || trimmed.startsWith('#')) continue
-      const eq = trimmed.indexOf('=')
-      if (eq <= 0) continue
-      out[trimmed.slice(0, eq)] = trimmed.slice(eq + 1).replace(/^["']|["']$/g, '')
-    }
-  } catch { /* optional */ }
-  return out
+async function openThemeControl(page: Page) {
+  await page.getByRole('button', { name: /account, display and sign out/i }).click()
+  const menu = page.getByRole('menu', { name: 'Account and display' })
+  await expect(menu).toBeVisible()
+  return menu.getByRole('radiogroup', { name: 'Theme' })
 }
 
-const rootEnv = loadEnvFile('.env.local')
-const adminEnv = loadEnvFile('apps/admin/.env')
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? adminEnv.VITE_SUPABASE_URL ?? ''
-const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? adminEnv.VITE_SUPABASE_ANON_KEY ?? ''
-const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? rootEnv.TEST_USER_EMAIL ?? ''
-const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? rootEnv.TEST_USER_PASSWORD ?? ''
+const htmlTheme = (page: Page) => page.evaluate(() => document.documentElement.getAttribute('data-theme'))
 
-const ref = SUPABASE_URL.match(/https:\/\/([^.]+)\./)?.[1] ?? 'dxptnwrhwsqckaftyymj'
-const storageKey = `sb-${ref}-auth-token`
-
-test.describe('Dark mode toggle (Round 9)', () => {
-  test.skip(
-    !SUPABASE_URL || !SUPABASE_ANON_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
-    'Requires auth env vars',
-  )
-
-  test.beforeEach(async ({ page }) => {
-    const res = await page.request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      data: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
-    })
-    const token = await res.json()
-    await page.goto(ADMIN_URL)
-    await page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [storageKey, token])
-    await page.goto(ADMIN_URL)
-    await page.waitForLoadState('networkidle')
+test.describe('Theme switch', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    const reason = shouldSkipAdminUi()
+    if (reason) testInfo.skip(true, reason)
+    await seedConsoleSession(page, { extra: { [THEME_KEY]: 'light' } })
+    await page.goto(`${ADMIN_URL}/dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible({ timeout: 20_000 })
   })
 
-  test('clicking the dark/light toggle flips the html dark class', async ({ page }) => {
-    // Find the theme toggle button (aria-label contains "dark" or "light" or "theme")
-    const toggle = page.locator('button[aria-label*="theme"], button[aria-label*="dark"], button[aria-label*="light"]').first()
-    await expect(toggle).toBeVisible({ timeout: 5000 })
+  test('Dark and Light in the account menu flip data-theme and persist', async ({ page }) => {
+    expect(await htmlTheme(page)).toBe('light')
 
-    // Record initial state
-    const initialDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
+    let theme = await openThemeControl(page)
+    await theme.getByRole('radio', { name: 'Dark' }).click()
+    await expect.poll(() => htmlTheme(page)).toBe('dark')
+    await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked()
+    expect(await page.evaluate((k) => localStorage.getItem(k), THEME_KEY)).toBe('dark')
 
-    await toggle.click()
-    await page.waitForTimeout(300)
-
-    const afterDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
-    expect(afterDark).toBe(!initialDark)
-
-    // Toggle back
-    await toggle.click()
-    await page.waitForTimeout(300)
-    const finalDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
-    expect(finalDark).toBe(initialDark)
+    await page.keyboard.press('Escape')
+    theme = await openThemeControl(page)
+    await theme.getByRole('radio', { name: 'Light' }).click()
+    await expect.poll(() => htmlTheme(page)).toBe('light')
+    expect(await page.evaluate((k) => localStorage.getItem(k), THEME_KEY)).toBe('light')
   })
 })

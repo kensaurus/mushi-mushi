@@ -1,10 +1,12 @@
 /**
  * Admin console dogfoods @mushi-mushi/web via mushi-self.ts.
- * Lime BetaBanner is the visible entry point — SDK launcher stays hidden (no FAB).
+ * The visible entry point is the sidebar "Beta" chip, which opens Help & support
+ * ("Report a bug"); the SDK launcher stays hidden (no FAB, no second banner).
+ * The lime BetaBanner strip this spec used to look for was removed on 2026-10-20
+ * (6f772b5ea, console audit; lib/mushi-self.ts "Launcher policy").
  */
 import { test, expect } from '@playwright/test'
-
-const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
+import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 async function adminHasMushiWidget(page: import('@playwright/test').Page): Promise<boolean> {
   return page.evaluate(() => !!document.querySelector('#mushi-mushi-widget'))
@@ -29,10 +31,15 @@ async function shadowHasBanner(page: import('@playwright/test').Page): Promise<b
 }
 
 test.describe('Admin self-dogfood SDK', () => {
-  test('lime BetaBanner stays visible and SDK does not render FAB or duplicate banner', async ({ page }) => {
+  test('Beta chip leads to Help & support and the SDK renders no FAB or duplicate banner', async ({ page }, testInfo) => {
+    const reason = shouldSkipAdminUi()
+    if (reason) testInfo.skip(true, reason)
+    await seedConsoleSession(page)
     await page.goto(`${ADMIN_URL}/projects?tab=list`, { waitUntil: 'domcontentloaded' })
 
-    await expect(page.getByRole('region', { name: 'Beta announcement' })).toBeVisible()
+    const beta = page.getByRole('link', { name: 'Beta: send feedback' })
+    await expect(beta).toBeVisible({ timeout: 20_000 })
+    await expect(beta).toHaveAttribute('href', '/feedback')
 
     // Wait for either widget mount or settle without SDK (env vars absent in CI).
     await page.waitForTimeout(3000)

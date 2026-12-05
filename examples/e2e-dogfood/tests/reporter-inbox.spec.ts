@@ -14,7 +14,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 
-const DOGFOOD_URL = process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000'
+import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const BASE_PATH = '/glot-it'
 const WIDGET_TRIGGER = process.env.MUSHI_WIDGET_TRIGGER ?? 'banner'
 const PROJECT_ID =
@@ -71,7 +71,9 @@ async function openToDetailsStep(page: Page) {
 }
 
 test.describe('Reporter inbox — token scoping + My Reports', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
+    const unreachable = await dogfoodUnreachable(request, `${BASE_PATH}/`)
+    test.skip(!!unreachable, unreachable ?? '')
     await page.goto(`${DOGFOOD_URL}${BASE_PATH}/`, { waitUntil: 'load', timeout: 45_000 })
     await page.waitForFunction(
       () => !!document.querySelector('#mushi-mushi-widget'),

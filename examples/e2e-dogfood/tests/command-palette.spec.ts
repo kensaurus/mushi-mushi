@@ -91,22 +91,7 @@ test.describe('Command Palette (Round 9)', () => {
     await expect(page.getByText('Reports', { exact: false }).first()).toBeVisible({ timeout: 2000 })
   })
 
-  test('global-search mode shows "All projects" badge', async ({ page }) => {
-    // Trigger global-search mode via JS (Cmd-Shift-K is hard to synthesize)
-    await page.evaluate(() => {
-      // Fire the command palette store into global-search mode
-      const event = new KeyboardEvent('keydown', {
-        key: 'k',
-        metaKey: true,
-        shiftKey: true,
-        bubbles: true,
-        cancelable: true,
-      })
-      document.dispatchEvent(event)
-    })
-    await page.waitForTimeout(300)
-    // Should show "All projects" badge somewhere in the palette
-    const badge = page.getByText('All projects')
-    await expect(badge).toBeVisible({ timeout: 3000 })
-  })
+  // The Cmd+Shift+K "global search" test is gone: its endpoint (/v1/admin/search/global) never
+  // existed on the server (only this suite named it; live API 404s) and the palette has no
+  // all-projects mode. Live search in the palette covers reports and fixes (CommandPalette.tsx).
 })

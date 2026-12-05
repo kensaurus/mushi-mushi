@@ -73,7 +73,8 @@ test.describe('Favicon criticality badge', () => {
     const defaultHref = await page.evaluate(
       () => (document.querySelector('link[rel~="icon"]') as HTMLLinkElement | null)?.href ?? '',
     )
-    expect(defaultHref, 'default favicon is the SVG').toMatch(/favicon\.svg$/)
+    // index.html cache-busts it (`/favicon.svg?v=…`).
+    expect(defaultHref, 'default favicon is the SVG').toMatch(/\/favicon\.svg(\?[^/]*)?$/)
 
     await page.goto(`${ADMIN_URL}/reports`)
     // Wait for the badge hook to raster + swap the href to a PNG data URL.

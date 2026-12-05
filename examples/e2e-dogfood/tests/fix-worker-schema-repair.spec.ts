@@ -17,6 +17,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
+// The Mushi Mushi API. The console's `/api` proxy exists only in `vite dev`; a deployed console
+// serves its SPA there, so API calls go to the edge function directly.
+const API_URL = () => (process.env.MUSHI_API_URL ?? `${SUPABASE_URL}/functions/v1/api`).replace(/\/$/, '')
 
 function loadEnvFile(relPath: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -57,8 +60,8 @@ test.describe('Fix-worker schema repair (Round 9)', () => {
     expect(authRes.ok()).toBeTruthy()
     const { access_token } = await authRes.json()
 
-    const res = await request.get(`${ADMIN_URL}/api/v1/admin/fixes/repair-failures`, {
-      headers: { Authorization: `Bearer ${access_token}` },
+    const res = await request.get(`${API_URL()}/v1/admin/fixes/repair-failures`, {
+      headers: { Authorization: `Bearer ${access_token}`, apikey: SUPABASE_ANON_KEY },
     })
     expect(res.ok()).toBeTruthy()
     const body = await res.json()

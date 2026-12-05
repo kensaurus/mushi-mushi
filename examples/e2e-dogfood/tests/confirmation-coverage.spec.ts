@@ -22,30 +22,11 @@
  * unfixed fix, an inactive prompt, a connected routing, a BYOK key, and a QA story.
  */
 
-import { test, expect, type Locator, type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
+import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
-const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? ''
-// supabase-js stores the session under sb-<first host label>-auth-token.
-const AUTH_STORAGE_KEY = `sb-${SUPABASE_URL ? new URL(SUPABASE_URL).hostname.split('.')[0] : 'unset'}-auth-token`
-const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
-const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? ''
-const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? ''
-
-async function setupSession(page: Page, request: APIRequestContext) {
-  const res = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-    data: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
-  })
-  expect(res.ok()).toBeTruthy()
-  const body = await res.json() as { access_token: string; refresh_token: string }
-  await page.addInitScript((tokens) => {
-    window.localStorage.setItem(
-      tokens.storageKey,
-      JSON.stringify({ access_token: tokens.access_token, refresh_token: tokens.refresh_token }),
-    )
-  }, { access_token: body.access_token, refresh_token: body.refresh_token, storageKey: AUTH_STORAGE_KEY })
-}
+// seedConsoleSession stores every field supabase-js reads (expires_at, user). The old
+// two-field session left the console signed out, so every control here was missing.
 
 /** A skip here would pass the spec without checking the confirm gate. */
 async function requireControl(locator: Locator, what: string): Promise<void> {
@@ -62,13 +43,10 @@ async function expectConfirmThenCancel(page: Page, name: RegExp): Promise<void> 
 }
 
 test.describe('Confirmation coverage — destructive surfaces ask first', () => {
-  test.skip(
-    !SUPABASE_URL || !SUPABASE_ANON_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
-    'Requires VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY + TEST_USER_EMAIL + TEST_USER_PASSWORD',
-  )
-
-  test.beforeEach(async ({ page, request }) => {
-    await setupSession(page, request)
+  test.beforeEach(async ({ page }, testInfo) => {
+    const reason = shouldSkipAdminUi()
+    if (reason) testInfo.skip(true, reason)
+    await seedConsoleSession(page)
   })
 
   test('#1 ReportsPage row Dismiss asks before closing the report', async ({ page }) => {

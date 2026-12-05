@@ -1,8 +1,10 @@
 /**
  * Chrome budget guard — visible PagePosture rows must respect admin mode caps.
  *
- * Requires: MUSHI_ADMIN_URL, Supabase auth env (same as dashboard-enhanced.spec.ts).
- * Caps: quickstart/beginner ≤ 2 rows · advanced ≤ 3 rows (PagePosture.tsx).
+ * Requires: MUSHI_ADMIN_URL, Supabase auth env (VITE_SUPABASE_*, TEST_USER_*).
+ * Cap: 2 rows. The console has one mode since 6f772b5ea (lib/mode.ts), whose
+ * budget is 2 (postureBudgetForMode in PagePosture.tsx); the Advanced cap of 3
+ * no longer applies to anyone.
  * Themes: light, dark, and system (default) via mushi:theme:v1 localStorage.
  */
 
@@ -90,10 +92,8 @@ const CHROME_ROUTES = [
   '/mcp',
 ] as const
 
-const MODE_BUDGET: Record<'beginner' | 'advanced', number> = {
-  beginner: 2,
-  advanced: 3,
-}
+/** postureBudgetForMode('beginner'): the one console mode (lib/mode.ts). */
+const POSTURE_CAP = 2
 
 const THEME_PREFS = ['light', 'dark', 'system'] as const
 type ThemePref = (typeof THEME_PREFS)[number]
@@ -180,10 +180,11 @@ test.describe('Admin chrome budget (PagePosture)', () => {
   )
 
   for (const theme of THEME_PREFS) {
-    for (const mode of ['beginner', 'advanced'] as const) {
-      test(`${mode} + ${theme} — posture rows ≤ ${MODE_BUDGET[mode]} on core routes`, async ({ page, request }) => {
+    {
+      const mode = 'beginner' as const
+      test(`${theme} — posture rows ≤ ${POSTURE_CAP} on core routes`, async ({ page, request }) => {
         await seedSession(page, mode, theme, request)
-        const cap = MODE_BUDGET[mode]
+        const cap = POSTURE_CAP
 
         for (const route of CHROME_ROUTES) {
           await page.goto(`${ADMIN_URL}${route}?project=${PROJECT_ID}`, { waitUntil: 'domcontentloaded' })
@@ -192,7 +193,9 @@ test.describe('Admin chrome budget (PagePosture)', () => {
           await assertResolvedTheme(page, theme)
           const rows = await countPostureRows(page)
           expect(rows, `${route} (${mode}, ${theme}) should expose ≤ ${cap} posture rows`).toBeLessThanOrEqual(cap)
-          await expect(page.locator('[data-page-posture]'), `${route} should mount PagePosture`).toHaveCount(1)
+          // PagePosture renders nothing when no slot has content (PagePosture.tsx: `visible.length === 0`
+          // returns null), so a quiet page has none; a page must never stack two.
+          expect(await page.locator('[data-page-posture]').count(), `${route} should mount one PagePosture at most`).toBeLessThanOrEqual(1)
         }
       })
     }
@@ -200,7 +203,7 @@ test.describe('Admin chrome budget (PagePosture)', () => {
 
   for (const theme of ['light', 'dark'] as const) {
     test(`connect operator surface — brand bridge mounted (${theme})`, async ({ page, request }) => {
-      await seedSession(page, 'advanced', theme, request)
+      await seedSession(page, 'beginner', theme, request)
       await page.goto(`${ADMIN_URL}/connect?project=${PROJECT_ID}`, { waitUntil: 'domcontentloaded' })
       await page.getByRole('button', { name: 'Dismiss' }).click({ timeout: 2000 }).catch(() => {})
       await page.waitForTimeout(500)
@@ -214,7 +217,7 @@ test.describe('Admin chrome budget (PagePosture)', () => {
 
   for (const theme of ['light', 'dark'] as const) {
     test(`contrast spot-check — /health, /reports, /marketplace (${theme})`, async ({ page, request }) => {
-      await seedSession(page, 'advanced', theme, request)
+      await seedSession(page, 'beginner', theme, request)
       for (const route of ['/health', '/reports', '/marketplace'] as const) {
         await page.goto(`${ADMIN_URL}${route}?project=${PROJECT_ID}`, { waitUntil: 'domcontentloaded' })
         await page.getByRole('button', { name: 'Dismiss' }).click({ timeout: 2000 }).catch(() => {})
