@@ -13,7 +13,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 <InThirtySeconds>
 - Read **Ready to ship?** at the top: one row per check (Supabase data, AI and agents, endpoint probes, CI proof, the quality gate), and where to go for any row that blocks or did not run.
-- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
+- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
 - Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
 - Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
