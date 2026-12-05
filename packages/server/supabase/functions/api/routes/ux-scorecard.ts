@@ -107,9 +107,9 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
-import { UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
+import { UX_BUDGET_NOT_SCORED_NOTE, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
-import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
+import { chargeRunBudget, extendRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, scorecardReserveUsd, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
@@ -151,6 +151,11 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
   const worker = await workerCaptureRun(c, db, projectId, localRunId)
   if (worker.worker && 'denied' in worker) return jsonError(c, 'NO_WORK_CLAIM', worker.denied.message, worker.denied.status)
   return { projectId, localRunId, userId }
+}
+
+/** A screen the check's AI budget ran out before (UX_BUDGET_NOT_SCORED_NOTE), never scored since. */
+function isBudgetLeft(p: { status: string; note: string | null }): boolean {
+  return p.status === 'blocked' && (p.note ?? '').startsWith(UX_BUDGET_NOT_SCORED_NOTE)
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
@@ -375,6 +380,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       path: pageKey.slice(0, 500),
       label: (facts.label || pageKey).slice(0, 300),
       status: 'baseline',
+      // A page scored after "Score the rest" no longer says its budget ran out.
+      note: null,
       facts,
       thumbs: shotNames.length ? { scorecard: shotNames } : null,
       updated_at: new Date().toISOString(),
@@ -481,6 +488,25 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (error) return dbError(c, error)
     await refreshRunCost(db, run.id)
     return c.json({ ok: true, data: { score: parsed.value, model: usedModel, cached: false, cost_usd: priced.costUsd } })
+  })
+
+  // ── Console: "Score the rest" holds more budget for a check whose budget ran out ──
+  // Only a person's press reaches here (never a worker or an API key): it spends AI budget.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget', opts.auth ?? jwtAuth, async (c) => {
+    const db = getServiceClient()
+    const a = await writeAccess(c, db)
+    if (a instanceof Response) return a
+    const run = await scorecardRun(c, db, a.projectId, a.localRunId)
+    if (run instanceof Response) return run
+    if (isBranchCapture(run)) return jsonError(c, 'VALIDATION_ERROR', 'A fix branch capture is scored by its quality gate, not here.')
+    const { data: rows, error } = await db.from('ux_surfaces').select('status, note, score').eq('run_id', run.id).limit(UX_CAPTURES_MAX_RUN_PAGES)
+    if (error) return dbError(c, error)
+    const left = ((rows ?? []) as Array<{ status: string; note: string | null; score: number | null }>).filter((r) => r.score == null && isBudgetLeft(r)).length
+    if (!left) return jsonError(c, 'NOTHING_LEFT', 'Every screen of this check that its budget left out is scored already.', 409)
+    const held = await extendRunBudget(db, { projectId: a.projectId, uxRunId: run.id, usd: scorecardReserveUsd(left) })
+    if (!held.ok) return jsonError(c, held.code, held.message, held.status)
+    await logAudit(db, a.projectId, a.userId, 'ux_run.budget_extended', 'ux_run', a.localRunId, { screens: left, usd: held.reservedUsd }).catch(() => null)
+    return c.json({ ok: true, data: { screens: left, reservedUsd: held.reservedUsd } })
   })
 
   // ── CLI: group the run's issues into root causes ──────────────────────────
@@ -841,7 +867,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE),
         notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE),
         notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE),
-        ...(finishable && p.status === 'pending' ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
+        // The check's budget ran out before this screen: "Score the rest" sends what the upload would have.
+        budgetLeft: isBudgetLeft(p),
+        ...((finishable && p.status === 'pending') || isBudgetLeft(p) ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
       }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.

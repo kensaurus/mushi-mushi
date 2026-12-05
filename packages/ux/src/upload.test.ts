@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
+import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -223,6 +223,41 @@ describe('uploadCaptures', () => {
     await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
     expect(scored).toHaveLength(1)
     expect(scored[0]!.shot_hash).toMatch(/^[0-9a-f]{16}$/)
+  })
+
+  // g17, hhtp 2026-12-05: the budget held for 1 screen, the capture took 25, and 23 came back as raw 402s.
+  it("scores up to the run's budget, sends nothing after it ran out, and closes the rest with the budget's note", async () => {
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const dir = captures(Object.fromEntries(names.map((n) => [n, { 'settled.png': png(), 'facts.json': JSON.stringify({ key: `/${n}`, path: `/${n}`, label: n.toUpperCase() }) }])))
+    const scoreCalls: string[] = []
+    let closing: Record<string, unknown> | null = null
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url === 'https://api.test/v1/ux/captures') return ok({ runId: '20261205-101037-33q5', reservedUsd: 0.13, uploads: names.map((n) => ({ page: `/${n}`, name: `${n}/settled.png`, signedUrl: `https://storage.test/${n}` })) })
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) {
+        scoreCalls.push(String((JSON.parse(String(init.body)) as { facts: { key: string } }).facts.key))
+        if (scoreCalls.length <= 2) return ok({ score: { overall: 8 } })
+        return new Response(JSON.stringify({ ok: false, error: { code: 'RUN_BUDGET_SPENT', message: 'This check used all the AI budget held for it when it started.' } }), { status: 402 })
+      }
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      if (init.method === 'PUT') closing = JSON.parse(String(init.body)) as Record<string, unknown>
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'android', score: true, concurrency: 1, fetchImpl })
+    // Two scored, the third refused once (no retry), the last two never sent.
+    expect(scoreCalls).toEqual(['/a', '/b', '/c'])
+    expect(r.scored).toBe(2)
+    expect(r.errors).toEqual(['3 screen(s) not scored: the AI budget held for this check covered 2. Press Score the rest on the Screens page to review them.'])
+    const pages = (closing as unknown as { pages: Array<{ facts: { key: string }; error?: string }> }).pages
+    expect(pages.filter((p) => p.error).map((p) => [p.facts.key, p.error])).toEqual([
+      ['/c', budgetNotScoredNote(2)],
+      ['/d', budgetNotScoredNote(2)],
+      ['/e', budgetNotScoredNote(2)],
+    ])
+    // Word for word the server's note (UX_BUDGET_NOT_SCORED_NOTE): the Screens page reads its first words.
+    expect(budgetNotScoredNote(2)).toBe('Not scored: the AI budget held for this check covered 2 screens.')
+    expect(budgetNotScoredNote(1).startsWith(BUDGET_NOT_SCORED_NOTE)).toBe(true)
   })
 
   it('stops with the reason when the captures are not accepted', async () => {

@@ -69,6 +69,18 @@ export const NOT_CHECKED_FILE = 'not-checked.txt'
 /** The page note a not-checked screen closes with; the Screens page reads this prefix. @internal Exported for tests only. */
 export const NOT_CHECKED_NOTE = 'Not checked: '
 
+/**
+ * The note a screen closes with when the check's AI budget ran out before its turn: the
+ * server's UX_BUDGET_NOT_SCORED_NOTE, word for word (the Screens page reads it and offers
+ * "Score the rest"). @internal Exported for tests only.
+ */
+export const BUDGET_NOT_SCORED_NOTE = 'Not scored: the AI budget held for this check covered '
+/** Pure: the whole note, for `covered` screens scored before the budget ran out. @internal Exported for tests only. */
+export function budgetNotScoredNote(covered: number): string {
+  const n = Math.max(0, Math.floor(covered))
+  return `${BUDGET_NOT_SCORED_NOTE}${n} screen${n === 1 ? '' : 's'}.`
+}
+
 /** @internal Exported for tests only. Pure: one plain line, at most 300 characters, or null. */
 export function notCheckedReason(raw: string): string | null {
   const line = raw.replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
@@ -213,6 +225,11 @@ async function api(cfg: SyncConfig, path: string, init: RequestInit, fetchImpl: 
   return { ok: res.ok, status: res.status, body: await res.json().catch(() => null) }
 }
 
+/** The run's own budget is spent (the score route's 402 RUN_BUDGET_SPENT), not a failure worth a retry or a line each. */
+function isBudgetSpent(r: ApiResult): boolean {
+  return r.status === 402 && (r.body as { error?: { code?: string } } | null)?.error?.code === 'RUN_BUDGET_SPENT'
+}
+
 function apiError(r: ApiResult): string {
   const e = (r.body as { error?: { message?: string } } | null)?.error?.message
   return `the API answered ${r.status}${e ? `: ${e.slice(0, 300)}` : ''}`
@@ -353,7 +370,15 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const toScore = screens.filter((s) => !s.notChecked)
   if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
   const labels = toScore.map((s) => s.facts.label)
+  // The run's budget ran out (402 RUN_BUDGET_SPENT): the screens after it are not sent, and close
+  // with the budget's note instead of a raw 402 each (hhtp 2026-12-05: 21 refusals in a row).
+  let budgetOut = false
+  const budgetLeft = new Set<string>()
   await pool(toScore, opts.concurrency ?? 3, async (s) => {
+    if (budgetOut) {
+      budgetLeft.add(s.facts.key)
+      return
+    }
     // The picture's hash: an unchanged screen keeps its score from the cache (ADR 0072) instead of a new, different sample.
     const shotHash = settledShotHash(s.folder, phone)
     const ask = () =>
@@ -373,11 +398,19 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     if (r.ok && score) {
       scores.set(s.facts.key, score)
       progress(`scored ${s.facts.key}: ${score.overall}/10`)
+    } else if (isBudgetSpent(r)) {
+      budgetOut = true
+      budgetLeft.add(s.facts.key)
     } else {
       result.errors.push(`${s.facts.key}: ${apiError(r)}`)
       progress(`could not score ${s.facts.key}: ${apiError(r)}`)
     }
   })
+  if (budgetLeft.size) {
+    const why = `${budgetLeft.size} screen(s) not scored: the AI budget held for this check covered ${scores.size}. Press Score the rest on the Screens page to review them.`
+    result.errors.push(why)
+    progress(why)
+  }
   if (opts.confirmChanged) {
     const confirm = changedPairKeys(screens.map((s) => ({ key: s.facts.key, hash: settledShotHash(s.folder, phone) })))
     await pool(screens.filter((s) => confirm.includes(s.facts.key)), opts.concurrency ?? 3, async (s) => {
@@ -415,7 +448,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         // A check sent in parts closes from the pages the server holds; one part sends them, as before.
         ...(parts.length > 1
           ? { pages: [], fromSaved: true }
-          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : 'Not scored.' }) })) }),
+          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.' }) })) }),
         causes: result.causes,
       }),
     },

@@ -978,6 +978,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-scorecard/:runId/score',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/group',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/file',
+  // Screens: Score the rest (g17), more budget for a check whose budget ran out.
+  '/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget',
   // Screens: your verdict on a finding, kept across checks (R5).
   '/v1/admin/projects/:pid/ux-scorecard-marks',
   // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.

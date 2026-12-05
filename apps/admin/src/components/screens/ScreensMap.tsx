@@ -43,6 +43,8 @@ export interface MapScreen {
   notFound?: boolean
   /** A phone screen its link did not reach (unscored[].notChecked, ADR 0113): why, in the capture's words. Shown, never scored or counted. */
   notChecked?: string | null
+  /** The check's AI budget ran out before this screen (unscored[].budgetLeft, g17): "Score the rest" reviews it. */
+  budgetLeft?: boolean
 }
 
 type Shape = 'landscape' | 'portrait'
@@ -200,7 +202,7 @@ export function isBlankCapture(notChecked: string | null | undefined): boolean {
  * screens read "Nothing to fix"). @internal Exported for tests.
  */
 export function tileStatus(
-  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded'>,
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft'>,
   sameAsLabel: string | null,
   problems: { serious: number; other: number },
 ): string {
@@ -209,6 +211,7 @@ export function tileStatus(
   if (screen.notFound) return 'Not found on your site'
   if (screen.notLoaded) return 'Did not finish loading'
   if (sameAsLabel) return `Same as ${sameAsLabel}`
+  if (!screen.row && screen.budgetLeft) return 'Not scored: budget ran out'
   if (!screen.row) return 'Not scored'
   return problemsLabel(problems) ?? 'Nothing to fix'
 }
@@ -356,7 +359,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
           ) : null}
         </>
       ) : (
-        <p className="text-sm text-fg-muted">Not reviewed yet.</p>
+        <p className="text-sm text-fg-muted">
+          {screen.budgetLeft ? 'Not scored: the AI budget held for this check ran out before this screen. Score the rest, above, reviews it.' : 'Not reviewed yet.'}
+        </p>
       )}
       {screen.url ? (
         <a href={screen.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand hover:underline">

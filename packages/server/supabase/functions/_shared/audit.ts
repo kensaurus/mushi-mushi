@@ -52,6 +52,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'settings.deleted'
   | 'fix_dispatch.cancelled'
   | 'ux_run.cloud_requested'
+  | 'ux_run.budget_extended'
   | 'ux_run.merged'
   | 'fresh_eyes.account_created'
   | 'fresh_eyes.queued'
