@@ -226,3 +226,8 @@ answers: is it open, fix it, and is it closed now.
   drift migration itself when the app's `supabase_project_ref` is used by another app
   (a read error counts as shared), so a draft with removals saved before that hotfix
   can never drop another app's objects (`driftSharedDbRefusal`).
+- **Order of the worker's drift guards:** an unconfirmed removal plan
+  (`custom_metadata.security_check.remove` without `confirmed: true`, the same rule as
+  ai-sec's `drift-confirm.ts`), then a shared database, then removals of objects not in
+  `facts.owned`, then the same draft after a closed PR. Each stops the attempt with its reason
+  before any repo read or write.

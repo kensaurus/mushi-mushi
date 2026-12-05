@@ -107,6 +107,8 @@ describe('fix-worker context-floor gate wiring', () => {
     expect(src).toMatch(/if \(isDispatchableCloudAgent\(requestedAgent\) && !driftDraft\)/)
     expect(src).toMatch(/const firstFix = driftDraft \? await driftFix\(\) : await generateFix\(null\);/)
     expect(src).toMatch(/driftRetryBlock\(driftDraft!/)
+    // An unconfirmed removal plan stops it first, before any read.
+    expect(src).toMatch(/const unconfirmed = driftConfirmRefusal\(report\);\s+if \(unconfirmed\) return await stop\(unconfirmed\);\s+const sharedDb/)
     // A shared database stops it before anything is read or written (second guard behind the page).
     expect(src).toMatch(/const sharedDb = await driftSharedDbRefusal\(db, dispatch\.project_id\);\s+if \(sharedDb\) return await stop\(sharedDb\);/)
     expect(src).toMatch(/const notOwned = driftOwnershipRefusal\(driftDraft!\);\s+if \(notOwned\) return await stop\(notOwned\);/)

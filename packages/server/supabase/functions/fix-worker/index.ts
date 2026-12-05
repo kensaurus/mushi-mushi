@@ -187,7 +187,7 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
-import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
+import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
@@ -1340,6 +1340,9 @@ ${
           llmSpan.end({ model: usedModel, inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - llmStart });
           return blockFixAttempt(db, trace, dispatch, fixAttemptId, why.slice(0, 450), { files_changed: [], llm_model: usedModel });
         };
+        // First: a removal plan no person confirmed on the Security page never starts.
+        const unconfirmed = driftConfirmRefusal(report);
+        if (unconfirmed) return await stop(unconfirmed);
         const sharedDb = await driftSharedDbRefusal(db, dispatch.project_id);
         if (sharedDb) return await stop(sharedDb);
         const notOwned = driftOwnershipRefusal(driftDraft!);

@@ -15,6 +15,7 @@ import {
   driftFixOutput,
   driftFixTitle,
   driftMigrationTargets,
+  driftConfirmRefusal,
   driftOwnershipRefusal,
   driftRetryBlock,
   driftSharedDbRefusal,
@@ -228,13 +229,15 @@ describe('a shared Supabase database gets no drift migration', () => {
     }),
   })
 
+  const asDb = (...a: Parameters<typeof reader>) => reader(...a) as never
+
   it('refuses when another app uses the same database, or when it cannot tell', async () => {
     const rows: Rows = [{ project_id: 'lt', supabase_project_ref: 'shared' }, { project_id: 'yy', supabase_project_ref: 'shared' }, { project_id: 'mm', supabase_project_ref: 'own' }]
-    expect(await driftSharedDbRefusal(reader(rows), 'lt')).toContain('shares its Supabase database with another app')
-    expect(await driftSharedDbRefusal(reader(rows), 'mm')).toBeNull()
-    expect(await driftSharedDbRefusal(reader([{ project_id: 'x', supabase_project_ref: null }]), 'x')).toBeNull()
-    expect(await driftSharedDbRefusal(reader(rows, 'mine'), 'mm')).toContain('shares its Supabase database')
-    expect(await driftSharedDbRefusal(reader(rows, 'others'), 'mm')).toContain('shares its Supabase database')
+    expect(await driftSharedDbRefusal(asDb(rows), 'lt')).toContain('shares its Supabase database with another app')
+    expect(await driftSharedDbRefusal(asDb(rows), 'mm')).toBeNull()
+    expect(await driftSharedDbRefusal(asDb([{ project_id: 'x', supabase_project_ref: null }]), 'x')).toBeNull()
+    expect(await driftSharedDbRefusal(asDb(rows, 'mine'), 'mm')).toContain('shares its Supabase database')
+    expect(await driftSharedDbRefusal(asDb(rows, 'others'), 'mm')).toContain('shares its Supabase database')
   })
 })
 
@@ -251,5 +254,22 @@ describe('only objects the scan attributed to this app are dropped', () => {
     expect(driftOwnershipRefusal(driftDraftOf(withOwned(['public.execute_sql', 'public.projects.projects_owner_select']))!)).toBeNull()
     expect(driftDraftOf(report(chosen))!.owned).toBeNull()
     expect(driftOwnershipRefusal(driftDraftOf(report(chosen))!)).toBeNull()
+  })
+})
+
+describe('a removal plan nobody confirmed on the Security page never starts', () => {
+  const row = (remove: unknown) => ({ environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: { security_check: { remove } } })
+
+  it('refuses saved removals without confirmed, with the same words as the Security page', () => {
+    expect(driftConfirmRefusal(row({ objects: ['public.execute_sql', 'a', 'b', 'c'] }))).toBe(
+      'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql, a, b and 1 more.',
+    )
+  })
+
+  it('allows a confirmed plan, a keep-only draft and any other report', () => {
+    expect(driftConfirmRefusal(row({ objects: ['public.execute_sql'], confirmed: true }))).toBeNull()
+    expect(driftConfirmRefusal(row({ objects: [] }))).toBeNull()
+    expect(driftConfirmRefusal({ environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: null })).toBeNull()
+    expect(driftConfirmRefusal({ environment: { securityCheck: { ruleId: 'rls_off' } }, custom_metadata: { security_check: { remove: { objects: ['x'] } } } })).toBeNull()
   })
 })

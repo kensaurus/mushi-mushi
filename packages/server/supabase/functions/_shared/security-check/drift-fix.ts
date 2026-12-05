@@ -18,6 +18,7 @@
  */
 
 import type { FixOutput } from '../fix-schema.ts'
+import type { getServiceClient } from '../db.ts'
 import { compactDriftDraft } from './check.ts'
 import { driftChoices } from './drift.ts'
 
@@ -57,6 +58,21 @@ export function driftDraftOf(report: { source?: unknown; environment?: unknown }
     id: shortId(sql),
     owned: Array.isArray(sc.facts?.owned) ? (sc.facts!.owned as unknown[]).filter((x): x is string => typeof x === 'string') : null,
   }
+}
+
+/**
+ * A saved removal plan that no person confirmed on the Security page (decide "remove", console only,
+ * writes custom_metadata.security_check.remove.confirmed). Same rule and words as
+ * drift-confirm.ts (ai-sec, release 5); a backstop in the worker when it lands after this.
+ * @internal Exported for tests.
+ */
+export function driftConfirmRefusal(report: { environment?: unknown; custom_metadata?: unknown }): string | null {
+  const sc = ((report.environment ?? {}) as { securityCheck?: { ruleId?: unknown } }).securityCheck
+  if (sc?.ruleId !== 'live_only') return null
+  const remove = ((report.custom_metadata ?? {}) as { security_check?: { remove?: { objects?: unknown; confirmed?: unknown } } }).security_check?.remove
+  const objects = Array.isArray(remove?.objects) ? (remove!.objects as unknown[]).filter((o): o is string => typeof o === 'string') : []
+  if (!objects.length || remove?.confirmed === true) return null
+  return `Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: ${objects.slice(0, 3).join(', ')}${objects.length > 3 ? ` and ${objects.length - 3} more` : ''}.`
 }
 
 /** Why the draft must not be written: it drops an object the scan did not attribute to this app. Null when it may. */
@@ -169,24 +185,12 @@ export function migrationCountEdits(files: ReadonlyArray<{ path: string; text: s
   return out
 }
 
-/** The reads the shared-database guard needs (a Supabase client fits). */
-interface SharedDbReader {
-  from(table: string): {
-    select(cols: string): {
-      eq(col: string, v: string): {
-        maybeSingle(): PromiseLike<{ data: unknown; error: unknown }>
-        neq(col: string, v: string): PromiseLike<{ data: unknown; error: unknown }>
-      }
-    }
-  }
-}
-
 /**
  * Why no migration is written: the app's Supabase database is also another app's, so its live
  * objects may be that app's (a second guard behind the Security page's read-only list, for a draft
  * saved before that). A read error counts as shared. Null when the database is the app's own.
  */
-export async function driftSharedDbRefusal(db: SharedDbReader, projectId: string): Promise<string | null> {
+export async function driftSharedDbRefusal(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<string | null> {
   const shared = "This app shares its Supabase database with another app, so some of these objects may be that app's. Mushi does not write this migration; add what you are sure of by hand."
   const mine = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
   if (mine.error) return shared
