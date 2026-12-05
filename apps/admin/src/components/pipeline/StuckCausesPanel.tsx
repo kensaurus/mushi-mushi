@@ -89,9 +89,11 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   const total = stuck.reduce((n, c) => n + c.count, 0)
   // One solid button in the section (ADR 0099): the first reason a button clears. The rest are quiet,
   // so four black buttons in a column no longer compete (live walk 2026-12-05).
+  // The row marked Start here holds it, whatever its button does (opening its list included), so the
+  // mark and the solid button never point at two rows (after-shot 2026-12-05).
   const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && !closes(c)
   const start = causes.find((c) => c.groupId === startGroupId)
-  const primaryId = (start && solid(start) ? start : causes.find(solid))?.groupId ?? null
+  const primaryId = (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
 
   const record = (groupId: string, d: Done) =>
     setDone((prev) => {
@@ -227,7 +229,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                         Start here, above, runs this.
                       </span>
                     ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
-                      <Btn size="sm" variant="ghost" to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
+                      <Btn size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
                       </Btn>
                     ) : (

@@ -829,9 +829,11 @@ describe('PipelinePage console polish (2026-11-22)', () => {
     })
     await render()
     expect(q('pipeline-status')!.textContent).toContain("Stuck for 5 reasons, under What's stuck.")
-    // The closing action is never the section's solid button either.
+    // What's stuck marks where to start, and its one solid button is never a closing action.
     expect(q('whats-stuck-agent_failed')!.textContent).toMatch(/^Start here/)
-    expect(q('whats-stuck-agent_failed-action')!.className).not.toMatch(/(^|\s)bg-brand(\s|$)/)
+    const solid = [...document.querySelectorAll('[data-testid^="whats-stuck-"][data-testid$="-action"]')].filter((b) => /(^|\s)bg-brand(\s|$)/.test(b.className))
+    expect(solid.length).toBeLessThanOrEqual(1)
+    for (const b of solid) expect(b.textContent).not.toMatch(/Not a code bug|It is fixed|Close/)
     expect(q('pipeline-top-action')).toBeNull()
     expect(q('pipeline-top-why')).not.toBeNull()
   })
