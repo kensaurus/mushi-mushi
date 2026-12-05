@@ -276,7 +276,7 @@ export function HealthSnapshotStrip({
           value: jobs ? `${jobs.ok}/${jobs.total}` : `${stats.cronHealthyCount}/${stats.cronJobCount}`,
           // A job that never ran is neither late nor fine: "2/3" in green beside it read as all OK (round 3).
           tone: jobsFailed(stats, jobs) > 0 ? 'danger' : jobsLate(stats, lateJobs, jobs) ? 'warn' : jobs && jobs.ok < jobs.total ? 'neutral' : 'ok',
-          hint: 'Mushi Mushi’s scheduled jobs (grading, clean-up, reports) whose last run succeeded on schedule. One mark per job.',
+          hint: 'Mushi Mushi’s scheduled jobs (grading, clean-up, reports, syncs) whose last run is OK, out of every job it runs. A mark for each one that is not OK.',
           to: healthLinks.cron,
           visual:
             jobMarks.length > 0 ? (

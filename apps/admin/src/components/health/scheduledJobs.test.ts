@@ -1,0 +1,48 @@
+/**
+ * FILE: scheduledJobs.test.ts
+ * PURPOSE: The Scheduled jobs list, the overview "N/M" and the status line read one
+ *          summary of every job (2026-12-05: "Jobs OK 3/3" while 79 jobs ran).
+ */
+import { describe, expect, it } from 'vitest'
+import { summarizeScheduledJobs, type ScheduledJobRow } from './scheduledJobs'
+
+const row = (key: string, word: ScheduledJobRow['word'], tone: ScheduledJobRow['tone'], reason = 'Finished in 2 s'): ScheduledJobRow => ({
+  key,
+  jobname: `mushi-${key}`,
+  schedule: '*/10 * * * *',
+  word,
+  tone,
+  reason,
+  lastRunAt: '2026-12-05T06:00:00Z',
+  failed: word === 'Needs you' && tone === 'danger',
+  late: false,
+})
+
+describe('summarizeScheduledJobs', () => {
+  it('counts every job, not a hand-picked few', () => {
+    const rows = [
+      row('fix-verifier', 'Needs you', 'danger', 'Stopped without finishing'),
+      row('vuln-watch', 'Needs you', 'warn', 'No answer within the time limit'),
+      row('qa-story-runner', 'Running', 'info', 'Started 1 min ago'),
+      row('new-job', 'Not checked', 'off', 'No run on record yet'),
+      ...Array.from({ length: 75 }, (_, i) => row(`job-${i}`, 'OK', 'ok')),
+    ]
+    const s = summarizeScheduledJobs(rows)
+    expect({ ok: s.ok, total: s.total, failed: s.failed }).toEqual({ ok: 75, total: 79, failed: 1 })
+    expect(s.failing).toEqual(['fix-verifier'])
+    expect(s.overdue).toEqual(['vuln-watch'])
+    expect(s.neverRun).toEqual(['new-job'])
+  })
+
+  it('marks only the jobs that are not OK, with their word and reason, at most eight', () => {
+    const s = summarizeScheduledJobs([row('a', 'OK', 'ok'), row('b', 'Needs you', 'danger', 'The last run failed')])
+    expect(s.marks).toEqual([{ job: 'b', tone: 'danger', label: 'Needs you: The last run failed' }])
+    const many = summarizeScheduledJobs(Array.from({ length: 12 }, (_, i) => row(`j${i}`, 'Needs you', 'warn')))
+    expect(many.marks).toHaveLength(8)
+  })
+
+  it('all OK: N of N, no marks', () => {
+    const s = summarizeScheduledJobs([row('a', 'OK', 'ok'), row('b', 'OK', 'ok')])
+    expect(s).toMatchObject({ ok: 2, total: 2, failed: 0, marks: [] })
+  })
+})
