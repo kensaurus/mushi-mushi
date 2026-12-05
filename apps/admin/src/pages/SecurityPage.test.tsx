@@ -663,6 +663,29 @@ describe('made outside your migrations', () => {
     expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'd1', projectId: 'p1' }) }])
   })
 
+  it('no removal ever starts ticked, even one saved earlier: removing is always a fresh tick', async () => {
+    // A draft where one object was saved as "remove" (an earlier choice).
+    state.data = response({ findings: [{ ...driftFinding(), migration: DRIFT.replace('-- object: public.execute_sql | keep', '-- object: public.execute_sql | remove') }] })
+    render()
+    const boxes = [...host.querySelectorAll('[data-testid="security-drift-remove"]')] as HTMLInputElement[]
+    expect(boxes).toHaveLength(2)
+    expect(boxes.filter((b) => b.checked)).toEqual([])
+    expect(host.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toContain('Remove')
+  })
+
+  it('a database other apps share: the list is read-only, with no tick boxes, no Fix it and one line saying why', async () => {
+    state.data = response({ findings: [driftFinding()], sharedDatabase: { apps: ['hhtp', 'yen-yen'], elsewhere: 0 } })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.querySelectorAll('input[type="checkbox"][data-testid="security-drift-remove"]')).toHaveLength(0)
+    expect(row.querySelector('[data-testid="security-drift-objects"]')).toBeNull()
+    expect(button(row, 'Fix it')).toBeUndefined()
+    expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
+    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('public.execute_sql')
+    // Accepting it as it is stays possible.
+    expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
+  })
+
   it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
     const plan = fixAllPlan([finding({}), driftFinding()])
     expect(plan.fix.map((f) => f.reportId)).toEqual(['r1'])

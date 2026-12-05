@@ -593,6 +593,13 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   const newest = new Map<string, ExistingRow>()
   for (const r of existing) if (r.pattern_key && !newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
 
+  // Another app uses this Supabase project too: Mushi cannot tell which app owns a live-only
+  // object, so the drift draft keeps every object and no saved removal is applied (a read
+  // error counts as shared).
+  const sharedDb = await (async () => {
+    const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId).limit(1)
+    return Boolean(error) || ((data ?? []) as unknown[]).length > 0
+  })()
   const summaryFindings: SummaryFinding[] = []
   let filed = 0
   let reopened = 0
@@ -602,7 +609,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const prev = newest.get(found.key) ?? null
     // "Made outside your migrations": the objects a person chose to remove stay removed in the
     // fresh draft, so a scan never puts back what they chose (and a running fix is not undone).
-    const removed = found.ruleId === 'live_only' && found.migration ? driftRemoveOf(prev?.custom_metadata) : []
+    const removed = found.ruleId === 'live_only' && found.migration && !sharedDb ? driftRemoveOf(prev?.custom_metadata) : []
     const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
     const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     if (f.accepted) {
