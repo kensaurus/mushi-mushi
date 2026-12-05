@@ -358,6 +358,16 @@ export function cliCanCapture(version: string | null | undefined): boolean {
 }
 
 /**
+ * Pure: the console shows the update command under the runner line (WorkerUpdateHint) when the line
+ * says to update the CLI: an outdated computer whose CLI cannot capture yet, or (web) any outdated one.
+ */
+export function captureRunnerUpdate(r: Runner, version: string | null, web = false): { platform: string | null } | null {
+  if (r.state !== 'outdated') return null
+  if (!web && cliCanCapture(version)) return null
+  return { platform: r.platform ?? null }
+}
+
+/**
  * Pure: the one plain line about the computer that takes captures. `ready`
  * and `busy` say it runs there; the others say what is missing. `version` is
  * the online host's CLI version, which tells an old CLI apart from a computer
@@ -379,7 +389,7 @@ export function captureRunnerLine(r: Runner, version: string | null): string {
     case 'outdated':
       return cliCanCapture(version)
         ? `Your worker${on} needs Android Studio's emulator. Install it, then restart the worker.`
-        : `Update the Mushi CLI on${on || ' your computer'} (npm i -g @mushi-mushi/cli@latest), then restart the worker.`
+        : `The Mushi CLI on${on || ' your computer'} is too old to take captures. Update it there.`
   }
 }
 
@@ -402,7 +412,7 @@ export function webCaptureRunnerLine(r: Runner): string {
     case 'paused':
       return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
     case 'outdated':
-      return `Update the Mushi CLI on${on || ' your computer'} (npm i -g @mushi-mushi/cli@latest), then restart the worker.`
+      return `The Mushi CLI on${on || ' your computer'} is too old to open the pages. Update it there.`
   }
 }
 

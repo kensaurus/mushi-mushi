@@ -50,7 +50,7 @@ import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from '../lib/repo
 import { ReportsTable } from '../components/reports/ReportsTable'
 import { orderReportsByApp } from '../lib/reportsByApp'
 import { PAGE_SIZE, withLocallySeen, type ReportRow, type SortDir, type SortField } from '../components/reports/types'
-import { pluralize, pluralizeWithCount } from '../lib/format'
+import { pluralize, pluralizeWithCount, reportHeadline } from '../lib/format'
 import { DogfoodNarrativeBanner } from '../components/DogfoodNarrativeBanner'
 import { SdkConnectivityEmptyState } from '../components/SdkHealthSummary'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
@@ -1179,7 +1179,8 @@ export function ReportsPage() {
                 reportIds={[...selected]}
                 titleOf={(id) => {
                   const r = reports.find((x) => x.id === id)
-                  return r?.summary || r?.description?.slice(0, 80) || id.slice(0, 8)
+                  // The same headline the list row shows (ReportRowView), not the raw description.
+                  return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
                 }}
                 onStarted={reloadAll}
               />

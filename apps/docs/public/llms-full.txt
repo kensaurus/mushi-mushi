@@ -9295,6 +9295,30 @@ work and the console says why. Sign each agent in for the sandbox once with
 (more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
 may see). See [How local agents are isolated](/security/local-agents).
 
+#### Updating a worker
+
+The service runs the copy of the CLI that `install` found. On Linux and WSL2,
+`systemctl --user cat mushi-worker` shows its path in `ExecStart`. Update that
+copy, then restart the service:
+
+```bash
+# The service runs ~/.npm-global/lib/node_modules/@mushi-mushi/cli here, so update that prefix
+npm i -g --prefix ~/.npm-global @mushi-mushi/cli@latest
+systemctl --user restart mushi-worker
+mushi --version
+```
+
+A plain `npm i -g` installs into npm's current prefix. With nvm, or a Node
+unpacked in your home folder, that can be another folder: the new version lands
+there, the service keeps running the old one, and the Workers tab still shows
+the old version. Use the prefix from `ExecStart`. On Windows, run `npm i -g`,
+then stop the worker and start it again.
+
+A stop or restart is a clean stop. Units written by older CLIs report each one
+as "Failed with result 'exit-code'" (status 143); that is harmless. To silence
+it, add `SuccessExitStatus=143` under `[Service]` with
+`systemctl --user edit mushi-worker`.
+
 #### Several Cursor accounts on one worker
 
 When one Cursor account runs out of included usage, the worker can send new
@@ -18152,7 +18176,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `OPENAI_BASE_URL` | Optional | — | — |
 | `OPENAI_WEBHOOK_SECRET` | Optional | — | — |
 | `MUSHI_OPENAI_BASE_URL_ALLOWLIST` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. http://ollama:11434/v1. |
+| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. `http://ollama:11434/v1`. |
 | `MUSHI_OPENAI_MODEL` | Optional | — | The model that server serves, for every chat call (any name, e.g. qwen3.8:27b). |
 | `MUSHI_OPENAI_EMBEDDING_MODEL` | Optional | — | Its embedding model; must return 1536-dimension vectors. Unset = OpenAI's id. |
 | `MUSHI_OPENAI_MODEL_MAP` | Optional | — | Per-tier renames, which win over MUSHI_OPENAI_MODEL: gpt-6-luna=small,gpt-6.1-terra=large |
@@ -18266,7 +18290,7 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `MUSHI_PUBLIC_URL` | Optional | — | Public address of the stack. Caddy serves the console at / and the API under /functions/v1, /auth/v1, /rest/v1 and /storage/v1 on the same origin. A domain name (https://mushi.example.com) gets a certificate automatically. |
+| `MUSHI_PUBLIC_URL` | Optional | — | Public address of the stack. Caddy serves the console at / and the API under /functions/v1, /auth/v1, /rest/v1 and /storage/v1 on the same origin. A domain name (`https://mushi.example.com`) gets a certificate automatically. |
 | `MUSHI_SITE_ADDRESS` | Optional | — | — |
 | `POSTGRES_PASSWORD` | Required: generated | — | Required (generated) |
 | `JWT_SECRET` | Required: generated | — | — |
@@ -25021,7 +25045,7 @@ Five findings that belong together should ship as one change: one pull request, 
 1. Tick the findings on Bugs, then press **Fix selected together** on the bar above the list.
 2. Pick who fixes them:
    - **Your worker: _lane name_**: one of your own worker lanes for this app (`mushi work --daemon`). It takes the fix after what it is working on now.
-   - **Mushi cloud**: Mushi's cloud fix starts it now.
+   - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
 On Security, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
@@ -32299,7 +32323,7 @@ test up within a minute and the page follows it live. The status at the top of t
 shows your computer's state (online, busy, offline, paused, out of date) and, when it
 cannot run a test, the one command that fixes it with a copy button: `mushi work --daemon`
 to start an offline worker, `mushi worker install` the first time, or
-`npm i -g @mushi-mushi/cli@latest` (then restart the worker) when it is too old. A paused
+`npm i -g @mushi-mushi/cli@latest` (then restart the worker; see [Updating a worker](/sdks/cli#updating-a-worker)) when it is too old. A paused
 computer gets **Open Workers**, where you turn a lane back on. Pick **Look around, file nothing** to see where a visitor gets
 stuck, or **File what stops them** to turn each problem into a bug report.
 

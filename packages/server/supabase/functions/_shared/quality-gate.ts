@@ -318,13 +318,19 @@ function pathWords(path: string): string[] {
   return path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 }
 
-/** Path words that mean sign-in, permissions or money ("lesson" or "author" are not "sso" or "auth"). */
-const SENSITIVE_WORDS = new Set([
-  'auth', 'authn', 'authz', 'oauth', 'sso', 'saml', 'login', 'logout', 'signin', 'signup', 'session', 'sessions', 'password', 'passwords',
-  'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls', 'secret', 'secrets', 'crypto', 'payment', 'payments', 'billing', 'stripe',
-  'checkout', 'invoice', 'invoices', 'wallet', 'wallets', 'ledger', 'ledgers', 'subscription', 'subscriptions', 'purchase', 'purchases',
-  'revenuecat', 'paywall', 'iap', 'entitlement', 'entitlements',
+/**
+ * Path words that mean sign-in, permissions, secrets or money ("lesson" or "author" are not "sso" or
+ * "auth"). One set per area, so the risk line names the one a file touches (2026-12-05: "It changes the
+ * database, sign-in, permissions or payments" read as one vague list when an rls test path matched).
+ */
+const SIGN_IN_WORDS = new Set(['auth', 'authn', 'oauth', 'sso', 'saml', 'login', 'logout', 'signin', 'signup', 'session', 'sessions', 'password', 'passwords'])
+const PERMISSION_WORDS = new Set(['authz', 'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls'])
+const SECRET_WORDS = new Set(['secret', 'secrets', 'crypto'])
+const PAYMENT_WORDS = new Set([
+  'payment', 'payments', 'billing', 'stripe', 'checkout', 'invoice', 'invoices', 'wallet', 'wallets', 'ledger', 'ledgers',
+  'subscription', 'subscriptions', 'purchase', 'purchases', 'revenuecat', 'paywall', 'iap', 'entitlement', 'entitlements',
 ])
+const hasWord = (words: ReadonlySet<string>) => (p: string) => pathWords(p).some((w) => words.has(w))
 
 type HighRiskRule = { what: string } & ({ re: RegExp } | { test: (path: string) => boolean })
 
@@ -339,7 +345,10 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
     re: /(^|\/)(CLAUDE|AGENTS|GEMINI|COPILOT)\.md$|(^|\/)(\.cursor|\.claude|\.windsurf|\.mushi)\/|(^|\/)(\.cursorrules|\.windsurfrules|copilot-instructions\.md)$/i,
     what: 'instructions for coding agents',
   },
-  { test: (p) => pathWords(p).some((w) => SENSITIVE_WORDS.has(w)), what: 'sign-in, permissions or payments' },
+  { test: hasWord(SIGN_IN_WORDS), what: 'sign-in' },
+  { test: hasWord(PERMISSION_WORDS), what: 'permissions' },
+  { test: hasWord(SECRET_WORDS), what: 'secrets' },
+  { test: hasWord(PAYMENT_WORDS), what: 'payments' },
   {
     re: /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]+\.tf|config\.toml|vercel\.json|netlify\.toml|wrangler\.toml|firebase\.json|capacitor\.config\.[cm]?[jt]s(on)?|AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|app\.json|eas\.json)$|(^|\/)\.env[^/]*$/i,
     what: 'deploy and app configuration',
@@ -371,6 +380,11 @@ export function changeRisk(files: readonly ChangedFile[], complete: boolean): { 
   return { tier, high }
 }
 
+/** "a", "a and b", "a, b and c": the areas a change touches, in plain words. */
+function listWords(words: readonly string[]): string {
+  return words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
 export function riskCheck(files: readonly ChangedFile[], complete: boolean): QualityCheck {
   const { tier, high } = changeRisk(files, complete)
   if (!complete) {
@@ -382,7 +396,7 @@ export function riskCheck(files: readonly ChangedFile[], complete: boolean): Qua
       id: 'risk',
       status: 'needs_person',
       label: 'Risk: high',
-      detail: `It changes ${areas.join(', ')} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
+      detail: `It changes ${listWords(areas)} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
       evidence: { tier, high: high.slice(0, 20) },
     }
   }
