@@ -46,12 +46,7 @@ function plain(text: string | null, html: string | null): string {
     .replace(/&amp;/g, '&')
 }
 
-/**
- * The sign-in code (6 to 10 digits) a sign-in mail carries, preferring one
- * named as a code; else the token hash of a Supabase verify link. Null when
- * the mail holds neither. Never follows a link.
- */
-export function signInSecretFrom(text: string | null, html: string | null): SignInSecret | null {
+function secretOnce(text: string | null, html: string | null): SignInSecret | null {
   const body = plain(text, html)
   const named = body.match(/(?:code|otp|コード|código|code de|verification)[^0-9]{0,40}\b(\d{6,10})\b/i)
   if (named) return { code: named[1]! }
@@ -61,6 +56,23 @@ export function signInSecretFrom(text: string | null, html: string | null): Sign
   const hash = raw.match(/[?&]token_hash=([A-Za-z0-9_-]{16,200})/) ?? raw.match(/\/auth\/v1\/verify\?token=([A-Za-z0-9_-]{16,200})/)
   if (hash) return { tokenHash: hash[1]! }
   return null
+}
+
+/**
+ * The sign-in code (6 to 10 digits) a sign-in mail carries, preferring one
+ * named as a code; else the token hash of a Supabase verify link. A text part
+ * with no code does not hide a code that is only in the HTML. Null when the
+ * mail holds neither. Never follows a link.
+ */
+export function signInSecretFrom(text: string | null, html: string | null): SignInSecret | null {
+  // A text part that holds a code or a link wins. A text part with neither
+  // must not hide the HTML: that used to miss the code and the code route
+  // answered 502.
+  if (text?.trim()) {
+    const fromText = secretOnce(text, null)
+    if (fromText) return fromText
+  }
+  return secretOnce(null, html)
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
