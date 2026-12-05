@@ -99,7 +99,7 @@ function setup(options: Partial<FakeDbOptions> = {}): { db: FakeDb; app: FakeApp
   const db = makeFakeDb(
     {
       projects: [{ id: P1, name: 'tsumagoi', organization_id: ORG }],
-      project_settings: [{ project_id: P1, autofix_enabled: true }],
+      project_settings: [{ project_id: P1, autofix_enabled: true, autofix_mode: 'confident' }],
       project_repos: [{ project_id: P1 }],
       organization_members: [{ organization_id: ORG, user_id: 'u1', role: state.orgRole }],
       byok_keys: [
@@ -371,7 +371,7 @@ describe('GET spend-down: who sees what (a shared key pays for apps the caller c
       },
     })
     db.table('projects').push({ id: P2, name: 'secret-app', organization_id: ORG })
-    db.table('project_settings').push({ project_id: P2, autofix_enabled: true })
+    db.table('project_settings').push({ project_id: P2, autofix_enabled: true, autofix_mode: 'confident' })
     db.table('project_repos').push({ project_id: P2 })
     const meta = { source: 'spend_down', spend_down_key_id: SHARED, model_override: 'grok' }
     const created = new Date(Date.now() - 60_000).toISOString()
@@ -474,8 +474,8 @@ describe('GET spend-down with a universal key (ADR 0031)', () => {
           { id: P_Y, name: 'secret-other-org-app', organization_id: ORG_Y },
         ],
         project_settings: [
-          { project_id: P1, autofix_enabled: true },
-          { project_id: P_Y, autofix_enabled: true },
+          { project_id: P1, autofix_enabled: true, autofix_mode: 'confident' },
+          { project_id: P_Y, autofix_enabled: true, autofix_mode: 'confident' },
         ],
         project_repos: [{ project_id: P1 }, { project_id: P_Y }],
         organization_members: [
