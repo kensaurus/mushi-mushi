@@ -19,7 +19,7 @@ import { Details } from '../ui/Details'
 import { IconChevronDown, IconChevronUp, IconClose, IconExternalLink } from '../icons'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
-import { laneRunStatus, runOutcomeStatus } from './pipelineRunStatus'
+import { laneRunStatus, laneStateWord, runOutcomeStatus } from './pipelineRunStatus'
 import {
   durationLabel,
   LANE_MODES,
@@ -366,7 +366,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           {lane.name}
           {showApp && lane.projectName !== lane.name ? ` · ${lane.projectName}` : ''}
         </span>
-        <StatusPill status={pillStatus} label={state} />
+        <StatusPill status={pillStatus} label={laneStateWord(state)} />
         <span className="text-2xs text-fg-muted">
           {open && lane.repo ? `(${lane.repo}) · ` : ''}
           {laneCountsLine(lane)}
