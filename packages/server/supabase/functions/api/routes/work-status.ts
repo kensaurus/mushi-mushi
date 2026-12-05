@@ -37,6 +37,7 @@ import { cleanAccounts } from '../../_shared/work-telemetry.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { currentCursorLogin, cursorLoginView, isFinal, newCursorLogin, parseCursorAccount, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
+import { WORKER_UPDATE_DOCS_LABEL, WORKER_UPDATE_DOCS_URL } from '../../_shared/worker-update.ts'
 import { loadAgentCredits } from '../../_shared/agent-credits-load.ts'
 import type { AgentCreditsState } from '../../_shared/agent-credits.ts'
 import { deriveWorkerFlags, durationText, flagSummary, type FlagClaim, type FlagCreditExpiry, type FlagHost, type FlagLane, type FlagLocalRun, type WorkerFlag } from '../../_shared/work-flags.ts'
@@ -339,7 +340,7 @@ async function switchAccount(c: Ctx, deps: WorkStatusDeps): Promise<Response> {
   const account = parseCursorAccount(body?.account)
   if (!account) return err(c, 'VALIDATION_ERROR', 'Give the e-mail address of the Cursor account the machine should use.', 400)
   if (!canSwitch(host)) {
-    return err(c, 'CLI_TOO_OLD', `${host.hostname}'s Mushi CLI is too old to switch accounts from here. Update it there (npm i -g @mushi-mushi/cli@latest) and restart the worker, or run cursor-agent login on the machine.`, 409)
+    return err(c, 'CLI_TOO_OLD', `${host.hostname}'s Mushi CLI is too old to switch accounts from here. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}), or run cursor-agent login on the machine.`, 409)
   }
   const current = currentCursorLogin(parseStoredCursorLogin(host.cursor_login), now)
   const inFlight = !!current && !isFinal(current.state)

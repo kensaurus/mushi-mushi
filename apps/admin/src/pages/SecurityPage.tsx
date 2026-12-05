@@ -61,6 +61,7 @@ import {
   CHECK_LABEL,
   dayAfter,
   driftObjects,
+  sharedDatabaseLine,
   evidenceLine,
   findingAction,
   fixAllPlan,
@@ -412,6 +413,7 @@ export function SecurityPage() {
                 onChooseFix={(remove, reason) => chooseAndFix(f, remove, reason)}
                 onRetest={() => retest(f)}
                 onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
+                sharedDb={data?.sharedDatabase ?? null}
               />
             ))}
           </ul>
@@ -576,12 +578,15 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
   )
 }
 
-function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void }) {
-  const action = findingAction(f)
+function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
+  // A database other apps share: the drift list is read-only, with no Fix it (Mushi cannot tell who owns each object).
+  const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null
+  const action = driftReadOnly ? null : findingAction(f)
   const [reason, setReason] = useState('')
   // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
   const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration) : []
-  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set(objects.filter((o) => o.remove).map((o) => o.target)))
+  // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
+  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
   const [confirmFix, setConfirmFix] = useState(false)
   const [fixWhy, setFixWhy] = useState('')
   const changed = objects.some((o) => o.remove !== remove.has(o.target))
@@ -627,7 +632,15 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}
-      {objects.length > 0 && (
+      {objects.length > 0 && driftReadOnly && (
+        <div className="mt-2 text-sm" data-testid="security-drift-shared">
+          <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {objects.map((o) => <li key={o.target}><code className="text-xs">{o.target}</code></li>)}
+          </ul>
+        </div>
+      )}
+      {objects.length > 0 && !driftReadOnly && (
         <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
           <legend className="text-fg-secondary">Tick any that should not exist. Fix it drops those and writes the rest down as they are live.</legend>
           <ul className="mt-1 flex flex-col">

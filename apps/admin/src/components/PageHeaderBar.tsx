@@ -237,7 +237,7 @@ export function PageHeaderBar({
           // into ragged rows ("now" alone, then ?/link on a third line).
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 max-sm:order-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
             {children}
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 sm:ml-0">
+            <span className="ml-auto inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:ml-0">
               {hasHelp && helpTitle && helpWhatIsIt ? (
                 <PageHelpPopover
                   title={helpTitle}
