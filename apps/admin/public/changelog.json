@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-close-reason-on-pr",
+      "date": "2026-12-07",
+      "title": "Closing a fix PR can say why on GitHub",
+      "summary": "When you close a fix pull request from Mushi, you can also post your reason on the pull request, so people reading the repository see why it closed.",
+      "upgrade": {
+        "change": "Close PR has a new box, \"Also post the reason on the pull request\". It is off: unless you tick it, the reason stays a team note on the report, as before.",
+        "default": "opt-in",
+        "turnOff": "Leave the box unticked."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Close PR: tick \"Also post the reason on the pull request\" to leave the reason on GitHub as well (anyone who can see the repository reads it). If GitHub refuses the comment, the pull request is still closed and the console says so."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check reads a pull request's change from the base branch as it is now, so merging main into a PR no longer makes main's own changes look like the PR's."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check no longer treats a code file with a legal-sounding name as legal text, and counts visible text added to a button as its new screen-reader name."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-org-ai-keys",
       "date": "2026-12-07",
       "title": "A team's AI keys have their own page, and a dead key can be removed",

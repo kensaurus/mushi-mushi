@@ -30,7 +30,7 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(action: 'dismiss' | 'mark_fixed', onConfirm = vi.fn()) {
+async function render(action: 'dismiss' | 'mark_fixed' | 'close', onConfirm = vi.fn()) {
   await act(async () => {
     root.render(createElement(PipelineActionDialog, { pending: { action, fixIds: ['f1', 'f2'], reportIds: ['r1', 'r2'], target: '2 reports' }, busy: false, onConfirm, onCancel: vi.fn() }))
   })
@@ -60,5 +60,41 @@ describe('PipelineActionDialog close', () => {
     expect(onConfirm).toHaveBeenCalledWith('wont_fix', undefined)
     await render('mark_fixed')
     expect(document.body.querySelector('[data-testid="close-note"]')).toBeNull()
+  })
+})
+
+describe('PipelineActionDialog Close PR', () => {
+  const closeButton = () => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Close PR')
+  async function typeReason(text: string) {
+    const field = document.body.querySelector('[data-testid="pipeline-action-reason"]') as HTMLTextAreaElement
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const box = () => Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Also post the reason'))?.querySelector('input') as HTMLInputElement | undefined
+
+  it('posting the reason on GitHub is off unless ticked, and says who reads it', async () => {
+    const onConfirm = await render('close')
+    expect(box()).toBeDefined()
+    expect(box()!.checked).toBe(false)
+    expect(document.body.textContent).toContain('anyone who can see the repo reads it')
+    await typeReason('Folded into #1392')
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: false })
+  })
+
+  it('ticked, it asks to post the reason on the pull request', async () => {
+    const onConfirm = await render('close')
+    await typeReason('Folded into #1392')
+    await act(async () => box()!.click())
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: true })
+  })
+
+  it('other actions have no such box', async () => {
+    await render('dismiss')
+    expect(box()).toBeUndefined()
   })
 })

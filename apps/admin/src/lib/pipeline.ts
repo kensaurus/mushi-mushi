@@ -471,7 +471,7 @@ const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 
 /** Keep the fix on a held revert (ADR 0117) has its own route, in the quality gate's group. */
 const HELD_REVERTS_PATH = '/v1/admin/quality/held-reverts'
 
-async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string): Promise<ActionOutcome[]> {
+async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string, commentOnPr = false): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
   if (action === 'keep_fix' || action === 'unkeep_fix') {
     for (let i = 0; i < ids.length; i += 50) {
@@ -490,7 +490,7 @@ async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: 
       method: 'POST',
       scope: 'enumeration',
       // Requeue items are local worker runs, not fixes.
-      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason, ...automationField() }),
+      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason, ...(commentOnPr && action === 'close' ? { commentOnPr: true } : {}), ...automationField() }),
     })
     if (!res.ok || !res.data) {
       const message = res.error?.message ?? 'The request failed.'
@@ -556,7 +556,15 @@ export function sharedBlockReason(items: readonly Pick<PipelineItem, 'blocked'>[
 }
 
 /** Run one action on these fixes; every item gets its own result. `reportIds` lines up with `fixIds` (dismiss). */
-export async function runPipelineAction(action: PipelineAction, fixIds: string[], reason?: string, reportIds: Array<string | null> = [], note?: string): Promise<ActionOutcome[]> {
+export async function runPipelineAction(
+  action: PipelineAction,
+  fixIds: string[],
+  reason?: string,
+  reportIds: Array<string | null> = [],
+  note?: string,
+  /** Close only, opt-in: also post the reason on the pull request. */
+  opts: { commentOnPr?: boolean } = {},
+): Promise<ActionOutcome[]> {
   if (fixIds.length === 0) return []
   // `note`: the close picker's "Anything to add?", kept as a team note with each close.
   if (action === 'dismiss') return dismissReports(fixIds, reportIds, reason, 'dismissed', note)
@@ -573,7 +581,7 @@ export async function runPipelineAction(action: PipelineAction, fixIds: string[]
     const skipped = new Map(res.data.skipped.map((s) => [s.fixId, s.reason]))
     return fixIds.map((id) => (skipped.has(id) ? { id, ok: false, message: skipped.get(id)! } : { id, ok: true, message: 'Queued to merge.' }))
   }
-  return viaPipelineRoute(action, fixIds, reason)
+  return viaPipelineRoute(action, fixIds, reason, opts.commentOnPr === true)
 }
 
 /** "Run the merge queue now" for one app: per repo, whether a train left and, if not, why. */
