@@ -1,5 +1,12 @@
 # @mushi-mushi/core
 
+## 1.42.0
+
+### Minor Changes
+
+- 0aa4edc: New option `analytics.idleTimeoutMs`, off by default: idle tabs can stop counting. Set it (for example `1_800_000`, 30 minutes, the usual analytics session timeout) and a visible tab nobody has used for that long stops sending its once-a-minute session heartbeat, so an open, forgotten tab no longer stretches session length or sends a request every minute for as long as it stays open. The next click, key, scroll, touch or pointer move resumes it: the same session when its last request was within the timeout, otherwise a new session (a new session id and `session_start`). The same rule decides a tab that comes back from hidden or from the back/forward cache. Closing a tab that already went idle sends no `session_end`, so the idle stretch is not counted as time on the page. Values below 60,000 ms are raised to 60,000. Unset or `0` keeps the earlier behaviour exactly: a visible tab sends heartbeats for as long as it is open, and a tab back from hidden carries on its session.
+- ea0bea3: Widget switch (ADR 0122). The app's owner or admin can turn the widget off on the app's sites from the console (Health > Safety stops > Widget on your sites), for every SDK version or only listed versions. The Mushi operator can do the same for every app during an incident. The runtime config (`GET /v1/sdk/config`) then carries `paused`, and this SDK unmounts the widget, stops capture and polling, and stays off on that device until a later config lifts the pause (at most 24 hours without a fresh config confirming it). It fails open: a config that cannot be read never turns the widget off. Nothing changes unless someone turns the switch on. `runtimeConfig: false` opts a site out, as it does for every console setting.
+
 ## 1.41.0
 
 ### Minor Changes

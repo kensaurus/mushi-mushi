@@ -1,5 +1,26 @@
 # mushi-mushi
 
+## 1.42.0
+
+### Patch Changes
+
+- Updated dependencies [ea0bea3]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [c06a552]
+  - @mushi-mushi/cli@0.47.0
+  - @mushi-mushi/core@1.42.0
+  - @mushi-mushi/web@1.42.0
+
 ## 1.41.2
 
 ### Patch Changes
