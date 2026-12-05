@@ -39,15 +39,29 @@ const COMPARE_FILE_CAP = 300
  */
 export function filesFromCompare(
   body: unknown,
-): { files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null {
+): { files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean; headDate?: string } | null {
   const files = (body as { files?: unknown } | null)?.files
   if (!Array.isArray(files) || files.length >= COMPARE_FILE_CAP) return null
+  const headDate = headCommitDate(body)
   return {
+    ...(headDate ? { headDate } : {}),
     files: files
       .filter((f): f is { filename: string; status?: string; patch?: string } => typeof (f as { filename?: unknown })?.filename === 'string')
       .map((f) => ({ filename: f.filename, status: typeof f.status === 'string' ? f.status : 'modified', patch: typeof f.patch === 'string' ? f.patch : null })),
     complete: true,
   }
+}
+
+/**
+ * Pure: the head commit's committer date from a compare answer, only when the answer lists every
+ * commit (GitHub lists at most 250, oldest first, so the last one is the head only then).
+ */
+export function headCommitDate(body: unknown): string | undefined {
+  const b = body as { total_commits?: unknown; commits?: unknown } | null
+  if (!Array.isArray(b?.commits) || b.commits.length === 0) return undefined
+  if (typeof b.total_commits !== 'number' || b.total_commits !== b.commits.length) return undefined
+  const date = (b.commits[b.commits.length - 1] as { commit?: { committer?: { date?: unknown } } } | null)?.commit?.committer?.date
+  return typeof date === 'string' && Number.isFinite(Date.parse(date)) ? date : undefined
 }
 
 export function liveGithub(): PrCheckGithub {

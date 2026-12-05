@@ -52,6 +52,11 @@ export interface PrCheckInput {
   /** Fixes this pull request folds in; empty for a PR that lists none. */
   folded?: readonly FoldedFix[]
   files: readonly PrCheckFile[]
+  /**
+   * The head commit's date, when GitHub's compare answer gave it. A date-stamp key moved to within a
+   * day of it is a routine bump, not a fact to hold on. Absent, every date change holds.
+   */
+  headDate?: string | null
   /** False when GitHub had more files than Mushi read. */
   filesComplete: boolean
   screens: PrScreens
@@ -127,8 +132,19 @@ function ciConfigItem(files: readonly PrCheckFile[]): PrCheckItem {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[]): PrCheckItem {
-  const changes = factChanges(files)
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined): PrCheckItem {
+  const all = factChanges(files, { headDate })
+  const changes = all.filter((c) => !c.auto)
+  const bumps = all.filter((c) => c.auto)
+  if (changes.length === 0 && bumps.length > 0) {
+    return {
+      id: 'facts',
+      status: 'pass',
+      label: `Content facts: ${bumps.length} date ${bumps.length === 1 ? 'stamp' : 'stamps'} updated`,
+      detail: `Only a "last updated" date moved, to the day of the latest commit (${bumps[0]!.file}:${bumps[0]!.line}). Nothing to check.`,
+      facts: bumps.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
+    }
+  }
   if (changes.length === 0) return { id: 'facts', status: 'not_needed', label: 'Content facts: none changed', detail: 'No price, date, opening hours, legal text or plan limit changed.' }
   const first = changes[0]!
   const kind = (c: typeof first) => (c.why === 'legal' ? 'legal or tax text' : c.why === 'plan' ? 'a plan, price or limit' : 'a fact in the copy')
@@ -211,7 +227,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     ruleItem('comprehension', rules.hits, screenCode, rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files),
-    factsItem(files),
+    factsItem(files, input.headDate),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })

@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-content-facts-date-stamps",
+      "date": "2026-12-08",
+      "title": "Mushi check lets a routine \"last updated\" date through",
+      "summary": "A \"last updated\" date moved to the day of the pull request's latest commit is no longer held as a changed fact, and import lines in content files are no longer read as copy.",
+      "upgrade": {
+        "change": "Content facts passes, and still lists, a change whose only fact is a lastUpdated, updatedAt or modified date moved to within a day of the latest commit, with nothing else on that line changed. Any other date, price or limit change holds as before, and so does a stamp when GitHub does not report the latest commit's date.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off: a stamp set to any other day still holds."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Mushi check: a \"last updated\" date bumped to the day of the latest commit shows as a passed Content facts item with the change listed, instead of a hold."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check: import and export-from lines in content files are code, so a renamed import is no longer a changed fact."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-close-reason-on-pr",
       "date": "2026-12-07",
       "title": "Closing a fix PR can say why on GitHub",

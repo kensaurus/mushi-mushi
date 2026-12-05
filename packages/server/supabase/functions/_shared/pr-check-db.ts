@@ -56,7 +56,7 @@ export interface PrCheckGithub {
     repo: string,
     prNumber: number,
     range?: { baseRef: string; headSha: string },
-  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
+  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean; headDate?: string } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
   /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
   readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean; body: string | null } | null>
@@ -292,7 +292,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: files.headDate, screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -304,7 +304,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     screens = { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
 }
 
@@ -331,7 +331,7 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
   return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at } }
 }
 
-async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean } | null> {
+async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean; headDate: string | null } | null> {
   const listed = await gh.listFiles(token, row.repo, row.pr_number, row.base_ref ? { baseRef: row.base_ref, headSha: row.head_sha } : undefined)
   if (!listed) return null
   let read = 0
@@ -345,7 +345,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
     }
     files.push({ filename: f.filename, patch: f.patch, head })
   }
-  return { files, complete: listed.complete }
+  return { files, complete: listed.complete, headDate: listed.headDate ?? null }
 }
 
 /** Store the outcome and complete the check run. */
@@ -620,7 +620,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

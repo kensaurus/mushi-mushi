@@ -206,3 +206,25 @@ describe('the screens floor on upgrade (migration 20261205300000)', () => {
     expect(sql.indexOf('SET DEFAULT')).toBeGreaterThan(sql.indexOf('ADD COLUMN IF NOT EXISTS screens_floor'))
   })
 })
+
+describe('content facts item: a routine date stamp passes, with the rows shown', () => {
+  const bump = (from: string, to: string): PrCheckFile => ({
+    filename: 'src/content/public-docs/manifest.ts',
+    head: null,
+    patch: `@@ -603,1 +603,1 @@
+-    lastUpdated: "${from}",
++    lastUpdated: "${to}",`,
+  })
+  const facts = (files: PrCheckFile[], headDate?: string) =>
+    evaluatePrCheck({ files, filesComplete: true, headDate, screens: { state: 'none', why: 'n/a' }, policy }).checks.find((c) => c.id === 'facts')
+
+  it('passes a stamp moved to the head commit's day and still lists it', () => {
+    const item = facts([bump('2026-11-10', '2026-12-05')], '2026-12-05T09:12:00Z')
+    expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 date stamp updated' })
+    expect(item?.facts).toHaveLength(1)
+  })
+
+  it('holds the same change when the head commit's date is unknown', () => {
+    expect(facts([bump('2026-11-10', '2026-12-05')])).toMatchObject({ status: 'fail' })
+  })
+})

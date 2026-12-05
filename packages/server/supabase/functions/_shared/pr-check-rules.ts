@@ -747,6 +747,40 @@ export interface FactChange {
   after: string
   facts: { removed: string[]; added: string[] }
   why: 'legal' | 'plan' | 'copy'
+  /**
+   * A date-metadata key (lastUpdated, updatedAt, modified...) moved to within a day of the head
+   * commit, with nothing else on its line changed: a routine bump, shown as information, never a hold.
+   */
+  auto?: boolean
+}
+
+/** A line that only sets when something was last changed: `lastUpdated: "2026-12-05",`. */
+const DATE_META_LINE = /^\s*["']?(?:last_?updated|updated_?at|date_?modified|modified(?:_?at)?|last_?modified)["']?\s*[:=]/i
+const ISO_DAY = /\b\d{4}-\d{2}-\d{2}\b/g
+const DAY_MS = 86_400_000
+
+/** Import and export-from lines are code, never copy (`import { extractToc } from "../utils/extract-toc"`). */
+const MODULE_LINE = /^\s*(?:import\b|export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\b)/
+
+/**
+ * Pure: the facts of one hunk changed only as a routine date bump. Every line that carries a fact
+ * is a date-metadata line, it reads the same with its dates masked as a line on the other side,
+ * and every new date is within a day of the head commit (lead ruling 2026-12-05). A price,
+ * version or any other change on such a line keeps it a fact.
+ */
+function autoDateBump(before: readonly string[], after: readonly string[], fresh: readonly string[], headDate: string | null | undefined): boolean {
+  if (!headDate || fresh.length === 0) return false
+  const head = Date.parse(headDate)
+  if (!Number.isFinite(head)) return false
+  const mask = (l: string) => l.replace(ISO_DAY, '<day>').replace(/\s+/g, ' ').trim()
+  const carrying = (lines: readonly string[]) => lines.filter((l) => factsIn(l).length > 0)
+  const b = carrying(before)
+  const a = carrying(after)
+  if (b.length === 0 || a.length !== b.length) return false
+  if (![...a, ...b].every((l) => DATE_META_LINE.test(l))) return false
+  const masked = new Set(b.map(mask))
+  if (!a.every((l) => masked.has(mask(l)))) return false
+  return fresh.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && Math.abs(Date.parse(`${x}T00:00:00Z`) - head) <= DAY_MS)
 }
 
 const SHOWN = (l: string) => cut(l).slice(0, 140)
@@ -757,7 +791,7 @@ const SHOWN = (l: string) => cut(l).slice(0, 140)
  * copy files) a fact added. Legal text holds on any change. Code comments and
  * test files never count.
  */
-export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
+export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: string | null } = {}): FactChange[] {
   const out: FactChange[] = []
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
@@ -777,7 +811,7 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
     let added: Array<{ n: number; text: string }> = []
     const flush = () => {
       if (removed.length === 0 && added.length === 0) return
-      const code = (l: string) => /^\s*(\/\/|\*|\/\*|#)/.test(l)
+      const code = (l: string) => /^\s*(\/\/|\*|\/\*|#)/.test(l) || MODULE_LINE.test(l)
       const before = removed.filter((l) => !code(l))
       const after = added.filter((a) => !code(a.text))
       // In plan and limit configuration every number is a fact (`reports: 50`).
@@ -806,6 +840,7 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
           after: SHOWN(after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text ?? '(removed)'),
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
+          ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
         })
       }
       removed = []
