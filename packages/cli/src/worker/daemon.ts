@@ -789,7 +789,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // ADR 0109: a follow-up runs on a Cursor account too; with none free it waits like a claim.
       const fuAgent = laneAgent(lane)
       const fuAccount = chooseAccount(fuAgent, model(c.model, fuAgent))
-      const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
+      // This machine and lane (release 5): the server judges their sandbox, not every machine of the key.
+      const whoAsks = `?hostId=${encodeURIComponent(deps.host.hostId)}&laneId=${encodeURIComponent(lane.serverId)}`
+      const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups${whoAsks}`)
       if (!listed) lane.nextFollowupAt = now + Math.min(IDLE_MS, 5 * 60_000)
       else if (listed.ok && listed.data.fixes.length > 0) startFollowup(lane, listed.data.fixes[0]!, fuAgent, fuAccount && 'acct' in fuAccount ? fuAccount.acct : null)
       else {
