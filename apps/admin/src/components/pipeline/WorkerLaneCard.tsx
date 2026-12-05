@@ -15,10 +15,11 @@ import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Input, SelectField, Toggle } from '../ui'
+import { Details } from '../ui/Details'
 import { IconChevronDown, IconChevronUp, IconClose, IconExternalLink } from '../icons'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
-import { laneRunStatus, runOutcomeStatus } from './pipelineRunStatus'
+import { laneRunStatus, laneStateWord, runOutcomeStatus } from './pipelineRunStatus'
 import {
   durationLabel,
   LANE_MODES,
@@ -201,14 +202,18 @@ function RunDetail({ run, testId, stale = false }: { run: RunTelemetry | undefin
           {run.model ? ` · ${run.model}` : ''}
         </span>
       </p>
+      {/* The run's own lines (install step, run folder, fix id) are for someone debugging the run,
+          one click away (live walk 2026-12-05: raw ids and paths in the status). */}
       {run.log.length > 0 && (
-        <ol className={`rounded-sm ${CHIP_TONE.neutral} px-2 py-px font-mono text-2xs`} aria-label="Last log lines">
-          {run.log.map((line, i) => (
-            <li key={i} className="wrap-anywhere">
-              {line}
-            </li>
-          ))}
-        </ol>
+        <Details summary={`Last log lines (${run.log.length})`} className="text-2xs" testId={`${testId}-log`}>
+          <ol className={`rounded-sm ${CHIP_TONE.neutral} px-2 py-px font-mono text-2xs`} aria-label="Last log lines">
+            {run.log.map((line, i) => (
+              <li key={i} className="wrap-anywhere">
+                {line}
+              </li>
+            ))}
+          </ol>
+        </Details>
       )}
     </div>
   )
@@ -363,7 +368,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           {lane.name}
           {showApp && lane.projectName !== lane.name ? ` · ${lane.projectName}` : ''}
         </span>
-        <StatusPill status={pillStatus} label={state} />
+        <StatusPill status={pillStatus} label={laneStateWord(state)} />
         <span className="text-2xs text-fg-muted">
           {open && lane.repo ? `(${lane.repo}) · ` : ''}
           {laneCountsLine(lane)}
