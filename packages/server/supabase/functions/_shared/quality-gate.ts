@@ -567,6 +567,35 @@ function patchLines(patch: string): { added: string[]; removed: string[] } {
   return { added, removed }
 }
 
+/** An element written on one line with text or an expression inside it: `<span …>{label}</span>`, `<b>Menu</b>`. */
+const TEXT_CHILD = /<([A-Za-z][\w.]*)\b[^<>]*>([^<>]+)<\/\1>/
+
+/**
+ * Names given back as visible text: in each hunk that removes aria-label / aria-labelledby / alt,
+ * the added one-line elements that hold text or an expression, up to the names that hunk removed.
+ * Text added elsewhere in the file never excuses a removal.
+ */
+function textNamesGivenBack(patch: string): number {
+  let total = 0
+  for (const hunk of patch.split(/\n(?=@@ )/)) {
+    let removedNames = 0
+    let addedNames = 0
+    let texts = 0
+    for (const raw of hunk.split('\n')) {
+      if (raw.startsWith('+++') || raw.startsWith('---')) continue
+      if (raw.startsWith('-')) removedNames += raw.match(A11Y_ATTR)?.length ?? 0
+      else if (raw.startsWith('+')) {
+        addedNames += raw.match(A11Y_ATTR)?.length ?? 0
+        // One-line elements are short; a long line (minified, data) is never read as a label.
+        const m = raw.length <= 500 ? raw.slice(1).match(TEXT_CHILD) : null
+        if (m && /[\p{L}{]/u.test((m[2] ?? '').trim())) texts++
+      }
+    }
+    total += Math.min(texts, Math.max(0, removedNames - addedNames))
+  }
+  return total
+}
+
 function cut(line: string): string {
   const t = line.trim()
   return t.length > 160 ? `${t.slice(0, 159)}…` : t
@@ -589,9 +618,11 @@ export function designRuleHits(files: readonly ChangedFile[], policy: Pick<Quali
         }
       }
     }
-    // A screen-reader name removed and not given back in the same file.
+    // A screen-reader name removed and not given back in the same file. Visible text added as the
+    // control's child in the same hunk is a name too, and a better one (WCAG 2.5.3, label in name):
+    // `aria-label={t('nav.menu')}` replaced by `<span>{t('nav.menu')}</span>` (tsumagoi #1517).
     const count = (lines: string[]) => lines.reduce((n, l) => n + (l.match(A11Y_ATTR)?.length ?? 0), 0)
-    const lost = count(removed) - count(added)
+    const lost = count(removed) - count(added) - textNamesGivenBack(f.patch)
     if (lost > 0 && CODE_UI.test(f.filename)) {
       const example = removed.find((l) => A11Y_ONE.test(l)) ?? ''
       hits.push({ rule: 'a11y-name-removed', severity: 'error', file: f.filename, line: cut(example), message: `Removes ${lost} screen-reader ${lost === 1 ? 'name' : 'names'} (aria-label or alt) without a replacement.` })
