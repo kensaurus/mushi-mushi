@@ -23,7 +23,6 @@ import {
   pathRisk,
   qualityAllows,
   qualityPolicyFromRow,
-  riskCheck,
   QUALITY_POLICY_DEFAULTS,
   riskCheck,
   type ChangedFile,
@@ -260,11 +259,11 @@ describe('risk by path', () => {
     expect(pathRisk('src/pages/miracle.tsx').tier).toBe('medium')
   })
 
-  it('names each high-risk area once, joined with "and", so a list never runs into "sign-in, permissions or payments"', () => {
+  it('names each high-risk area once, joined with "and"', () => {
     const two = riskCheck([f('supabase/functions/auth/session.ts'), f('supabase/migrations/1.sql')], true).detail
-    expect(two).toBe('It changes the database and code for sign-in, permissions or payments (supabase/functions/auth/session.ts and 1 more), so a person looks first, whichever model wrote it.')
+    expect(two).toBe('It changes sign-in and the database (supabase/functions/auth/session.ts and 1 more), so a person looks first, whichever model wrote it.')
     const three = riskCheck([f('src/lib/auth.ts'), f('supabase/migrations/1.sql'), f('.github/workflows/ci.yml')], true).detail
-    expect(three).toContain('It changes the database, CI and code for sign-in, permissions or payments (')
+    expect(three).toContain('It changes sign-in, the database and CI (')
     expect(riskCheck([f('supabase/migrations/1.sql')], true).detail).toContain('It changes the database (supabase/migrations/1.sql)')
   })
 
