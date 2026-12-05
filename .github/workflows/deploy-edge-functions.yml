@@ -41,6 +41,8 @@ on:
     paths:
       - 'packages/server/supabase/functions/**'
       - 'packages/server/supabase/config.toml'
+      - 'packages/server/supabase/templates/**'
+      - 'scripts/check-auth-email-drift.mjs'
       - '.github/workflows/deploy-edge-functions.yml'
       - 'scripts/deploy-edge-function.mjs'
       - 'scripts/edge-fns-affected.mjs'
@@ -244,6 +246,17 @@ jobs:
             | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success -f environment=production > /dev/null
           echo "::notice::Recorded deployment $id for $GITHUB_SHA"
+
+      # The live auth email setup must match the repo (2026-12-05): the hosted project ignores
+      # config.toml, and a confirmation template left on the old console path broke every
+      # sign-up link from 2026-12-03. Runs on every deploy and nightly; prints names and hashes
+      # only. Fix a red run with `node scripts/check-auth-email-drift.mjs --apply`.
+      - name: Auth email templates match the live project
+        if: ${{ !cancelled() }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/check-auth-email-drift.mjs
 
       # Tell the Kensaurus Slack (2026-11-17): #releases when it is live, #alerts when it failed.
       # Never fails the deploy; a missing secret skips it.
