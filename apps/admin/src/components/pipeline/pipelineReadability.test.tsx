@@ -135,7 +135,9 @@ afterEach(() => {
 // text-* class (or the components.css rule for nav classes), resolved through the real tokens.
 const THEME = readFileSync(join(ADMIN, 'src/styles/theme-tokens.css'), 'utf8')
 const COMPONENTS = readFileSync(join(ADMIN, 'src/styles/components.css'), 'utf8')
-const token = (name: string): string | null => THEME.match(new RegExp(`${name}:\s*([^;]+);`))?.[1]?.trim() ?? null
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const token = (name: string): string | null =>
+  THEME.match(new RegExp(String.raw`${escapeRe(name)}:\s*([^;]+);`))?.[1]?.trim() ?? null
 // text-sm is Tailwind's own step (0.875rem); the theme overrides the smaller ones.
 const SIZES: Record<string, string> = {
   'text-sm': token('--text-sm') ?? '0.875rem',
@@ -152,7 +154,7 @@ const rem = (v: string): number => {
 }
 
 function declaration(css: string, selector: string): string {
-  const body = css.match(new RegExp(`(?:^|\n)${selector.replace('.', '\.')} \{([^}]*)\}`))?.[1]
+  const body = css.match(new RegExp(String.raw`(?:^|\n)${escapeRe(selector)} \{([^}]*)\}`))?.[1]
   const size = body?.match(/font-size:\s*([^;]+);/)?.[1]?.trim()
   if (!size) throw new Error(`no font-size on ${selector}`)
   return size

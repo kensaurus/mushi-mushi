@@ -21,7 +21,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -34,11 +34,12 @@ export function publishablePackages(root = ROOT) {
   const ignored = new Set(config.ignore ?? [])
   const found = []
   const walk = (dir) => {
-    for (const entry of readdirSync(dir)) {
+    for (const dirent of readdirSync(dir, { withFileTypes: true })) {
+      const entry = dirent.name
       if (entry === 'node_modules' || entry === 'dist' || entry === '.turbo') continue
       const full = join(dir, entry)
-      if (statSync(full).isDirectory()) walk(full)
-      else if (entry === 'package.json') {
+      if (dirent.isDirectory()) walk(full)
+      else if (entry === 'package.json' && dirent.isFile()) {
         let pkg
         try { pkg = JSON.parse(readFileSync(full, 'utf8')) } catch { continue }
         if (pkg.private === true || !pkg.name || !pkg.version || ignored.has(pkg.name)) continue

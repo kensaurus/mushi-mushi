@@ -60,7 +60,10 @@ export interface PrCheckFile {
 // Which files
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_PATH = /(^|\/)(__tests__|__mocks__|tests?|e2e|fixtures|stories)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$/i
+/** A test folder anywhere in the path, or a test/spec/story file name. */
+const TEST_DIR = /(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|fixtures|stories)\//i
+const TEST_FILE = /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/i
+const TEST_PATH = { test: (path: string): boolean => TEST_DIR.test(path) || TEST_FILE.test(path) }
 /** Screen code the JSX/HTML scanner can read. */
 const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
 /** Source code that can run against a database at runtime (migrations excluded). */

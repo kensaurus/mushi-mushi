@@ -225,7 +225,8 @@ const STATUS_WORD: Record<PrCheckItemStatus, string> = { pass: 'OK', fail: 'Need
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 /** Text from the PR (file names, lines) never breaks out of the table or a code span. */
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' ')
+const cell = (s: string) =>
+  s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' ')
 
 /** The check run's title, summary and detail text. */
 export function checkRunOutput(

@@ -107,6 +107,11 @@ describe('conclusionFor and the override', () => {
     const out = checkRunOutput({ outcome: 'hold', checks: [{ id: 'comprehension', status: 'fail', label: 'a | b', detail: 'line\nbreak `tick`' }], reasons: ['r'] }, { mode: 'block', override: null, detailsUrl: 'u' })
     expect(out.summary).toContain('| a \\| b | Needs you | line break \'tick\' |')
   })
+
+  it('escapes a backslash first, so a name ending in one cannot unescape the cell bar', () => {
+    const out = checkRunOutput({ outcome: 'hold', checks: [{ id: 'comprehension', status: 'fail', label: 'dir\\', detail: 'a\\|b' }], reasons: ['r'] }, { mode: 'block', override: null, detailsUrl: 'u' })
+    expect(out.summary).toContain('| dir\\\\ | Needs you | a\\\\\\|b |')
+  })
 })
 
 describe('the policy fields of Mushi check', () => {
