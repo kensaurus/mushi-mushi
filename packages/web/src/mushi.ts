@@ -1395,6 +1395,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     log.debug('Applied runtime SDK config', { version: runtime.version });
   }
 
+  // The handle init hands out (isolatePublicApi wraps `sdk`): the widget switch
+  // compares it with the live instance before it unmounts anything.
+  let publicHandle: MushiSDKInstance | null = null;
+
   if (shouldUseRuntimeConfig(config)) {
     const cached = readCachedRuntimeConfig(config.projectId);
     // Apply cached config synchronously before first paint so the
@@ -1411,7 +1415,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           writeWidgetPause(config.projectId);
           log.info('Widget turned off from the Mushi console; unmounting', { version: MUSHI_SDK_VERSION });
           // Only the live instance: one already destroyed or replaced stays as it is.
-          if (instance === sdk) Mushi.destroy();
+          if (publicHandle && instance === publicHandle) Mushi.destroy();
           return;
         }
         clearWidgetPause(config.projectId);
@@ -2451,7 +2455,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       },
     });
 
-  return isolatePublicApi(sdk);
+  publicHandle = isolatePublicApi(sdk);
+  return publicHandle;
 }
 
 function resolveApiEndpoint(config: Pick<MushiConfig, 'apiEndpoint'>): string {

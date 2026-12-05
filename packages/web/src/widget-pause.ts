@@ -15,7 +15,10 @@
  *              anything, and a remembered pause expires after 24 hours.
  */
 
-/** How long a remembered pause holds without a fresh config confirming it. */
+/**
+ * How long a remembered pause holds without a fresh config confirming it.
+ * @internal Exported for tests.
+ */
 export const WIDGET_PAUSE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** True when the config's `paused` covers this SDK version (no list = every version). */
