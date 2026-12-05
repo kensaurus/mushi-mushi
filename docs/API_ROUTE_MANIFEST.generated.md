@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **987** routes.
+> Generated: 2026-12-05 · **991** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 514 |
+| `jwtAuth` | 518 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -382,6 +382,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/plugins/:slug/test-event` | `jwtAuth` | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | GET | `/v1/admin/plugins/dispatch-log` | `jwtAuth` | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | GET | `/v1/admin/portfolio` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dashboard.ts` |
+| POST | `/v1/admin/pr-checks/:id/override` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
+| POST | `/v1/admin/pr-checks/:id/recheck` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/privacy-status` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | GET | `/v1/admin/projects` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | POST | `/v1/admin/projects` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
@@ -469,6 +471,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/keys/rotate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | GET | `/v1/admin/projects/:id/local-followups` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| GET | `/v1/admin/projects/:id/pr-checks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
+| POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
