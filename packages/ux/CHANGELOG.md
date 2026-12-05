@@ -1,5 +1,12 @@
 # @mushi-mushi/ux
 
+## 0.7.0
+
+### Minor Changes
+
+- 158e090: A phone capture of an app with no web view (React Native, Flutter, Kotlin) now opens each screen by the app's own link instead of taking only the launch screen. The worker reads the link scheme the installed app answers, opens Mushi's planned routes and an Expo Router app's own routes (`am start -a VIEW -d <scheme>://<path>`), and marks a screen that opened as another one (a sign-in or onboarding gate) as not checked. `mushi-ux upload` keeps a screen with a `not-checked.txt` next to its picture, never scores it, and closes it with the reason. A repo's own Maestro flow still runs first when it has one.
+- 158e090: `mushi-ux upload --confirm-changed`: for a fix's branch capture (pages keyed `/__base__…` and `/__head__…`), ask the judge a second time on both sides of every pair whose picture changed, before the run closes, so a drop never rests on one judgment (ADR 0112).
+
 ## 0.6.0
 
 ### Minor Changes

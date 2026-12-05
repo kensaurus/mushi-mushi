@@ -1,17 +1,10 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.41",
     "headline": null,
     "pending": false,
     "versions": [
+      "1.41.2",
       "1.41.1",
       "1.41.0"
     ],
@@ -31,7 +24,7 @@
       },
       {
         "name": "mushi-mushi",
-        "version": "1.41.1"
+        "version": "1.41.2"
       }
     ]
   },
@@ -1529,6 +1522,21 @@
       {
         "name": "@mushi-mushi/web",
         "version": "1.0.0"
+      }
+    ]
+  },
+  {
+    "majorMinor": "0.46",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.46.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.46.0"
       }
     ]
   },
@@ -3259,6 +3267,10 @@
         "version": "0.7.0"
       },
       {
+        "name": "@mushi-mushi/ux",
+        "version": "0.7.0"
+      },
+      {
         "name": "@mushi-mushi/vue",
         "version": "0.7.0"
       },
@@ -3277,6 +3289,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.23",
       "0.6.22",
       "0.6.21",
       "0.6.20",
@@ -3386,7 +3399,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.22"
+        "version": "0.6.23"
       },
       {
         "name": "mushi-mushi",
