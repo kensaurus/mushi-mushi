@@ -91,7 +91,7 @@ describe('Switch account, on the daemon', () => {
     await daemon.tick()
     expect(set).toEqual(['dev@example.com'])
     expect(sw.started).toEqual([[RID, 'dev@example.com']])
-    expect(logs.join('\n')).toMatch(/set the Cursor account to k\*\*\*@g\*\*\*\.com/)
+    expect(logs.join('\n')).toMatch(/set the Cursor account to d\*\*\*@e\*\*\*\.com/)
     expect(logs.join('\n')).not.toContain('dev@example.com')
     await daemon.tick()
     const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { status: { checks: { cursor: { account: string } } } }

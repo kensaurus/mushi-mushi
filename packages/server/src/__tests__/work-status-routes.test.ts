@@ -270,7 +270,9 @@ describe('Switch the Cursor account from the console', () => {
     expect(JSON.stringify(s.db.table('work_hosts')[0]!.status)).not.toContain('cursor.com')
     const lanes = await s.app.call('GET', '/v1/admin/work/lanes', console_('u1'))
     expect(JSON.stringify(lanes.body)).not.toContain('cursor.com/login')
-    expect(lanes.body.data.hosts[0]).toMatchObject({ cursorAccount: 'dev@example.com', canSwitchAccount: true, cursorLogin: { state: 'link_ready' } })
+    // 2026-12-05: masked for the owner too; the full address is only in the owner's switch read (above).
+    expect(lanes.body.data.hosts[0]).toMatchObject({ cursorAccount: 'd***@e***.com', canSwitchAccount: true, cursorLogin: { state: 'link_ready', account: 'd***@e***.com' } })
+    expect(JSON.stringify(lanes.body)).not.toContain('dev@example.com')
     const asAdmin = await s.app.call('GET', '/v1/admin/work/lanes', console_('u3'))
     expect(asAdmin.body.data.hosts[0].cursorAccount).toBe('d***@e***.com')
     const stats = await s.app.call('GET', '/v1/admin/work/stats', console_('u1'))

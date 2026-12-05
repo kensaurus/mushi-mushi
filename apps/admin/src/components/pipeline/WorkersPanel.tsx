@@ -247,7 +247,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
           <>
             <StatusPill status={stale ? 'idle' : curMeta.status} label={curMeta.text} />
             <span>
-              {cur.account ? `(${maskEmail(cur.account)}) ` : ''}checked {durationLabel(cur.ageSec + lag)} ago{cur.detail ? `: "${cur.detail}"` : ''}
+              {cur.account ? `(${maskEmail(cur.account)}) ` : ''}checked {durationLabel(cur.ageSec + lag)} ago{cur.detail ? `: "${maskEmail(cur.detail)}"` : ''}
             </span>
           </>
         ) : (
