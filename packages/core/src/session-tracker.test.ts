@@ -544,3 +544,99 @@ describe('session cadence while reading', () => {
     destroySessionTracker();
   });
 });
+
+// An open tab nobody touched sent a heartbeat a minute for as long as it stayed
+// open (a console tab measured 2026-12-05: 90 after its user left). Sessions
+// end after 30 minutes without input, the standard analytics session timeout.
+describe('idle tabs stop counting after 30 minutes', () => {
+  type Sent = { kind: string; ts: string; session_id: string };
+  const sent = (client: MushiApiClient): Sent[] =>
+    (client.postSessionEvent as ReturnType<typeof vi.fn>).mock.calls.map(([p]: [Sent]) => p);
+  const MIN = 60_000;
+  const T0 = Date.parse('2026-10-15T09:00:00.000Z');
+  const input = (type = 'pointerdown') => window.dispatchEvent(new Event(type));
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(T0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a visible tab nobody touches sends no heartbeat after 30 minutes', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+
+    vi.advanceTimersByTime(120 * MIN);
+
+    const events = sent(client);
+    // Before: 120 heartbeats in two hours.
+    expect(events.filter((e) => e.kind === 'session_heartbeat')).toHaveLength(29);
+    expect(Math.max(...events.map((e) => Date.parse(e.ts)))).toBeLessThan(T0 + 30 * MIN);
+    destroySessionTracker();
+  });
+
+  it('keeps heartbeating while someone uses the page', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+
+    for (let i = 0; i < 12; i++) {
+      vi.advanceTimersByTime(10 * MIN);
+      input('pointermove');
+    }
+
+    expect(sent(client).filter((e) => e.kind === 'session_heartbeat').length).toBeGreaterThanOrEqual(115);
+    destroySessionTracker();
+  });
+
+  it('input soon after the stop carries on the same session', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+    const first = sent(client)[0].session_id;
+
+    vi.advanceTimersByTime(40 * MIN); // stopped at 30 min; last request at 29 min
+    const before = sent(client).length;
+    input('keydown');
+    vi.advanceTimersByTime(MIN + 1);
+
+    const after = sent(client).slice(before);
+    expect(after.map((e) => e.kind)).toEqual(['session_heartbeat']);
+    expect(after[0].session_id).toBe(first);
+    destroySessionTracker();
+  });
+
+  it('input long after the stop starts a new session', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+    const first = sent(client)[0].session_id;
+
+    vi.advanceTimersByTime(3 * 60 * MIN);
+    const before = sent(client).length;
+    input();
+
+    const after = sent(client).slice(before);
+    expect(after.map((e) => e.kind)).toEqual(['session_start']);
+    expect(after[0].session_id).not.toBe(first);
+    expect(sessionStorage.getItem('mushi_session_id')).toBe(after[0].session_id);
+    destroySessionTracker();
+  });
+
+  it('closing a tab that went idle sends no session_end, so the idle time is not counted', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client });
+
+    vi.advanceTimersByTime(3 * 60 * MIN);
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(sent(client).some((e) => e.kind === 'session_end')).toBe(false);
+    destroySessionTracker();
+  });
+});

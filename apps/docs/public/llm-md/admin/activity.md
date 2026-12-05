@@ -36,6 +36,12 @@ counts for the same window.
 
 The window is fixed at **30 days**.
 
+**Idle tabs stop counting after 30 minutes.** A session's length runs from its first
+request to its last. An open tab sends a heartbeat each minute only while someone has
+used the page in the last 30 minutes. A tab left alone longer goes quiet, and its session
+ends at the last heartbeat. When the visitor comes back, the same session carries on if its
+last request was under 30 minutes ago; otherwise a new session starts.
+
 ---
 
 ## Data source
