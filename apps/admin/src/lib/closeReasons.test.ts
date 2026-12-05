@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonSentryNotice } from './closeReasons'
+import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonSentryNotice, duplicateOfId } from './closeReasons'
 
 describe('close reasons', () => {
   it('quick closes leave out only grouping', () => {
@@ -29,5 +29,20 @@ describe('close reasons and Sentry', () => {
     for (const r of ['not_reproducible', 'duplicate', 'spam', 'false_alarm', '']) {
       expect(closeReasonSentryNotice(r)).toContain('stays open')
     }
+  })
+})
+
+// Triage 2026-12-05: "Same as another report" said "group it first" and nothing could group a report.
+describe('same as which report', () => {
+  const OTHER = '13265c4d-0000-4000-8000-000000000001'
+  const SELF = '3718d130-0000-4000-8000-000000000002'
+  it('reads the id from a console link or a bare id', () => {
+    expect(duplicateOfId(`https://mushi.kensaur.us/reports/${OTHER}?tab=triage`, SELF)).toBe(OTHER)
+    expect(duplicateOfId(` ${OTHER.toUpperCase()} `, SELF)).toBe(OTHER)
+  })
+  it('refuses text with no id, and the report itself', () => {
+    expect(duplicateOfId('13265c4d', SELF)).toBeNull()
+    expect(duplicateOfId('', SELF)).toBeNull()
+    expect(duplicateOfId(SELF, SELF)).toBeNull()
   })
 })
