@@ -139,7 +139,7 @@ async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   try {
     out = (await deps.probes.qaCode(projectId)) as typeof out
   } catch (e) {
-    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${(e instanceof Error ? e.message : 'no answer').slice(0, 160)}`, 502)
+    return jsonError(c, 'UPSTREAM_ERROR', `Could not reach the QA mailbox: ${e instanceof Error ? e.message.slice(0, 160) : 'no answer'}`, 502)
   }
   if (out.error) return jsonError(c, 'UPSTREAM_ERROR', out.error, 502)
   // Who asked, never the code.

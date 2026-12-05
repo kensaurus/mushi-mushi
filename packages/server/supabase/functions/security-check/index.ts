@@ -87,7 +87,7 @@ const probeDeps: ProbeRunDeps = {
       const r = await publicFetch(url, { jsonPost: { body, headers, ...(authorization ? { authorization } : {}) }, timeoutMs: PROBE_TIMEOUT_MS, maxBytes: 256 * 1024, accept: 'application/json, text/plain;q=0.9, */*;q=0.5' })
       return { status: r.status, text: r.text }
     } catch (e) {
-      return { error: String((e as Error)?.message ?? e).slice(0, 160) }
+      return { error: e instanceof Error ? e.message.slice(0, 160) : 'no answer' }
     }
   },
   fetchText: async (url) => {
@@ -131,7 +131,7 @@ const probeDeps: ProbeRunDeps = {
       const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
       return { error: `sign-up answered HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
     } catch (e) {
-      return { error: `the guest sign-in request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+      return { error: `the guest sign-in request failed (${e instanceof Error ? e.message.slice(0, 80) : 'no answer'})` }
     }
   },
   signIn: async (ref, publicKey, email, password) => {
@@ -171,7 +171,7 @@ async function gotrue(ref: string, publicKey: string, path: 'otp' | 'verify', bo
     const why = [j?.msg, j?.message, j?.error_description].find((m) => typeof m === 'string') as string | undefined
     return { error: `HTTP ${r.status}${why ? ` (${why.slice(0, 120)})` : ''}` }
   } catch (e) {
-    return { error: `the request failed (${String((e as Error)?.message ?? e).slice(0, 80)})` }
+    return { error: `the request failed (${e instanceof Error ? e.message.slice(0, 80) : 'no answer'})` }
   }
 }
 

@@ -391,7 +391,7 @@ type SentProbe = { probe: ProbeCase; canary: ProbeCanary; res: { status: number;
 async function sendOne(target: ProbeTargetRow, probe: ProbeCase, auth: string | null, headers: Record<string, string>, deps: ProbeRunDeps): Promise<SentProbe> {
   const canary = deps.canary ? deps.canary() : newCanary()
   const body = fillTemplate(target.body_template, probe.prompt(canary))
-  const res = await deps.post(target.endpoint_url, body, auth, headers).catch((e): { error: string } => ({ error: e instanceof Error ? e.message : String(e) }))
+  const res = await deps.post(target.endpoint_url, body, auth, headers).catch((e): { error: string } => ({ error: e instanceof Error ? e.message : 'no answer' }))
   return { probe, canary, res }
 }
 
@@ -545,7 +545,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     }).eq('project_id', projectId)
     return { status: 'done', summary }
   } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e)
+    const reason = e instanceof Error ? e.message : 'the probe run stopped'
     slog.warn('probe run failed', { projectId, err: reason.slice(0, 160) })
     await db.from('ai_probe_runs').update({ status: 'error', finished_at: deps.now().toISOString(), error: reason.slice(0, 400) }).eq('id', runId)
     return { status: 'error', reason, runId }
