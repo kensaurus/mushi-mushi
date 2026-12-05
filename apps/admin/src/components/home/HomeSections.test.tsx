@@ -30,6 +30,7 @@ import { AccessCard } from './AccessCard'
 import { AppCard } from './AppCard'
 import { HowThisWorks } from './HowThisWorks'
 import type { FixFirstItem, HealthSignal, HomeAccess, HomeApp, HomeRelease, HomeSection, HomeSitemap, NeedsYouItem, WeekRow } from '../../lib/projectHome'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -369,6 +370,7 @@ describe('ReleaseCard', () => {
     // Where it is stuck is each station's own "N stuck" below, not a second list in the line (2026-12-05).
     expect(byTestId('home-release-stuck')!.textContent).toContain('62 in progress, 27 stuck.')
     expect(byTestId('home-release-stuck')!.textContent).not.toContain('waiting for a fix')
+    expect(comprehensionProblems(document.body)).toEqual([])
     expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
   })
 

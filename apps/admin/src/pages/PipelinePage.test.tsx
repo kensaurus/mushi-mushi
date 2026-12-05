@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipelineData } from '../lib/pipeline'
+import { comprehensionProblems } from '../lib/comprehension'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -586,6 +587,13 @@ describe('PipelinePage', () => {
     expect(document.querySelectorAll('[data-testid^="pipeline-item-"][data-testid$="-blocked"], li[data-testid^="pipeline-item-"]').length).toBe(20)
     await click(q('pipeline-group-ci_red_queued-more'))
     expect(document.querySelectorAll('li[data-testid^="pipeline-item-"]').length).toBe(25)
+  })
+})
+
+describe('PipelinePage reads (comprehension guard, 2026-12-05)', () => {
+  it('says each sentence once and shows no raw ids on the default page', async () => {
+    await render()
+    expect(comprehensionProblems(host)).toEqual([])
   })
 })
 
