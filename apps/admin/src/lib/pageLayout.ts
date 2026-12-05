@@ -44,6 +44,12 @@ export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
 }
 
 /**
+ * The tester portal (TesterLayout) is not the console: an outside tester works through one task,
+ * form or wallet at a time, in the 80rem centred column it has always had (ADR 0125).
+ */
+export const TESTER_SHELL_CLASS = 'w-full max-w-[min(100%,80rem)] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7'
+
+/**
  * The card grid (ADR 0125): 1 column, 2 from a 36rem container, 3 from 56rem. Alert cards and the
  * card lists under them use this one template, so their columns line up and a lone last card sits
  * in the first column at the width of the cards above it. /checks put a 2-column list (3 only from

@@ -37,13 +37,15 @@ page's root. The difference came from the shell.
 1. **One shell for every page.** Layout gives every console page
    `w-full max-w-[min(100%,160rem)] mx-auto px-4 sm:px-5 xl:px-6 py-4`, which is /ci's.
    Canvases (/explore, /graph) use the same padding with no cap. Every page starts at the
-   same x and y.
+   same x and y. The tester portal (`TesterLayout`) is not the console: outside testers work
+   through one task, form or wallet at a time, so it keeps its 80 rem column
+   (`TESTER_SHELL_CLASS`).
 2. **Readability is per element, never a narrower page.**
    - A paragraph in a page stops at 110 characters (`--container-line`). The rule is a
      zero-specificity CSS rule in `styles/components.css`, so a `max-w-*` on the element
      wins.
-   - Paragraphs that lay out a row are left alone: flex, grid, truncate, nowrap, line-clamp
-     and centred text.
+   - Paragraphs that lay out a row are left alone: flex, grid, truncate, nowrap, line-clamp,
+     and centred or right-aligned text.
    - Prose blocks keep `max-w-reading` (70ch).
 3. **One card grid.** `CARD_GRID` in `lib/pageLayout.ts` is 1 column, 2 from a 36 rem
    container and 3 from 56 rem, with a 16 px gutter. `AlertCards` and the card lists beside
@@ -55,7 +57,7 @@ page's root. The difference came from the shell.
    - It also fails when a full-width body is capped (`w-full` or `flex-1` with `max-w-2xl`
      to `max-w-7xl`), except for named pages that live outside the shell (sign-in, public
      page, Slack link, tester portal).
-   - It fails when anything other than Layout and TesterLayout imports `PAGE_SHELL_CLASS`.
+   - It fails when anything other than Layout imports `PAGE_SHELL_CLASS`.
    - It fails when a file that renders `AlertCards` sets its own container-query columns.
    - `lib/pageLayout.test.ts` pins the shell, the shared padding and the grid.
 
@@ -67,15 +69,19 @@ repository.
 
 | Page | Width | Title x, before → after | Longest line, before → after |
 |------|-------|-------------------------|------------------------------|
-| Checks | 1440 | 272 → 264 | 42 → 42 |
-| Checks | 2560 | 792 → 264 | 42 → 80 |
+| Checks | 1280 | 272 → 264 | 60 → 40 |
+| Checks | 2560 | 792 → 264 | 40 → 60 |
 | Security | 2560 | 792 → 264 | 133 → 133 (266 without the line rule) |
 | Fix progress | 2560 | 792 → 264 | 162 → 89 |
+| CI runners | 1280 to 2560 | 264 → 264 (unchanged: it had this shell) | 179 → 179 |
 
-- On Checks at 1440, the alert cards were 368 px and the list cards 373 px; both are now
-  373 px. At 2560 both are 747 px.
-- No page scrolls sideways at either width.
-- The "before" row for /ci is not comparable: it already had this shell.
+- Checks at 1280, set up like the owner's screenshot (three alert cards, one lone card under
+  them): before, the alert cards were 315 px and the lone card 484 px, half the row; after,
+  all four are 320 px and the lone card sits in the first column.
+- No page scrolls sideways at any width.
+- Other files with container-query grids were checked: only /checks stacked two card grids
+  with different column counts. PipelineFunnel picks one template from its stage count, and
+  CiStatusBoard is /ci's own machine grid.
 
 ## Consequences
 

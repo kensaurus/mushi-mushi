@@ -2469,7 +2469,7 @@ html[data-theme="light"] .report-path-code {
    measure. A paragraph in a page stops at 110 characters (`--container-line`); at 2560 px a
    Security sentence ran 266 characters on one line. Zero specificity (:where), so any
    `max-w-*` on the element still wins. Paragraphs that lay out a row (flex, grid), keep one
-   line (truncate, nowrap, line-clamp) or are centred are left alone. */
-:where(#main-content) :where(p):not(:where(.flex, .inline-flex, .grid, .truncate, .whitespace-nowrap, .text-center, [class*='line-clamp'])) {
+   line (truncate, nowrap, line-clamp), are centred or right-aligned are left alone. */
+:where(#main-content) :where(p):not(:where(.flex, .inline-flex, .grid, .truncate, .whitespace-nowrap, .text-center, [class*='text-right'], [class*='text-end'], [class*='line-clamp'])) {
   max-width: var(--container-line);
 }

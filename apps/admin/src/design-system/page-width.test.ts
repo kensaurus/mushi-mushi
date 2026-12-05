@@ -30,8 +30,8 @@ const OUTSIDE_SHELL: Record<string, string> = {
   'pages/tester/TesterSettingsPage.tsx': 'tester portal (TesterLayout), not the console',
 }
 
-/** The shells that apply PAGE_SHELL_CLASS. */
-const SHELLS = new Set(['components/Layout.tsx', 'components/tester/TesterLayout.tsx'])
+/** The console shell, the one reader of PAGE_SHELL_CLASS (the tester portal has TESTER_SHELL_CLASS). */
+const SHELLS = new Set(['components/Layout.tsx'])
 
 /** String literals on one line: "…", '…' and `…` (template text only). */
 const STRINGS = /"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`/g
@@ -96,7 +96,7 @@ describe('one page width (ADR 0125)', () => {
     }
   })
 
-  it('only the shells read PAGE_SHELL_CLASS', () => {
+  it('only the console shell reads PAGE_SHELL_CLASS', () => {
     const readers = files.filter((f) => /import\s*(?:type\s*)?\{[^}]*\bPAGE_SHELL_CLASS\b/.test(f.source)).map((f) => f.path)
     expect(readers.sort()).toEqual([...SHELLS].sort())
     expect(readers.filter((p) => !SHELLS.has(p))).toEqual([])

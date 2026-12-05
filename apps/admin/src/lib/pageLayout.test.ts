@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARD_GRID, PAGE_SHELL_CLASS, pageLayoutWidthForPath } from './pageLayout'
+import { CARD_GRID, PAGE_SHELL_CLASS, pageLayoutWidthForPath, TESTER_SHELL_CLASS } from './pageLayout'
 
 /** The padding and cap classes of a shell class, without its transition. */
 const tokens = (cls: string) => cls.split(/\s+/).filter((t) => !t.startsWith('motion-'))
@@ -30,6 +30,12 @@ describe('the one page width (ADR 0125)', () => {
   it('pads every width the same, so every page starts at the same x and y', () => {
     expect(padding(PAGE_SHELL_CLASS.fluid)).toEqual(padding(PAGE_SHELL_CLASS.standard))
     expect(padding(PAGE_SHELL_CLASS.standard)).toEqual(['px-4', 'sm:px-5', 'xl:px-6', 'py-4'])
+  })
+})
+
+describe('the tester portal (ADR 0125)', () => {
+  it('keeps its own 80rem column: it is not the console', () => {
+    expect(TESTER_SHELL_CLASS).toContain('max-w-[min(100%,80rem)]')
   })
 })
 
