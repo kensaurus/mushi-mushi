@@ -20,11 +20,15 @@ export function failedNewestRun(runs: readonly UxScorecardRun[]): UxScorecardRun
   return newest.status === 'failed' || newest.saved === 0 ? newest : null
 }
 
-type RetryKind = 'site' | 'files' | 'pick'
+type RetryKind = 'site' | 'capture' | 'files' | 'pick'
 
-/** Pure: how "Try again" retries this run. @internal Exported for tests. */
-export function failedRetryKind(run: Pick<UxScorecardRun, 'start_url' | 'detail' | 'capture_source'>, hasFiles: boolean): RetryKind {
+/**
+ * Pure: how "Try again" retries this run. A phone capture on the person's computer is captured again
+ * (2026-12-05: one that failed on the emulator offered "Choose the screenshots again"). @internal Exported for tests.
+ */
+export function failedRetryKind(run: Pick<UxScorecardRun, 'start_url' | 'detail' | 'capture_source'> & Partial<Pick<UxScorecardRun, 'appCapture'>>, hasFiles: boolean): RetryKind {
   if (run.start_url && /^Check my site/i.test(run.detail ?? '')) return 'site'
+  if (run.appCapture) return 'capture'
   return hasFiles ? 'files' : 'pick'
 }
 
@@ -35,6 +39,7 @@ export function siteRetryViewport(run: Pick<UxScorecardRun, 'device' | 'detail'>
 
 const RETRY_LABEL: Record<RetryKind, string> = {
   site: 'Check the site again',
+  capture: 'Capture again',
   files: 'Try again with the same files',
   pick: 'Choose the screenshots again',
 }

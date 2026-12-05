@@ -47,7 +47,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
 import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
-import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
+import { ScreensAutoCapture, type CaptureRetry } from '../components/screens/ScreensAutoCapture'
 import { ScreensSignedInCheck } from '../components/screens/ScreensSignedInCheck'
 import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
@@ -130,6 +130,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
   const [siteRetry, setSiteRetry] = useState<SiteRetry | null>(null)
   const [pickNonce, setPickNonce] = useState(0)
+  const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
 
   const set = (patch: Record<string, string | null>) => {
@@ -201,9 +202,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     openCheck(null, { view: 'add', retry: retryKind === 'files' ? '1' : null })
     if (retryKind === 'site' && failed.start_url) setSiteRetry({ url: failed.start_url, viewport: siteRetryViewport(failed), at: Date.now() })
     if (retryKind === 'pick') setPickNonce((n) => n + 1)
+    if (retryKind === 'capture') setCaptureRetry({ nonce: Date.now(), platform: failed.platform === 'ios' ? 'ios' : 'android', forRun: failed.local_run_id })
   }
   // Retrying, the line has done its job: the check's own progress (or the files) take over.
-  const showFailed = !siteRetry && !(view === 'add' && params.get('retry'))
+  const retriedCapture = !!captureRetry && captureRetry.forRun === failed?.local_run_id
+  const showFailed = !siteRetry && !retriedCapture && !(view === 'add' && params.get('retry'))
   const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={retry} /> : null
   const newest = data?.runs[0] ?? null
   const add = (
@@ -252,7 +255,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           />
           {/* Pages behind a sign-in, on a computer of the person's (ADR 0110). */}
           <ScreensSignedInCheck projectId={projectId} onOpen={(id) => { openCheck(id, { view: null, retry: null, site: null }); q.reload() }} />
-          <ScreensAutoCapture projectId={projectId} />
+          <ScreensAutoCapture projectId={projectId} retry={captureRetry} />
           <Card className="flex flex-col gap-4 p-4 sm:p-5">
             <div>
               <h3 className="text-base font-semibold text-fg">Add your own screenshots</h3>
