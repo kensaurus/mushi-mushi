@@ -48,6 +48,8 @@ export interface SecFindingView {
   /** Accepted before for the objects it named then; these are new since (servers from 2026-12-04 on). */
   newSinceAccepted?: string[] | null
   fixPrUrl: string | null
+  /** The latest fix stopped without a pull request (servers from 2026-12-05 on). */
+  lastFix?: { attemptId: string; why: string; at: string } | null
   firstSeenAt: string
   updatedAt: string | null
 }

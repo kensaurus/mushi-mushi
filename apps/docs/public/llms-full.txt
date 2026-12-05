@@ -30831,6 +30831,13 @@ functions.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
+- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+  newest number in your migrations folder plus one (or the time now, when
+  later), named `<version>_record_live_objects.sql`, and the same file in any
+  folder that copies your migrations folder. The same draft does not open a
+  second pull request after you closed the first: change your choice first.
+- **A fix that stops says so** under the finding: "The last fix stopped:" with
+  the reason and a link to the attempt.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new

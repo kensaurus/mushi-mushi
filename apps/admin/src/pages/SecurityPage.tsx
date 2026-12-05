@@ -619,6 +619,14 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted.join(', ')}. Accept it again if {f.newSinceAccepted.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
         </p>
       )}
+      {f.state === 'open' && f.lastFix && (
+        <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-fix-stopped">
+          The last fix stopped: {f.lastFix.why}{' '}
+          <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(f.lastFix.attemptId)}`} className={LINK_ACCENT}>
+            See the attempt
+          </Link>
+        </p>
+      )}
       {f.remediation && (
         <p className="mt-1 text-sm">
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>

@@ -186,7 +186,8 @@ import {
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
-import { confirmBaseRef } from '../_shared/github-branch.ts';
+import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
+import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftRetryBlock } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
@@ -735,7 +736,10 @@ Deno.serve(
       // agent-status-poll or webhooks-github-indexer closes it through
       // applyCloudAgentOutcome. Failures throw into the catch below, which
       // already fails the attempt + job and notifies the team.
-      if (isDispatchableCloudAgent(requestedAgent)) {
+      // A "made outside your migrations" finding is fixed with Mushi's own draft (drift-fix.ts),
+      // never handed to an agent, and needs no code context: see step 5.
+      const driftDraft = togetherIds.length === 0 ? driftDraftOf(report) : null;
+      if (isDispatchableCloudAgent(requestedAgent) && !driftDraft) {
         const cloudResponse = await dispatchToCloudAgent(db, log, {
           dispatch,
           settings,
@@ -1066,7 +1070,7 @@ ${
       // Gate on the files the model would actually see: a Sentry report whose
       // literal search found the emitting file is grounded even when RAG
       // returned nothing (indexing off, embedding key revoked).
-      if (fullContext.shownCount < MIN_RAG_CHUNKS && webSnippets.length === 0) {
+      if (!driftDraft && fullContext.shownCount < MIN_RAG_CHUNKS && webSnippets.length === 0) {
         const codeReason =
           codeFiles.length > 0
             ? `None of the ${codeFiles.length} indexed file(s) matching this report could be read from ${repo.owner}/${repo.repo}` +
@@ -1328,7 +1332,24 @@ ${
         );
       };
 
-      const firstFix = await generateFix(null);
+      // A drift finding's fix is its draft, written unchanged: no model call (drift-fix.ts).
+      const driftFix = async (): Promise<FixOutput | Response> => {
+        usedModel = 'none (Mushi draft)';
+        const stop = (why: string) => {
+          llmSpan.end({ model: usedModel, inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - llmStart });
+          return blockFixAttempt(db, trace, dispatch, fixAttemptId, why.slice(0, 450), { files_changed: [], llm_model: usedModel });
+        };
+        if (!ghToken || !base) return await stop('Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
+        const { data: prior } = await db.from('fix_attempts').select('summary, pr_state, pr_number').eq('report_id', dispatch.report_id).not('pr_number', 'is', null);
+        const again = driftRetryBlock(driftDraft!, (prior ?? []) as Array<{ summary: string | null; pr_state: string | null; pr_number: number | null }>);
+        if (again) return await stop(again);
+        const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
+        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
+        const targets = driftMigrationTargets((tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path), new Date());
+        if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the Security page as a migration by hand.`);
+        return driftFixOutput(driftDraft!, targets);
+      };
+      const firstFix = driftDraft ? await driftFix() : await generateFix(null);
       if (firstFix instanceof Response) return firstFix;
       let fix: FixOutput = firstFix;
       // The model found nothing to change (files: []): an honest "needs a

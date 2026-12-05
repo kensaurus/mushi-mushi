@@ -186,3 +186,25 @@ answers: is it open, fix it, and is it closed now.
 - **Not compared: grants.** Supabase's default privileges make every live grant
   look intended.
 - Accepting a drift finding names its objects (`only`), like an advisor lint.
+
+## Amendment 2026-12-05: the drift fix is Mushi's draft, not a model's
+
+- **Why.** The first live Fix it on a drift finding (13 removed, 1 kept) went to the
+  fix model, which answered "needs a person": its code view had no migrations
+  folder, and nothing outside the report's untrusted fence said a person had
+  already chosen. The Security page then showed the finding as plain "Open".
+- **What.** For a `live_only` report fixed alone, the fix worker skips the agent
+  hand-off, the code context floor and the model (`drift-fix.ts`): the fix is
+  `compactDriftDraft` of the stored draft, byte for byte, as one new file
+  `<version>_record_live_objects.sql` in the folder with the most versioned
+  migrations (`supabase/migrations` first on a tie), and in every folder that
+  holds at least 90% of the same file names (a mirror, such as a Helm copy).
+  The version is the time now in the folder's width when later than the newest,
+  else the newest plus one. The PR then runs the usual guards, quality gate and
+  review. The PR title carries a short id of the draft; a new try with the same
+  draft after its PR was closed stops with the reason instead of reopening it.
+- **Security page.** An open finding whose latest fix attempt stopped without a
+  pull request shows "The last fix stopped:", the reason, and a link to the attempt.
+- **Kept functions keep their grants.** The SQL runner can return the EXECUTE
+  grantee array in its text form (`{postgres,service_role}`); the draft read it as
+  a string and granted to `"{"`, `p`, `o`, ... (seen live). `roleList` reads both forms.

@@ -198,13 +198,53 @@ export function policySql(p: LivePolicyDef): string {
   return `drop policy if exists ${qi(p.name)} on ${on};\n${parts.join('\n')};`
 }
 
+const BACKSLASH = String.fromCharCode(92)
+
+/**
+ * EXECUTE grantees as a list. The SQL runner can hand a Postgres array back in its text
+ * form ("{postgres,service_role}"); read as a string, that granted to "{", "p", "o", ...
+ * @internal Exported for tests.
+ */
+export function roleList(v: unknown): string[] | null {
+  if (v == null) return null
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string')
+  if (typeof v !== 'string') return null
+  const t = v.trim()
+  if (!t.startsWith('{') || !t.endsWith('}')) return t ? [t] : []
+  const out: string[] = []
+  let cur = ''
+  let quoted = false
+  let any = false
+  for (let i = 1; i < t.length - 1; i++) {
+    const c = t[i]!
+    if (quoted) {
+      if (c === BACKSLASH) cur += t[++i] ?? ''
+      else if (c === '"') quoted = false
+      else cur += c
+    } else if (c === '"') {
+      quoted = true
+      any = true
+    } else if (c === ',') {
+      out.push(cur)
+      cur = ''
+      any = false
+    } else {
+      cur += c
+      any = true
+    }
+  }
+  if (any) out.push(cur)
+  return out
+}
+
 export function definerSql(f: LiveDefinerDef): string | null {
   if (!f.def || f.def.length > MAX_DEF_CHARS) return null
   const sig = `${qi(f.schema)}.${qi(f.name)}(${f.args})`
   const lines = [f.def.trim().replace(/;?\s*$/, ';')]
-  if (f.grantees) {
+  const grantees = roleList(f.grantees)
+  if (grantees) {
     lines.push(`revoke all on function ${sig} from ${ROLES_IN_REVOKE.map(role).join(', ')};`)
-    for (const g of f.grantees) lines.push(`grant execute on function ${sig} to ${role(g)};`)
+    for (const g of grantees) lines.push(`grant execute on function ${sig} to ${role(g)};`)
   }
   return lines.join('\n')
 }

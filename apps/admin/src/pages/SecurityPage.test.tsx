@@ -108,6 +108,18 @@ function render() {
 }
 
 describe('SecurityPage', () => {
+  it('says when the last fix of an open finding stopped, with why and a link to it', () => {
+    state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa1', why: 'Agent says this needs a person: no migration in view.', at: '2026-12-05T04:23:28Z' } })] })
+    render()
+    const line = host.querySelector('[data-testid="security-fix-stopped"]')!
+    expect(line.textContent).toContain('The last fix stopped: Agent says this needs a person: no migration in view.')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/fixes?view=attempts&fix=fa1')
+    // A finding with nothing stopped says nothing extra.
+    state.data = response({ findings: [finding({})] })
+    render()
+    expect(host.querySelector('[data-testid="security-fix-stopped"]')).toBeNull()
+  })
+
   it('has one primary button: the next step (Supabase fixes, then AI and agents, then Scan now)', async () => {
     const isPrimary = (b: Element | undefined) => Boolean(b?.className.includes('bg-(image:--gradient-brand)'))
     const btn = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(label))
