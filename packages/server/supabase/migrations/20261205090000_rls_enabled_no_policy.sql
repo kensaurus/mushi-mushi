@@ -3,8 +3,11 @@
 --
 -- These public tables are created in this repo with row level security and
 -- no policy. Clients already receive no rows. service_role bypasses row
--- level security and is unchanged. One restrictive deny policy for anon and
--- authenticated gives the advisor a policy to see and keeps that denial.
+-- level security and is unchanged. One permissive policy for anon and
+-- authenticated that allows nothing (using false) gives the advisor a policy
+-- to see and keeps that denial. It is permissive, not restrictive: a
+-- restrictive false would silently cancel any policy a later migration adds
+-- (an owner read, say), and the table would stay closed with no error.
 --
 -- The names are the tables this schema leaves in that state. This is not a
 -- catalog sweep: a table the migration role does not own is skipped, so one
@@ -80,7 +83,7 @@ begin
     end if;
     begin
       execute format(
-        'create policy rls_no_policy_deny on public.%I as restrictive for all to anon, authenticated using (false) with check (false)',
+        'create policy rls_no_policy_deny on public.%I as permissive for all to anon, authenticated using (false) with check (false)',
         t
       );
     exception

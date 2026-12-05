@@ -3,8 +3,10 @@
  *
  * Supabase's "RLS Enabled No Policy" advisor flags public tables that have
  * row level security and zero policies. This repo leaves a fixed set of
- * server-only tables in that state. The migration adds one restrictive
- * deny policy for anon and authenticated on those names only.
+ * server-only tables in that state. The migration adds one permissive
+ * policy that allows nothing (using false) for anon and authenticated on
+ * those names only. Permissive, so a policy a later migration adds still
+ * works; a restrictive false would cancel it with no error.
  *
  * A catalog sweep is the bug the previous attempt shipped: CREATE POLICY
  * on one table the migration role does not own rolls the whole batch back.
@@ -143,9 +145,9 @@ describe('migration 20261205090000_rls_enabled_no_policy on Postgres', () => {
     expect(readFileSync(HELM, 'utf8')).toBe(sql)
   })
 
-  it('adds one restrictive deny policy on a named table that had none', async () => {
+  it('adds one permissive policy that allows nothing on a named table that had none', async () => {
     expect(await policies('landing_page_views_daily')).toEqual([
-      { polname: 'rls_no_policy_deny', polpermissive: false, qual: 'false', chk: 'false' },
+      { polname: 'rls_no_policy_deny', polpermissive: true, qual: 'false', chk: 'false' },
     ])
     const roles = await db.query<{ rolname: string }>(
       `select r.rolname
@@ -170,6 +172,16 @@ describe('migration 20261205090000_rls_enabled_no_policy on Postgres', () => {
       { polname: 'api_keys_owner_select', polpermissive: true, qual: 'true', chk: null },
     ])
     expect(await countAs('authenticated', 'project_api_keys')).toBe(1)
+  })
+
+  it('leaves room for a policy a later migration adds', async () => {
+    await db.exec(`create policy later_owner_read on public.landing_page_views_daily for select to authenticated using (true)`)
+    try {
+      expect(await countAs('authenticated', 'landing_page_views_daily')).toBe(1)
+      expect(await countAs('anon', 'landing_page_views_daily')).toBe(0)
+    } finally {
+      await db.exec(`drop policy later_owner_read on public.landing_page_views_daily`)
+    }
   })
 
   it('does not touch a table that is not on the list', async () => {
