@@ -307,6 +307,11 @@
           "src/stubs/rrweb.ts",
           "public/runtime-config.js",
           "legacy-origin/*.js"
+        ],
+        "project": [
+          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",
+          "!src/lib/comprehension.ts!",
+          "!src/lib/comprehensionRules.ts!"
         ]
       },
       "apps/docs": {

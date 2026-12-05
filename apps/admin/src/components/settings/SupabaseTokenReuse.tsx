@@ -13,7 +13,7 @@ import { usePageData } from '../../lib/usePageData';
 import { useActiveProjectId } from '../ProjectSwitcher';
 import { Btn, ResultChip, SelectField } from '../ui';
 
-export interface ReuseCandidate {
+interface ReuseCandidate {
   keyId: string;
   appName: string;
   label: string | null;
@@ -34,7 +34,7 @@ interface ReuseReply {
   ref: string;
 }
 
-/** One option line: the app, then the key's own name and its last characters. */
+/** @internal Exported for tests. One option line: the app, then the key's own name and its last characters. */
 export function candidateLine(c: ReuseCandidate): string {
   const parts = [c.label, c.keyHint ? `ending ${c.keyHint.replace(/^[….]+/, '')}` : null].filter(Boolean);
   return parts.length ? `${c.appName} (${parts.join(', ')})` : c.appName;

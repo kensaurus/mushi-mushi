@@ -23,7 +23,7 @@ import type { SecurityProofData } from './releaseShipView'
  * partial: the check ran, but part of it did not (a check skipped, part of the repo, a probe
  * that waits or did not run). What it found stays in the detail; it never reads OK either.
  */
-export type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'partial' | 'not_checked'
+type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'partial' | 'not_checked'
 export type ShipRowId = 'supabase' | 'ai_scan' | 'probes' | 'proof' | 'quality'
 
 export interface ShipRow {
@@ -226,7 +226,7 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
  * The card's rows as a count per word, in the words they show: "2 need you, 2 not checked, 1 OK".
  * @internal Exported for tests.
  */
-export function shipTally(rows: readonly ShipRow[]): string {
+function shipTally(rows: readonly ShipRow[]): string {
   const count = (w: StatusWordState) => rows.filter((r) => shipRowWord(r) === w).length
   const you = count('blocks') + count('needs_you')
   return [
