@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { clearSystemDialogs, walkLinks, type LinkPage } from './capture-links.js'
 import { deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, systemDialogIn, systemDialogReason, withAppRoutes } from './capture-routes.js'
 import { expoRouterRoutesIn } from './capture.js'
+import { uiautomatorXml } from './capture-protocol.js'
 
 // `adb shell dumpsys package app.yenyen`, the parts that name its intent filters (an Expo app: its scheme, its
 // package name, the development launcher's scheme, a sign-in return address and the web).
@@ -235,6 +236,13 @@ describe('a system dialog over the app', () => {
     expect(systemDialogIn(crash)).toEqual({ title: 'yen-yen keeps stopping', tap: { x: 100, y: 50 } })
     // Words alone, no buttons in the dump: Back clears it.
     expect(systemDialogIn(xml(node('com.android.systemui', 'System UI isn’t responding')))).toEqual({ title: 'System UI isn’t responding', tap: null })
+  })
+
+  it('finds the dialog in a real dump from the busy emulator (worker k, 2026-12-05, hhtp capture)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '__fixtures__', 'anr-pixel-launcher.uiautomator.xml'), 'utf8')
+    const dumped = uiautomatorXml(raw)
+    expect(dumped).not.toBeNull()
+    expect(systemDialogIn(dumped!)).toEqual({ title: "Pixel Launcher isn't responding", tap: { x: 540, y: 1363 } })
   })
 
   it("never takes the app's own words, or a plain screen, for a dialog", () => {
