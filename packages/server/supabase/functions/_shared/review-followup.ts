@@ -115,6 +115,8 @@ export const FOLLOWUP_REASONS = {
   cursor_error: 'Cursor did not start the agent.',
   cursor_unavailable: 'Cursor is unavailable or rate limited; trying again later.',
   platform_key: 'Only the platform Cursor key is available, and review changes never spend it.',
+  paused: 'Coding agents are paused for this app, or a safety stop is open; waiting until it is lifted (Health > Safety stops).',
+  no_model: 'No model is chosen for review changes or for this app, and Mushi never lets Cursor pick one. Choose one in Settings > AI keys or Integrations > Cursor Cloud.',
 } as const
 export type FollowupReason = keyof typeof FOLLOWUP_REASONS
 

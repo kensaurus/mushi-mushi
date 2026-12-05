@@ -61,6 +61,7 @@ import {
 import { dbError, callerCanAccessProject, parseUuidParam } from '../shared.ts';
 import { codeWorkRefusal, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
 import { isWorkerOnlyKey } from '../../_shared/work-claims.ts';
+import { safetyCheck } from '../../_shared/safety-stops.ts';
 
 const llog = log.child('local-followups');
 
@@ -369,6 +370,11 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (noCode && 'error' in noCode) return c.json({ ok: false, error: { code: 'DB_ERROR', message: noCode.error } }, 500);
     // The claim's order: "Captures only" first, then (a safety stop, then) no sandbox.
     if (noCode?.kind === 'captures_only') return c.json({ ok: false, error: { code: 'LANE_MODE', message: noCode.reason } }, 409);
+    // "Pause: Coding agents" and the app's safety stops (ADR 0092): a round
+    // pushes to the PR branch, as a fix does. No fix_events row is written, so
+    // the same round runs once the pause is lifted.
+    const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
+    if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
 
     const review = await loadFixReviewRow(db, attempt.id);

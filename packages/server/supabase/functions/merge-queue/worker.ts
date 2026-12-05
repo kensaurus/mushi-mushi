@@ -27,6 +27,7 @@ import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { conflictRowAfterRun, conflictSlotBack } from '../_shared/work-modes.ts'
 import { OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { dbReadFailure, retryTransientRead } from '../_shared/error-codes.ts'
+import type { SafetyVerdict } from '../_shared/safety-stops.ts'
 import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
 
 const log = rootLog.child('merge-queue')
@@ -85,6 +86,13 @@ export interface MergeQueueDeps {
    * a later tick. It never sits around `merge` / `train.trainMerge`.
    */
   healthGate?: HealthGate
+  /**
+   * "Pause: Coding agents" and the app's safety stops (ADR 0092), asked
+   * before a conflict agent starts: it pushes to the PR branch like a fix.
+   * Required, so a wiring that forgets it does not compile; no insert
+   * trigger stands behind this path. index.ts: safetyCheck(db, p, 'fix').
+   */
+  safety: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict>
 }
 
 export interface AttemptRow {
@@ -381,9 +389,21 @@ async function resolve(
     await set({ detail: `Merge conflict; waits for a conflict agent. ${pauseReason(health)}`.slice(0, 500), head_sha: head })
     return 'conflict_health_paused'
   }
+  // A paused app, or an open safety stop: the row waits as it does for the
+  // health gate (no agent, no slot used) and starts once the pause lifts.
+  const safety = await deps.safety(db, row.project_id)
+  if (!safety.allowed) {
+    await set({ detail: `Merge conflict; waits for a conflict agent. ${safety.reason}`.slice(0, 500), head_sha: head })
+    return 'conflict_paused'
+  }
   const key = await deps.cursorKey(db, row.project_id)
   if (!key.ok) {
     await set({ state: 'blocked', detail: `Merge conflict. ${key.reason}`, head_sha: head })
+    return 'blocked'
+  }
+  // Never Cursor's account default: it may be a cheaper model than the app chose.
+  if (!key.model) {
+    await set({ state: 'blocked', detail: 'Merge conflict. No model is chosen for review changes or for this app, so no agent starts. Choose one in Settings > AI keys.', head_sha: head })
     return 'blocked'
   }
   const prUrl = canonicalPrUrl(attempt.pr_url) ?? attempt.pr_url!
@@ -398,7 +418,7 @@ async function resolve(
       autoCreatePR: false,
       agentId,
       name: `Mushi merge conflict #${row.pr_number}`,
-      ...(key.model ? { model: key.model } : {}),
+      model: key.model,
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

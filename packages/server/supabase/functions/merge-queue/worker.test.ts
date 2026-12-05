@@ -120,6 +120,7 @@ function deps(over: Partial<MergeQueueDeps> = {}): MergeQueueDeps {
     createAgent: () => Promise.reject(new Error('unexpected agent')),
     agentDone: () => Promise.resolve({ done: false, result: null }),
     behindBy: () => Promise.resolve(0),
+    safety: () => Promise.resolve({ allowed: true, tripped: [] }),
     ...over,
   }
 }
@@ -213,6 +214,34 @@ test('a conflict starts one Cursor agent on the PR branch; at the cap it needs a
     createAgent: () => Promise.reject(new Error('must not start')),
   }))
   assertEquals(out2, 'blocked')
+})
+
+test('a conflict waits while coding agents are paused: no key read, no agent, no cap slot used', async () => {
+  const { db, writes } = setup(row())
+  const asked: string[] = []
+  const out = await processRow(db, row(), deps({
+    pull: () => Promise.resolve(pull({ mergeable: false, mergeableState: 'dirty' })),
+    safety: (_db, projectId) => (asked.push(projectId), Promise.resolve({ allowed: false, code: 'PROJECT_PAUSED', reason: 'Coding agents are paused for this app.', stopId: null, tripped: [] })),
+    cursorKey: () => Promise.reject(new Error('must not read a key while paused')),
+    createAgent: () => Promise.reject(new Error('must not start')),
+  }))
+  assertEquals(out, 'conflict_paused')
+  assertEquals(asked, ['p1'])
+  const last = writes.filter((w) => w.table === 'fix_merge_queue').at(-1)?.value
+  assertEquals(String(last?.detail), 'Merge conflict; waits for a conflict agent. Coding agents are paused for this app.')
+  assertEquals('state' in (last ?? {}), false)
+  assertEquals('conflict_agents' in (last ?? {}), false)
+})
+
+test('a conflict with no model chosen is blocked with the reason, never sent to the account default', async () => {
+  const { db, writes } = setup(row())
+  const out = await processRow(db, row(), deps({
+    pull: () => Promise.resolve(pull({ mergeable: false, mergeableState: 'dirty' })),
+    cursorKey: () => Promise.resolve({ ok: true, apiKey: 'ck', model: null }),
+    createAgent: () => Promise.reject(new Error('must not start')),
+  }))
+  assertEquals(out, 'blocked')
+  assertEquals(String(lastState(writes)?.detail).startsWith('Merge conflict. No model is chosen'), true)
 })
 
 test('a conflict without follow-ups on says why instead of starting an agent', async () => {
