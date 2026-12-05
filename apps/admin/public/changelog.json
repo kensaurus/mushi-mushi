@@ -42,6 +42,10 @@
         {
           "tone": "fix",
           "text": "A Mushi deploy whose API does not answer now fails instead of passing with a warning, and Mushi can redeploy the previous version in one step."
+        },
+        {
+          "tone": "fix",
+          "text": "A fix that still waits for your decision stays in Fixes, Needs you, however old it is. Before, a fix older than 30 days dropped out of the queue without anyone deciding it. Merged and closed fixes still show for 30 days."
         }
       ]
     },
