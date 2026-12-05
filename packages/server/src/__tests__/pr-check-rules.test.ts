@@ -1,0 +1,385 @@
+/**
+ * FILE: packages/server/src/__tests__/pr-check-rules.test.ts
+ * PURPOSE: The static rules of "Mushi check" (ADR 0116): duplicate sentences,
+ *          raw identifiers outside a developer disclosure, two words for one
+ *          status, a box in a box, destructive controls that start ticked or
+ *          never ask, and code that builds DROP statements for a database. Each
+ *          rule has a case that must fire and a near miss that must not.
+ *          The Security page's pre-ticked drift choice (2026-12-05) is a fixture.
+ */
+
+import { describe, expect, it } from 'vitest'
+import {
+  addedLines,
+  factChanges,
+  factsIn,
+  isBox,
+  prRuleHits,
+  scanMarkup,
+  startsChosen,
+  type PrCheckFile,
+} from '../../supabase/functions/_shared/pr-check-rules.ts'
+import { rawIdentifiersIn, sentenceKey as asSentence, splitSentences } from '../../supabase/functions/_shared/comprehension-rules.ts'
+
+/** A file added whole by the PR: every line is new. */
+function newFile(filename: string, src: string): PrCheckFile {
+  const lines = src.split('\n')
+  const patch = [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n')
+  return { filename, patch, head: src }
+}
+
+/** A file where only `addedAt` (1-based) lines are new; the rest is context. */
+function editedFile(filename: string, src: string, addedAt: number[]): PrCheckFile {
+  const lines = src.split('\n')
+  const patch = [`@@ -1,${lines.length - addedAt.length} +1,${lines.length} @@`, ...lines.map((l, i) => (addedAt.includes(i + 1) ? `+${l}` : ` ${l}`))].join('\n')
+  return { filename, patch, head: src }
+}
+
+const rules = (files: PrCheckFile[]) => prRuleHits(files).hits.map((h) => h.rule)
+
+describe('addedLines', () => {
+  it('numbers added lines on the head side across hunks', () => {
+    const patch = ['@@ -1,3 +1,4 @@', ' a', '-b', '+B', '+C', ' d', '@@ -10,2 +11,2 @@', ' x', '+y', '\\ No newline at end of file'].join('\n')
+    const { added, newSide } = addedLines(patch)
+    expect([...added]).toEqual([2, 3, 12])
+    expect(newSide.get(4)).toBe('d')
+    expect(newSide.get(12)).toBe('y')
+  })
+})
+
+describe('scanMarkup', () => {
+  it('knows which elements enclose a text, and skips comparisons and generics', () => {
+    const src = [
+      'export function A({ n }: { n: number }) {',
+      '  const [s] = useState<Set<string>>(new Set())',
+      '  if (n < 3 && n > 1) return null',
+      '  return (',
+      '    <section className="p-2">',
+      "      <p>Hello there, it's fine</p>",
+      '      <DeveloperDetails><code>{run.id}</code></DeveloperDetails>',
+      '    </section>',
+      '  )',
+      '}',
+    ].join('\n')
+    const scan = scanMarkup(src)
+    expect(scan.balanced).toBe(true)
+    const hello = scan.texts.find((t) => t.kind === 'text' && t.value.startsWith('Hello'))!
+    expect(hello.line).toBe(6)
+    expect(hello.stack.map((e) => e.name)).toEqual(['section', 'p'])
+    const id = scan.texts.find((t) => t.kind === 'expr')!
+    expect(id.stack.map((e) => e.name)).toEqual(['section', 'DeveloperDetails', 'code'])
+  })
+
+  it('reads JSX inside an expression container and attribute strings', () => {
+    const scan = scanMarkup(`const x = ok ? <Badge title="Saved a moment ago">Saved</Badge> : null`)
+    expect(scan.texts.some((t) => t.kind === 'attr' && t.attr === 'title' && t.value === 'Saved a moment ago')).toBe(true)
+    expect(scan.texts.some((t) => t.kind === 'text' && t.value === 'Saved')).toBe(true)
+    expect(scan.balanced).toBe(true)
+  })
+
+  it('never reads a <script> body as text', () => {
+    const scan = scanMarkup('<template><p>Hi</p></template>\n<script>\nconst fix_attempt_id = 1 < 2\n</script>')
+    expect(scan.texts.filter((t) => t.kind === 'text').map((t) => t.value)).toEqual(['Hi'])
+  })
+})
+
+describe('duplicate-sentence', () => {
+  const page = (second: string) => [
+    'export function P() {',
+    '  return (',
+    '    <div>',
+    '      <p>The quality gate holds this fix until a person looks.</p>',
+    `      <span>${second}</span>`,
+    '    </div>',
+    '  )',
+    '}',
+  ].join('\n')
+
+  it('fires when a page says the same sentence twice', () => {
+    const hits = prRuleHits([editedFile('src/P.tsx', page('The quality gate holds this fix until a person looks.'), [5])]).hits
+    expect(hits.map((h) => h.rule)).toEqual(['duplicate-sentence'])
+    expect(hits[0]!.line).toBe(5)
+    expect(hits[0]!.message).toContain('also on line 4')
+  })
+
+  it('ignores a different sentence, a short label repeated, and a spoken copy in aria-label or sr-only', () => {
+    expect(rules([newFile('src/P.tsx', page('A person approved this head an hour ago.'))])).toEqual([])
+    expect(rules([newFile('src/P.tsx', '<div><b>Fix it</b><b>Fix it</b></div>')])).toEqual([])
+    expect(rules([newFile('src/P.tsx', '<div><p>Nothing in this list needs you right now.</p><button aria-label="Nothing in this list needs you right now.">x</button><span className="sr-only">Nothing in this list needs you right now.</span></div>')])).toEqual([])
+  })
+
+  it('allows one sentence in two alternative trees of one component (phone list vs desktop table), not in two components', () => {
+    const alt = [
+      'export function W({ phone }) {',
+      '  if (phone) {',
+      '    return (',
+      '      <ul><li>No Cursor key and no worker yet, add one.</li></ul>',
+      '    )',
+      '  }',
+      '  return (',
+      '    <table><tbody><tr><td>No Cursor key and no worker yet, add one.</td></tr></tbody></table>',
+      '  )',
+      '}',
+    ].join('\n')
+    expect(rules([newFile('src/W.tsx', alt)])).toEqual([])
+    const two = [
+      'export function A() {',
+      '  return <p>No Cursor key and no worker yet, add one.</p>',
+      '}',
+      'export function B() {',
+      '  return <p>No Cursor key and no worker yet, add one.</p>',
+      '}',
+    ].join('\n')
+    expect(rules([newFile('src/W.tsx', two)])).toEqual(['duplicate-sentence'])
+  })
+
+  it('stays quiet when neither copy was added by this PR', () => {
+    expect(rules([editedFile('src/P.tsx', page('The quality gate holds this fix until a person looks.'), [1])])).toEqual([])
+  })
+
+  it('reads sentences, not class lists or paths', () => {
+    expect(asSentence('flex items-center gap-2 px-3 py-1 text-sm font-medium')).toBeNull()
+    expect(asSentence('Save')).toBeNull()
+    expect(asSentence('Mushi checks every pull request of this app.')).toBe('mushi checks every pull request of this app')
+  })
+})
+
+describe('raw-identifier', () => {
+  it('fires on an id, snake_case key or API path in visible text, and on {row.id}-style children', () => {
+    const src = [
+      '<div>',
+      '  <p>Run 3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d failed</p>',
+      '  <p>Rule live_only matched</p>',
+      '  <p>Call /v1/admin/fixes to retry</p>',
+      '  <span>{f.ruleId}</span>',
+      '  <span>{run.headSha.slice(0, 7)}</span>',
+      "  <span>{'NO_SERVE_COMMAND'}</span>",
+      '</div>',
+    ].join('\n')
+    const hits = prRuleHits([newFile('src/R.tsx', src)]).hits.filter((h) => h.rule === 'raw-identifier')
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 4, 5, 6, 7])
+  })
+
+  it('allows ids inside a developer-details disclosure or a code element, and keys used as props', () => {
+    const src = [
+      '<div>',
+      '  <DeveloperDetails><p>Rule live_only, run {run.id}</p></DeveloperDetails>',
+      '  <details><summary>Ids</summary>{row.id}</details>',
+      '  <p>Run <code>mushi_work</code> on your computer</p>',
+      '  <Row key={row.id} id={row.id} label="Working" />',
+      "  <p>{t('settings_title')}</p>",
+      '  <p>Checked the latest commit just now.</p>',
+      '</div>',
+    ].join('\n')
+    expect(rules([newFile('src/R.tsx', src)])).toEqual([])
+  })
+})
+
+describe('status-vocabulary', () => {
+  it('fires when one status is said two ways in one file', () => {
+    const src = [
+      "const LABEL = { ok: 'Working', bad: 'Needs attention' }",
+      'export const Row = () => <span>Healthy</span>',
+    ].join('\n')
+    const hits = prRuleHits([editedFile('src/S.tsx', src, [2])]).hits
+    expect(hits.map((h) => h.rule)).toEqual(['status-vocabulary'])
+    expect(hits[0]!.message).toContain('"Working"')
+    expect(hits[0]!.message).toContain('"Healthy"')
+  })
+
+  it('allows the five ConnectionStatus words together', () => {
+    const src = "const W = ['Working', 'Needs attention', 'Not connected', 'Not checked yet', 'Expires in 3 days']"
+    expect(rules([newFile('src/S.tsx', src)])).toEqual([])
+  })
+})
+
+describe('box-in-box', () => {
+  it('fires on a framed div opened inside another framed div', () => {
+    const src = [
+      'export const C = () => (',
+      '  <div className="rounded-md border p-3">',
+      '    <div className="rounded border border-edge p-2">inner</div>',
+      '  </div>',
+      ')',
+    ].join('\n')
+    expect(rules([editedFile('src/C.tsx', src, [3])])).toEqual(['box-in-box'])
+  })
+
+  it('allows a frame inside a plain section, and a rule-only line', () => {
+    const src = '<section className="border-t"><div className="rounded-md border p-3">one frame</div><div className="border-b">rule</div></section>'
+    expect(rules([newFile('src/C.tsx', src)])).toEqual([])
+    expect(isBox({ name: 'div', attrs: ' className="rounded-none border"', line: 1 })).toBe(false)
+    expect(isBox({ name: 'ContainedBlock', attrs: ' boxed', line: 1 })).toBe(true)
+    // A bordered control with no padding (an input's wrapper, a chip) is not a box.
+    expect(isBox({ name: 'div', attrs: ' className="rounded-md border"', line: 1 })).toBe(false)
+    expect(isBox({ name: 'div', attrs: ' className="rounded-md border p-3"', line: 1 })).toBe(true)
+  })
+})
+
+describe('destructive actions', () => {
+  it('fires when a remove selection starts ticked', () => {
+    const src = [
+      'export function Row({ objects }) {',
+      '  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set(objects.filter((o) => o.remove).map((o) => o.target)))',
+      '  const [confirm, setConfirm] = useState(false)',
+      '  return <button onClick={() => setConfirm(true)}>Remove selected</button>',
+      '}',
+    ].join('\n')
+    const hits = prRuleHits([newFile('src/D.tsx', src)]).hits
+    expect(hits.map((h) => h.rule)).toEqual(['destructive-preselected'])
+    expect(hits[0]!.line).toBe(2)
+  })
+
+  it('fires on defaultChecked beside a destructive control', () => {
+    const src = '<form><input type="checkbox" defaultChecked /><button onClick={confirmDelete}>Delete these</button></form>'
+    expect(rules([newFile('src/D.tsx', src)])).toEqual(['destructive-preselected'])
+  })
+
+  it('fires when nothing in the file asks before a delete', () => {
+    const src = 'export const X = () => <button onClick={() => api.delete(id)}>Delete project</button>'
+    expect(rules([newFile('src/D.tsx', src)])).toEqual(['destructive-no-confirm'])
+  })
+
+  it('stays quiet for an empty selection with a confirm step, and for non-destructive labels', () => {
+    const src = [
+      'export function Row() {',
+      '  const [remove, setRemove] = useState<ReadonlySet<string>>(new Set())',
+      '  const [picked, setPicked] = useState<string[]>([])',
+      '  return <><button onClick={() => setConfirmOpen(true)}>Remove selected</button><ConfirmDialog /></>',
+      '}',
+    ].join('\n')
+    expect(rules([newFile('src/D.tsx', src)])).toEqual([])
+    expect(rules([newFile('src/D.tsx', '<button>Removed items are kept for 30 days</button>')])).toEqual([])
+  })
+
+  it('reads which initial states are chosen', () => {
+    expect(startsChosen('true')).toBe(true)
+    expect(startsChosen('false')).toBe(false)
+    expect(startsChosen('new Set()')).toBe(false)
+    expect(startsChosen('() => new Set([])')).toBe(false)
+    expect(startsChosen('new Set(ids)')).toBe(true)
+    expect(startsChosen("['a']")).toBe(true)
+    expect(startsChosen('[]')).toBe(false)
+  })
+
+  it('flags code that builds DROP statements to run, but not migrations or comments', () => {
+    const code = ['export function sql(o: string) {', "  // 'drop policy' is written below", '  return `drop policy if exists ${o} on public.t;`', '}'].join('\n')
+    const hits = prRuleHits([newFile('supabase/functions/_shared/drift-fix.ts', code)]).hits
+    expect(hits.map((h) => [h.rule, h.line])).toEqual([['cross-app-ddl', 3]])
+    expect(rules([newFile('supabase/migrations/20261205_x.sql', 'drop policy if exists p on t;')])).toEqual([])
+    expect(rules([newFile('db/migrations/20261205_drop_old.ts', "export const up = (k) => k.raw('drop table old')")])).toEqual([])
+    expect(rules([newFile('src/__tests__/drift.test.ts', "const s = 'drop function f()'")])).toEqual([])
+  })
+})
+
+describe('what was not read', () => {
+  it('lists screen files GitHub sent no diff for', () => {
+    const r = prRuleHits([{ filename: 'src/Big.tsx', patch: null, head: null }, { filename: 'README.md', patch: null, head: null }])
+    expect(r.unread).toEqual(['src/Big.tsx'])
+    expect(r.hits).toEqual([])
+  })
+
+  it('falls back to the patch when the head file was not read', () => {
+    const patch = ['@@ -1,2 +1,3 @@', ' <div>', '+  <p>{row.id}</p>', ' </div>'].join('\n')
+    expect(rules([{ filename: 'src/F.tsx', patch, head: null }])).toEqual(['raw-identifier'])
+  })
+})
+
+describe('the Security page that shipped pre-ticked drops (2026-12-05)', () => {
+  // Copied from apps/admin/src/pages/SecurityPage.tsx at 203a79a3d (FindingRow, "Made outside your migrations").
+  const SECURITY_ROW = [
+    'function FindingRow({ f, busy }: { f: SecFindingView; busy: boolean }) {',
+    "  const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration) : []",
+    '  const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set(objects.filter((o) => o.remove).map((o) => o.target)))',
+    '  const [confirmFix, setConfirmFix] = useState(false)',
+    '  return (',
+    '    <li data-testid="security-finding">',
+    '      {objects.length > 0 && (',
+    '        <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">',
+    '          <legend className="text-fg-secondary">Tick any that should not exist. Fix it drops those and writes the rest down as they are live.</legend>',
+    '          <ul className="mt-1 flex flex-col">',
+    '            {objects.map((o) => (',
+    '              <li key={o.target}>',
+    '                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">',
+    '                  <input',
+    '                    type="checkbox"',
+    '                    aria-label={`Remove ${o.target}`}',
+    '                    checked={remove.has(o.target)}',
+    '                    disabled={busy}',
+    '                  />',
+    '                  <code className="text-xs">{o.target}</code>',
+    "                  <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>",
+    '                </label>',
+    '              </li>',
+    '            ))}',
+    '          </ul>',
+    '        </fieldset>',
+    '      )}',
+    '    </li>',
+    '  )',
+    '}',
+  ].join('\n')
+
+  it('holds it as a destructive selection that starts ticked', () => {
+    const hits = prRuleHits([newFile('apps/admin/src/pages/SecurityPage.tsx', SECURITY_ROW)]).hits
+    expect(hits.map((h) => h.rule)).toEqual(['destructive-preselected'])
+    expect(hits[0]!.line).toBe(3)
+    expect(hits[0]!.message).toContain('starts ticked (remove)')
+  })
+
+  it('passes once the selection starts empty', () => {
+    const fixed = SECURITY_ROW.replace('() => new Set(objects.filter((o) => o.remove).map((o) => o.target))', '() => new Set<string>()')
+    expect(rules([newFile('apps/admin/src/pages/SecurityPage.tsx', fixed)])).toEqual([])
+  })
+})
+
+describe('content facts (ADR 0116)', () => {
+  const edit = (filename: string, minus: string[], plus: string[]) => ({
+    filename,
+    head: null,
+    patch: [`@@ -1,${minus.length} +1,${plus.length} @@`, ...minus.map((l) => `-${l}`), ...plus.map((l) => `+${l}`)].join('\n'),
+  })
+
+  it('reads money, percentages, dates, hours and amounts with a unit', () => {
+    expect(factsIn('Pro is $9/month, 20% off, open 9:00 to 17:00 on Dec 24, 30 days trial, 3 seats, 月額980円')).toEqual(['$9/month', '980円', '20%', 'dec24', '9:00', '17:00', '30days', '3seats'])
+    expect(factsIn('Save your changes')).toEqual([])
+  })
+
+  it('holds a changed price in copy, with the line before and after', () => {
+    const [c] = factChanges([edit('locales/en/common.json', ['  "pro": "Pro, $9 a month"'], ['  "pro": "Pro, $12 a month"'])])
+    expect(c).toMatchObject({ file: 'locales/en/common.json', line: 1, before: '"pro": "Pro, $9 a month"', after: '"pro": "Pro, $12 a month"', facts: { removed: ['$9'], added: ['$12'] }, why: 'copy' })
+  })
+
+  it('holds a changed duration or hours in screen code, but not new copy or wording', () => {
+    expect(factChanges([edit('src/Refund.tsx', ['<p>Cancel within 14 days for a refund</p>'], ['<p>Cancel within 30 days for a refund</p>'])])).toHaveLength(1)
+    expect(factChanges([edit('src/Shop.tsx', ['<p>Open 9:00 to 17:00</p>'], ['<p>Open 10:00 to 17:00</p>'])])).toHaveLength(1)
+    expect(factChanges([edit('src/Hello.tsx', ['<p>Hello there</p>'], ['<p>Hello friend</p>'])])).toEqual([])
+    // A fact added where there was none in screen code is new copy, not a changed fact.
+    expect(factChanges([edit('src/Hint.tsx', ['<p>Keep going</p>'], ['<p>Keep going for 3 days</p>'])])).toEqual([])
+    // The same fact written back is no change.
+    expect(factChanges([edit('src/Price.tsx', ['<p>Only $9</p>'], ['<p className="x">Only $9</p>'])])).toEqual([])
+  })
+
+  it('holds any change of legal or tax text, and any changed number in plan or limit configuration', () => {
+    expect(factChanges([edit('app/legal/terms.mdx', ['We may change these terms.'], ['We may change these terms at any time.'])])[0]).toMatchObject({ why: 'legal' })
+    expect(factChanges([edit('src/config/plans.ts', ['  free: { reports: 50 },'], ['  free: { reports: 500 },'])])[0]).toMatchObject({ why: 'plan', facts: { removed: ['50'], added: ['500'] } })
+    expect(factChanges([edit('src/config/plans.ts', ['  free: { label: "Free" },'], ['  free: { label: "Starter" },'])])).toEqual([])
+  })
+
+  it('never reads tests or code comments as facts', () => {
+    expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
+    expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
+  })
+})
+
+describe('the shared comprehension rules (one module for this check and the console guard)', () => {
+  it('splits running text into sentences and keys them the same way', () => {
+    expect(splitSentences('Fix it. Nothing in this list needs you right now! Done')).toEqual(['Fix it.', 'Nothing in this list needs you right now!', 'Done'])
+    expect(asSentence('Nothing in this list needs you right now!')).toBe(asSentence('nothing in this list needs you right now'))
+  })
+
+  it('names each raw identifier: SQL names, ids, commands, hashes, API paths, keys, error codes', () => {
+    expect(rawIdentifiersIn('Drop public.reports.owner_read with npx supabase on /v1/admin/fixes').map((r) => r.id)).toEqual(['sql-name', 'cli', 'api-path', 'snake-key'])
+    expect(rawIdentifiersIn('Every app can be fixed now.')).toEqual([])
+  })
+})

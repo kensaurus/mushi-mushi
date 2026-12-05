@@ -73,7 +73,10 @@ export const TEAM_HUB: PageHub = {
   path: '/team',
   title: 'Team view',
   views: [
-    { id: 'members', label: 'Members', legacyPath: '/organization/members', requiresFeature: 'teams' },
+    // On every plan (2026-12-05): the team name and the roster live here, and a Free team could
+    // not rename itself while this view was locked. Inviting stays a Studio feature: the page's
+    // own lock, and the server's requireFeature('teams') on POST invitations.
+    { id: 'members', label: 'Members', legacyPath: '/organization/members' },
     { id: 'billing', label: 'Billing', legacyPath: '/billing' },
     { id: 'spend', label: 'AI spend', legacyPath: '/cost' },
     // Every plan keeps an audit log (ADR 0090); the server limits it to owners and admins.

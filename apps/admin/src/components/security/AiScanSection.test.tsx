@@ -250,10 +250,14 @@ describe('AiScanSection', () => {
     expect(panel.textContent).toContain('40 calls, 100% of spend, input 5000 median / 9000 p95 tokens, 2% from cache')
   })
 
-  it('without GitHub the section says how to connect it, and the status points at the CLI', async () => {
+  it('without GitHub the section says how to connect it, and the status points at CI with the command once, folded', async () => {
     await render(response({ githubConnected: false, lastRun: null, findings: [] }))
     expect(host.querySelector('[data-testid="ai-scan-connect"]')?.textContent).toContain('Connect GitHub')
-    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toContain('npx mushi-mushi security scan --push')
+    // No command in a status line (2026-12-05); it sits once, behind a closed disclosure.
+    expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toBe('Not scanned yet. Connect GitHub, or run the scan in your own CI.')
+    const cli = host.querySelector('details[data-testid="ai-scan-cli"]') as HTMLDetailsElement
+    expect(cli.open).toBe(false)
+    expect(cli.textContent).toContain('npx mushi-mushi security scan --push')
   })
 })
 

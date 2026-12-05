@@ -364,8 +364,15 @@ Deno.serve(
           if (cursorKey) {
             const { data: settings } = await db.from('project_settings').select('github_repo_url, cursor_default_model').eq('project_id', project_id).maybeSingle()
             const repoUrl = settings?.github_repo_url as string | undefined
+            // The app's chosen model only (never 'default', which lets Cursor pick), and no
+            // agent while coding agents are paused or a safety stop is open (ADR 0092).
+            const model = typeof settings?.cursor_default_model === 'string' ? settings.cursor_default_model.trim() : ''
+            const { safetyCheck } = await import('../_shared/safety-stops.ts')
+            const safety = repoUrl && model ? await safetyCheck(db, project_id, 'fix', { log }) : null
+            if (repoUrl && !model) log.warn('Cursor Cloud refinement skipped: no Cursor model is chosen for this app', { run_id })
+            if (safety && !safety.allowed) log.info('Cursor Cloud refinement skipped: coding agents are paused', { run_id, reason: safety.reason })
 
-            if (repoUrl) {
+            if (repoUrl && model && safety?.allowed) {
               const prompt = `Review the drafted inventory.yaml for this project and refine the user_stories based on the actual codebase. Open a draft PR with your suggested improvements.\n\nDraft inventory:\n${JSON.stringify(proposerOutput.inventory, null, 2).slice(0, 4000)}`
 
               const agentRes = await fetch('https://api.cursor.com/v0/agents', {
@@ -373,7 +380,7 @@ Deno.serve(
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cursorKey.key}` },
                 body: JSON.stringify({
                   prompt: { text: prompt },
-                  model: settings?.cursor_default_model ?? 'default',
+                  model,
                   source: { repository: repoUrl, ref: 'main' },
                   target: { autoCreatePr: true, branchName: `mushi/story-map-${Date.now()}`, skipReviewerRequest: true },
                 }),

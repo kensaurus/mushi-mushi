@@ -107,6 +107,16 @@ export const stage2Schema = z.object({
     .string()
     .optional()
     .describe('Best-matching inventory Action node id, or "none"'),
+  // "Not a code bug" (content-claim.ts): the report says real-world content is
+  // wrong. Such a report goes to a person, never to a coding agent on its own.
+  contentClaim: z
+    .enum(['none', 'fact', 'price', 'hours', 'legal', 'translation', 'entitlement'])
+    .optional()
+    // An unknown value never costs the whole classification (see WHY above).
+    .catch(undefined)
+    .describe(
+      'Does the reporter say some CONTENT is wrong, rather than the app misbehaving? fact = a fact or information, price = a price or fee, hours = a date, schedule or opening hours, legal = legal or tax wording, translation = a translation, reading or tone, entitlement = what a plan or subscription includes. "none" when it is about how the app works (a crash, a broken button, a layout, a missing translation key).',
+    ),
 });
 
 export type Stage2Classification = z.infer<typeof stage2Schema>;

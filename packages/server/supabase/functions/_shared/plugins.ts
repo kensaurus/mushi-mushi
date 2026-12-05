@@ -2,8 +2,9 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { assertSafeOutboundUrl } from './inventory-guards.ts'
 import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
+import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
+import { selfPickBlock } from './autofix-brakes.ts'
 import {
-  CURSOR_DEFAULT_MODEL,
   CursorApiError,
   cancelCursorRun,
   createCursorAgentV1,
@@ -364,10 +365,12 @@ async function resolveCursorCredentials(
   const cfg = pluginConfig ?? {}
   let apiKeyRef = typeof cfg.api_key_ref === 'string' ? cfg.api_key_ref : ''
   const fromPlugin = apiKeyRef !== ''
-  let model = typeof cfg.model === 'string' ? cfg.model : 'composer-2.5'
+  // No built-in default: an empty model is refused before any agent starts
+  // (cursorPluginRefusal), never sent to a model nobody chose.
+  let model = typeof cfg.model === 'string' ? cfg.model.trim() : ''
   let autoCreatePR = cfg.auto_create_pr !== false
 
-  if (!apiKeyRef) {
+  if (!apiKeyRef || !model) {
     const { data: settings } = await db
       .from('project_settings')
       .select('cursor_api_key_ref, cursor_default_model, cursor_auto_create_pr')
@@ -378,9 +381,14 @@ async function resolveCursorCredentials(
       cursor_default_model?: string | null
       cursor_auto_create_pr?: boolean | null
     } | null
-    apiKeyRef = row?.cursor_api_key_ref ?? ''
-    if (row?.cursor_default_model) model = row.cursor_default_model
-    if (row?.cursor_auto_create_pr === false) autoCreatePR = false
+    if (!apiKeyRef) {
+      apiKeyRef = row?.cursor_api_key_ref ?? ''
+      if (row?.cursor_default_model) model = row.cursor_default_model.trim()
+      if (row?.cursor_auto_create_pr === false) autoCreatePR = false
+    } else if (row?.cursor_default_model) {
+      // The plugin's own key with no model of its own: the app's model, not a default.
+      model = row.cursor_default_model.trim()
+    }
   }
 
   return { apiKeyRef, fromPlugin, model, autoCreatePR }
@@ -410,6 +418,50 @@ export async function createOnPluginCursorKey<T>(
   // Never null here: the first pick is the key the caller already holds.
   if (!done) throw new Error('Cursor API key not configured')
   return { value: done.value, apiKey: done.key.key }
+}
+
+/** A report the Cursor plugin reads before it starts an agent on its own. */
+const PLUGIN_REPORT_COLUMNS =
+  'source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+
+/**
+ * Why the Cursor plugin must not start this agent, or null. Every agent it
+ * starts opens a pull request, so: a model someone chose (never a built-in
+ * default), "Pause: Coding agents" and the app's safety stops (ADR 0092), and
+ * for a report it picks on its own (report.classified) the lane rules: a sure
+ * diagnosis about code, not content (autofix-brakes.ts selfPickBlock).
+ * @internal Exported for tests.
+ */
+export async function cursorPluginRefusal(
+  db: SupabaseClient,
+  projectId: string,
+  event: string,
+  data: unknown,
+  model: string,
+  deps: { safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict> } = {},
+): Promise<string | null> {
+  if (!model.trim()) {
+    return 'No Cursor model is chosen for this plugin or this app, and Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
+  }
+  const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix', { log: pluginLog })))(db, projectId)
+  if (!safety.allowed) return safety.reason
+  if (event !== 'report.classified') return null
+  const reportId = (data as { report?: { id?: unknown } } | null)?.report?.id
+  if (typeof reportId !== 'string' || !reportId) return 'The classified report has no id, so it was not checked.'
+  const { data: row, error } = await db.from('reports').select(PLUGIN_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
+  if (error || !row) return 'The report could not be read, so no agent started.'
+  const r = row as Record<string, unknown>
+  return selfPickBlock({
+    source: (r.source as string | null) ?? null,
+    platform: typeof r.env_platform === 'string' ? r.env_platform : null,
+    proactive_trigger: (r.proactive_trigger as string | null) ?? null,
+    confidence: typeof r.confidence === 'number' ? r.confidence : null,
+    custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
+    stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
+    summary: (r.summary as string | null) ?? null,
+    title: (r.title as string | null) ?? null,
+    description: (r.description as string | null) ?? null,
+  })
 }
 
 async function deliverCursorAgent(
@@ -483,6 +535,27 @@ async function deliverCursorAgent(
     const d = data as { classification?: { severity?: unknown } } | null
     const rank = cursorSeverityRank(d?.classification?.severity) ?? 0
     if (rank < minRank) return
+  }
+
+  const refusal = await cursorPluginRefusal(db, projectId, event, data, model)
+  if (refusal) {
+    pluginLog.info('Cursor plugin did not start an agent', { projectId, event, refusal })
+    try {
+      await db.from('plugin_dispatch_log').insert({
+        delivery_id: crypto.randomUUID(),
+        project_id: projectId,
+        plugin_slug: CURSOR_AGENT_SLUG,
+        event,
+        attempt: 1,
+        status: 'error',
+        http_status: null,
+        response_excerpt: `Not started: ${refusal}`.slice(0, 512),
+        duration_ms: 0,
+        next_retry_at: null,
+        payload_digest: await sha256Hex(JSON.stringify({ event, projectId, refusal: true })),
+      })
+    } catch { /* dispatch log is best-effort */ }
+    return
   }
 
   const resolvedApiKey = await resolveVaultRef(db, apiKey)
@@ -630,6 +703,13 @@ async function deliverSkillPipelineStep(
     (d.contextPacket ?? '').slice(0, 32_000),
   ].join('\n')
 
+  // A model someone chose, and no pause or safety stop (ADR 0092): else the step fails with the reason.
+  const refusal = await cursorPluginRefusal(db, projectId, 'skill_pipeline.step.dispatched', data, opts.model)
+  if (refusal) {
+    await failSkillPipelineStep(db, d, refusal.slice(0, 500))
+    return
+  }
+
   // A run cancelled from the console must not start (or keep) an agent
   // (console QA #24): check before creating one, and again after.
   if (!(await skillRunIsOpen(db, d.runId))) {
@@ -658,7 +738,7 @@ async function deliverSkillPipelineStep(
           repoUrl,
           agentId: stepAgentId,
           name: `Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
-          model: opts.model || CURSOR_DEFAULT_MODEL,
+          model: opts.model,
           autoCreatePR: opts.autoCreatePR,
           skipReviewerRequest: true,
         },

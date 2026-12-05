@@ -47,6 +47,8 @@ export const LANE_CONCURRENCY_MAX = 4
 export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 export const LANE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/
 const HOST_ID_RE = /^[0-9a-f]{64}$/
+/** A machine's id as its worker sends it (work_hosts.host_id: 64 hex characters), never work_hosts.id. */
+export const isHostIdHash = (v: unknown): v is string => typeof v === 'string' && HOST_ID_RE.test(v)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
@@ -180,8 +182,111 @@ export function takesCapturesOnly(minSeverity: string | null | undefined): boole
   return minSeverity === CAPTURES_ONLY
 }
 
+/**
+ * The sandbox state a machine's last heartbeat reported (status.sandbox.state, ADR 0087), or null
+ * when it reported none (an older CLI) or a word this server does not know.
+ */
+function hostSandboxState(status: unknown): 'bwrap' | 'off' | 'none' | null {
+  if (!status || typeof status !== 'object' || Array.isArray(status)) return null
+  const sandbox = (status as Record<string, unknown>).sandbox
+  const state = sandbox && typeof sandbox === 'object' ? (sandbox as Record<string, unknown>).state : undefined
+  return state === 'bwrap' || state === 'off' || state === 'none' ? state : null
+}
+
+/**
+ * True when the machine's last heartbeat says its coding agents really run in the bubblewrap
+ * sandbox. Only for what needs the sandbox itself (a branch capture serves code in it); whether a
+ * machine may run code at all is hostMayRunCode.
+ */
+export function hostRunsSandboxed(status: unknown): boolean {
+  return hostSandboxState(status) === 'bwrap'
+}
+
+/**
+ * THE rule for whether a machine may run coding agents (release 5, back-compat): its heartbeat
+ * reports a known sandbox state that runs agents. "bwrap" runs them in the sandbox; "off" is the
+ * owner's explicit `"sandbox": "off"` and keeps working, with a warning in the console. "none"
+ * (no working sandbox under "auto") is refused: that daemon keeps every lane out itself. A
+ * missing state (an older CLI) and any word this server does not know are refused too.
+ */
+export function hostMayRunCode(status: unknown): boolean {
+  const state = hostSandboxState(status)
+  return state === 'bwrap' || state === 'off'
+}
+
+/**
+ * True when a lane takes code work now: not paused, not draining, not past its
+ * stop date, and not "Captures only".
+ */
+export function laneTakesCodeWork(lane: { paused?: boolean | null; drain?: boolean | null; stop_at?: string | null; min_severity?: string | null }, now: Date): boolean {
+  if (lane.paused === true || lane.drain === true || takesCapturesOnly(lane.min_severity)) return false
+  return !(lane.stop_at && Date.parse(lane.stop_at) <= now.getTime())
+}
+
+/** Why a lane on a machine that may run no code (hostMayRunCode) may not start taking code work, with the step that fits the machine. */
+export function sandboxRequiredRefusal(hostname: string | null | undefined, status: unknown): string {
+  const name = hostname || 'That machine'
+  const step =
+    hostSandboxState(status) === 'none'
+      ? 'Install bubblewrap on that machine so the worker can sandbox its agents'
+      : 'Update the Mushi Mushi CLI on that machine so it reports its sandbox'
+  return `${name} does not run its coding agents in the sandbox, so its lanes take captures only. ${step}, or keep the lane on Captures only.`
+}
+
 /** The refusal for queueing a report on a captures-only lane (queue routes, report filing, fix together). */
 export const CAPTURES_ONLY_QUEUE_REFUSAL = 'That lane takes captures only and never fixes code. Send the reports to another lane, or change its Takes setting.'
+
+/** Why a lane may run no code: its Takes is "Captures only", or its machine has no sandbox. */
+export type CodeWorkRefusal = { kind: 'captures_only' | 'sandbox_required'; reason: string }
+
+/**
+ * Pure: THE one rule for whether this lane on this machine may run code, and why not. A fix, a
+ * conflict, an audit and a review follow-up all run a coding agent on the repo, so the claim, the
+ * follow-up list, the follow-up claim and the heartbeat's lane flag all ask this (2026-12-05: a
+ * "Captures only" lane on a machine without the sandbox started a review follow-up).
+ * Null = it may. Captures and first-time user tests run no code and never ask.
+ */
+export function codeWorkRefusal(
+  lane: { min_severity?: string | null },
+  host: { hostname?: string | null; status?: unknown } | null | undefined,
+): CodeWorkRefusal | null {
+  if (takesCapturesOnly(lane.min_severity)) {
+    return { kind: 'captures_only', reason: 'This lane takes captures and first-time user tests only, never code work: no fix, conflict, audit or review follow-up.' }
+  }
+  if (!hostMayRunCode(host?.status)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
+  return null
+}
+
+const NO_CODE_LANE_REFUSAL: CodeWorkRefusal = { kind: 'captures_only', reason: 'This worker has no lane for this app that takes code work, so it runs no review follow-ups here.' }
+
+/**
+ * Pure: whether ONE machine may run review follow-ups for one app, judged by codeWorkRefusal on
+ * its lanes for that app (the one lane it named, when it named one). In the claim's order: no lane,
+ * or only "Captures only" lanes, refuse first; then a machine that may run no code.
+ */
+export function hostFollowupRefusal(host: { hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }): CodeWorkRefusal | null {
+  if (host.lanes.length === 0) return NO_CODE_LANE_REFUSAL
+  const codeLane = host.lanes.find((l) => !takesCapturesOnly(l.min_severity))
+  return codeWorkRefusal(codeLane ?? host.lanes[0]!, host)
+}
+
+/**
+ * Pure: whether a worker key may run review follow-ups for one app when the call names no machine
+ * (a CLI from before release 5). Per machine, not per key: the key may when ANY of its live
+ * machines may (hostFollowupRefusal), so one machine that may run no code no longer blocks the
+ * others. When none may, a machine's sandbox reason wins over "Captures only", as before. A caller
+ * with no worker machine (a person, a plain CLI key) is not a worker: null.
+ */
+export function workerFollowupRefusal(
+  hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
+): CodeWorkRefusal | null {
+  if (hosts.length === 0) return null
+  const refusals = hosts.map(hostFollowupRefusal)
+  if (refusals.some((r) => r === null)) return null
+  const sandbox = refusals.find((r) => r?.kind === 'sandbox_required')
+  if (sandbox) return sandbox
+  return hosts.some((h) => h.lanes.length > 0) ? codeWorkRefusal({ min_severity: 'captures_only' }, null) : NO_CODE_LANE_REFUSAL
+}
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
 const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
@@ -685,6 +790,17 @@ export interface ClaimDone {
    * the run counts against neither the lane nor the report).
    */
   account: { id: string; spent: boolean } | null
+  /**
+   * ADR 0121: the coding agent and model that actually ran (CLI 0.46+). A
+   * worker falls back to its own agent when the lane's cannot run; model null
+   * is that agent's own default. Absent from older workers.
+   */
+  ranAs: { agent: string; model: string | null } | null
+}
+
+/** "<agent> default" when the agent ran its own default model: never a blank record. */
+export function ranModelLabel(ranAs: { agent: string; model: string | null }): string {
+  return ranAs.model ?? `${ranAs.agent} default`
 }
 
 export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
@@ -710,7 +826,15 @@ export function parseClaimDone(raw: unknown): Parsed<ClaimDone> {
     if (a.spent && b.outcome !== 'failed') return { ok: false, message: 'A spent account goes with a failed run only.' }
     account = { id: a.id, spent: a.spent }
   }
-  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter, account } }
+  let ranAs: ClaimDone['ranAs'] = null
+  if (b.ranAs != null) {
+    const r = b.ranAs as Record<string, unknown>
+    const agentOk = typeof r === 'object' && typeof r.agent === 'string' && /^[a-z][a-z0-9_-]{0,39}$/.test(r.agent)
+    const modelOk = r?.model === null || (typeof r?.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:?=&/-]{0,119}$/.test(r.model))
+    if (!agentOk || !modelOk) return { ok: false, message: 'ranAs must be { agent, model } (model null for the agent default).' }
+    ranAs = { agent: r.agent as string, model: (r.model as string | null) ?? null }
+  }
+  return { ok: true, value: { outcome: b.outcome as ClaimOutcome, failureKind: failureKind as FailureKind | null, fixId, prUrl, detail, headAfter, account, ranAs } }
 }
 
 /** True when this infra failure may put the report back in the queue on its own (no automatic requeue in the window). */

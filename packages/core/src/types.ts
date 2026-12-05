@@ -2030,6 +2030,19 @@ export interface MushiAnalyticsConfig {
   propertyAllowlist?: string[];
   /** Which surface these events come from (default 'web'). */
   surface?: 'web' | 'console' | 'docs' | 'cli' | 'mcp' | 'server' | 'mobile';
+  /**
+   * Milliseconds without input (click, key, scroll, touch, pointer move) after which a visible
+   * tab stops counting: its once-a-minute session heartbeat stops, so an open, forgotten tab no
+   * longer stretches session length. The next input resumes the same session when its last
+   * request went out within this time, otherwise it starts a new session (new id,
+   * `session_start`); a tab back from hidden or the back/forward cache follows the same rule.
+   *
+   * `0` or unset (default): never. A visible tab sends heartbeats for as long as it is open,
+   * the behaviour before this option existed. Recommended: `1_800_000` (30 minutes, the common
+   * analytics session timeout). Positive values below 60,000 are raised to 60,000 (heartbeats
+   * go out once a minute); negative or non-finite values mean `0`.
+   */
+  idleTimeoutMs?: number;
 }
 
 /** Wire shape for POST /v1/sdk/events. */

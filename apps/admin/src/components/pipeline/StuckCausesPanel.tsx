@@ -13,7 +13,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Section } from '../ui'
+import { Badge, Btn, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { IconAlertTriangle } from '../icons'
 import { useToast } from '../../lib/toast'
@@ -33,6 +33,10 @@ interface Props {
   groupHref: (groupId: string) => string
   /** Groups the Start here button above already runs: the row points to it, never a second button. */
   heroGroupIds?: ReadonlySet<string>
+  /** The status line above already says how many reasons: no lead here. */
+  leadInStatus?: boolean
+  /** The group to start with when no button above runs it: its row says Start here and holds the solid button. */
+  startGroupId?: string | null
 }
 
 interface Done {
@@ -71,13 +75,25 @@ function summary(out: ActionOutcome[]): Pick<Done, 'ok' | 'failed' | 'firstError
   return { ok: out.length - failed.length, failed: failed.length, firstError: failed[0]?.message ?? null }
 }
 
-export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged, groupHref, heroGroupIds }: Props) {
+/** Closing a report tells its reporter: never the section's one solid button. */
+function closes(c: StuckCause): boolean {
+  return c.action.kind === 'pipeline' && (c.action.action === 'mark_fixed' || c.action.action === 'dismiss')
+}
+
+export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged, groupHref, heroGroupIds, leadInStatus = false, startGroupId = null }: Props) {
   const toast = useToast()
   const [asking, setAsking] = useState<StuckCause | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Map<string, Done>>(new Map())
   const stuck = causes.filter((c) => !c.setAside)
   const total = stuck.reduce((n, c) => n + c.count, 0)
+  // One solid button in the section (ADR 0099): the first reason a button clears. The rest are quiet,
+  // so four black buttons in a column no longer compete (live walk 2026-12-05).
+  // The row marked Start here holds it, whatever its button does (opening its list included), so the
+  // mark and the solid button never point at two rows (after-shot 2026-12-05).
+  const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && !closes(c)
+  const start = causes.find((c) => c.groupId === startGroupId)
+  const primaryId = (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
 
   const record = (groupId: string, d: Done) =>
     setDone((prev) => {
@@ -112,7 +128,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
         record(cause.groupId, {
           ...summary(out),
           verb: doneVerb(a),
-          undo: !okIds.length ? null : a.action === 'expire' ? () => runPipelineAction('unexpire', okIds) : a.action === 'close_revert' ? () => runPipelineAction('reopen_revert', okIds) : null,
+          undo: !okIds.length ? null : a.action === 'expire' ? () => runPipelineAction('unexpire', okIds) : a.action === 'close_revert' ? () => runPipelineAction('reopen_revert', okIds) : a.action === 'keep_fix' ? () => runPipelineAction('unkeep_fix', okIds) : null,
         })
       }
     } catch {
@@ -146,11 +162,13 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
         </p>
       ) : (
         <div className="space-y-2">
-          <p className="text-xs text-fg-secondary" data-testid="whats-stuck-lead">
-            {stuck.length === 0
-              ? 'Nothing is stuck.'
-              : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason has one button that clears it.`}
-          </p>
+          {!leadInStatus && (
+            <p className="text-xs text-fg-secondary" data-testid="whats-stuck-lead">
+              {stuck.length === 0
+                ? 'Nothing is stuck.'
+                : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason's row has its next step.`}
+            </p>
+          )}
           <ul className="divide-y divide-edge-subtle" data-testid="whats-stuck-list">
             {causes.map((c) => {
               const d = done.get(c.groupId)
@@ -159,11 +177,17 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                 <li key={c.groupId} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3" data-testid={`whats-stuck-${c.groupId}`}>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-sm text-fg">
+                      {c.groupId === startGroupId && (
+                        <>
+                          <Badge tone="brand">Start here</Badge>{' '}
+                        </>
+                      )}
                       <span className="font-medium">{c.title}</span>
                       <span className="font-semibold tabular-nums">: {c.count}</span>
                     </p>
                     <p className="text-2xs text-fg-muted">
-                      {c.oldestAt && <>oldest {ageLabel(c.oldestAt, now)}</>}
+                      {/* "oldest 4 d" under "Set aside after 30 days…" read as a contradiction (Screens check 2026-12-05). */}
+                      {c.oldestAt && <>longest in this state: {ageLabel(c.oldestAt, now)}</>}
                       {showApps && apps && <> · {apps}</>}
                       {' · '}
                       <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
@@ -206,13 +230,13 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                         Start here, above, runs this.
                       </span>
                     ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
-                      <Btn size="sm" variant="ghost" to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
+                      <Btn size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
                       </Btn>
                     ) : (
                       <Btn
                         size="sm"
-                        variant={c.action.kind === 'pipeline' && (c.action.action === 'mark_fixed' || c.action.action === 'dismiss') ? 'ghost' : 'primary'}
+                        variant={c.groupId === primaryId ? 'primary' : 'ghost'}
                         loading={busy === c.groupId}
                         disabled={busy != null && busy !== c.groupId}
                         onClick={() => setAsking(c)}

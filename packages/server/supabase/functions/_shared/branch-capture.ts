@@ -78,7 +78,9 @@ export function pagesForDiff(files: readonly string[], knownPaths: readonly stri
 
 export interface BranchCaptureProgress {
   kind: 'branch_capture'
-  fix_attempt_id: string
+  /** The subject: a fix (ADR 0112) or a pull request's Mushi check (ADR 0116). Exactly one is set. */
+  fix_attempt_id: string | null
+  pr_check_id: string | null
   /** The fix's head commit: the gate reads the pair by it. */
   head_sha: string
   /** The branch the fix targets (its base); the worker serves the merge-base of it and the head. Null: the repo's default. */
@@ -103,7 +105,11 @@ const REF_RE = /^[A-Za-z0-9._\/-]{1,200}$/
 export function readBranchCaptureProgress(raw: unknown): BranchCaptureProgress | null {
   const p = (raw ?? null) as Record<string, unknown> | null
   if (!p || p.kind !== 'branch_capture') return null
-  if (typeof p.fix_attempt_id !== 'string' || typeof p.head_sha !== 'string' || !SHA_RE.test(p.head_sha)) return null
+  const fix = typeof p.fix_attempt_id === 'string' && p.fix_attempt_id ? p.fix_attempt_id : null
+  const pr = typeof p.pr_check_id === 'string' && p.pr_check_id ? p.pr_check_id : null
+  // One subject, never both and never none.
+  if ((fix === null) === (pr === null)) return null
+  if (typeof p.head_sha !== 'string' || !SHA_RE.test(p.head_sha)) return null
   if (typeof p.repo !== 'string' || !REPO_RE.test(p.repo)) return null
   if (p.base_ref != null && (typeof p.base_ref !== 'string' || !REF_RE.test(p.base_ref))) return null
   if (typeof p.serve_command !== 'string' || !p.serve_command.trim() || p.serve_command.length > 300) return null
@@ -114,7 +120,8 @@ export function readBranchCaptureProgress(raw: unknown): BranchCaptureProgress |
   const viewport = typeof v.width === 'number' && typeof v.height === 'number' ? { width: v.width, height: v.height } : BRANCH_CAPTURE_VIEWPORT
   return {
     kind: 'branch_capture',
-    fix_attempt_id: p.fix_attempt_id,
+    fix_attempt_id: fix,
+    pr_check_id: pr,
     head_sha: p.head_sha,
     base_ref: (p.base_ref as string | null) ?? null,
     repo: p.repo,
@@ -126,9 +133,9 @@ export function readBranchCaptureProgress(raw: unknown): BranchCaptureProgress |
   }
 }
 
-/** Pure: the queued run's plan for a fix's head. */
+/** Pure: the queued run's plan for a fix's head, or a pull request's (ADR 0116). */
 export function newBranchCaptureProgress(input: {
-  fixAttemptId: string
+  subject: { fixAttemptId: string } | { prCheckId: string }
   headSha: string
   baseRef: string | null
   repo: string
@@ -140,7 +147,8 @@ export function newBranchCaptureProgress(input: {
 }): BranchCaptureProgress {
   return {
     kind: 'branch_capture',
-    fix_attempt_id: input.fixAttemptId,
+    fix_attempt_id: 'fixAttemptId' in input.subject ? input.subject.fixAttemptId : null,
+    pr_check_id: 'prCheckId' in input.subject ? input.subject.prCheckId : null,
     head_sha: input.headSha,
     base_ref: input.baseRef,
     repo: input.repo,

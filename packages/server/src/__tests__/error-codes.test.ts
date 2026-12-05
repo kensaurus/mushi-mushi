@@ -67,7 +67,7 @@ describe('isTransientDbConnectionError', () => {
 
   // MUSHI-61dfa948: a gateway HTML page with no "522" marker was reported as
   // `Error: <!DOCTYPE html>`.
-  it('an HTML gateway page or named 502/503/504/520-524 status is transient', () => {
+  it('an HTML gateway page or named 502/503/504/520-527 status is transient', () => {
     assertEquals(
       isTransientDbConnectionError({
         message: '<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body>cloudflare</body></html>',
@@ -84,6 +84,18 @@ describe('isTransientDbConnectionError', () => {
     assertEquals(isTransientDbConnectionError({ message: '504 Gateway Time-out', code: null }), true)
     assertEquals(isTransientDbConnectionError({ message: 'Error code 520', code: null }), true)
     assertEquals(isTransientDbConnectionError({ message: 'Error code: 521', code: null }), true)
+    // Cloudflare 525/526/527 are in isTransientGatewayStatus. An empty body
+    // has no HTML, so the only text is the status the caller copies in
+    // (MUSHI 92fe0556: gateway 525, body empty, filed as DbError).
+    assertEquals(
+      isTransientDbConnectionError({
+        message: 'Error code 525 from the API gateway, no response body',
+        code: null,
+      }),
+      true,
+    )
+    assertEquals(isTransientDbConnectionError({ message: 'Error code 526', code: '' }), true)
+    assertEquals(isTransientDbConnectionError({ message: 'Error code: 527', code: null }), true)
     assertEquals(
       isTransientDbConnectionError({ message: '520: Web server returned an unknown error', code: null }),
       true,
@@ -235,6 +247,8 @@ describe('isTransientDbConnectionError', () => {
     assertEquals(isTransientDbConnectionError(undefined), false)
     assertEquals(isTransientDbConnectionError({}), false)
     assertEquals(isTransientDbConnectionError({ message: undefined, code: undefined }), false)
+    // An empty body alone is not an outage: a 500 with no body must stay reportable.
+    assertEquals(isTransientDbConnectionError({ message: '', code: null }), false)
   })
 })
 

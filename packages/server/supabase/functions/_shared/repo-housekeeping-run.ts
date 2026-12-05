@@ -418,7 +418,7 @@ async function runCloses(ctx: RunCtx, gh: Gh, token: string, repo: string, p: Cl
   const ids = p.items.map((i) => i.fixAttemptId)
   const { data: fixRows, error } = await ctx.db
     .from('fix_attempts')
-    .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, status')
+    .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at:shipped_at, status')
     .in('id', ids)
   if (error) return refuse('Mushi could not read the fixes, so nothing was closed.', 'DB_ERROR')
   type FixRow = { id: string; project_id: string; report_id: string | null; agent: string | null; branch: string | null; commit_sha: string | null; pr_url: string | null; pr_number: number | null; merged_at: string | null }

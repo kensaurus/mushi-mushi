@@ -36,7 +36,7 @@ The Journey optimizer builds one map from two sources. Either one is enough on i
 ## Record visits only when you need them
 
 Every recorded visit sends a few small requests (start, page views, a heartbeat
-every minute while the tab is open). If that is too much for every visitor, run
+every minute while the tab is open, or only while it is in use if you set `analytics.idleTimeoutMs`). If that is too much for every visitor, run
 the SDK with `trackSessions: 'on-demand'`:
 
 ```ts

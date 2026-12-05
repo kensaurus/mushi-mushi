@@ -43,6 +43,12 @@ export interface ChecksView {
    * and nothing tested this commit.
    */
   ran?: string[]
+  /**
+   * Holding checks whose newest run ended without a result: cancelled or
+   * stale, or a check the base branch requires that was skipped. Each is
+   * also counted in `pending`: it never reads as green (2026-12-05).
+   */
+  stopped?: string[]
 }
 
 /**
@@ -134,6 +140,7 @@ export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWit
   if (checks.failed.length) {
     return { do: 'blocked', reason: `CI failed: ${checkNameList(checks.failed)}. A CI-repair agent may fix it (review changes); the queue looks again after each push.` }
   }
+  if (checks.stopped?.length) return { do: 'wait', reason: `CI did not finish on this commit: ${checks.stopped.slice(0, 3).join(', ')} stopped without a result. Re-run it on GitHub; it merges once it passes.` }
   if (checks.pending > 0) return { do: 'wait', reason: `CI is running (${checks.pending} check${checks.pending === 1 ? '' : 's'} left).` }
   if (!opts.mergeWithoutCi && nothingTested(checks)) return { do: 'blocked', reason: NO_CI_DETAIL }
   if (s === 'clean' || s === 'unstable' || s === 'has_hooks') return { do: 'merge' }
@@ -183,7 +190,11 @@ export function reviewRefusal(
  * Checks that do not hold (`checkHolds`) never wait or fail, but still count
  * as having run. A required check with no run yet is pending: an aggregate
  * like "gate" needs every other job, so it appears last, and its absence must
- * not read as green.
+ * not read as green. Nor may a holding check that ended without a result
+ * (cancelled, stale), nor a required one that was skipped: it counts as
+ * pending and is named in `stopped` (2026-12-05: a cancelled required check
+ * read as green). Without declared required checks a skip stays a skip, since
+ * conditional jobs skip on purpose.
  */
 export function checksView(
   runs: Array<{ id?: number; name?: string; status?: string; conclusion?: string | null; started_at?: string | null }>,
@@ -200,6 +211,7 @@ export function checksView(
   let pending = 0
   const failed: string[] = []
   const ran: string[] = []
+  const stopped: string[] = []
   for (const name of required) if (!ADVISORY_CHECKS.has(name) && !newest.has(name)) pending++
   for (const r of newest.values()) {
     const advisory = !checkHolds(r.name ?? '', required)
@@ -207,6 +219,11 @@ export function checksView(
       if (!advisory) pending++
     } else {
       if (!advisory && r.conclusion && ['failure', 'timed_out', 'action_required', 'startup_failure'].includes(r.conclusion)) failed.push(r.name ?? 'a check')
+      const noResult = r.conclusion === 'cancelled' || r.conclusion === 'stale' || (r.conclusion === 'skipped' && required.has(r.name ?? ''))
+      if (!advisory && noResult) {
+        pending++
+        stopped.push(r.name ?? 'a check')
+      }
       if (r.conclusion !== 'skipped') ran.push(r.name ?? 'a check')
     }
   }
@@ -217,7 +234,7 @@ export function checksView(
     const state = (st.state ?? '').toLowerCase()
     if ((state === 'success' || state === 'failure' || state === 'error') && !ran.includes(st.context ?? 'a status')) ran.push(st.context ?? 'a status')
   }
-  return { pending, failed, ran }
+  return stopped.length ? { pending, failed, ran, stopped } : { pending, failed, ran }
 }
 
 /**

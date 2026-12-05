@@ -51,7 +51,7 @@ interface Conversion {
   url: string | null
 }
 
-type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short'
+type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short' | 'not_sold'
 
 interface BreakEvenResult {
   state: BreakEvenState
@@ -112,6 +112,8 @@ interface AppInputs {
   stripeFxShare: number
   category: BenchmarkCategory
   conversionOverride: number | null
+  /** Marked not sold: no price, no target; the cost still counts. Absent on older servers. */
+  notSold?: boolean
   updatedAt: string | null
 }
 
@@ -155,6 +157,8 @@ export interface BreakEvenResponse {
     appsWithTarget: number
     appsNever: number
     appsPriceAssumed: number
+    /** Apps marked not sold. Absent on older servers. */
+    appsNotSold?: number
     gapUsd: number | null
   }
   followUps: string[]

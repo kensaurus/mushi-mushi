@@ -85,6 +85,7 @@ const VERIFICATION = {
   regressions: [
     { signal: 'report_reopened', detail: null, revert_state: 'pr_opened', revert_pr_url: 'https://github.com/acme/app/pull/9' },
     { signal: 'ci_failed_on_merge', detail: 'test job failed', revertState: 'not_safe', revertPrUrl: null },
+    { signal: 'person_asked', detail: 'Not reverted: this is a security fix.', revertState: 'needs_person', revertPrUrl: null },
   ],
 }
 
@@ -102,6 +103,7 @@ describe('mushi fixes verify', () => {
     expect(run.stdout).toContain('Revert PR: https://github.com/acme/app/pull/9')
     expect(run.stdout).toContain('Regression: CI failed on the merge commit: test job failed')
     expect(run.stdout).toContain('No revert PR: later commits changed the same files')
+    expect(run.stdout).toContain('No revert PR: a person decides (see the reason above).')
     expect(run.exitCode).toBe(0)
   })
 

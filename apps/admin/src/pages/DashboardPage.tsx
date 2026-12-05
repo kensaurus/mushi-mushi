@@ -199,6 +199,7 @@ function HomeToday() {
           }}
           loading={isValidating}
           label="Refresh Home"
+          showWord
         />
       </PageHeaderBar>
 

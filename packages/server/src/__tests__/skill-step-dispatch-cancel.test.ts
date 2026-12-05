@@ -24,7 +24,7 @@ const calls: Array<{ url: string; method: string }> = []
 function seed(runStatus: string) {
   db = makeFakeDb({
     project_plugins: [],
-    project_settings: [{ project_id: P, cursor_api_key_ref: 'crsr_test_key', github_repo_url: 'https://github.com/o/r' }],
+    project_settings: [{ project_id: P, cursor_api_key_ref: 'crsr_test_key', cursor_default_model: 'grok-4.7', github_repo_url: 'https://github.com/o/r' }],
     skill_pipeline_runs: [{ id: RUN, project_id: P, status: runStatus }],
     skill_pipeline_step_runs: [{ id: 's0', run_id: RUN, step_index: 0, status: 'running' }],
     plugin_dispatch_log: [],

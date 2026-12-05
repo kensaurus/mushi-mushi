@@ -321,7 +321,7 @@ describe('signed-in pages of a website', () => {
 // takes captures on that lane and never code work, with no app-wide pause.
 describe('a lane that takes captures only', () => {
   it('takes a queued capture, then no code work, and says why', async () => {
-    const s = setup({ ux_runs: [queued()], reports: [{ id: '00000000-0000-0000-0000-000000000091', project_id: GLOT, status: 'classified', severity: 'critical', lane: 'bug', created_at: '2026-12-04T00:00:00Z' }] })
+    const s = setup({ ux_runs: [queued()], reports: [{ id: '00000000-0000-0000-0000-000000000091', project_id: GLOT, status: 'classified', severity: 'critical', lane: 'bug', confidence: 0.9, created_at: '2026-12-04T00:00:00Z' }] })
     const { laneId } = await register(s.app, ['screens_capture'])
     s.db.tables.work_lanes!.find((l) => l.id === laneId)!.min_severity = 'captures_only'
     const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })

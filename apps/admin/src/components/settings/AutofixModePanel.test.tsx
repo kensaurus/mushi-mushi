@@ -99,9 +99,10 @@ describe('AutofixModePanel', () => {
     expect(container.textContent).toContain('Only a project owner or admin can change this.')
   })
 
-  it('reads an older server that sends only the switch', async () => {
+  // ADR 0121: a position nobody chose is the safe one, never "on their own".
+  it('reads an older server that sends only the switch as "when I ask"', async () => {
     state.get = { autofix_enabled: true, can_toggle: true }
     await render()
-    expect(checked()).toBe('Draft fixes for confident diagnoses')
+    expect(checked()).toBe('Draft a fix when I ask')
   })
 })

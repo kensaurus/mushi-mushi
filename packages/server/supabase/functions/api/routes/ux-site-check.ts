@@ -104,7 +104,7 @@ import {
   type SiteCheckVersion,
 } from '../../_shared/ux-site-check.ts'
 import { callerCanAccessProject, dbError, jsonError, userCanAccessProject } from '../shared.ts'
-import { recheckDeployLabel, recheckDetail, recheckDue, recheckKind, RECHECK_DETAIL_PREFIX, type RecheckDeploy, type RecheckRun } from '../../_shared/screens-recheck.ts'
+import { isPhoneCheck, recheckDeployLabel, recheckDetail, recheckDue, recheckKind, recheckSource, RECHECK_DETAIL_PREFIX, type RecheckDeploy, type RecheckRun } from '../../_shared/screens-recheck.ts'
 import { queueWebCapture, savedWebAddress } from '../../_shared/screens-capture-plan.ts'
 import { readCaptureRunner } from '../../_shared/screens-capture-io.ts'
 import { CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
@@ -372,9 +372,9 @@ async function startSiteCheck(
 
 // ── Checking again after a deploy ───────────────────────────────────────────
 
-/** The app's newest checks (any status), newest first. */
+/** The app's newest checks (any status, any kind), newest first. */
 async function recentChecks(db: Db, projectId: string): Promise<RecheckRun[]> {
-  const { data } = await db.from('ux_runs').select(RECHECK_COLUMNS).eq('project_id', projectId).eq('kind', 'scorecard').order('started_at', { ascending: false }).limit(10)
+  const { data } = await db.from('ux_runs').select(RECHECK_COLUMNS).eq('project_id', projectId).eq('kind', 'scorecard').order('started_at', { ascending: false }).limit(20)
   return (data ?? []) as RecheckRun[]
 }
 
@@ -384,7 +384,7 @@ async function afterDeployState(db: Db, projectId: string): Promise<{ on: boolea
     db.from('project_settings').select('screens_recheck_after_deploy').eq('project_id', projectId).maybeSingle(),
     recentChecks(db, projectId),
   ])
-  const k = recheckKind(runs.find((r) => r.status === 'done') ?? null)
+  const k = recheckKind(recheckSource(runs))
   return { on: (data as { screens_recheck_after_deploy?: boolean } | null)?.screens_recheck_after_deploy === true, kind: k.kind, why: k.kind ? null : k.why }
 }
 
@@ -407,11 +407,14 @@ async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Prom
       db.from('ux_runs').select('started_at').eq('project_id', projectId).eq('kind', 'scorecard').like('detail', `${RECHECK_DETAIL_PREFIX}%`).order('started_at', { ascending: false }).limit(1).maybeSingle(),
     ])
     const deploy = (deployRes.data ?? null) as RecheckDeploy | null
+    // Phone captures are another kind: they neither stand in for a website check nor hold one back.
+    const webRuns = runs.filter((r) => !isPhoneCheck(r))
     const due = recheckDue({
       deploy,
-      newestCheckAt: runs[0]?.started_at ?? null,
+      newestCheckAt: webRuns[0]?.started_at ?? null,
       lastAutoAt: (lastAutoRes.data as { started_at?: string } | null)?.started_at ?? null,
-      checkOpen: runs.some((r) => r.status === 'queued' || r.status === 'running'),
+      // A folder's review (no progress of its own) runs in a console page and may have lost it: it never holds this back.
+      checkOpen: webRuns.some((r) => (r.status === 'queued' || r.status === 'running') && r.current_progress != null),
       now,
       triedAt: s.screens_recheck_tried_at ?? null,
     })
@@ -419,7 +422,7 @@ async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Prom
     // Marked before the start, whatever comes of it: a refused start is not tried again for this deploy.
     const { error: markErr } = await db.from('project_settings').update({ screens_recheck_tried_at: now.toISOString() }).eq('project_id', projectId)
     if (markErr) continue
-    const kind = recheckKind(runs.find((r) => r.status === 'done') ?? null)
+    const kind = recheckKind(recheckSource(runs))
     if (!kind.kind) continue
     // The person who turned it on must still be an owner or admin of the app.
     const access = await userCanAccessProject(db, s.screens_recheck_by, projectId)

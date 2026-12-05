@@ -24,8 +24,7 @@
  *          the public free Production Check and
  *          scoreboard (docs /check and /proof, GTM plan November 2026), and the
  *          cookieless landing page-view count with the daily GTM scorecard
- *          (landing-visits.ts), the design CI push and recipe drift
- *          (recipe-ingest.ts) and the org's bill imports (spend-ledger.ts),
+ *          (landing-visits.ts), the org's bill imports (spend-ledger.ts),
  *          the org's accounts and domains register (accounts-register.ts, 2026-11-18),
  *          the Ops hub (ops.ts: app events, the Ops feed, the team's Slack
  *          bot commands and buttons, added 2026-11-17), the operator's
@@ -57,7 +56,6 @@ import { registerCiCostFixBundleRoutes } from '../api/routes/ci-cost-fix-bundle.
 import { registerInventoryRoutes } from '../api/routes/inventory.ts'
 import { registerAskMushiRoutes } from '../api/routes/ask-mushi.ts'
 import { registerVerifyRoutes } from '../api/routes/verify.ts'
-import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
 import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
@@ -90,10 +88,8 @@ import { registerProductionCheckRoutes } from '../api/routes/production-check.ts
 import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.ts'
 import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
 import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-plan.ts'
-import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
-import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 
@@ -115,7 +111,6 @@ registerCiBillRoutes(app)
 registerCiCostFixRoutes(app)
 registerCiCostFixBundleRoutes(app)
 registerVerifyRoutes(app)
-registerCodebaseUnderstandRoutes(app)
 registerModernizationHealthSuperRoutes(app)
 registerSkillsRoutes(app)
 registerAnthropicModelRoutes(app)
@@ -147,12 +142,10 @@ registerPublicScoreboardRoutes(app)
 registerLandingVisitRoutes(app)
 // Plan change for paying teams (forwarded from api; api size budget).
 registerBillingChangePlanRoutes(app)
-registerRecipeIngestRoutes(app)
 registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
 registerAccountsRegisterRoutes(app)
-// The Ops hub: app events, the console feed, the team's Slack bot (docs/execplans/ops-hub-slack.md).
-registerOpsRoutes(app)
+// The Ops hub moved to api-more on 2026-12-05 (ADR 0120 took api-ext past its upload budget).
 // Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)
 // Connected apps: the user's MCP clients and one Remove each (forwarded from api; api size budget).

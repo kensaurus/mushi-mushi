@@ -157,6 +157,16 @@ export function ScreensAdd({
 
   const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_CHECK)
   const busy = progress != null && progress.step !== 'done'
+  // The review runs in this page: leaving it stops the review part way (P-UP1). Ask before the tab closes.
+  useEffect(() => {
+    if (!busy) return
+    const hold = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [busy])
   const pct = progress ? Math.round((stepBase(progress.step) + (progress.total ? progress.done / progress.total : 0) * stepSpan(progress.step)) * 100) : 0
 
   return (
@@ -232,6 +242,7 @@ export function ScreensAdd({
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
               </div>
               <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
+              {busy ? <p className="text-xs text-fg-muted">The review runs in this page: keep it open until it finishes. If it closes, finish the review from Past checks.</p> : null}
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">

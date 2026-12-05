@@ -3,13 +3,14 @@
  * PURPOSE: Smoke-test public docs surfaces after UX unification work.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const DOCS_URL = (process.env.MUSHI_DOCS_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '')
 
 const ROUTES = [
   { path: '/', heading: /why it broke/i },
-  { path: '/connect', heading: /Connect your AI client/i },
+  // Renamed "Connect your AI code editor" (apps/docs/app/connect/page.tsx).
+  { path: '/connect', heading: /Connect your AI (code editor|client)/i },
   { path: '/quickstart', heading: /Quickstart/i },
   { path: '/quickstart/incident-loop', heading: /incident loop/i },
   { path: '/migrations', heading: /Migration/i },
@@ -30,8 +31,13 @@ test.describe('docs responsive smoke', () => {
     test(`home readable at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(`${DOCS_URL}/`, { waitUntil: 'domcontentloaded', timeout: 45_000 })
-      await expect(page.getByRole('heading', { name: /why it broke/i })).toBeVisible()
-      await expect(page.getByRole('list', { name: /Where to start/i })).toBeVisible()
+      // The one-job landing (#841, 235a9725f) replaced the "Where to start" grid with the
+      // hero's fact list (CinematicEditorialHero.tsx, aria-label "What it takes").
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+      await expect(page.getByRole('list', { name: 'What it takes' })).toBeVisible()
+      // Nothing wider than the viewport (the readable-at-width check).
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow, 'horizontal overflow (px)').toBeLessThanOrEqual(1)
     })
   }
 })

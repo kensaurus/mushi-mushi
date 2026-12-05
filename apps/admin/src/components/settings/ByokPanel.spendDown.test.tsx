@@ -5,6 +5,7 @@
  * removed key listed under "Spend down expiring credits" and selectable in
  * the "Review changes" key picker, both of which read from their own
  * endpoint. Both sections now refetch when the Cursor key list changes.
+ * A Cursor key's usage is its meter line, with no "does not report" note beside it.
  */
 
 import { act, createElement, useState } from 'react'
@@ -35,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   keys: [] as unknown[],
   spendDownKeys: [] as unknown[],
   followupKeys: [] as unknown[],
+  credits: [] as unknown[],
   reload: vi.fn(),
   /** Set by the mocked pool hook so `reload()` can re-render the panel. */
   rerender: null as null | (() => void),
@@ -109,6 +111,7 @@ describe('ByokPanel spend-down freshness', () => {
           },
         }
       }
+      if (path === '/v1/admin/byok/credits') return { ok: true, data: { keys: mocks.credits, spend30d: [], since: '2026-11-05T00:00:00Z' } }
       return { ok: true, data: {} }
     })
     mocks.reload.mockReset()
@@ -118,6 +121,7 @@ describe('ByokPanel spend-down freshness', () => {
     })
     mocks.afterReload = null
     mocks.rerender = null
+    mocks.credits = []
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -186,5 +190,17 @@ describe('ByokPanel spend-down freshness', () => {
     expect(followupReads()).toHaveLength(2)
     expect(document.body.querySelector('option[value="key-1"]')).toBeNull()
     expect(document.body.querySelector('option[value="key-2"]')).not.toBeNull()
+  })
+  it("a Cursor key's usage is the meter line alone; other providers keep their balance note", async () => {
+    mocks.keys = [{ ...cursorKey('key-1', '…a1b2'), usageMeter: false }, { ...cursorKey('key-9', '…e5f6'), provider_slug: 'openai' }]
+    mocks.credits = [
+      { id: 'key-1', provider: 'cursor', hint: '…a1b2', openRouter: false, credits: { kind: 'unavailable', reason: 'Cursor does not report remaining usage through the API key.' } },
+      { id: 'key-9', provider: 'openai', hint: '…e5f6', openRouter: false, credits: { kind: 'unavailable', reason: 'OpenAI has no API for the remaining balance.' } },
+    ]
+    await render()
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve() })
+    expect(document.body.textContent).toContain('Usage meter: off')
+    expect(document.body.textContent).not.toContain('Cursor does not report remaining usage')
+    expect(document.body.textContent).toContain('OpenAI has no API for the remaining balance.')
   })
 })

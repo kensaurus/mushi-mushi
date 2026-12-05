@@ -89,6 +89,27 @@ export function sentryProjectsFromConfig(config: Record<string, unknown>): strin
 }
 
 /**
+ * Required fields a save would leave empty: not in the draft, not covered by
+ * an org default or an environment variable. A `requiredToConnectOnly` field
+ * does not block a save that changes the card's other fields.
+ */
+export function missingRequiredFields<F extends { name: string; required?: boolean; requiredToConnectOnly?: boolean }>(
+  def: { fields: readonly F[] },
+  draft: Record<string, string>,
+  changed: Record<string, unknown>,
+  sourceByField: Record<string, FieldSource | undefined> = {},
+): F[] {
+  return def.fields.filter((f) => {
+    if (!f.required) return false
+    if ((draft[f.name] ?? '').trim()) return false
+    const src = sourceByField[f.name]
+    if (src === 'env' || src === 'org') return false
+    if (f.requiredToConnectOnly && Object.keys(changed).some((k) => k !== f.name)) return false
+    return true
+  })
+}
+
+/**
  * True when every required field is set: on the project, or filled by the
  * resolver from org defaults or an environment variable. The Sentry card and
  * the Bugs page's "Import from Sentry" panel share this test.

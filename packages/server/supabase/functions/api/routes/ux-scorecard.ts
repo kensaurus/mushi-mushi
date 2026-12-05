@@ -84,6 +84,8 @@ import {
   partialRunIds,
   savedRowsAsPages,
   isRunningStatus,
+  uploadReviewState,
+  uploadShotNames,
   keepThumbs,
   parseCauses,
   settleForRescore,
@@ -669,10 +671,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   async function fixesMergedSince(db: ReturnType<typeof getServiceClient>, projectId: string, since: string): Promise<{ count: number; latestAt: string | null } | null> {
     const { data, count, error } = await db
       .from('fix_attempts')
-      .select('merged_at', { count: 'exact' })
+      .select('merged_at:shipped_at', { count: 'exact' })
       .eq('project_id', projectId)
-      .gt('merged_at', since)
-      .order('merged_at', { ascending: false })
+      .gt('shipped_at', since)
+      .order('shipped_at', { ascending: false })
       .limit(1)
     if (error) return null
     return { count: count ?? 0, latestAt: ((data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null }
@@ -701,6 +703,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // One head count a run: a single select over 12 runs can pass PostgREST's 1,000-row cap.
     const savedCounts = await Promise.all(list.map((r) => db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', r.id)))
     const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
+    // A folder's review runs in the page that uploaded it: say when that page closed part way (P-UP1, 2026-12-05).
+    const uploading = list.filter((r) => isRunningStatus(r.status) && r.current_progress == null)
+    const uploadPages = await Promise.all(uploading.map((r) => db.from('ux_surfaces').select('score, updated_at').eq('run_id', r.id).limit(UX_CAPTURES_MAX_RUN_PAGES)))
+    const now = new Date()
+    const upload = new Map(uploading.map((r, i) => [r.id, uploadPages[i]?.error ? null : uploadReviewState(r, (uploadPages[i]?.data ?? []) as Array<{ score: number | null; updated_at: string | null }>, now)]))
     const chosenId = c.req.query('run')
     const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : defaultScorecardRun(list, saved)) ?? null
     // Checks with far fewer screens than one of the same kind that week: listed as partial, never the headline.
@@ -724,13 +731,16 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.
       const w = p ? null : readWorkerCaptureProgress(progress)
       const appCapture = w ? { planned: w.pages.length, known: w.known } : null
-      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck, appCapture, partial: partial.has(r.id) }
+      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck, appCapture, partial: partial.has(r.id), upload: upload.get(r.id) ?? null }
     }
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
     const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
+    // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the
+    // trend, causes, marks) took 2.4 s and was the last thing Home waited on (Screens check 2026-12-05).
+    if (c.req.query('lite') === '1') return c.json({ ok: true, data: { run: strip(run), runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs').eq('run_id', run.id).order('path').limit(200),
@@ -747,7 +757,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (pagesRes.error) return dbError(c, pagesRes.error)
     if (histRes.error) return dbError(c, histRes.error)
     if (reportsRes.error) return dbError(c, reportsRes.error)
-    const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
+    const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null; thumbs?: unknown }>
+    // A folder's review that lost its page: its waiting pages carry what "Finish the review" sends (P-UP1).
+    const finishable = isRunningStatus(run.status) && run.current_progress == null
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
     // Findings about Mushi's own sheet go first, so a capture fault never drags a page (anchoredDimensions).
     const pagesRead = withoutMushiUi(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p))
@@ -821,7 +833,16 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A page that never finished loading is shown as such, never scored; so is a phone screen its link did not reach (ADR 0113).
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
-      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE), notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE), notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE) }))
+      .map((p) => ({
+        key: p.path,
+        label: p.label,
+        status: p.status,
+        note: p.note,
+        notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE),
+        notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE),
+        notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE),
+        ...(finishable && p.status === 'pending' ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
+      }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)

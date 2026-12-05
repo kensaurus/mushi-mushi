@@ -43,6 +43,7 @@ export type GithubJob =
   | 'sdk_upgrade'
   | 'release_rollback'
   | 'sdk_lockfile_helper'
+  | 'pr_check'
 
 interface JobPermissions {
   permissions: Record<string, GithubPermissionLevel>
@@ -141,6 +142,18 @@ export const GITHUB_JOB_PERMISSIONS: Readonly<Record<GithubJob, JobPermissions>>
    * workflow file needs workflows: write, so it is required here.
    */
   sdk_lockfile_helper: { permissions: { contents: 'write', pull_requests: 'write', workflows: 'write' } },
+
+  /**
+   * "Mushi check" on every pull request (ADR 0116): read the PR, its files and
+   * the head's screen files; post the check run.
+   *   contents: read        GET /contents/{path}?ref=head (the whole screen file)
+   *   pull_requests: read   GET /pulls/{n}/files
+   * optional:
+   *   checks: write         POST/PATCH /check-runs. Without it the check is
+   *                         computed and shown in the console, with the step
+   *                         to accept the permission (never dropped silently).
+   */
+  pr_check: { permissions: { contents: 'read', pull_requests: 'read' }, optional: { checks: 'write' } },
 })
 
 /**

@@ -47,7 +47,17 @@ export interface SecFindingView {
   accepted?: { reason: string | null; at: string | null } | null
   /** Accepted before for the objects it named then; these are new since (servers from 2026-12-04 on). */
   newSinceAccepted?: string[] | null
+  /** A drift finding on a database other apps share, sorted by owner (servers from release 4 on). */
+  drift?: { sharedWith: string[]; owned: string[]; unclaimed: string[]; unclaimedCount: number; excludedCount: number; ownerNote: string | null } | null
+  /** Objects saved earlier to remove on a drift finding (its draft drops them). */
+  savedRemove?: string[]
+  /** False: saved before a person confirmed them on this page; no fix drops them until then. */
+  savedRemoveConfirmed?: boolean
   fixPrUrl: string | null
+  /** The latest fix stopped without a pull request (servers from 2026-12-05 on). */
+  lastFix?: { attemptId: string; why: string; at: string } | null
+  /** The fix's open PR when its checks fail, with the failing checks by name (servers from 2026-12-05 on). */
+  prChecks?: { prNumber: number; failing: string[] } | null
   firstSeenAt: string
   updatedAt: string | null
 }
@@ -165,7 +175,9 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   if (notLive) parts.push(`${notLive} merged but not live yet`)
   if (later) parts.push(later)
   const noLive = noLiveTestReason(d.lastRun.summary)
-  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${noLive ? ` None was tested live: ${noLive}` : ''}` }
+  // "No public key" beside Live tests' "public key saved" read as a contradiction: say what changed.
+  const why = noLive === NO_KEY && d.settings?.publicKeySet ? KEY_SAVED_SINCE : noLive
+  return { tone: proven ? 'danger' : 'warn', text: `${parts.join(', ')}.${why ? ` None was tested live: ${why}` : ''}` }
 }
 
 /**
@@ -188,6 +200,8 @@ function noLiveTestReason(summary: SecRunSummary | null | undefined): string | n
 
 const TESTS_OFF = 'live tests are turned off for this app.'
 const NO_KEY = 'Mushi has no public key for this project.'
+/** The run had no key, but one was saved since: the run's reason is stale (live walk 2026-12-05). */
+const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
 
 /** The Live tests summary line: what the last run actually had, not what the settings hope for. */
 export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['settings']>, summary: SecRunSummary | null | undefined): string {
@@ -208,10 +222,11 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
 export function evidenceLine(f: Pick<SecFindingView, 'evidence' | 'state' | 'ruleId' | 'probe'>): string {
   const e = f.evidence
   if (!e) {
-    // Say where it came from and whether a live test exists for it at all.
-    if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor. There is no live test for this kind of finding."
-    if (f.ruleId === 'live_only') return 'Mushi compared your live database with the SQL files in your connected repo. There is no live test for this kind of finding.'
-    if (f.probe === null) return 'From your database settings. There is no live test for this kind of finding.'
+    // Say where it came from, in plain words (2026-12-05: "There is no live test for this kind of
+    // finding" read as jargon, and it said what is not instead of what is).
+    if (f.ruleId === 'supabase_advisor') return "From Supabase's security advisor."
+    if (f.ruleId === 'live_only') return "Found by comparing your live database with your repo's SQL files."
+    if (f.probe === null) return 'From your database settings.'
     return 'From your database settings. The live test did not run this time: see What this run checked.'
   }
   if (e.detail) return e.detail
@@ -226,7 +241,9 @@ export function adviceOnly(migration: string): boolean {
 }
 
 /** Why a finding whose draft only lists options has no Fix it. */
-export const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
+const ADVICE_ONLY = 'Needs your choice: the proposed migration only lists options, commented out. Copy the lines you want into your own migration, or accept it.'
+/** The same, as the label on the finding's Proposed migration (one row each, so no repeated paragraph). */
+export const ADVICE_ONLY_SHORT = ': options only, copy the lines you want or accept it'
 
 /** The main action for a finding, if any. */
 export function findingAction(f: Pick<SecFindingView, 'state' | 'ruleId' | 'advisorLevel'> & { migration?: string | null }): 'fix' | 'retest' | null {
@@ -245,6 +262,16 @@ export function canDecide(f: Pick<SecFindingView, 'state' | 'target'>): boolean 
   return f.state === 'open' && f.target !== null
 }
 
+/**
+ * Whether a finding can be ticked for a bulk action (accept, set for later, fix together). A
+ * "made outside your migrations" finding on a database other apps share never can: its objects
+ * belong to more than one app, so it is decided on its own row, where the page says which are
+ * this app's and asks object by object (2026-12-05).
+ */
+export function canBulkPick(f: Pick<SecFindingView, 'state' | 'target' | 'ruleId'>, sharedDb: unknown): boolean {
+  return canDecide(f) && !(f.ruleId === 'live_only' && sharedDb != null)
+}
+
 
 /**
  * What "Fix all" starts and what it leaves, with why. Only open findings with
@@ -261,10 +288,32 @@ const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
  * `-- object: <name> | keep|remove` lines, so the page shows what Fix it will do.
  */
 /** The line a read-only drift list shows on a database other apps share (same words as the server's refusal). */
-export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }): string {
+export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }, attributed = false): string {
   const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-  return `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+  // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
+  return attributed
+    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+}
+
+/**
+ * The drift objects grouped for reading (2026-12-05): a policy under its table, a function under
+ * "Database functions", each with its own name and no schema; a group says what it holds in words. The live walk found 100 rows of
+ * `public.table.policy` in one column; a person scans by table. `target` stays the full name the
+ * server takes.
+ */
+export function driftGroups(objects: ReadonlyArray<{ target: string }>): Array<{ label: string; items: Array<{ target: string; name: string }> }> {
+  const groups = new Map<string, Array<{ target: string; name: string }>>()
+  for (const o of objects) {
+    const [schema, second, ...rest] = o.target.split('.')
+    const plain = (x: string) => (schema === 'public' ? x : `${schema}.${x}`)
+    // Named in words (Screens check 2026-12-05: "Removal decisions rely on raw identifiers").
+    const label = rest.length ? `Access rules on the ${plain(second!)} table` : 'Database functions'
+    const name = rest.length ? rest.join('.') : second ? plain(second) : o.target
+    groups.set(label, [...(groups.get(label) ?? []), { target: o.target, name }])
+  }
+  return [...groups].map(([label, items]) => ({ label, items }))
 }
 
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
@@ -347,4 +396,19 @@ export function withDecisions(d: SecurityCheckResponse | null, decided: readonly
 /** Days from today (UTC) as YYYY-MM-DD, for "fix later". */
 export function dayAfter(days: number, now: Date = new Date()): string {
   return new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Checks the last run skipped, one line per reason. A key saved since that run makes "no public key"
+ * stale, so that line says what changed instead (live walk 2026-12-05).
+ */
+export function notCheckedGroups(notChecked: ReadonlyArray<{ check: string; reason: string }>, publicKeySet: boolean): Array<{ checks: string[]; reason: string }> {
+  const groups: Array<{ checks: string[]; reason: string }> = []
+  for (const n of notChecked) {
+    const reason = publicKeySet && /no public key/i.test(n.reason) ? `${KEY_SAVED_SINCE.charAt(0).toUpperCase()}${KEY_SAVED_SINCE.slice(1)}` : n.reason
+    const g = groups.find((x) => x.reason === reason)
+    if (g) g.checks.push(n.check)
+    else groups.push({ checks: [n.check], reason })
+  }
+  return groups
 }

@@ -123,6 +123,11 @@ interface ServerLane {
   config: LaneConfig
   /** The coding agent the console set for this lane (ADR 0080), beside `config` so a daemon that predates it ignores it; null = the machine's default. */
   agent: LocalAgent | null
+  /**
+   * The console set this lane's Takes to "Captures only": it runs no code, so it takes no review
+   * follow-ups (2026-12-05). Beside `config` like `agent`; a server that predates it sends nothing = false.
+   */
+  capturesOnly: boolean
 }
 
 /** A lane's or a claim's agent from the server: one of LOCAL_AGENTS, else null (the machine's default). */
@@ -194,7 +199,7 @@ export function parseHeartbeatAnswer(raw: unknown): { answer: HeartbeatAnswer; b
       bad.push(`${name ?? '?'}: ${cfg.ok ? 'bad lane id' : cfg.message}`)
       continue
     }
-    lanes.push({ id: l.id, name, projectId: l.projectId, config: cfg.value as LaneConfig, agent: parseLaneAgent(l.agent) })
+    lanes.push({ id: l.id, name, projectId: l.projectId, config: cfg.value as LaneConfig, agent: parseLaneAgent(l.agent), capturesOnly: l.capturesOnly === true })
   }
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && UUID_RE.test(v)) : [])
   const refused = (Array.isArray(d.refused) ? (d.refused as Array<Record<string, unknown>>) : [])

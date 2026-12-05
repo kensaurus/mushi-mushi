@@ -8,7 +8,7 @@
  *
  * The assertion chain:
  *   1. Load reports, select 3 rows.
- *   2. Click Dismiss → a success toast with an "Undo" action appears.
+ *   2. Click Dismiss, confirm "Dismiss 3 reports?" → a success toast with an "Undo" action appears.
  *   3. Click Undo → the POST /undo endpoint is hit with the mutation_id
  *      returned by the apply, and a follow-up "Undone" toast appears.
  *
@@ -17,7 +17,7 @@
  * contract between FE and BE.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,
@@ -122,7 +122,15 @@ test.describe('Reports bulk undo', () => {
     const bulkBar = page.getByRole('region', { name: /bulk actions/i })
     await bulkBar.getByRole('button', { name: /^dismiss$/i }).click()
 
-    expect(bulkCalls).toBe(1)
+    // Bulk Dismiss asks first, with a close reason (bulkConfirmCopy / CloseReasonSelect);
+    // nothing is sent until it is confirmed.
+    // Title from lib/reportsListFilters.ts › bulkConfirmCopy: `Dismiss ${n} reports?`.
+    const confirm = page.getByRole('dialog', { name: 'Dismiss 3 reports?' })
+    await expect(confirm).toBeVisible()
+    expect(bulkCalls, 'no bulk call before the dialog is confirmed').toBe(0)
+    await confirm.getByRole('button', { name: /^dismiss$/i }).click()
+
+    await expect.poll(() => bulkCalls).toBe(1)
 
     const undoBtn = page.getByRole('button', { name: /^undo/i }).first()
     await expect(undoBtn).toBeVisible({ timeout: 5_000 })

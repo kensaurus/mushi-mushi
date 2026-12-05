@@ -41,6 +41,7 @@ function makePlugin(overrides: Partial<CursorCloudPluginConfig> = {}) {
     webhookSecret: WEBHOOK_SECRET,
     repoUrl: 'https://github.com/example/repo',
     severityThreshold: 'critical',
+    model: 'composer-2.5',
     fetchImpl: fetchMock as unknown as typeof fetch,
     ...overrides,
   })
@@ -248,6 +249,7 @@ describe('createCursorCloudPlugin — fix.requested', () => {
       apiKey: 'crsr_test_key',
       webhookSecret: WEBHOOK_SECRET,
       repoUrl: 'https://github.com/example/repo',
+      model: 'grok-4.7',
       fetchImpl: fetchMock as unknown as typeof fetch,
     })
     const res = await deliver(plugin, {
@@ -275,6 +277,7 @@ describe('createCursorCloudPlugin — error handling', () => {
       apiKey: 'crsr_bad_key',
       webhookSecret: WEBHOOK_SECRET,
       repoUrl: 'https://github.com/example/repo',
+      model: 'grok-4.7',
       fetchImpl: fetchMock as unknown as typeof fetch,
     })
     const res = await deliver(plugin, {
@@ -292,8 +295,13 @@ describe('createCursorCloudPlugin — error handling', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('uses default model "composer-2.5" and autoCreatePR true when omitted', async () => {
-    const { plugin, fetchMock } = makePlugin({ model: undefined, autoCreatePR: undefined })
+  it('refuses to start without a model: there is no default model any more', () => {
+    expect(() => makePlugin({ model: undefined })).toThrow(/requires model/)
+    expect(() => makePlugin({ model: '  ' })).toThrow(/requires model/)
+  })
+
+  it('sends the chosen model, and autoCreatePR true when omitted', async () => {
+    const { plugin, fetchMock } = makePlugin({ autoCreatePR: undefined })
     await deliver(plugin, {
       event: 'fix.requested',
       deliveryId: 'd-defaults',

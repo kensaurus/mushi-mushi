@@ -13,10 +13,16 @@
  *   - Sentry-style error messages as titles (cleanErrorTitle);
  *   - the slash command grammar.
  *
- * Dependency-free on purpose: `api` (Sentry webhook), webhooks-github-indexer
+ * ADR 0120 adds the incident's status line and one fixed "why it matters"
+ * line (ops-rules.ts), ONE primary button (Open in Mushi Mushi), and the
+ * day's release message (buildReleaseRollup).
+ *
+ * Dependency-free on purpose (ops-rules.ts is pure too): `api` (Sentry webhook), webhooks-github-indexer
  * and site-watch-poll import the Ops emitter, which imports this, and `api`
  * sits at Supabase's deploy size limit. The vitest suite imports it directly.
  */
+
+import { humanSpan, opsStatusLine, opsWhyLine } from './ops-rules.ts'
 
 export const OPS_CATEGORIES = ['payments', 'releases', 'alerts'] as const
 export type OpsCategory = (typeof OPS_CATEGORIES)[number]
@@ -78,6 +84,14 @@ export interface OpsEventRow {
   acked_by: string | null
   acked_at: string | null
   created_at?: string
+  /** Incident state on a root (20261205600000, ADR 0120); absent before that migration. */
+  repeat_count?: number | null
+  reopen_count?: number | null
+  last_seen_at?: string | null
+  resolved_at?: string | null
+  escalated_at?: string | null
+  held_for?: 'digest' | 'quiet' | 'folded' | null
+  digest_sent_at?: string | null
 }
 
 // ── PII guard ───────────────────────────────────────────────────────────────
@@ -313,9 +327,12 @@ function button(actionId: string, text: string, extra: Record<string, unknown>):
 
 /**
  * The actions row, at most three elements, by kind:
- *   - an open alert: Acknowledge, Open (the source), and a ⋯ menu with
- *     Open in Mushi Mushi and "Mute this alert for 24 h" (this alert's kind and
- *     fingerprint only: never the app, never payments or releases);
+ *   - an open alert (ADR 0120: ONE primary call to action): "Open in Mushi
+ *     Mushi" first and primary (the incident in the console, where it is fixed),
+ *     then Acknowledge, then a ⋯ menu with Open (the source) and "Mute this
+ *     alert for 24 h" (this alert's kind and fingerprint only: never the app,
+ *     never payments or releases). Without a console link, Open is primary;
+ *     without either, Acknowledge is;
  *   - a release, a payment or a resolve: Open and Open in Mushi Mushi. Nothing
  *     to acknowledge, nothing to mute.
  */
@@ -324,19 +341,18 @@ function opsActions(e: Pick<OpsEventRow, 'id' | 'category' | 'severity' | 'url' 
   const consoleBtn = consoleUrl ? button('ops_open_console', 'Open in Mushi Mushi', { url: consoleUrl }) : null
   if (e.category !== 'alerts' || e.severity === 'resolved') return [open, consoleBtn].filter((b): b is Record<string, unknown> => b !== null)
 
-  const out: Record<string, unknown>[] = [button(OPS_ACTION_ACK, 'Acknowledge', { value: e.id, ...(e.severity === 'urgent' ? { style: 'primary' } : {}) })]
-  if (open) out.push(open)
+  const primary = consoleBtn ?? open
+  const out: Record<string, unknown>[] = []
+  if (primary) out.push({ ...primary, style: 'primary' })
+  out.push(button(OPS_ACTION_ACK, 'Acknowledge', { value: e.id, ...(primary ? {} : { style: 'primary' }) }))
   const menu: Record<string, unknown>[] = []
-  if (consoleUrl) {
-    if (open) menu.push({ text: { type: 'plain_text', text: 'Open in Mushi Mushi', emoji: true }, value: 'ops_open_console', url: consoleUrl })
-    else if (consoleBtn) out.push(consoleBtn)
-  }
+  if (open && primary !== open) menu.push({ text: { type: 'plain_text', text: 'Open', emoji: true }, value: 'ops_open', url: open.url })
   if (e.project_id) menu.push({ text: { type: 'plain_text', text: 'Mute this alert for 24 h', emoji: true }, value: `${OPS_MUTE_OPTION_PREFIX}${e.id}` })
   // Slack refuses an overflow menu with fewer than two options (invalid_blocks): a lone item is a button.
   if (menu.length >= 2) out.push({ type: 'overflow', action_id: OPS_ACTION_MORE, options: menu })
   else if (menu.length === 1) {
     const only = menu[0] as { value: string; url?: string; text: { text: string } }
-    out.push(only.url ? button('ops_open_console', only.text.text, { url: only.url }) : button(OPS_ACTION_MUTE, 'Mute 24h', { value: e.id }))
+    out.push(only.url ? button('ops_open', only.text.text, { url: only.url }) : button(OPS_ACTION_MUTE, 'Mute 24h', { value: e.id }))
   }
   return out.slice(0, OPS_ACTIONS_MAX)
 }
@@ -369,7 +385,10 @@ export function buildOpsMessage(e: OpsEventRow, ctx: OpsMessageContext): { text:
   blocks.push({ type: 'context', elements: contextElements })
 
   blocks.push({ type: 'header', text: { type: 'plain_text', text: `${opsEmoji(e)} ${title}`.slice(0, 150), emoji: true } })
-  if (e.body?.trim()) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: escapeMrkdwn(e.body.trim()).slice(0, 2900) } })
+  const openAlert = e.category === 'alerts' && e.severity !== 'resolved'
+  const why = openAlert ? opsWhyLine(e.kind) : null
+  const bodyText = [why ? `_${why}_` : null, e.body?.trim() ? escapeMrkdwn(e.body.trim()) : null].filter(Boolean).join('\n')
+  if (bodyText) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: bodyText.slice(0, 2900) } })
 
   const facts = eventFacts(e)
   const fields = facts.slice(0, OPS_FIELDS_MAX).map((f) => ({ type: 'mrkdwn', text: `${boldLabel(f.label)}\n${escapeMrkdwn(f.value)}`.slice(0, 2000) }))
@@ -377,6 +396,8 @@ export function buildOpsMessage(e: OpsEventRow, ctx: OpsMessageContext): { text:
   const rest = facts.slice(OPS_FIELDS_MAX)
   if (rest.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: rest.map((f) => `${boldLabel(f.label)}: ${escapeMrkdwn(f.value)}`).join('  ·  ').slice(0, 2900) }] })
 
+  // The incident's state (ADR 0120): New / Still open ×N / Flapping ×N, edited in place as it changes.
+  if (openAlert) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: opsStatusLine(e) }] })
   const actions = opsActions(e, ctx.consoleUrl)
   if (actions.length) blocks.push({ type: 'actions', elements: actions })
   // `text` is the notification and the fallback: escaped too, or a title such
@@ -398,11 +419,70 @@ export function shortUtc(iso: string): string {
 export function buildResolvedParent(parent: OpsEventRow, resolved: Pick<OpsEventRow, 'title' | 'occurred_at'>, ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
   const original = buildOpsMessage({ ...parent, severity: 'resolved' }, { ...ctx })
   const when = slackTime(resolved.occurred_at)
-  const line = `✅ Resolved: ${escapeMrkdwn(stripLeadingMark(resolved.title))}${when ? `  ·  ${when}` : ''}`
+  // ADR 0120: how long it was open, and how often it came back (a flapping incident is one message).
+  const openMs = Date.parse(resolved.occurred_at) - Date.parse(parent.occurred_at)
+  const span = Number.isFinite(openMs) && openMs > 0 ? `  ·  open ${humanSpan(openMs)}` : ''
+  const reopens = Math.max(0, parent.reopen_count ?? 0)
+  const back = reopens > 0 ? `  ·  came back ${reopens} ${reopens === 1 ? 'time' : 'times'}` : ''
+  const line = `✅ Resolved: ${escapeMrkdwn(stripLeadingMark(resolved.title))}${when ? `  ·  ${when}` : ''}${span}${back}`
   const blocks = [...original.blocks]
   const headerAt = blocks.findIndex((b) => (b as { type?: string }).type === 'header')
   blocks.splice(headerAt + 1, 0, { type: 'context', elements: [{ type: 'mrkdwn', text: line }] })
   return { text: `✅ ${escapeMrkdwn(ctx.appName ?? 'mushi mushi')}: ${escapeMrkdwn(stripLeadingMark(parent.title))} (resolved)`, blocks }
+}
+
+/** At most this many lines in a day's release message. */
+export const OPS_ROLLUP_LINES_MAX = 15
+
+/**
+ * The releases a day's message lists, newest first: one per commit (an app's
+ * own post beats Mushi Mushi's GitHub "… is live" post for the same commit),
+ * superseded rows left out.
+ */
+export function rollupReleases(rows: OpsEventRow[]): OpsEventRow[] {
+  const live = rows.filter((r) => !isSupersededRelease(r)).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
+  const byCommit = new Map<string, OpsEventRow>()
+  const out: OpsEventRow[] = []
+  for (const r of live) {
+    const c = eventCommit(r)
+    if (!c) {
+      out.push(r)
+      continue
+    }
+    const seen = byCommit.get(c)
+    if (!seen) {
+      byCommit.set(c, r)
+      out.push(r)
+    } else if (seen.source === 'github' && r.source !== 'github') {
+      out[out.indexOf(seen)] = r
+      byCommit.set(c, r)
+    }
+  }
+  return out
+}
+
+/**
+ * One app's releases of the day as ONE message (ADR 0120), edited as each
+ * release lands: the newest as the title, then the day's list. The root's
+ * Slack ts stays; only its content changes, so the channel gets one post per
+ * app per day instead of one per release.
+ */
+export function buildReleaseRollup(root: OpsEventRow, rows: OpsEventRow[], ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
+  const list = rollupReleases(rows.length ? rows : [root])
+  const latest = list[0] ?? root
+  const base = buildOpsMessage({ ...latest, id: root.id }, ctx)
+  if (list.length < 2) return base
+  const app = escapeMrkdwn(ctx.appName ?? 'mushi mushi')
+  const lines = list.slice(0, OPS_ROLLUP_LINES_MAX).map((r) => {
+    const t = escapeMrkdwn(stripLeadingMark(r.title)).slice(0, 140)
+    const when = slackTime(r.occurred_at) ?? ''
+    return `• ${r.url ? `<${r.url}|${t}>` : t}  ·  ${when}`
+  })
+  if (list.length > OPS_ROLLUP_LINES_MAX) lines.push(`…and ${list.length - OPS_ROLLUP_LINES_MAX} more`)
+  const blocks = base.blocks.filter((b) => (b as { type?: string }).type !== 'section')
+  const headerAt = blocks.findIndex((b) => (b as { type?: string }).type === 'header')
+  blocks.splice(headerAt + 1, 0, { type: 'section', text: { type: 'mrkdwn', text: `*${list.length} releases today*\n${lines.join('\n')}`.slice(0, 2900) } })
+  return { text: `🚀 ${app}: ${escapeMrkdwn(stripLeadingMark(latest.title))} (${list.length} today)`, blocks }
 }
 
 // ── Fingerprints and mutes ──────────────────────────────────────────────────

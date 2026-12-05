@@ -47,6 +47,7 @@
 import { AI_PART, hasSlackAiBlock, slackAiBlock, slackAiMetadata, slackTextAiBlocks, withPlainAiNotice, aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
+import { isOperatorProject } from './operator-gate.ts'
 
 const slackLog = log.child('slack')
 
@@ -678,6 +679,19 @@ export interface BotMessageResult {
  * global `SLACK_BOT_TOKEN`. Null when neither exists. Never throws.
  */
 export async function resolveSlackBotToken(db: unknown, projectId: string | null | undefined): Promise<string | null> {
+  return (await resolveSlackBot(db, projectId))?.token ?? null
+}
+
+/**
+ * The project's bot token and where it came from. The env SLACK_BOT_TOKEN is
+ * the operator workspace's bot: a project the operator does not own may not
+ * fall back to it (operator-gate.ts isOperatorProject). Without this, a report
+ * from another team's project with no Slack of its own was posted into the
+ * operator's channel (seen once, 2026-11-10). Without a db or project to check
+ * (operator-level messages), the env bot is used as before.
+ */
+async function resolveSlackBot(db: unknown, projectId: string | null | undefined): Promise<{ token: string; source: 'project' | 'operator' } | null> {
+  const envToken = Deno.env.get('SLACK_BOT_TOKEN') ?? null
   if (db && projectId) {
     try {
       const { data: ps } = await (db as { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => Promise<{ data: unknown }> } } } })
@@ -689,11 +703,13 @@ export async function resolveSlackBotToken(db: unknown, projectId: string | null
       if (ref) {
         const { data: secret } = await (db as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }> })
           .rpc('vault_get_secret', { secret_id: ref })
-        if (typeof secret === 'string') return secret
+        if (typeof secret === 'string') return { token: secret, source: 'project' }
       }
     } catch { /* fall through to env */ }
+    if (!envToken) return null
+    return (await isOperatorProject(db as never, projectId)) ? { token: envToken, source: 'operator' } : null
   }
-  return Deno.env.get('SLACK_BOT_TOKEN') ?? null
+  return envToken ? { token: envToken, source: 'operator' } : null
 }
 
 /**
@@ -718,8 +734,10 @@ const unusableChannels = new Map<string, { until: number; error: string }>()
 
 export async function sendBotMessage(opts: BotMessageOptions): Promise<BotMessageResult> {
   // Explicit token, else the per-project vaulted token, else SLACK_BOT_TOKEN.
-  const token = opts.token || (await resolveSlackBotToken(opts.db, opts.projectId))
-  const channel = opts.channel ?? Deno.env.get('SLACK_CHANNEL_ID')
+  const resolved = opts.token ? { token: opts.token, source: 'project' as const } : await resolveSlackBot(opts.db, opts.projectId)
+  const token = resolved?.token ?? null
+  // The env channel belongs to the operator's workspace: only the operator's bot posts there.
+  const channel = opts.channel ?? (resolved?.source === 'operator' || opts.token ? Deno.env.get('SLACK_CHANNEL_ID') : undefined)
 
   if (!token) {
     slackLog.warn('sendBotMessage: no bot token available (set SLACK_BOT_TOKEN or connect via OAuth) — skipping')
@@ -901,6 +919,39 @@ export async function updateReportMessage(opts: {
     return { ok: true }
   } catch (err) {
     slackLog.error('chat.update exception', { err: String(err) })
+    return { ok: false, error: String(err) }
+  }
+}
+
+/**
+ * ADR 0120: when a report closes anywhere (console, MCP, a merged fix), its
+ * team card in Slack is rewritten to say so, instead of offering the same
+ * buttons forever. Only cards Mushi posted (reports.slack_message_ts) in the
+ * project's channel (or the operator's, for the operator's own projects).
+ * Never throws; a card it cannot reach is left as it is.
+ */
+export async function markReportCardClosed(db: unknown, input: { reportId: string; projectId: string; status: string }): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const q = db as { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => Promise<{ data: unknown }> } } } }
+    const { data: report } = await q.from('reports').select('slack_message_ts, title, summary, severity, category').eq('id', input.reportId).maybeSingle()
+    const r = report as { slack_message_ts?: string | null; title?: string | null; summary?: string | null; severity?: string | null; category?: string | null } | null
+    if (!r?.slack_message_ts) return { ok: false, error: 'no_card' }
+    const { data: ps } = await q.from('project_settings').select('slack_channel_id').eq('project_id', input.projectId).maybeSingle()
+    const bot = await resolveSlackBot(db, input.projectId)
+    if (!bot) return { ok: false, error: 'no_bot_token' }
+    const channel = (ps as { slack_channel_id?: string | null } | null)?.slack_channel_id ?? (bot.source === 'operator' ? Deno.env.get('SLACK_CHANNEL_ID') ?? null : null)
+    if (!channel) return { ok: false, error: 'no_channel' }
+    const done = input.status === 'dismissed' ? { mark: '\u{1F6AB}', word: 'Closed' } : { mark: '\u2705', word: 'Fixed' }
+    const what = truncate((r.title ?? r.summary ?? 'Bug report').trim() || 'Bug report', 140)
+    const link = buildReportDeepLink(input.reportId, input.projectId)
+    const blocks: unknown[] = [
+      { type: 'header', text: { type: 'plain_text', text: truncate(`${done.mark} ${done.word}: ${what}`, 150), emoji: true } },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `${titleCaseSeverity(r.severity ?? 'low')} ${r.category ?? 'bug'}  ·  status: *${input.status}*` }] },
+    ]
+    if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: `open_report:${input.reportId}`, text: { type: 'plain_text', text: 'Open in Mushi Mushi', emoji: true }, url: link }] })
+    return await updateReportMessage({ channel, ts: r.slack_message_ts, blocks, text: `${done.mark} ${done.word}: ${what}`, token: bot.token })
+  } catch (err) {
+    slackLog.warn('markReportCardClosed failed', { err: String(err).slice(0, 200) })
     return { ok: false, error: String(err) }
   }
 }

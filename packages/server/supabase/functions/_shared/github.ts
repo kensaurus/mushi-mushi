@@ -514,9 +514,13 @@ export interface PullRequestDetails extends PullRequestSnapshot {
   /** PR title and description (agent-written for cloud-agent PRs: untrusted). */
   title?: string | null
   body?: string | null
+  /** Label names on the PR (a `security` label keeps Mushi from reverting it on its own). */
+  labels?: string[]
   htmlUrl: string | null
   headRef: string | null
   headSha: string | null
+  /** The commit a merge made on the base branch (squash or merge); what deploys. */
+  mergeCommitSha?: string | null
   baseRef: string | null
   /**
    * The head repository (`head.repo`). A PR from a fork has a head repo
@@ -642,6 +646,8 @@ export async function fetchPullRequestDetails(
     base?: BaseRepoBody
     mergeable?: boolean | null
     mergeable_state?: string | null
+    merge_commit_sha?: string | null
+    labels?: Array<{ name?: string } | null>
   }
   return {
     number: body.number ?? pullNumber,
@@ -651,9 +657,11 @@ export async function fetchPullRequestDetails(
     nodeId: body.node_id ?? null,
     title: typeof body.title === 'string' ? body.title : null,
     body: typeof body.body === 'string' ? body.body : null,
+    labels: (Array.isArray(body.labels) ? body.labels : []).map((l) => l?.name).filter((n): n is string => typeof n === 'string'),
     htmlUrl: body.html_url ?? null,
     headRef: body.head?.ref ?? null,
     headSha: body.head?.sha ?? null,
+    mergeCommitSha: body.merged === true ? body.merge_commit_sha ?? null : null,
     baseRef: body.base?.ref ?? null,
     ...baseRepoOf(body.base),
     ...(() => {

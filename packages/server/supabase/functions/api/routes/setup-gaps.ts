@@ -290,7 +290,7 @@ async function deployEventsGap(db: Db, projectId: string, now: Date): Promise<Se
     let hasMergedFix = true
     if (lastDeployAt === null) {
       const merged = await within(
-        db.from('fix_attempts').select('id').eq('project_id', projectId).not('merged_at', 'is', null).limit(1),
+        db.from('fix_attempts').select('id').eq('project_id', projectId).not('shipped_at', 'is', null).limit(1),
         'merged fixes',
       ).catch(() => null)
       if (merged && !merged.error) hasMergedFix = (merged.data ?? []).length > 0

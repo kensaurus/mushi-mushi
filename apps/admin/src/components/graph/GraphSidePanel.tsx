@@ -8,6 +8,7 @@
 import { Link } from 'react-router-dom'
 import { Badge, Card, RelativeTime, DetailRows, type DetailRowItem } from '../ui'
 import { NODE_COLORS } from '../../lib/tokens'
+import { componentReportsHref } from '../../lib/reportsListFilters'
 import {
   nodeMetadataValue,
   NODE_TYPE_LABELS,
@@ -37,7 +38,7 @@ export function GraphSidePanel({ node, blastRadius, blastLoading, onClear }: Pro
   // `/reports?url=`, which the Reports page ignores, so the link opened
   // every report while promising the related ones.
   const reportLink =
-    node.node_type === 'component' ? `/reports?component=${encodeURIComponent(node.label)}` : null
+    node.node_type === 'component' ? componentReportsHref(node.label) : null
 
   return (
     <Card className="p-3 self-start space-y-3">

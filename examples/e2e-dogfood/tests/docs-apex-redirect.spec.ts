@@ -3,7 +3,7 @@
  * PURPOSE: Production smoke tests for docs apex + mis-prefixed routing.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const PROD = (process.env.MUSHI_DOCS_PROD_URL ?? 'https://kensaur.us').replace(/\/$/, '')
 

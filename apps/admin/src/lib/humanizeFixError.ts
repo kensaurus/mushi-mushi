@@ -48,7 +48,7 @@ export function humanizeFixError(
     const slug = invalidModelMatch?.[1] ?? 'the selected model';
     return {
       title: `Cursor doesn't recognise the model \`${slug}\`.`,
-      hint: 'Open Integrations → Cursor Cloud and choose a model from the dropdown, or leave it blank to use your account default (composer-2.5).',
+      hint: 'Open Integrations → Cursor Cloud and choose a model from the dropdown. Mushi never runs a model nobody chose.',
       severity: 'hard',
       action: { label: 'Open Cursor Cloud settings', target: { kind: 'route', to: '/integrations/config', hash: 'cursor_cloud' } },
       raw,

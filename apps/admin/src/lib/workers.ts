@@ -114,6 +114,11 @@ export interface WorkerLane {
   minSeverity?: LaneTakes | null
   /** The coding agent set for this app on this machine (ADR 0080); null = the machine's default. */
   agent?: LaneAgent | null
+  /**
+   * Whether the caller may change this lane's settings: the machine's owner, or an owner/admin of
+   * the app. False for other members, who still queue reports. Absent from an older server: allowed.
+   */
+  canChange?: boolean
   /** owner/name of the lane's clone, as the machine reports it. */
   repo?: string | null
   /** Numbers and words, plus `runs` (RunTelemetry) from a CLI that sends them. */

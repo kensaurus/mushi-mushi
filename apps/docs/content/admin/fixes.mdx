@@ -421,6 +421,75 @@ reason (audited).
 With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
 closes nothing on its own, and only fixes a person queues can merge.
 
+Turning **Decide for me** on asks why (5 to 300 characters); turning it off
+takes a reason if you give one. The reason goes into the audit log, and the
+panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
+5 Dec 14:43: pause auto-merge during the audit".
+
+#### Mushi check on every pull request
+
+The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull
+requests** (under the quality gate) runs the same screen and design checks on
+**every** pull request of the app's repositories: yours, a teammate's, a
+release batch an agent wrote. It shows on GitHub as a check named
+**Mushi check** and on each row of **Pull requests**. It runs on Mushi Mushi's
+side, so it costs no GitHub Actions minutes.
+
+It checks:
+
+- **Screens:** a worker of the app serves the pull request's base and its
+  head, captures the same pages and scores both. A page holds when it stopped
+  loading, scrolls sideways, shows more console errors or accessibility
+  problems, or lost a button, whatever its score. On scores, a page holds only
+  when it fell 2 points or more **and** more than its score usually varies
+  (each side's score is the middle of its judgments); a fall inside that
+  variation reads **Not conclusive**, never OK. A page that fell below the
+  app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
+  (set it next to the switch).
+- **Design rules:** the same rules as the quality gate.
+- **Easy to understand:** the same sentence twice in one screen, a raw id
+  (a key, a hash, an API path) outside a developer-details disclosure, two
+  words for one status, a framed box inside another.
+- **Destructive actions:** a delete or remove selection that starts ticked, a
+  destroy button with no confirm, and code that builds `DROP` statements to run
+  on a database (a database can serve several apps).
+- **CI and workflows:** any change to `.github/workflows`, `.github/actions`,
+  CODEOWNERS, Dependabot or git hooks always waits for a person, whoever
+  opened the pull request. Mushi Mushi never merges one on its own.
+- **Content facts:** a changed price, percentage, date, opening hours,
+  duration or limit in the copy, any change to legal, terms, privacy or tax
+  text, and any changed number in plan or pricing configuration. The check
+  lists each fact before and after, side by side, for you to confirm.
+- **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
+  while a folded fix's latest AI review said hold or fix first, until its
+  description says how that was resolved: add a line
+  `Resolved <first 8 characters of the id>: <what changed>`.
+
+Each pull request reads **OK**, **Needs you** (held, with the reason and every
+problem by file and line), **Not checked** (and why, for example no worker
+serves branches yet) or **Running**. A pull request from a fork gets every
+rule except screens: Mushi Mushi never runs a stranger's code on your worker.
+
+The switch has three settings, and a change asks why (audited):
+
+- **Block:** a held or unchecked commit cannot merge from the console, and on
+  GitHub wherever **Mushi check** is a required check. An owner or admin can
+  **Override…** one commit with a reason; the reason is kept in the audit log
+  and shown on GitHub. A new commit is checked again.
+- **Report only:** every pull request is checked and shown; nothing waits.
+- **Off** (the default).
+
+The safe order: turn on **Report only**, wait for the check to show on one real pull
+request, then make **Mushi check** a required check in the repository's ruleset (Report only
+never fails it, so nothing waits on a verdict yet). Switch to **Block** once the check has shown on
+10 pull requests in a row and none of its holds was wrong.
+
+A pull request that was open before you turned it on shows **Check this pull
+request now**. The panel lists what the check still needs, with the place to
+fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
+**Mushi check** to the repository's required checks, a serve command, a worker
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox).
+
 ### Prerequisites
 
 | Requirement | Why |

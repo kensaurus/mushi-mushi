@@ -139,10 +139,12 @@ export interface TrailFixRow {
   started_at: string | null
   completed_at: string | null
   merged_at: string | null
+  /** Its change reached the default branch: own merge or a batch (2026-12-05). */
+  shipped_at?: string | null
 }
 
 export const TRAIL_FIX_COLUMNS =
-  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at'
+  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at, shipped_at'
 
 export interface TrailDeployRow {
   observed_at: string
@@ -443,7 +445,9 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
 
   // PR
   const prAt = fix?.completed_at ?? null
-  const merged = Boolean(fix?.merged_at) || fix?.pr_state === 'merged'
+  // Shipped through its own PR or a batch: the merge step is done either way (2026-12-05).
+  const shippedAt = fix?.shipped_at ?? fix?.merged_at ?? null
+  const merged = Boolean(shippedAt) || fix?.pr_state === 'merged'
   if (!prOpen) {
     stages.push({ ...base('pr'), ...empty, state: 'idle' })
   } else if (fix?.pr_state === 'closed' && !merged) {
@@ -481,7 +485,7 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   const ciStage = stages[stages.length - 1]!
   if (merged) {
     const mergeStart = fix?.check_run_updated_at ?? prAt
-    stages.push({ ...base('merge'), ...empty, state: 'passed', startedAt: mergeStart, endedAt: fix?.merged_at ?? null, durationMs: span(mergeStart, fix?.merged_at ?? null, nowMs) })
+    stages.push({ ...base('merge'), ...empty, state: 'passed', startedAt: mergeStart, endedAt: shippedAt, durationMs: span(mergeStart, shippedAt, nowMs) })
   } else if (ciStage.state === 'passed') {
     const since = fix?.check_run_updated_at ?? prAt
     stages.push({ ...base('merge'), ...empty, state: 'waiting', startedAt: since, durationMs: span(since, null, nowMs) })
@@ -490,17 +494,17 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   }
 
   // Live (the first healthy deploy seen after the merge)
-  if (merged && fix?.merged_at) {
+  if (merged && shippedAt) {
     const after = input.deploys
-      .filter((d) => d.ok !== false && (ms(d.observed_at) ?? 0) >= (ms(fix.merged_at) ?? 0))
+      .filter((d) => d.ok !== false && (ms(d.observed_at) ?? 0) >= (ms(shippedAt) ?? 0))
       .sort((a, b) => a.observed_at.localeCompare(b.observed_at))[0]
     if (after) {
-      stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: fix.merged_at, endedAt: after.observed_at, durationMs: span(fix.merged_at, after.observed_at, nowMs) })
-    } else if (input.deploys.length > 0 && nowMs - (ms(fix.merged_at) ?? nowMs) > DEPLOY_SLOW_MS) {
-      stages.push({ ...base('deploy'), ...empty, state: 'slow', startedAt: fix.merged_at, durationMs: span(fix.merged_at, null, nowMs), problem: 'Merged over a day ago and no deploy has been seen since.' })
+      stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: after.observed_at, durationMs: span(shippedAt, after.observed_at, nowMs) })
+    } else if (input.deploys.length > 0 && nowMs - (ms(shippedAt) ?? nowMs) > DEPLOY_SLOW_MS) {
+      stages.push({ ...base('deploy'), ...empty, state: 'slow', startedAt: shippedAt, durationMs: span(shippedAt, null, nowMs), problem: 'Merged over a day ago and no deploy has been seen since.' })
     } else {
       // An app that records no deploys can't say when the fix went live: idle, not waiting.
-      stages.push({ ...base('deploy'), ...empty, state: input.deploys.length > 0 ? 'waiting' : 'idle', startedAt: fix.merged_at })
+      stages.push({ ...base('deploy'), ...empty, state: input.deploys.length > 0 ? 'waiting' : 'idle', startedAt: shippedAt })
     }
   } else {
     stages.push({ ...base('deploy'), ...empty, state: 'idle' })

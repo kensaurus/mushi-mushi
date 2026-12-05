@@ -30,6 +30,7 @@ import { AccessCard } from './AccessCard'
 import { AppCard } from './AppCard'
 import { HowThisWorks } from './HowThisWorks'
 import type { FixFirstItem, HealthSignal, HomeAccess, HomeApp, HomeRelease, HomeSection, HomeSitemap, NeedsYouItem, WeekRow } from '../../lib/projectHome'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -356,7 +357,7 @@ describe('ReleaseCard', () => {
       { id: 'deployed' as const, label: 'Fixes deployed', count: 1, stuck: 0 },
     ]
     await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
-    expect(byTestId('home-release-stuck')!.textContent).toContain('60 in progress, 55 stuck: 9 waiting for a fix, 42 being written or reviewed, 4 waiting to merge.')
+    expect(byTestId('home-release-stuck')!.textContent).toContain('60 in progress, 55 stuck.')
     expect(byTestId('home-release-scope')).toBeNull()
     expect(text()).not.toContain('The stations follow')
   })
@@ -366,13 +367,16 @@ describe('ReleaseCard', () => {
   it('says the stuck work in one line, from the stations it sums', async () => {
     const stations = [{ id: 'waiting' as const, label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix' as const, label: 'Being written or reviewed', count: 6, stuck: 16 }, ...release().stations.slice(2).map((s) => ({ ...s, stuck: 0 }))]
     await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
-    expect(byTestId('home-release-stuck')!.textContent).toContain('62 in progress, 27 stuck: 11 waiting for a fix, 16 being written or reviewed.')
+    // Where it is stuck is each station's own "N stuck" below, not a second list in the line (2026-12-05).
+    expect(byTestId('home-release-stuck')!.textContent).toContain('62 in progress, 27 stuck.')
+    expect(byTestId('home-release-stuck')!.textContent).not.toContain('waiting for a fix')
+    expect(comprehensionProblems(document.body)).toEqual([])
     expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
   })
 
-  it('keeps an acronym station whole in the stuck line', () => {
-    const stations = release().stations.map((s) => ({ ...s, stuck: s.id === 'ci' || s.id === 'train' ? 1 : 0 }))
-    expect(releaseStuckLine(stations)).toBe('8 in progress, 2 stuck: 1 in CI, 1 waiting to merge.')
+  it('says only the total when everything in progress is stuck', () => {
+    const stations = release().stations.map((s) => ({ ...s, count: s.id === 'ci' || s.id === 'train' ? 1 : 0, stuck: s.id === 'ci' || s.id === 'train' ? 1 : 0 }))
+    expect(releaseStuckLine(stations)).toBe('2 stuck.')
   })
 
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.

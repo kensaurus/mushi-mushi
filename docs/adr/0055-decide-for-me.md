@@ -82,3 +82,16 @@ Mushi to decide.
 ## Amendment 2026-12-02: "CI not red" is not "no CI" (ADR [0083](0083-proof-for-every-agent-kind.md))
 
 A PR whose head no CI tested is still queued, but the queue holds it with the reason instead of merging it, unless the app turned on **Merge without CI**. A PR that weakens tests is held the same way.
+
+## Amendment 2026-12-05: a reason to turn it on or off
+
+- **Why.** The owner paused Decide for me on every app during a pipeline audit; the
+  switch saved at once and kept no reason, so the audit log could not say why.
+- **What.** `PUT /v1/admin/projects/:id/release-settings` takes `reason` with
+  `autoDecide`: required (5 to 300 characters, `REASON_REQUIRED`) to turn it on, since
+  Mushi then merges without a person; optional to turn it off. It is stored in the
+  audit row's metadata. The merge queue read returns `autoDecideChange` per app
+  (`_shared/auto-decide-change.ts`: the newest audit row with `auto_decide_enabled`,
+  the address masked), and the panel shows "Turned on by ... on ...: why" or
+  "Paused by ... on ...: why". The switch opens a one-line "Why?" step before saving.
+  No migration.

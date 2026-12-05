@@ -463,6 +463,24 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const manifest = (snapshot?.manifest ?? null) as RecipeManifest | null
   // GitHub (live, cached 5 min) starts now and runs while the database reads below do.
   const github = repo.ok ? readGithub(deps, projectId, repo.repo, now.getTime()) : null
+  // Every read below that needs only the project starts now, side by side: one after another they were
+  // about ten round trips per app, and Apps (/portfolio) spent 4.3-4.7 s composing (Screens check 2026-12-05).
+  // Each is awaited where it was read before; a started read that fails is never left unhandled.
+  const early = <T,>(p: PromiseLike<T>): Promise<T> => {
+    const q = Promise.resolve(p)
+    q.catch(() => {})
+    return q
+  }
+  const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
+  const schemaSnapP = early(db.from('backend_schema_snapshots').select('captured_at, schema_hash').eq('project_id', projectId).order('captured_at', { ascending: false }).limit(1).maybeSingle())
+  const supaSnapP = early(db.from('connector_snapshots').select('observed_at, ok').eq('project_id', projectId).eq('kind', 'supabase').eq('is_current', true).eq('ok', true).maybeSingle())
+  const designP = early(loadDesignState(db, projectId, snapshot, repo, now))
+  const invP = early(db.from('inventories').select('commit_sha, validation_errors, created_at').eq('project_id', projectId).eq('is_current', true).maybeSingle())
+  const nodesP = early(db.from('graph_nodes').select('id', { count: 'exact', head: true }).eq('project_id', projectId))
+  const metricP = early(db.from('metric_series').select('metric_name, dimension, value, ts').eq('project_id', projectId).order('ts', { ascending: false }).limit(200))
+  const releasesP = early(db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10))
+  const reportEnvsP = early(db.from('reports').select('environment, created_at').eq('project_id', projectId).gte('created_at', since).order('created_at', { ascending: false }).limit(500))
+  const healthP = early(db.from('integration_health_history').select('kind, status, checked_at').eq('project_id', projectId).order('checked_at', { ascending: false }).limit(100))
 
   // Newest finished run per gate, read per gate (P-1). design_drift is read on
   // its own, latest SCAN only, so refreshes, CI pushes of other branches and
@@ -480,23 +498,10 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   }
 
   // ── schema
-  const { data: schemaSnap } = await db
-    .from('backend_schema_snapshots')
-    .select('captured_at, schema_hash')
-    .eq('project_id', projectId)
-    .order('captured_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  const { data: schemaSnap } = await schemaSnapP
   const schemaRun = latest.find((r) => r.gate === 'schema_drift') ?? null
   // Phase 2: the Supabase connector's snapshot counts as a schema read too.
-  const { data: supaSnap } = await db
-    .from('connector_snapshots')
-    .select('observed_at, ok')
-    .eq('project_id', projectId)
-    .eq('kind', 'supabase')
-    .eq('is_current', true)
-    .eq('ok', true)
-    .maybeSingle()
+  const { data: supaSnap } = await supaSnapP
   const schemaReadAt = [(schemaSnap as { captured_at?: string } | null)?.captured_at, (supaSnap as { observed_at?: string } | null)?.observed_at]
     .filter((x): x is string => Boolean(x))
     .sort()
@@ -510,13 +515,10 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   }, now)
 
   // ── design
-  const design = await loadDesignState(db, projectId, snapshot, repo, now)
+  const design = await designP
 
   // ── routes
-  const [{ data: inv }, nodesRes] = await Promise.all([
-    db.from('inventories').select('commit_sha, validation_errors, created_at').eq('project_id', projectId).eq('is_current', true).maybeSingle(),
-    db.from('graph_nodes').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
-  ])
+  const [{ data: inv }, nodesRes] = await Promise.all([invP, nodesP])
   const invRow = inv as { validation_errors?: unknown[]; commit_sha?: string | null; created_at?: string } | null
   const graphNodes = (nodesRes as { count?: number | null }).count ?? 0
   const invRuns = latest.filter((r) => INVENTORY_GATES.includes(r.gate))
@@ -536,12 +538,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   // ci_drift / env_drift / deploy_drift belong to their own elements, not the gates card.
   const gateInputs = latest.filter((r) => !ELEMENT_DRIFT_GATES.includes(r.gate)).map((r) => ({ gate: r.gate, status: r.status, completedAt: r.completed_at, openFindings: findingCounts.get(r.id) ?? 0 }))
   const gatesState = deriveElementState({ key: 'gates', runs: gateInputs, cadenceDays: cadence }, now)
-  const { data: metricRows } = await db
-    .from('metric_series')
-    .select('metric_name, dimension, value, ts')
-    .eq('project_id', projectId)
-    .order('ts', { ascending: false })
-    .limit(200)
+  const { data: metricRows } = await metricP
   const latestMetrics = new Map<string, { value: number; ts: string; dimension: string | null }>()
   for (const m of (metricRows ?? []) as Array<{ metric_name: string; dimension: string | null; value: number; ts: string }>) {
     const k = `${m.metric_name}${m.dimension ? `:${m.dimension}` : ''}`
@@ -586,11 +583,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const envState = deriveElementState(envInput, now)
 
   // ── deploy
-  const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
-  const [{ data: releases }, { data: reportEnvs }] = await Promise.all([
-    db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10),
-    db.from('reports').select('environment, created_at').eq('project_id', projectId).gte('created_at', since).order('created_at', { ascending: false }).limit(500),
-  ])
+  const [{ data: releases }, { data: reportEnvs }] = await Promise.all([releasesP, reportEnvsP])
   const versions = new Map<string, number>()
   for (const r of (reportEnvs ?? []) as Array<{ environment: Record<string, unknown> | null }>) {
     const v = r.environment?.app_version
@@ -620,12 +613,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   if (settings.sentry_dsn || settings.sentry_org_slug) configured.push({ kind: 'sentry' })
   if (settings.slack_channel_id || settings.slack_bot_token_ref) configured.push({ kind: 'slack' })
   if (settings.linear_api_key_ref || settings.linear_access_token_ref) configured.push({ kind: 'linear' })
-  const { data: health } = await db
-    .from('integration_health_history')
-    .select('kind, status, checked_at')
-    .eq('project_id', projectId)
-    .order('checked_at', { ascending: false })
-    .limit(100)
+  const { data: health } = await healthP
   const latestHealth = new Map<string, { status: string; checked_at: string }>()
   for (const h of (health ?? []) as Array<{ kind: string; status: string; checked_at: string }>) {
     if (!latestHealth.has(h.kind)) latestHealth.set(h.kind, h)

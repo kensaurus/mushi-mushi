@@ -45,6 +45,7 @@ const EDITOR_STATES: EditorConnectState[] = [
   'report_only_keys',
   'no_mcp_key',
   'never_connected',
+  'quiet',
   'healthy',
 ]
 

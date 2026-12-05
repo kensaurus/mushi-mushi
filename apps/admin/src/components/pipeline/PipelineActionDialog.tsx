@@ -25,7 +25,8 @@ export interface PendingAction {
 interface Props {
   pending: PendingAction
   busy: boolean
-  onConfirm: (reason: string | undefined) => void
+  /** `note`: the close picker's "Anything to add?" (Close only). */
+  onConfirm: (reason: string | undefined, note?: string) => void
   onCancel: () => void
 }
 
@@ -35,6 +36,7 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
   // "It is fixed: close" asks how it was fixed, kept as a team note on each report (ADR 0104).
   const isFixed = pending.action === 'mark_fixed'
   const [reason, setReason] = useState(isDismiss ? 'wont_fix' : '')
+  const [note, setNote] = useState('')
   const n = pending.fixIds.length
   const tooShort = meta.needsReason && reason.trim().length < 3
   return (
@@ -46,10 +48,10 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
       tone={meta.variant === 'danger' ? 'danger' : 'default'}
       loading={busy}
       confirmDisabled={tooShort}
-      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined)}
+      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined)}
       onCancel={onCancel}
     >
-      {isDismiss && <CloseReasonSelect value={reason} onChange={setReason} count={n} />}
+      {isDismiss && <CloseReasonSelect value={reason} onChange={setReason} count={n} note={note} onNoteChange={setNote} />}
       {isFixed && <FixedHowField value={reason} onChange={setReason} count={n} />}
       {meta.needsReason && (
         <Textarea

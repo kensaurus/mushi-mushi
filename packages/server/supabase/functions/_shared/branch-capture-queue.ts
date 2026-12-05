@@ -24,7 +24,7 @@ const qlog = log.child('branch-capture')
 export const SIGNIN_GRANT_MAX_DAYS = 30
 
 export type BranchQueueResult =
-  | { ok: true; runId: string; created: boolean }
+  | { ok: true; runId: string; uxRunId: string; created: boolean }
   | { ok: false; code: 'NO_SERVE_COMMAND' | 'NO_REPO' | 'ALREADY_CAPTURED' | 'BUDGET' | 'DB_ERROR'; message: string }
 
 /** Pure: the app's standing sign-in grant if it is on now; else null. */
@@ -41,24 +41,47 @@ export function repoOfPrUrl(prUrl: string | null | undefined): string | null {
   return m ? `${m[1]}/${m[2]}` : null
 }
 
+type QueueInput = {
+  projectId: string
+  headSha: string
+  baseRef: string | null
+  files: readonly string[]
+  requestedBy: string | null
+  /** A person pressed Score this fix's screens (ADR 0110's grant on the run); else the standing grant decides. */
+  pressedBy?: string | null
+  /** Score again: queue even when this head was captured before. */
+  again?: boolean
+  /** Reuse an earlier capture of this head only if it did not fail or stop (a person pressed Check again). */
+  retryFailed?: boolean
+  now: Date
+}
+
+/** A fix's capture (ADR 0112). */
 export async function queueBranchCapture(
   db: Db,
-  input: {
-    projectId: string
-    attempt: { id: string; branch: string | null; pr_url: string | null }
-    headSha: string
-    baseRef: string | null
-    files: readonly string[]
-    requestedBy: string | null
-    /** A person pressed Score this fix's screens (ADR 0110's grant on the run); else the standing grant decides. */
-    pressedBy?: string | null
-    /** Score again: queue even when this head was captured before. */
-    again?: boolean
-    now: Date
-  },
+  input: QueueInput & { attempt: { id: string; branch: string | null; pr_url: string | null } },
 ): Promise<BranchQueueResult> {
   const repo = repoOfPrUrl(input.attempt.pr_url)
   if (!repo) return { ok: false, code: 'NO_REPO', message: 'This fix has no pull request on GitHub, so there is no branch to score.' }
+  return queueCapture(db, { ...input, subject: { fixAttemptId: input.attempt.id }, repo, branch: input.attempt.branch })
+}
+
+/** A pull request's capture for its Mushi check (ADR 0116): any PR of a connected repo, the same plan as a fix's. */
+export async function queuePrBranchCapture(
+  db: Db,
+  input: QueueInput & { prCheckId: string; repo: string; branch: string | null },
+): Promise<BranchQueueResult> {
+  return queueCapture(db, { ...input, subject: { prCheckId: input.prCheckId } })
+}
+
+async function queueCapture(
+  db: Db,
+  input: QueueInput & { subject: { fixAttemptId: string } | { prCheckId: string }; repo: string; branch: string | null },
+): Promise<BranchQueueResult> {
+  const repo = input.repo
+  const isFix = 'fixAttemptId' in input.subject
+  const subjectKey = isFix ? 'fix_attempt_id' : 'pr_check_id'
+  const subjectId = 'fixAttemptId' in input.subject ? input.subject.fixAttemptId : input.subject.prCheckId
   const { data: settings, error: sErr } = await db
     .from('project_settings')
     .select('screens_serve_command, screens_signin_grant_until, screens_signin_grant_by, ux_scorecard_viewport')
@@ -68,31 +91,32 @@ export async function queueBranchCapture(
   const s = (settings ?? {}) as { screens_serve_command?: string | null; screens_signin_grant_until?: string | null; screens_signin_grant_by?: string | null; ux_scorecard_viewport?: { width?: number; height?: number } | null }
   const serve = s.screens_serve_command?.trim()
   if (!serve) {
-    return { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this fix's screens." }
+    return { ok: false, code: 'NO_SERVE_COMMAND', message: `Set how your app is served locally (Settings, Quality gate), so a worker can score this ${isFix ? 'fix' : 'pull request'}'s screens.` }
   }
   if (!input.again) {
-    const { data: prior } = await db
+    let q = db
       .from('ux_runs')
       .select('id, local_run_id')
       .eq('project_id', input.projectId)
       .eq('kind', 'scorecard')
       .eq('current_progress->>kind', 'branch_capture')
-      .eq('current_progress->>fix_attempt_id', input.attempt.id)
+      .eq(`current_progress->>${subjectKey}`, subjectId)
       .eq('current_progress->>head_sha', input.headSha)
-      .limit(1)
+    if (input.retryFailed) q = q.in('status', ['queued', 'running', 'done'])
+    const { data: prior } = await q.order('started_at', { ascending: false }).limit(1)
     const p = (prior ?? [])[0] as { id: string; local_run_id: string } | undefined
-    if (p) return { ok: true, runId: p.local_run_id, created: false }
+    if (p) return { ok: true, runId: p.local_run_id, uxRunId: p.id, created: false }
   }
   const visits = await pageVisits(db, input.projectId, input.now).catch(() => [])
   const paths = pagesForDiff(input.files, visits.map((v) => v.route), BRANCH_CAPTURE_MAX_PAGES)
   const signIn = input.pressedBy ? 'pressed' : standingSignInGrant(s, input.now) ? 'standing' : null
   const v = s.ux_scorecard_viewport
   const progress: BranchCaptureProgress = newBranchCaptureProgress({
-    fixAttemptId: input.attempt.id,
+    subject: input.subject,
     headSha: input.headSha,
     baseRef: input.baseRef,
     repo,
-    branch: input.attempt.branch,
+    branch: input.branch,
     paths,
     viewport: v && typeof v.width === 'number' && typeof v.height === 'number' ? { width: v.width, height: v.height } : null,
     serveCommand: serve,
@@ -118,9 +142,9 @@ export async function queueBranchCapture(
     start_url: 'http://127.0.0.1/',
     platform: 'web',
     capture_source: 'playwright',
-    device: 'Fix branch (base and head)',
-    detail: `Screens of this fix: its base and head, ${progress.pages.length} page${progress.pages.length === 1 ? '' : 's'}`,
-    branch: input.attempt.branch,
+    device: isFix ? 'Fix branch (base and head)' : 'Pull request (base and head)',
+    detail: `Screens of this ${isFix ? 'fix' : 'pull request'}: its base and head, ${progress.pages.length} page${progress.pages.length === 1 ? '' : 's'}`,
+    branch: input.branch,
     commit_sha: input.headSha,
     counts: { pages: progress.pages.length * 2, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     current_progress: progress,
@@ -133,9 +157,9 @@ export async function queueBranchCapture(
   })
   if (error) {
     await releaseRunBudget(db, id)
-    if ((error as { code?: string }).code === '23505') return { ok: false, code: 'ALREADY_CAPTURED', message: 'A capture of this fix is already waiting for a worker.' }
+    if ((error as { code?: string }).code === '23505') return { ok: false, code: 'ALREADY_CAPTURED', message: `A capture of this ${isFix ? 'fix' : 'pull request'} is already waiting for a worker.` }
     qlog.warn('branch capture not queued', { projectId: input.projectId, err: error.message })
     return { ok: false, code: 'DB_ERROR', message: 'The capture could not be queued. Try again in a minute.' }
   }
-  return { ok: true, runId: localRunId, created: true }
+  return { ok: true, runId: localRunId, uxRunId: id, created: true }
 }

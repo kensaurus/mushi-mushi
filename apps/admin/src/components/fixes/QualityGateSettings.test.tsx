@@ -13,6 +13,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -46,7 +47,7 @@ afterEach(() => {
 
 async function render() {
   await act(async () => {
-    root.render(createElement(QualityGateSettings, { projectId: 'p1' }))
+    root.render(createElement(MemoryRouter, null, createElement(QualityGateSettings, { projectId: 'p1' })))
   })
 }
 
@@ -163,5 +164,25 @@ describe('QualityGateSettings fix screens', () => {
     await act(async () => (host.querySelector('[data-testid="screens-signin-revoke"]') as HTMLButtonElement).click())
     await tick()
     expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/screens-scoring', { method: 'PUT', body: JSON.stringify({ signInGrant: null }) })
+  })
+  it('an app without test accounts is not offered a grant that would change nothing, and is sent to set them up', async () => {
+    mocks.apiFetch.mockImplementation(async () => loaded({ screens: screens({ serveCommand: 'pnpm dev', testAccounts: false }) }))
+    await render()
+    await tick()
+    expect(host.querySelector('[data-testid="screens-signin-open"]')).toBeNull()
+    const line = host.querySelector('[data-testid="screens-signin-no-accounts"]')!
+    expect(line.textContent).toContain('needs test accounts first')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/personas?project=p1')
+
+    // A grant given earlier says plainly that it changes nothing yet; Revoke stays.
+    mocks.apiFetch.mockImplementation(async () =>
+      loaded({ screens: screens({ serveCommand: 'pnpm dev', testAccounts: false, signInGrant: { until: '2027-01-03T00:00:00Z', by: 'u1', reason: 'hold design regressions', at: null } }) }),
+    )
+    act(() => root.unmount())
+    root = createRoot(host)
+    await render()
+    await tick()
+    expect(host.querySelector('[data-testid="screens-signin-grant"]')!.textContent).toContain('no test accounts yet, so they still run signed out')
+    expect(host.querySelector('[data-testid="screens-signin-revoke"]')).not.toBeNull()
   })
 })

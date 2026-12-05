@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-04T10:33:19.507Z",
+  "recordedAt": "2026-12-05T08:18:14.947Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
     "files": {
       "packages/server/supabase/functions/_shared/stage1-prompt.ts": "73298f322ab507ecf7a3d056f5aed4111874b308a6a0e7422261ab6ed62dc66b",
       "packages/server/supabase/functions/_shared/stage2-prompt.ts": "3417691169f120bb1b01aa7ba3be49834f9fe8062d117ae487e7f86f8d64291e",
-      "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "39d332201015454b8fd0c3302056d9b988964acd8d7482b8dd5ca46e216b13aa",
+      "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "5c245dc4fc537074b15093c17dbc6c2ad011023b1a9ca202ce8ce5f14c9bc5ac",
       "packages/server/supabase/functions/_shared/judge-prompt.ts": "a9ec154e4b9d9a4c15fa285ae83bcb5c7dfe73ab25f36ccd9d5c4f719bfba03a",
       "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
       "packages/server/supabase/functions/_shared/untrusted-fence.ts": "8d43d26ddda1cfbda83b44fb7334a997d56455f134edc67ca00ca62903401e98",

@@ -147,6 +147,14 @@ describe('upgradeJobSuperseded (2026-11-16: October jobs blocked the 0.24.7 upgr
     const web = { sdk_package: '@mushi-mushi/web', sdk_latest_version: '1.40.0' }
     expect(upgradeJobSuperseded([{ package: 'mushi-mushi', to: '1.40.1' }], web)).toBe(false)
   })
+
+  it('P10c: a mushi-mushi bump to an older minor is superseded once web moves on (Open PR for 1.41.0)', async () => {
+    const { upgradeJobSuperseded } = await import('./BulkSdkUpgradePanel')
+    const web = { sdk_package: '@mushi-mushi/web', sdk_latest_version: '1.41.0' }
+    expect(upgradeJobSuperseded([{ package: 'mushi-mushi', to: '1.40.1' }], web)).toBe(true)
+    // Same minor, its own patch (linked versioning, ADR 0060): still current.
+    expect(upgradeJobSuperseded([{ package: 'mushi-mushi', to: '1.41.1' }], web)).toBe(false)
+  })
 })
 
 describe('P12: merged and closed upgrade PRs (2026-12-04 console walk)', () => {
@@ -166,6 +174,24 @@ describe('P12: merged and closed upgrade PRs (2026-12-04 console walk)', () => {
     return { labels, text }
   }
   const pr = { status: 'completed', jobId: 'j', prUrl: 'https://github.com/acme/site/pull/202', plan: [{ package: '@mushi-mushi/web', from: '1.35.0', to: '1.37.0' }] }
+
+  it('Refresh all counts PRs still moving, not a merged one with nothing left to follow', () => {
+    hook.state = {
+      'p-o': { ...pr, prState: 'open', releaseStatus: 'pr_opened' },
+      'p-m': { ...pr, prState: 'merged', releaseStatus: 'merged' },
+    }
+    const rows = [project({ id: 'p-o', name: 'Open', slug: 'o', sdk_package: '@mushi-mushi/web' }), project({ id: 'p-m', name: 'Done', slug: 'd', sdk_package: '@mushi-mushi/web' })]
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects: rows })))
+    })
+    const text = container.querySelector('[data-testid="bulk-upgrade-toolbar"]')?.textContent ?? ''
+    act(() => root.unmount())
+    container.remove()
+    expect(text).toContain('Refresh all (1)')
+  })
 
   it('a merged PR reads Merged, with no Refresh PR', () => {
     const { labels, text } = render({ ...pr, prState: 'merged', releaseStatus: 'deploying' })

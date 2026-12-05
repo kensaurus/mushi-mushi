@@ -81,10 +81,10 @@ const workerCause: StuckCause = {
 
 const lane = { id: 'lane-1', hostId: 'h', projectId: 'p1', projectName: 'glot.it', name: 'glot', config: { mode: 'fix' } } as unknown as WorkerLane
 
-async function render(causes: StuckCause[], onChanged = vi.fn()) {
+async function render(causes: StuckCause[], onChanged = vi.fn(), extra: { startGroupId?: string; leadInStatus?: boolean } = {}) {
   await act(async () => {
     root.render(
-      createElement(MemoryRouter, null, createElement(StuckCausesPanel, { causes, now: NOW, workerLanes: [lane], showApps: true, onChanged, groupHref: (id: string) => `/pipeline?group=${id}` })),
+      createElement(MemoryRouter, null, createElement(StuckCausesPanel, { causes, now: NOW, workerLanes: [lane], showApps: true, onChanged, groupHref: (id: string) => `/pipeline?group=${id}`, ...extra })),
     )
   })
   return onChanged
@@ -98,16 +98,29 @@ async function click(el: Element | null) {
 }
 const confirmButton = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLElement
 
+const solidActions = () => [...document.querySelectorAll('[data-testid$="-action"]')].filter((b) => /(^|\s)bg-brand(\s|$)/.test(b.className)).map((b) => b.getAttribute('data-testid'))
+
 describe('StuckCausesPanel', () => {
+  it('the row marked Start here holds the one solid button, even when it opens its list (2026-12-05)', async () => {
+    const decide: StuckCause = { ...workerCause, groupId: 'agent_decide', title: 'The agent says a person must decide', label: 'Decide each one', action: { kind: 'open' } as StuckCause['action'] }
+    await render([decide, expireCause], vi.fn(), { startGroupId: 'agent_decide', leadInStatus: true })
+    expect(q('whats-stuck-agent_decide')!.textContent).toMatch(/^Start here/)
+    expect(solidActions()).toEqual(['whats-stuck-agent_decide-action'])
+    // The status line above says how many reasons: no second lead here.
+    expect(q('whats-stuck-lead')).toBeNull()
+  })
+
   it('lists each cause with its count, age, apps and a link to see them', async () => {
     await render([expireCause, workerCause])
-    expect(q('whats-stuck-lead')!.textContent).toBe('5 items are stuck, for 2 reasons. Each reason has one button that clears it.')
+    expect(q('whats-stuck-lead')!.textContent).toBe("5 items are stuck, for 2 reasons. Each reason's row has its next step.")
     const row = q('whats-stuck-parked_after_tries')!
     expect(row.textContent).toContain('Mushi tried 3 fixes on each, closed them and stopped: 3')
-    expect(row.textContent).toContain('oldest 42 d')
+    expect(row.textContent).toContain('longest in this state: 42 d')
     expect(row.textContent).toContain('glot.it')
     expect(q('whats-stuck-parked_after_tries-see')!.getAttribute('href')).toBe('/pipeline?group=parked_after_tries')
     expect(q('whats-stuck-stopped_repo_check-hint')!.textContent).toContain('readme-counts')
+    // One solid button in the section (ADR 0099; live walk 2026-12-05 found four): the first reason.
+    expect(solidActions()).toEqual(['whats-stuck-parked_after_tries-action'])
   })
 
   it('asks first, expires exactly the listed reports, says "Done · 2 set aside", and Undo puts them back', async () => {

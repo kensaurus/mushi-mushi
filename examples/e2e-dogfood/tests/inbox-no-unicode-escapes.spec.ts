@@ -19,7 +19,7 @@
  *          highest and where the bug originally surfaced.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? ''

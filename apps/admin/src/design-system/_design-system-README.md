@@ -16,6 +16,17 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 Code, ids and commands go in `<code>`, `<kbd>`, `<pre>` or `<samp>`, which are monospace by default. Counts, times, money, versions in prose, names and labels use the normal face; give numbers `tabular-nums`, never `font-mono`. Guard: `src/design-system/mono-only-for-code.test.ts` counts `font-mono` on any other element per file; `mono-baseline.json` must equal each file's count, so a sweep lowers it and a new mono value fails. `MAX_MONO_OUTSIDE_CODE` (646) only goes down.
 
+### One status vocabulary and a comprehension guard (2026-12-05)
+
+A check, verdict, health row, worker or stage says **OK**, **Needs you**, **Not checked** or
+**Running** through `<StatusWord state>` (`components/ui/StatusWord.tsx`, `lib/statusWords.ts`);
+connections keep `ConnectionStatus`. Raw ids, SQL names and commands go behind
+`<Details summary="what is behind it">` (`components/ui/Details.tsx`). A covered page's test
+asserts `comprehensionProblems(container)` (`lib/comprehension.ts`) is `[]`: no 6+ word sentence
+twice, no SQL name / UUID / CLI command outside a closed `<details>`, no other status word.
+The covered list in `src/design-system/comprehension.test.tsx` only grows. Spec: `docs/DESIGN-SYSTEM.md`
+("Checks, verdicts and stages", "A page must read").
+
 ### Flat, ruled layout (2026-12-02, ADR 0099)
 
 | You need | Use | Not |

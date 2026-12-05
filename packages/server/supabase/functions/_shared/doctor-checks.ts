@@ -43,6 +43,7 @@ export const DOCTOR_LABELS: Readonly<Record<string, string>> = {
   runtime_url: 'Cron jobs call this server',
   screenshots_bucket: 'Screenshots storage',
   console_url: 'Console address for links',
+  scheduled_jobs: 'Scheduled jobs',
 }
 
 export function doctorCheckId(name: string): string {
@@ -166,6 +167,40 @@ export function consoleUrlCheck(input: { adminBaseUrl: string | null | undefined
     }
   }
   return { ...base, status: 'pass', summary: `Links open ${safeOrigin(url)}.` }
+}
+
+/** The fields of a scheduled-job row (_shared/scheduled-jobs.ts) this check reads. */
+export interface ScheduledJobLine {
+  key: string
+  word: string
+  tone: string
+  reason: string
+}
+
+/**
+ * The scheduled jobs that need someone, from the same rows as Health → Scheduled jobs, so
+ * the doctor and the page never disagree (2026-12-05: the page said "Jobs OK 3/3" while
+ * fix-verifier read "running" for four days and ci-sync answered 504).
+ */
+export function scheduledJobsCheck(rows: ReadonlyArray<ScheduledJobLine> | null): DoctorCheck {
+  const base = { name: 'scheduled_jobs', label: DOCTOR_LABELS.scheduled_jobs }
+  if (rows === null) {
+    return { ...base, status: 'warn', summary: 'Could not read the scheduled jobs.', hint: 'Try again in a minute.' }
+  }
+  const needs = rows.filter((r) => r.word === 'Needs you')
+  if (needs.length === 0) {
+    const ok = rows.filter((r) => r.word === 'OK').length
+    return { ...base, status: 'pass', summary: `${ok} of ${rows.length} scheduled jobs OK; none needs you.` }
+  }
+  const shown = needs.slice(0, 5).map((r) => `${r.key} (${r.reason})`)
+  const more = needs.length > 5 ? ` and ${needs.length - 5} more` : ''
+  return {
+    ...base,
+    status: needs.some((r) => r.tone === 'danger') ? 'fail' : 'warn',
+    summary: `${needs.length === 1 ? '1 scheduled job needs' : `${needs.length} scheduled jobs need`} you: ${shown.join(', ')}${more}.`,
+    hint: 'Health → Scheduled jobs lists every job with its last run. Each runs again on its own schedule; if the same job fails twice in a row, open that function’s logs.',
+    fixHref: '/health?tab=cron',
+  }
 }
 
 /** Langfuse and Sentry are optional; not having them is `info`. */

@@ -83,13 +83,13 @@ tries to read a file planted in your home folder, write outside the worktree,
 see the worker's own process, and reach the internet directly and through the
 proxy. If any of these works, the sandbox does not open.
 
-**No sandbox, no work.** Without a working sandbox, lanes take no reports. The
+**No sandbox, no work.** Without a working sandbox, lanes take no reports, unless you turn it off on purpose (below). The
 console's Workers tab says so for that machine, with the reason.
 
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off; agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -187,6 +187,24 @@ Only if you accept that agents can read this machine's files:
 or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
+
+A machine you turned off keeps taking code work. The console warns on its
+card and on its lanes: "Runs its coding agents without the sandbox. Turn it on
+with the worker setting "sandbox": "auto"."
+
+A machine with no working sandbox (**missing**) or an older CLI that does not
+say (**not reported**) takes captures and first-time user tests only, never
+code work: Mushi Mushi refuses it a fix, a conflict, an audit run or a review
+follow-up on an open pull request, whatever the report's severity. A lane set
+to **Takes: Captures only** gets the same refusals on any machine. One server
+rule decides both, for the claim, the follow-up list and the worker's
+heartbeat.
+
+The rule is per machine. A worker names its machine when it asks for review
+follow-ups, so one machine without the sandbox does not stop another machine
+on the same key. An older CLI names none: then its key gets follow-ups when any
+of its live machines may take code work. Update the CLI so each machine is
+judged on its own.
 
 ## What it does not cover
 

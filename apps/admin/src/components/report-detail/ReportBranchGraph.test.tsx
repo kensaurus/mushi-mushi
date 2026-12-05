@@ -51,8 +51,9 @@ describe('ReportBranchGraph', () => {
   })
 })
 
-// A worker PR closed unmerged and folded into a batch that shipped (live shape, 2026-12-04): the
-// attempt keeps pr_state 'merged' and merged_at from the batch merge, plus merged_via_pr_*.
+// A worker PR closed unmerged and folded into a batch that shipped (live shape, 2026-12-04): rows
+// written before 2026-12-05 kept pr_state 'merged' and merged_at from the batch merge, plus
+// merged_via_pr_*.
 const shipped = {
   ...fix,
   pr_url: 'https://example.test/acme/app/pull/1417',
@@ -61,6 +62,14 @@ const shipped = {
   merged_at: '2026-12-04T05:03:37Z',
   merged_via_pr_number: 1421,
   merged_via_pr_url: 'https://example.test/acme/app/pull/1421',
+} as unknown as ReportFixAttempt
+
+// The same fix written since 2026-12-05: its own PR stays closed, shipped_at + merged_via_pr_*.
+const shippedSplit = {
+  ...shipped,
+  pr_state: 'closed',
+  merged_at: null,
+  shipped_at: '2026-12-04T05:03:37Z',
 } as unknown as ReportFixAttempt
 
 // Closed unmerged and folded, before the batch merged: no merged_via yet.
@@ -84,6 +93,13 @@ describe('ReportBranchGraph, a closed worker PR', () => {
     expect(links).toContainEqual(['Shipped in PR #1421 ↗', 'https://example.test/acme/app/pull/1421'])
     expect(links).toContainEqual(['PR #1417 (closed) ↗', 'https://example.test/acme/app/pull/1417'])
     expect(host.textContent).not.toContain('View PR')
+  })
+
+  it('reads a fix shipped in a batch the same way once its own PR stays closed', () => {
+    const header = render(shippedSplit).querySelector('button[aria-expanded]')!.textContent!
+    expect(header).toContain('Shipped in PR #1421')
+    expect(header).toContain('PR #1417 (closed)')
+    expect(header).not.toMatch(/CI ·/i)
   })
 
   it('names the batch it was folded into before that batch merges', () => {

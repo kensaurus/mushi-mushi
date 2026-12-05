@@ -96,4 +96,6 @@ paths = [
 # key is refused. The file now builds it from a repeat; the commit never lands on master (squash).
 commits = [
   "72f2e8621ee6c7aa1581b3ed7f6cce33ea543aa3",
+  # A made-up reporter hash in a console test (since renamed rk1_test_reporter_hash); not a secret.
+  "05c5fd171fa18df08a5d443e87bd06497cc78ee4",
 ]

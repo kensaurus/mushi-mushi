@@ -17,6 +17,7 @@ import {
   qualityAllows,
   qualityPolicyFromRow,
   QUALITY_POLICY_COLUMNS,
+  PR_CHECK_POLICY_COLUMNS,
   type ChangedFile,
   type JourneyRun,
   type ModelRecord,
@@ -69,24 +70,30 @@ export async function loadQualityPolicy(db: SupabaseClient, projectId: string): 
     if (isMissingRelation(error as { code?: string })) return null
     throw new Error(`quality policy read failed: ${error.message}`)
   }
-  return qualityPolicyFromRow(data as Record<string, unknown> | null)
+  // ADR 0116's columns on their own: missing (before their migration) they read as their defaults
+  // (Mushi check off), and the fix gate above stays on. Never a reason to turn the gate off.
+  const { data: pr, error: prErr } = await db.from('project_settings').select(PR_CHECK_POLICY_COLUMNS).eq('project_id', projectId).maybeSingle()
+  if (prErr && !isMissingRelation(prErr as { code?: string })) throw new Error(`quality policy read failed: ${prErr.message}`)
+  return qualityPolicyFromRow({ ...((data ?? {}) as Record<string, unknown>), ...(prErr ? {} : ((pr ?? {}) as Record<string, unknown>)) })
 }
 
 /** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */
-export async function fixMadeBy(db: SupabaseClient, attempt: QualityAttempt): Promise<{ model: string | null; agent: string | null; lane: string | null }> {
-  const { data } = await db
-    .from('work_claims')
-    .select('model, agent, lane_id, claimed_at')
-    .eq('fix_attempt_id', attempt.id)
-    .order('claimed_at', { ascending: true })
-    .limit(1)
-  const claim = ((data ?? []) as Array<{ model?: string | null; agent?: string | null; lane_id?: string | null }>)[0] ?? null
+export async function fixMadeBy(
+  db: SupabaseClient,
+  attempt: QualityAttempt,
+): Promise<{ model: string | null; agent: string | null; lane: string | null; asked?: { model: string | null; agent: string | null } | null }> {
+  const read = (cols: string) => db.from('work_claims').select(cols).eq('fix_attempt_id', attempt.id).order('claimed_at', { ascending: true }).limit(1)
+  // ADR 0121: asked_* is the lane's ask when the worker ran something else (missing before migration 20261205815200).
+  let { data, error } = await read('model, agent, lane_id, claimed_at, asked_model, asked_agent')
+  if (error && (error.code === '42703' || error.code === 'PGRST204')) ({ data } = await read('model, agent, lane_id, claimed_at'))
+  const claim = ((data ?? []) as Array<{ model?: string | null; agent?: string | null; lane_id?: string | null; asked_model?: string | null; asked_agent?: string | null }>)[0] ?? null
   let lane: string | null = null
   if (claim?.lane_id) {
     const { data: l } = await db.from('work_lanes').select('name').eq('id', claim.lane_id).maybeSingle()
     lane = (l as { name?: string } | null)?.name ?? null
   }
-  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane }
+  const asked = claim && (claim.asked_model || claim.asked_agent) ? { model: claim.asked_model ?? null, agent: claim.asked_agent ?? null } : null
+  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
 }
 
 async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' | 'fresh_eyes', headSha: string, branch: string | null) {
@@ -135,7 +142,9 @@ export async function modelRecordFor(db: SupabaseClient, projectId: string, mode
   const regIds = [...new Set(((regs ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))]
   let reverts = 0
   if (regIds.length) {
-    const { data: atts } = await db.from('fix_attempts').select('id').in('id', regIds).eq('llm_model', model)
+    // A regression counts against the model only where its own diff shipped: its own merge, or a
+    // batch that carried it unchanged (ADR 0119). The watch also covers batch-shipped fixes (ADR 0116).
+    const { data: atts } = await db.from('fix_attempts').select('id').in('id', regIds).eq('llm_model', model).or('merged_at.not.is.null,shipped_as_is.eq.true')
     for (const a of (atts ?? []) as Array<{ id: string }>) {
       reverts++
       fixes.add(a.id)

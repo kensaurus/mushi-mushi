@@ -1064,8 +1064,8 @@ const INTEGRATIONS: ConfigDoc[] = [
     label: 'Cursor default model',
     summary: 'Cursor model slug for agent runs Mushi Mushi starts.',
     howItWorks:
-      'Passed as the model on each Cursor Cloud Agent run. When empty, fixes let Cursor use your account default, skill-pipeline steps use `composer-2.5`, and the story mapper sends `default`.',
-    default: { value: 'composer-2.5 (database default)' },
+      'Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi never lets Cursor pick a model nobody chose.',
+    default: { value: 'none (a model must be chosen)' },
     backend: {
       table: 'project_settings',
       column: 'cursor_default_model',

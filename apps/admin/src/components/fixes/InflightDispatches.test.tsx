@@ -52,6 +52,14 @@ describe('InflightDispatches', () => {
     expect(statuses).toEqual(['running', 'failed', 'slow'])
   })
 
+  it('counts every stopped request, as the Automation row does, and says the list is the newest 5 (2026-12-05)', async () => {
+    const dispatches = Array.from({ length: 8 }, (_, i) => job(`s${i}`, `r${i}`, 'failed'))
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(InflightDispatches, { dispatches, show: 'stopped' })))
+    })
+    expect(container.querySelector('summary')!.textContent).toContain('8 fix requests stopped without a pull request, the newest 5 here')
+  })
+
   it('splits running from stopped for /fixes (running above the list, stopped inside Automation)', async () => {
     const dispatches = [job('a', 'r1', 'running'), job('b', 'r2', 'failed')]
     const draw = async (show: 'active' | 'stopped') => {

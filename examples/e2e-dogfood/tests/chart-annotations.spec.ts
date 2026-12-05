@@ -1,16 +1,17 @@
 /**
  * chart-annotations.spec.ts
  *
- * Wave T.5.8b regression test for the `<ChartAnnotations>` overlay on
- * the Judge / Dashboard charts. We stub `/v1/admin/chart-events` with a
- * known event set and assert:
+ * Wave T.5.8b regression test for the `<ChartAnnotations>` overlay. It sits
+ * on the Judge page's weekly score trend (/judge?tab=trend); the dashboard
+ * chart it also used to annotate is gone (94c0ed36d). We stub
+ * `/v1/admin/judge-scores` in the server's own shape (`week_start`,
+ * routes/judge.ts) and `/v1/admin/chart-events` with a known event set, and
+ * assert:
  *   - the overlay renders a dot per event within the window
- *   - hovering a dot reveals the tooltip with the expected label
- *   - `kinds` query param round-trips through URL state — changing it
- *     re-fetches with the filtered set (we verify via request spy)
+ *   - the page asked for `kinds=deploy,cron,byok`
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,
@@ -53,8 +54,8 @@ test.describe('ChartAnnotations overlay', () => {
       })
     })
 
-    // Stub the dashboard payload so the page renders without a live DB.
-    await page.route(/\/v1\/admin\/dashboard(\?.*)?$/, async (route) => {
+    // Twelve weeks of grades, newest first, as GET /v1/admin/judge-scores returns them.
+    await page.route(/\/v1\/admin\/judge-scores(\?.*)?$/, async (route) => {
       if (await handlePreflight(route)) return
       await route.fulfill({
         status: 200,
@@ -62,23 +63,22 @@ test.describe('ChartAnnotations overlay', () => {
         body: JSON.stringify({
           ok: true,
           data: {
-            counts: { reports: 0, fixesInFlight: 0, llmCalls14d: 100 },
-            fixSummary: { total: 0, merged: 0, pending: 0, failed: 0 },
-            reportsByDay: [],
-            llmByDay: Array.from({ length: 14 }, (_, i) => ({
-              day: iso(13 - i),
-              tokens: 1000 + i * 10,
-              calls: 5 + i,
+            weeks: Array.from({ length: 12 }, (_, i) => ({
+              week_start: iso(i * 7).slice(0, 10),
+              avg_score: 0.6 + (i % 4) * 0.05,
+              avg_accuracy: 0.7,
+              avg_severity: 0.6,
+              avg_component: 0.6,
+              avg_repro: 0.5,
+              eval_count: 10 + i,
             })),
-            triageQueue: [],
-            topComponents: [],
           },
         }),
       })
     })
 
     await loginToAdmin(page)
-    await page.goto(`${ADMIN_URL}/`)
+    await page.goto(`${ADMIN_URL}/judge?tab=trend`)
     await waitForNoSkeleton(page)
 
     // Overlay renders — at least one testid group lands on the page.

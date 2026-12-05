@@ -60,7 +60,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
 import { FixedHowField } from '../components/reports/FixedHowField'
-import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { toggleExpandParam } from '../components/reports/reportDisplayRows'
+import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -359,13 +360,7 @@ export function ReportsPage() {
   // restores any open groups. Empty list = clean URL.
   const toggleGroup = useCallback(
     (groupId: string) => {
-      const next = new URLSearchParams(searchParams)
-      const current = new Set((next.get('expand') ?? '').split(',').filter(Boolean))
-      if (current.has(groupId)) current.delete(groupId)
-      else current.add(groupId)
-      if (current.size === 0) next.delete('expand')
-      else next.set('expand', [...current].join(','))
-      setSearchParams(next, { replace: true })
+      setSearchParams(toggleExpandParam(searchParams, groupId), { replace: true })
     },
     [searchParams, setSearchParams],
   )
@@ -375,7 +370,7 @@ export function ReportsPage() {
   const [pendingBulk, setPendingBulk] = useState<{ action: 'set_status' | 'dismiss' | 'close_fixed'; value?: string } | null>(null)
   // Why the selected reports are closed; the reporter message follows it.
   const [bulkReason, setBulkReason] = useState('')
-  // "Close as fixed": how they were fixed, one team note on each (ADR 0104).
+  // "Close as fixed": how they were fixed; a dismiss: anything to add. One team note on each (ADR 0104).
   const [bulkNote, setBulkNote] = useState('')
 
   const runBulk = useCallback(
@@ -387,16 +382,19 @@ export function ReportsPage() {
       }
       setBulkBusy(true)
       const ids = [...selected]
-      const res = await apiFetch<{ updated: number; mutation_id: string | null; message?: string | null; skipped?: Array<{ id: string; reason: string }>; failed?: Array<{ id: string; reason: string }> }>(
+      // One app per call (the server refuses a mix): the app the selection belongs to.
+      const appId = reports.find((r) => selected.has(r.id))?.project_id ?? activeProjectId ?? undefined
+      const res = await apiFetch<{ updated: number; mutation_id: string | null; message?: string | null; skipped?: Array<{ id: string; reason: string }>; failed?: Array<{ id: string; reason: string }>; notUndone?: string[] }>(
         `/v1/admin/reports/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ ids, action, value, ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
+          body: JSON.stringify({ ids, action, value, ...(appId ? { projectId: appId } : {}), ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
         },
       )
       setBulkBusy(false)
       if (!res.ok) {
-        toast.error('Bulk action failed', 'Nothing was changed. Try again in a moment.')
+        // The server's words when it refused on purpose (a viewer, two apps, the audit log down).
+        toast.error('Bulk action failed', res.error?.message ?? 'Nothing was changed. Try again in a moment.')
         return
       }
       const verb =
@@ -415,6 +413,7 @@ export function ReportsPage() {
         {
           mutationId: res.data?.mutation_id ?? null,
           affected: updated,
+          notUndone: res.data?.notUndone ?? [],
         },
         {
           successTitle: verb,
@@ -699,8 +698,10 @@ export function ReportsPage() {
 
   const requestBulk = useCallback(
     (action: 'set_status' | 'set_severity' | 'dismiss', value?: string) => {
-      if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed'))) {
+      // Ask first whenever reporters are told or work is stopped: undo cannot take those back.
+      if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed' || value === 'fixing'))) {
         setBulkReason('')
+        setBulkNote('')
         setPendingBulk({ action, value })
       } else {
         void runBulk(action, value)
@@ -925,6 +926,8 @@ export function ReportsPage() {
 
   const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
   const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
+  // An empty list under a status chip: the same filters may match under another status.
+  const otherTabs = otherTabsMatch(status, severity, data?.facets ?? null)
   const listBody = (
     listLoading ? (
       <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
@@ -943,9 +946,14 @@ export function ReportsPage() {
     ) : reports.length === 0 && hasFilters ? (
       <EmptyState
         title="No reports match the selected filters."
-        description="Try clearing a filter or widening the time window in the search bar."
+        description={otherTabs ? otherTabs.line : 'Try clearing a filter or widening the time window in the search bar.'}
         action={
-          hasFilters ? (
+          otherTabs ? (
+            // The matches sit under another status (live walk 2026-12-05: a component's 2 reports were under Fixing).
+            <Btn size="sm" onClick={() => setFilter('status', '')} data-testid="reports-empty-show-all">
+              Show all {otherTabs.total}
+            </Btn>
+          ) : hasFilters ? (
             <Btn
               size="sm"
               variant="ghost"
@@ -1199,12 +1207,12 @@ export function ReportsPage() {
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' ? bulkNote.trim() : undefined)
+            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined)
             setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (
-            <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} />
+            <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} note={bulkNote} onNoteChange={setBulkNote} />
           )}
           {pendingBulk.action === 'close_fixed' && (
             <FixedHowField value={bulkNote} onChange={setBulkNote} count={selected.size} />

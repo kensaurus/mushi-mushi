@@ -236,6 +236,8 @@ interface LaneRuntime {
   config: LaneConfig | null
   /** The agent the console set for this lane (ADR 0080); null = the machine's default. */
   wantAgent: LocalAgent | null
+  /** The console set this lane to "Captures only": no code runs on it, review follow-ups included. */
+  capturesOnly: boolean
   /** The agent its next run uses, and why it is not the one it asked for. */
   runsOn: LocalAgent
   fallback: AgentFallback | null
@@ -304,6 +306,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     serverId: null,
     config: null,
     wantAgent: null,
+    capturesOnly: false,
     runsOn: deps.agent ?? 'cursor',
     fallback: null,
     running: new Map(),
@@ -607,6 +610,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           detail: (out.result === 'gone' && out.note ? out.note : out.outcome).slice(0, 1000),
           // ADR 0109: the account that paid, and whether it was spent (then the report goes back, uncounted).
           ...(acct ? { account: { id: acct.id, spent } } : {}),
+          // ADR 0121: the agent and model that actually ran, which a fallback can make differ from the lane's.
+          ranAs: { agent: runAgent, model: runModel ?? null },
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
@@ -624,7 +629,17 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** A conflict or audit run: the same lease, counters and done call as a fix run. */
-  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>, runAgent: LocalAgent = agent, acct: RunAccount | null = null): void {
+  function startJob(
+    lane: LaneRuntime,
+    claimId: string,
+    kind: RunKind,
+    label: string,
+    job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>,
+    runAgent: LocalAgent = agent,
+    acct: RunAccount | null = null,
+    /** An agent run (conflict, audit): the agent and model that ran, sent with the outcome (ADR 0121). */
+    ranAs: { agent: LocalAgent; model: string | null } | null = null,
+  ): void {
     const ac = new AbortController()
     lane.running.set(claimId, ac)
     lane.state = 'working'
@@ -666,6 +681,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           detail: out.detail.slice(0, 1000),
           ...(out.headAfter ? { headAfter: out.headAfter } : {}),
           ...(acct ? { account: { id: acct.id, spent } } : {}),
+          ...(ranAs ? { ranAs } : {}),
         }),
       })
       if (!done.ok) say(lane, `  outcome not recorded: ${done.error.code} ${done.error.message}`)
@@ -765,14 +781,17 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       return
     }
     // Follow-ups first, as lane-v4 did: they finish PRs already open. Conflict
-    // and audit lanes open no PRs of their own, so they take none.
-    const takesFollowups = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
+    // and audit lanes open no PRs of their own, so they take none; nor does a
+    // "Captures only" lane, which runs no code at all (2026-12-05).
+    const takesFollowups = !lane.capturesOnly && (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill')
     const appFollowupsAt = followupsEmptyUntil.get(lane.local.projectId) ?? 0
     if (takesFollowups && now >= lane.nextFollowupAt && now >= appFollowupsAt && !lane.followup && agents() < g.max_agents) {
       // ADR 0109: a follow-up runs on a Cursor account too; with none free it waits like a claim.
       const fuAgent = laneAgent(lane)
       const fuAccount = chooseAccount(fuAgent, model(c.model, fuAgent))
-      const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
+      // This machine and lane (release 5): the server judges their sandbox, not every machine of the key.
+      const whoAsks = `?hostId=${encodeURIComponent(deps.host.hostId)}&laneId=${encodeURIComponent(lane.serverId)}`
+      const listed = fuAccount && 'wait' in fuAccount ? null : await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups${whoAsks}`)
       if (!listed) lane.nextFollowupAt = now + Math.min(IDLE_MS, 5 * 60_000)
       else if (listed.ok && listed.data.fixes.length > 0) startFollowup(lane, listed.data.fixes[0]!, fuAgent, fuAccount && 'acct' in fuAccount ? fuAccount.acct : null)
       else {
@@ -844,11 +863,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const t = k.conflict
         startJob(lane, k.id, 'conflict', `conflict ${t.repo}#${t.prNumber} (${t.headRef} at ${t.headSha.slice(0, 7)})`, (signal, log) =>
           (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: boxFor(acct) }),
-        runAgent, acct)
+        runAgent, acct, { agent: runAgent, model: jobModel ?? null })
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
           (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: boxFor(acct) }),
-        runAgent, acct)
+        runAgent, acct, { agent: runAgent, model: jobModel ?? null })
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
         const run = deps.freshEyes
@@ -928,6 +947,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       l.serverId = server?.id ?? null
       l.config = server?.config ?? null
       l.wantAgent = server?.agent ?? null
+      l.capturesOnly = server?.capturesOnly === true
     }
     // A first-time user test waits for these lanes' app: ask now, not after the idle wait.
     for (const l of lanes) if (l.serverId && answer.wake.includes(l.serverId)) l.nextClaimAt = 0

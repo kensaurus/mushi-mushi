@@ -50,6 +50,10 @@ beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   const { registerDashboardRoutes } = await import('../../supabase/functions/api/routes/dashboard.ts')
   app = new Hono()
+  app.use('*', async (c, next) => {
+    c.set('requestId', 'req-dash')
+    await next()
+  })
   registerDashboardRoutes(app as never)
 })
 
@@ -174,6 +178,20 @@ describe('dashboard/stats', () => {
       failHeadCount('llm_invocations', { status: 520, statusText: '' })
       const { status } = await get('/v1/admin/dashboard/stats')
       expect(status).toBe(503)
+      expect(reportError).not.toHaveBeenCalled()
+      warn.mockRestore()
+    })
+
+    it('treats an empty-body 525 the same way: 503, not a reported DbError', async () => {
+      const { reportError } = await import('../../supabase/functions/_shared/sentry.ts')
+      vi.mocked(reportError).mockClear()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      seed([report(1, {})])
+      failHeadCount('llm_invocations', { status: 525, statusText: '' })
+      const { status, body } = await get('/v1/admin/dashboard/stats')
+      expect(status).toBe(503)
+      expect(body.ok).toBe(false)
+      expect((body as { error?: { requestId?: string } }).error?.requestId).toBe('req-dash')
       expect(reportError).not.toHaveBeenCalled()
       warn.mockRestore()
     })

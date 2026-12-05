@@ -47,11 +47,12 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { sandboxLine, WorkersPanel } from './WorkersPanel'
+import { lanesSandboxLine, sandboxLine, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
 import { isWorkersTabLink } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
 import { runPipelineAction } from '../../lib/pipeline'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -135,6 +136,41 @@ async function click(el: Element | null) {
 
 describe('WorkersPanel', () => {
   // 2026-12-03: worker keys no machine used stayed live unseen; only machines were listed here.
+  it('reads (live walk 2026-12-05): no repeated counts, no raw state or ids in view, limits and revoke folded', async () => {
+    // The walked state: a machine at its cap (6 of 6), a lane mid-run with its log lines.
+    const d = fixture()
+    const h = d.hosts[0]!
+    h.status = {
+      ...h.status,
+      state: 'slot-wait',
+      agents: 6,
+      load1: 21.7,
+      cpus: 32,
+      waitWhy: "6 agents running, the host's cap is 6",
+      slots: ['glot', 'twm', 'yen-yen', 'tsumagoi', 'lets-talk', 'mushi'].map((lane, i) => ({ lane, runId: `c${i + 9}`, kind: 'fix', ageSec: 420, stage: 'agent', stageSec: 360 })),
+    }
+    d.lanes[0]!.status = { state: 'working', runs: 4, inflight: [{ runId: 'c9', kind: 'fix', reportId: 'r9', ageSec: 480, stage: 'agent', stageSec: 360, model: 'grok-4.7-xhigh', log: ['deps: npm ci', 'agent: cursor-agent in …/f0c1f060; fix 25dd9c7b-a7b0-40bc-b2e2-e5742bc1ecd7 shows as running in the console'] }] }
+    state.data = d
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    // The sentence says workers online and lanes taking reports; no tiles say them again.
+    expect(q('workers-status')!.textContent).not.toMatch(/Workers online|Lanes taking reports/)
+    expect(q('workers-status')!.textContent).toContain('Reports queued')
+    // No raw state word, no agents count beside the heartbeat (the agent-spaces bar has it).
+    expect(q('worker-host-h1-heartbeat')!.textContent).not.toMatch(/slot-wait|agents/)
+    // A full bar is the cap: no "Waiting" line repeating it.
+    expect(q('worker-host-h1-wait')).toBeNull()
+    expect(q('worker-host-h1-slots')!.textContent).toContain('6/6')
+    // Telemetry, limits and Revoke sit behind one closed disclosure.
+    const fold = q('worker-host-h1-details') as HTMLDetailsElement
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Machine details, limits and revoke')
+    expect(fold.contains(q('worker-host-h1-revoke'))).toBe(true)
+    expect(fold.textContent).toContain('load 21.7 on 32 cores')
+    // The run's log lines (install step, run folder, fix id) are folded too.
+    expect((q('worker-lane-l1-run-c9-log') as HTMLDetailsElement).open).toBe(false)
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
   it('lists worker keys no machine uses and revokes one through the account-key route', async () => {
     const data = fixture()
     data.idleKeys = [{ id: 'k1', prefix: 'mushi_1ecd55', label: 'worker:spare', createdAt: '2026-10-27T09:00:00Z', lastSeenAt: null, expiresAt: null }]
@@ -266,6 +302,21 @@ describe('WorkersPanel', () => {
     const switches = q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')
     await click(switches[0]!)
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1', method: 'PATCH', body: { paused: true } }])
+  })
+
+  // Lane settings belong to the machine's owner and the app's owners and admins; others queue reports.
+  it('a lane the caller may not change shows its settings read-only and says who can; the queue still works', async () => {
+    const data = fixture()
+    data.lanes[0]!.canChange = false
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    expect(q('worker-lane-l1-locked')!.textContent).toMatch(/Only the owner of .+, or an owner or admin of .+, can change these/)
+    expect((q('worker-lane-l1-settings-fields') as HTMLFieldSetElement).disabled).toBe(true)
+    const switches = [...q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')] as HTMLButtonElement[]
+    expect(switches.length).toBeGreaterThan(0)
+    expect(switches.every((b) => b.disabled)).toBe(true)
+    await click(q('worker-lane-l1-queue-r1-down'))
+    expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move', method: 'POST', body: { reportId: 'r1', to: 'down' } }])
   })
 
   it('moving a queued report sends only that report and where it goes', async () => {
@@ -735,8 +786,15 @@ describe('Workers round-3 review (2026-11-19)', () => {
 
   it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
-    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/no sandbox and can read this machine's files.*remove "sandbox": "off"/) })
-    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'No sandbox, so no lane takes work. bubblewrap (bwrap) is not installed' })
+    // Back-compat (release 5): "off" still takes code work, so it warns instead of saying "captures only".
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files.` })
+    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: no sandbox is installed. bubblewrap (bwrap) is not installed' })
+    expect(sandboxLine({}).text).toMatch(/^This machine can only take captures .* until its CLI says where its agents run/)
+    // On the machine's lanes: one line, none when it runs the sandbox.
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".')
+    expect(lanesSandboxLine({ sandbox: { state: 'none' } })).toBe('Sandbox missing: this machine can only take captures. Its lanes take no code fixes or review changes.')
+    expect(lanesSandboxLine({})).toBe('Sandbox not reported: this machine can only take captures. Its lanes take no code fixes or review changes.')
+    expect(lanesSandboxLine({ sandbox: { state: 'bwrap' } })).toBeNull()
     // An older CLI sends nothing: never shown as safe.
     // The run folders' size, when the worker sends it (CLI 2026-12-04).
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '', diskGb: 3.4, diskCapGb: 10 } }).text).toMatch(/Run folders use 3\.4 GB of 10 GB on its disk\.$/)

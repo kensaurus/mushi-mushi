@@ -38,8 +38,9 @@ export function AutofixModePanel() {
     const res = await apiFetch<AutofixState>(`/v1/admin/projects/${projectId}/autofix`)
     if (!res.ok || !res.data) return
     const m = res.data.autofix_mode
-    // An older server sends only the switch: on meant fixes ran on their own.
-    setMode(isAutofixMode(m) ? m : res.data.autofix_enabled ? 'confident' : 'diagnose_only')
+    // An older server sends only the switch. A position nobody chose is the safe one (ADR 0121):
+    // on means "when I ask", never "on their own".
+    setMode(isAutofixMode(m) ? m : res.data.autofix_enabled ? 'on_request' : 'diagnose_only')
     setCanChange(res.data.can_toggle === true)
   }, [projectId])
 

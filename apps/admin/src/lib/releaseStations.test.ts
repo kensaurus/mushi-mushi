@@ -21,7 +21,7 @@ describe('stationsFromStages', () => {
       ['Being written or reviewed', 5, 3],
       ['CI', 0, 0],
       ['Waiting to merge', 4, 0],
-      ['Fixes merged', 0, 0],
+      ['Merged, not deployed yet', 0, 0],
       ['Fixes deployed', 0, 0],
     ])
   })

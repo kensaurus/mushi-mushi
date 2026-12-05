@@ -81,8 +81,10 @@ const ESTABLISHED: Fixture = {
 // +1 control and +16 words (2026-12-02, ADR 0093): "Two-step sign-in" in "For every app",
 // one status line and one "Turn on" button. The console has no personal account page, and a
 // team that requires two-step sign-in links here to set it up.
+// +1 control (2026-12-05, Screens check "Disconnected Slack setup has no direct route"): "Connect
+// Slack" in the Bug alerts row's empty action slot, only while Slack is not connected (words kept).
 const BUDGET = {
-  fresh: { controls: 35, words: 394 },
+  fresh: { controls: 36, words: 394 },
   established: { controls: 36 },
 }
 

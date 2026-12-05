@@ -166,6 +166,15 @@ describe('dispatchFixForReport', () => {
     expect(d.table('fix_dispatch_jobs')).toHaveLength(1)
   })
 
+  it('refuses a drift finding whose saved removals wait for a person on Security; a confirmed plan goes', async () => {
+    const d = db()
+    Object.assign(d.table('reports')[0]!, { environment: { securityCheck: { ruleId: 'live_only', target: { kind: 'drift', name: 'objects' } } }, custom_metadata: { security_check: { remove: { objects: ['public.f'], reason: 'old plan', at: '2026-12-04', by: 'u' } } } })
+    expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'manual' })).toMatchObject({ ok: false, code: 'DRIFT_CONFIRM_FIRST' })
+    expect(d.table('fix_dispatch_jobs')).toEqual([])
+    ;(d.table('reports')[0]!.custom_metadata as { security_check: { remove: Record<string, unknown> } }).security_check.remove.confirmed = true
+    expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'manual' })).toMatchObject({ ok: true })
+  })
+
   it('refuses while fixes are paused (Pause: Coding agents), so no job is queued only to be skipped', async () => {
     const d = db({ automation_switches: [{ project_id: P, dispatch_paused: false, fix_paused: true }] })
     expect(await dispatch.dispatchFixForReport({ projectId: P, reportId: R1, skipMembershipCheck: true, trigger: 'manual' })).toMatchObject({ ok: false, code: 'PROJECT_PAUSED' })

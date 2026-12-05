@@ -39,10 +39,12 @@ function capturesMatching(q: FakeQuery, rows: Capture[]): Array<{ id: string }> 
     .map((c) => ({ id: c.id }))
 }
 
-function db(opts: { policyError?: string; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string; captures?: Capture[]; serve?: string | null } = {}) {
+function db(opts: { policyError?: string; prCheckColumnsMissing?: boolean; existing?: Record<string, unknown> | null; mode?: string; history?: Array<{ fix_attempt_id: string; verdict: string }>; review?: string; captures?: Capture[]; serve?: string | null } = {}) {
   return createFakeDb((q: FakeQuery) => {
     if (q.table === 'project_settings') {
       if (opts.policyError) return { data: null, error: { code: opts.policyError, message: 'column does not exist' } }
+      // ADR 0116's columns before their migration.
+      if (opts.prCheckColumnsMissing && String(q.columns ?? '').includes('pr_check_mode')) return { data: null, error: { code: '42703', message: 'column project_settings.pr_check_mode does not exist' } }
       return { data: { quality_gate_mode: opts.mode ?? 'block', quality_ui_models: ['grok-4.7-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [], screens_serve_command: opts.serve ?? null } }
     }
     // The model's record: a select by model (no head filter).
@@ -69,6 +71,14 @@ describe('evaluateFixQuality', () => {
   it('is off (null) until the policy columns exist, so Decide for me behaves as before', async () => {
     const { db: d } = db({ policyError: '42703' })
     expect(await evaluateFixQuality(d, { attempt, headSha: HEAD, files: uiFiles, now: NOW })).toBeNull()
+  })
+
+  it("stays on when only Mushi check's newer columns are missing (a function deployed before their migration)", async () => {
+    const { db: d } = db({ prCheckColumnsMissing: true })
+    const out = await evaluateFixQuality(d, { attempt, headSha: HEAD, files: uiFiles, now: NOW })
+    expect(out).not.toBeNull()
+    // Columns not there yet = an app from before ADR 0116: no floor (upgrade rule 2026-12-05; was 6).
+    expect(out!.policy).toMatchObject({ mode: 'block', prCheckMode: 'off', screensFloor: 0 })
   })
 
   it('names the model from the claim, stores the verdict for the head, and backfills the fix model', async () => {
@@ -177,6 +187,20 @@ describe("a model's record from stored verdicts", () => {
   it('counts each fix once, and its holds', async () => {
     const { db: d } = db({ history: [{ fix_attempt_id: 'a', verdict: 'hold' }, { fix_attempt_id: 'a', verdict: 'ship' }, { fix_attempt_id: 'b', verdict: 'ship' }, { fix_attempt_id: 'c', verdict: 'hold' }] })
     expect(await modelRecordFor(d, 'p1', 'composer-2.5', NOW)).toEqual({ fixes: 3, holds: 2, reverts: 0 })
+  })
+
+  it("counts a regression against the model only where its own diff shipped (own merge or as-is)", async () => {
+    const { db: d, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'fix_quality_checks') return { data: [] }
+      if (q.table === 'fix_regressions') return { data: [{ fix_attempt_id: 'own' }, { fix_attempt_id: 'as-is' }, { fix_attempt_id: 'content-only' }] }
+      if (q.table === 'fix_attempts') {
+        const ownDiffOnly = q.filters.some((f) => f.method === 'or' && f.args[0] === 'merged_at.not.is.null,shipped_as_is.eq.true')
+        return { data: (ownDiffOnly ? ['own', 'as-is'] : ['own', 'as-is', 'content-only']).map((id) => ({ id })) }
+      }
+      return { data: null }
+    })
+    expect(await modelRecordFor(d, 'p1', 'composer-2.5', NOW)).toEqual({ fixes: 2, holds: 0, reverts: 2 })
+    expect(findQueries(queries, 'fix_attempts', 'select')[0]!.filters).toContainEqual({ method: 'eq', args: ['llm_model', 'composer-2.5'] })
   })
 
   it('a model that lost trust needs a person even for a change off the screens', async () => {

@@ -58,7 +58,8 @@ export function InflightDispatches({ dispatches, show = 'all' }: Props) {
   // One definition with the banner reconciliation (lib/fixesBannerReconcile.ts)
   // so the cards and the status banner never disagree; a stop that a newer
   // dispatch on the same report replaced is not listed. Cap at 5 newest.
-  const needsAttention = show === 'active' ? [] : stoppedDispatches(dispatches).slice(0, 5)
+  const allStopped = show === 'active' ? [] : stoppedDispatches(dispatches)
+  const needsAttention = allStopped.slice(0, 5)
   if (active.length === 0 && needsAttention.length === 0) return null
 
   return (
@@ -76,8 +77,11 @@ export function InflightDispatches({ dispatches, show = 'all' }: Props) {
         // fold, and the reasons are only read when acting on one.
         <details className="group space-y-1.5">
           <summary className="cursor-pointer text-xs font-semibold text-fg-secondary">
-            {/* Plain words: "5 stopped dispatches need attention" (2026-10-28). */}
-            {needsAttention.length} fix {needsAttention.length === 1 ? 'request' : 'requests'} stopped without a pull request
+            {/* Plain words: "5 stopped dispatches need attention" (2026-10-28). The count is all of them,
+                as the Automation row says; the list shows the newest 5 (live walk 2026-12-05: "8 stopped
+                without a PR" above "5 fix requests stopped"). */}
+            {allStopped.length} fix {allStopped.length === 1 ? 'request' : 'requests'} stopped without a pull request
+            {allStopped.length > needsAttention.length ? `, the newest ${needsAttention.length} here` : ''}
             <span className="ml-1 font-normal normal-case tracking-normal text-fg-muted group-open:hidden">· show why</span>
           </summary>
           {needsAttention.map((d) => (

@@ -111,6 +111,15 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     expect(s.audits.map((a) => [a.action, a.resourceId])).toEqual([['fix.together_requested', R(1)], ['fix.together_requested', R(2)]])
   })
 
+  it('leaves out a drift finding whose saved removals wait for a person on Security, with the reason', async () => {
+    const s = setup({ reports: [report(1), report(2), report(3, { environment: { securityCheck: { ruleId: 'live_only', target: { kind: 'drift', name: 'objects' } } }, custom_metadata: { security_check: { remove: { objects: ['public.f'], reason: 'old plan', at: '2026-12-04', by: 'u' } } } })] })
+    const res = await s.post({ reportIds: [R(1), R(2), R(3)] })
+    expect(res.status).toBe(200)
+    expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2)], dispatchId: expect.any(String) }])
+    expect(res.body.data.skipped).toEqual([{ reportId: R(3), code: 'confirm_first', reason: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' }])
+    expect(JSON.stringify(s.db.table('fix_dispatch_jobs'))).not.toContain(R(3))
+  })
+
   it('treats a report inside another combined cloud fix as already being fixed', async () => {
     const s = setup({
       reports: [report(1), report(2), report(3)],

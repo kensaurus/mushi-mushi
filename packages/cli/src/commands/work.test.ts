@@ -45,6 +45,7 @@ import {
   classifyFailure,
   WORK_INFRA_PREFIX,
   workOne,
+  followUpOne,
   corruptCloneFetch,
   git,
 } from './work.js'
@@ -980,4 +981,24 @@ describe('buildLocalPrompt budgets only the variable text', () => {
     expect(prompt).toContain(SECRETS)
   })
 
+})
+
+// Release 5: the server judges the sandbox of the machine that asks, not of every machine of its key.
+describe('followUpOne names its machine and lane on the claim', () => {
+  const claimBody = async (identity: unknown): Promise<unknown> => {
+    const sent: Array<{ path: string; body: unknown }> = []
+    const api = (async (path: string, init?: { body?: string }) => {
+      sent.push({ path, body: init?.body === undefined ? undefined : JSON.parse(init.body) })
+      throw new Error('stop after the claim')
+    }) as never
+    await expect(followUpOne(api, { fixId: 'f1f1f1f1-0000-4000-8000-000000000000', prUrl: null } as never, { repoDir: '/nowhere', agent: 'cursor', log: () => {}, identity } as never)).rejects.toThrow('stop after the claim')
+    expect(sent.map((s) => s.path)).toEqual(['/v1/admin/fixes/f1f1f1f1-0000-4000-8000-000000000000/local-followup'])
+    return sent[0]!.body
+  }
+  it("sends the local worker's host id and lane id", async () => {
+    expect(await claimBody({ hostId: 'a'.repeat(64), laneId: '7000000a-0000-4000-8000-000000000000', model: null })).toEqual({ hostId: 'a'.repeat(64), laneId: '7000000a-0000-4000-8000-000000000000' })
+  })
+  it('sends an empty body when it is not a local worker (mushi work --followups)', async () => {
+    expect(await claimBody(undefined)).toEqual({})
+  })
 })

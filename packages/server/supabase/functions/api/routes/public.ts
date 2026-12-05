@@ -601,6 +601,21 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // SENTRY WEBHOOK
   // ============================================================
 
+  /**
+   * ADR 0120: a delivery that names no Sentry project is attributed by asking
+   * Sentry which project the issue is in (the receiving app's own token), never
+   * by the shared webhook URL it arrived at. Null without credentials.
+   */
+  function sentryIssueSlugLookup(db: ReturnType<typeof getServiceClient>, projectId: string) {
+    return async (issueId: string): Promise<string | null> => {
+      const { loadSentryCredentials } = await import('../../_shared/sentry-resolve-back.ts');
+      const creds = await loadSentryCredentials(db as never, projectId);
+      if (!creds) return null;
+      const { getSentryIssue } = await import('../../_shared/sentry-api.ts');
+      return (await getSentryIssue(creds.token, creds.orgSlug, issueId)).project?.slug ?? null;
+    };
+  }
+
   app.post('/v1/webhooks/sentry', async (c) => {
     const t0 = Date.now();
     const { audit, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('sentry');
@@ -696,7 +711,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       const { guardSentryDelivery } = await import('../../_shared/sentry-tenant.ts');
       let guard: Awaited<ReturnType<typeof guardSentryDelivery>>;
       try {
-        guard = await guardSentryDelivery(db, { projectId, payload, countable: action !== 'resolved' });
+        guard = await guardSentryDelivery(db, { projectId, payload, countable: action !== 'resolved', lookupSlug: sentryIssueSlugLookup(db, projectId) });
       } catch (err) {
         // Unsure where it belongs: let Sentry retry rather than misfile it.
         await auditRow.resolve('error', 503, Date.now() - t0, `Tenant check failed: ${String(err).slice(0, 200)}`);
@@ -797,6 +812,12 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     }
 
     if (action === 'resolved' && pd?.issue?.id != null) {
+      // ADR 0120: whatever happens to the report, the Slack alert for this issue
+      // turns resolved (only an open #alerts thread is touched). Before, a
+      // resolve of an unlinked issue, of a report already closed in Mushi, or by
+      // Sentry's age rule left the alert red: 19 of ~60 resolved issues edited.
+      const { forwardSentryOps } = await import('../../_shared/ops-forward.ts');
+      forwardSentryOps(targetProjectId, { outcome: 'resolved', issueId: String(pd.issue.id), title: typeof pd.issue.title === 'string' ? pd.issue.title : null });
       // Only a person's, commit's, PR's or release's resolve closes the report;
       // Sentry's auto-resolve by age means the bug went quiet, not that it was fixed.
       const { webhookResolveCounts } = await import('../../_shared/sentry-reconcile.ts');
@@ -923,7 +944,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { guardSentryDelivery } = await import('../../_shared/sentry-tenant.ts');
     let seerGuard: Awaited<ReturnType<typeof guardSentryDelivery>>;
     try {
-      seerGuard = await guardSentryDelivery(db, { projectId, payload: body, countable: false });
+      seerGuard = await guardSentryDelivery(db, { projectId, payload: body, countable: false, lookupSlug: sentryIssueSlugLookup(db, projectId) });
     } catch (err) {
       return done(
         c.json({ ok: false, error: { code: 'TENANT_CHECK_FAILED', message: 'Could not check which project this issue belongs to' } }, 503),

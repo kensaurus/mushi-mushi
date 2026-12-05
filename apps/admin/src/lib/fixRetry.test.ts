@@ -59,6 +59,8 @@ describe('describeCiRefresh (QA 88)', () => {
 describe('a closed fix that shipped in another PR (F1)', () => {
   it('Refresh from GitHub says where it shipped once Mushi finds it', () => {
     expect(describeCiRefresh({ ok: true, data: { merged_at: '2026-12-03T05:40:00Z', merged_via_pr_number: 1339 } })).toMatchObject({ tone: 'success', title: 'Shipped in #1339' })
+    // Since 2026-12-05 the batch path records shipped_at, never merged_at.
+    expect(describeCiRefresh({ ok: true, data: { merged_at: null, shipped_at: '2026-12-03T05:40:00Z', merged_via_pr_number: 1339 } })).toMatchObject({ tone: 'success', title: 'Shipped in #1339' })
   })
 
   it('"It shipped in PR #N" says linked, or why not and what to do', () => {

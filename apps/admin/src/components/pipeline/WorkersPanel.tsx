@@ -29,7 +29,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
-import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section } from '../ui'
+import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
+import { Details } from '../ui/Details'
 import { IconServer } from '../icons'
 import { BarCell } from '../signal/BarCell'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
@@ -213,9 +214,29 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
     const disk = used === null ? '' : ` Run folders use ${used} GB${cap !== null ? ` of ${cap} GB` : ''} on its disk.`
     return { status: 'passed', label: 'on', text: `Coding agents run in a sandbox: they cannot read your files or keys, and reach only allowed hosts.${disk}` }
   }
-  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
-  if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `No sandbox, so no lane takes work.${detail ? ` ${detail}` : ''}` }
-  return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there.", update: true }
+  // "off" is the owner's choice and still takes code work (release 5, back-compat): a warning, not a refusal.
+  if (sb?.state === 'off') return { status: 'slow', label: 'off', text: `${SANDBOX_OFF_WARNING} Its agents can read this machine's files.` }
+  // Mushi refuses code work to a machine with no working sandbox or none reported (claim, lane settings): it takes captures only.
+  if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `${SANDBOX_CAPTURES_ONLY}: no sandbox is installed.${detail ? ` ${detail}` : ''}` }
+  return { status: 'idle', label: 'not reported', text: `${SANDBOX_CAPTURES_ONLY} until its CLI says where its agents run. Update it there.`, update: true }
+}
+
+/** The one warning for a machine whose worker config says "sandbox": "off": it still takes code work. */
+const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".'
+
+/** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
+const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
+
+/**
+ * The one line on a machine's lanes when it has no sandbox: a warning when its owner turned it off
+ * (its lanes still take code work), else that it takes captures only; null when it runs one.
+ * @internal Exported for tests.
+ */
+export function lanesSandboxLine(status: unknown): string | null {
+  const state = (status as { sandbox?: { state?: unknown } } | null)?.sandbox?.state
+  if (state === 'bwrap') return null
+  if (state === 'off') return `Sandbox off: ${SANDBOX_OFF_WARNING}`
+  return `Sandbox ${state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review changes.`
 }
 
 /** Seconds since the machine's last heartbeat. */
@@ -266,7 +287,8 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
         {gh ? <StatusPill status={stale ? 'idle' : signInRunStatus(gh.result)} label={gh.result.replace('_', ' ')} /> : <StatusPill status="idle" label="not checked yet" />}
       </p>
       <SandboxRow status={host.status} stale={stale} testId={testId} platform={host.platform} />
-      {!stale && t.waitWhy && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
+      {/* A full agent-spaces bar below already says the cap is reached: no "Waiting" line repeating it. */}
+      {!stale && t.waitWhy && !(t.slots && t.slots.length >= host.guards.max_agents) && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
       {t.slots &&
         (stale ? (
           t.slots.length > 0 && (
@@ -305,8 +327,6 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
   const changed = (Object.keys(guards) as Array<keyof HostGuards>).filter((k) => guards[k] !== host.guards[k])
   const s = host.status
   const testId = `worker-host-${host.id}`
-  // An offline machine's "working · 2 of 2 agents" is its last word, not now (round-3 review, 2026-11-19).
-  const live = host.online && !host.revoked
 
   const saveGuards = async () => {
     setBusy(true)
@@ -331,20 +351,21 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
         <Badge tone="neutral">{host.platform}</Badge>
         <StatusPill status={hostRunStatus(host)} label={host.revoked ? 'revoked' : host.online ? 'online' : 'offline'} />
         <span className="text-2xs text-fg-muted" data-testid={`${testId}-heartbeat`}>
+          {/* The agents in use are the "Agent spaces" bar below; the raw state word ("slot-wait") said
+              nothing to a person (live walk 2026-12-05). */}
           last heartbeat {sinceLabel(host.lastHeartbeatAt, now)}
-          {live && s.state ? ` · ${String(s.state)}` : ''}
-          {live && s.agents != null ? ` · ${String(s.agents)} of ${host.guards.max_agents} agents` : ''}
         </span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <HostChecks host={host} now={now} />
+      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
+      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
+      <Details summary={host.mine && !host.revoked ? 'Machine details, limits and revoke' : 'Machine details'} testId={`${testId}-details`}>
+      <p className="mb-2 text-2xs text-fg-muted" data-testid={`${testId}-telemetry`}>
         {s.memAvailableGb != null ? `${String(s.memAvailableGb)} GB free` : 'free memory not reported'}
         {s.load1 != null && s.cpus ? ` · load ${String(s.load1)} on ${String(s.cpus)} cores` : ''}
         {s.ghRemaining != null ? ` · ${String(s.ghRemaining)} GitHub API calls left` : ''}
         {host.version ? ` · mushi ${host.version}` : ''}
       </p>
-      <HostChecks host={host} now={now} />
-      {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
-      {workerAccounts(host.status).length ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       {host.mine && !host.revoked ? (
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-28">
@@ -370,6 +391,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           {!host.mine && ' Only its owner changes them.'}
         </p>
       )}
+      </Details>
       {asking && (
         <ConfirmDialog
           title={`Revoke ${host.hostname}`}
@@ -453,6 +475,9 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
             </ul>
           )}
         </div>
+      )}
+      {host && !host.revoked && lanesSandboxLine(host.status) && (
+        <p className="mt-1.5 text-2xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status)}</p>
       )}
       <ul className="divide-y divide-edge-subtle" data-testid={`${testId}-lanes`}>
         {children}
@@ -644,12 +669,18 @@ export function WorkersPanel({ projectId, now }: Props) {
         ariaLabel="Workers on your computer"
         sentence={flags.length ? flagsSentence(flags) : sum.sentence}
         tone={flags.some((f) => flagTone(f) === 'danger') ? 'danger' : flags.length ? 'warn' : sum.tone}
-        metrics={[
-          { label: 'Workers online', value: sum.online },
-          { label: 'Lanes taking reports', value: sum.taking },
+        metrics={toMetrics([
+          // Without problems the sentence already says how many workers are online and lanes take
+          // reports: no tiles repeat it (live walk 2026-12-05).
+          ...(flags.length
+            ? [
+                { label: 'Workers online', value: sum.online },
+                { label: 'Lanes taking reports', value: sum.taking },
+              ]
+            : []),
           // Distinct reports: one queued on two lanes is one report waiting (119 vs a lane's 117).
           { label: 'Reports queued, all lanes', value: sum.queued, hint: 'Each report once, even when it sits in more than one lane’s queue.' },
-        ]}
+        ])}
         action={
           <span className="flex flex-wrap items-center gap-2">
             {help}

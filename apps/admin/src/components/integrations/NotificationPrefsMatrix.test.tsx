@@ -57,13 +57,16 @@ describe('NotificationPrefsMatrix', () => {
     })
   }
 
-  it('renders every toggle ON when the project has never saved prefs', async () => {
+  // ADR 0120 (2026-12-05): "Findings from automated checks" is the one toggle off by default.
+  it('renders every toggle ON when the project has never saved prefs, except automated findings', async () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: { notification_prefs: null } })
     await render()
 
     const toggles = switches(container)
-    expect(toggles).toHaveLength(8)
-    expect(toggles.every((t) => t.getAttribute('aria-checked') === 'true')).toBe(true)
+    expect(toggles).toHaveLength(9)
+    const automated = container.querySelector('button[aria-label="Findings from automated checks"]')
+    expect(automated?.getAttribute('aria-checked')).toBe('false')
+    expect(toggles.filter((t) => t !== automated).every((t) => t.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(container.textContent).not.toContain("Couldn't load")
     // The Alert events panel is the card: the rows draw no second bordered box.
     expect(container.querySelector('[data-testid="notification-prefs-rows"]')!.className).not.toMatch(/\bborder\b|rounded/)

@@ -1,6 +1,6 @@
 # 0107. Endpoint probes on a proven, agreed endpoint, graded by code, and one "Ready to ship?" status
 
-Status: Accepted (2026-12-04). The owner asked for promptfoo-style prompt-injection
+Status: Accepted (2026-12-04). Decision 10's row words and layout amended by [0118](0118-one-status-vocabulary-and-a-comprehension-guard.md) (2026-12-05). The owner asked for promptfoo-style prompt-injection
 testing as part of the AI security work (item N4), through the lead of the 2026-12-04
 run; the owner delegated design and approval to the lead and its agents.
 Date: 2026-12-04

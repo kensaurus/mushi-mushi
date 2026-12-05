@@ -184,6 +184,19 @@ describe('a key\'s fix dispatch waits for a person (ADR 0088)', () => {
     expect(db.table('approvals')).toHaveLength(0)
   })
 
+  it('a drift finding whose saved removals wait for a person on Security: 409, nothing queued, for a person and a key', async () => {
+    Object.assign(db.table('reports')[0]!, { environment: { securityCheck: { ruleId: 'live_only', target: { kind: 'drift', name: 'objects' } } }, custom_metadata: { security_check: { remove: { objects: ['public.f'], reason: 'old plan', at: '2026-12-04', by: 'u' } } } })
+    const res = await ask()
+    expect(res.status).toBe(409)
+    expect(res.json.error).toMatchObject({ code: 'DRIFT_CONFIRM_FIRST', message: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
+    asKey()
+    const key = await ask()
+    expect(key.json.error.code).toBe('DRIFT_CONFIRM_FIRST')
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+    expect(db.table('approvals')).toHaveLength(0)
+    expect(state.invoked).toEqual([])
+  })
+
   it('while fixes are paused (Pause: Coding agents) a person gets 423 with the reason, and nothing is queued', async () => {
     db.table('automation_switches').push({ project_id: PROJECT, dispatch_paused: false, fix_paused: true, merge_paused: false, llm_paused: false })
     const res = await ask()

@@ -250,6 +250,14 @@ describe('v0 webhook contract', () => {
       buildCreateAgentV0Body({ prompt: 'p', repoUrl: 'https://github.com/o/r', webhook: { url: 'https://x', secret: 'short' } }),
     ).toThrow(/32/)
   })
+
+  // 2026-12-05: there is no built-in model (it was composer-2.5). No model = no agent.
+  it('refuses a v0 body with no model instead of filling in a default', () => {
+    const webhook = { url: 'https://x.supabase.co/functions/v1/cursor-webhook?project=p', secret: 'a'.repeat(64) }
+    expect(() => buildCreateAgentV0Body({ prompt: 'p', repoUrl: 'https://github.com/o/r', webhook })).toThrow(/no model was chosen/)
+    expect(() => buildCreateAgentV0Body({ prompt: 'p', repoUrl: 'https://github.com/o/r', model: '  ', webhook })).toThrow(/no model was chosen/)
+    expect(buildCreateAgentV0Body({ prompt: 'p', repoUrl: 'https://github.com/o/r', model: 'grok-4.7', webhook }).model).toBe('grok-4.7')
+  })
 })
 
 describe('parseCursorModelSpec + model params on POST /v1/agents', () => {

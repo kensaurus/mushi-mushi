@@ -115,7 +115,7 @@ already sent to Cursor does not start a second agent.
 |-------|-------------|
 | **API Key** | Your Cursor API key |
 | **Workspace ID** | Asked for by the install form; the current dispatch code does not read it |
-| **Model** | `composer-2.5` (default) or `composer-latest` |
+| **Model** | The Cursor model id (for example `grok-4.7`). Required: there is no default |
 | **Auto-create PRs** | Toggle — enabled by default |
 
 Unlike standard webhook plugins, the Cursor Cloud Agent plugin calls **the Cursor REST API directly**, so there is no outbound webhook URL to configure. If the plugin has no API key, Mushi Mushi falls back to the project's Cursor key; with no key at all, or no GitHub repo URL on the project, the dispatch is skipped.

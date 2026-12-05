@@ -138,7 +138,13 @@ describe('severity "Unset" (#75)', () => {
   })
 
   it('PATCH validates severity before writing', () => {
-    const patch = routeBody(REPORTS, "app.patch('/v1/admin/reports/:id'", 9000)
+    // The whole PATCH route, up to the bulk route that follows it: a fixed 9000-character
+    // window stopped short once PATCH took the close picker's note too (2026-12-05).
+    const start = REPORTS.indexOf("app.patch('/v1/admin/reports/:id'")
+    const end = REPORTS.indexOf("app.post('/v1/admin/reports/bulk'", start)
+    expect(start).toBeGreaterThan(0)
+    expect(end).toBeGreaterThan(start)
+    const patch = REPORTS.slice(start, end)
     const parse = patch.indexOf('parseSeverityUpdate(updates.severity)')
     const write = patch.indexOf('.update(updates)')
     expect(parse).toBeGreaterThan(0)

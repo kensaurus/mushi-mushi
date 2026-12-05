@@ -6,6 +6,7 @@
  *          Vault and only ever says "saved"), the #payments / #releases /
  *          #alerts channel ids with a "Post a test" each, and the slash
  *          command name. Shows the two Request URLs to paste into Slack.
+ *          Below: the Alert rules (OpsAlertRules.tsx, ADR 0120).
  *
  * Data: GET / PUT /v1/admin/ops/slack-settings?org=
  *       POST /v1/admin/ops/slack-settings/test?org=&category=
@@ -20,6 +21,7 @@ import { useToast } from '../../lib/toast'
 import { docsUrl } from '../../lib/docsUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsCategory, OpsSlackSettings } from '../../lib/opsTypes'
+import { OpsAlertRules } from './OpsAlertRules'
 
 const CATEGORIES: ReadonlyArray<{ id: OpsCategory; label: string; example: string }> = [
   { id: 'payments', label: '#payments', example: 'money in and out' },
@@ -229,6 +231,11 @@ export function SlackBotCard({ id }: { id?: string }) {
           Save
         </Btn>
       </div>
+
+      {/* ADR 0120: what reaches Slack and when; keyed so a reload resets the draft. */}
+      {data.rules && path && (
+        <OpsAlertRules key={JSON.stringify(data.rules)} rules={data.rules} orgId={orgId} canEdit={data.canEdit} onSaved={reload} />
+      )}
     </Card>
   )
 }

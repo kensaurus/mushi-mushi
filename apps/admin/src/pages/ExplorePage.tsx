@@ -636,13 +636,15 @@ export function ExplorePage() {
 
   const primaryTabOptions = useMemo(
     () =>
-      EXPLORE_PRIMARY_TABS.filter((t) => !(ux.hideIndexTab && t.id === 'index')).map((t) => ({
+      // Index stays out of the switcher until it is the open section ("Open Index tab",
+      // ?tab=index); hiding it then left the panel with no section selected (live e2e 2026-12-05).
+      EXPLORE_PRIMARY_TABS.filter((t) => !(ux.hideIndexTab && t.id === 'index' && primaryTab !== 'index')).map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         // No count badges: the file and chunk counts were on the banner, the tabs and the
         // tiles at once (fresh-eyes 2026-11-18). The tiles and the banner carry them.
       })),
-    [copy?.tabLabels, ux.hideIndexTab],
+    [copy?.tabLabels, ux.hideIndexTab, primaryTab],
   )
 
   const understandViewOptions = useMemo(

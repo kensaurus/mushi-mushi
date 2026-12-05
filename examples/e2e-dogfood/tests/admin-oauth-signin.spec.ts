@@ -11,13 +11,18 @@
  *     SPA is deployed and the route resolves, not a blank/stale shell), and
  *   - clicking a provider must hand off to the provider's own domain with the
  *     Supabase callback URL — i.e. Supabase's redirect allowlist still accepts
- *     the deep /mushi-mushi/admin/dashboard return path.
+ *     the console's /dashboard return path.
+ *
+ * The console moved from kensaur.us/mushi-mushi/admin to its own host,
+ * mushi.kensaur.us. The old login link must still reach the sign-in page.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
-const PROD = (process.env.MUSHI_ADMIN_PROD_URL ?? 'https://kensaur.us').replace(/\/$/, '');
-const LOGIN_URL = `${PROD}/mushi-mushi/admin/login`;
+const PROD = (process.env.MUSHI_ADMIN_PROD_URL ?? 'https://mushi.kensaur.us').replace(/\/$/, '');
+const LOGIN_URL = `${PROD}/login`;
+/** The console's address before it moved to its own host; bookmarks and old emails still use it. */
+const LEGACY_LOGIN_URL = 'https://kensaur.us/mushi-mushi/admin/login';
 // signInWithOAuth's first hop — deterministic and on infra we control, unlike
 // the external IdP landing page (github.com / accounts.google.com), which is
 // flaky and rate-limit-prone in a nightly. Its redirect_to param carries the
@@ -43,6 +48,13 @@ test.describe('admin OAuth sign-in (production)', () => {
     await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible();
   });
 
+  test('the old kensaur.us/mushi-mushi/admin login link still reaches sign-in', async ({ page }) => {
+    await page.goto(LEGACY_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await expect(page.getByRole('button', { name: /continue with github/i })).toBeVisible({
+      timeout: 20_000,
+    });
+  });
+
   test('GitHub button requests Supabase authorize with the deep return path', async ({
     page,
     context,
@@ -50,8 +62,8 @@ test.describe('admin OAuth sign-in (production)', () => {
     await context.clearCookies();
     const url = await authorizeUrlFor(page, /continue with github/i);
     expect(url).toMatch(/provider=github/);
-    // A too-narrow Supabase redirect allowlist would drop this deep path.
-    expect(url).toContain('/mushi-mushi/admin/dashboard');
+    // A too-narrow Supabase redirect allowlist would drop the return path.
+    expect(url).toContain(`redirect_to=${PROD}/dashboard`);
   });
 
   test('Google button requests Supabase authorize with the deep return path', async ({
@@ -61,6 +73,6 @@ test.describe('admin OAuth sign-in (production)', () => {
     await context.clearCookies();
     const url = await authorizeUrlFor(page, /continue with google/i);
     expect(url).toMatch(/provider=google/);
-    expect(url).toContain('/mushi-mushi/admin/dashboard');
+    expect(url).toContain(`redirect_to=${PROD}/dashboard`);
   });
 });

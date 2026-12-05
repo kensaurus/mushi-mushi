@@ -36,6 +36,30 @@ export function laneRunStatus(state: string): RunStatus {
   }
 }
 
+/**
+ * A lane state in plain words for its pill. The machine reports its wait states as CLI words
+ * ("slot-wait", "gh-quota-wait"); the live walk (2026-12-05) found "slot-wait" on a lane row,
+ * which said nothing to a person. Words the console already uses pass through.
+ */
+export function laneStateWord(state: string): string {
+  switch (state) {
+    case 'slot-wait':
+      return 'waiting for a free agent space'
+    case 'mem-wait':
+      return 'waiting for free memory'
+    case 'gh-quota-wait':
+      return 'waiting for GitHub calls'
+    case 'auth-wait':
+      return 'waiting for a sign-in'
+    case 'out_of_usage':
+      return 'out of usage'
+    case 'signed_out':
+      return 'signed out'
+    default:
+      return state
+  }
+}
+
 /** How one lane run ended (OUTCOME_LABEL in lib/workers.ts). A machine failure is slow, not the code's fault. */
 export function runOutcomeStatus(outcome: string | null | undefined, failureKind?: string | null): RunStatus {
   if (outcome === 'pr_opened' || outcome === 'pushed' || outcome === 'filed' || outcome === 'gone') return 'passed'

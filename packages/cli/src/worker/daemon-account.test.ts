@@ -38,7 +38,7 @@ function harness(o: { heartbeat: ApiResult<unknown>; extra?: Partial<DaemonDeps>
     call: (async (path: string, init?: RequestInit) => {
       calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
       if (path === '/v1/worker/heartbeat') return o.heartbeat
-      if (path.endsWith('/local-followups')) return ok({ fixes: [] })
+      if (path.includes('/local-followups')) return ok({ fixes: [] })
       if (path === '/v1/worker/claim') return ok({ claim: null })
       return ok({})
     }) as DaemonDeps['call'],

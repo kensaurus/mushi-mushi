@@ -3,7 +3,7 @@
  * PURPOSE: Stats-driven MCP readiness banner for the active project.
  */
 
-import { Btn } from '../ui'
+import { Btn, formatRelative } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusGlyph } from '../signal/StatusGlyph'
@@ -130,6 +130,18 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
       />
     )
   }
+
+  // A set-up editor that has not called lately: a fact, not a problem. No push back to setup.
+  if (priority === 'quiet') {
+    return (
+      <StatusBannerShell
+        tone="info"
+        title="No editor has called in the last 7 days"
+        subtitle={`${stats.lastSeenAt ? `Last call ${formatRelative(stats.lastSeenAt)}. ` : ''}Ask your editor about a report and it counts as connected again.`}
+      />
+    )
+  }
+
 
   if (priority === 'never_connected') {
     return (

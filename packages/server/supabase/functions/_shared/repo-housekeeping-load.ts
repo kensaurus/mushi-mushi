@@ -95,7 +95,8 @@ export interface Recorded {
 }
 
 /** Everything Mushi recorded for the project's branches and fix PRs. */
-const FIX_COLUMNS = 'id, report_id, status, branch, branch_name, pr_url, pr_number, pr_state, merged_at, created_at'
+// A branch is done once its change shipped, through its own PR or a batch (merged_at reads shipped_at).
+const FIX_COLUMNS = 'id, report_id, status, branch, branch_name, pr_url, pr_number, pr_state, merged_at:shipped_at, created_at'
 
 /** A column the database does not have yet (a migration not applied): 42703 / PGRST204. */
 export function isMissingColumn(error: { code?: string; message?: string } | null | undefined): boolean {

@@ -127,6 +127,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
   const keyTone = allEnded && !out && idle.length === 0 ? 'warn' : spendStatus ? spendStatus.tone : countdownStatusTone(Boolean(out), idle.length)
   // The worst condition leads: a Firecrawl balance that runs out before its reset (scorecard C4).
   const status = worstFirstStatus({ sentence: keySentence, tone: keyTone }, cards)
+  const firecrawlShort = cards.some((c) => c.provider === 'firecrawl' && c.runsOut)
 
   return (
     <div className="space-y-3" data-testid="credit-countdowns">
@@ -139,6 +140,11 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
           turnOn ? (
             <Btn size="sm" variant="primary" loading={busy} onClick={() => void enable(turnOn)}>
               Turn on spend-down
+            </Btn>
+          ) : firecrawlShort ? (
+            // A forecast with no way to act on it (Screens check 2026-12-05): the daily page limits spend Firecrawl.
+            <Btn size="sm" variant="ghost" to="/settings#crawl-pages">
+              Lower the daily page limit
             </Btn>
           ) : null
         }

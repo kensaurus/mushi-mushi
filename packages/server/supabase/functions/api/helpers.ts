@@ -324,6 +324,14 @@ export async function ingestReport(
   // userCategory and mapped onto the classifier vocabulary so the schema
   // below (classifier enum) agrees with the route-level union.
   const normalizedBody: Record<string, any> = normalizeReportCategory({ ...body });
+  // Only the console's own test report (the one caller with skipAntiGaming) may
+  // mark a report as the test sample: the mark lifts the low-confidence brake
+  // (autofix-brakes.ts), and any holder of a public key could otherwise set it.
+  const meta = normalizedBody.metadata;
+  if (!options?.skipAntiGaming && meta && typeof meta === 'object' && meta.source === 'admin_test_report') {
+    const { source: _sample, ...rest } = meta as Record<string, unknown>;
+    normalizedBody.metadata = rest;
+  }
   if (typeof normalizedBody.description === 'string') {
     const trimmed = normalizedBody.description.trim();
     if (trimmed.length > 0 && trimmed.length < 20) {

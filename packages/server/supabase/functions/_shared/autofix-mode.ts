@@ -17,9 +17,13 @@
  *          readers (the dispatch routes, Slack, activation) keep working:
  *          enabled means "a person may start a fix".
  *
- *          NULL in autofix_mode is a project from before the dial: it keeps
- *          what it did, read from autofix_enabled (true: fixes ran on their
- *          own too, so 'confident'; false: no fixes, so 'diagnose_only').
+ *          NULL in autofix_mode is a project from before the dial, which
+ *          never chose a position. It gets the safe one, never 'confident':
+ *          autofix_enabled true is 'on_request' (a person may still start a
+ *          fix), false is 'diagnose_only'. Fixes start on their own only
+ *          after a person picks "Draft fixes for confident diagnoses".
+ *          (Until 2026-12-05 NULL with autofix_enabled read as 'confident',
+ *          so 8 apps drafted fixes on their own without anyone choosing it.)
  *          New rows get 'diagnose_only' from the column default.
  *
  *          Pure: no imports, so vitest loads it directly.
@@ -40,7 +44,7 @@ export function effectiveAutofixMode(
   row: { autofix_mode?: unknown; autofix_enabled?: unknown } | null | undefined,
 ): AutofixMode {
   if (isAutofixMode(row?.autofix_mode)) return row.autofix_mode
-  return row?.autofix_enabled === true ? 'confident' : 'diagnose_only'
+  return row?.autofix_enabled === true ? 'on_request' : 'diagnose_only'
 }
 
 /** May a person start a fix? (the value `autofix_enabled` carries). @internal */

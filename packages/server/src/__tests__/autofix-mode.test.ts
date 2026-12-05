@@ -21,11 +21,13 @@ describe('effectiveAutofixMode', () => {
     expect(effectiveAutofixMode({ autofix_mode: 'diagnose_only', autofix_enabled: false })).toBe('diagnose_only')
   })
 
-  it('a project from before the dial keeps what it did', () => {
-    // autofix_enabled true let Mushi start fixes on its own (spend-down, design drift).
-    expect(effectiveAutofixMode({ autofix_mode: null, autofix_enabled: true })).toBe('confident')
+  // 2026-12-05: NULL is a position nobody chose, so it is the safe one; fixes start
+  // on their own only after a person picks "Draft fixes for confident diagnoses".
+  it('a project from before the dial gets the safe position, never confident', () => {
+    expect(effectiveAutofixMode({ autofix_mode: null, autofix_enabled: true })).toBe('on_request')
     expect(effectiveAutofixMode({ autofix_mode: null, autofix_enabled: false })).toBe('diagnose_only')
-    expect(effectiveAutofixMode({ autofix_enabled: true })).toBe('confident')
+    expect(effectiveAutofixMode({ autofix_enabled: true })).toBe('on_request')
+    expect(allowsAutomaticFixes(effectiveAutofixMode({ autofix_mode: null, autofix_enabled: true }))).toBe(false)
   })
 
   it('a saved position wins over the old switch, and junk falls back to it', () => {

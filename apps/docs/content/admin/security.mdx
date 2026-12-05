@@ -13,7 +13,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 <InThirtySeconds>
 - Read **Ready to ship?** at the top: one row per check (Supabase data, AI and agents, endpoint probes, CI proof, the quality gate), and where to go for any row that blocks or did not run.
-- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
+- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
 - Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
 - Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
@@ -122,9 +122,16 @@ functions.
   function's own `EXECUTE` grants, which changes nothing live.
 - **Every box starts unticked,** even one you chose to remove before: a removal is always a fresh tick.
 - **A database other apps use too** (another app is connected to the same Supabase project):
-  the list is read-only, with no tick boxes and no **Fix it**, and one line names the apps that share it.
-  Mushi cannot yet tell which app owns an object, so it never drops one there, and later scans write
-  every object down as kept. **Meant to be this way?** still works.
+  one line names the apps that share it, and the objects are sorted by owner.
+  - **This app's own** get tick boxes. An object is this app's own only when every other app's
+    migrations were read, none of them creates it, and its name (a function's, or a policy's table)
+    starts with this app's own name prefix (the one most of its migrations use) and no other app's.
+  - **Another app's** (its migrations create it) are left out of this app's finding.
+  - **Not in any connected app's migrations** (a tool's, a shared helper, no prefix) are listed with
+    no tick box and never go in the fix: not dropped, and not written into this app's migrations.
+  - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
+    removal, and the line says why. **Meant to be this way?** still works.
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one
@@ -132,6 +139,18 @@ functions.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
+- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+  newest number in your migrations folder plus one (or the time now, when
+  later), named `<version>_record_live_objects.sql`, and the same file in any
+  folder that copies your migrations folder. The same draft does not open a
+  second pull request after you closed the first: change your choice first.
+- **A fix that stops says so** under the finding: "The last fix stopped:" with
+  the reason and a link to the attempt.
+- **Checks that count files.** A new migration changes the migration count that
+  READMEs state. The same pull request updates every README line that states
+  the current count; a line with another number is listed in the pull request
+  as not updated. If a check still fails, the finding says "Checks failing on
+  PR #N" with the check names. Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new

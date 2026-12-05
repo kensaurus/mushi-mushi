@@ -26,6 +26,7 @@ import {
   meetsSeverityFloor,
   onePerGroup,
   parseClaimDone,
+  ranModelLabel,
   parseHeartbeat,
   parseHostGuards,
   parseLaneSettings,
@@ -259,6 +260,14 @@ describe('how a claim ends', () => {
     expect(parseClaimDone({ outcome: 'failed', failureKind: 'infra' }).ok).toBe(true)
     expect(parseClaimDone({ outcome: 'pr_opened' }).ok).toBe(false)
     expect(parseClaimDone({ outcome: 'pr_opened', prUrl: 'https://github.com/o/r/pull/7' }).ok).toBe(true)
+  })
+  it('reads what actually ran (ADR 0121), and refuses a malformed one', () => {
+    expect(parseClaimDone({ outcome: 'no_change', ranAs: { agent: 'claude', model: null } })).toMatchObject({ ok: true, value: { ranAs: { agent: 'claude', model: null } } })
+    expect(parseClaimDone({ outcome: 'no_change', ranAs: { agent: 'cursor', model: 'grok-4.7?reasoning_effort=xhigh' } })).toMatchObject({ ok: true, value: { ranAs: { model: 'grok-4.7?reasoning_effort=xhigh' } } })
+    expect(parseClaimDone({ outcome: 'no_change' })).toMatchObject({ ok: true, value: { ranAs: null } })
+    expect(parseClaimDone({ outcome: 'no_change', ranAs: { agent: 'Claude Code', model: null } }).ok).toBe(false)
+    expect(parseClaimDone({ outcome: 'no_change', ranAs: { agent: 'claude', model: 'a b' } }).ok).toBe(false)
+    expect(ranModelLabel({ agent: 'claude', model: null })).toBe('claude default')
   })
   it('requeues an infra failure on its own once a week, never a code failure', () => {
     expect(mayAutoRequeue({ failureKind: 'infra' }, [], NOW)).toBe(true)

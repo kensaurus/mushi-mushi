@@ -178,3 +178,24 @@ describe('Explore map controls on a phone', () => {
     expect(container.textContent).toContain(PARTIAL_LABEL)
   })
 })
+
+/**
+ * Index is not in the section switcher until it is open (one console mode, lib/mode.ts). The live
+ * e2e run (2026-12-05) found `?tab=index` and the "Open Index tab" button showing the Index panel
+ * with no section selected, so the user could not tell where they were.
+ */
+describe('Explore Index section', () => {
+  const sectionRadios = () =>
+    [...container.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="Explore sections"] [role="radio"]')]
+
+  it('selects Index in the switcher when Index is open', async () => {
+    await renderAt('/explore?tab=index&project=p1')
+    const checked = sectionRadios().filter((r) => r.getAttribute('aria-checked') === 'true')
+    expect(checked.map((r) => r.textContent?.trim())).toEqual(['Index'])
+  })
+
+  it('keeps Index out of the switcher on the other sections', async () => {
+    await renderAt('/explore?tab=search&project=p1')
+    expect(sectionRadios().map((r) => r.textContent?.trim())).not.toContain('Index')
+  })
+})

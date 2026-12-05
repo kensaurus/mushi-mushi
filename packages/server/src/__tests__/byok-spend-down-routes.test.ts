@@ -99,7 +99,7 @@ function setup(options: Partial<FakeDbOptions> = {}): { db: FakeDb; app: FakeApp
   const db = makeFakeDb(
     {
       projects: [{ id: P1, name: 'tsumagoi', organization_id: ORG }],
-      project_settings: [{ project_id: P1, autofix_enabled: true }],
+      project_settings: [{ project_id: P1, autofix_enabled: true, autofix_mode: 'confident' }],
       project_repos: [{ project_id: P1 }],
       organization_members: [{ organization_id: ORG, user_id: 'u1', role: state.orgRole }],
       byok_keys: [
@@ -354,6 +354,22 @@ describe('GET spend-down: two organization Cursor keys', () => {
     expect(spare.projects).toMatchObject([{ id: P1 }])
     expect(spare.idleNote).toBeNull()
   })
+
+  // 2026-12-05: an app whose dial nobody set drafts fixes only when asked. The key it would pay
+  // for says so, instead of an empty list with no reason.
+  it('says the key spends nothing because its app drafts fixes only when asked', async () => {
+    state.authMethod = 'jwt'
+    state.access = { [P1]: 'owner' }
+    const { db, app } = twoOrgKeys({ status: 'active', test_status: 'ok' })
+    delete (db.table('project_settings').find((s) => s.project_id === P1) as Record<string, unknown>).autofix_mode
+    const res = await app.call('GET', '/v1/admin/byok/spend-down', {})
+    const keys = res.body.data?.keys as Array<Record<string, unknown>>
+    const ayako = keys.find((k) => k.id === SHARED)!
+    expect(ayako.projects).toEqual([])
+    expect(ayako.idleNote).toBe(
+      'The app this key would pay for drafts a fix only when you ask, so the key spends nothing on its own. To let it, set Settings > General > Fixes to "Draft fixes for confident diagnoses" on that app.',
+    )
+  })
 })
 
 describe('GET spend-down: who sees what (a shared key pays for apps the caller cannot open)', () => {
@@ -371,7 +387,7 @@ describe('GET spend-down: who sees what (a shared key pays for apps the caller c
       },
     })
     db.table('projects').push({ id: P2, name: 'secret-app', organization_id: ORG })
-    db.table('project_settings').push({ project_id: P2, autofix_enabled: true })
+    db.table('project_settings').push({ project_id: P2, autofix_enabled: true, autofix_mode: 'confident' })
     db.table('project_repos').push({ project_id: P2 })
     const meta = { source: 'spend_down', spend_down_key_id: SHARED, model_override: 'grok' }
     const created = new Date(Date.now() - 60_000).toISOString()
@@ -474,8 +490,8 @@ describe('GET spend-down with a universal key (ADR 0031)', () => {
           { id: P_Y, name: 'secret-other-org-app', organization_id: ORG_Y },
         ],
         project_settings: [
-          { project_id: P1, autofix_enabled: true },
-          { project_id: P_Y, autofix_enabled: true },
+          { project_id: P1, autofix_enabled: true, autofix_mode: 'confident' },
+          { project_id: P_Y, autofix_enabled: true, autofix_mode: 'confident' },
         ],
         project_repos: [{ project_id: P1 }, { project_id: P_Y }],
         organization_members: [

@@ -78,6 +78,8 @@ describe('AppSignalGrid', () => {
     const note = host.querySelector('[data-testid="portfolio-signal-sparse-release"]')!
     expect(note.textContent).toContain('Release age: no release data for 8 of 9 apps')
     expect(note.textContent).toContain('a 182d')
+    // Says where release data comes from (Screens check 2026-12-05).
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/releases')
     // Still drawn: a column every app has.
     expect(wide.querySelector('thead')!.textContent).toContain('CI fails today')
   })

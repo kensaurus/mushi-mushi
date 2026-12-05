@@ -151,6 +151,14 @@ describe('syncSdkReleaseJob (shared with the sdk-release-sync cron)', () => {
     expect(db.table('sdk_upgrade_jobs')[0]).toMatchObject({ commit_sha: 'sha-2', release_status: 'blocked' })
   })
 
+  it('P10b: reads the deploy of a merged PR on its merge commit, not its head', async () => {
+    gh.pull.mockResolvedValue({ ...openPr, state: 'closed', merged: true, headSha: 'sha-1', mergeCommitSha: 'merge-1' })
+    const result = await syncSdkReleaseJob(db as never, 'tok', STORED)
+    expect(result.ok).toBe(true)
+    expect(gh.checks).toHaveBeenCalledWith('tok', { owner: 'o', repo: 'r' }, 'sha-1')
+    expect(gh.deploy).toHaveBeenCalledWith('tok', { owner: 'o', repo: 'r' }, 'merge-1')
+  })
+
   it('rejects an unparseable PR url without calling GitHub', async () => {
     const result = await syncSdkReleaseJob(db as never, 'tok', { ...STORED, pr_url: 'nope' })
     expect(result).toMatchObject({ ok: false, code: 'INVALID_PR_URL' })
@@ -170,6 +178,14 @@ describe('deriveSdkReleaseUpdate', () => {
     }, now)
     expect(out.releaseStatus).toBe('deployed')
     expect(out.update).toMatchObject({ pr_state: 'merged', merged_at: now, deploy_status: 'success' })
+  })
+
+  it('P10b: a merged PR with green CI and nothing deploying reads merged, not deploying forever', () => {
+    const merged = { pr: { ...openPr, state: 'closed', merged: true } as never, commitSha: 'sha-1', checks: { status: 'completed', conclusion: 'success' } }
+    expect(deriveSdkReleaseUpdate(STORED, { ...merged, deploy: null, workflow: null }, now).releaseStatus).toBe('merged')
+    expect(deriveSdkReleaseUpdate(STORED, { ...merged, deploy: null, workflow: { id: 1, name: 'Deploy', status: 'completed', conclusion: 'success', htmlUrl: null, headSha: 'm', updatedAt: null } }, now).releaseStatus).toBe('merged')
+    expect(deriveSdkReleaseUpdate(STORED, { ...merged, deploy: null, workflow: { id: 1, name: 'Deploy', status: 'in_progress', conclusion: null, htmlUrl: null, headSha: 'm', updatedAt: null } }, now).releaseStatus).toBe('deploying')
+    expect(deriveSdkReleaseUpdate(STORED, { ...merged, deploy: { state: 'in_progress', environment: 'prod', environmentUrl: null, updatedAt: null }, workflow: null }, now).releaseStatus).toBe('deploying')
   })
 
   it('no deployment yet leaves the stored deploy columns alone', () => {

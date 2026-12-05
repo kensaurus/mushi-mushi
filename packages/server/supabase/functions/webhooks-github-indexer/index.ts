@@ -67,6 +67,9 @@ import {
 } from '../_shared/codebase-chunk-upsert.ts';
 import { envInt } from '../_shared/env-int.ts';
 import { runInBackground } from '../_shared/background.ts';
+import { recheckPrCheck, startPrCheck, type PrEvent } from '../_shared/pr-check-db.ts';
+import { PR_CHECK_NAME } from '../_shared/pr-check.ts';
+import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts';
 import {
   DEFAULT_SWEEP_RUN_FILES,
   INDEX_FILE_CAP_ENV,
@@ -2321,6 +2324,35 @@ function handleInternalPush(req: Request, body: InternalIndexerBody): Promise<Re
   });
 }
 
+/** A pull_request delivery Mushi check acts on (ADR 0116), or null: opened, new commits, reopened, ready for review. */
+function mushiCheckEvent(payload: {
+  action?: string;
+  installation?: { id?: number };
+  repository?: { full_name?: string };
+  pull_request?: {
+    number?: number; draft?: boolean; title?: string; user?: { login?: string };
+    head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null }; base?: { ref?: string; repo?: { full_name?: string } };
+  };
+}): PrEvent | null {
+  if (!['opened', 'synchronize', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) return null;
+  const pr = payload.pull_request;
+  const installationId = payload.installation?.id;
+  if (!pr || typeof installationId !== 'number' || !payload.repository?.full_name || typeof pr.number !== 'number' || !pr.head?.sha) return null;
+  return {
+    installationId,
+    repo: payload.repository.full_name,
+    prNumber: pr.number,
+    headSha: pr.head.sha,
+    headRef: pr.head.ref ?? null,
+    baseRef: pr.base?.ref ?? null,
+    title: pr.title ?? null,
+    author: pr.user?.login ?? null,
+    draft: pr.draft === true,
+    // A fork's head (or one whose repo was deleted) is untrusted code: its screens are not captured (ADR 0116).
+    fromFork: (pr.head.repo?.full_name ?? '').toLowerCase() !== (pr.base?.repo?.full_name ?? payload.repository.full_name).toLowerCase(),
+  };
+}
+
 app.post('/webhooks-github-indexer', async (c) => {
   const raw = await c.req.text();
 
@@ -2414,6 +2446,15 @@ app.post('/webhooks-github-indexer', async (c) => {
     if (!supportedActions.has(prPayload.action ?? '')) {
       return c.json({ ok: true, ignored: `pull_request.${prPayload.action ?? 'unknown'}` }, 202);
     }
+    // ADR 0116: "Mushi check" on EVERY pull request of a connected repo (fixes, releases, people's PRs).
+    // It runs after the answer and never changes the fix bookkeeping below.
+    const prEvent = mushiCheckEvent(JSON.parse(raw));
+    if (prEvent) {
+      runInBackground(
+        startPrCheck(getDb() as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() }, prEvent).then(() => undefined),
+        'mushi-check',
+      );
+    }
     return await handlePullRequestState(prPayload, deliveryId);
   }
 
@@ -2436,6 +2477,15 @@ app.post('/webhooks-github-indexer', async (c) => {
       repository?: { full_name?: string };
       installation?: { id?: number };
     };
+    // GitHub's "Re-run" on Mushi's own check: check that head again (ADR 0116).
+    const rerun = crPayload as { action?: string; check_run?: { name?: string; external_id?: string | null; app?: { slug?: string } } };
+    if (rerun.action === 'rerequested' && rerun.check_run?.name === PR_CHECK_NAME && /^[0-9a-f-]{36}$/.test(rerun.check_run.external_id ?? '')) {
+      runInBackground(
+        recheckPrCheck(getDb() as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() }, rerun.check_run.external_id!).then(() => undefined),
+        'mushi-check-rerun',
+      );
+      return c.json({ ok: true, rerun: 'mushi-check' }, 202);
+    }
     return await handleCheckRun(crPayload, deliveryId);
   }
 

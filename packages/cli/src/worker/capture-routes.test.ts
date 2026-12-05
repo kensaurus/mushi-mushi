@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { walkLinks, type LinkPage } from './capture-links.js'
-import { deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, withAppRoutes } from './capture-routes.js'
+import { clearSystemDialogs, walkLinks, type LinkPage } from './capture-links.js'
+import { deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, systemDialogIn, systemDialogReason, withAppRoutes } from './capture-routes.js'
 import { expoRouterRoutesIn } from './capture.js'
+import { uiautomatorXml } from './capture-protocol.js'
 
 // `adb shell dumpsys package app.yenyen`, the parts that name its intent filters (an Expo app: its scheme, its
 // package name, the development launcher's scheme, a sign-in return address and the web).
@@ -198,7 +199,7 @@ describe('walking an app by its links', () => {
   it('takes the launch screen, opens each route by its link, and marks a gated screen not checked', async () => {
     const f = fake()
     const res = await walkLinks(f.deps)
-    expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2 })
+    expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2, blocked: 0, dialog: null })
     expect(f.opened).toEqual(['yenyen://budgets', 'yenyen://settings/data', 'yenyen://broken'])
     expect(f.shots).toEqual(['pages/0', 'pages/1', 'pages/2'])
     expect(JSON.parse(f.files.get('pages/1/facts.json')!)).toEqual({ key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets' })
@@ -214,5 +215,81 @@ describe('walking an app by its links', () => {
     const res = await walkLinks({ ...f.deps, stop: () => ++n > 1 })
     expect(res.taken).toBe(1)
     expect(f.opened).toEqual([])
+  })
+})
+
+// 2026-12-05: a cold emulator's "System UI isn't responding" dialog was photographed and scored as 25 yen-yen screens.
+const sysNode = (id: string, text: string, bounds = '[0,0][1,1]', pkg = 'android') => `<node index="0" text="${text}" resource-id="${id}" class="android.widget.Button" package="${pkg}" content-desc="" bounds="${bounds}" />`
+const anr = (who = 'System UI') =>
+  xml(
+    node('app.yenyen', 'Budgets'),
+    sysNode('android:id/alertTitle', `${who} isn&apos;t responding`),
+    sysNode('android:id/aerr_close', 'Close app', '[100,1000][980,1100]'),
+    sysNode('android:id/aerr_wait', 'Wait', '[100,1100][980,1200]'),
+  )
+
+describe('a system dialog over the app', () => {
+  it("finds Android's not-responding and keeps-stopping dialogs and the button that clears them", () => {
+    expect(systemDialogIn(anr())).toEqual({ title: "System UI isn't responding", tap: { x: 540, y: 1150 } })
+    expect(systemDialogIn(anr('yen-yen'))?.title).toBe("yen-yen isn't responding")
+    const crash = xml(sysNode('android:id/alertTitle', 'yen-yen keeps stopping'), sysNode('android:id/aerr_close', 'Close app', '[0,0][200,100]'))
+    expect(systemDialogIn(crash)).toEqual({ title: 'yen-yen keeps stopping', tap: { x: 100, y: 50 } })
+    // Words alone, no buttons in the dump: Back clears it.
+    expect(systemDialogIn(xml(node('com.android.systemui', 'System UI isn’t responding')))).toEqual({ title: 'System UI isn’t responding', tap: null })
+  })
+
+  it('finds the dialog in a real dump from the busy emulator (worker k, 2026-12-05, hhtp capture)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '__fixtures__', 'anr-pixel-launcher.uiautomator.xml'), 'utf8')
+    const dumped = uiautomatorXml(raw)
+    expect(dumped).not.toBeNull()
+    expect(systemDialogIn(dumped!)).toEqual({ title: "Pixel Launcher isn't responding", tap: { x: 540, y: 1363 } })
+  })
+
+  it("never takes the app's own words, or a plain screen, for a dialog", () => {
+    expect(systemDialogIn(xml(node('app.yenyen', 'Sync keeps stopping? Try again'), node('com.android.systemui', '9:41')))).toBeNull()
+    expect(systemDialogIn(xml(node('app.yenyen', 'Budgets')))).toBeNull()
+  })
+
+  it('presses Wait, looks again, and says the screen is clear once it went', async () => {
+    const dumps = [anr(), xml(node('app.yenyen', 'Budgets'))]
+    const taps: Array<[number, number]> = []
+    const left = await clearSystemDialogs({ dump: async () => dumps.shift() ?? null, tap: async (x, y) => void taps.push([x, y]), back: async () => undefined, wait: async () => undefined, log: () => undefined })
+    expect(left).toBeNull()
+    expect(taps).toEqual([[540, 1150]])
+  })
+
+  it('gives the title of a dialog that stays after three presses', async () => {
+    let presses = 0
+    const left = await clearSystemDialogs({ dump: async () => anr(), tap: async () => void presses++, back: async () => undefined, wait: async () => undefined, log: () => undefined })
+    expect(left).toBe("System UI isn't responding")
+    expect(presses).toBe(3)
+    expect(systemDialogReason(left!)).toContain('so none was photographed')
+  })
+
+  it('a link walk never photographs a screen a dialog stayed over, and counts it', async () => {
+    const shots: string[] = []
+    const logs: string[] = []
+    let n = 0
+    const res = await walkLinks({
+      appId: 'app.yenyen',
+      scheme: 'yenyen',
+      pages: [
+        { key: '/', path: null, label: 'Launch screen' },
+        { key: '/budgets', path: '/budgets', label: 'Budgets' },
+      ],
+      folderFor: (_p, i) => `pages/${i}`,
+      openLink: async () => ({ code: 0, stdout: 'Status: ok', stderr: '' }),
+      settle: async () => undefined,
+      shoot: async (folder) => void shots.push(folder),
+      dump: async () => xml(node('app.yenyen', `Screen ${n}`)),
+      clearDialogs: async () => (n++ === 0 ? "System UI isn't responding" : null),
+      writeFile: () => undefined,
+      join: (...p) => p.join('/'),
+      log: (l) => void logs.push(l),
+      stop: () => false,
+    })
+    expect(res).toMatchObject({ taken: 1, blocked: 1, dialog: "System UI isn't responding" })
+    expect(shots).toEqual(['pages/1'])
+    expect(logs).toContain(`  Launch screen: a system dialog ("System UI isn't responding") stayed over the app, not photographed`)
   })
 })

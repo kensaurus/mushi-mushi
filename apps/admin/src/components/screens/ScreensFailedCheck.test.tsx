@@ -41,5 +41,10 @@ describe('a failed newest check', () => {
     expect(siteRetryViewport(run({ device: 'Phone size', detail: 'Check my site · viewport 412x915' }))).toBe('phone')
     expect(failedRetryKind(run({ status: 'failed' }), true)).toBe('files')
     expect(failedRetryKind(run({ status: 'failed' }), false)).toBe('pick')
+
+    // 2026-12-05: a phone capture on the person's computer is captured again, never re-uploaded.
+    const phone = run({ status: 'failed', platform: 'android', capture_source: 'adb', detail: 'Phone app capture on k', appCapture: { planned: 25, known: 25 } })
+    expect(failedRetryKind(phone, true)).toBe('capture')
+    expect(failedRetryKind(phone, false)).toBe('capture')
   })
 })

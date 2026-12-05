@@ -94,7 +94,9 @@ export async function initMushiSelf(options?: {
         // 'web'), matching the surface packages/core/src/analytics-taxonomy.ts
         // declares for every console-owned event, so a per-surface split never
         // files console usage under the customer-widget 'web' surface.
-        analytics: { surface: 'console' },
+        // An open console tab nobody uses stops sending session heartbeats after 30 minutes
+        // (the SDK default is never), so a forgotten tab does not count as time in the console.
+        analytics: { surface: 'console', idleTimeoutMs: 30 * 60_000 },
 
         widget: {
           position: 'bottom-right',

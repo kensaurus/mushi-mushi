@@ -18,6 +18,8 @@ export interface ActFixSignals {
   pr_url?: string | null
   pr_state?: string | null
   merged_at?: string | null
+  /** Shipped inside a batch PR (2026-12-05). */
+  shipped_at?: string | null
   status?: string | null
   check_run_conclusion?: string | null
   review_passed?: boolean | null
@@ -45,7 +47,7 @@ export function agentFlaggedFix(fix: Pick<ActFixSignals, 'review_passed' | 'revi
 /** Most severe first: a closed PR outranks red CI, which outranks a review flag. */
 export function actBlocker(fix: ActFixSignals | null | undefined): ActBlocker | null {
   if (!fix?.pr_url) return null
-  if (fix.merged_at || fix.pr_state === 'merged' || fix.status === 'merged') return null
+  if (fix.merged_at || fix.shipped_at || fix.pr_state === 'merged' || fix.status === 'merged') return null
   if (fix.pr_state === 'closed') return 'pr_closed'
   // The machine stopped or never came: the fix is untested, not failing.
   if (fix.ci_infra?.infra) return 'ci_infra'

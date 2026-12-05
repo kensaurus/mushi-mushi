@@ -68,6 +68,7 @@ import { groupRecentCalls } from '../components/health/recentCalls'
 import { StatusGlyph, TONE_INK } from '../components/signal/StatusGlyph'
 import { PageLoadError } from '../components/PageLoadError'
 import { PlatformDoctorCard } from '../components/health/PlatformDoctorCard'
+import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
 import { ConsoleHelpIndex } from '../components/ConsoleHelpPanel'
 import { consoleDate } from '../lib/format'
 
@@ -131,6 +132,8 @@ interface CronJobHealth {
 
 interface CronHealth {
   byJob: Record<string, CronJobHealth>
+  /** Every job in the pg_cron catalog (scheduledJobs.ts); null when the catalog could not be read. */
+  jobs?: ScheduledJobRow[] | null
   recent: Array<{
     id: string
     job_name: string
@@ -346,15 +349,23 @@ function HealthPageContent() {
   // A job that never ran is not nominal either (review §4.11): the hero label, the tab title and
   // the status line all read one lead (healthLead → healthVerdict).
   const cronStates = KNOWN_JOBS.map((j) => ({ job: j, state: cronJobState(cron?.byJob[j]) }))
-  const overdueCron = cron ? cronStates.filter((c) => c.state.overdue).map((c) => c.job) : []
-  const failingCron = cron ? cronStates.filter((c) => c.state.failed).map((c) => c.job) : []
+  // 2026-12-05: every job in the pg_cron catalog when the server sends it (scheduledJobs.ts);
+  // the three KNOWN_JOBS rows stand in only when the catalog could not be read.
+  const allJobs = cron?.jobs ?? null
+  const jobSummary = allJobs ? summarizeScheduledJobs(allJobs) : null
+  const overdueCron = jobSummary ? jobSummary.overdue : cron ? cronStates.filter((c) => c.state.overdue).map((c) => c.job) : []
+  const failingCron = jobSummary ? jobSummary.failing : cron ? cronStates.filter((c) => c.state.failed).map((c) => c.job) : []
   // No run on record. Only once there are AI calls: a fresh app whose jobs have not come round yet is not a problem.
-  const neverRunCron = cron && stats.totalCalls > 0 ? KNOWN_JOBS.filter((j) => !cron.byJob[j]?.lastRun) : []
+  const neverRunCron =
+    cron && stats.totalCalls > 0 ? (jobSummary ? jobSummary.neverRun : KNOWN_JOBS.filter((j) => !cron.byJob[j]?.lastRun)) : []
   const lateCount = cron ? overdueCron.length : stats.cronStaleCount + stats.cronWarnCount
-  const jobsOnTime = cron
-    ? { ok: cronStates.filter((c) => c.state.tone === 'ok').length, total: KNOWN_JOBS.length, failed: failingCron.length }
-    : undefined
-  const lead = healthLead({ stats, failing: failingCron, overdue: overdueCron, neverRun: neverRunCron, jobCount: KNOWN_JOBS.length, window })
+  const jobCount = jobSummary ? jobSummary.total : KNOWN_JOBS.length
+  const jobsOnTime = jobSummary
+    ? { ok: jobSummary.ok, total: jobSummary.total, failed: jobSummary.failed }
+    : cron
+      ? { ok: cronStates.filter((c) => c.state.tone === 'ok').length, total: KNOWN_JOBS.length, failed: failingCron.length }
+      : undefined
+  const lead = healthLead({ stats, failing: failingCron, overdue: overdueCron, neverRun: neverRunCron, jobCount, window })
   const verdict = healthVerdict(stats, lead)
 
   const healthRed = stats.redCount
@@ -476,7 +487,7 @@ function HealthPageContent() {
   // Quick mode hides the strip, but never while it carries a problem and its button.
   const leadProblem = lead.sentence != null
   const showStrip = !ux.hideHealthSnapshot || leadProblem
-  const jobMarks = cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
+  const jobMarks = jobSummary ? jobSummary.marks : cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
   const recommendedAction = (() => {
     if (llm.totalCalls === 0) {
       return (
@@ -775,7 +786,43 @@ function HealthPageContent() {
         <Section title="Stuck reports">
           <PipelineRecoveryPanel canRun={stats.canRunJobs !== false} variant="row" />
         </Section>
-        <Section title="Scheduled jobs">
+        <Section title={jobSummary ? `Scheduled jobs · ${jobSummary.ok} of ${jobSummary.total} OK` : 'Scheduled jobs'}>
+          {allJobs ? (
+            <ul className="divide-y divide-edge-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
+              {allJobs.map((j) => {
+                const runnable = j.key === 'judge-batch' || j.key === 'intelligence-report'
+                return (
+                  <li key={j.jobname} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2" data-testid={`health-cron-${j.key}`} data-tone={j.tone}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-medium text-fg" title={`${j.jobname} · ${j.schedule}`}>{j.key}</span>
+                        <span className={`inline-flex items-center gap-1 text-2xs font-semibold ${TONE_INK[j.tone]}`} data-status-word>
+                          <StatusGlyph tone={j.tone} />
+                          {j.word}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 break-words text-2xs text-fg-secondary">
+                        {j.lastRunAt ? `Last run ${consoleDate(j.lastRunAt, { time: true })} · ` : ''}
+                        {j.reason}
+                      </p>
+                    </div>
+                    {runnable && (
+                      <Btn
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => triggerJob(j.key as 'judge-batch' | 'intelligence-report')}
+                        loading={triggering === j.key}
+                        disabled={stats.canRunJobs === false}
+                        title={stats.canRunJobs === false ? ADMIN_ONLY_HINT : 'Runs this job now; it spends AI budget.'}
+                      >
+                        Trigger now
+                      </Btn>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
           <ul className="divide-y divide-edge-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
             {KNOWN_JOBS.map((job) => {
               const j = cron?.byJob[job]
@@ -811,6 +858,7 @@ function HealthPageContent() {
               )
             })}
           </ul>
+          )}
         </Section>
         </>
       )}

@@ -39,6 +39,7 @@ export function resolveQuickMcpTab(stats: McpStats): McpTabId {
   ) {
     return 'setup'
   }
-  if (stats.topPriority === 'healthy') return 'catalog'
+  // A quiet editor is set up: it gets the catalog, never a push back to setup.
+  if (stats.topPriority === 'healthy' || stats.topPriority === 'quiet') return 'catalog'
   return 'overview'
 }

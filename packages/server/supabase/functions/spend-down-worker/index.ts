@@ -39,6 +39,7 @@
  */
 
 import { isLowConfidenceReport } from '../_shared/autofix-brakes.ts'
+import { contentClaimOf } from '../_shared/content-claim.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
@@ -191,7 +192,7 @@ function utcDayStart(now: Date): string {
 async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): Promise<SpendDownCandidate[]> {
   const { data: reports, error } = await db
     .from('reports')
-    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, stage2_confidence:stage2_analysis->confidence, env_platform:environment->>platform`)
+    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
     // Signals (machine guesses not promoted by a person) are never fixed:
@@ -205,13 +206,25 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // Machine guesses are not fixed on their own (ADR 0075 §5): a person asks
   // for those. fix-worker checks the same rule (decideAutomaticFixGate).
   const raw = ((reports ?? []) as Array<
-    SpendDownCandidate & SpendDownEvidenceRow & { status: string; proactive_trigger?: string | null; confidence?: number | null; stage2_confidence?: unknown; env_platform?: string | null }
+    SpendDownCandidate & SpendDownEvidenceRow & {
+      status: string
+      proactive_trigger?: string | null
+      confidence?: number | null
+      stage2_confidence?: unknown
+      stage2_content_claim?: string | null
+      summary?: string | null
+      title?: string | null
+      description?: string | null
+      env_platform?: string | null
+    }
   >).filter(
     (r) =>
       // A security finding a person set for later (ADR 0095) waits for its day.
       !putOffUntil((r.custom_metadata as Record<string, unknown> | null) ?? null, now) &&
       // Nor one where keeping or removing each object is the person's call ("made outside your migrations").
       !personOnly((r.custom_metadata as Record<string, unknown> | null) ?? null) &&
+      // Content, not code (a price, a translation, hours…): a person checks it first.
+      !contentClaimOf({ summary: r.summary, title: r.title, description: r.description, stage2_analysis: { contentClaim: r.stage2_content_claim } }) &&
       !isLowConfidenceReport({
         source: r.source ?? null,
         platform: r.env_platform ?? null,

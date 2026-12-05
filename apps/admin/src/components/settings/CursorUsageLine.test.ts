@@ -15,8 +15,8 @@ describe('cursorUsageLine (ADR 0109)', () => {
   })
 
   it('says what the account used, when it resets and where this key stops', () => {
-    expect(cursorUsageLine({ usage: reading(), usageMeter: true }, NOW)).toEqual({ tone: 'ok', meterOn: true, text: "Cursor's models 71% used · Other models 40% used · resets in 27 days (Dec 31) · stops at 98% / 98%." })
-    expect(cursorUsageLine({ usage: reading(), usageMeter: true, usageCapFirst: 70, usageCapOther: 40 }, NOW)).toMatchObject({ tone: 'warn', text: expect.stringMatching(/stops at 70% \/ 40%\. At its cap/) })
+    expect(cursorUsageLine({ usage: reading(), usageMeter: true }, NOW)).toEqual({ tone: 'ok', meterOn: true, text: "Cursor's models 71% used · Other models 40% used · resets in 27 days (Dec 31). New fixes stop using it at 98% used." })
+    expect(cursorUsageLine({ usage: reading(), usageMeter: true, usageCapFirst: 70, usageCapOther: 40 }, NOW)).toMatchObject({ tone: 'warn', text: expect.stringMatching(/stop using it at 70% used of Cursor's models and 40% of other models\. At its cap/) })
   })
 
   it('at its cap, and with on-demand on, it says what happens to new fixes', () => {
@@ -25,7 +25,7 @@ describe('cursorUsageLine (ADR 0109)', () => {
   })
 
   it('unknown is never room: an unread or stale meter says so, with why', () => {
-    expect(cursorUsageLine({ usage: null, usageReadError: 'refused', usageMeter: true }, NOW)!.text).toBe('Usage meter: on, not read: Cursor refused the key. Until it is, this key counts as unknown. It stops at 98% / 98%.')
+    expect(cursorUsageLine({ usage: null, usageReadError: 'refused', usageMeter: true }, NOW)!.text).toBe('Usage meter: on, not read: Cursor refused the key. Until it is, this key counts as unknown. New fixes stop using it at 98% used.')
     expect(cursorUsageLine({ usage: reading({ at: '2026-12-04T07:00:00Z' }), usageMeter: true }, NOW)!.text).toMatch(/^Usage meter: on, not read yet/)
   })
 })

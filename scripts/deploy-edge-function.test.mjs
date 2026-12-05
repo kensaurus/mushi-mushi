@@ -190,3 +190,22 @@ describe('deployInfoSource (shared with mushi selfhost up)', () => {
     assert.ok(src.includes('  deployedAt: "2026-11-19T00:00:00.000Z",'))
   })
 })
+
+describe('resolveDeploySha', () => {
+  it('stamps the checked-out commit of a rollback run, not the branch head GITHUB_SHA names', async () => {
+    const { resolveDeploySha } = await import('./deploy-edge-function.mjs')
+    const saved = { deploy: process.env.MUSHI_DEPLOY_SHA, gh: process.env.GITHUB_SHA }
+    try {
+      process.env.GITHUB_SHA = 'branchhead'
+      process.env.MUSHI_DEPLOY_SHA = 'rolledback'
+      assert.equal(resolveDeploySha(), 'rolledback')
+      delete process.env.MUSHI_DEPLOY_SHA
+      assert.equal(resolveDeploySha(), 'branchhead')
+    } finally {
+      for (const [k, v] of [['MUSHI_DEPLOY_SHA', saved.deploy], ['GITHUB_SHA', saved.gh]]) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    }
+  })
+})

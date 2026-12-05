@@ -3,6 +3,7 @@ import { QA_PROVIDER_DEFINITIONS } from './qaProviderGuide'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from './reportsExplainer'
 import { EXPLORE_ATLAS_TABS } from './exploreExplainer'
 import { isMcpGuideExpanded } from './mcpExplainer'
+import { resolveQuickMcpTab } from './mcpModeUx'
 import { SKILL_MODE_DEFINITIONS } from './skillsExplainer'
 import { isSsoGuideExpanded, SSO_PROTOCOL_DEFINITIONS } from './ssoExplainer'
 import { isComplianceGuideExpanded, COMPLIANCE_CONCEPT_DEFINITIONS } from './complianceExplainer'
@@ -36,9 +37,18 @@ describe('exploreExplainer', () => {
   })
 })
 
+describe('mcpModeUx', () => {
+  it('a set-up editor that has not called lately lands on the catalog, never back on setup', () => {
+    expect(resolveQuickMcpTab({ topPriority: 'quiet' } as never)).toBe('catalog')
+    expect(resolveQuickMcpTab({ topPriority: 'never_connected' } as never)).toBe('setup')
+  })
+})
+
 describe('mcpExplainer', () => {
   it('expands guide for setup issues', () => {
     expect(isMcpGuideExpanded('never_connected')).toBe(true)
+    // A set-up editor that has not called lately is not a setup problem: the guide stays closed.
+    expect(isMcpGuideExpanded('quiet')).toBe(false)
     expect(isMcpGuideExpanded('healthy')).toBe(false)
   })
 })

@@ -16,6 +16,10 @@
  * The list is grouped by what the person can do (console journeys 2026-10-27):
  * Mergeable now, Needs a fix, Hold, then Waiting (CI or a review still running,
  * drafts). Merge used to sit on every row, including Opus "hold" PRs.
+ *
+ * "Mushi check" (ADR 0116) shows on each row when the app has it on: its word,
+ * why, Check again, Check this pull request now and Override with a reason. In
+ * block mode a Hold or Not checked keeps Merge off and the row in Hold.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -30,6 +34,8 @@ import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { reviewTone, type FixReviewState } from '../../lib/fixReview'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
+import { MushiCheckLine } from './MushiCheckLine'
+import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -53,6 +59,8 @@ export interface OpenPullRequest {
     /** ANY review linked to the PR is still running, not only the one shown. */
     pending?: boolean
   }
+  /** "Mushi check" of the PR (ADR 0116); absent when the app never ran it. */
+  mushiCheck?: MushiCheckView
 }
 
 const POLL_MS = 30_000
@@ -96,10 +104,12 @@ export function countCiFailing(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks'
  * Why Merge is off for this PR, in words for the person; null when it can merge.
  * @internal Exported for tests only.
  */
-export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'> & { draft?: boolean }): string | null {
+export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'mushiCheck'> & { draft?: boolean }, mode: MushiCheckMode | null = null): string | null {
   // Re-check 2026-12-01 night: draft #1602 had a live Merge button. A draft runs no required CI here.
   if (pr.draft) return 'Draft: mark it ready on GitHub first.'
   if (pr.review?.verdict === 'hold') return 'The AI review says hold: open the fix to read the findings.'
+  const mushi = mushiCheckBlocker(pr.mushiCheck, mode)
+  if (mushi) return mushi
   const checks = uxRequiredChecks(pr.checks)
   const failing = checks.filter((c) => c.result === 'fail').map((c) => c.name)
   if (failing.length) return `Required check failing: ${failing.join(', ')}.`
@@ -116,9 +126,12 @@ export type OpenPrGroup = 'mergeable' | 'needs_fix' | 'hold' | 'waiting'
  * a PR Opus did not review merges on its checks alone, as before (ADR 0030).
  * @internal Exported for tests only.
  */
-function openPrGroup(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'draft'>): OpenPrGroup {
+function openPrGroup(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'draft' | 'mushiCheck'>, mode: MushiCheckMode | null = null): OpenPrGroup {
   const state = pr.review?.state
   if (state === 'hold' || (pr.review?.verdict === 'hold' && state !== 'merge')) return 'hold'
+  // ADR 0116: in block mode a held or unchecked commit waits for a fix or an owner's override.
+  const mushi = pr.mushiCheck
+  if (mushiCheckBlocker(mushi, mode) && mushi?.status === 'done') return 'hold'
   const checks = uxRequiredChecks(pr.checks)
   if (checks.some((c) => c.result === 'fail') || state === 'fix_first') return 'needs_fix'
   if (pr.draft || checks.some((c) => c.result === 'pending') || state === 'queued' || state === 'stale' || pr.review?.pending) return 'waiting'
@@ -129,7 +142,7 @@ const GROUPS: Array<{ id: OpenPrGroup; title: string; hint: string }> = [
   // "Any PR": Fixes' Queue counts only Mushi Mushi fixes ready to merge (re-check 2026-12-01 night: 2 there, 4 here).
   { id: 'mergeable', title: 'Ready to merge (any PR)', hint: 'Every open PR whose required checks passed, yours included; a Mushi Mushi fix also needs an AI review "merge" on its latest commit.' },
   { id: 'needs_fix', title: 'Needs a fix', hint: 'A required check fails, or the AI review said fix first. Open the fix to send it back.' },
-  { id: 'hold', title: 'Hold', hint: 'The AI review said hold: a person decides. The fix page shows the findings.' },
+  { id: 'hold', title: 'Hold', hint: 'The AI review or Mushi check said hold: a person decides. Each row says why.' },
   { id: 'waiting', title: 'Waiting', hint: 'CI or a review is still running, or the PR is a draft.' },
 ]
 
@@ -141,8 +154,8 @@ export function checksPassedText(passed: number, total: number, baseRef: string)
 }
 
 /** How many open PRs can merge now: the page's status line leads with it. @internal Exported for tests. */
-export function countMergeable(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks' | 'review' | 'draft'>>): number {
-  return prs.filter((pr) => openPrGroup(pr) === 'mergeable').length
+export function countMergeable(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks' | 'review' | 'draft' | 'mushiCheck'>>, mode: MushiCheckMode | null = null): number {
+  return prs.filter((pr) => openPrGroup(pr, mode) === 'mergeable').length
 }
 
 export function OpenPullRequests({
@@ -158,7 +171,7 @@ export function OpenPullRequests({
 }) {
   const [limit, setLimit] = useState(PAGE)
   // A longer list reads CI for more PRs: give it longer than the 15 s default.
-  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean }>(
+  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean; mushiCheckMode?: MushiCheckMode }>(
     `/v1/admin/projects/${projectId}/pull-requests?limit=${limit}`,
     limit > PAGE ? { timeoutMs: 60_000 } : undefined,
   )
@@ -167,12 +180,13 @@ export function OpenPullRequests({
   if (list.data) last.current = list.data
   const shown = list.data ?? last.current
   const prs = shown?.pullRequests ?? []
+  const mushiMode = shown?.mushiCheckMode ?? null
   const multiRepo = (shown?.repos.length ?? 0) > 1
   const anyPending = prs.some((p) => uxRequiredChecks(p.checks).some((c) => c.result === 'pending'))
   const { reload } = list
   const loaded = shown != null
   const openCount = prs.length
-  const mergeableCount = countMergeable(prs)
+  const mergeableCount = countMergeable(prs, mushiMode)
   const ciFailingCount = countCiFailing(prs)
 
   useEffect(() => {
@@ -200,7 +214,7 @@ export function OpenPullRequests({
       {shown && prs.length === 0 && <p className="text-xs text-fg-muted">No open pull requests.</p>}
       {prs.length > 0 &&
         GROUPS.map((g) => {
-          const mine = prs.filter((pr) => openPrGroup(pr) === g.id)
+          const mine = prs.filter((pr) => openPrGroup(pr, mushiMode) === g.id)
           if (mine.length === 0) return null
           return (
             <section key={g.id} aria-label={g.title} data-testid={`open-prs-${g.id}`}>
@@ -213,7 +227,7 @@ export function OpenPullRequests({
               <p className="text-2xs text-fg-muted">{g.hint}</p>
               <ul className="flex flex-col divide-y divide-edge-subtle">
                 {mine.map((pr) => (
-                  <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable'} />
+                  <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable'} mushiMode={mushiMode} />
                 ))}
               </ul>
             </section>
@@ -238,6 +252,7 @@ function OpenPullRequestRow({
   showRepo,
   onMerged,
   primary,
+  mushiMode,
 }: {
   projectId: string
   pr: OpenPullRequest
@@ -245,6 +260,8 @@ function OpenPullRequestRow({
   onMerged: () => void
   /** Mergeable now: Merge is the row's main button; elsewhere it is secondary. */
   primary: boolean
+  /** The app's Mushi check setting (ADR 0116); null on a server without it. */
+  mushiMode: MushiCheckMode | null
 }) {
   const [confirming, setConfirming] = useState(false)
   const [method, setMethod] = useState<MergeMethod>('squash')
@@ -256,7 +273,9 @@ function OpenPullRequestRow({
   const [overrideReason, setOverrideReason] = useState('')
   const inFlight = useRef(false)
   const checks = uxRequiredChecks(pr.checks)
-  const blocker = openPrMergeBlocker(pr)
+  const blocker = openPrMergeBlocker(pr, mushiMode)
+  // Say it once: a Mushi check hold is told on its own line below, so this line keeps CI and the review.
+  const otherBlocker = openPrMergeBlocker(pr, null)
   const passed = checks.filter((c) => c.result === 'pass').length
   // Any linked review still running (the server says which); older servers only send the shown state.
   const reviewPending = pr.review?.pending === true || pr.review?.state === 'queued'
@@ -326,8 +345,11 @@ function OpenPullRequestRow({
         {pr.headRef} → {pr.baseRef}
         {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}
         {' · '}
-        {merged ? 'merged' : blocker ?? checksPassedText(passed, checks.length, pr.baseRef)}
+        {merged ? 'merged' : otherBlocker ?? checksPassedText(passed, checks.length, pr.baseRef)}
       </p>
+      {!merged && !pr.draft && (
+        <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} onChanged={onMerged} />
+      )}
       {confirming && !merged && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">

@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-02._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-05._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -901,9 +901,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Cursor model slug for agent runs Mushi Mushi starts.
 
-**How it works** — Passed as the model on each Cursor Cloud Agent run. When empty, fixes let Cursor use your account default, skill-pipeline steps use `composer-2.5`, and the story mapper sends `default`.
+**How it works** — Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi never lets Cursor pick a model nobody chose.
 
-**Default** — `composer-2.5 (database default)`
+**Default** — `none (a model must be chosen)`
 
 **Where it lives** — table `project_settings.cursor_default_model` · endpoint `PUT /v1/admin/integrations/platform/cursor_cloud` · read by `fix-worker edge function`, `story-mapper edge function`, `api edge function (skill pipeline steps, via _shared/plugins.ts)`
 

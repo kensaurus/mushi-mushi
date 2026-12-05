@@ -57,7 +57,8 @@ export interface QualityPolicy {
 }
 
 export interface FixQualityView {
-  madeBy: { agent: string | null; model: string | null; lane: string | null }
+  /** `asked`: the lane's agent and model when the worker ran another (ADR 0121); null when it ran what was asked. */
+  madeBy: { agent: string | null; model: string | null; lane: string | null; asked?: { agent: string | null; model: string | null } | null }
   quality: FixQuality | null
   policy: QualityPolicy
   /** False until the server has the quality gate's tables. */
@@ -81,6 +82,12 @@ export interface RollbackResult {
   steps: RollbackStep[]
   revertPrUrl: string | null
   deployRunUrl: string | null
+  /** Revert of a batch-merged fix: the other fixes it would also undo (they changed the same files). */
+  alsoUndoes?: Array<{ id: string; title: string; prUrl: string | null; files: string[] }>
+  /** Nothing ran yet: confirm `alsoUndoes` to go ahead. */
+  needsConfirm?: boolean
+  /** Roll back: the release was already rolled back; nothing ran again. */
+  alreadyStarted?: boolean
 }
 
 export const VERDICT_META: Record<QualityVerdict, { glyph: string; word: string; tone: StatusSeverity; sentence: string }> = {
@@ -119,6 +126,8 @@ export interface ScreensScoringView {
   /** The owner's standing grant for automatic captures to sign in; null = off. */
   signInGrant: { until: string; by: string | null; reason: string | null; at: string | null } | null
   grantMaxDays: number
+  /** False when the app's test accounts are off: a grant then changes nothing. Absent from older APIs. */
+  testAccounts?: boolean
 }
 
 export interface QualityPolicyView {
@@ -142,9 +151,16 @@ export const CHECK_META: Record<QualityCheckStatus, { glyph: string; word: strin
 
 const AGENT_LABEL: Record<string, string> = { cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex', mcp: 'an agent through MCP', cursor_cloud: 'Cursor cloud' }
 
-/** "Cursor · composer-2.5 · lane solo-boss", or "Model not recorded". */
+/**
+ * "Cursor · grok-4.7 · lane solo-boss", or with "model not recorded". When the
+ * worker fell back (ADR 0121): "ran on Claude Code · claude default (lane asked
+ * for Cursor · grok-4.7) · lane solo-boss".
+ */
 export function madeByLine(madeBy: FixQualityView['madeBy']): string {
-  const parts = [madeBy.agent ? AGENT_LABEL[madeBy.agent] ?? madeBy.agent : null, madeBy.model, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)
+  const agent = (a: string | null | undefined) => (a ? AGENT_LABEL[a] ?? a : null)
+  const ran = [agent(madeBy.agent), madeBy.model].filter(Boolean).join(' · ')
+  const asked = madeBy.asked ? [agent(madeBy.asked.agent), madeBy.asked.model].filter(Boolean).join(' · ') : ''
+  const parts = [asked ? `ran on ${ran || 'another agent'} (lane asked for ${asked})` : ran || null, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)
   if (!madeBy.model) parts.push('model not recorded')
   return parts.join(' · ')
 }
@@ -169,12 +185,20 @@ export async function approveFixQuality(fixId: string, headSha: string) {
   })
 }
 
-export async function revertFix(fixId: string) {
-  return apiFetch<RollbackResult>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/revert`, { method: 'POST' })
+/** Owner/admin, with a reason. `alsoUndo`: the other batch fixes the person agreed to undo too. */
+export async function revertFix(fixId: string, reason: string, alsoUndo: string[] = []) {
+  return apiFetch<RollbackResult>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/revert`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, ...(alsoUndo.length ? { alsoUndo } : {}) }),
+  })
 }
 
-export async function rollbackRelease(trainId: string) {
-  return apiFetch<RollbackResult>(`/v1/admin/releases/trains/${encodeURIComponent(trainId)}/rollback`, { method: 'POST' })
+/** Owner/admin, with a reason and the merge commit the person looked at; asked twice, returns the first. */
+export async function rollbackRelease(trainId: string, reason: string, mergeSha: string) {
+  return apiFetch<RollbackResult>(`/v1/admin/releases/trains/${encodeURIComponent(trainId)}/rollback`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, mergeSha }),
+  })
 }
 
 const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'], [string, string]> = {

@@ -191,10 +191,10 @@ export async function loadShippedFixes(db: MarksDb, projectId: string, reportIds
   const [fixes, reports] = await Promise.all([
     db
       .from('fix_attempts')
-      .select('report_id, pr_number, pr_url, merged_at, merged_via_pr_number, merged_via_pr_url')
+      .select('report_id, pr_number, pr_url, merged_at:shipped_at, merged_via_pr_number, merged_via_pr_url')
       .eq('project_id', projectId)
       .in('report_id', ids)
-      .not('merged_at', 'is', null),
+      .not('shipped_at', 'is', null),
     db.from('reports').select('id').eq('project_id', projectId).in('id', ids).eq('status', 'fixed'),
   ])
   if (fixes.error && reports.error) return new Map()

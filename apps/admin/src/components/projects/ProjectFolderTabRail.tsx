@@ -153,11 +153,19 @@ function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
 function StuckMark({ project }: { project: ProjectFolderTabItem }) {
   if (!project.pdca_bottleneck || !project.pdca_bottleneck_label) return null
   return (
-    <span className="inline-flex items-center" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
+    // Two words with the dot: the dot alone left the row's state to colour (Screens check 2026-12-05).
+    <span className="inline-flex items-center gap-1 text-3xs font-medium text-warn-foreground" title={projectStuckHeadline(project) ?? undefined} data-testid="project-rail-stuck">
       <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
+      <span aria-hidden>{stuckWord(project)}</span>
       <span className="sr-only">{projectStuckHeadline(project)}</span>
     </span>
   )
+}
+
+/** @internal Exported for tests. The row's two words: "fix stopped", else the stage in words. */
+function stuckWord(p: Pick<ProjectFolderTabItem, 'pdca_bottleneck' | 'pdca_bottleneck_label' | 'pdca_bottleneck_count'>): string {
+  const h = projectStuckHeadline(p) ?? ''
+  return /^auto-fix stopped/i.test(h) ? 'fix stopped' : 'stuck'
 }
 
 function projectStuckHeadline(p: Pick<ProjectFolderTabItem, 'pdca_bottleneck' | 'pdca_bottleneck_label' | 'pdca_bottleneck_count'>): string | null {

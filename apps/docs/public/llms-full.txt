@@ -8226,6 +8226,7 @@ and returns `false` until the provider has initialised.
 | `flushIntervalMs` | `5000` | Timer flush. Floor is 1,000 ms. |
 | `propertyAllowlist` | `[]` | Property keys that may pass the PII key filter (below). |
 | `surface` | `'web'` | Stamped on every event as `$surface`. One of `web`, `console`, `docs`, `cli`, `mcp`, `server`, `mobile`. |
+| `idleTimeoutMs` | `0` (never) | How long a visible tab can go without a click, key, scroll, touch or pointer move before it stops counting: its once-a-minute session heartbeat stops. The next input carries on the same session if its last request was within this time, otherwise starts a new one. A tab back from hidden follows the same rule. `0` keeps a visible tab counting for as long as it is open. `1_800_000` (30 minutes) is the usual choice. Floor is 60,000 ms. |
 
 ## Event names and properties
 
@@ -15869,8 +15870,8 @@ the same dispatch from your own server.
 ## Setup
 
 1. On the **Integrations** page, open the **Cursor Cloud** card and paste
-   your Cursor API key (`crsr_…`). Optionally set a default model (default
-   `composer-2.5`) and whether Cursor opens PRs (default on). **Test
+   your Cursor API key (`crsr_…`). Choose the default model (required: no
+   Cursor agent starts without one) and whether Cursor opens PRs (default on). **Test
    connection** checks the key.
 2. That is enough to send a report to Cursor by hand:
    `mushi fix <reportId> --agent cursor_cloud`, MCP `dispatch_fix` with
@@ -17131,11 +17132,30 @@ threads with the same `kind` and title, so a release that fails three times in a
 one message and two replies. A `resolved` event replies in the thread and edits the first
 message (✅ and "Resolved: …"), however old it is, so a failed payment followed by a
 recovered one, or a failed deploy followed by a good one, reads as one story. A release is
-always its own message.
+its own message unless the alert rules group the day's releases (below).
 
 **Mute this alert for 24 h** silences that alert only: its `kind` and thread. The app's other
 alerts, its releases and its payments still post. `/kensaurus mute <app>` pauses the whole
 app.
+
+### Alert rules
+
+Ops → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
+one problem is one Slack message:
+
+| Rule | Default | What it does |
+|---|---|---|
+| Repeats | always | A repeat of an open alert edits its message. The status line counts it ("Still open · seen 5 times"). Nothing new posts |
+| Flapping | 6 h window | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts |
+| Failed deploys | always | The app's next successful deploy turns the failed-deploy message ✅ and names what fixed it |
+| Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
+| Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
+| Quiet hours | off | Non-urgent alerts wait until the quiet hours end, then go out as one message |
+| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply: after the time you pick, after two failed runs in a row, or after an hour of flapping. The reply mentions a person, @here or @channel |
+
+Every alert message has a status line, a line on why it matters, and one main button:
+**Open in Mushi Mushi**. **Run a test incident** sends a marked test alert through open,
+repeat and resolve, so you can see one message change in your own Slack.
 
 ## Mushi Mushi's own sources
 
@@ -18862,7 +18882,7 @@ A new key is used by **All my apps** by default: every app in every organization
 - An all-apps key reaches only organizations where you are an **owner**, never one you only administer or belong to. Only you can test, turn off, change or remove it; other members see it read-only on the apps it serves.
 - A key's row shows where it is used (**All my apps**, **All apps in …**, **This app only**). Change it with the row's **Used by** picker; the move is confirmed first and recorded in the key audit log.
 - An organization key is managed by the organization's owners and admins. Turning off or removing an organization or all-apps key affects every app that uses it, so the confirmation says so.
-- Supabase access tokens always stay with one app.
+- Supabase access tokens always stay with one app. When another app in the workspace already saved a token that can also read this app's Supabase project, press **Use the token saved for …** (the other app's name) on the Supabase row. Mushi checks that the token can read this app's project first and saves a copy only if it can; nobody sees the value. Only owners and admins can do it, and the audit log records it.
 - The CLI and MCP `add` commands add a key to one app; organization and all-apps keys are added in the console.
 
   Keys take effect on the **next** LLM call. No Edge Function redeploy is required. If you rotate a key, update it here — stale keys return `401` from Anthropic/OpenAI and the key shows as rejected on **Settings → AI keys**.
@@ -19381,13 +19401,13 @@ tries to read a file planted in your home folder, write outside the worktree,
 see the worker's own process, and reach the internet directly and through the
 proxy. If any of these works, the sandbox does not open.
 
-**No sandbox, no work.** Without a working sandbox, lanes take no reports. The
+**No sandbox, no work.** Without a working sandbox, lanes take no reports, unless you turn it off on purpose (below). The
 console's Workers tab says so for that machine, with the reason.
 
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off; agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -19485,6 +19505,24 @@ Only if you accept that agents can read this machine's files:
 or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
+
+A machine you turned off keeps taking code work. The console warns on its
+card and on its lanes: "Runs its coding agents without the sandbox. Turn it on
+with the worker setting "sandbox": "auto"."
+
+A machine with no working sandbox (**missing**) or an older CLI that does not
+say (**not reported**) takes captures and first-time user tests only, never
+code work: Mushi Mushi refuses it a fix, a conflict, an audit run or a review
+follow-up on an open pull request, whatever the report's severity. A lane set
+to **Takes: Captures only** gets the same refusals on any machine. One server
+rule decides both, for the claim, the follow-up list and the worker's
+heartbeat.
+
+The rule is per machine. A worker names its machine when it asks for review
+follow-ups, so one machine without the sandbox does not stop another machine
+on the same key. An older CLI names none: then its key gets follow-ups when any
+of its live machines may take code work. Update the CLI so each machine is
+judged on its own.
 
 ## What it does not cover
 
@@ -21556,12 +21594,19 @@ its confidence, the date, and how a shared cost was split.
 
 ## Run it
 
-1. In Mushi Mushi, create an account-level API key with the `mcp:write` scope
-   (**Settings → API keys**). Its owner must be a team owner or admin.
-2. Copy `scripts/cost-import.example.json` to a private place outside the
-   repository and fill in your mapping: which app uses which tables, buckets,
-   repositories, Sentry projects and AWS tag values.
-3. Dry-run it and read the result:
+1. Open **Portfolio → Break-even → Run the cost importer** and choose **Create an
+   importer key**. It is an account key with write access, shown once, and its
+   owner must be a team owner or admin. Revoke it under **MCP → Setup → Account
+   keys**. The panel also shows the commands below with your team id filled in.
+2. Clone the repository (`git clone --depth 1 https://github.com/kensaurus/mushi-mushi`;
+   the script needs Node 20 or later and no install). Copy
+   `scripts/cost-import.example.json` to a private place outside the repository
+   and fill in your mapping: which app uses which tables, buckets, repositories,
+   Sentry projects and AWS tag values.
+3. The GitHub source reads Actions billing with `gh api`, so your `gh` login needs
+   the `user` scope (`gh auth refresh -h github.com -s user`). Without it the
+   GitHub lines are skipped and the run says so.
+4. Dry-run it and read the result:
 
    ```bash
    MUSHI_API_KEY=mushi_… node scripts/cost-import.mjs \
@@ -21569,7 +21614,7 @@ its confidence, the date, and how a shared cost was split.
      --dry-run --out ~/private/cost-lines.json
    ```
 
-4. Run it without `--dry-run` to post. Re-running replaces the lines it posted
+5. Run it without `--dry-run` to post. Re-running replaces the lines it posted
    before. A source that fails keeps its older lines and says why. Bills
    replace the days they cover.
 
@@ -22390,6 +22435,15 @@ counts for the same window.
 | **Top pages by views** | Routes ranked by page views |
 
 The window is fixed at **30 days**.
+
+**Idle tabs.** A session's length runs from its first request to its last. By default an
+open, visible tab sends a heartbeat each minute for as long as it stays open, so a tab left
+open and forgotten keeps counting. To stop that, set `analytics.idleTimeoutMs` in the SDK
+(`1_800_000`, 30 minutes, is the usual choice). Then an open tab sends a heartbeat only while
+someone has used the page within that time. A tab left alone longer goes quiet, and its
+session ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab
+that was hidden or in the back/forward cache), the same session carries on if its last request
+was within that time; otherwise a new session starts. Mushi's own console uses 30 minutes.
 
 ---
 
@@ -25523,6 +25577,75 @@ reason (audited).
 With **Decide for me** off, the panel says **Paused**: Mushi Mushi queues and
 closes nothing on its own, and only fixes a person queues can merge.
 
+Turning **Decide for me** on asks why (5 to 300 characters); turning it off
+takes a reason if you give one. The reason goes into the audit log, and the
+panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
+5 Dec 14:43: pause auto-merge during the audit".
+
+#### Mushi check on every pull request
+
+The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull
+requests** (under the quality gate) runs the same screen and design checks on
+**every** pull request of the app's repositories: yours, a teammate's, a
+release batch an agent wrote. It shows on GitHub as a check named
+**Mushi check** and on each row of **Pull requests**. It runs on Mushi Mushi's
+side, so it costs no GitHub Actions minutes.
+
+It checks:
+
+- **Screens:** a worker of the app serves the pull request's base and its
+  head, captures the same pages and scores both. A page holds when it stopped
+  loading, scrolls sideways, shows more console errors or accessibility
+  problems, or lost a button, whatever its score. On scores, a page holds only
+  when it fell 2 points or more **and** more than its score usually varies
+  (each side's score is the middle of its judgments); a fall inside that
+  variation reads **Not conclusive**, never OK. A page that fell below the
+  app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
+  (set it next to the switch).
+- **Design rules:** the same rules as the quality gate.
+- **Easy to understand:** the same sentence twice in one screen, a raw id
+  (a key, a hash, an API path) outside a developer-details disclosure, two
+  words for one status, a framed box inside another.
+- **Destructive actions:** a delete or remove selection that starts ticked, a
+  destroy button with no confirm, and code that builds `DROP` statements to run
+  on a database (a database can serve several apps).
+- **CI and workflows:** any change to `.github/workflows`, `.github/actions`,
+  CODEOWNERS, Dependabot or git hooks always waits for a person, whoever
+  opened the pull request. Mushi Mushi never merges one on its own.
+- **Content facts:** a changed price, percentage, date, opening hours,
+  duration or limit in the copy, any change to legal, terms, privacy or tax
+  text, and any changed number in plan or pricing configuration. The check
+  lists each fact before and after, side by side, for you to confirm.
+- **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
+  while a folded fix's latest AI review said hold or fix first, until its
+  description says how that was resolved: add a line
+  `Resolved <first 8 characters of the id>: <what changed>`.
+
+Each pull request reads **OK**, **Needs you** (held, with the reason and every
+problem by file and line), **Not checked** (and why, for example no worker
+serves branches yet) or **Running**. A pull request from a fork gets every
+rule except screens: Mushi Mushi never runs a stranger's code on your worker.
+
+The switch has three settings, and a change asks why (audited):
+
+- **Block:** a held or unchecked commit cannot merge from the console, and on
+  GitHub wherever **Mushi check** is a required check. An owner or admin can
+  **Override…** one commit with a reason; the reason is kept in the audit log
+  and shown on GitHub. A new commit is checked again.
+- **Report only:** every pull request is checked and shown; nothing waits.
+- **Off** (the default).
+
+The safe order: turn on **Report only**, wait for the check to show on one real pull
+request, then make **Mushi check** a required check in the repository's ruleset (Report only
+never fails it, so nothing waits on a verdict yet). Switch to **Block** once the check has shown on
+10 pull requests in a row and none of its holds was wrong.
+
+A pull request that was open before you turned it on shows **Check this pull
+request now**. The panel lists what the check still needs, with the place to
+fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
+**Mushi check** to the repository's required checks, a serve command, a worker
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox).
+
 ### Prerequisites
 
 | Requirement | Why |
@@ -26009,7 +26132,7 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 | Field | Description |
 |-------|-------------|
 | **API Key** | Your Cursor API key (`crsr_…`), stored encrypted in Supabase Vault; never shown again in the UI |
-| **Default model** | Optional Cursor model id (for example `composer-2.5`); blank uses your Cursor account default |
+| **Default model** | The Cursor model id every Cursor agent runs (for example `grok-4.7`). Required: with none, no Cursor agent starts and the fix says why |
 | **Auto-create PRs** | On by default: Cursor opens a signed draft PR when the agent finishes. Turn off to review the branch first. |
 
 With a key saved, Mushi Mushi can dispatch a Cursor Cloud agent to fix a classified
@@ -26596,7 +26719,7 @@ The Journey optimizer builds one map from two sources. Either one is enough on i
 ## Record visits only when you need them
 
 Every recorded visit sends a few small requests (start, page views, a heartbeat
-every minute while the tab is open). If that is too much for every visitor, run
+every minute while the tab is open, or only while it is in use if you set `analytics.idleTimeoutMs`). If that is too much for every visitor, run
 the SDK with `trackSessions: 'on-demand'`:
 
 ```ts
@@ -27096,7 +27219,7 @@ already sent to Cursor does not start a second agent.
 |-------|-------------|
 | **API Key** | Your Cursor API key |
 | **Workspace ID** | Asked for by the install form; the current dispatch code does not read it |
-| **Model** | `composer-2.5` (default) or `composer-latest` |
+| **Model** | The Cursor model id (for example `grok-4.7`). Required: there is no default |
 | **Auto-create PRs** | Toggle — enabled by default |
 
 Unlike standard webhook plugins, the Cursor Cloud Agent plugin calls **the Cursor REST API directly**, so there is no outbound webhook URL to configure. If the plugin has no API key, Mushi Mushi falls back to the project's Cursor key; with no key at all, or no GitHub repo URL on the project, the dispatch is skipped.
@@ -27874,7 +27997,7 @@ A lane's **mode** says what it does:
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 
-Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; update it). See [How local agents are isolated](/security/local-agents).
+Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; its lanes still take code work, and the card warns that agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; it takes captures only until you update it). See [How local agents are isolated](/security/local-agents).
 
 ### When a worker stops doing useful work
 
@@ -28048,8 +28171,8 @@ listed to the team.
 | Column | What it means |
 |--------|---------------|
 | **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
-| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
-| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. |
+| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0; **How?** names the source to connect (RevenueCat for store sales, Stripe for web sales) and links to Connected sources. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. **Not sold** for an app you marked as not sold. |
 | **Progress** | Paying now / target. |
 | **Still uncovered** | Monthly cost − paying now × margin per payer. |
 | **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
@@ -28061,7 +28184,7 @@ source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
 A Supabase line also names the project the app is bound to and when Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
-Connected sources** opens the Supabase source on the Spend tab, so the app
+the app's settings** opens **Settings → Your database** for that app, so the app
 stops paying for the old one.
 
 ### Where the cost comes from
@@ -28091,6 +28214,10 @@ Each app's prices come from, in order:
 3. **Assumed**: the median monthly price in RevenueCat's *State of Subscription
    Apps 2026* ($8), until a connector reads a price or you enter one. The card
    marks every target on an assumed price.
+
+An app that sells nothing (a free app, a portal) can be marked **not sold**
+under **How?**. Its cost still counts in the team total, and it has no price,
+no target and no gap.
 
 The arithmetic uses the monthly price, else the yearly one (÷ 12), else a
 lifetime unlock, else the smallest pack. The others are listed.
@@ -28142,6 +28269,12 @@ products, and bind the app with that value. Mushi Mushi refuses a secret key
 (`sk_…`). It keeps counts per app and your products' list prices, so the
 break-even price comes from Stripe. It keeps no customers, payment amounts or
 cards. A product with metadata `kind: pack` sells a credit pack.
+
+### Measured lines from your own accounts
+
+**Run the cost importer**, below the table, creates a key for the
+[cost importer](/operating/cost-importer) (shown once, revocable under **MCP →
+Setup → Account keys**) and shows the commands with your team id filled in.
 
 Owners and admins edit prices, table prefixes, figures and the estimate;
 members read.
@@ -30435,11 +30568,12 @@ use **Check signed-in pages** for pages behind a sign-in.
 ### Check again after each deploy
 
 On the **Check my site** card, an owner or admin can turn on **Check again after each deploy**.
-About 10 minutes after each production deploy Mushi sees, it repeats your last check:
+About 10 minutes after each production deploy Mushi sees, it repeats your last website check:
 a website check as a website check, signed-in pages on your computer as signed-in pages.
-It runs at most once a day, never while a check is open, and costs what a check you start
-costs. A folder upload or a phone capture is not repeated; the card says why. The check
-line says which deploy a check followed ("after deploy 1.4.2").
+It runs at most once a day, never while a website check is open, and costs what a check you
+start costs. A phone capture is another kind: it neither replaces your last website check nor
+holds it back. A folder upload is not repeated; the card says why. The check line says which
+deploy a check followed ("after deploy 1.4.2").
 
 ### A smaller check beside a fuller one
 
@@ -30452,6 +30586,12 @@ Overview keeps the fuller check as the headline with a line that opens the newer
 When a check runs out of the AI budget held for it, or hits an error before it finishes,
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
+
+A dropped folder is reviewed by the console page you dropped it on, so keep that page open
+until the review finishes (the browser asks before you leave). If the page closed part way,
+**Past checks** marks the check "review stopped" and says how far it got: **Finish the
+review** reviews the screens left from where you are, and **Stop it** closes the check with
+the screens already reviewed and gives back the budget it held.
 
 ### How a phone capture opens each screen
 
@@ -30617,8 +30757,8 @@ here.
 The quickest way is from the console: under **Upgrade PRs fail `npm ci`? Add the
 lockfile helper**, click **Add it for me (opens a PR)**, or **Add lockfile
 workflow** on an app row whose upgrade PR is open. Mushi Mushi opens one PR that
-adds the file below. Review it, change `runs-on` if you use your own runner, and
-merge it. Nothing runs until you merge.
+adds the file below. Review it and merge it. It runs on GitHub's runner unless the
+repository variable `LINUX_RUNNER` names your own runner. Nothing runs until you merge.
 
 To add it by hand, save this as `.github/workflows/mushi-sdk-lockfile.yml` on
 your default branch. The console shows the same file with a copy button.
@@ -30645,7 +30785,8 @@ jobs:
   lockfile:
     # Never react to this workflow's own lockfile commit.
     if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    # Your own runner? Set the repository variable LINUX_RUNNER to its label.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
@@ -30736,7 +30877,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 > fix it, and know for sure that the fix worked.
 
 - Read **Ready to ship?** at the top: one row per check (Supabase data, AI and agents, endpoint probes, CI proof, the quality gate), and where to go for any row that blocks or did not run.
-- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
+- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
 - Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
 - Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
 - Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
@@ -30844,9 +30985,16 @@ functions.
   function's own `EXECUTE` grants, which changes nothing live.
 - **Every box starts unticked,** even one you chose to remove before: a removal is always a fresh tick.
 - **A database other apps use too** (another app is connected to the same Supabase project):
-  the list is read-only, with no tick boxes and no **Fix it**, and one line names the apps that share it.
-  Mushi cannot yet tell which app owns an object, so it never drops one there, and later scans write
-  every object down as kept. **Meant to be this way?** still works.
+  one line names the apps that share it, and the objects are sorted by owner.
+  - **This app's own** get tick boxes. An object is this app's own only when every other app's
+    migrations were read, none of them creates it, and its name (a function's, or a policy's table)
+    starts with this app's own name prefix (the one most of its migrations use) and no other app's.
+  - **Another app's** (its migrations create it) are left out of this app's finding.
+  - **Not in any connected app's migrations** (a tool's, a shared helper, no prefix) are listed with
+    no tick box and never go in the fix: not dropped, and not written into this app's migrations.
+  - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
+    removal, and the line says why. **Meant to be this way?** still works.
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one
@@ -30854,6 +31002,18 @@ functions.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
+- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+  newest number in your migrations folder plus one (or the time now, when
+  later), named `<version>_record_live_objects.sql`, and the same file in any
+  folder that copies your migrations folder. The same draft does not open a
+  second pull request after you closed the first: change your choice first.
+- **A fix that stops says so** under the finding: "The last fix stopped:" with
+  the reason and a link to the attempt.
+- **Checks that count files.** A new migration changes the migration count that
+  READMEs state. The same pull request updates every README line that states
+  the current count; a line with another number is listed in the pull request
+  as not updated. If a check still fails, the finding says "Checks failing on
+  PR #N" with the check names. Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new
@@ -32542,9 +32702,33 @@ broke something:
 
 | Sign | What Mushi Mushi does |
 | --- | --- |
-| CI fails on the merge commit (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
+| CI fails on the merge commit because of the fix (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
 | The report is reopened | Marks the fix **regressed** and opens a revert PR |
 | A new report's stack trace names a file the fix changed | Flags the fix for you to look at |
+
+A failing check counts against the fix only when it passed on the last earlier
+commit that ran it and still fails on a later commit that holds the fix. When your
+default branch's rules require checks, only those count. With none required, a
+check whose result depends on when it runs (an audit, a scan, Dependabot) goes to
+a person instead. Mushi
+Mushi reads the results your CI already has; it re-runs nothing.
+
+- The check already failed before the merge, or passed on a later commit: it is
+  not the fix's. No revert PR; the fix shows **Check** with which commit says so.
+- No later commit has a result yet: Mushi Mushi waits and looks again. After a
+  day with no answer, a person decides.
+- A security fix is never reverted on its own: a fix for a finding from the
+  security check, a security advisory or scan, a PR labelled `security`, one that
+  names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
+  floor. A revert would let the vulnerable version back in, so a person decides.
+- A fix that shipped inside a batch PR with other changes (its own PR closed) is
+  never reverted on its own: a revert could undo the other changes too, so a
+  person decides.
+
+Each fix held this way is listed for a week under **Pipeline → What's stuck →
+Mushi held a revert: a person decides**, with the reason on its row. Read
+them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
+fix that did break something.
 
 Mushi Mushi never merges a revert PR by itself: a person does. If later commits
 changed the same files, Mushi Mushi opens no revert PR and tells you to revert by

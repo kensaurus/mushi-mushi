@@ -27,8 +27,8 @@ the same dispatch from your own server.
 ## Setup
 
 1. On the **Integrations** page, open the **Cursor Cloud** card and paste
-   your Cursor API key (`crsr_…`). Optionally set a default model (default
-   `composer-2.5`) and whether Cursor opens PRs (default on). **Test
+   your Cursor API key (`crsr_…`). Choose the default model (required: no
+   Cursor agent starts without one) and whether Cursor opens PRs (default on). **Test
    connection** checks the key.
 2. That is enough to send a report to Cursor by hand:
    `mushi fix <reportId> --agent cursor_cloud`, MCP `dispatch_fix` with

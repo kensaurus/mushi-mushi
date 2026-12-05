@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { CloseReasonSelect } from './CloseReasonSelect'
+import { closeNoteField } from '../../lib/closeReasons'
 import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '../../lib/closeResult'
 
 interface Props {
@@ -27,6 +28,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
   const [run, setRun] = useState<{ lane: string | null } | null>(null)
 
   // A read only: whether a fix is running on it. If it fails, the result line after the close still says.
@@ -44,7 +46,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
     setBusy(true)
     const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${report.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'dismissed', ...(reason ? { closed_reason: reason } : {}) }),
+      body: JSON.stringify({ status: 'dismissed', ...(reason ? { closed_reason: reason } : {}), ...closeNoteField(note) }),
     })
     setBusy(false)
     onClose()
@@ -74,7 +76,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
           {runningFixLine(run)}
         </p>
       )}
-      <CloseReasonSelect value={reason} onChange={setReason} />
+      <CloseReasonSelect value={reason} onChange={setReason} note={note} onNoteChange={setNote} />
     </ConfirmDialog>
   )
 }

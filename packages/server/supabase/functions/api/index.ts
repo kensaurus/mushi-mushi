@@ -8,7 +8,6 @@ import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
-import { registerSdkAssistantRoutes } from './routes/sdk-assistant.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
@@ -37,11 +36,9 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 // middleware/ and _shared/auth.getOrgIdFromContext now exist — safe to import.
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
-import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerCostsRoutes } from './routes/costs.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
@@ -544,8 +541,9 @@ registerFixDispatchRoutes(app);
 
 registerCodebaseRoutes(app);
 
-forwardToApiExt([
-  // Codebase Atlas (codebase-understand.ts); deploy size limit, 2026-10-22.
+// Codebase Atlas (codebase-understand.ts): api's deploy size limit 2026-10-22 -> api-ext; api-ext at its
+// upload budget (2026-12-05) -> api-more, beside the codebase diagram.
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/analyze',
   '/v1/admin/projects/:id/codebase/analyze/:jobId',
   '/v1/admin/projects/:id/codebase/chat',
@@ -609,7 +607,9 @@ registerActivationRoutes(app);
 
 forwardToApiExt(['/v1/admin/ask-mushi', '/v1/admin/ask-mushi/*']);
 registerConsoleKnowledgeRoutes(app);
-registerSdkAssistantRoutes(app);
+// sdk-assistant.ts (the in-app assistant and its settings): served by api-more (api size budget,
+// 2026-12-05). CORS stays here; the routes run their own auth on the forwarded headers.
+forwardToApiMore(['/v1/sdk/assistant', '/v1/admin/projects/:id/assistant', '/v1/admin/projects/:id/assistant/logs']);
 
 registerQueryFixesRepoRoutes(app);
 
@@ -761,6 +761,13 @@ forwardToApiMore([
   '/v1/admin/projects/:id/release-freezes/:freezeId/lift',
   // The Security page's Ready to ship row reads the gate's newest verdicts here.
   '/v1/admin/quality/fixes',
+  // "Mushi check" on every pull request (ADR 0116, pr-checks.ts).
+  '/v1/admin/projects/:id/pr-checks',
+  '/v1/admin/projects/:id/pr-checks/run',
+  '/v1/admin/pr-checks/:id/recheck',
+  '/v1/admin/pr-checks/:id/override',
+  // Keep the fix on a revert Mushi held for a person (ADR 0117).
+  '/v1/admin/quality/held-reverts',
 ]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
@@ -775,7 +782,17 @@ forwardToApiLoop([
   '/v1/admin/reporter-updates-mode',
 ]);
 registerPdcaRoutes(app);
-registerMcpAdminRoutes(app);
+// mcp-admin.ts (MCP usage, account overview, org keys): served by api-more (api size budget, 2026-12-05).
+forwardToApiMore([
+  '/v1/admin/mcp/stats',
+  '/v1/admin/mcp/projects',
+  '/v1/admin/mcp/account-overview',
+  '/v1/admin/mcp/logs/:projectId',
+  '/v1/admin/mcp/mint-org-key',
+  '/v1/admin/mcp/account-keys',
+  '/v1/admin/mcp/account-keys/:keyId',
+  '/v1/admin/mcp/test-connection',
+]);
 // Connected apps (mcp-connections.ts): served by api-ext (api size budget, 2026-12-04).
 forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);
@@ -791,7 +808,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/safety/settings',
   '/v1/admin/safety/platform',
 ]);
-registerCostsRoutes(app);
+// The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
+forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,
@@ -870,9 +888,9 @@ forwardToApiLoop([
   '/v1/admin/orgs/:orgId/monetization',
 ]);
 // recipe-ingest.ts (design CI push, portfolio resources, recipe drift): served
-// by api-ext, so `api` has room for the runner and worker heartbeats it now
-// serves itself. Under ten calls a day (2026-11-11), so the forward is cheap.
-forwardToApiExt([
+// by api-ext from 2026-11-11 (api's budget), by api-more from 2026-12-05
+// (api-ext's budget). Under ten calls a day, so the forward is cheap.
+forwardToApiMore([
   '/v1/ingest/recipe',
   '/v1/ingest/recipe/events',
   '/v1/ingest/recipe/csv',
@@ -975,6 +993,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/github/share-from',
   '/v1/admin/connections',
 ]);
+// Ops alert rules sweep (ops-sweep.ts, ADR 0120): pg_cron calls api-loop directly; kept forwarded for parity.
+forwardToApiLoop(['/v1/internal/ops/sweep']);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([
   '/v1/admin/projects/:pid/timeline',
@@ -1034,8 +1054,9 @@ forwardToApiExt([
 ]);
 // The Ops hub (ops.ts, docs/execplans/ops-hub-slack.md): app events (ops:write key), the console
 // feed and settings, the ops key, and the team's Slack bot (slash command, buttons). Served by
-// api-ext (api size budget); the Slack Request URLs stay /functions/v1/api/v1/ops/slack/*.
-forwardToApiExt([
+// api-more since 2026-12-05 (api-ext's upload budget, ADR 0120); the Slack Request URLs stay
+// /functions/v1/api/v1/ops/slack/*.
+forwardToApiMore([
   '/v1/ops/events',
   '/v1/ops/slack/commands',
   '/v1/ops/slack/interactions',
@@ -1044,8 +1065,10 @@ forwardToApiExt([
   '/v1/admin/ops/coverage',
   '/v1/admin/ops/slack-settings',
   '/v1/admin/ops/slack-settings/test',
+  // ADR 0120: "Run a test incident" (open → repeat → resolve, one message edited in place).
+  '/v1/admin/ops/slack-settings/test-incident',
   '/v1/admin/projects/:id/ops-key',
-  // Service role only; sentry-ingest posts straight to api-ext, this keeps the paths aligned.
+  // Service role only; sentry-ingest posts straight to api-more, this keeps the paths aligned.
   '/v1/internal/ops/sentry',
 ]);
 // Security proof and release kits (Plan 025 P4-P6, ADR 0074); api size budget.
@@ -1071,6 +1094,8 @@ forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai
 forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
 forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
+// Use the Supabase token saved for another app in this workspace (ADR 0115).
+forwardToApiMore(['/v1/admin/projects/:id/supabase-token/reuse']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.

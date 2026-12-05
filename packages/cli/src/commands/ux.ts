@@ -6,11 +6,14 @@ import { requireConfig } from '../cli-shared.js'
 import { loadConfig } from '../config.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
-// The ux minor that has `upload` and plays personas (ADR 0073); a daemon that says it forwards a persona must run it.
-// 0.5.2 is the first that reads `<dir>/build.json` (a worker's phone capture records its app
-// version). Raise this floor to ^0.5.2 only after 0.5.2 is on npm: an unpublished floor breaks
-// every `mushi ux` run. Until then a worker can set MUSHI_UX_BIN to a local 0.5.2 build.
-const UX_PACKAGE = '@mushi-mushi/ux@^0.5.0'
+// The ux minor this CLI is released with. On 0.x a caret range stays in one minor, so ^0.5.0
+// never reached 0.6/0.7: a worker's branch capture ran `mushi-ux capture` on 0.5.2 and failed
+// with "unknown command 'capture'" (N14, 2026-12-05). 0.7.0 is on npm (`capture`, `upload`,
+// personas, build.json). Raise it with the ux minor, and only once that minor is on npm: an
+// unpublished floor breaks every `mushi ux` run (MUSHI_UX_BIN runs a local build meanwhile).
+// ux.test.ts fails when the workspace's ux leaves this range.
+/** @internal Exported for tests. */
+export const UX_PACKAGE = '@mushi-mushi/ux@^0.7.0'
 
 interface UxSpawn {
   cmd: string

@@ -94,7 +94,23 @@ describe('fix-worker context-floor gate wiring', () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
-    expect(src).toMatch(/if \(fullContext\.shownCount < MIN_RAG_CHUNKS && webSnippets\.length === 0\)/)
+    // Every report but a drift finding (fixed from Mushi's own draft, which needs no code) meets the floor.
+    expect(src).toMatch(/if \(!driftDraft && fullContext\.shownCount < MIN_RAG_CHUNKS && webSnippets\.length === 0\)/)
     expect(src).not.toMatch(/if \(codeFiles\.length < MIN_RAG_CHUNKS && webSnippets\.length === 0\)/)
+  })
+
+  it('a lone drift finding skips the agent hand-off and the model: its fix is the draft (drift-fix.ts)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+    expect(src).toMatch(/const driftDraft = togetherIds\.length === 0 \? driftDraftOf\(report\) : null;/)
+    expect(src).toMatch(/if \(isDispatchableCloudAgent\(requestedAgent\) && !driftDraft\)/)
+    expect(src).toMatch(/const firstFix = driftDraft \? await driftFix\(\) : await generateFix\(null\);/)
+    expect(src).toMatch(/driftRetryBlock\(driftDraft!/)
+    // An unconfirmed removal plan stops it first, before any read.
+    expect(src).toMatch(/const unconfirmed = driftConfirmRefusal\(report\);\s+if \(unconfirmed\) return await stop\(unconfirmed\);\s+const sharedDb/)
+    // A shared database stops it before anything is read or written (second guard behind the page).
+    expect(src).toMatch(/const sharedDb = await driftSharedDbRefusal\(db, dispatch\.project_id\);\s+if \(sharedDb\) return await stop\(sharedDb\);/)
+    expect(src).toMatch(/const notOwned = driftOwnershipRefusal\(driftDraft!\);\s+if \(notOwned\) return await stop\(notOwned\);/)
   })
 })

@@ -52,7 +52,9 @@ packages (see §1.3).
    suppression), push an empty commit to `changeset-release/master`. If
    `check:sdk-version-matrix` fails, run `pnpm gen:sdk-version-matrix` on that
    branch and commit `apps/docs/content/sdks/index.mdx`.
-4. **Merge the version PR** (on Thursday JST, see the cadence note above). This is what publishes to npm.
+4. **Merge the version PR** (on Thursday JST, see the cadence note above), and only after its
+   `-next` builds soaked 48 h with the lead's sign-off ("Staged npm release" below). This is what
+   publishes to `latest`.
 5. **Dispatch the release if it does not auto-start within ~2 minutes** — squash
    merges attributed to `github-actions[bot]` usually suppress the `push` trigger;
    version-PR squash commits that include `[skip ci]` suppress it too:
@@ -62,6 +64,39 @@ packages (see §1.3).
 6. **If the version PR shows "Required status check Build & Test is expected"**,
    push an empty commit to `changeset-release/master` with a user/PAT token (the
    bot branch does not trigger CI), wait for green, then merge.
+
+#### Staged npm release (2026-12-05, ADR 0062 amendment)
+
+Mushi's packages reach public users, so a version runs on Mushi's own machines
+before anyone else gets it.
+
+1. **Soak build.** Each push to `master` that changes a published package or a
+   changeset (while the version PR is open) publishes what that PR would release
+   as `X.Y.Z-next.<datetime>` on the `next` dist-tag (`pnpm release:next`, the
+   "Publish the soak build to next" step). Nothing is committed. `latest`, `^`
+   ranges and the `@1` script tag on jsDelivr never pick a prerelease, so public
+   users keep the stable version. A docs-only or server-only push publishes
+   nothing and does not restart the clock.
+2. **Ring 0 runs it.** The release integrator installs the soak build on Mushi's
+   own workers (`npm i -g @mushi-mushi/cli@next`, then restart the worker) and
+   checks the console's Workers page shows that version. The console itself
+   builds the SDK from the workspace, so it runs the new `core`/`web` code on
+   every console deploy.
+3. **Promote after 48 h**, with the lead's sign-off, only if over the soak: no
+   new Sentry issue in the Mushi projects or the apps the workers serve, and no
+   fix Mushi held or reverted because of the new version (Fixes > quality gate,
+   Health). Promotion is merging the version PR: `release.yml` checks first that
+   the newest `-next` build of every version it would publish is 48 h old
+   (`scripts/npm-soak.mjs --check`) and fails before anything publishes if not.
+   A new soak build pushed during the wait restarts the 48 h.
+4. **Urgent fix** (a security fix, a broken install, reports not sent): set the
+   repo variable `NPM_SOAK_OVERRIDE` to the reason, merge, then delete the
+   variable. Say which applies in the version PR body.
+5. **Roll back** a stable version by pointing `latest` at the previous one. Trusted
+   publishing gives CI no dist-tag access, so a maintainer logged in to npm runs:
+   `npm dist-tag add @mushi-mushi/<package>@<previous> latest`
+   (`npm view @mushi-mushi/<package> dist-tags` shows both). A bad `-next`
+   build needs no rollback; the next soak build replaces it.
 
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,

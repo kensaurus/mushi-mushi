@@ -93,3 +93,10 @@ export function bulkClosedReason(
 export function closeVia(via: unknown): 'person' | 'bulk' | 'agent' {
   return via === 'bulk' || via === 'agent' ? via : 'person'
 }
+
+/**
+ * How the close picker's "Anything to add?" starts as a team note (PATCH
+ * `closed_note`, bulk dismiss `note`), so the thread reads as the reason for
+ * the close (live walk 2026-12-05). The reporter never sees it.
+ */
+export const CLOSED_NOTE_PREFIX = 'Why it was closed: '

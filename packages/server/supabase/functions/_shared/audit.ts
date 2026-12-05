@@ -18,6 +18,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'fix.together_requested'
   // ADR 0102: the quality gate and rollback.
   | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back' | 'quality.mode_changed' | 'release.freeze_lifted'
+  // ADR 0116: "Mushi check" on every pull request: its mode changed, an owner overrode one head.
+  | 'pr_check.mode_changed' | 'pr_check.overridden'
   // A person's OK for an action a key asked for (ADR 0088)
   | 'approval.approved' | 'approval.declined'
   | 'integration.synced' | 'plugin.executed'
@@ -62,6 +64,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'worker.account_routing_change'
   // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed
   | 'byok.usage_settings_changed'
+  // ADR 0115: another app's saved Supabase token copied to this app after the ownership proof
+  | 'byok.supabase_token_reused'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
   | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'

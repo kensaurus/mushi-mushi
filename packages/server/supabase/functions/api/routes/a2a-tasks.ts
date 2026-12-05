@@ -390,7 +390,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
         db.from('reports').select('id, status').eq('id', reportId).eq('project_id', projectId).maybeSingle(),
         db
           .from('fix_attempts')
-          .select('id, report_id, pr_number, pr_state, merged_at, created_at')
+          .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at')
           .eq('report_id', reportId)
           .limit(50),
       ]);

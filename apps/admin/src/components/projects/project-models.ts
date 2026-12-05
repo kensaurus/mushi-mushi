@@ -273,7 +273,8 @@ export const INDEX_HEALTH_LABEL: Record<IndexHealth, string> = {
   failed: 'Failed',
   off: 'Off',
   never: 'Pending',
-  partial: 'Partial',
+  // "Partial" beside the repo did not say what was partial (Screens check 2026-12-05).
+  partial: 'Partly indexed',
 }
 
 export const INDEX_HEALTH_CHIP_TONE: Record<IndexHealth, 'ok' | 'warn' | 'danger' | 'neutral'> = {

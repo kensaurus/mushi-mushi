@@ -31,6 +31,7 @@ import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
@@ -141,10 +142,13 @@ export async function sharedDatabase(db: Db, projectId: string, ref: string | nu
 }
 
 /** The one line the page and a refused removal show. */
-export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }): string {
+export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }, attributed = false): string {
   const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-  return `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+  // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
+  return attributed
+    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> {
@@ -316,11 +320,13 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   if (body.action !== 'reopen' && !reason) return jsonError(c, 'VALIDATION_ERROR', 'Say why. It is kept in the audit log.', 400)
   if (body.action === 'later' && !body.until) return jsonError(c, 'VALIDATION_ERROR', 'Pick the day it comes back.', 400)
   if (body.action === 'remove' && !body.objects) return jsonError(c, 'VALIDATION_ERROR', 'Name the objects to remove (none keeps them all).', 400)
-  // On a database other apps share, Mushi cannot tell which app owns a live-only object: it never drops one.
+  // On a database other apps share, only the objects the latest scan found to be this app's own can be
+  // removed (drift-owner.ts); decideFindings refuses the rest with this line.
+  let sharedLine: string | null = null
   if (body.action === 'remove' && (body.objects?.length ?? 0) > 0) {
     const { data: ps } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle()
     const shared = await sharedDatabase(db, access.projectId, (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null)
-    if (shared) return jsonError(c, 'SHARED_DATABASE', sharedDatabaseLine(shared), 409)
+    if (shared) sharedLine = sharedDatabaseLine(shared, true)
   }
   // A scan in progress read the choices at its start and would undo this one when it files.
   const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
@@ -329,7 +335,18 @@ async function decide(c: Context, deps: SecurityRouteDeps): Promise<Response> {
     return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Try again when it finishes.', 409)
   }
   const userId = c.get('userId') as string
-  const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null, objects: body.objects ?? null }, deps.now())
+  // Audit first (ADR 0090): accepting a risk, putting it off, reopening or removing is recorded
+  // before anything changes. No row, no change. The per-finding outcomes follow below.
+  const refused = await requireAudit(c, db as never, {
+    projectId: access.projectId,
+    actorId: userId,
+    action: 'security_check.decided',
+    resourceType: 'security_check_settings',
+    resourceId: access.projectId,
+    metadata: { decision: body.action, reason, until: body.until ?? null, reportIds: body.reportIds.slice(0, 100), ...(body.objects ? { objects: body.objects.slice(0, 100) } : {}) },
+  })
+  if (refused) return refused
+  const out = await decideFindings(db, access.projectId, userId, { action: body.action, reportIds: body.reportIds, reason, until: body.until ?? null, objects: body.objects ?? null, sharedLine }, deps.now())
   if ('error' in out) return jsonError(c, out.conflict ? 'CONFLICT' : 'VALIDATION_ERROR', out.error, out.conflict ? 409 : 400)
   for (const t of out.transitions) {
     deps.transition(db as never, { reportId: t.reportId, projectId: access.projectId, reporterTokenHash: t.reporterTokenHash, previousStatus: t.from, newStatus: t.to, actor: { kind: 'admin', id: userId }, closedReason: t.closedReason, notifyReporter: false })

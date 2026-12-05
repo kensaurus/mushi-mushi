@@ -311,6 +311,11 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               <Btn size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
                 Send test message
               </Btn>
+            ) : !(slackInput.botSet || slackCanPost) ? (
+              // A direct way to connect it (Screens check 2026-12-05: "Disconnected Slack setup has no direct route").
+              <Btn size="sm" variant="ghost" to="/integrations/config#slack">
+                Connect Slack
+              </Btn>
             ) : null
           }
         >
@@ -329,8 +334,9 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           <p className="text-xs text-fg-muted">
             {slackInput.botSet || slackCanPost
               ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app on Integrations, or the webhook below. The team Slack bot further down posts payments, releases and ops alerts only.'}
+              : 'Bug alerts need the Mushi Mushi Slack app or the older webhook under Advanced. The team bot below posts payments, releases and ops only.'}
           </p>
+
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
           {slackTest && (
             <ResultChip tone={slackTest.ok ? 'success' : 'error'} at={slackTest.at}>

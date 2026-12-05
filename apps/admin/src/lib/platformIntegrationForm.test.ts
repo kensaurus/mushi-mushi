@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   draftFromSaved,
+  missingRequiredFields,
   parseListInput,
   platformSaveBody,
   projectStoredSecretFields,
@@ -105,5 +106,25 @@ describe('projectStoredSecretFields (Remove key)', () => {
 
   it('never lists a non-secret field', () => {
     expect(projectStoredSecretFields(sentry, { sentry_org_slug: 'acme' }, {})).toEqual([])
+  })
+})
+
+// 2026-12-05: kensaur.us runs Cursor on the organization's keys; its card had no key of its
+// own, so changing the model failed with "Required: API Key".
+describe('missingRequiredFields', () => {
+  const cursor = PLATFORM_DEFS.find((d) => d.kind === 'cursor_cloud')!
+  it('lets the Cursor card change only the model with no key of its own', () => {
+    const draft = { cursor_api_key_ref: '', cursor_default_model: 'grok-4.7?reasoning_effort=xhigh&context=500k' }
+    const changed = platformSaveBody(cursor, draft, { cursor_default_model: 'composer-2.5' })
+    expect(missingRequiredFields(cursor, draft, changed)).toEqual([])
+  })
+  it('still asks for the key when nothing else changes, and for required fields of other cards', () => {
+    expect(missingRequiredFields(cursor, { cursor_api_key_ref: '' }, {}).map((f) => f.name)).toEqual(['cursor_api_key_ref'])
+    const sentryDraft = { sentry_org_slug: '' } as Record<string, string>
+    const sentryMissing = missingRequiredFields(sentry, sentryDraft, { sentry_extra_project_slugs: ['a'] })
+    expect(sentryMissing.length).toBe(sentry.fields.filter((f) => f.required).length)
+  })
+  it('an org default or environment variable covers a required field', () => {
+    expect(missingRequiredFields(cursor, {}, {}, { cursor_api_key_ref: 'org' })).toEqual([])
   })
 })

@@ -101,6 +101,15 @@ export function sentryProjectFromPayload(payload: unknown): { slug: string; orgS
   return flat ? { slug: flat.toLowerCase(), orgSlug: null } : null;
 }
 
+/** The Sentry issue id a webhook body is about (`data.issue.id`, or an alert's `data.event.issue_id`), else null. */
+export function sentryIssueIdFromPayload(payload: unknown): string | null {
+  const root = obj(payload);
+  const data = obj(root?.data) ?? root;
+  const id = obj(data?.issue)?.id ?? obj(data?.event)?.issue_id;
+  const s = typeof id === 'number' ? String(id) : str(id);
+  return s && /^\d{1,20}$/.test(s) ? s : null;
+}
+
 export type SentryTenantDecision =
   | { action: 'accept'; projectId: string; reason: 'own_project' | 'no_slug_in_payload' | 'no_slug_configured' }
   | { action: 'route'; projectId: string; fromProjectId: string; slug: string }
@@ -191,9 +200,30 @@ export type SentryDeliveryGuard =
  */
 export async function guardSentryDelivery(
   db: SupabaseClient,
-  input: { projectId: string; payload: unknown; countable?: boolean },
+  input: {
+    projectId: string;
+    payload: unknown;
+    countable?: boolean;
+    /**
+     * The issue's Sentry project from Sentry's API, for a payload that names
+     * none (ADR 0120). Without it such a delivery was accepted wherever it
+     * arrived: issues 7874537456 and 7874817615 (2026-11-30) were filed under
+     * glot.it and under their own apps, and posted to Slack twice.
+     */
+    lookupSlug?: (issueId: string) => Promise<string | null>;
+  },
 ): Promise<SentryDeliveryGuard> {
-  const slug = sentryProjectFromPayload(input.payload)?.slug ?? null;
+  let slug = sentryProjectFromPayload(input.payload)?.slug ?? null;
+  if (!slug && input.lookupSlug) {
+    const issueId = sentryIssueIdFromPayload(input.payload);
+    if (issueId) {
+      try {
+        slug = normalizeSentryProjectSlug(await input.lookupSlug(issueId));
+      } catch (err) {
+        log.warn('Sentry issue project lookup failed; deciding without it', { projectId: input.projectId, issueId, err: String(err).slice(0, 200) });
+      }
+    }
+  }
   const decision = await resolveSentryTenant(db, input.projectId, slug);
   const countable = input.countable !== false;
   if (decision.action === 'drop') {

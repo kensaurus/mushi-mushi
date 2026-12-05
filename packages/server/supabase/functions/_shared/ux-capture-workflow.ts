@@ -21,7 +21,9 @@
  *
  * Cost rules the workflow keeps (scripts/check-workflow-cost.mjs in the
  * owner's repos): a concurrency group, timeout-minutes on every job,
- * artifacts kept at most 7 days, Linux on `vars.LINUX_RUNNER || 'ubuntu-latest'`,
+ * artifacts kept at most 7 days, Linux on the owner's runner
+ * (`(github.actor != 'dependabot[bot]' && vars.LINUX_RUNNER) || 'ubuntu-latest'`:
+ * only Dependabot falls back to GitHub, as the app repos' own workflows say it),
  * and the macOS job only when asked for (an `if:` on the dispatch).
  *
  * Pure apart from zod: vitest imports it directly.
@@ -105,7 +107,7 @@ export function captureWorkflowYaml(input: CaptureSetupInput, fill: { apiEndpoin
     'jobs:',
     '  android:',
     `    if: ${GH("(github.event.client_payload.platform || inputs.platform || 'android') == 'android'")}`,
-    `    runs-on: ${GH("vars.LINUX_RUNNER || 'ubuntu-latest'")}`,
+    `    runs-on: ${GH("(github.actor != 'dependabot[bot]' && vars.LINUX_RUNNER) || 'ubuntu-latest'")}`,
     '    timeout-minutes: 30',
     '    steps:',
     '      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1',

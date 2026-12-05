@@ -94,6 +94,7 @@ this ADR:
    | pr_review | pull_requests:write | |
    | fix_verifier | contents:write, pull_requests:write, checks:read | statuses:read, workflows:write |
    | revert_pr | pull_requests:write | |
+   | pr_check (ADR 0116, amended 2026-12-05) | contents:read, pull_requests:read | checks:write (posts "Mushi check"; without it the console says so) |
    | ci_cost_fix | contents:write, pull_requests:write, workflows:write | |
    | sdk_upgrade | contents:write, pull_requests:write | |
 

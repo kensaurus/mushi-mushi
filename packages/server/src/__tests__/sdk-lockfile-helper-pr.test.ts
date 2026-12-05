@@ -71,7 +71,9 @@ describe('openLockfileHelperPr', () => {
     expect(created[0].files).toEqual([
       { path: '.github/workflows/mushi-sdk-lockfile.yml', contents: LOCKFILE_HELPER_WORKFLOW_YAML, reason: 'add the SDK lockfile workflow' },
     ])
-    expect(lockfileHelperPrBody()).toContain('change `runs-on` before merging')
+    expect(lockfileHelperPrBody()).toContain('unless the repository variable `LINUX_RUNNER` names your own runner')
+    // A repo that runs CI on its own machines never falls back to a billed hosted runner once the variable is set.
+    expect(LOCKFILE_HELPER_WORKFLOW_YAML).toContain("runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}")
   })
 
   it('a repo that already has the workflow gets no PR', async () => {

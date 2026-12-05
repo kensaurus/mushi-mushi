@@ -17,6 +17,7 @@ import { Badge, Btn, IntentDot, Tooltip } from '../ui'
 import { closedRowAction } from './reportRowAction'
 import { reportRowIntent } from '../../lib/actionIntent'
 import { variantChip } from './reportDisplayRows'
+import { SimilarReportsLink } from './SimilarReportsLink'
 import { useRowFlash } from '../../lib/useRowFlash'
 import { useStaggeredAppear } from '../../lib/useStaggeredAppear'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
@@ -62,6 +63,8 @@ interface Props {
   variantCount?: number
   /** Apps the group spans (canonical rows only). */
   appCount?: number
+  /** The group's `expand=` key: makes "+N similar" a link that opens the group. */
+  groupKey?: string
   /** Whether the canonical row's siblings are currently expanded. */
   expanded?: boolean
   /** True when this row is rendered as a variant under an expanded canonical. */
@@ -91,6 +94,7 @@ function ReportRowViewInner({
   dispatchBusy = false,
   variantCount,
   appCount = 1,
+  groupKey,
   expanded = false,
   isVariant = false,
   onToggleGroup,
@@ -264,7 +268,9 @@ function ReportRowViewInner({
                   <Badge tone="accent" className="shrink-0 cursor-help">reply</Badge>
                 </Tooltip>
               )}
-              {variantCount && variantCount > 1 && !isVariant && (
+              {variantCount && variantCount > 1 && !isVariant && groupKey ? (
+                <SimilarReportsLink groupKey={groupKey} variantCount={variantCount} appCount={appCount} expanded={expanded} />
+              ) : variantCount && variantCount > 1 && !isVariant && (
                 <Tooltip portal content={variantChip(variantCount, appCount).tooltip}>
                   <span className="shrink-0 whitespace-nowrap rounded-sm px-1.5 py-px text-2xs text-fg-muted cursor-help">
                     {variantChip(variantCount, appCount).label}

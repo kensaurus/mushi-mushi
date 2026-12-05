@@ -138,9 +138,11 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false })
   })
 
-  it('reads a project from before the dial off its old switch (on was "fixes on their own")', async () => {
+  // Until 2026-12-05 the old switch on read as 'confident', so apps drafted fixes on their own
+  // without anyone choosing it. A position nobody chose is now the safe one.
+  it('reads a project from before the dial as "when I ask", never "confident"', async () => {
     const { app } = setup({ settings: true })
-    expect((await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`)).body.data?.autofix_mode).toBe('confident')
+    expect((await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`)).body.data?.autofix_mode).toBe('on_request')
   })
 
   it('returns the saved dial position', async () => {

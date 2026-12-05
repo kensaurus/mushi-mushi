@@ -51,9 +51,26 @@ export function recheckKind(run: RecheckRun | null): { kind: RecheckKind; viewpo
   const viewport = /phone/i.test(run.device ?? '') ? 'phone' : 'desktop'
   const p = run.current_progress as { kind?: unknown; platform?: unknown } | null
   if (p?.kind === 'worker_capture' && p.platform === 'web') return { kind: 'signed_in', viewport }
-  if (run.platform === 'web' && run.mode === 'cloud' && run.start_url) return { kind: 'site', viewport }
-  if (run.platform && run.platform !== 'web') return { kind: null, why: 'Your last check was of the phone app. Mushi repeats website checks and signed-in pages only.' }
+  // "Check my site" runs are stored by the capture upload with mode 'local', so the progress kind names them.
+  if (!isPhoneCheck(run) && run.start_url && (p?.kind === 'site_check' || run.mode === 'cloud')) return { kind: 'site', viewport }
+  if (isPhoneCheck(run)) return { kind: null, why: 'Your only checks are of the phone app. Mushi repeats website checks and signed-in pages only: check your website once, and Mushi repeats that.' }
   return { kind: null, why: 'Your last check was a folder of screenshots, which Mushi cannot take again by itself. Check your website or its signed-in pages once, and Mushi repeats that.' }
+}
+
+/** Pure: a check of the phone app (Android or iOS), which a website re-check neither repeats nor waits on. */
+export function isPhoneCheck(run: Pick<RecheckRun, 'platform'>): boolean {
+  return !!run.platform && run.platform !== 'web'
+}
+
+/**
+ * Pure: the check "Check again after each deploy" repeats: the newest
+ * finished website check (signed out, signed in, or a folder, which says why
+ * it cannot repeat). A newer phone capture is another kind and does not hide
+ * it; with no website check at all, the newest check says why.
+ */
+export function recheckSource<T extends RecheckRun>(runs: T[]): T | null {
+  const done = runs.filter((r) => r.status === 'done')
+  return done.find((r) => !isPhoneCheck(r)) ?? done[0] ?? null
 }
 
 /** A production deploy Mushi saw. */

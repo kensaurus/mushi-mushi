@@ -55,11 +55,11 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   }, [load])
 
   const confirm = useCallback(
-    async (reason: string | undefined) => {
+    async (reason: string | undefined, note?: string) => {
       if (!pending) return
       setBusyKey(pending.key)
       try {
-        const out = await runPipelineAction(pending.action.action, pending.action.fixIds, reason, pending.action.reportIds)
+        const out = await runPipelineAction(pending.action.action, pending.action.fixIds, reason, pending.action.reportIds, note)
         setResult(out[0] ?? null)
         if (out.some((r) => r.ok)) toast.success(outcomeSummary(out))
         else toast.error(outcomeSummary(out))
@@ -123,7 +123,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
         <BlockedReasons item={item} actions={view.actions} testIdPrefix="report-fix" />
       </div>
       {pending && (
-        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r) => void confirm(r)} onCancel={() => setPending(null)} />
+        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n) => void confirm(r, n)} onCancel={() => setPending(null)} />
       )}
     </section>
   )

@@ -256,6 +256,7 @@ export async function readProjectHome(
   // Bugs only (ADR 0075 §7): machine guesses (code audit, rage clicks) have the Bugs page's Signals tab.
   const NOT_SAMPLE = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
   const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE)
+  // Home counts what reached the app: shipped through its own PR or a batch (2026-12-05).
   const mergedCount = () => db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', id)
   const started = performance.now()
   // When each section settled, in ms since the call began (it never throws: every section settles).
@@ -447,7 +448,7 @@ export async function readProjectHome(
         ).catch(() => null),
         rows<{ merged_at: string | null }>(
           'merged series',
-          db.from('fix_attempts').select('merged_at').eq('project_id', id).gte('merged_at', priorStart).order('merged_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
+          db.from('fix_attempts').select('merged_at:shipped_at').eq('project_id', id).gte('shipped_at', priorStart).order('shipped_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
         ).catch(() => null),
         rows<{ started_at: string | null }>(
           'sessions series',
@@ -459,8 +460,8 @@ export async function readProjectHome(
         count('reports prior 7d', reportCount().gte('created_at', priorStart).lt('created_at', weekStart)),
         count('critical 7d', reportCount().eq('severity', 'critical').gte('created_at', weekStart)),
         count('critical prior 7d', reportCount().eq('severity', 'critical').gte('created_at', priorStart).lt('created_at', weekStart)),
-        count('merged 7d', mergedCount().gte('merged_at', weekStart)),
-        count('merged prior 7d', mergedCount().gte('merged_at', priorStart).lt('merged_at', weekStart)),
+        count('merged 7d', mergedCount().gte('shipped_at', weekStart)),
+        count('merged prior 7d', mergedCount().gte('shipped_at', priorStart).lt('shipped_at', weekStart)),
         // Visits are optional (the SDK session tracker); no table or no rows hides the row.
         count('sessions 7d', sessions().gte('started_at', weekStart)).catch(() => null),
         count('sessions prior 7d', sessions().gte('started_at', priorStart).lt('started_at', weekStart)).catch(() => null),
@@ -488,8 +489,8 @@ export async function readProjectHome(
       const [reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, deploy] = await Promise.all([
         count('reports today', reportCount().gte('created_at', todayStart)),
         count('reports week', reportCount().gte('created_at', weekStart)),
-        count('merged today', mergedCount().gte('merged_at', todayStart)),
-        count('merged week', mergedCount().gte('merged_at', weekStart)),
+        count('merged today', mergedCount().gte('shipped_at', todayStart)),
+        count('merged week', mergedCount().gte('shipped_at', weekStart)),
         // One per pull request: a combined fix's children share its PR (ADR 0111).
         count('prs week', mergedCount().not('pr_url', 'is', null).is('combined_into', null).gte('created_at', weekStart)),
         // A row is one deploy check, not one deploy: count the versions the checks saw.

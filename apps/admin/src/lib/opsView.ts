@@ -337,28 +337,62 @@ export function unackedIds(items: readonly FeedThreadItem[], events: readonly Op
 }
 
 export interface NeedsLookView {
-  /** Unacknowledged urgent threads (a failed deploy, a failed release), newest first. */
+  /** Unacknowledged urgent events (a failed deploy, a failed release), newest first. A reply is here when that reply is urgent. */
   failures: FeedThreadItem[]
-  /** Unacknowledged warnings: their own group, never inside the red failures box. */
+  /** Unacknowledged warnings, never inside the red failures box. A reply is here when that reply is a warning. */
   warnings: FeedThreadItem[]
-  /** The one count the page shows for "needs a look": exactly the rows listed, follow-ups included. */
+  /** The one count the page shows for "needs a look": every unacknowledged urgent or warning under those headings. */
   count: number
 }
 
+/** An urgent or warning row that still needs someone. Info, resolved, and acknowledged rows do not. */
+function actionableLook(row: Pick<OpsEvent, 'severity' | 'acked_at'>): boolean {
+  return (row.severity === 'urgent' || row.severity === 'warn') && needsAck(row)
+}
+
 /**
- * Rows the Needs a look list draws: the opening event plus each follow-up under it.
- * A second failed build in the same thread is its own row with its own acknowledge,
- * so the heading counts it too.
+ * Rows under these headings that still need someone. Each row counts by its
+ * own severity, so an urgent reply under a warning counts, and so does a
+ * warning reply under a failure. A recovery or an already acknowledged reply
+ * stays in the thread without adding to the number.
  */
 export function lookRowCount(items: readonly FeedThreadItem[]): number {
-  return items.reduce((n, item) => n + 1 + item.thread.replies.length, 0)
+  return items.reduce((n, item) => {
+    const rows = [item.thread.event, ...item.thread.replies]
+    return n + rows.filter((row) => actionableLook(row)).length
+  }, 0)
+}
+
+/**
+ * One heading's rows. The opening event stays in its own severity's heading.
+ * An unacknowledged reply of the other severity is listed under that severity
+ * instead, so the heading count and the rows under it name the same events.
+ * A recovery or an acknowledged reply stays under the opening event.
+ */
+function headingItems(pinned: readonly FeedThreadItem[], severity: 'urgent' | 'warn'): FeedThreadItem[] {
+  const items: FeedThreadItem[] = []
+  for (const item of pinned) {
+    const opener = item.thread.event
+    if (opener.severity === severity) {
+      const replies = item.thread.replies.filter((row) => !(actionableLook(row) && row.severity !== severity))
+      // Keep the row's folded copies and its "last ended" note (ports #1309 round 2 onto them).
+      items.push({ ...item, thread: { ...item.thread, replies } })
+      continue
+    }
+    for (const row of item.thread.replies) {
+      if (row.severity === severity && needsAck(row)) {
+        items.push({ kind: 'thread', thread: { event: row, replies: [] }, ids: [row.id] })
+      }
+    }
+  }
+  return items.sort((a, b) => Date.parse(b.thread.event.occurred_at) - Date.parse(a.thread.event.occurred_at))
 }
 
 /** The "Needs a look" list and its count, from one source (arrangeFeed's pinned rows). */
 export function needsLookView(events: OpsEvent[]): NeedsLookView {
   const { pinned } = arrangeFeed(events)
-  const failures = pinned.filter((i) => i.thread.event.severity === 'urgent')
-  const warnings = pinned.filter((i) => i.thread.event.severity !== 'urgent')
+  const failures = headingItems(pinned, 'urgent')
+  const warnings = headingItems(pinned, 'warn')
   return { failures, warnings, count: lookRowCount(failures) + lookRowCount(warnings) }
 }
 

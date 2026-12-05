@@ -26,9 +26,10 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
     field: 'monthly_llm_budget_usd',
     label: 'Monthly AI budget ($)',
     help:
-      "All of this project's AI calls (triage, fixes, chat) stop once this calendar month's spend reaches it, and start again on the 1st. Calls on your own keys count too. Leave empty for no budget.",
+      "All of this project's AI calls (triage, fixes, chat) stop once this calendar month's spend reaches it, and start again on the 1st. Calls on your own keys count too. Leave it empty and AI spending has no monthly limit.",
     unit: 'usd',
-    placeholder: 'No budget',
+    // "No budget" read as "no spending allowed" (Screens check 2026-12-05).
+    placeholder: 'No monthly limit',
   },
   {
     field: 'autofix_max_spend_usd',

@@ -965,7 +965,7 @@ describe('security check routes', () => {
       expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('-- keep| create function public.f()')
     })
 
-    it('a database other apps share: the page hears who shares it, and no object can be set to remove', async () => {
+    it('a database other apps share: the page hears who shares it, and only its own objects can be set to remove', async () => {
       const mig = '-- object: public.f | keep\n-- drop| drop function if exists public.f();\ncreate function public.f() returns void language sql as $$ select 1 $$;'
       const target = { kind: 'drift', name: 'objects' }
       const ORG = '0000000a-0000-4000-8000-000000000000'
@@ -980,11 +980,19 @@ describe('security check routes', () => {
       const { a, audits } = app(db)
       const got = (await (await a.request(`/v1/admin/projects/${P}/security-check`)).json()) as { data: { sharedDatabase: unknown } }
       expect(got.data.sharedDatabase).toEqual({ apps: ['yen-yen'], elsewhere: 1 })
+      // A draft from before the scan sorted objects by owner has no owned list: nothing on it can be removed.
       const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Not ours' })
-      expect(res.status).toBe(409)
-      expect(((await res.json()) as { error: { code: string; message: string } }).error).toEqual({ code: 'SHARED_DATABASE', message: "This database is shared by yen-yen and 1 app in another workspace. Mushi can't tell which app owns these objects yet, so it won't drop any." })
+      expect(res.status).toBe(200)
+      const out = ((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results
+      expect(out).toEqual([expect.objectContaining({ outcome: 'skipped', detail: "This database is shared by yen-yen and 1 app in another workspace. Only objects Mushi can tell are this app's own can be removed. Not this app's own: public.f." })])
       expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toBe(mig)
-      expect(audits).toEqual([])
+      expect(audits.filter((x) => (x as unknown[])[3] === 'security_check.decided' && JSON.stringify(x).includes('"decision":"remove"'))).toEqual([])
+      // A sorted draft: this app's own object can be removed.
+      const env = report(db, 1).environment as { securityCheck: Record<string, unknown> }
+      report(db, 1).environment = { securityCheck: { ...env.securityCheck, facts: { owned: ['public.f'], sharedWith: ['yen-yen'] } } }
+      const ok = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Ours, unused' })
+      expect(((await ok.json()) as { data: { results: Array<{ outcome: string }> } }).data.results[0]!.outcome).toBe('chosen')
+      expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('-- object: public.f | remove')
       // Keeping them all (no object named) still works.
       expect((await post(a, { action: 'remove', reportIds: [R(1)], objects: [], reason: 'Keep' })).status).toBe(200)
       // Not shared: no line.
@@ -1050,6 +1058,29 @@ describe('security check routes', () => {
       ])
       expect(report(db, 1).status).toBe('fixing')
       expect(db.table('security_check_settings')).toEqual([])
+    })
+
+    // ADR 0090: a decision is recorded before it changes anything.
+    it('no audit row, no decision: the choice and the report stay as they were', async () => {
+      const db = makeFakeDb({ project_settings: [{ project_id: P, supabase_project_ref: REF }], security_check_settings: [], security_check_runs: [], reports: [secReport(1, { kind: 'table', name: 'catalog' })] } as never, {
+        autoId: true,
+        failWrite: (table, op) => (table === 'audit_logs' && op === 'insert' ? { code: '57P01', message: 'down' } : null),
+      })
+      const res = await post(app(db).a, { action: 'accept', reportIds: [R(1)], reason: 'Checked by hand' })
+      expect(res.status).toBe(503)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('AUDIT_UNAVAILABLE')
+      expect(report(db, 1).status).toBe('classified')
+      expect(db.table('security_check_settings')).toEqual([])
+    })
+
+    it('role matrix: a member and an admin decide, a viewer cannot; the audit row is written first', async () => {
+      for (const [role, status] of [['viewer', 403], ['member', 200], ['admin', 200]] as const) {
+        const db = seed({ reports: [secReport(1, { kind: 'table', name: 'catalog' })] })
+        const res = await post(app(db, role).a, { action: 'accept', reportIds: [R(1)], reason: 'Checked by hand' })
+        expect(res.status, role).toBe(status)
+        expect(db.table('audit_logs').filter((x) => x.action === 'security_check.decided'), role).toHaveLength(status === 200 ? 1 : 0)
+        expect(report(db, 1).status, role).toBe(status === 200 ? 'dismissed' : 'classified')
+      }
     })
 
     it('a failed save changes no report', async () => {

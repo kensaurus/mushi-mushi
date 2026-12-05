@@ -61,3 +61,11 @@ describe('fixNodes: the next step', () => {
     expect(step?.title).toBe('Check the weak spots, then retry')
   })
 })
+
+describe('fixNodes: a fix shipped inside a batch PR (2026-12-05)', () => {
+  it('names the batch PR, never "Fix merged" for its own closed PR', () => {
+    const shipped = failedAttempt({ status: 'completed', error: null, pr_url: 'https://github.com/o/r/pull/1695', pr_number: 1695, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-04T08:11:59Z', merged_via_pr_number: 1698, merged_via_pr_url: 'https://github.com/o/r/pull/1698' })
+    const node = fixNodes(report('fixed', shipped), true).find((n) => n.id === 'attempt')
+    expect(node).toMatchObject({ title: 'Fix shipped in PR #1698', state: 'done', href: 'https://github.com/o/r/pull/1698' })
+  })
+})

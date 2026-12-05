@@ -47,11 +47,12 @@ import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
 import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
-import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
+import { ScreensAutoCapture, type CaptureRetry } from '../components/screens/ScreensAutoCapture'
 import { ScreensSignedInCheck } from '../components/screens/ScreensSignedInCheck'
 import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
+import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -129,6 +130,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
   const [siteRetry, setSiteRetry] = useState<SiteRetry | null>(null)
   const [pickNonce, setPickNonce] = useState(0)
+  const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
 
   const set = (patch: Record<string, string | null>) => {
@@ -200,9 +202,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     openCheck(null, { view: 'add', retry: retryKind === 'files' ? '1' : null })
     if (retryKind === 'site' && failed.start_url) setSiteRetry({ url: failed.start_url, viewport: siteRetryViewport(failed), at: Date.now() })
     if (retryKind === 'pick') setPickNonce((n) => n + 1)
+    if (retryKind === 'capture') setCaptureRetry({ nonce: Date.now(), platform: failed.platform === 'ios' ? 'ios' : 'android', forRun: failed.local_run_id })
   }
   // Retrying, the line has done its job: the check's own progress (or the files) take over.
-  const showFailed = !siteRetry && !(view === 'add' && params.get('retry'))
+  const retriedCapture = !!captureRetry && captureRetry.forRun === failed?.local_run_id
+  const showFailed = !siteRetry && !retriedCapture && !(view === 'add' && params.get('retry'))
   const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={retry} /> : null
   const newest = data?.runs[0] ?? null
   const add = (
@@ -251,7 +255,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           />
           {/* Pages behind a sign-in, on a computer of the person's (ADR 0110). */}
           <ScreensSignedInCheck projectId={projectId} onOpen={(id) => { openCheck(id, { view: null, retry: null, site: null }); q.reload() }} />
-          <ScreensAutoCapture projectId={projectId} />
+          <ScreensAutoCapture projectId={projectId} retry={captureRetry} />
           <Card className="flex flex-col gap-4 p-4 sm:p-5">
             <div>
               <h3 className="text-base font-semibold text-fg">Add your own screenshots</h3>
@@ -375,7 +379,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {runningLine}
       {readyLine}
       {view === 'checks' ? (
-        <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
+        <PastChecks
+          projectId={projectId}
+          data={data!}
+          current={run.local_run_id}
+          appName={appName}
+          onOpen={(id) => openCheck(id, { view: null })}
+          onStalledChanged={(id, finished) => (finished ? openCheck(id, { view: null }) : q.reload())}
+        />
       ) : (
         <>
           {/* A check that stopped early says what it left out and why, with one "Check again". */}
@@ -485,7 +496,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`,
                 },
                 // R6: how often the review was right, from your marks on every check.
-                { key: 'accuracy', label: 'Accuracy', value: accuracy.value, detail: accuracy.detail },
+                { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
                 // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.
                 {
                   key: 'serious',
@@ -565,7 +576,22 @@ function comparable(r: UxScorecardRun): boolean {
  * and score (live walk 2026-12-01: rows read the same except their age).
  * Tick two to compare them side by side.
  */
-function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: string; data: ScreensData; current: string; appName: string; onOpen: (id: string) => void }) {
+function PastChecks({
+  projectId,
+  data,
+  current,
+  appName,
+  onOpen,
+  onStalledChanged,
+}: {
+  projectId: string
+  data: ScreensData
+  current: string
+  appName: string
+  onOpen: (id: string) => void
+  /** A folder review that lost its page was finished (open it) or stopped (reload). */
+  onStalledChanged: (id: string, finished: boolean) => void
+}) {
   const [ticked, setTicked] = useState<string[]>([])
   const [comparing, setComparing] = useState<[UxScorecardRun, UxScorecardRun] | null>(null)
   // A third tick replaces the oldest of the two.
@@ -612,7 +638,13 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
                 {r.partial ? ')' : ''}
               </span>
-              {typical != null ? <ScoreBadge score={typical} /> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
+              {typical != null ? (
+                <ScoreBadge score={typical} />
+              ) : r.upload?.stalled ? (
+                <Badge tone="warn">review stopped</Badge>
+              ) : r.status !== 'done' ? (
+                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge>
+              ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
               ) : (
@@ -620,6 +652,9 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
                   Open
                 </Btn>
               )}
+              {r.upload?.stalled ? (
+                <ScreensStalledReview projectId={projectId} runId={r.local_run_id} startedAt={r.started_at} appName={appName} upload={r.upload} onChanged={onStalledChanged} />
+              ) : null}
             </li>
           )
         })}

@@ -55,6 +55,8 @@ export interface CiRefreshResult {
   check_run_status?: string | null
   check_run_conclusion?: string | null
   merged_at?: string | null
+  /** Its change reached the default branch: own merge or a batch (2026-12-05). */
+  shipped_at?: string | null
   /** The merged PR a closed fix shipped in, once Mushi knows. */
   merged_via_pr_number?: number | null
   /** The answer to "It shipped in PR #N" (F1). */
@@ -92,7 +94,7 @@ export function describeCiRefresh(
 ): { tone: 'success' | 'error'; title: string; description?: string } {
   if (res.ok) {
     // A closed fix found inside a merged batch or release PR.
-    if (res.data?.merged_at && res.data.merged_via_pr_number) {
+    if ((res.data?.shipped_at ?? res.data?.merged_at) && res.data?.merged_via_pr_number) {
       return { tone: 'success', title: `Shipped in #${res.data.merged_via_pr_number}`, description: 'Its change is in that merged PR, so the bug is marked fixed.' }
     }
     const conclusion = res.data?.check_run_conclusion

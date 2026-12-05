@@ -196,6 +196,8 @@ export interface UxScorecardRun {
   siteCheck?: UxSiteCheckLine | null
   /** A phone capture's plan (R4): the screens it set out to take, of the screens the app is known to have (null before 2026-12-02). */
   appCapture?: { planned: number; known: number | null } | null
+  /** A folder's review, run by the page that uploaded it: `stalled` once that page closed part way (P-UP1; absent on an older server). */
+  upload?: { scored: number; total: number; stalled: boolean } | null
 }
 
 /** The version a website check read: from the site itself, or from the app's bug reports. */
@@ -294,7 +296,7 @@ export interface UxScorecardData {
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; facts?: unknown; shots?: string[] }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string

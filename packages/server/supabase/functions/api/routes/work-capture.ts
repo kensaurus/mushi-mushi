@@ -191,7 +191,9 @@ async function claimBranchCapture(
   deps: CaptureClaimDeps,
 ): Promise<{ claimId: string; target: BranchCaptureClaimTarget } | 'expired' | null> {
   if (now.getTime() - Date.parse(row.started_at) > BRANCH_CAPTURE_QUEUED_MS) {
-    await endCaptureRun(db, row.id, 'failed', 'No worker of this app took the capture within 3 hours. Press Score this fix\'s screens to try again.', now)
+    await endCaptureRun(db, row.id, 'failed', b.pr_check_id
+      ? 'No worker of this app took the capture within 3 hours. Press Check again on the pull request to try again.'
+      : 'No worker of this app took the capture within 3 hours. Press Score this fix\'s screens to try again.', now)
     return 'expired'
   }
   if (!host.takes || !host.takes.includes(BRANCH_CAPTURE_TAKE)) return null
@@ -207,7 +209,7 @@ async function claimBranchCapture(
   const pressed = (read ?? null) as { account_granted_by?: string | null; account_grant_until?: string | null } | null
   const { data: moved } = await db
     .from('ux_runs')
-    .update({ status: 'running', claim_id: claimId, detail: `Base and head of this fix on ${host.hostname}`.slice(0, 300), account_granted_by: null, account_grant_until: null, updated_at: now.toISOString() })
+    .update({ status: 'running', claim_id: claimId, detail: `Base and head of this ${b.pr_check_id ? 'pull request' : 'fix'} on ${host.hostname}`.slice(0, 300), account_granted_by: null, account_grant_until: null, updated_at: now.toISOString() })
     .eq('id', row.id)
     .eq('status', 'queued')
     .select('id')

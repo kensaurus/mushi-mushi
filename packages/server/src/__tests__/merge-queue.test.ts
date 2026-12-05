@@ -97,6 +97,31 @@ describe('checksView / conflictPrompt / queueLine', () => {
       ]),
     ).toEqual({ pending: 1, failed: ['required'], ran: ['required', 'lighthouse'] })
   })
+  // 2026-12-05: a cancelled required check read as green (neither failed nor pending).
+  it('a required check that was cancelled, stale or skipped is never green: pending, and named', () => {
+    const required = new Set(['gate'])
+    expect(checksView([{ name: 'gate', status: 'completed', conclusion: 'cancelled' }], required)).toEqual({ pending: 1, failed: [], ran: ['gate'], stopped: ['gate'] })
+    expect(checksView([{ name: 'gate', status: 'completed', conclusion: 'stale' }], required).stopped).toEqual(['gate'])
+    expect(checksView([{ name: 'gate', status: 'completed', conclusion: 'skipped' }], required)).toMatchObject({ pending: 1, stopped: ['gate'] })
+    // An advisory check that stopped holds nothing.
+    expect(checksView([{ name: 'gate', status: 'completed', conclusion: 'success' }, { name: 'lint', status: 'completed', conclusion: 'cancelled' }], required)).toEqual({ pending: 0, failed: [], ran: ['gate', 'lint'] })
+    // Without declared required checks a cancelled holding check waits, a skipped one is a skip.
+    expect(checksView([{ name: 'build', status: 'completed', conclusion: 'cancelled' }])).toMatchObject({ pending: 1, stopped: ['build'] })
+    expect(checksView([{ name: 'e2e', status: 'completed', conclusion: 'skipped' }]).pending).toBe(0)
+    // A re-run that passed is the newest run: green again.
+    expect(
+      checksView(
+        [
+          { id: 1, name: 'gate', status: 'completed', conclusion: 'cancelled', started_at: '2026-12-05T01:00:00Z' },
+          { id: 2, name: 'gate', status: 'completed', conclusion: 'success', started_at: '2026-12-05T02:00:00Z' },
+        ],
+        required,
+      ),
+    ).toEqual({ pending: 0, failed: [], ran: ['gate'] })
+    // The queue says why it waits.
+    expect(nextQueueStep(pr(), { pending: 1, failed: [], ran: ['gate'], stopped: ['gate'] })).toMatchObject({ do: 'wait', reason: expect.stringContaining('gate stopped without a result') })
+  })
+
   it('never waits for or fails on an advisory check, but still counts it as run', () => {
     const name = 'Compare @mushi-mushi/* to npm latest'
     expect(ADVISORY_CHECKS.has(name)).toBe(true)

@@ -5,7 +5,7 @@
  *          `sentry-ingest.ts` runs inside `api`, which sits at Supabase's
  *          deploy size limit (scripts/deploy-edge-function.test.mjs). The Ops
  *          emitter (ops-events / ops-format / ops-slack) would push it over,
- *          so this module POSTs the outcome to `api-ext`
+ *          so this module POSTs the outcome to `api-more` (api-ext before 2026-12-05)
  *          (`/v1/internal/ops/sentry`, service role only), which records it
  *          and posts to Slack for teams whose bot is on. Fire-and-forget
  *          under waitUntil; never throws, never delays Sentry intake.
@@ -48,12 +48,12 @@ function env(name: string): string | undefined {
   }
 }
 
-/** POST the outcome to api-ext under waitUntil. Never throws. */
+/** POST the outcome to api-more (the Ops hub's function since 2026-12-05) under waitUntil. Never throws. */
 export function forwardSentryOps(projectId: string, s: SentryOpsOutcome, fetchImpl: typeof fetch = fetch): Promise<void> {
   const url = env('SUPABASE_URL')
   const key = env('SUPABASE_SERVICE_ROLE_KEY')
   if (!url || !key || !shouldForwardSentry(s)) return Promise.resolve()
-  const p = fetchImpl(`${url.replace(/\/+$/, '')}/functions/v1/api-ext${OPS_SENTRY_PATH}`, {
+  const p = fetchImpl(`${url.replace(/\/+$/, '')}/functions/v1/api-more${OPS_SENTRY_PATH}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({ projectId, sentry: s }),

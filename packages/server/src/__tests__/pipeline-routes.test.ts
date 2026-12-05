@@ -290,6 +290,25 @@ describe('POST /v1/admin/pipeline/actions', () => {
     expect(calls).toEqual([])
   })
 
+  // ADR 0090: the audit row comes first for every pipeline action.
+  it('no audit row, no change: the PR stays open and in the queue', async () => {
+    const { app, db, calls } = setup()
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: unknown }).from = (table: string) =>
+      table === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: '57P01', message: 'down' } }) } : from(table)
+    const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Fixed by hand in #44' })
+    expect([res.status, res.body.error?.code]).toEqual([503, 'AUDIT_UNAVAILABLE'])
+    expect(calls).toEqual([])
+    expect(db.table('fix_merge_queue').find((q) => q.id === 'q1')?.state).toBe('queued')
+  })
+
+  it('the audit row names the app and the fixes, written once per app reached', async () => {
+    const { app, db } = setup()
+    await app.call('POST', '/v1/admin/pipeline/actions', { action: 'update_branch', fixIds: [F1, F3] })
+    const rows = db.table('audit_logs').filter((a) => a.resource_type === 'pipeline_action')
+    expect(rows.map((r) => [r.project_id, (r.metadata as { fixIds: string[] }).fixIds])).toEqual([[P1, [F1]], [P2, [F3]]])
+  })
+
   it('update branch is pinned to the head GitHub reports', async () => {
     const { app, calls } = setup()
     await app.call('POST', '/v1/admin/pipeline/actions', { action: 'update_branch', fixIds: [F1] })

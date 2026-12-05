@@ -185,17 +185,28 @@ export function probeRunSentence(rules: ReadonlyArray<{ state: string }>, result
   return `${parts.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
 }
 
+/** The tool-call probe held because a person said this endpoint runs no tools (grader and recount). */
+export const NO_TOOLS_HELD_REASON = 'No tool call in the reply, and you said this endpoint runs no tools on the server.'
+
 /**
  * A run's summary with each filed rule read again from its report now: a finding a person
  * accepted or closed since the run no longer reads "to fix", and the sentence says so.
  * `reports` maps report id to its status now; `accepted` holds the accepted keys.
+ * `noTools`: a person has since said the endpoint runs no tools, so a tool-call reply that
+ * asked them to search their logs (no call, no text-written call) now reads as held.
  */
-export function withCurrentRuleStates<S extends { rules: Array<{ key: string; reportId: string | null; state: string }>; results: Array<{ id: string; outcome: string }>; sentence: string; waiting?: string[] }>(
+export function withCurrentRuleStates<S extends { rules: Array<{ key: string; reportId: string | null; state: string }>; results: Array<{ id: string; outcome: string; rule?: string; reason?: string; excerpt?: string | null }>; sentence: string; waiting?: string[] }>(
   summary: S,
   reports: ReadonlyMap<string, string>,
   accepted: ReadonlySet<string>,
+  noTools = false,
 ): S {
   let changed = false
+  const results = summary.results.map((r) => {
+    if (!noTools || r.rule !== 'probe_tool_call' || r.outcome !== 'needs_you' || r.excerpt) return r
+    changed = true
+    return { ...r, outcome: 'not_reproduced', reason: NO_TOOLS_HELD_REASON }
+  })
   const rules = summary.rules.map((r) => {
     if (!(PROBE_TO_FIX_STATES as readonly string[]).includes(r.state)) return r
     const now = r.reportId ? reports.get(r.reportId) : undefined
@@ -205,5 +216,5 @@ export function withCurrentRuleStates<S extends { rules: Array<{ key: string; re
     return { ...r, state }
   })
   if (!changed) return summary
-  return { ...summary, rules, sentence: probeRunSentence(rules, summary.results, summary.waiting ?? []) }
+  return { ...summary, rules, results, sentence: probeRunSentence(rules, results, summary.waiting ?? []) }
 }

@@ -1,39 +1,48 @@
 /**
  * FILE: examples/e2e-dogfood/tests/connect-sdk-preview.spec.ts
  *
- * Admin-only guard: Connect page must render SdkInstallCard live preview
- * without stale @mushi-mushi/web prebundle import failures.
+ * Connect › 1. Report button › "Customize the report button" must render the
+ * SdkInstallCard live preview without an error boundary (a stale
+ * @mushi-mushi/web prebundle import once broke it), and the mock trigger must
+ * open the preview panel.
+ *
+ * Connect is three steps since ADR 0069 (2026-11-25); the widget preview and
+ * its settings sit folded inside step 1 ("closed on setup").
  */
 
-import { test, expect } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
+import { ADMIN_URL, E2E_PROJECT_ID, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
-const ADMIN_URL = (process.env.MUSHI_ADMIN_URL ?? 'http://127.0.0.1:6464').replace(/\/$/, '')
-const PROJECT_ID =
-  process.env.MUSHI_E2E_PROJECT_ID ?? '6e7e0c3a-a777-4f1e-a699-6515993cf3bd'
+async function openPreview(page: Page) {
+  await page.goto(`${ADMIN_URL}/connect?project=${E2E_PROJECT_ID}#connect-sdk`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 45_000,
+  })
+  const steps = page.getByTestId('connect-steps')
+  await expect(steps).toBeVisible({ timeout: 20_000 })
+  const step = steps.getByRole('button', { name: /^1\. Report button/ })
+  if ((await step.getAttribute('aria-expanded')) !== 'true') await step.click()
+  const customize = page.getByTestId('sdk-customize-toggle')
+  await expect(customize).toBeVisible({ timeout: 15_000 })
+  if ((await customize.getAttribute('aria-expanded')) !== 'true') await customize.click()
+}
 
 test.describe('Connect — SdkInstallCard live preview', () => {
-  test('renders widget preview without ErrorBoundary', async ({ page }) => {
-    await page.goto(`${ADMIN_URL}/connect?project=${PROJECT_ID}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 45_000,
-    })
+  test.beforeEach(async ({ page }, testInfo) => {
+    const reason = shouldSkipAdminUi()
+    if (reason) testInfo.skip(true, reason)
+    await seedConsoleSession(page)
+  })
 
-    await expect(page.getByRole('heading', { name: /Connect & Update/i })).toBeVisible({
-      timeout: 20_000,
-    })
+  test('renders widget preview without ErrorBoundary', async ({ page }) => {
+    await openPreview(page)
     await expect(page.getByText('Something broke on this page.')).toHaveCount(0)
-    await expect(page.getByText('Live preview', { exact: true })).toBeVisible()
-    await expect(
-      page.getByLabel('Live preview of the bug-capture widget in your app'),
-    ).toBeVisible()
+    await expect(page.getByLabel('Live preview of the issue-report widget in your app')).toBeVisible()
   })
 
   test('mock trigger toggles hub panel in preview', async ({ page }) => {
-    await page.goto(`${ADMIN_URL}/connect?project=${PROJECT_ID}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 45_000,
-    })
-
+    await openPreview(page)
     const trigger = page.getByRole('button', {
       name: 'Mock bug-capture trigger button — click to preview panel',
     })

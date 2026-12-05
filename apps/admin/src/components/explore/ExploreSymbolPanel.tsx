@@ -10,6 +10,7 @@ import { LAYER_COLORS, LAYER_LABELS } from './exploreLayers'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 import type { ExploreLayer, ExploreNode } from './exploreTypes'
 import { githubFileUrl } from './exploreGithub'
+import { componentReportsHref } from '../../lib/reportsListFilters'
 
 interface Props {
   node: ExploreNode | null
@@ -156,7 +157,7 @@ export function ExploreSymbolPanel({
   const lineCount = line_start != null && line_end != null ? line_end - line_start + 1 : null
   const fileStem = file_path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? ''
   const fileExt = file_path.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? ''
-  const reportLink = fileStem ? `/reports?component=${encodeURIComponent(fileStem)}` : null
+  const reportLink = fileStem ? componentReportsHref(fileStem) : null
   const complexity = fileComplexity(lineCount)
   const similarityQuery = symbol_name ?? (file_path.split('/').pop() ?? '')
 

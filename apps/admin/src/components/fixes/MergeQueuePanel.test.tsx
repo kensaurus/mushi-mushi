@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
   saved: [] as unknown[],
   rolledBack: [] as string[],
+  rollbackArgs: [] as unknown[][],
   removed: [] as string[],
   restored: [] as string[],
   success: vi.fn(),
@@ -24,8 +25,9 @@ vi.mock('../../lib/qualityGate', async (importOriginal) => {
   const actual = await importOriginal<typeof QualityGateLib>()
   return {
     ...actual,
-    rollbackRelease: async (id: string) => {
+    rollbackRelease: async (id: string, ...rest: unknown[]) => {
       mocks.rolledBack.push(id)
+      mocks.rollbackArgs.push(rest)
       return {
         ok: true,
         data: {
@@ -68,6 +70,12 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
 vi.mock('./QualityGateSettings', () => ({ QualityGateSettings: () => null }))
 
 import { MergeQueuePanel } from './MergeQueuePanel'
+
+function typeIn(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  setter.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -168,10 +176,39 @@ describe('MergeQueuePanel', () => {
     // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
+    // Turning it on asks why first (owner 2026-12-05): nothing is saved until a reason is given.
     await act(async () => sw.click())
-    expect(mocks.saved).toEqual([{ autoDecide: true }])
+    expect(mocks.saved).toEqual([])
+    const save = host.querySelector('[data-testid="auto-decide-why-save"]') as HTMLButtonElement
+    expect(save.textContent).toBe('Turn on')
+    expect(save.disabled).toBe(true)
+    await act(async () => typeIn(host.querySelector('#auto-decide-why-input') as HTMLInputElement, 'owner 2026-12-05: audit done'))
+    expect(save.disabled).toBe(false)
+    await act(async () => save.click())
+    expect(mocks.saved).toEqual([{ autoDecide: true, reason: 'owner 2026-12-05: audit done' }])
     expect(host.querySelector('[data-testid="auto-decide-note"]')?.textContent).toContain('up to 3 tries per bug')
     expect(host.querySelector('[data-testid="auto-decide-paused"]')).toBeNull()
+  })
+
+  it('pausing takes an optional reason, and the panel says who paused it, when and why', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true, autoDecideChange: { on: true, by: 'ke***@example.com', at: '2026-12-05T01:40:00Z', reason: 'trusted reviews' } }])
+    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain('Turned on by ke***@example.com')
+    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain(': trusted reviews.')
+    const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge approved fixes and close held ones"]') as HTMLButtonElement
+    await act(async () => sw.click())
+    const save = host.querySelector('[data-testid="auto-decide-why-save"]') as HTMLButtonElement
+    expect(save.textContent).toBe('Pause')
+    expect(save.disabled).toBe(false)
+    await act(async () => save.click())
+    expect(mocks.saved).toEqual([{ autoDecide: false }])
+
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false, autoDecideChange: { on: false, by: 'ke***@example.com', at: '2026-12-05T05:43:00Z', reason: 'owner 2026-12-05: pause auto-merge during the full pipeline audit' } }])
+    const by = host.querySelector('[data-testid="auto-decide-paused-by"]')!
+    expect(by.textContent).toContain('Paused by ke***@example.com on 5 Dec')
+    expect(by.textContent).toContain(': owner 2026-12-05: pause auto-merge during the full pipeline audit.')
   })
 
   it('"Merge without CI" is off by default and saves as one switch (ADR 0083)', async () => {
@@ -327,7 +364,7 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     mocks.rolledBack = []
     await render()
     await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }], [
-      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11, 12], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z' },
+      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11, 12], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z', merge_sha: 'fedcba9876543210' },
       { id: 't2', project_id: 'p1', repo: 'acme/app', pr_number: 51, state: 'testing', members: [13], attempt: 1, detail: null, created_at: '2026-12-04T02:00:00Z', updated_at: '2026-12-04T02:00:00Z', merged_at: null },
     ])
     expect(host.querySelector('[data-testid="release-t2"]')).toBeNull()
@@ -335,8 +372,17 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     await act(async () => start.click())
     expect(host.querySelector('[data-testid="release-t1-confirm"]')?.textContent).toContain("reverts this release's 2 fixes")
     expect(mocks.rolledBack).toEqual([])
-    await act(async () => (host.querySelector('[data-testid="release-t1-rollback-go"]') as HTMLButtonElement).click())
+    // Why, first (kept in the audit log); the merge commit the person saw goes with it.
+    const go = host.querySelector('[data-testid="release-t1-rollback-go"]') as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    const reason = host.querySelector('[data-testid="release-t1-reason"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(reason, 'Checkout broke after it')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => go.click())
     expect(mocks.rolledBack).toEqual(['t1'])
+    expect(mocks.rollbackArgs).toEqual([['Checkout broke after it', 'fedcba9876543210']])
     const result = host.querySelector('[data-testid="release-t1-result"]')!
     expect(result.querySelector('[data-testid="release-t1-result-headline"]')!.textContent).toContain('Revert pull request opened')
     expect([...result.querySelectorAll('[data-testid="release-t1-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'skipped'])

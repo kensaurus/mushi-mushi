@@ -224,9 +224,33 @@ broke something:
 
 | Sign | What Mushi Mushi does |
 | --- | --- |
-| CI fails on the merge commit (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
+| CI fails on the merge commit because of the fix (not a stopped test machine) | Marks the fix **regressed** and opens a revert PR |
 | The report is reopened | Marks the fix **regressed** and opens a revert PR |
 | A new report's stack trace names a file the fix changed | Flags the fix for you to look at |
+
+A failing check counts against the fix only when it passed on the last earlier
+commit that ran it and still fails on a later commit that holds the fix. When your
+default branch's rules require checks, only those count. With none required, a
+check whose result depends on when it runs (an audit, a scan, Dependabot) goes to
+a person instead. Mushi
+Mushi reads the results your CI already has; it re-runs nothing.
+
+- The check already failed before the merge, or passed on a later commit: it is
+  not the fix's. No revert PR; the fix shows **Check** with which commit says so.
+- No later commit has a result yet: Mushi Mushi waits and looks again. After a
+  day with no answer, a person decides.
+- A security fix is never reverted on its own: a fix for a finding from the
+  security check, a security advisory or scan, a PR labelled `security`, one that
+  names an advisory (GHSA or CVE), or one that raises a dependency's `>=` version
+  floor. A revert would let the vulnerable version back in, so a person decides.
+- A fix that shipped inside a batch PR with other changes (its own PR closed) is
+  never reverted on its own: a revert could undo the other changes too, so a
+  person decides.
+
+Each fix held this way is listed for a week under **Pipeline → What's stuck →
+Mushi held a revert: a person decides**, with the reason on its row. Read
+them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
+fix that did break something.
 
 Mushi Mushi never merges a revert PR by itself: a person does. If later commits
 changed the same files, Mushi Mushi opens no revert PR and tells you to revert by

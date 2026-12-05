@@ -80,7 +80,8 @@ describe('the capture workflow', () => {
       const wf = parse(y) as { concurrency: unknown; on: { repository_dispatch: { types: string[] } }; jobs: Record<string, Job> }
       expect(wf.concurrency).toBeTruthy()
       expect(wf.on.repository_dispatch.types).toEqual([CAPTURE_DISPATCH_EVENT])
-      expect(wf.jobs.android!['runs-on']).toBe("${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}")
+      // The app repos' workflows say this (2026-12-05): a regenerated file must not drop the Dependabot guard.
+      expect(wf.jobs.android!['runs-on']).toBe("${{ (github.actor != 'dependabot[bot]' && vars.LINUX_RUNNER) || 'ubuntu-latest' }}")
       expect(Object.keys(wf.jobs)).toEqual(ios ? ['android', 'ios'] : ['android'])
     }
   })

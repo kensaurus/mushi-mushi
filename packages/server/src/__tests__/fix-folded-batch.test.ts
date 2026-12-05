@@ -206,7 +206,11 @@ describe('linkShippedIn (a person says where it shipped)', () => {
     const { db: d, queries } = db()
     const { gh } = github()
     expect(await linkShippedIn(d as never, gh, ATTEMPT, 1339)).toEqual({ linked: true, release: { number: 1339, url: `https://github.com/${REPO}/pull/1339` } })
-    expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ pr_state: 'merged', merged_at: '2026-12-03T05:40:00.000Z' })
+    // Shipped in the batch, not merged: its own PR stays closed (2026-12-05 split).
+    const linked = findQueries(queries, 'fix_attempts', 'update')[0]!.payload as Record<string, unknown>
+    expect(linked).toMatchObject({ shipped_at: '2026-12-03T05:40:00.000Z', merged_via_pr_number: 1339, shipped_as_is: false })
+    expect(linked).not.toHaveProperty('merged_at')
+    expect(linked).not.toHaveProperty('pr_state')
     const [event] = findQueries(queries, 'fix_events', 'insert')
     expect(event!.payload).toMatchObject({ label: 'Shipped in #1339', payload: { evidence: 'confirmed' } })
   })

@@ -608,8 +608,11 @@ export interface SpendDownRadarKey {
   servedProjectIds: readonly string[]
   dispatchedToday: number
   lastSummary: SpendDownTick | null
-  /** Set when `no_app` is because another key of the same scope pays first. */
+  /** Why `no_app`, when Mushi can say (spend-down-db.ts keyProjects). */
   idleNote?: string | null
+  /** Which reason the note gives: another key pays first, the repo is out of reach, or the
+   *  apps draft fixes only when asked (the dial). No kind with a note reads as outranked. */
+  idleKind?: 'outranked' | 'reach' | 'dial' | null
 }
 
 const IDLE_WHY: Record<SpendDownIdleReason, string> = {
@@ -648,11 +651,15 @@ export function evaluateSpendDownIdle(keys: readonly SpendDownRadarKey[], now: D
       continue
     }
     const name = row.label?.trim() || 'unnamed'
-    const outranked = reasons.includes('no_app') && !!row.idleNote
-    const needsSetup = !outranked && (reasons.includes('no_app') || reasons.includes('autofix_off'))
-    const why = (r: SpendDownIdleReason) => (r === 'no_app' && row.idleNote ? row.idleNote : IDLE_WHY[r])
+    const noted = reasons.includes('no_app') && !!row.idleNote
+    const kind = noted ? (row.idleKind ?? 'outranked') : null
+    const outranked = kind === 'outranked'
+    const needsSetup = !noted && (reasons.includes('no_app') || reasons.includes('autofix_off'))
+    const why = (r: SpendDownIdleReason) => (r === 'no_app' && row.idleNote ? row.idleNote.replace(/\.$/, '') : IDLE_WHY[r])
     let fix = 'Nothing is left for this key to fix. Reports an agent already settled (already fixed, wrong repo) stay settled; a new open report is picked up on the next tick.'
     if (outranked) fix = 'Nothing to change on this key. It pays for those apps when the one ahead of it runs out or is removed.'
+    else if (kind === 'dial') fix = 'On an app this key pays for, set Settings > General > Fixes to "Draft fixes for confident diagnoses". An app whose position nobody chose drafts a fix only when you ask.'
+    else if (kind === 'reach') fix = "Give this key's Cursor account access to that repo (connect GitHub in Cursor). The next tick picks it up."
     else if (needsSetup) fix = 'Turn auto-fix on for an app this key already pays for and link that app\'s repo (Settings → General). Spend-down only dispatches where this key is the resolver\'s first pick.'
     findings.push({
       ruleId,

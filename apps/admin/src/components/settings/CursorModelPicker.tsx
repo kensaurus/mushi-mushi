@@ -57,7 +57,7 @@ export function CursorModelPicker({
   const list = models.data?.models ?? []
   const listReady = !models.loading && !models.error && models.data != null
   const selection = cursorModelSelection(value, list, listReady)
-  // Empty means the account default, so "Other" is local until an id is typed.
+  // Empty means the caller's emptyLabel (never Cursor's account default), so "Other" is local until an id is typed.
   // A new key starts over: an id the previous account lacked may be in this list.
   const [trackedKey, setTrackedKey] = useState(keyId)
   const [otherOpen, setOtherOpen] = useState(false)

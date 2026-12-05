@@ -67,6 +67,8 @@ import { prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts
 import { ciGithub, refreshFixCiInfra } from '../_shared/ci-jobs.ts'
 import type { FixCiInfra } from '../_shared/ci-infra.ts'
 import { leadAttemptId } from '../_shared/fix-together-fanout.ts'
+import { sweepPrChecks } from '../_shared/pr-check-db.ts'
+import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts'
 
 const log = rootLog.child('ci-sync')
 const app = new Hono()
@@ -377,14 +379,23 @@ app.post('/ci-sync', async (c) => {
   } catch (err) {
     log.warn('revert-pr phase failed', { error: err instanceof Error ? err.message : String(err) })
   }
+  // Phase 5 (ADR 0116): Mushi checks whose screens came back are finished and posted; one no worker took
+  // in 3 hours says Not checked and why, so a required check never hangs a merge.
+  let prChecks: Awaited<ReturnType<typeof sweepPrChecks>> | null = null
+  try {
+    prChecks = await sweepPrChecks(db as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() })
+  } catch (err) {
+    log.warn('pr-check phase failed', { error: err instanceof Error ? err.message : String(err) })
+  }
   log.info('ci-sync sweep complete', {
     processed: results.length,
     succeeded: results.filter((r) => r.ok).length,
     fixing,
     releaseShips: releaseShips ? { scanned: releaseShips.scanned, shipped: releaseShips.shipped.length } : null,
     reverts,
+    prChecks,
   })
-  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts } })
+  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts, prChecks } })
 })
 
 /** The token a release check reads GitHub with: the App installation of the PR's repo, else the stored token. */

@@ -50,7 +50,13 @@ describe('bulkClosedReason', () => {
 })
 
 describe('bulk route wiring', () => {
-  const bulk = routeBody("app.post('/v1/admin/reports/bulk', jwtAuth", 9000)
+  // The whole bulk route, up to the undo route that follows it. A fixed 9000-character window
+  // stopped short once the route kept a dismiss's note too (2026-12-05).
+  const bulkAt = REPORTS.indexOf("app.post('/v1/admin/reports/bulk', jwtAuth")
+  const undoAt = REPORTS.indexOf("app.post('/v1/admin/reports/bulk/:mutationId/undo'")
+  expect(bulkAt).toBeGreaterThan(-1)
+  expect(undoAt).toBeGreaterThan(bulkAt)
+  const bulk = REPORTS.slice(bulkAt, undoAt)
 
   it('validates, stores and announces the reason', () => {
     expect(bulk).toContain('bulkClosedReason(updates.status, body.reason)')

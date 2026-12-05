@@ -154,8 +154,10 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
 
     // Deploys only matter once merged; a failed read leaves the Live stage unknown, never the page broken.
     let deploys: TrailDeployRow[] = []
-    if (fix?.merged_at) {
-      const since = new Date(Math.min(Date.parse(fix.merged_at), deps.now().getTime() - 14 * 86_400_000)).toISOString()
+    // Shipped through its own PR or a batch (2026-12-05).
+    const shippedAt = fix?.shipped_at ?? fix?.merged_at ?? null
+    if (shippedAt) {
+      const since = new Date(Math.min(Date.parse(shippedAt), deps.now().getTime() - 14 * 86_400_000)).toISOString()
       const { data: d, error: dErr } = await db
         .from('deploy_observations')
         .select('observed_at, observed_version, ok')

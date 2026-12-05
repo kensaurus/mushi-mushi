@@ -11,7 +11,7 @@
  *          the console session, so no key has to be minted to add screens.
  */
 
-import { apiFetchMutate } from './supabase'
+import { apiFetch, apiFetchMutate } from './supabase'
 
 /** One upload's cap (POST /v1/ux/captures) and the bucket's own file cap. */
 const SCREENS_MAX_PER_UPLOAD = 60
@@ -477,6 +477,79 @@ export interface UploadProgress {
   step: UploadStep
   done: number
   total: number
+}
+
+/**
+ * Finish a folder's review whose page closed part way (P-UP1, live 2026-12-05:
+ * a 10-screen review stopped at 3 and read "checking now" for good). The
+ * check's GET gives each waiting page its facts and screenshot names; each is
+ * reviewed as the upload would have, then the causes are grouped and the check
+ * closes from the pages the server holds.
+ */
+export async function finishUploadReview(
+  projectId: string,
+  runId: string,
+  app: string,
+  onProgress: (p: UploadProgress) => void,
+): Promise<{ reviewed: number; errors: string[] }> {
+  const read = await apiFetch<{ run?: { started_at?: string } | null; rows?: Array<{ label?: string }>; unscored?: Array<{ label: string; status: string; facts?: unknown; shots?: string[] }> }>(
+    `/v1/admin/projects/${projectId}/ux-scorecard?run=${encodeURIComponent(runId)}`,
+  )
+  if (!read.ok) throw new Error(read.error?.message ?? 'The check could not be read. Try again.')
+  const waiting = (read.data?.unscored ?? []).filter((p) => p.status === 'pending' && p.facts && p.shots?.length)
+  const labels = [...(read.data?.rows ?? []).map((r) => r.label ?? ''), ...waiting.map((p) => p.label)].filter(Boolean)
+  const total = waiting.length
+  const errors: string[] = []
+  let reviewed = 0
+  let next = 0
+  onProgress({ step: 'reviewing', done: 0, total })
+  const worker = async () => {
+    while (next < waiting.length) {
+      const p = waiting[next++]!
+      const ask = () =>
+        apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
+          method: 'POST',
+          body: JSON.stringify({ facts: p.facts, shots: p.shots, app, other_pages: labels.filter((l) => l !== p.label) }),
+        })
+      let r = await ask()
+      if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()
+      if (!r.ok || !r.data?.score) errors.push(`${p.label}: ${r.error?.message ?? 'not reviewed'}`)
+      onProgress({ step: 'reviewing', done: ++reviewed, total })
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  onProgress({ step: 'grouping', done: total, total })
+  const grouped = await apiFetchMutate<{ causes?: unknown[] }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' })
+  if (!grouped.ok) errors.push(`grouping: ${grouped.error?.message ?? 'failed'}`)
+  const closed = await closeUploadReview(projectId, runId, 'done', read.data?.run?.started_at, grouped.ok ? (grouped.data?.causes ?? []) : [], grouped.ok ? null : `Grouping did not finish: ${grouped.error?.message ?? 'failed'}`)
+  if (!closed.ok) errors.push(`closing: ${closed.message}`)
+  onProgress({ step: 'done', done: total, total })
+  return { reviewed: total - errors.filter((e) => !e.startsWith('grouping') && !e.startsWith('closing')).length, errors }
+}
+
+/** Stop a folder's review that lost its page: it closes with the screens already reviewed, and gives back the budget it held. */
+export async function stopUploadReview(projectId: string, runId: string, startedAt?: string): Promise<{ ok: boolean; message: string }> {
+  return closeUploadReview(projectId, runId, 'stopped', startedAt, [], null)
+}
+
+async function closeUploadReview(projectId: string, runId: string, status: 'done' | 'stopped', startedAt: string | undefined, causes: unknown[], error: string | null): Promise<{ ok: boolean; message: string }> {
+  const r = await apiFetchMutate(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      status,
+      // Required by the sync; a folder's check has no address, so neither is written to it.
+      viewport: '1440x900',
+      scored_by: 'server',
+      started_at: startedAt ?? new Date().toISOString(),
+      finished_at: new Date().toISOString(),
+      error,
+      // Closes from the pages the server holds; pages never reviewed say "Not reviewed."
+      pages: [],
+      fromSaved: true,
+      causes,
+    }),
+  })
+  return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The check was not closed. Try again.' }
 }
 
 /**

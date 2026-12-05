@@ -67,7 +67,7 @@ interface StoryNode {
 const TECHNICAL_MAX_CHARS = 1500
 
 /** @internal Exported for unit tests only. */
-export function capTechnical(raw: string | null | undefined): string | null {
+function capTechnical(raw: string | null | undefined): string | null {
   const t = raw?.trim()
   if (!t) return null
   return t.length > TECHNICAL_MAX_CHARS ? `${t.slice(0, TECHNICAL_MAX_CHARS)}…` : t
@@ -415,7 +415,7 @@ export function buildStoryNodes(
     state: actState,
     headline: actHeadline,
     // When it landed, not when the last (perhaps failed) attempt ended.
-    at: status === 'fixed' ? fix?.merged_at ?? report.fixed_at ?? null : null,
+    at: status === 'fixed' ? fix?.shipped_at ?? fix?.merged_at ?? report.fixed_at ?? null : null,
     link: actLink,
   }
 

@@ -23,6 +23,8 @@ import {
   defaultSortDir,
   kpiTileFilter,
   reporterReportsHref,
+  componentReportsHref,
+  otherTabsMatch,
   sanitizeListFilters,
   statusChipCount,
   statusFilterLabel,
@@ -99,13 +101,38 @@ describe('Severity sort (#74)', () => {
 })
 
 describe('reporter links (item 233)', () => {
-  it('prefer the identified user, then the device token', () => {
-    expect(reporterReportsHref({ end_user_id: 'eu 1', reporter_token_hash: 'rk1_abc' })).toBe('/reports?end_user=eu%201')
-    expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: 'rk1_abc' })).toBe('/reports?reporter=rk1_abc')
+  // Every status (live walk 2026-12-05): the default Open tab hid a reporter's fixed and fixing bugs.
+  it('prefer the identified user, then the device token, on every status', () => {
+    expect(reporterReportsHref({ end_user_id: 'eu 1', reporter_token_hash: 'rk1_abc' })).toBe('/reports?end_user=eu%201&status=all')
+    expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: 'rk1_abc' })).toBe('/reports?reporter=rk1_abc&status=all')
   })
 
   it('give no link for a report without a reporter (was ?reporter=null)', () => {
     expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: null })).toBeNull()
+  })
+})
+
+// Live walk 2026-12-05: "View all reports filed against <component>" opened the Open tab, which
+// said "No reports match" while the component had 2 reports under Fixing.
+describe('component links', () => {
+  it('open the list on every status', () => {
+    expect(componentReportsHref('Checkout page')).toBe('/reports?component=Checkout%20page&status=all')
+    expect(resolveStatusParam('all')).toBe('')
+  })
+})
+
+describe('an empty list says when other tabs hold matches', () => {
+  it('counts the matches the status filter hides', () => {
+    expect(otherTabsMatch('open', '', { total: 2 })).toEqual({ total: 2, line: '2 reports match under other statuses.' })
+    expect(otherTabsMatch('fixed', '', { total: 1 })).toEqual({ total: 1, line: '1 report matches under other statuses.' })
+  })
+
+  it('says nothing on All, with none hidden, before the counts load, or under a severity chip', () => {
+    expect(otherTabsMatch('', '', { total: 2 })).toBeNull()
+    expect(otherTabsMatch('open', '', { total: 0 })).toBeNull()
+    expect(otherTabsMatch('open', '', null)).toBeNull()
+    // The counts lift the severity filter too, so they would not match what "All" then lists.
+    expect(otherTabsMatch('open', 'high', { total: 2 })).toBeNull()
   })
 })
 
@@ -126,6 +153,17 @@ describe('bulk confirm copy (#87)', () => {
     expect(close.body).toMatch(/a fix still running on one is stopped/)
     expect(close.body).toMatch(/already closed are skipped/)
     expect(close.confirmLabel).toBe('Close as fixed')
+  })
+
+  // Undo restores fields only; the dialog names what it cannot reverse.
+  it('names every side effect undo cannot reverse, and asks before "being fixed" too', () => {
+    const fixed = bulkConfirmCopy({ action: 'set_status', value: 'fixed' }, 2)
+    expect(fixed.body).toMatch(/linked GitHub, Linear, Jira and Sentry issues are marked resolved/)
+    expect(fixed.body).toMatch(/cannot take those messages back, reopen those issues or restart the fixes/)
+    expect(bulkConfirmCopy({ action: 'dismiss' }, 2).body).toMatch(/a fix still running on one is stopped/)
+    const fixing = bulkConfirmCopy({ action: 'set_status', value: 'fixing' }, 2)
+    expect(fixing.title).toBe('Mark 2 reports as being fixed?')
+    expect(fixing.body).toMatch(/told their bug was confirmed/)
   })
 })
 
@@ -242,10 +280,10 @@ describe('chip counts from the list (facets)', () => {
 describe('the line under the Bugs title', () => {
   it('counts where the rows came from, and never claims people ran into them', () => {
     const live = { backlog: 10, sentry: 2, check: 1 }
-    expect(bugsSourceLine(live)).toBe('0 from people · 2 from Sentry · 11 from checks and backlog')
+    expect(bugsSourceLine(live)).toBe('Of the 13 bugs listed: 0 reported by people · 2 from Sentry · 11 from checks and backlog')
     expect(bugsPurpose(live)).not.toMatch(/your users ran into/i)
-    expect(bugsPurpose(live)).toContain('0 from people')
-    expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('1 from people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
+    expect(bugsPurpose(live)).toContain('0 reported by people')
+    expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('Of the 3 bugs listed: 1 reported by people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
     expect(bugsPurpose(undefined)).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
   })

@@ -277,9 +277,14 @@ export interface BreakEvenInput {
   variable: { medianUsd: number; p90Usd: number | null; basis: string } | null
   payers: PayersNow
   conversion: ConversionInput
+  /** The owner marked the app as not sold (a free app, a portal): its cost counts, with no target. */
+  notSold?: boolean
 }
 
-export type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short'
+export type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short' | 'not_sold'
+
+/** Why an app marked not sold has no target. */
+export const NOT_SOLD_CAVEAT = 'Marked not sold: its cost counts in the team total, and it has no paying-customer target.'
 
 export interface BreakEvenResult {
   state: BreakEvenState
@@ -336,6 +341,7 @@ export function breakEven(input: BreakEvenInput): BreakEvenResult {
     installs: null,
     lines: net?.lines ?? [],
   }
+  if (input.notSold) return { ...base, state: 'not_sold', caveat: NOT_SOLD_CAVEAT, net: null, marginUsd: null, target: null, lines: [] }
   if (input.monthlyCostUsd === null) return { ...base, state: 'no_cost', marginUsd: null, target: null }
   if (!net) return { ...base, state: 'no_price', marginUsd: null, target: null }
 

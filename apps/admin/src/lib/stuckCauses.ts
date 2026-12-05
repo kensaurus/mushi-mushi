@@ -47,7 +47,7 @@ export interface StuckCause {
   setAside?: boolean
 }
 
-type Prefer = 'expire' | 'unexpire' | 'close_revert' | 'worker' | 'mark_fixed' | 'dismiss' | 'open'
+type Prefer = 'expire' | 'unexpire' | 'close_revert' | 'keep_fix' | 'worker' | 'mark_fixed' | 'dismiss' | 'open'
 
 interface CauseCopy {
   title: string
@@ -109,6 +109,11 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
     prefer: 'close_revert',
     hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on main. Merge one yourself on GitHub if its fix really broke something.',
   },
+  revert_held: {
+    title: 'Mushi held a revert: a person decides',
+    prefer: 'keep_fix',
+    hint: () => "Something went wrong after these fixes merged, but each row says why Mushi did not revert: the failing checks were not the fix's, it could not tell, it shipped inside a batch with other changes, or it is a security fix. Revert by hand only if the fix caused it.",
+  },
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
@@ -151,6 +156,8 @@ function confirmFor(action: PipelineAction, n: number, total: number): string {
       return `Close ${reportsWord(n)} as not a code bug and tell each reporter.${rest}`
     case 'unexpire':
       return `Put ${reportsWord(n)} back in the list, waiting for a fix, with the status each had.${rest}`
+    case 'keep_fix':
+      return `Keep ${n === 1 ? '1 fix' : `${n} fixes`}: Mushi does not revert ${n === 1 ? 'it' : 'them'}. Read each reason first; revert by hand on GitHub any fix that did break something. Undo puts them back.${rest}`
     case 'close_revert':
       return `Close ${n === 1 ? '1 revert pull request' : `${n} revert pull requests`} on GitHub without merging. The fixes they would undo stay on your main branch. The revert branches are kept. Undo reopens them.${rest}`
     default:
@@ -194,7 +201,7 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
   const run = (action: PipelineAction): StuckCause | null => {
     const a = pipelineAction(g, action)
     if (!a || a.kind !== 'pipeline') return null
-    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' }
+    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' || action === 'keep_fix' }
   }
 
   const prefer = copy?.prefer
@@ -244,6 +251,8 @@ export function doneVerb(action: CauseAction): string {
       return 'put back'
     case 'close_revert':
       return 'closed'
+    case 'keep_fix':
+      return 'kept'
     case 'mark_fixed':
       return 'closed as fixed'
     case 'dismiss':

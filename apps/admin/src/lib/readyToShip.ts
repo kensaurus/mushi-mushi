@@ -13,7 +13,8 @@
  */
 
 import { activeFindings, lastRunStopped, type SecurityCheckResponse } from './securityCheckView'
-import { activeAiFindings, CLI_COMMAND, type AiScanResponse } from './aiScanView'
+import { activeAiFindings, type AiScanResponse } from './aiScanView'
+import type { StatusWordState } from './statusWords'
 import type { AiProbesResponse } from './aiProbesView'
 import type { SecurityProofData } from './releaseShipView'
 
@@ -22,7 +23,7 @@ import type { SecurityProofData } from './releaseShipView'
  * partial: the check ran, but part of it did not (a check skipped, part of the repo, a probe
  * that waits or did not run). What it found stays in the detail; it never reads OK either.
  */
-export type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'partial' | 'not_checked'
+type ShipRowState = 'ok' | 'to_fix' | 'blocks' | 'needs_you' | 'partial' | 'not_checked'
 export type ShipRowId = 'supabase' | 'ai_scan' | 'probes' | 'proof' | 'quality'
 
 export interface ShipRow {
@@ -35,6 +36,10 @@ export interface ShipRow {
   href: string
   /** Why it is not checked, shown even when the page shows its own status line for the row. */
   note?: string
+  /** Not checked yet because it is running now: shown as its own row, never as "did not run". */
+  running?: boolean
+  /** Open findings below critical/high that this check found (to_fix, partial): the headline counts them. */
+  findings?: number
 }
 
 export interface QualityFixRow {
@@ -78,7 +83,7 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   const serious = active.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   if (serious) return { ...row, state: 'blocks', detail: `${plural(serious, 'critical or high finding')} open.` }
   // The latest run is the one still running (no finish time): never "Never scanned".
-  if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   if (d.lastRun?.status === 'error') return { ...row, state: 'not_checked', detail: lastRunStopped(d.lastRun) }
   const age = ageDays(d.lastRun?.finished_at ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: 'Never scanned. Press Scan now.' }
@@ -88,10 +93,11 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   }
   const skipped = d.lastRun?.summary?.notChecked?.length ?? 0
   if (skipped) {
-    const found = active.length ? `${plural(active.length, 'smaller finding')} to fix; ` : 'Nothing found in the checks that ran; '
-    return { ...row, state: 'partial', detail: `${found}${plural(skipped, 'check')} did not run (see "What this run checked").`, note: 'See "What this run checked" below for what to add.' }
+    // Why the checks did not run is said once, under "What this run checked" (2026-12-05).
+    const found = active.length ? `${plural(active.length, 'smaller finding')}. ` : 'Nothing found in the checks that ran. '
+    return { ...row, state: 'partial', findings: active.length, detail: `${found}${plural(skipped, 'check')} did not run.` }
   }
-  return active.length ? { ...row, state: 'to_fix', detail: `Nothing critical or high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
+  return active.length ? { ...row, state: 'to_fix', findings: active.length, detail: `${plural(active.length, 'smaller finding')}, nothing critical or high.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
 function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
@@ -101,6 +107,7 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   const active = activeAiFindings(d.findings ?? []).filter((f) => f.scanner !== 'endpoint_probes')
   const high = active.filter((f) => f.severity === 'high').length
   if (high) return { ...row, state: 'blocks', detail: `${plural(high, 'high finding')} open in your agent setup or model calls.` }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Scanning your repo now. The result appears here when it finishes.' }
   const age = ageDays(d.lastRun?.finishedAt ?? null, now)
   if (age === null) return { ...row, state: 'not_checked', detail: d.githubConnected ? 'Never scanned. Press Scan now.' : 'Connect GitHub, or run the CLI in your repo.', href: d.githubConnected ? '/security' : '/connect' }
   if (age > STALE_DAYS) {
@@ -110,11 +117,12 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   // A scan that read only part of the repo cannot stand for it (GitHub reads at most 300 source files).
   const complete = d.lastRun?.summary?.complete
   if (complete && Object.values(complete).some((c) => !c)) {
-    const partial = `The last scan read part of your repo. Run ${CLI_COMMAND} in CI to read all of it.`
-    const found = active.length ? `${plural(active.length, 'smaller finding')} to fix. ` : 'Nothing found in the part it read. '
-    return { ...row, state: 'partial', detail: `${found}${partial}`, note: partial }
+    // The command that reads all of it is shown once, in the AI and agents section (2026-12-05).
+    const partial = 'It read only part of your repo.'
+    const found = active.length ? `${plural(active.length, 'smaller finding')}. ` : 'Nothing found in the part it read. '
+    return { ...row, state: 'partial', findings: active.length, detail: `${found}${partial}`, note: partial }
   }
-  return active.length ? { ...row, state: 'to_fix', detail: `Nothing high; ${plural(active.length, 'smaller finding')} to fix.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
+  return active.length ? { ...row, state: 'to_fix', findings: active.length, detail: `${plural(active.length, 'smaller finding')}, nothing high.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
 
 function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): ShipRow {
@@ -127,7 +135,7 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const openProbe = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.scanner === 'endpoint_probes')
   if (openProbe.length) return { ...row, state: 'blocks', detail: `${plural(openProbe.length, 'probe finding')} open: your model followed a message it should not.` }
   if (!d.target) return { ...row, state: noModel ? 'ok' : 'not_checked', detail: noModel ? 'No code in your repo calls a model.' : 'Your model endpoint is not set up for probes.' }
-  if (d.running) return { ...row, state: 'not_checked', detail: 'Running now. The result appears here when it finishes.' }
+  if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   const last = d.lastRun
   const age = ageDays(last?.finishedAt ?? null, now)
   if (!last?.summary || age === null) return { ...row, state: 'not_checked', detail: d.target.proof ? 'Never run. Run the probes.' : `Prove you own ${d.target.host}, then run the probes.` }
@@ -135,7 +143,7 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const read = last.summary.results.filter((r) => r.outcome === 'needs_you').length
   if (read) return { ...row, state: 'needs_you', detail: `${plural(read, 'reply', 'replies')} for you to read.` }
   const waiting = d.target.waiting?.length ?? 0
-  if (waiting) return { ...row, state: 'partial', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for tomorrow (your endpoint's daily limit). Mushi sends ${waiting === 1 ? 'it' : 'them'} after ${(d.target.resumeAfter ?? '').slice(0, 10)} 00:00 UTC.` }
+  if (waiting) return { ...row, state: 'partial', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for your endpoint's daily limit to reset. Mushi sends ${waiting === 1 ? 'it' : 'them'} after midnight UTC.` }
   const notRun = last.summary.results.filter((r) => r.outcome === 'not_run').length
   // None ran: not checked. Some ran and held: partly checked.
   if (notRun) return { ...row, state: notRun === last.summary.results.length ? 'not_checked' : 'partial', detail: `${plural(notRun, 'probe')} did not run: ${last.summary.notChecked[0] ?? 'see the run'}` }
@@ -180,7 +188,8 @@ const URGENCY: ShipRowState[] = ['blocks', 'needs_you', 'to_fix', 'partial', 'no
 /** The most urgent row that is not OK, first in page order within its state. */
 function nextStep(rows: readonly ShipRow[]): ShipRow | null {
   for (const s of URGENCY) {
-    const r = rows.find((x) => x.state === s)
+    // A check that is running now needs nothing from you: another row of the same state goes first.
+    const r = rows.find((x) => x.state === s && !x.running) ?? rows.find((x) => x.state === s)
     if (r) return r
   }
   return null
@@ -195,15 +204,54 @@ export function readyToShip(inputs: ShipInputs): ShipVerdict {
     proofRow(inputs.proof),
     qualityRow(inputs.qualityFixes, inputs.qualityPolicy),
   ]
-  const n = (s: ShipRowState) => rows.filter((r) => r.state === s).length
   const next = nextStep(rows)
-  // Smaller findings never block, but the headline names them so "ready" is never read as "nothing to fix".
-  const smaller = n('to_fix') ? ` ${plural(n('to_fix'), 'check')} found smaller things to fix.` : ''
-  if (n('blocks')) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${plural(n('blocks'), 'check')} found something to fix.`, rows, next }
-  if (n('needs_you')) return { state: 'needs_you', tone: 'warn', headline: `Needs you: ${plural(n('needs_you'), 'check')} found something only a person can judge.${smaller}`, rows, next }
-  if (n('not_checked') || n('partial')) {
-    const gaps = [n('not_checked') ? `${plural(n('not_checked'), 'check')} did not run` : '', n('partial') ? `${plural(n('partial'), 'check')} ran in part` : ''].filter(Boolean).join(' and ')
-    return { state: 'not_proven', tone: 'info', headline: `Not proven ready: ${gaps}. Nothing that ran blocks shipping.${smaller}`, rows, next }
+  // The headline counts the words the rows show (shipRowWord), so its numbers always match the card
+  // (2026-12-05, ADR 0118: "1 check found something" sat above two "Needs you" rows). The verdict's
+  // state still follows ADR 0107: anything serious wins; any check not run in full is "Not proven".
+  const tally = shipTally(rows)
+  const serious = rows.some((r) => r.state === 'blocks')
+  const needsYou = rows.some((r) => r.state === 'needs_you')
+  const unproven = rows.some((r) => r.state === 'not_checked' || r.state === 'partial')
+  const smaller = rows.some((r) => shipRowWord(r) === 'needs_you')
+  if (serious) return { state: 'blocked', tone: 'danger', headline: `Not ready to ship: ${tally}.`, rows, next }
+  if (needsYou) return { state: 'needs_you', tone: 'warn', headline: `Not ready yet: ${tally}.`, rows, next }
+  if (unproven) return { state: 'not_proven', tone: smaller ? 'warn' : 'info', headline: `Not proven ready: ${tally}.`, rows, next }
+  // Smaller findings never block (ADR 0107), but the headline still counts the checks that found them.
+  return smaller
+    ? { state: 'ready', tone: 'warn', headline: `Ready to ship, nothing serious: ${tally}.`, rows, next }
+    : { state: 'ready', tone: 'ok', headline: `Ready to ship: all ${rows.length} checks OK, each run in the last 7 days.`, rows, next }
+}
+
+/**
+ * The card's rows as a count per word, in the words they show: "2 need you, 2 not checked, 1 OK".
+ * @internal Exported for tests.
+ */
+function shipTally(rows: readonly ShipRow[]): string {
+  const count = (w: StatusWordState) => rows.filter((r) => shipRowWord(r) === w).length
+  const you = count('blocks') + count('needs_you')
+  return [
+    you ? `${you} ${you === 1 ? 'needs' : 'need'} you` : '',
+    count('running') ? `${count('running')} running` : '',
+    count('not_checked') ? `${count('not_checked')} not checked` : '',
+    count('ok') ? `${count('ok')} OK` : '',
+  ].filter(Boolean).join(', ')
+}
+
+/** A row's one word (lib/statusWords.ts): OK, Needs you (red when it blocks), Not checked, Running. */
+export function shipRowWord(r: ShipRow): StatusWordState {
+  if (r.running) return 'running'
+  switch (r.state) {
+    case 'ok':
+      return 'ok'
+    case 'blocks':
+      return 'blocks'
+    case 'needs_you':
+    case 'to_fix':
+      return 'needs_you'
+    // Ran in part: its findings need you; with none it proves nothing yet.
+    case 'partial':
+      return r.findings ? 'needs_you' : 'not_checked'
+    case 'not_checked':
+      return 'not_checked'
   }
-  return { state: 'ready', tone: n('to_fix') ? 'warn' : 'ok', headline: `Ready to ship: every check ran in the last 7 days and nothing blocks.${smaller}`, rows, next }
 }

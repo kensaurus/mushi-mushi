@@ -13,6 +13,14 @@ export function getSessionId(): string {
     }
   }
 
+  return rotateSessionId();
+}
+
+/**
+ * Start a new session id for this tab (the old one ended: the tab sat idle past the session
+ * timeout). Reports and session events read it through getSessionId from then on.
+ */
+export function rotateSessionId(): string {
   const id = generateSessionId();
   cachedSessionId = id;
 

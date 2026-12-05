@@ -108,6 +108,25 @@ describe('DismissReportDialog', () => {
     )
   })
 
+  // Live walk 2026-12-05: saying why took a second step, a separate team note after the close.
+  it('"Anything to add?" goes with the close as closed_note, and says the reporter does not see it', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await render()
+    const field = document.body.querySelector('[data-testid="close-note"]') as HTMLInputElement
+    expect(field).not.toBeNull()
+    expect(document.body.textContent).toContain('Kept as a team note on the report. The reporter does not see it.')
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(field, '  covered by the redesign  ')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => button('Dismiss')?.click())
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/v1/admin/reports/r1',
+      expect.objectContaining({ body: JSON.stringify({ status: 'dismissed', closed_note: 'covered by the redesign' }) }),
+    )
+  })
+
   it('Keep / Cancel closes without a change', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     const { onClose } = await render()

@@ -570,6 +570,7 @@ function deps(over: Partial<FollowupDeps> = {}, headSha = HEAD): FollowupDeps & 
       calls.enqueueReview.push({ target, opts })
       return { queued: true }
     },
+    safety: async () => ({ allowed: true, tripped: [] }),
     ...over,
   }
 }
@@ -689,17 +690,47 @@ describe('review-followup worker', () => {
     expect(last.table('fix_events')).toEqual([expect.objectContaining({ label: 'Follow-up dispatched', detail: expect.stringContaining('last round on the escalation model') })])
   })
 
-  it('a model list that cannot be read waits; no model at all uses the account default', async () => {
+  it('a model list that cannot be read waits; no model at all waits too, never the account default', async () => {
     const db = seed()
     await runReviewFollowups(db as never, deps({ listModels: async () => { throw new CursorApiError(503, 'unavailable', 'down') } }))
     expect(rowOf(db)).toMatchObject({ status: 'queued', skip_reason: 'models_unavailable' })
 
+    // Neither the organization nor the app chose a model: no agent, and the console says why.
     const db2 = seed({ org: { review_followup_model: null } })
     const d2 = deps()
     await runReviewFollowups(db2 as never, d2)
     expect(d2.calls.listModels).toBe(0)
-    expect(d2.calls.create[0].input.model).toBeUndefined()
-    expect(rowOf(db2)).toMatchObject({ status: 'dispatched', model: null })
+    expect(d2.calls.create).toEqual([])
+    expect(rowOf(db2)).toMatchObject({ status: 'queued', skip_reason: 'no_model' })
+    expect(rowOf(db2).cursor_agent_id ?? null).toBeNull()
+
+    // The app's own model is used when the organization has none.
+    const db3 = seed({ org: { review_followup_model: null }, settings: { cursor_default_model: 'grok-4.7?reasoning_effort=xhigh' } })
+    const d3 = deps()
+    await runReviewFollowups(db3 as never, d3)
+    expect(d3.calls.create[0].input.model).toBeDefined()
+    expect(rowOf(db3)).toMatchObject({ status: 'dispatched' })
+  })
+
+  it('"Pause: Coding agents" or an open safety stop: the follow-up waits queued and no agent starts', async () => {
+    const asked: Array<string> = []
+    const paused = (projectId: string) => {
+      asked.push(projectId)
+      return Promise.resolve({ allowed: false as const, code: 'PROJECT_PAUSED' as const, reason: 'Coding agents are paused for this app.', stopId: null, tripped: [] })
+    }
+    const db = seed()
+    const d = deps({ safety: (_db, pid) => paused(pid) })
+    await runReviewFollowups(db as never, d)
+    expect(asked).toEqual([P1])
+    expect(d.calls.create).toEqual([])
+    expect(d.calls.listModels).toBe(0)
+    expect(rowOf(db)).toMatchObject({ status: 'queued', skip_reason: 'paused', error: 'Coding agents are paused for this app.' })
+
+    // Lifted: the same row starts its agent on the next tick.
+    const d2 = deps()
+    await runReviewFollowups(db as never, d2)
+    expect(d2.calls.create).toHaveLength(1)
+    expect(rowOf(db)).toMatchObject({ status: 'dispatched' })
   })
 
   it('409 agent_busy waits a tick; 409 agent_id_conflict adopts the existing agent', async () => {
@@ -1459,6 +1490,15 @@ describe('CI repair: worker', () => {
     })
     return Object.assign(d, { logs })
   }
+
+  it('a CI repair waits while coding agents are paused: no log read, no agent', async () => {
+    const db = mergeSeed([ciJob()])
+    const d = ciDeps({ safety: async () => ({ allowed: false, code: 'SAFETY_STOP', reason: 'A safety stop is open for this app.', stopId: 'stop-1', tripped: [] }) })
+    await runReviewFollowups(db as never, d)
+    expect(d.calls.create).toEqual([])
+    expect(d.logs).toEqual([])
+    expect(rowOf(db)).toMatchObject({ kind: 'ci_repair', status: 'queued', skip_reason: 'paused' })
+  })
 
   it('discovers a merge review with a CI code failure and sends one CI-repair agent', async () => {
     const db = mergeSeed([ciJob(), ciJob({ job_id: 7002, job_name: 'Unit tests', steps: [{ name: 'vitest', conclusion: 'failure' }] }), ciJob({ job_id: 7003, job_name: 'Docs', ci_kind: 'passed', conclusion: 'success' })])

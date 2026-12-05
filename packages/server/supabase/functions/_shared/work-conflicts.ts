@@ -71,7 +71,14 @@ export interface ConflictClaim {
  * conflict count Mushi read, the head it read, and no merge-queue tick
  * holding the row. Losing the second step deletes the claim and tries the next.
  */
-export async function claimConflict(db: Db, lane: ModeLane, now: Date, leaseUntil: string): Promise<{ claim: ConflictClaim } | { reason: string }> {
+export async function claimConflict(
+  db: Db,
+  lane: ModeLane,
+  now: Date,
+  leaseUntil: string,
+  /** The model and coding agent the claim runs with (ADR 0102): every claim names them. */
+  madeBy: { model: string | null; agent: string | null } = { model: null, agent: null },
+): Promise<{ claim: ConflictClaim } | { reason: string }> {
   if (!lane.repo) return { reason: 'This worker does not say which repository the lane\'s clone is. Update the Mushi CLI on the machine.' }
   const { data, error } = await db
     .from('fix_merge_queue')
@@ -106,11 +113,10 @@ export async function claimConflict(db: Db, lane: ModeLane, now: Date, leaseUnti
   })
   for (const row of free) {
     const attempt = attemptById.get(row.fix_attempt_id)!
-    const { data: inserted, error: insErr } = await db
-      .from('work_claims')
-      .insert({ kind: 'conflict', merge_queue_id: row.id, report_id: null, lane_id: lane.id, host_id: lane.host_id, project_id: lane.project_id, status: 'active', lease_until: leaseUntil, claimed_at: now.toISOString() })
-      .select('id')
-      .single()
+    const base = { kind: 'conflict', merge_queue_id: row.id, report_id: null, lane_id: lane.id, host_id: lane.host_id, project_id: lane.project_id, status: 'active', lease_until: leaseUntil, claimed_at: now.toISOString() }
+    let { data: inserted, error: insErr } = await db.from('work_claims').insert({ ...base, ...madeBy }).select('id').single()
+    // Before migration 20261204500000 the columns are missing: claim without them rather than stop the worker.
+    if (insErr?.code === '42703' || insErr?.code === 'PGRST204') ({ data: inserted, error: insErr } = await db.from('work_claims').insert(base).select('id').single())
     if (insErr?.code === '23505') continue
     if (insErr || !inserted) throw new Error(`conflict claim insert failed: ${insErr?.message ?? 'no row'}`)
     const claimId = (inserted as { id: string }).id

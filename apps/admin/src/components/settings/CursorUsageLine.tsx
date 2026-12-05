@@ -61,10 +61,14 @@ export function cursorUsageLine(
   const capFirst = key.usageCapFirst ?? DEFAULT_CAP
   const capOther = key.usageCapOther ?? DEFAULT_CAP
   const u = key.usage
-  const stops = `stops at ${capFirst}% / ${capOther}%`
+  // Say what each number is: "98% / 98%" read as a ratio, not as two caps.
+  const stops =
+    capFirst === capOther
+      ? `New fixes stop using it at ${capFirst}% used`
+      : `New fixes stop using it at ${capFirst}% used of Cursor's models and ${capOther}% of other models`
   if (!u || now - Date.parse(u.at) > 40 * 60_000) {
     const why = key.usageReadError ? `: ${READ_ERROR[key.usageReadError] ?? key.usageReadError}` : ' yet (within 10 minutes)'
-    return { tone: 'muted', text: `Usage meter: on, not read${why}. Until it is, this key counts as unknown. It ${stops}.`, meterOn: true }
+    return { tone: 'muted', text: `Usage meter: on, not read${why}. Until it is, this key counts as unknown. ${stops}.`, meterOn: true }
   }
   const pct = (n: number) => `${Math.round(n)}%`
   const used = u.first !== null && u.other !== null ? `Cursor's models ${pct(u.first)} used · Other models ${pct(u.other)} used` : `${pct(u.total ?? u.first ?? 0)} of the plan used`
@@ -73,7 +77,7 @@ export function cursorUsageLine(
   const onDemand = u.onDemand?.enabled ? ' On-demand billing is on, so it stops a point early.' : ''
   return {
     tone: full ? 'warn' : 'ok',
-    text: `${used} · ${resetWords(u.resetAt, now)} · ${stops}.${onDemand}${full ? ' At its cap: new fixes use another key until it resets.' : ''}`,
+    text: `${used} · ${resetWords(u.resetAt, now)}. ${stops}.${onDemand}${full ? ' At its cap: new fixes use another key until it resets.' : ''}`,
     meterOn: true,
   }
 }

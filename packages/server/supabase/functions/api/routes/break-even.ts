@@ -69,6 +69,8 @@ const appInputsSchema = z.object({
   stripeFxShare: fraction,
   category: z.enum(BENCHMARK_CATEGORIES),
   conversionOverride: z.number().finite().gt(0).max(1).nullable(),
+  /** The app is not sold (a free app, a portal): its cost counts, with no price and no target. Left out: keep what is stored. */
+  notSold: z.boolean().optional(),
 }).strict()
 
 const teamSchema = z.object({
@@ -218,6 +220,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
       stripe_fx_share: b.stripeFxShare,
       category: b.category,
       conversion_override: b.conversionOverride,
+      ...(b.notSold !== undefined ? { not_sold: b.notSold } : {}),
       updated_by: userId,
       updated_at: deps.now().toISOString(),
     }, { onConflict: 'project_id' })

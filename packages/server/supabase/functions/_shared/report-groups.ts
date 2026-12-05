@@ -50,3 +50,87 @@ export async function mergeReportGroups(
 
   return { ok: true, moved: (moved ?? []).length, reportCount: count }
 }
+
+export type GroupUnderResult =
+  | { ok: true; groupId: string; canonicalId: string }
+  | { ok: false; status: 400 | 404 | 500; message: string }
+
+/**
+ * "Same as another report" for a report the dedup never grouped: put it in
+ * the other report's group (made if that one has none), so it can close as a
+ * duplicate and its reporter follows the other report. Triage 2026-12-05:
+ * the close picker said "(group it first)" and the console had no way to
+ * group a report, so a person could not close an obvious duplicate.
+ */
+export async function groupUnderReport(
+  db: SupabaseClient,
+  input: { projectId: string; reportId: string; targetId: string },
+): Promise<GroupUnderResult> {
+  const { projectId, reportId, targetId } = input
+  if (targetId === reportId) return { ok: false, status: 400, message: 'A report cannot be the same as itself. Pick the other report.' }
+  const { data: target, error: targetErr } = await db
+    .from('reports')
+    .select('id, report_group_id, title, summary, description')
+    .eq('id', targetId)
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (targetErr) return { ok: false, status: 500, message: targetErr.message }
+  if (!target) return { ok: false, status: 404, message: 'That report is not in this app.' }
+  const t = target as { id: string; report_group_id: string | null; title: string | null; summary: string | null; description: string | null }
+
+  const { data: self, error: selfErr } = await db
+    .from('reports')
+    .select('report_group_id')
+    .eq('id', reportId)
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (selfErr) return { ok: false, status: 500, message: selfErr.message }
+  const oldGroupId = (self as { report_group_id?: string | null } | null)?.report_group_id ?? null
+
+  let groupId = t.report_group_id
+  let canonicalId = targetId
+  if (groupId) {
+    const { data: group, error: groupErr } = await db
+      .from('report_groups')
+      .select('canonical_report_id')
+      .eq('id', groupId)
+      .maybeSingle()
+    if (groupErr) return { ok: false, status: 500, message: groupErr.message }
+    const current = (group as { canonical_report_id?: string | null } | null)?.canonical_report_id ?? null
+    if (current && current !== reportId) {
+      canonicalId = current
+    } else {
+      // The group was led by the report being closed (or by nobody): the other report leads now.
+      const { error } = await db.from('report_groups').update({ canonical_report_id: targetId }).eq('id', groupId)
+      if (error) return { ok: false, status: 500, message: error.message }
+    }
+  } else {
+    const label = (t.title || t.summary || t.description || '').slice(0, 100)
+    const { data: made, error: makeErr } = await db
+      .from('report_groups')
+      .insert({ project_id: projectId, canonical_report_id: targetId, title: `Group: ${label}`, report_count: 1 })
+      .select('id')
+      .single()
+    if (makeErr || !made) return { ok: false, status: 500, message: makeErr?.message ?? 'group not made' }
+    groupId = (made as { id: string }).id
+    const { error } = await db.from('reports').update({ report_group_id: groupId }).eq('id', targetId).eq('project_id', projectId)
+    if (error) return { ok: false, status: 500, message: error.message }
+  }
+
+  const { error: moveErr } = await db
+    .from('reports')
+    .update({ report_group_id: groupId })
+    .eq('id', reportId)
+    .eq('project_id', projectId)
+  if (moveErr) return { ok: false, status: 500, message: moveErr.message }
+
+  for (const gid of new Set([groupId, oldGroupId].filter((g): g is string => Boolean(g)))) {
+    const { count, error: countErr } = await db
+      .from('reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_group_id', gid)
+    if (countErr || count == null) continue
+    await db.from('report_groups').update({ report_count: count, updated_at: new Date().toISOString() }).eq('id', gid)
+  }
+  return { ok: true, groupId, canonicalId }
+}

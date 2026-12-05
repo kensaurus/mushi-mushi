@@ -20,6 +20,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Input, Section } from '../ui'
+import { Details } from '../ui/Details'
 import { usePageData } from '../../lib/usePageData'
 import { CommandText } from './CommandText'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -32,6 +33,7 @@ import {
   AI_STATE_LABEL,
   aiStatusLine,
   CLI_COMMAND,
+  withoutScanCommand,
   acceptedNote,
   coverageLine,
   filedAiKeys,
@@ -211,9 +213,12 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           </p>
         )}
         {data.available && (
-          <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-cli">
-            In your repo or CI: <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code>. Only the rule, file and line are sent, never your code.
-          </p>
+          // The command, once on the page and out of the status lines (2026-12-05).
+          <Details className="mt-2" testId="ai-scan-cli" summary="Scan all of your repo from your own CI">
+            <p className="text-fg-secondary">
+              Run <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code> in your repo or CI. It reads every file; Scan now reads up to 300. Only the rule, file and line are sent, never your code.
+            </p>
+          </Details>
         )}
       </Section>
 
@@ -299,7 +304,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="ai-scan-not-checked">
               {run.notChecked.map((n) => (
                 <li key={n}>
-                  <CommandText text={n} />
+                  <CommandText text={withoutScanCommand(n)} />
                 </li>
               ))}
             </ul>

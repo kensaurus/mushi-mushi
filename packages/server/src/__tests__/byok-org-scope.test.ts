@@ -209,8 +209,11 @@ describe('key routes', () => {
     // Reviewed: keyStatusRows pairs the project query with a separate
     // organization query (ADR 0023) and the owners' universal keys (ADR 0031);
     // setup signals and fix truths read keys only through it (2026-11-30).
+    // Reviewed: ADR 0115 reads Supabase tokens only, which are never shared (isShareableProvider),
+    // so each app's own row is the whole answer (2026-12-05).
     const pairedWithOrgQuery = new Set([
       '_shared/byok-scope.ts',
+      'api/routes/supabase-token-reuse.ts',
     ])
     const offenders: string[] = []
     const walk = (dir: string) => {

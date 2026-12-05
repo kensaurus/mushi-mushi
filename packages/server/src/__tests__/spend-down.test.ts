@@ -323,11 +323,13 @@ describe('projectCapacity', () => {
  * `reports.lane` is a stored generated column (migration 20261130200000), so
  * every real row has it; the fake db does not compute it. Fill it the way the
  * column does (reportLane mirrors the expression), keeping an explicit value.
+ * Each report is also a sure diagnosis unless the test says otherwise: since
+ * 2026-12-05 an unsure one waits for a person, whoever sent it.
  */
 function withLane(tables: Record<string, unknown[]>): Record<string, unknown[]> {
   const reports = tables.reports as Array<Record<string, unknown>> | undefined
   if (!reports) return tables
-  return { ...tables, reports: reports.map((r) => ({ lane: reportLane(r as never), ...r })) }
+  return { ...tables, reports: reports.map((r) => ({ lane: reportLane(r as never), confidence: 0.9, ...r })) }
 }
 
 function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameters<typeof makeFakeDb>[1]> = {}) {
@@ -338,8 +340,8 @@ function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameter
         { id: P2, organization_id: ORG },
       ],
       project_settings: [
-        { project_id: P1, autofix_enabled: true, autofix_max_dispatches_per_day: 30 },
-        { project_id: P2, autofix_enabled: true, autofix_max_dispatches_per_day: 30 },
+        { project_id: P1, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30 },
+        { project_id: P2, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30 },
       ],
       project_repos: [{ project_id: P1 }, { project_id: P2 }],
       byok_keys: [
@@ -469,6 +471,33 @@ describe('runSpendDownForKey', () => {
       },
     })
     expect(calls.map((c) => c.reportId)).toEqual(['promoted'])
+  })
+
+  // 2026-12-05: a widget report gets no pass. An unsure diagnosis, or a report that says some
+  // content is wrong (a price, a translation…), waits for a person to queue it.
+  it('never dispatches an unsure diagnosis from the widget, or a content claim', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'widget' }
+    const db = seed({
+      reports: [
+        { ...row, id: 'unsure', component: 'u.ts', created_at: '2026-10-19T00:00:00Z', confidence: 0.4 },
+        { ...row, id: 'unknown', component: 'k.ts', created_at: '2026-10-19T00:00:00Z', confidence: null },
+        // stage2_content_claim is the select's alias of stage2_analysis->>contentClaim (the fake db returns whole rows).
+        { ...row, id: 'price', component: 'p.ts', created_at: '2026-10-19T00:00:00Z', stage2_content_claim: 'price' },
+        { ...row, id: 'hours', component: 'h.ts', created_at: '2026-10-19T00:00:00Z', summary: 'The opening hours on the shop page are wrong.' },
+        { ...row, id: 'sure', component: 's.ts', created_at: '2026-10-18T00:00:00Z', confidence: 0.9 },
+      ],
+      fix_dispatch_jobs: [],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => {
+        calls.push(input as never)
+        return { ok: true }
+      },
+    })
+    expect(calls.map((c) => c.reportId)).toEqual(['sure'])
   })
 
   // ADR 0095 (2026-12-04): a security finding a person set for later waits for its day.
@@ -713,8 +742,8 @@ describe('runSpendDownForKey and legacy keys', () => {
   it("skips an app whose legacy Integrations key comes before the shared key (ADR 0023)", async () => {
     const db = seed({
       project_settings: [
-        { project_id: P1, autofix_enabled: true, autofix_max_dispatches_per_day: 30, cursor_api_key_ref: 'vault://legacy' },
-        { project_id: P2, autofix_enabled: true, autofix_max_dispatches_per_day: 30 },
+        { project_id: P1, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30, cursor_api_key_ref: 'vault://legacy' },
+        { project_id: P2, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30 },
       ],
       byok_keys: [{ ...key(), vault_secret_id: 'v', priority: 100, test_status: 'ok' }],
     })
@@ -732,8 +761,8 @@ describe('runSpendDownForKey and legacy keys', () => {
   it('counts an app whose Integrations key Cursor refuses: dispatch skips that key, so the shared key pays there', async () => {
     const db = seed({
       project_settings: [
-        { project_id: P1, autofix_enabled: true, autofix_max_dispatches_per_day: 30, cursor_api_key_ref: 'vault://legacy' },
-        { project_id: P2, autofix_enabled: true, autofix_max_dispatches_per_day: 30 },
+        { project_id: P1, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30, cursor_api_key_ref: 'vault://legacy' },
+        { project_id: P2, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30 },
       ],
       byok_keys: [{ ...key(), vault_secret_id: 'v', priority: 100, test_status: 'ok' }],
     })

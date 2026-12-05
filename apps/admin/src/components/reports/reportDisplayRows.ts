@@ -91,3 +91,18 @@ export function variantChip(variantCount: number, appCount: number): { label: st
     tooltip: appCount > 1 ? `${reports} of the same bug, across ${appCount} apps` : `${reports} of the same bug`,
   }
 }
+
+/**
+ * The list's URL with one group opened, or closed again when it is open
+ * (`expand=` holds the open group keys). The "+N similar" link and the row's
+ * chevron both go through it, so the link lists exactly the rows it counts.
+ */
+export function toggleExpandParam(params: URLSearchParams, groupKey: string): URLSearchParams {
+  const next = new URLSearchParams(params)
+  const open = new Set((next.get('expand') ?? '').split(',').filter(Boolean))
+  if (open.has(groupKey)) open.delete(groupKey)
+  else open.add(groupKey)
+  if (open.size === 0) next.delete('expand')
+  else next.set('expand', [...open].join(','))
+  return next
+}

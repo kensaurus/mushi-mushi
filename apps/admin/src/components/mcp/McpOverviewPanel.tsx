@@ -37,6 +37,7 @@ export function McpOverviewPanel({
   keyMixShown = false,
 }: McpOverviewPanelProps) {
   const editors = connectedEditors(keys ?? [])
+  const heading = editors.length > 0 && editors.every((editor) => editor.connected) ? 'Connected editors' : 'Editors'
   const callPhrases = distinctCallPhrases(
     editors.map((e) => e.lastCallAt),
     formatRelative,
@@ -47,17 +48,21 @@ export function McpOverviewPanel({
     <div className="space-y-4">
       {showEditors && (
       <Card className="p-0" data-testid="mcp-connected-editors">
-        <h3 className="border-b border-edge-subtle px-3 py-2 text-xs font-semibold text-fg">Connected editors</h3>
+        <h3 className="border-b border-edge-subtle px-3 py-2 text-xs font-semibold text-fg">{heading}</h3>
         {keys == null ? (
           <p className="px-3 py-3 text-xs text-fg-muted">Reading your keys…</p>
         ) : editors.length === 0 ? (
           // The page header carries the one "Connect an editor" button.
           <p className="px-3 py-3 text-xs text-fg-muted">No editor has called Mushi Mushi from this app yet.</p>
         ) : (
-          <ul aria-label="Connected editors" className="divide-y divide-edge-subtle">
+          <>
+          {editors.every((editor) => !editor.connected) && (
+            <p className="px-3 pt-2 text-xs text-fg-secondary">No editor has called in the last 7 days.</p>
+          )}
+          <ul aria-label={heading} className="divide-y divide-edge-subtle">
             {editors.map((e, i) => (
               <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
-                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-ok" />
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${e.connected ? 'bg-ok' : 'bg-fg-faint'}`} />
                 <span className="min-w-0 flex-1 truncate text-sm text-fg">{e.name}</span>
                 <span className="shrink-0 text-2xs text-fg-muted">{e.canWrite ? 'Reads and fixes' : 'Reads only'}</span>
                 <time dateTime={e.lastCallAt} className="shrink-0 text-2xs text-fg-secondary">
@@ -66,6 +71,7 @@ export function McpOverviewPanel({
               </li>
             ))}
           </ul>
+          </>
         )}
       </Card>
       )}

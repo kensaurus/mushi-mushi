@@ -60,7 +60,7 @@ describe('stuckSummary', () => {
     expect(stuckSummary([])).toEqual([])
   })
 
-  it('marks each stuck row with a dot, not the sentence', () => {
+  it('marks each stuck row with a dot and two words, not the sentence', () => {
     act(() =>
       root.render(
         createElement(MemoryRouter, null, createElement(ProjectFolderTabRail, { projects: [{ ...project(1), ...stuck(10) }, project(2)], activeId: 'p1', onSelect: () => {} })),
@@ -71,6 +71,8 @@ describe('stuckSummary', () => {
     const visible = rail.cloneNode(true) as HTMLElement
     visible.querySelectorAll('.sr-only').forEach((n) => n.remove())
     expect(visible.textContent).not.toContain('Auto-fix stopped')
+    // The state in words beside the dot (Screens check 2026-12-05: "App-list status relies on colored dots").
+    expect(visible.querySelector('[data-testid="project-rail-stuck"]')!.textContent).toBe('fix stopped')
     expect(host.querySelector('[data-testid="projects-rail-stuck-summary"]')?.textContent).toBe('Auto-fix stopped on 1 app')
     // On the reports line, never alone on a line of its own (a stray dot, 2026-12-04).
     for (const mark of host.querySelectorAll('[data-testid="project-rail-stuck"]')) {

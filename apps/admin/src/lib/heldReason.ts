@@ -41,6 +41,8 @@ const CODE_WORDS: Record<string, string> = {
   head_moved: 'new commits',
   attempt_missing: 'fix gone',
   expired: 'waited too long',
+  paused: 'coding agents paused',
+  no_model: 'no model chosen',
 }
 
 /** A snake_case code in parentheses: "(key_used_up)". */

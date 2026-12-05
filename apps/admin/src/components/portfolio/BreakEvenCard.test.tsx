@@ -199,9 +199,10 @@ describe('BreakEvenCard', () => {
     const hints = container.querySelectorAll('[data-testid="break-even-binding"]')
     // Only the Supabase line carries a project; the Mushi AI line does not.
     expect(hints).toHaveLength(1)
-    expect(hints[0].textContent).toBe('Project abcdefghijklmnop · read 2026-11-13 · Wrong project? Change it in Connected sources')
-    // The Supabase cost line reads its project from the Supabase source in Connected sources (Spend tab).
-    expect(hints[0].querySelector('a')!.getAttribute('href')).toBe('/portfolio?tab=spend#portfolio-connectors')
+    expect(hints[0].textContent).toBe('Project abcdefghijklmnop · read 2026-11-13 · Wrong project? Change it in the app’s settings')
+    // The app's Supabase project is set in its own settings (Advanced → Your database); Connected sources has no
+    // Supabase source, so the old link to the Spend tab was a dead end.
+    expect(hints[0].querySelector('a')!.getAttribute('href')).toBe(`/settings?tab=general&project=${P1}#supabase`)
   })
 
   it('writes a deduction in the arithmetic as −$0.75, not $-0.75', async () => {
@@ -288,6 +289,74 @@ describe('BreakEvenCard', () => {
       prices: [{ amount: 450, currency: 'JPY', period: 'pack' }, { amount: 3.49, currency: 'USD', period: 'lifetime' }],
       tablePrefixes: ['al_', 'al2_'],
     })
+  })
+
+  it('says how to connect payers: which rail for this app, with a link to Connected sources, also on the total', async () => {
+    await render()
+    expect(cell('Beta', 'break-even-payers').getAttribute('title')).toContain('connect RevenueCat for App Store and Google Play sales')
+    await act(async () => {
+      button('How?', rowOf('Beta'))!.click()
+      await flush()
+    })
+    const how = container.querySelector('[data-testid="break-even-payers-connect"]')!
+    expect(how.textContent).toContain('To count paying customers, connect RevenueCat')
+    expect(how.textContent).not.toContain('Stripe')
+    expect(how.querySelector('a')!.getAttribute('href')).toBe('/portfolio?tab=spend#portfolio-connectors')
+    // A web-only app is pointed at Stripe instead.
+    mocks.data.value = { ...DATA, apps: [{ ...BETA, inputs: { ...BETA.inputs, mix: { appStore: 0, play: 0, stripe: 1 } } }], totals: { ...DATA.totals, payersNow: null } }
+    await render()
+    expect(cell('Beta', 'break-even-payers').getAttribute('title')).toMatch(/connect Stripe for web sales.*under Spend/)
+    const total = container.querySelector('[data-testid="break-even-total"]')!
+    expect(total.querySelector('a[href="/portfolio?tab=spend#portfolio-connectors"]')!.textContent).toBe('Not connected: connect')
+  })
+
+  it('runs the importer from the card: creates a write key shown once, and the commands carry the team id', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { key: 'mushi_testkey000' } })
+    await render()
+    const panel = container.querySelector('[data-testid="break-even-importer"]')!
+    expect(panel.textContent).toContain('Run the cost importer')
+    expect(panel.textContent).toContain(`--org ${ORG}`)
+    expect(panel.textContent).toContain('MUSHI_API_KEY=<your importer key>')
+    expect(panel.querySelector('[data-testid="break-even-importer-key"]')).toBeNull()
+    await act(async () => {
+      button('Create an importer key', panel)!.click()
+      await flush()
+    })
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/mcp/mint-org-key', { method: 'POST', body: JSON.stringify({ scopes: ['mcp:write'], label: 'cost-importer' }) })
+    expect(panel.querySelector('[data-testid="break-even-importer-key"]')!.textContent).toContain('mushi_testkey000')
+    expect(button('Create an importer key', panel)).toBeUndefined()
+  })
+
+  it('an app marked not sold reads Not sold with no target, the headline counts it, and the form saves the choice', async () => {
+    const gamma: BreakEvenApp = { ...BETA, name: 'Gamma', inputs: { ...BETA.inputs, notSold: true }, result: { ...BETA.result, state: 'not_sold', target: null, caveat: 'Marked not sold: its cost counts in the team total, and it has no paying-customer target.' } }
+    mocks.data.value = { ...DATA, apps: [ALPHA, gamma], totals: { ...DATA.totals, appsNotSold: 1, appsPriceAssumed: 0 } }
+    await render()
+    expect(cell('Gamma', 'break-even-target').textContent).toBe('Not sold')
+    expect(container.querySelector('[data-testid="break-even-headline"]')!.textContent).toContain('1 app not sold')
+    expect(container.querySelector('[data-testid="break-even-headline"]')!.textContent).not.toContain('assumed price')
+    await act(async () => {
+      button('How?', rowOf('Gamma'))!.click()
+      await flush()
+    })
+    expect(container.querySelector('[data-testid="break-even-price-source"]')!.textContent).toBe('Price: none: marked not sold, so this app has no target.')
+    expect(container.querySelector('[data-testid="break-even-payers-connect"]')).toBeNull()
+    const box = container.querySelector<HTMLInputElement>('[data-testid="break-even-not-sold"]')!
+    expect(box.checked).toBe(true)
+    await act(async () => {
+      box.click()
+      await flush()
+    })
+    await act(async () => {
+      button('Save', container.querySelector('[data-testid="break-even-price-form"]')!)!.click()
+      await flush()
+    })
+    expect(JSON.parse(String((mocks.apiFetch.mock.calls.at(-1)![1] as RequestInit).body))).toMatchObject({ notSold: false })
+  })
+
+  it('members get no importer key button', async () => {
+    mocks.data.value = { ...DATA, canEdit: false }
+    await render()
+    expect(container.querySelector('[data-testid="break-even-importer"]')).toBeNull()
   })
 
   it('asks for a bill or the estimator when there is no cost at all', async () => {

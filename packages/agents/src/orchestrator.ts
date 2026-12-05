@@ -250,9 +250,14 @@ export class FixOrchestrator {
     switch (agentName) {
       case 'cursor_cloud': {
         const apiKey = cursorSettings?.resolvedApiKey ?? ''
+        // No built-in model (it was composer-2.5): an agent never runs a model nobody chose.
+        const model = cursorSettings?.cursor_default_model?.trim()
+        if (!model) {
+          throw new Error('cursor_cloud agent requires a Cursor model: set Integrations → Cursor Cloud → Default model.')
+        }
         return new CursorCloudAgent({
           apiKey,
-          model: cursorSettings?.cursor_default_model ?? 'composer-2.5',
+          model,
           autoCreatePR: cursorSettings?.cursor_auto_create_pr ?? true,
           maxIterations: cursorSettings?.cursor_max_iterations ?? 1,
         })

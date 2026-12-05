@@ -41,7 +41,8 @@ export const LOCKFILE_HELPER_WORKFLOW_YAML = [
   "  lockfile:",
   "    # Never react to this workflow's own lockfile commit.",
   "    if: github.actor != 'github-actions[bot]'",
-  "    runs-on: ubuntu-latest",
+  "    # Your own runner? Set the repository variable LINUX_RUNNER to its label.",
+  "    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}",
   "    timeout-minutes: 10",
   "    steps:",
   "      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1",
@@ -111,7 +112,7 @@ export function lockfileHelperPrBody(): string {
     '',
     '- It runs only on pushes to `mushi/sdk-upgrade-**` branches, with `contents: write` and a 10-minute timeout.',
     '- It installs no dependencies and runs no package scripts.',
-    '- To run it on your own runner, change `runs-on` before merging.',
+    "- It runs on GitHub's runner unless the repository variable `LINUX_RUNNER` names your own runner.",
     '',
     `Docs: ${LOCKFILE_HELPER_DOCS_URL}`,
   ].join('\n')

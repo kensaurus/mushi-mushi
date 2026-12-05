@@ -55,6 +55,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { safetyCheck, type SafetyVerdict } from '../_shared/safety-stops.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
@@ -217,6 +218,11 @@ export interface FollowupDeps {
   fetchJobLog?: (token: string, repo: string, jobId: number) => Promise<string | null>
   /** CI repair: names of the checks failing on the base branch's latest commit; null when unreadable. */
   baseFailingChecks?: (token: string, ref: GithubRepoRef, baseRef: string) => Promise<Set<string> | null>
+  /**
+   * "Pause: Coding agents" and the app's safety stops (ADR 0092). A follow-up
+   * or CI repair pushes to the PR branch, so it asks as a fix does.
+   */
+  safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict>
 }
 
 export type FollowupOutcome =
@@ -324,6 +330,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     fetchJobLog:
       deps.fetchJobLog ?? ((token, repo, jobId) => fetchJobLogTail(ciGithub(token, 1), repo, jobId)),
     baseFailingChecks: deps.baseFailingChecks ?? fetchFailingCheckNames,
+    safety: deps.safety ?? ((d, pid) => safetyCheck(d, pid, 'fix', { log })),
   }
 }
 
@@ -594,6 +601,10 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   })
   if (gate.action !== 'dispatch') return finish(gate)
   const isCiRepair = gate.kind === 'ci_repair'
+  // Paused, or a safety stop is open: wait (the row stays queued) before any
+  // key, model or GitHub call is spent. Both findings rounds and CI repairs.
+  const safety = await d.safety(db, row.project_id)
+  if (!safety.allowed) return wait('paused', safety.reason)
 
   // The key that pays, then the model it may run (fail closed).
   const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
@@ -619,6 +630,9 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
     priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
   })
+  // No model anywhere: refuse rather than let Cursor run its account default
+  // (which may be a cheaper model than the one the app chose).
+  if (!spec) return wait('no_model')
   let model: string | null = null
   if (spec) {
     let models: CursorModelInfo[] | null = null
