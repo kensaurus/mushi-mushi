@@ -228,7 +228,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
     return jsonError(
       c,
       'PROOF_FAILED',
-      `The token saved for ${sourceApp.name ?? 'that app'} cannot read Supabase project ${ref}, so Mushi did not save it here. ${proof.detail} Add a token that includes this project.`,
+      `The token saved for ${sourceApp.name ?? 'that app'} does not reach ${ref}, so Mushi did not save it here. Create a read-only token that includes ${target.name ?? 'this app'}'s Supabase project (${ref}) in Supabase › Account › Access tokens, then paste it here under Supabase (read-only) › Add key.`,
       422,
       { httpStatus: proof.httpStatus },
     )

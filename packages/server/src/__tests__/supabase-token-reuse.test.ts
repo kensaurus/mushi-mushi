@@ -175,8 +175,7 @@ describe('reusing a saved token', () => {
     expect(res.status).toBe(422)
     const body = (await res.json()) as { error: { code: string; message: string } }
     expect(body.error.code).toBe('PROOF_FAILED')
-    expect(body.error.message).toContain(`cannot read Supabase project ${TARGET_REF}`)
-    expect(body.error.message).toContain('Add a token that includes this project.')
+    expect(body.error.message).toBe(`The token saved for glot.it does not reach ${TARGET_REF}, so Mushi did not save it here. Create a read-only token that includes tsumagoi's Supabase project (${TARGET_REF}) in Supabase › Account › Access tokens, then paste it here under Supabase (read-only) › Add key.`)
     expect(JSON.stringify(body)).not.toContain(TOKEN)
     expect(stored(db)).toHaveLength(0)
     expect(targetKeys(db)).toHaveLength(0)

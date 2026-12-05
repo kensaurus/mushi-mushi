@@ -99,10 +99,10 @@ describe('pressing it', () => {
 
   it('a refused proof shows the server’s reason beside the button, and nothing is saved', async () => {
     mocks.data = base()
-    mocks.apiFetch.mockResolvedValue({ ok: false, error: { code: 'PROOF_FAILED', message: 'The token saved for glot.it cannot read Supabase project trlzfrwhqhznkdxttnaq, so Mushi did not save it here.' } })
+    mocks.apiFetch.mockResolvedValue({ ok: false, error: { code: 'PROOF_FAILED', message: 'The token saved for glot.it does not reach trlzfrwhqhznkdxttnaq, so Mushi did not save it here.' } })
     const onSaved = render()
     await act(async () => button()!.click())
-    expect(host.textContent).toContain('cannot read Supabase project trlzfrwhqhznkdxttnaq, so Mushi did not save it here.')
+    expect(host.textContent).toContain('does not reach trlzfrwhqhznkdxttnaq, so Mushi did not save it here.')
     expect(onSaved).not.toHaveBeenCalled()
   })
 })
