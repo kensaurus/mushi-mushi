@@ -22,6 +22,7 @@
  *   expect(comprehensionProblems(container)).toEqual([])
  */
 
+import { RAW_ID_PATTERNS, SENTENCE_MIN_WORDS, sentenceKey, splitSentences } from './comprehensionRules'
 import { STATUS_WORDS } from './statusWords'
 
 /** Elements that start a new line of text when read. */
@@ -62,32 +63,42 @@ export function visibleText(root: Element): string {
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length
 
-/** Sentences of 6+ words that end in . ! or ? and appear more than once. */
+/**
+ * Sentences of 6+ words that end in . ! or ? and appear more than once. Splitting
+ * and "the same sentence" are the shared rules (comprehensionRules.ts, also read by
+ * Mushi check on every pull request): case and closing punctuation make no difference.
+ */
 export function repeatedSentences(text: string, allow: readonly RegExp[] = []): string[] {
-  const seen = new Map<string, number>()
-  for (const line of text.split('\n')) {
-    // A sentence ends at . ! or ? before a space, a quote or the end of the line.
-    for (const raw of line.split(/(?<=[.!?])\s+/)) {
-      const s = raw.trim()
-      if (!/[.!?]["”’)]?$/.test(s) || words(s) < 6) continue
-      if (allow.some((re) => re.test(s))) continue
-      seen.set(s, (seen.get(s) ?? 0) + 1)
-    }
+  const seen = new Map<string, { first: string; n: number }>()
+  for (const s of splitSentences(text)) {
+    if (!/[.!?]["”’)]?$/.test(s) || words(s) < SENTENCE_MIN_WORDS) continue
+    if (allow.some((re) => re.test(s))) continue
+    const key = sentenceKey(s) ?? s
+    const hit = seen.get(key)
+    if (hit) hit.n += 1
+    else seen.set(key, { first: s, n: 1 })
   }
-  return [...seen].filter(([, n]) => n > 1).map(([s, n]) => `${n}x "${s}"`)
+  return [...seen.values()].filter(({ n }) => n > 1).map(({ first, n }) => `${n}x "${first}"`)
 }
 
-const RAW_ID_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
-  // public.table.policy, auth.users.id: a schema-qualified SQL name (the drift list's rows).
-  { name: 'SQL name', re: /\b(?:public|auth|storage|extensions|graphql_public|realtime|vault)\.[A-Za-z_][\w$]*\.[A-Za-z_][\w$]*/g },
-  { name: 'UUID', re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi },
-  { name: 'CLI command', re: /\b(?:npx|pnpm dlx|npm exec|bunx)\s+[@\w][\w@/.-]*/g },
+/**
+ * The kinds of raw identifier a rendered page keeps in developer details, picked from
+ * the shared list Mushi check reads in a diff. The live walk found these three on
+ * pages; the diff check also reads hashes, API paths, snake_case keys and error codes.
+ */
+const PAGE_RAW_IDS: ReadonlyArray<{ id: string; name: string }> = [
+  { id: 'sql-name', name: 'SQL name' },
+  { id: 'uuid', name: 'UUID' },
+  { id: 'cli', name: 'CLI command' },
 ]
 
 /** Raw identifiers and commands a person sees outside a closed <details>. */
 export function rawIdentifiers(text: string): string[] {
   const found: string[] = []
-  for (const { name, re } of RAW_ID_PATTERNS) {
+  for (const { id, name } of PAGE_RAW_IDS) {
+    const pattern = RAW_ID_PATTERNS.find((p) => p.id === id)
+    if (!pattern) throw new Error(`comprehensionRules.ts has no raw-id kind "${id}"`)
+    const re = new RegExp(pattern.re.source, pattern.re.flags.includes('g') ? pattern.re.flags : `${pattern.re.flags}g`)
     for (const m of text.matchAll(re)) found.push(`${name}: ${m[0]}`)
   }
   return found

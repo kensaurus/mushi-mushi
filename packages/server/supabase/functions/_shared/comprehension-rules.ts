@@ -52,7 +52,11 @@ export const RAW_ID_PATTERNS: ReadonlyArray<{ id: string; what: string; re: RegE
   { id: 'error-code', what: 'an error code', re: /\b[A-Z][A-Z0-9]{1,}(?:_[A-Z0-9]+){1,}\b/ },
 ]
 
-/** Every raw identifier in a piece of visible text: what it is and the text that matched. */
+/**
+ * Every raw identifier in a piece of visible text: what it is and the text that matched.
+ * Read by Mushi check (server copy); the console guard picks its kinds from RAW_ID_PATTERNS.
+ * @public
+ */
 export function rawIdentifiersIn(text: string): Array<{ id: string; what: string; match: string }> {
   const out: Array<{ id: string; what: string; match: string }> = []
   for (const p of RAW_ID_PATTERNS) {
@@ -64,18 +68,15 @@ export function rawIdentifiersIn(text: string): Array<{ id: string; what: string
 
 /** The one set of words for the state of a check, a verdict or a stage (console status words). */
 export const STATUS_WORDS: readonly string[] = ['OK', 'Needs you', 'Not checked', 'Running']
-/** A connection keeps ConnectionStatus' five words. */
-export const CONNECTION_WORDS: readonly string[] = ['Working', 'Needs attention', 'Expires in', 'Not connected', 'Not checked yet']
 
 /**
  * Words for one status. Two words of one group in one file are two
- * vocabularies for the same thing ("Working" beside "Healthy").
+ * vocabularies for the same thing ("Working" beside "Healthy"). Read by Mushi check
+ * (server copy); a rendered page is held to STATUS_WORDS instead.
+ * @public
  */
 export const STATUS_SYNONYMS: ReadonlyArray<{ state: string; words: readonly string[] }> = [
   { state: 'working', words: ['Working', 'Healthy', 'Passing', 'Operational', 'All good', 'Up and running'] },
   { state: 'needs attention', words: ['Needs attention', 'Broken', 'Unhealthy', 'Failing', 'Needs action'] },
   { state: 'not checked yet', words: ['Not checked yet', 'Unknown', 'Unverified', 'Not verified', 'Unchecked'] },
 ]
-
-/** Status words retired by the design system: a page never shows them as a status. */
-export const RETIRED_STATUS_WORDS: readonly string[] = ['Healthy', 'Unhealthy', 'Partly checked', 'To fix', 'Blocks', 'Degraded', 'Validation needed', 'Active', 'Inactive']
