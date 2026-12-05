@@ -24,8 +24,7 @@
  *          the public free Production Check and
  *          scoreboard (docs /check and /proof, GTM plan November 2026), and the
  *          cookieless landing page-view count with the daily GTM scorecard
- *          (landing-visits.ts), the design CI push and recipe drift
- *          (recipe-ingest.ts) and the org's bill imports (spend-ledger.ts),
+ *          (landing-visits.ts), the org's bill imports (spend-ledger.ts),
  *          the org's accounts and domains register (accounts-register.ts, 2026-11-18),
  *          the Ops hub (ops.ts: app events, the Ops feed, the team's Slack
  *          bot commands and buttons, added 2026-11-17), the operator's
@@ -90,7 +89,6 @@ import { registerProductionCheckRoutes } from '../api/routes/production-check.ts
 import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.ts'
 import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
 import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-plan.ts'
-import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
@@ -147,7 +145,6 @@ registerPublicScoreboardRoutes(app)
 registerLandingVisitRoutes(app)
 // Plan change for paying teams (forwarded from api; api size budget).
 registerBillingChangePlanRoutes(app)
-registerRecipeIngestRoutes(app)
 registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
 registerAccountsRegisterRoutes(app)

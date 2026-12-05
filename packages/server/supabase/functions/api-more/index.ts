@@ -10,7 +10,9 @@
  *            - the AI and agents scan (ADR 0101), from api-loop;
  *            - endpoint probes (ADR 0107), from api-ext.
  *          Also groups moved for the same budgets: the quality gate (ADR 0102,
- *          from api-ext), lessons and clusters and content quality (from api).
+ *          from api-ext), lessons and clusters and content quality (from api),
+ *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
+ *          2026-12-05).
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -40,6 +42,7 @@ import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
+import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 
 ensureSentry('api-more')
 
@@ -74,6 +77,9 @@ registerRepoDiagramRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)
+
+// The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
+registerRecipeIngestRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -877,9 +877,9 @@ forwardToApiLoop([
   '/v1/admin/orgs/:orgId/monetization',
 ]);
 // recipe-ingest.ts (design CI push, portfolio resources, recipe drift): served
-// by api-ext, so `api` has room for the runner and worker heartbeats it now
-// serves itself. Under ten calls a day (2026-11-11), so the forward is cheap.
-forwardToApiExt([
+// by api-ext from 2026-11-11 (api's budget), by api-more from 2026-12-05
+// (api-ext's budget). Under ten calls a day, so the forward is cheap.
+forwardToApiMore([
   '/v1/ingest/recipe',
   '/v1/ingest/recipe/events',
   '/v1/ingest/recipe/csv',

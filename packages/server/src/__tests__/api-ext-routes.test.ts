@@ -25,7 +25,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'pipeline', register: 'registerPipelineRoutes', count: 3 },
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
-  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
   { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
@@ -112,6 +111,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  // 2026-12-05 api-ext at its budget -> api-more: the design CI push, portfolio resources, recipe drift.
+  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
 ]
 
 describe('route groups that run in api-more', () => {
