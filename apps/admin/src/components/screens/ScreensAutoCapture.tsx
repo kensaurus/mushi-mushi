@@ -23,7 +23,7 @@
  *          emulator on GitHub.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
@@ -183,6 +183,17 @@ export function captureStartedNote(d: { runId?: string; capturedOn?: string | nu
   return `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 60 minutes.${d.reason ? ` ${d.reason}` : ''}`
 }
 
+/**
+ * Pure: whether "Capture again" on a failed phone check (Screens Overview) starts a capture here, or
+ * only brings this card into view: it starts one only when the card's own next step is a capture
+ * (2026-12-05: the Overview line offered "Choose the screenshots again" for a capture that failed on
+ * the emulator). @internal Exported for tests.
+ */
+export function captureOnRetry(view: Pick<CardView, 'state' | 'primary'>): boolean {
+  if (view.state === 'running') return false
+  return view.state === 'working' || view.primary?.action === 'capture'
+}
+
 /** Pure: the card for a connected repo: the one problem, its button, and the three ticks. @internal Exported for tests. */
 export function screensCard(a: Automation): CardView {
   const keyDone = (a.keyState === 'set' || a.keyState === 'set_by_hand') && a.variableState === 'set'
@@ -260,8 +271,18 @@ function TickMark({ n, done }: { n: number; done: boolean }) {
   )
 }
 
-export function ScreensAutoCapture({ projectId }: { projectId: string }) {
+/** The card's anchor, so the Overview line's "Capture again" can bring it into view. */
+const CARD_ID = 'screens-phone-capture'
+
+/** A press of "Capture again" on the Overview line: each new nonce is one press. */
+export interface CaptureRetry {
+  nonce: number
+  platform: 'android' | 'ios'
+}
+
+export function ScreensAutoCapture({ projectId, retry }: { projectId: string; retry?: CaptureRetry | null }) {
   const q = usePageData<Automation>(`/v1/admin/projects/${projectId}/ux-captures/automation`, { timeoutMs: READ_TIMEOUT_MS })
+  const handledRetry = useRef(0)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (!q.loading) return setSlow(false)
@@ -326,6 +347,17 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
     const t = setInterval(() => q.reload(), 20_000)
     return () => clearInterval(t)
   }, [running, q.reload])
+  // "Capture again" on the Overview line: once this card has read where it stands, bring it into view and,
+  // when a capture is its next step, start one (each press once; otherwise its own button says what is first).
+  const retryNonce = retry?.nonce ?? 0
+  const retryPlatform = retry?.platform ?? 'android'
+  const retryStarts = view ? captureOnRetry(view) : null
+  useEffect(() => {
+    if (!retryNonce || retryStarts === null || handledRetry.current === retryNonce) return
+    handledRetry.current = retryNonce
+    document.getElementById(CARD_ID)?.scrollIntoView?.({ block: 'center' })
+    if (retryStarts) void capture(retryPlatform)
+  }, [retryNonce, retryStarts, retryPlatform, capture])
   const canManage = a?.canManage !== false
   const pr = livePr(a)
   // The app-id picker below says the workflow step's problem itself.
@@ -358,7 +390,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
   const stateNow = loadState({ loading: q.loading, error: q.error, hasData: !!a }, slow)
 
   return (
-    <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-auto-capture">
+    <Card id={CARD_ID} className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-auto-capture">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold text-fg">

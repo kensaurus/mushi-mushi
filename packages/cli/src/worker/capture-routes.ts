@@ -154,3 +154,59 @@ function attr(attrs: string, name: string): string | null {
 export function sameScreenReason(shownLabel: string): string {
   return `The app showed ${shownLabel} instead. It may need sign-in or onboarding first.`
 }
+
+/** A system dialog over the app: Android's "isn't responding" or "keeps stopping" box. */
+export interface SystemDialog {
+  /** Its title as the screen says it ("System UI isn't responding"). */
+  title: string
+  /** The button that clears it without closing anything that still works: Wait, else Close app; null = press Back. */
+  tap: { x: number; y: number } | null
+}
+
+/** Android's ANR and crash dialog buttons (frameworks/base app_anr_dialog.xml, app_error_dialog.xml). */
+const AERR_ID = /^android:id\/aerr_(wait|close|restart|app_info|report|mute)$/
+const SYSTEM_PACKAGES = new Set(['android', 'com.android.systemui'])
+const SYSTEM_DIALOG_WORDS = /(isn['\u2019]t responding|keeps stopping|has stopped|is not responding)/i
+
+/**
+ * Pure: the system dialog over the screen, from its `uiautomator dump`, or null
+ * (2026-12-05: a cold emulator's "System UI isn't responding" was photographed
+ * and scored as 25 yen-yen screens). Only the system's own nodes count: an app
+ * that says "keeps stopping" in its own words is not a dialog.
+ */
+export function systemDialogIn(xml: string): SystemDialog | null {
+  let found = false
+  let title: string | null = null
+  let wait: { x: number; y: number } | null = null
+  let close: { x: number; y: number } | null = null
+  for (const m of xml.matchAll(/<node\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    const pkg = attr(attrs, 'package')
+    if (!pkg || !SYSTEM_PACKAGES.has(pkg)) continue
+    const id = attr(attrs, 'resource-id') ?? ''
+    const text = attr(attrs, 'text')?.trim() ?? ''
+    const btn = AERR_ID.exec(id)
+    if (btn) {
+      found = true
+      if (btn[1] === 'wait') wait = centerOf(attr(attrs, 'bounds'))
+      if (btn[1] === 'close') close = centerOf(attr(attrs, 'bounds'))
+    }
+    if (id === 'android:id/alertTitle' && text) title = text
+    if (SYSTEM_DIALOG_WORDS.test(text)) {
+      found = true
+      title ??= text
+    }
+  }
+  return found ? { title: (title ?? 'a system dialog').slice(0, 120), tap: wait ?? close } : null
+}
+
+/** Pure: the middle of a uiautomator `bounds="[x1,y1][x2,y2]"`, or null. */
+function centerOf(bounds: string | null): { x: number; y: number } | null {
+  const m = bounds ? /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(bounds) : null
+  return m ? { x: Math.round((Number(m[1]) + Number(m[3])) / 2), y: Math.round((Number(m[2]) + Number(m[4])) / 2) } : null
+}
+
+/** Pure: the capture's message when a system dialog stayed over every screen, so none was photographed. */
+export function systemDialogReason(title: string): string {
+  return `A system dialog ("${title}") stayed over the app on every screen, so none was photographed. The emulator was too busy: try again when the computer is less loaded.`
+}

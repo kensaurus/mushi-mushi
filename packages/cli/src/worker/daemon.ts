@@ -236,6 +236,8 @@ interface LaneRuntime {
   config: LaneConfig | null
   /** The agent the console set for this lane (ADR 0080); null = the machine's default. */
   wantAgent: LocalAgent | null
+  /** The console set this lane to "Captures only": no code runs on it, review follow-ups included. */
+  capturesOnly: boolean
   /** The agent its next run uses, and why it is not the one it asked for. */
   runsOn: LocalAgent
   fallback: AgentFallback | null
@@ -304,6 +306,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     serverId: null,
     config: null,
     wantAgent: null,
+    capturesOnly: false,
     runsOn: deps.agent ?? 'cursor',
     fallback: null,
     running: new Map(),
@@ -778,8 +781,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       return
     }
     // Follow-ups first, as lane-v4 did: they finish PRs already open. Conflict
-    // and audit lanes open no PRs of their own, so they take none.
-    const takesFollowups = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
+    // and audit lanes open no PRs of their own, so they take none; nor does a
+    // "Captures only" lane, which runs no code at all (2026-12-05).
+    const takesFollowups = !lane.capturesOnly && (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill')
     const appFollowupsAt = followupsEmptyUntil.get(lane.local.projectId) ?? 0
     if (takesFollowups && now >= lane.nextFollowupAt && now >= appFollowupsAt && !lane.followup && agents() < g.max_agents) {
       // ADR 0109: a follow-up runs on a Cursor account too; with none free it waits like a claim.
@@ -941,6 +945,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       l.serverId = server?.id ?? null
       l.config = server?.config ?? null
       l.wantAgent = server?.agent ?? null
+      l.capturesOnly = server?.capturesOnly === true
     }
     // A first-time user test waits for these lanes' app: ask now, not after the idle wait.
     for (const l of lanes) if (l.serverId && answer.wake.includes(l.serverId)) l.nextClaimAt = 0
