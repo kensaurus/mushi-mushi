@@ -22,8 +22,9 @@ function findGhostLinks(source: string): number[] {
     if (m[1] !== 'Btn') continue
     const attrs = m[2] ?? ''
     if (!/\bvariant="ghost"/.test(attrs)) continue
-    if (!/(^|[\s"'`{])!px-0(\s|$|["'`}])/.test(attrs)) continue
-    if (/(^|[\s"'`{])!border-0(\s|$|["'`}])/.test(attrs)) continue
+    // Tailwind v4 takes `!` before or after the class (`!px-0` and `px-0!`).
+    if (!/(^|[\s"'`{])(!px-0|px-0!)(\s|$|["'`}])/.test(attrs)) continue
+    if (/(^|[\s"'`{])(!border-0|border-0!)(\s|$|["'`}])/.test(attrs)) continue
     lines.push(source.slice(0, m.index).split('\n').length)
   }
   return lines
@@ -50,6 +51,8 @@ describe('a text link is not a box', () => {
     expect(findGhostLinks(`<Btn variant="link" size="sm" className="text-2xs">Sign up</Btn>`)).toEqual([])
     expect(findGhostLinks(`<Btn variant="ghost" className="!px-0 !border-0 !bg-transparent">x</Btn>`)).toEqual([])
     expect(findGhostLinks(`<Btn variant="ghost" size="sm">Refresh</Btn>`)).toEqual([])
+    expect(findGhostLinks(`<Btn variant="ghost" className="px-0! py-0! text-xs">Back</Btn>`)).toEqual([1])
+    expect(findGhostLinks(`<Btn variant="ghost" className="px-0! border-0!">Back</Btn>`)).toEqual([])
   })
 
   it('no console source draws a text link as a ghost box', () => {
