@@ -47,6 +47,25 @@ export function liveGithub(): PrCheckGithub {
       if (!res.ok) return null
       return await res.text()
     },
+    async readPull(token, repo, prNumber) {
+      const res = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { headers: headers(token) })
+      if (!res.ok) return null
+      const p = (await res.json().catch(() => null)) as {
+        state?: string; draft?: boolean; title?: string; user?: { login?: string }
+        head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null }; base?: { ref?: string; repo?: { full_name?: string } }
+      } | null
+      if (!p?.head?.sha) return null
+      return {
+        open: p.state === 'open',
+        draft: p.draft === true,
+        headSha: p.head.sha,
+        headRef: p.head.ref ?? null,
+        baseRef: p.base?.ref ?? null,
+        title: p.title ?? null,
+        author: p.user?.login ?? null,
+        fromFork: (p.head.repo?.full_name ?? '').toLowerCase() !== (p.base?.repo?.full_name ?? repo).toLowerCase(),
+      }
+    },
     async createCheck(token, repo, body) {
       const res = await fetchWithTimeout(`${API}/repos/${repo}/check-runs`, { method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (!res.ok) return { error: await why(res) }

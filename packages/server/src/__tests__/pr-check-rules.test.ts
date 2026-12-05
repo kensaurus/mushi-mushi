@@ -106,6 +106,31 @@ describe('duplicate-sentence', () => {
     expect(rules([newFile('src/P.tsx', '<div><p>Nothing in this list needs you right now.</p><button aria-label="Nothing in this list needs you right now.">x</button><span className="sr-only">Nothing in this list needs you right now.</span></div>')])).toEqual([])
   })
 
+  it('allows one sentence in two alternative trees of one component (phone list vs desktop table), not in two components', () => {
+    const alt = [
+      'export function W({ phone }) {',
+      '  if (phone) {',
+      '    return (',
+      '      <ul><li>No Cursor key and no worker yet, add one.</li></ul>',
+      '    )',
+      '  }',
+      '  return (',
+      '    <table><tbody><tr><td>No Cursor key and no worker yet, add one.</td></tr></tbody></table>',
+      '  )',
+      '}',
+    ].join('\n')
+    expect(rules([newFile('src/W.tsx', alt)])).toEqual([])
+    const two = [
+      'export function A() {',
+      '  return <p>No Cursor key and no worker yet, add one.</p>',
+      '}',
+      'export function B() {',
+      '  return <p>No Cursor key and no worker yet, add one.</p>',
+      '}',
+    ].join('\n')
+    expect(rules([newFile('src/W.tsx', two)])).toEqual(['duplicate-sentence'])
+  })
+
   it('stays quiet when neither copy was added by this PR', () => {
     expect(rules([editedFile('src/P.tsx', page('The quality gate holds this fix until a person looks.'), [1])])).toEqual([])
   })

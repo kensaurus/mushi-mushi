@@ -19,6 +19,7 @@ export interface PrCheckRow {
   base_ref: string | null
   title: string | null
   author: string | null
+  from_fork: boolean
   status: 'running' | 'waiting' | 'done'
   outcome: PrCheckOutcome
   checks: PrCheckItem[]
@@ -35,7 +36,7 @@ export interface PrCheckRow {
   completed_at: string | null
 }
 
-export const PR_CHECK_COLUMNS = 'id, project_id, repo, pr_number, head_sha, base_ref, title, author, status, outcome, checks, reasons, ui_touched, screens_run_id, check_run_id, post_error, override_by, override_reason, overridden_at, created_at, updated_at, completed_at'
+export const PR_CHECK_COLUMNS = 'id, project_id, repo, pr_number, head_sha, base_ref, title, author, from_fork, status, outcome, checks, reasons, ui_touched, screens_run_id, check_run_id, post_error, override_by, override_reason, overridden_at, created_at, updated_at, completed_at'
 
 /** The newest check of each PR (any head), keyed `owner/repo#number` (lower-case repo). */
 export async function latestPrChecks(db: SupabaseClient, projectId: string, prs: ReadonlyArray<{ repo: string; number: number }>): Promise<Map<string, PrCheckRow>> {

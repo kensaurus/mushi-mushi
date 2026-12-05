@@ -449,8 +449,25 @@ export function asSentence(value: string): string | null {
   return v.toLowerCase().replace(/[.!?…:;,]+$/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
 }
 
+/** A top-level declaration (`function X`, `const X = …`) starts at column 0: line → the declaration's first line. */
+export function declarationOf(lines: readonly string[]): (line: number) => number {
+  const starts: number[] = []
+  lines.forEach((l, i) => {
+    if (/^(export\s+)?(default\s+)?(async\s+)?(function\b|const\s|let\s|class\s)/.test(l)) starts.push(i + 1)
+  })
+  return (line) => {
+    let d = 0
+    for (const s of starts) {
+      if (s > line) break
+      d = s
+    }
+    return d
+  }
+}
+
 function duplicateSentences(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
-  const seen = new Map<string, number[]>()
+  const declOf = declarationOf(lines)
+  const seen = new Map<string, Array<{ line: number; decl: number; root: number }>>()
   for (const t of scan.texts) {
     // A hover title repeating a disabled reason is not a second sentence on the page.
     // Field labels repeat across separate forms by design.
@@ -458,20 +475,23 @@ function duplicateSentences(file: string, scan: ScanResult, added: Set<number>, 
     const s = asSentence(t.value)
     if (!s) continue
     const at = seen.get(s) ?? []
-    at.push(t.line)
+    at.push({ line: t.line, decl: declOf(t.line), root: t.stack[0]?.line ?? t.line })
     seen.set(s, at)
   }
+  // Two copies are on one screen when they share a tree, or sit in two components. Two trees of ONE
+  // component are alternatives (`if (phone) return <ul…>; return <table…>`): only one renders.
+  const together = (a: { decl: number; root: number }, b: { decl: number; root: number }) => a.root === b.root || a.decl !== b.decl
   const hits: PrRuleHit[] = []
   for (const [s, at] of seen) {
     if (at.length < 2) continue
-    const fresh = at.find((l) => added.has(l))
+    const fresh = at.find((o) => added.has(o.line) && at.some((p) => p !== o && together(o, p)))
     if (fresh === undefined) continue
-    const other = at.find((l) => l !== fresh) ?? at[0]!
+    const other = at.find((p) => p !== fresh && together(fresh, p))!.line
     hits.push({
       rule: 'duplicate-sentence',
       file,
-      line: fresh,
-      text: cut(lines[fresh - 1] ?? s),
+      line: fresh.line,
+      text: cut(lines[fresh.line - 1] ?? s),
       message: `Says the same sentence twice ("${cut(s).slice(0, 80)}", also on line ${other}). Say it once.`,
     })
   }

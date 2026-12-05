@@ -41,6 +41,8 @@ export interface PrCheckGithub {
   access(installationId: number, repo: string): Promise<{ token: string; canPostChecks: boolean }>
   listFiles(token: string, repo: string, prNumber: number): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
+  /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
+  readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean } | null>
   createCheck(token: string, repo: string, body: Record<string, unknown>): Promise<{ id: number } | { error: string }>
   updateCheck(token: string, repo: string, id: number, body: Record<string, unknown>): Promise<{ ok: true } | { error: string }>
 }
@@ -56,6 +58,8 @@ export interface PrEvent {
   title: string | null
   author: string | null
   draft: boolean
+  /** The head lives in another repository (a fork): its code never runs on the app's worker. */
+  fromFork: boolean
 }
 
 const SHA_RE = /^[0-9a-f]{40}$/
@@ -130,6 +134,7 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
       base_ref: ev.baseRef?.slice(0, 200) ?? null,
       title: ev.title?.slice(0, 300) ?? null,
       author: ev.author?.slice(0, 100) ?? null,
+      from_fork: ev.fromFork,
       status: 'running',
       outcome: 'not_checked',
       created_at: at,
@@ -143,7 +148,7 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
   // A redelivered webhook for a head already checked changes nothing; "Check again" forces.
   if (row.status !== 'running' && !opts.force) return [row]
   if (opts.force) await patchRow(db, row.id, { status: 'running' }, deps.now)
-  await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef)
+  await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef, opts.force === true)
   return [(await readRow(db, { id: row.id })) ?? row]
 }
 
@@ -158,7 +163,10 @@ async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Da
 }
 
 /** Read the change, decide what the screens need, store and post. */
-async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null): Promise<void> {
+/** Why a fork's screens are not captured (ADR 0116): its code is nobody's we know. */
+export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi does not run its code on your worker. A person looks at its screens."
+
+async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null, force = false): Promise<void> {
   const { gh, now } = deps
   let access: { token: string; canPostChecks: boolean }
   try {
@@ -187,7 +195,9 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
   }
   const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
   let screens: PrScreens = { state: 'none', why: '' }
-  if (uiTouched && files.complete) {
+  if (uiTouched && files.complete && row.from_fork) {
+    screens = { state: 'none', why: FORK_SCREENS_WHY }
+  } else if (uiTouched && files.complete) {
     const q = await queuePrBranchCapture(db as never, {
       projectId: row.project_id,
       prCheckId: row.id,
@@ -197,6 +207,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       baseRef: row.base_ref,
       files: files.files.map((f) => f.filename),
       requestedBy: null,
+      // "Check again" never waits on a capture that already failed for this head.
+      retryFailed: force,
       now,
     })
     if (q.ok || q.code === 'ALREADY_CAPTURED') {
@@ -309,8 +321,33 @@ export async function recheckPrCheck(db: SupabaseClient, deps: PrCheckDeps, chec
   const policy = await loadQualityPolicy(db, row.project_id)
   if (!installationId || !policy) return row
   await patchRow(db, row.id, { status: 'running' }, deps.now)
-  await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null)
+  await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null, true)
   return readRow(db, { id: row.id })
+}
+
+/**
+ * "Check this pull request now" (console): a PR that was open before Mushi check was turned on has no
+ * row until its next commit. Read its head from GitHub and check it, as the webhook would.
+ */
+export async function checkPullNow(
+  db: SupabaseClient,
+  deps: PrCheckDeps,
+  input: { projectId: string; repo: string; prNumber: number },
+): Promise<{ ok: true; row: PrCheckRow } | { ok: false; code: 'OFF' | 'NO_APP' | 'NOT_FOUND' | 'NOT_OPEN' | 'DRAFT'; message: string }> {
+  const repo = input.repo.toLowerCase()
+  const policy = await loadQualityPolicy(db, input.projectId)
+  if (!policy || policy.prCheckMode === 'off') return { ok: false, code: 'OFF', message: 'Mushi check is off for this app. Turn it on first (Fixes, Automation).' }
+  const installationId = await installationFor(db, input.projectId, repo)
+  if (!installationId) return { ok: false, code: 'NO_APP', message: `${repo} is not connected through the Mushi GitHub App, so Mushi cannot read or check its pull requests.` }
+  const access = await deps.gh.access(installationId, repo)
+  const pull = await deps.gh.readPull(access.token, repo, input.prNumber)
+  if (!pull) return { ok: false, code: 'NOT_FOUND', message: `Pull request #${input.prNumber} was not found in ${repo}.` }
+  if (!pull.open) return { ok: false, code: 'NOT_OPEN', message: `Pull request #${input.prNumber} is not open.` }
+  if (pull.draft) return { ok: false, code: 'DRAFT', message: 'This pull request is a draft. Mushi checks it when it is ready for review.' }
+  const rows = await startPrCheck(db, deps, { ...pull, installationId, repo, prNumber: input.prNumber }, { force: true })
+  const row = rows.find((r) => r.project_id === input.projectId)
+  if (!row) return { ok: false, code: 'OFF', message: 'Another app connected this repo first, and Mushi checks it there.' }
+  return { ok: true, row }
 }
 
 /**

@@ -2329,7 +2329,10 @@ function mushiCheckEvent(payload: {
   action?: string;
   installation?: { id?: number };
   repository?: { full_name?: string };
-  pull_request?: { number?: number; draft?: boolean; title?: string; user?: { login?: string }; head?: { sha?: string; ref?: string }; base?: { ref?: string } };
+  pull_request?: {
+    number?: number; draft?: boolean; title?: string; user?: { login?: string };
+    head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null }; base?: { ref?: string; repo?: { full_name?: string } };
+  };
 }): PrEvent | null {
   if (!['opened', 'synchronize', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) return null;
   const pr = payload.pull_request;
@@ -2345,6 +2348,8 @@ function mushiCheckEvent(payload: {
     title: pr.title ?? null,
     author: pr.user?.login ?? null,
     draft: pr.draft === true,
+    // A fork's head (or one whose repo was deleted) is untrusted code: its screens are not captured (ADR 0116).
+    fromFork: (pr.head.repo?.full_name ?? '').toLowerCase() !== (pr.base?.repo?.full_name ?? payload.repository.full_name).toLowerCase(),
   };
 }
 

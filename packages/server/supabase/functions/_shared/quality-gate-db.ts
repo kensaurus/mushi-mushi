@@ -17,6 +17,7 @@ import {
   qualityAllows,
   qualityPolicyFromRow,
   QUALITY_POLICY_COLUMNS,
+  PR_CHECK_POLICY_COLUMNS,
   type ChangedFile,
   type JourneyRun,
   type ModelRecord,
@@ -69,7 +70,11 @@ export async function loadQualityPolicy(db: SupabaseClient, projectId: string): 
     if (isMissingRelation(error as { code?: string })) return null
     throw new Error(`quality policy read failed: ${error.message}`)
   }
-  return qualityPolicyFromRow(data as Record<string, unknown> | null)
+  // ADR 0116's columns on their own: missing (before their migration) they read as their defaults
+  // (Mushi check off), and the fix gate above stays on. Never a reason to turn the gate off.
+  const { data: pr, error: prErr } = await db.from('project_settings').select(PR_CHECK_POLICY_COLUMNS).eq('project_id', projectId).maybeSingle()
+  if (prErr && !isMissingRelation(prErr as { code?: string })) throw new Error(`quality policy read failed: ${prErr.message}`)
+  return qualityPolicyFromRow({ ...((data ?? {}) as Record<string, unknown>), ...(prErr ? {} : ((pr ?? {}) as Record<string, unknown>)) })
 }
 
 /** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */

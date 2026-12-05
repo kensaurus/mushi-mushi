@@ -20,19 +20,20 @@ vi.mock('../../supabase/functions/_shared/branch-capture-queue.ts', () => ({
   },
 }))
 
-const { overridePrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
+const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, recheckPrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
 type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
 
 const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
-const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false }
+const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }> } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
     listFiles: async () => ({ files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }),
     readFile: async () => null,
+    readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
     createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
     updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
   }
@@ -115,6 +116,16 @@ describe('startPrCheck', () => {
     expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Waiting for a worker of this app that serves branches')
   })
 
+  it("a fork's screen change is never captured on the owner's worker: Not checked, a person looks", async () => {
+    const d = fakeDb({ serve: 'npm run dev' })
+    const { gh } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), { ...ev, fromFork: true })
+    expect(queued.calls).toEqual([])
+    expect(findQueries(d.queries, 'pr_checks', 'upsert')[0]!.payload).toMatchObject({ from_fork: true })
+    expect(row).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect(row!.reasons).toContain(FORK_SCREENS_WHY)
+  })
+
   it('a screen change that cannot be served is Not checked, with the setting to fill, and blocks', async () => {
     queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
     const d = fakeDb()
@@ -132,6 +143,38 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
     expect(String(row!.post_error)).toContain('Checks: Read and write')
     expect(calls).toEqual([])
+  })
+})
+
+describe('Check again and Check this pull request now', () => {
+  it('Check again never waits on a capture that already failed for this head (retryFailed)', async () => {
+    const d = fakeDb({ serve: 'npm run dev', row: { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'done', outcome: 'not_checked', from_fork: false, check_run_id: 555 } })
+    const { gh } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    await recheckPrCheck(d.db, deps(gh), 'chk-1')
+    expect(queued.calls[0]).toMatchObject({ prCheckId: 'chk-1', retryFailed: true })
+    expect(d.row()).toMatchObject({ status: 'waiting' })
+  })
+
+  it('the webhook path reuses an earlier capture of the head (no retryFailed)', async () => {
+    const d = fakeDb({ serve: 'npm run dev' })
+    const { gh } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    await startPrCheck(d.db, deps(gh), ev)
+    expect(queued.calls[0]).toMatchObject({ retryFailed: false })
+  })
+
+  it('checks a PR that was open before Mushi check was on, from its current head', async () => {
+    const d = fakeDb()
+    const { gh, calls } = fakeGithub()
+    const out = await checkPullNow(d.db, deps(gh), { projectId: 'p1', repo: 'kensaurus/mushi-mushi', prNumber: 1391 })
+    expect(out).toMatchObject({ ok: true, row: { pr_number: 1391, head_sha: HEAD, status: 'done', outcome: 'pass' } })
+    expect(calls.map((c) => c.op)).toEqual(['create', 'update'])
+  })
+
+  it('says why it cannot: off, a draft, a closed PR', async () => {
+    const { gh } = fakeGithub()
+    expect(await checkPullNow(fakeDb({ mode: 'off' }).db, deps(gh), { projectId: 'p1', repo: 'kensaurus/mushi-mushi', prNumber: 1 })).toMatchObject({ ok: false, code: 'OFF' })
+    expect(await checkPullNow(fakeDb().db, deps(fakeGithub({ pull: { open: true, draft: true, headSha: HEAD } }).gh), { projectId: 'p1', repo: 'kensaurus/mushi-mushi', prNumber: 1 })).toMatchObject({ ok: false, code: 'DRAFT' })
+    expect(await checkPullNow(fakeDb().db, deps(fakeGithub({ pull: { open: false, draft: false, headSha: HEAD } }).gh), { projectId: 'p1', repo: 'kensaurus/mushi-mushi', prNumber: 1 })).toMatchObject({ ok: false, code: 'NOT_OPEN' })
   })
 })
 

@@ -51,6 +51,8 @@ type QueueInput = {
   pressedBy?: string | null
   /** Score again: queue even when this head was captured before. */
   again?: boolean
+  /** Reuse an earlier capture of this head only if it did not fail or stop (a person pressed Check again). */
+  retryFailed?: boolean
   now: Date
 }
 
@@ -92,7 +94,7 @@ async function queueCapture(
     return { ok: false, code: 'NO_SERVE_COMMAND', message: `Set how your app is served locally (Settings, Quality gate), so a worker can score this ${isFix ? 'fix' : 'pull request'}'s screens.` }
   }
   if (!input.again) {
-    const { data: prior } = await db
+    let q = db
       .from('ux_runs')
       .select('id, local_run_id')
       .eq('project_id', input.projectId)
@@ -100,7 +102,8 @@ async function queueCapture(
       .eq('current_progress->>kind', 'branch_capture')
       .eq(`current_progress->>${subjectKey}`, subjectId)
       .eq('current_progress->>head_sha', input.headSha)
-      .limit(1)
+    if (input.retryFailed) q = q.in('status', ['queued', 'running', 'done'])
+    const { data: prior } = await q.order('started_at', { ascending: false }).limit(1)
     const p = (prior ?? [])[0] as { id: string; local_run_id: string } | undefined
     if (p) return { ok: true, runId: p.local_run_id, uxRunId: p.id, created: false }
   }

@@ -102,7 +102,13 @@ export const QUALITY_POLICY_FIELDS: Record<keyof QualityPolicy, string> = {
   prCheckMode: 'pr_check_mode',
 }
 
-export const QUALITY_POLICY_COLUMNS = Object.values(QUALITY_POLICY_FIELDS).join(', ')
+/** ADR 0116's columns, read apart: a function deployed before their migration must keep the fix gate on. */
+const PR_CHECK_POLICY_FIELDS: ReadonlyArray<keyof QualityPolicy> = ['screensFloor', 'prCheckMode']
+export const QUALITY_POLICY_COLUMNS = (Object.keys(QUALITY_POLICY_FIELDS) as Array<keyof QualityPolicy>)
+  .filter((k) => !PR_CHECK_POLICY_FIELDS.includes(k))
+  .map((k) => QUALITY_POLICY_FIELDS[k])
+  .join(', ')
+export const PR_CHECK_POLICY_COLUMNS = PR_CHECK_POLICY_FIELDS.map((k) => QUALITY_POLICY_FIELDS[k]).join(', ')
 
 function stringList(v: unknown): string[] | null {
   return Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null

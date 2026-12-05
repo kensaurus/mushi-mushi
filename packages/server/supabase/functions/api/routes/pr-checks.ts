@@ -8,6 +8,8 @@
  *                                           on each repo, is "Mushi check" required there, a serve command, a
  *                                           worker that serves branches
  *   POST /v1/admin/pr-checks/:id/recheck    check that head again now (members who can write)
+ *   POST /v1/admin/projects/:id/pr-checks/run  { repo, number }: check an open PR now (one that was open before
+ *                                           Mushi check was on has no check until its next commit)
  *   POST /v1/admin/pr-checks/:id/override   owner/admin: let this one head merge, with a reason (3-500)
  *
  * The mode and the floor are changed with PUT /v1/admin/projects/:id/quality-policy (prCheckMode, screensFloor,
@@ -22,7 +24,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadQualityPolicy } from '../../_shared/quality-gate-db.ts'
-import { overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
+import { checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
 import { mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
 import { PR_CHECK_NAME } from '../../_shared/pr-check.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
@@ -136,6 +138,25 @@ export function registerPrCheckRoutes(app: Hono<{ Variables: Variables }>): void
         setup,
       },
     })
+  })
+
+  app.post('/v1/admin/projects/:id/pr-checks/run', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a project id.', 400)
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const denied = denyViewerWrite(c, access.role ?? null, 'check a pull request')
+    if (denied) return denied
+    const body = (await c.req.json().catch(() => ({}))) as { repo?: unknown; number?: unknown }
+    const repo = typeof body.repo === 'string' ? body.repo.trim() : ''
+    const number = Number(body.number)
+    if (!/^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/.test(repo) || !Number.isInteger(number) || number < 1) {
+      return jsonError(c, 'VALIDATION_ERROR', 'Send the repo (owner/name) and the pull request number.', 400)
+    }
+    const out = await checkPullNow(db as never, deps(), { projectId, repo, prNumber: number })
+    if (!out.ok) return jsonError(c, out.code, out.message, out.code === 'NOT_FOUND' ? 404 : 409)
+    return c.json({ ok: true, data: { check: mushiCheckView(out.row, null) } })
   })
 
   app.post('/v1/admin/pr-checks/:id/recheck', jwtAuth, async (c: Ctx) => {

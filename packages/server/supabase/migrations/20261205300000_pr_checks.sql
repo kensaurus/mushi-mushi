@@ -14,7 +14,7 @@
 --                                  (a capture's subject is a fix or a PR now)
 --
 -- Verify:
---   select column_name from information_schema.columns where table_name = 'pr_checks';                 -- 22 rows
+--   select column_name from information_schema.columns where table_name = 'pr_checks';                 -- 23 rows
 --   select column_name from information_schema.columns where table_name = 'project_settings'
 --     and column_name in ('pr_check_mode', 'screens_floor');                                            -- 2 rows
 --   select indexname from pg_indexes where indexname = 'uq_ux_runs_open_branch_capture_pr';             -- 1 row
@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS public.pr_checks (
   base_ref         text CHECK (base_ref IS NULL OR char_length(base_ref) <= 200),
   title            text CHECK (title IS NULL OR char_length(title) <= 300),
   author           text CHECK (author IS NULL OR char_length(author) <= 100),
+  -- The head lives in a fork: its screens are never captured on the app's worker (untrusted code).
+  from_fork        boolean NOT NULL DEFAULT false,
   -- running: reading the change; waiting: screens are being captured; done: outcome final for this head.
   status           text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'waiting', 'done')),
   outcome          text NOT NULL DEFAULT 'not_checked' CHECK (outcome IN ('pass', 'hold', 'not_checked')),

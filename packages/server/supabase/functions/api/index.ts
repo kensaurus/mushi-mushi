@@ -763,6 +763,7 @@ forwardToApiMore([
   '/v1/admin/quality/fixes',
   // "Mushi check" on every pull request (ADR 0116, pr-checks.ts).
   '/v1/admin/projects/:id/pr-checks',
+  '/v1/admin/projects/:id/pr-checks/run',
   '/v1/admin/pr-checks/:id/recheck',
   '/v1/admin/pr-checks/:id/override',
 ]);
