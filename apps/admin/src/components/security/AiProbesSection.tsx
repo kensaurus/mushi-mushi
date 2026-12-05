@@ -150,7 +150,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         {t && !editing && (
           <div className="mt-3 text-sm" data-testid="ai-probes-target">
             <p className="text-fg-secondary">
-              Endpoint: <code className="text-fg">{t.endpointUrl}</code>
+              Endpoint: <code className="wrap-anywhere text-fg">{t.endpointUrl}</code>
               {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.{' '}
               <button type="button" className={`font-medium ${LINK_ACCENT}`} onClick={() => setEditing(true)}>
                 Change
@@ -423,7 +423,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {PROBE_COUNT} messages to <code>{t.endpointUrl}</code>
+          Mushi sends {PROBE_COUNT} messages to <code className="wrap-anywhere">{t.endpointUrl}</code>
           {SENT_AS[t.authMode]}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
@@ -477,8 +477,9 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTools, no
   return (
     <Section title="What the last probe run did">
       <div className="text-sm" data-testid="ai-probes-result-summary">
-        <p className="font-medium text-fg">{summary.sentence}</p>
-        <p className="mt-1 text-fg-secondary">
+        {/* The run's sentence is the section's status line above; this block gives its counts (2026-12-05).
+            The endpoint address has no spaces, so the line may break inside it on a phone. */}
+        <p className="wrap-anywhere text-fg-secondary">
           Sent {summary.sentThisRun ?? summary.sent} probes to {summary.endpoint}
           {finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}
           {summary.sentThisRun !== undefined && summary.sentThisRun < summary.results.length - g.waiting.length ? ` (with the earlier days of this round: ${summary.results.length - g.waiting.length})` : ''}. {g.reproduced.length} got through, {g.needs_you.length} need you to read the reply, {g.not_reproduced.length} held, {g.not_run.length} did not run

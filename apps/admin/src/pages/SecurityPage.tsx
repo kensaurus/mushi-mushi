@@ -31,7 +31,7 @@
  *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -39,6 +39,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Badge, Btn, EmptyState, Input, Loading, Section, SelectField, Toggle } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
+import { Details } from '../components/ui/Details'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
@@ -55,20 +56,22 @@ import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
-  ADVICE_ONLY,
+  ADVICE_ONLY_SHORT,
   adviceOnly,
+  canBulkPick,
   canDecide,
   CHECK_LABEL,
   dayAfter,
+  driftGroups,
   driftObjects,
   sharedDatabaseLine,
-  driftObjectPlain,
   evidenceLine,
   findingAction,
   fixAllPlan,
   laterFindings,
   lastRunStopped,
   liveTestsLine,
+  notCheckedGroups,
   RESULT_LABEL,
   resultSentence,
   SEVERITY_LABEL,
@@ -330,7 +333,9 @@ export function SecurityPage() {
   // AI and agents ones; with nothing to fix, Scan now.
   const aiFixable = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.state === 'open' || f.state === 'reopened').length
   const primary: 'supabase' | 'ai' | 'scan' = plan.fix.length ? 'supabase' : aiFixable ? 'ai' : 'scan'
-  const selectable = active.filter(canDecide)
+  // A shared database's drift finding is never in a bulk action, even if it was ticked before a reload.
+  const sharedDb = data?.sharedDatabase ?? null
+  const selectable = active.filter((f) => canBulkPick(f, sharedDb))
   const picked = selectable.filter((f) => selected.has(f.reportId))
   const toggle = (id: string, on: boolean) => setSelected((cur) => {
     const next = new Set(cur)
@@ -415,12 +420,12 @@ export function SecurityPage() {
                 primary={primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === f.reportId}
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
-                onPick={canDecide(f) ? (on) => toggle(f.reportId, on) : null}
+                onPick={canBulkPick(f, sharedDb) ? (on) => toggle(f.reportId, on) : null}
                 onFix={() => fix(f)}
                 onChooseFix={(remove, reason) => chooseAndFix(f, remove, reason)}
                 onRetest={() => retest(f)}
                 onDecide={(action, reason, until) => decide(action, [f.reportId], reason, until)}
-                sharedDb={data?.sharedDatabase ?? null}
+                sharedDb={sharedDb}
               />
             ))}
           </ul>
@@ -461,9 +466,11 @@ export function SecurityPage() {
           </p>
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
-              {notChecked.map((n) => (
-                <li key={n.check}>
-                  <span className="font-medium text-fg">Not checked: {CHECK_LABEL[n.check] ?? n.check}.</span> {n.reason}
+              {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one
+                  "no public key" reason printed once per live test. */}
+              {notCheckedGroups(notChecked, Boolean(data.settings?.publicKeySet)).map((g) => (
+                <li key={g.checks.join('|')}>
+                  <span className="font-medium text-fg">Not checked: {g.checks.map((c) => CHECK_LABEL[c] ?? c).join(', ')}.</span> {g.reason}
                 </li>
               ))}
             </ul>
@@ -536,9 +543,10 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
           ))}
         </ul>
         {result.next && <p className="text-fg-secondary">{result.next}</p>}
+        {/* Why each was skipped is said once, under What this run checked. */}
         {notChecked.length > 0 && (
           <p className="text-fg-secondary">
-            The last scan did not check: {notChecked.map((n) => `${CHECK_LABEL[n.check] ?? n.check} (${n.reason.replace(/\.$/, '')})`).join('; ')}.
+            The last scan did not run {notChecked.length === 1 ? '1 check' : `${notChecked.length} checks`}: see What this run checked.
           </p>
         )}
       </div>
@@ -585,8 +593,6 @@ function BulkBar({ count, busy, onClear, onDecide, onFixTogether = null }: { cou
   )
 }
 
-/** Drift rows shown before "Show all": Fix it and the next finding stay on the first screen. */
-const DRIFT_ROWS_SHOWN = 5
 
 function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onChooseFix: (remove: string[], reason: string | null) => void; onRetest: () => void; onDecide: (action: Decision, reason: string, until: string | null) => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   // A database other apps share. A scan that sorted the objects by owner (f.drift) offers only this app's
@@ -602,8 +608,6 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
   const saved = f.ruleId === 'live_only' && f.state === 'open' ? (f.savedRemove ?? []) : []
   // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
   const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
-  const [allObjects, setAllObjects] = useState(false)
-  const shownObjects = allObjects ? objects : objects.slice(0, DRIFT_ROWS_SHOWN)
   const [confirmFix, setConfirmFix] = useState(false)
   const [fixWhy, setFixWhy] = useState('')
   const changed = objects.some((o) => o.remove !== remove.has(o.target))
@@ -627,7 +631,8 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           </label>
         )}
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
-        <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>
+        {/* Under "Open findings" an open one says nothing more; a fix in progress or not live yet does (2026-12-05). */}
+        {f.state !== 'open' && <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>}
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>
@@ -660,80 +665,82 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </p>
       )}
       {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
-      {f.state === 'open' && f.migration && adviceOnly(f.migration) && <p className="mt-1 text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY}</p>}
       {f.migration && (
         <details className="mt-2 text-sm">
-          <summary className="cursor-pointer text-fg-secondary">Proposed migration</summary>
+          {/* Options only: said in the summary, not as a paragraph repeated on every such finding (2026-12-05). */}
+          <summary className="cursor-pointer text-fg-secondary">
+            Proposed migration
+            {f.state === 'open' && adviceOnly(f.migration) && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
+          </summary>
           <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
         </details>
       )}
+      {/* The drift list (2026-12-05): what Fix it does in one plain sentence, then the objects
+          behind a disclosure, grouped by table, one tick box each, names that wrap on a phone. The
+          live walk found 100 raw schema.table.policy rows, each with a box and a Keep badge, and
+          the page scrolling sideways at 390. */}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {objects.map((o) => (
-              <li key={o.target}>
-                <span className="text-fg">{driftObjectPlain(o.target)}</span> <code className="text-2xs text-fg-muted">{o.target}</code>
-              </li>
-            ))}
-          </ul>
+          <Details className="mt-1" summary={`See the ${objectsWord(objects.length)}`}>
+            <DriftList objects={objects} />
+          </Details>
         </div>
       )}
       {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
         <p className="mt-2 text-sm text-fg" data-testid="security-drift-saved">
           {f.savedRemoveConfirmed
-            ? <>Saved to remove: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''}. Tick {saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps {saved.length === 1 ? 'it' : 'them'} and asks why.</>
-            : <>Waiting for your confirmation: {saved.slice(0, 5).join(', ')}{saved.length > 5 ? ` and ${saved.length - 5} more` : ''} {saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again. Nothing drops {saved.length === 1 ? 'it' : 'them'} until you tick {saved.length === 1 ? 'it' : 'them'} here and press Fix it.</>}
+            ? `Saved to remove earlier: ${objectsWord(saved.length)}, marked in the list below. Tick ${saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps ${saved.length === 1 ? 'it' : 'them'} and asks why.`
+            : `Waiting for your confirmation: ${objectsWord(saved.length)} ${saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again, marked in the list below. Nothing drops ${saved.length === 1 ? 'it' : 'them'} until you tick ${saved.length === 1 ? 'it' : 'them'} there and press Fix it.`}
         </p>
       )}
       {objects.length > 0 && !driftReadOnly && (
-        <fieldset className="mt-2 text-sm" data-testid="security-drift-objects">
-          <legend className="text-fg-secondary">{attributed ? "This app's own (only its migrations and name prefix match them): tick any that should not exist. Fix it drops those and writes the rest down as they are live." : 'Tick any that should not exist. Fix it drops those and writes the rest down as they are live.'}</legend>
-          <ul className="mt-1 flex flex-col">
-            {shownObjects.map((o) => (
-              <li key={o.target}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 py-1">
+        <div className="mt-2 text-sm">
+          <p className="text-fg-secondary">
+            {attributed
+              ? `This app's own ${objectsWord(objects.length)} (its migrations and name prefix match them): live, but in none of your repo's SQL files.`
+              : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
+            Fix it writes them into a migration as they are, so your repo matches. Tick any that should not exist to remove it instead.
+          </p>
+          <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
+            <fieldset data-testid="security-drift-objects">
+              <legend className="sr-only">Tick the ones to remove</legend>
+              <DriftList
+                objects={objects}
+                saved={saved}
+                tick={(target) => (
                   <input
                     type="checkbox"
-                    aria-label={`Remove ${o.target}`}
-                    checked={remove.has(o.target)}
+                    aria-label={`Remove ${target}`}
+                    checked={remove.has(target)}
                     disabled={busy}
                     onChange={(e) => setRemove((cur) => {
                       const next = new Set(cur)
-                      if (e.target.checked) next.add(o.target)
-                      else next.delete(o.target)
+                      if (e.target.checked) next.add(target)
+                      else next.delete(target)
                       return next
                     })}
                     data-testid="security-drift-remove"
-                    className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm text-fg">{driftObjectPlain(o.target)}</span>
-                    <code className="block truncate text-2xs text-fg-muted" title={o.target}>{o.target}</code>
-                  </span>
-                  {o.remove && !remove.has(o.target) ? <span className="shrink-0 text-2xs text-fg-muted">marked for removal</span> : null}
-                  <Badge tone={remove.has(o.target) ? 'warn' : 'neutral'}>{remove.has(o.target) ? 'Remove' : 'Keep'}</Badge>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {objects.length > DRIFT_ROWS_SHOWN && (
-            <button type="button" onClick={() => setAllObjects((v) => !v)} className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline" data-testid="security-drift-all">
-              {allObjects ? 'Show fewer' : `Show all ${objects.length}`}
-            </button>
-          )}
-        </fieldset>
+                )}
+              />
+            </fieldset>
+          </Details>
+        </div>
       )}
       {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (
         <div className="mt-2 text-sm" data-testid="security-drift-unclaimed">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine({ apps: f.drift!.sharedWith, elsewhere: 0 }, true)}{f.drift!.ownerNote ? ` ${f.drift!.ownerNote}` : ''}</p>
           {unclaimed.length > 0 && (
             <>
-              <p className="mt-1 font-medium text-fg-secondary">Not in any connected app's migrations ({f.drift!.unclaimedCount}): listed, never removed</p>
-              <ul className="mt-1 flex flex-col gap-0.5">
-                {unclaimed.slice(0, 20).map((t) => <li key={t}><code className="text-xs">{t}</code></li>)}
-              </ul>
-              {f.drift!.unclaimedCount > 20 && <p className="text-xs text-fg-muted">and {f.drift!.unclaimedCount - 20} more</p>}
+              {/* The names fold away like the list above: a person reads the count, opens it to check one. */}
+              <Details className="mt-1" summary={`Not in any connected app's migrations (${f.drift!.unclaimedCount}): listed, never removed`}>
+                <ul className="flex flex-col gap-0.5">
+                  {unclaimed.slice(0, 20).map((t) => <li key={t} className="min-w-0 wrap-break-word">{t}</li>)}
+                </ul>
+                {f.drift!.unclaimedCount > 20 && <p className="text-xs text-fg-muted">and {f.drift!.unclaimedCount - 20} more</p>}
+              </Details>
             </>
           )}
           {f.drift!.excludedCount > 0 && <p className="mt-1 text-xs text-fg-muted">{f.drift!.excludedCount} more are in {f.drift!.sharedWith.length === 1 ? `${f.drift!.sharedWith[0]}'s` : "the other apps'"} migrations, so they are theirs and left out here.</p>}
@@ -784,6 +791,39 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </details>
       )}
     </li>
+  )
+}
+
+/** "100 objects" / "100 objects exist" (the drift list's count, in its own words). */
+function objectsWord(n: number, exist = false): string {
+  return `${n} ${n === 1 ? 'object' : 'objects'}${exist ? (n === 1 ? ' exists' : ' exist') : ''}`
+}
+
+/** The drift objects grouped by table (functions together), each name on its own line, wrapping. */
+function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode; saved?: readonly string[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {driftGroups(objects).map((g) => (
+        <div key={g.label}>
+          <p className="text-xs font-medium text-fg-secondary wrap-break-word">{g.label}</p>
+          <ul className="flex flex-col">
+            {g.items.map((o) => (
+              <li key={o.target} className="min-w-0">
+                {tick ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-8">
+                    {tick(o.target)}
+                    <span className="min-w-0 wrap-break-word" title={o.target}>{o.name}</span>
+                    {saved.includes(o.target) && <span className="shrink-0 text-2xs text-fg-muted" data-testid="security-drift-saved-mark">saved to remove</span>}
+                  </label>
+                ) : (
+                  <span className="block min-w-0 wrap-break-word py-0.5" title={o.target}>{o.name}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 

@@ -658,13 +658,18 @@ function topStuck(groups: PipelineGroup[]): { group: PipelineGroup; action: Pipe
   return primary ? { group, action: primary.action, ids: primary.ids } : { group, action: null, ids: [] }
 }
 
-/** One labelled figure in the pace row: a muted label, the number in mono, a short note. */
+/**
+ * One labelled figure in the pace row: a muted label, the number in mono, a short note. The label
+ * and its number never part; the note wraps. At 390 the whole figure on one line ("Fixes started,
+ * 24 h 26 (23 by your worker, 3 by cloud agents)") pushed the page 22 px sideways (2026-12-05).
+ */
 function PaceFigure({ label, value, note, testId }: { label: string; value: string | number; note?: string | null; testId: string }) {
   return (
-    <span className="inline-flex items-baseline gap-1 whitespace-nowrap" data-testid={testId}>
-      <span className="text-fg-muted">{label}</span>
-      <span className="font-bold tabular-nums text-fg">{value}</span>
-      {note && <span className="text-fg-muted">({note})</span>}
+    <span className="min-w-0" data-testid={testId}>
+      <span className="whitespace-nowrap">
+        <span className="text-fg-muted">{label}</span> <span className="font-bold tabular-nums text-fg">{value}</span>
+      </span>
+      {note && <span className="text-fg-muted"> ({note})</span>}
     </span>
   )
 }
@@ -674,7 +679,8 @@ function PaceFigure({ label, value, note, testId }: { label: string; value: stri
  * status's "Apps no one fixes" tile counts the apps with no fix, so the row drops its "none for …"
  * list and a "Fixes started 0" that only restates it (round-3 review, 2026-11-19).
  */
-function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; openersInTile?: boolean }) {
+/** @internal Exported for tests. */
+export function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; openersInTile?: boolean }) {
   const quiet = openersInTile ? [] : pace.quietApps
   const started = pace.started24h != null && !(openersInTile && pace.started24h === 0)
   return (

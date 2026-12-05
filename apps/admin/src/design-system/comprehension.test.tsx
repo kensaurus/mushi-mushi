@@ -109,6 +109,8 @@ describe('comprehension checker', () => {
  * empty. Add a page when its comprehension pass lands; never remove one.
  */
 const COVERED_PAGE_TESTS = [
+  'components/security/ReadyToShipCard.test.tsx',
+  'pages/SecurityPage.test.tsx',
   'pages/PipelinePage.test.tsx',
   'components/home/HomeSections.test.tsx',
   'components/pipeline/WorkersPanel.test.tsx',

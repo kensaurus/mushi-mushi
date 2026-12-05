@@ -359,8 +359,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-stage-ci-plain')!.textContent).toBe('Your tests run on the fix')
     // The pace is a row of labelled figures, not a paragraph (2026-11-18).
     expect(q('pipeline-pace')!.textContent).toMatch(/^Pace/)
-    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 d0')
-    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 h6(all by your own worker)')
+    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 d 0')
+    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 h 6 (all by your own worker)')
     const glot = q('pipeline-opener-p1')!
     expect(glot.textContent).toContain('Server + local')
     expect(glot.textContent).toContain('On · 0 agent keys (1 off) · 0 in 24h · last 2 d ago')

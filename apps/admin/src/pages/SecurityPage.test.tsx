@@ -12,6 +12,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
 import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/securityCheckView'
+import { comprehensionProblems } from '../lib/comprehension'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -177,8 +178,10 @@ describe('SecurityPage', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Critical')
     expect(rows[0]!.textContent).toContain('Mushi kept no row data')
-    // A write policy has no live test at all; the old copy said one "ran" for none.
-    expect(rows[1]!.textContent).toContain('From your database settings. There is no live test for this kind of finding.')
+    // A write policy has no live test at all; the old copy said one "ran" for none. Plain words, said
+    // once (2026-12-05: "There is no live test for this kind of finding" read as jargon).
+    expect(rows[1]!.textContent).toContain('From your database settings.')
+    expect(rows[1]!.textContent).not.toContain('live test')
     const fix = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
     await act(async () => fix.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) }])
@@ -260,14 +263,14 @@ describe('Ready to ship? (ADR 0107)', () => {
     render()
     expect(host.querySelectorAll('[data-testid="ready-to-ship"]')).toHaveLength(1)
     // The Supabase check here skipped a test, so it ran in part; the rest did not run.
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 4 checks did not run and 1 check ran in part. Nothing that ran blocks shipping.')
-    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Partly checked')
-    // The four that did not run are one line, not four "Not checked" rows; each keeps its reason.
-    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('4 checks did not run:')
-    expect(host.querySelector('[data-testid="ready-not-checked"]')!.textContent).toContain('Quality gate on AI fixes')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 5 not checked.')
+    // One status word per check, from one vocabulary (2026-12-05); each row keeps its reason.
+    const word = (id: string) => host.querySelector(`[data-testid="ready-row-${id}"] [data-status-word]`)!.textContent
+    expect(['supabase', 'ai_scan', 'probes', 'proof', 'quality'].map(word)).toEqual(['Not checked', 'Not checked', 'Not checked', 'Not checked', 'Not checked'])
     expect(host.querySelector('[data-testid="ready-row-quality"]')!.textContent).toContain('The quality gate is not on this server yet.')
-    // It leads with the one next step: the check that ran in part.
-    expect(host.querySelector('[data-testid="ready-next"]')!.textContent).toMatch(/^Next: Supabase data:/)
+    // No "Next:" line repeating a row, and the page reads (lib/comprehension.ts).
+    expect(host.querySelector('[data-testid="ready-next"]')).toBeNull()
+    expect(comprehensionProblems(host)).toEqual([])
     // The Supabase and AI rows carry the checks' own status lines.
     expect(host.querySelector('[data-testid="ready-row-supabase"] [data-testid="security-status"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="ready-row-ai_scan"] [data-testid="security-status-ai"]')).not.toBeNull()
@@ -276,8 +279,8 @@ describe('Ready to ship? (ADR 0107)', () => {
   it('an open critical Supabase finding blocks shipping', () => {
     state.data = response({ findings: [finding({})] })
     render()
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 check found something to fix.')
-    expect(host.querySelector('[data-testid="ready-row-supabase"]')!.textContent).toContain('Blocks')
+    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not ready to ship: 1 needs you, 4 not checked.')
+    expect(host.querySelector('[data-testid="ready-row-supabase"] [data-status-word="blocks"]')!.textContent).toBe('Needs you')
   })
 })
 
@@ -380,7 +383,8 @@ describe('live tests and where a finding came from', () => {
     const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
     const text = (i: number) => rows[i]!.textContent!
     expect(text(0)).toContain('The live test did not run this time')
-    expect(text(1)).toContain("From Supabase's security advisor. There is no live test for this kind of finding.")
+    expect(text(1)).toContain("From Supabase's security advisor.")
+    expect(text(1)).not.toContain('There is no live test')
     expect(rows[1]!.querySelector('a[href^="https://supabase.com/docs/"]')).not.toBeNull()
     for (const i of [0, 1, 2]) expect(text(i)).not.toContain('No live test ran for this one')
   })
@@ -567,8 +571,9 @@ describe('Fix all', () => {
     expect(result.textContent).toContain('A fix is already running for it.')
     expect(result.textContent).toContain('the proposed migration only lists options')
     expect(result.textContent).toContain('Nothing to fix: accept it')
-    // What the scan left out is on the result too.
-    expect(result.textContent).toContain('The last scan did not check: Live test: one user reads another')
+    // What the scan left out is on the result too, by count: why is said once, under What this run checked.
+    expect(result.textContent).toContain('The last scan did not run 1 check: see What this run checked.')
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Live test: one user reads another')
   })
 
   it('a finding whose draft only lists options has no Fix it, and says what to do instead', () => {
@@ -576,7 +581,8 @@ describe('Fix all', () => {
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
     expect(button(row, 'Fix it')).toBeUndefined()
-    expect(row.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('Copy the lines you want into your own migration')
+    expect(row.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('options only, copy the lines you want or accept it')
+    expect(row.querySelector('[data-testid="security-advice-only"]')!.closest('summary')).not.toBeNull()
     // It can still be accepted or set for later.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
@@ -609,7 +615,7 @@ describe('made outside your migrations', () => {
     })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(row.textContent).toContain('Mushi compared your live database with the SQL files in your connected repo.')
+    expect(row.textContent).toContain("Found by comparing your live database with your repo's SQL files.")
     expect(button(row, 'Fix it')).toBeDefined()
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Not checked: Policies and functions made outside your migrations. No GitHub repo is connected')
@@ -708,7 +714,9 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-drift-objects"]')).toBeNull()
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
-    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('public.execute_sql')
+    // Grouped and named for reading: functions together, no schema (2026-12-05); the full name is the title.
+    expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('Database functionsgrant_adminexecute_sql')
+    expect(row.querySelector('[data-testid="security-drift-shared"] [title="public.execute_sql"]')!.textContent).toBe('execute_sql')
     // Accepting it as it is stays possible.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
   })
@@ -732,12 +740,17 @@ describe('made outside your migrations', () => {
     expect(un.textContent).toContain('and 5 more')
     expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
     // A plan saved before this page asked again is named as waiting, and its box is not ticked.
-    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: public.grant_admin was saved to remove before this page asked again. Nothing drops it until you tick it here and press Fix it.')
+    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: 1 object was saved to remove before this page asked again, marked in the list below. Nothing drops it until you tick it there and press Fix it.')
+    // The name is marked in the folded list, not printed in the sentence (2026-12-05: no raw names in view).
+    const marked = row.querySelector('[data-testid="security-drift-saved-mark"]')!
+    expect(marked.closest('label')!.querySelector('[title="public.grant_admin"]')).not.toBeNull()
+    expect(comprehensionProblems(host)).toEqual([])
     act(() => root.unmount())
     root = createRoot(host)
     state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'], savedRemoveConfirmed: true }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
     render()
-    expect(host.querySelector('[data-testid="security-drift-saved"]')!.textContent).toContain('Saved to remove: public.grant_admin. Tick it again to keep that choice')
+    expect(host.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Saved to remove earlier: 1 object, marked in the list below. Tick it again to keep that choice; otherwise Fix it keeps it and asks why.')
+    expect(comprehensionProblems(host)).toEqual([])
   })
 
   it('a shared database where nothing is this app\'s: no tick boxes, no Fix it, the reason on the line', async () => {
@@ -748,6 +761,61 @@ describe('made outside your migrations', () => {
     expect(row.querySelectorAll('input[data-testid="security-drift-remove"]')).toHaveLength(0)
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toContain('Mushi could not read the migrations of app-b')
+  })
+
+  it('reads: one sentence on what Fix it does, the objects folded and grouped by table, nothing said twice (2026-12-05)', async () => {
+    const policies = [
+      '-- object: public.notes.notes_owner_select | keep',
+      'create policy notes_owner_select on public.notes for select using (true);',
+      '',
+      '-- object: public.notes.Service role only | keep',
+      'create policy "Service role only" on public.notes for all using (false);',
+    ].join('\n')
+    state.data = response({ findings: [{ ...driftFinding(), migration: `${DRIFT}\n\n${policies}` }] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain("4 objects exist live but in none of your repo's SQL files. Fix it writes them into a migration as they are, so your repo matches.")
+    // No Keep/Remove badge beside each box: the box is the one control.
+    expect(row.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toMatch(/Keep|Remove/)
+    const folded = row.querySelector('[data-testid="security-drift-objects"]')!.closest('details') as HTMLDetailsElement
+    expect(folded.open).toBe(false)
+    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
+    const labels = [...row.querySelectorAll('[data-testid="security-drift-objects"] p')].map((p) => p.textContent)
+    expect(labels).toEqual(['Database functions', 'Access rules on the notes table'])
+    await tick(row, 'public.notes.Service role only')
+    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects (1 to remove)')
+    // The page reads: the SQL names sit only inside the closed list.
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {
+    const other = finding({ reportId: 'a1', title: 'Table open: posts' })
+    const sorted = { sharedWith: ['yen-yen'], owned: ['public.grant_admin'], unclaimed: [], unclaimedCount: 0, excludedCount: 0, ownerNote: null }
+    decideAnswers('accepted')
+    // Before a scan knew the database is shared, both rows could be ticked.
+    state.data = response({ findings: [driftFinding(), other] })
+    render()
+    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    expect(host.querySelector('[data-testid="security-bulk"]')!.textContent).toContain('2 selected')
+    // The next read says it is shared, read-only or sorted by owner alike: the drift row has no box
+    // and leaves the selection, so no bulk action (accept, later, fix together) can carry it.
+    for (const drift of [undefined, sorted]) {
+      state.data = response({ findings: [{ ...driftFinding(), ...(drift ? { drift } : {}) }, other], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
+      render()
+      const driftRow = [...host.querySelectorAll('[data-testid="security-finding"]')].find((r) => r.textContent?.includes('made outside your migrations'))!
+      expect(driftRow.querySelector('[data-testid="security-pick"]')).toBeNull()
+      expect(host.querySelectorAll('[data-testid="security-pick"]')).toHaveLength(1)
+      const bar = host.querySelector('[data-testid="security-bulk"]')!
+      expect(bar.textContent).toContain('1 selected')
+      expect(bar.querySelector('[data-testid="security-fix-together"]')).toBeNull()
+    }
+    const bar = host.querySelector('[data-testid="security-bulk"]')!
+    await type(bar.querySelector('input')!, 'Checked by hand')
+    await act(async () => button(bar, 'Accept 1 as meant to be')!.click())
+    expect(state.mutations).toEqual([
+      { path: '/v1/admin/projects/p1/security-check/decide', body: JSON.stringify({ action: 'accept', reportIds: ['a1'], reason: 'Checked by hand' }) },
+    ])
+    expect(comprehensionProblems(host)).toEqual([])
   })
 
   it('Fix all leaves it alone: keeping or removing each object is the person\'s call', () => {
