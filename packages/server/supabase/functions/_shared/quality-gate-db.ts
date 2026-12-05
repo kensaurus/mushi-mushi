@@ -135,7 +135,9 @@ export async function modelRecordFor(db: SupabaseClient, projectId: string, mode
   const regIds = [...new Set(((regs ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))]
   let reverts = 0
   if (regIds.length) {
-    const { data: atts } = await db.from('fix_attempts').select('id').in('id', regIds).eq('llm_model', model)
+    // A regression counts against the model only where its own diff shipped: its own merge, or a
+    // batch that carried it unchanged (ADR 0119). The watch also covers batch-shipped fixes (ADR 0116).
+    const { data: atts } = await db.from('fix_attempts').select('id').in('id', regIds).eq('llm_model', model).or('merged_at.not.is.null,shipped_as_is.eq.true')
     for (const a of (atts ?? []) as Array<{ id: string }>) {
       reverts++
       fixes.add(a.id)
