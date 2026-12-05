@@ -1,13 +1,13 @@
 /**
  * FILE: examples/e2e-dogfood/tests/teams.spec.ts
- * PURPOSE: Teams v1 smoke. Invites kensaurus@gmail.com from the test tenant,
+ * PURPOSE: Teams v1 smoke. Invites the teammate account (TEAMMATE_EMAIL) from the test tenant,
  *          accepts in a second browser context, and verifies the roster.
  *
  * WHERE IT RUNS: on demand, against the local Supabase stack or a disposable
  * project, never in CI. By a 2026-09 decision there is no CI Supabase project,
  * and the CI e2e job stays opt-in (vars.ENABLE_E2E_CI). Run it with
  * VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
- * TEST_USER_EMAIL / TEST_USER_PASSWORD and KENSAURUS_TEST_PASSWORD set; without
+ * TEST_USER_EMAIL / TEST_USER_PASSWORD, TEAMMATE_EMAIL and KENSAURUS_TEST_PASSWORD set; without
  * them it reports what is missing instead of running. It writes rows (a test
  * team, an invite, a membership), so never point it at production.
  */
@@ -24,7 +24,7 @@ const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''
 const TEST_USER_EMAIL = process.env.TEST_USER_EMAIL ?? ''
 const TEST_USER_PASSWORD = process.env.TEST_USER_PASSWORD ?? ''
-const TEAMMATE_EMAIL = 'kensaurus@gmail.com'
+const TEAMMATE_EMAIL = process.env.TEAMMATE_EMAIL ?? ''
 const TEAMMATE_PASSWORD = process.env.KENSAURUS_TEST_PASSWORD ?? ''
 
 // Seeding goes through the service-role client on the tables themselves (as full-pdca.spec.ts
@@ -36,11 +36,11 @@ const db = SERVICE_KEY && SUPABASE_URL
 
 test.describe('Teams v1 invitations', () => {
   test.skip(
-    !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD || !TEAMMATE_PASSWORD,
-    'Requires Supabase URL/anon/service keys, TEST_USER_*, KENSAURUS_TEST_PASSWORD',
+    !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD || !TEAMMATE_EMAIL || !TEAMMATE_PASSWORD,
+    'Requires Supabase URL/anon/service keys, TEST_USER_*, TEAMMATE_EMAIL, KENSAURUS_TEST_PASSWORD',
   )
 
-  test('invites kensaurus and accepts the invite in a second context', async ({ page, browser, request }) => {
+  test('invites a teammate and accepts the invite in a second context', async ({ page, browser, request }) => {
     const owner = await loginViaRest(request, TEST_USER_EMAIL, TEST_USER_PASSWORD)
     const teammate = await loginViaRest(request, TEAMMATE_EMAIL, TEAMMATE_PASSWORD)
     const orgId = await seedOwnerOrg(owner.user.id)

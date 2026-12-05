@@ -160,20 +160,48 @@ describe('WorkersPanel', () => {
 
   it('shows the Cursor account the lanes spend, and Switch account for the machine\'s owner only', async () => {
     const data = fixture()
-    data.hosts[0] = { ...data.hosts[0]!, cursorAccount: 'kensaurus@gmail.com', cursorLogin: { requestId: 'x', state: 'link_ready', account: 'kensaurus@gmail.com', requestedAt: '2026-10-27T11:58:00Z', at: '2026-10-27T11:59:00Z', detail: null }, canSwitchAccount: true }
+    data.hosts[0] = { ...data.hosts[0]!, cursorAccount: 'dev@example.com', cursorLogin: { requestId: 'x', state: 'link_ready', account: 'dev@example.com', requestedAt: '2026-10-27T11:58:00Z', at: '2026-10-27T11:59:00Z', detail: null }, canSwitchAccount: true }
     state.data = data
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
-    expect(q('worker-host-h1-account')!.textContent).toContain('Lanes spend:kensaurus@gmail.com')
+    // Masked for the owner too, like every other account line on the page (2026-12-05).
+    expect(q('worker-host-h1-account')!.textContent).toContain('Lanes spend:d***@e***.com')
+    expect(q('workers-panel')!.textContent).not.toContain('dev@example.com')
     expect(q('worker-host-h1-account')!.textContent).toContain('sign-in link ready')
     expect(q('worker-host-h1-switch-account')!.textContent).toBe('Open the sign-in')
     act(() => root.unmount())
     root = createRoot(host)
     const other = fixture()
-    other.hosts[0] = { ...other.hosts[0]!, mine: false, cursorAccount: 'k***@g***.com' }
+    other.hosts[0] = { ...other.hosts[0]!, mine: false, cursorAccount: 'd***@e***.com' }
     state.data = other
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
-    expect(q('worker-host-h1-account')!.textContent).toContain('k***@g***.com')
+    expect(q('worker-host-h1-account')!.textContent).toContain('d***@e***.com')
     expect(q('worker-host-h1-switch-account')).toBeNull()
+  })
+
+  it('folds revoked machines into one line under the live ones, their detail inside (2026-12-05)', async () => {
+    const data = fixture()
+    const live = data.hosts[0]!
+    data.hosts = [
+      { ...live, id: 'h2', hostname: 'old-box', revoked: true, online: false, cursorAccount: 'old@example.com' },
+      live,
+      { ...live, id: 'h3', hostname: 'older-box', revoked: true, online: false },
+    ]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const liveList = q('workers-hosts-live')!
+    expect(liveList.querySelector('[data-testid="worker-host-h1"]')).not.toBeNull()
+    expect(liveList.querySelector('[data-testid="worker-host-h2"]')).toBeNull()
+    const fold = q('workers-hosts-revoked') as HTMLDetailsElement
+    expect(fold.tagName).toBe('DETAILS')
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('▸2 revoked machines')
+    expect(fold.querySelector('[data-testid="worker-host-h2"]')).not.toBeNull()
+    expect(fold.querySelector('[data-testid="worker-host-h3"]')).not.toBeNull()
+    // The section counts the machines it lists in the open: the live ones.
+    expect(q('workers-panel')!.textContent).toContain('Machines (1)')
+    // A revoked machine's account is masked inside the fold too.
+    expect(fold.textContent).toContain('o***@e***.com')
+    expect(fold.textContent).not.toContain('old@example.com')
   })
 
   it('names a Claude Code worker\'s account, with no Cursor account switch (2026-11-20)', async () => {

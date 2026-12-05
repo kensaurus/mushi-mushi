@@ -43,13 +43,13 @@ let container: HTMLDivElement
 const login = (s: CursorLoginView['state'], extra: Partial<CursorLoginView> = {}): CursorLoginView => ({
   requestId: 'r1',
   state: s,
-  account: 'kensaurus@gmail.com',
+  account: 'dev@example.com',
   requestedAt: '2026-10-28T12:00:00Z',
   at: '2026-10-28T12:00:00Z',
   detail: null,
   ...extra,
 })
-const status = (extra: Partial<CursorSwitchStatus> = {}): CursorSwitchStatus => ({ account: 'kensaurus@gmail.com', login: null, online: true, canSwitch: true, runs: 0, check: null, ...extra })
+const status = (extra: Partial<CursorSwitchStatus> = {}): CursorSwitchStatus => ({ account: 'dev@example.com', login: null, online: true, canSwitch: true, runs: 0, check: null, ...extra })
 
 async function render(s: CursorSwitchStatus) {
   state.status = s
@@ -99,9 +99,9 @@ describe('Switch account dialog', () => {
   })
 
   it('starts a switch with the prefilled account, and refuses a value that is not an e-mail address', async () => {
-    await render(status({ account: 'kensaurus@gmail.com' }))
-    expect((q('cursor-switch-account') as HTMLInputElement).value).toBe('kensaurus@gmail.com')
-    await type('kensaurus')
+    await render(status({ account: 'dev@example.com' }))
+    expect((q('cursor-switch-account') as HTMLInputElement).value).toBe('dev@example.com')
+    await type('dev')
     await submit()
     expect(state.posts).toEqual([])
     expect(q('cursor-switch-form-error')!.textContent).toMatch(/e-mail address/)
@@ -135,6 +135,7 @@ describe('Switch account dialog', () => {
 
   it('shows the sign-in link to open in a new tab', async () => {
     await render(status({ login: login('link_ready', { url: LINK }) }))
+    expect(text()).toContain('approve it as d***@e***.com')
     const a = q('cursor-switch-open-link') as HTMLAnchorElement
     expect(a.getAttribute('href')).toBe(LINK)
     expect(a.getAttribute('target')).toBe('_blank')
@@ -142,8 +143,10 @@ describe('Switch account dialog', () => {
   })
 
   it('signed in, wrong account (Try again opens the form), expired and failed each say what happened', async () => {
-    await render(status({ login: login('signed_in', { detail: 'Signed in as k***@g***.com.' }) }))
-    expect(text()).toContain('Signed in as kensaurus@gmail.com. The lanes take work again.')
+    await render(status({ login: login('signed_in', { detail: 'Signed in as d***@e***.com.' }) }))
+    // The dialog's words mask the account like the rest of the Workers page (2026-12-05); only the form field holds it in full.
+    expect(text()).toContain('Signed in as d***@e***.com. The lanes take work again.')
+    expect(text()).not.toContain('dev@example.com')
 
     for (const [s, words] of [
       ['wrong_account', 'Signed in as the wrong account'],
