@@ -47,6 +47,7 @@ import { fixTogetherHeadline, fixTogetherNext, fixTogetherRows, startFixTogether
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
+import { humanizeFixError } from '../lib/humanizeFixError'
 import { AiScanSection } from '../components/security/AiScanSection'
 import { AiProbesSection } from '../components/security/AiProbesSection'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
@@ -653,7 +654,9 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       )}
       {f.state === 'open' && f.lastFix && (
         <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-fix-stopped">
-          The last fix stopped: {f.lastFix.why}{' '}
+          {/* The worker's raw error ("Agent says this needs a person: Mushi verdict: needs_human ... [cut]")
+              stays on the attempt; here it is said in words, or not at all (live walk 2026-12-05). */}
+          The last fix stopped.{lastFixReason(f.lastFix.why)}{' '}
           <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(f.lastFix.attemptId)}`} className={LINK_ACCENT}>
             See the attempt
           </Link>
@@ -800,6 +803,12 @@ function objectsWord(n: number, exist = false): string {
 }
 
 /** The drift objects grouped by table (functions together), each name on its own line, wrapping. */
+/** The stopped fix's reason in words (" The agent needs a decision from you."), or "" when no rule knows it. */
+function lastFixReason(why: string): string {
+  const h = humanizeFixError(why)
+  return h && h.known !== false ? ` ${h.title}` : ''
+}
+
 function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode; saved?: readonly string[] }) {
   return (
     <div className="flex flex-col gap-2">
