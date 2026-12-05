@@ -155,3 +155,26 @@ describe('ingestReport takes the project from the key', () => {
     expect(schemaInputs).toHaveLength(0)
   })
 })
+
+describe('ingestReport keeps the test-sample mark for the console only', () => {
+  const body = {
+    category: 'bug',
+    description: 'The save button on the settings page does nothing.',
+    reporterToken: 'ingest-sample-test',
+    metadata: { source: 'admin_test_report', page: 'settings' },
+  }
+  const ingest = async (opts?: { skipAntiGaming?: boolean }) => {
+    schemaInputs.length = 0
+    const { ingestReport } = await import('../../supabase/functions/api/helpers.ts')
+    await ingestReport(db as never, P, body, opts)
+    return schemaInputs[0].metadata
+  }
+
+  it('drops the mark from a report sent with an SDK key, and keeps the rest', async () => {
+    expect(await ingest()).toEqual({ page: 'settings' })
+  })
+
+  it("keeps it on the console's own test report", async () => {
+    expect(await ingest({ skipAntiGaming: true })).toEqual({ source: 'admin_test_report', page: 'settings' })
+  })
+})
