@@ -22,6 +22,35 @@
       ]
     },
     {
+      "id": "2026-12-08-fewer-false-alarms",
+      "date": "2026-12-08",
+      "title": "Fewer repeat holds and false alarms",
+      "summary": "Triage grading counts only disagreements that need you. Migrations applied by the Supabase MCP no longer read as never applied. For early-access apps, an override carries to a new commit that leaves the flagged lines alone, and a missing serve command is one setup step instead of a gap on every pull request.",
+      "upgrade": {
+        "change": "Everyone: the Triage grading badge, Review N and the Checks card count the last 14 days of wrong categories, overconfident diagnoses, noise and severities 2+ steps off; other disagreements stay in the weekly grade. Drift matches an applied migration by its name as well as its version. Early-access apps only (release flags override_carry_forward and setup_gap_off_pr, \"Get Mushi changes first\"): an override carries when every flagged line is byte-identical, and a pull request on an app with no serve command reads \"Screens: not set up for this app\" instead of Not checked. Other apps keep both as before.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: overrides stop carrying and the serve-command gap reads Not checked again on the next check."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Triage grading: the badge and Checks count only disagreements that need a person, in the last 14 days."
+        },
+        {
+          "tone": "fix",
+          "text": "Drift: a migration applied through the Supabase MCP or Management API (which stamp their own version) matches its repo file by name."
+        },
+        {
+          "tone": "feature",
+          "text": "Mushi check (early access): an override carries to a new commit whose flagged lines are unchanged, and says where it came from."
+        },
+        {
+          "tone": "feature",
+          "text": "Mushi check (early access): an app without a serve command sees one setup step, not a Not checked on every pull request."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-content-facts-date-stamps",
       "date": "2026-12-08",
       "title": "Mushi check lets a routine \"last updated\" date through",
