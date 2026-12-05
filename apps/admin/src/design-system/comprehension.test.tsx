@@ -88,7 +88,7 @@ describe('comprehension checker', () => {
         createElement(StatusWord, { state: 'ok' }),
         createElement(StatusWord, { state: 'blocks' }),
         createElement(StatusWord, { state: 'not_checked' }),
-        createElement(Details, { summary: 'Command' }, createElement('code', null, 'npx mushi-mushi security scan')),
+        createElement(Details, { summary: 'Command', children: createElement('code', null, 'npx mushi-mushi security scan') }),
       ))
     })
     // Each status word is its own cell; a closed Details shows only its summary.
