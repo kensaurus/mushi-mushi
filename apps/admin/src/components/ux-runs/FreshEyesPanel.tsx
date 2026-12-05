@@ -31,6 +31,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Btn, Callout, Card, CodeValue, EmptyState, Input, Loading, SegmentedControl, Sparkline } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
+import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { PageStatus, toMetrics, type PageStatusMetric } from '../ui/page-status'
 import { StatusMark, StatusPill, STATUS_WORD, type RunStatus } from '../signal/StatusMark'
 import { PersonaAvatar } from '../personas/PersonaAvatar'
@@ -145,6 +146,8 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
   const mark = runnerMark(data.runner)
   const machine = runnerMessage(data.runner)
   const fix = runnerFix(data.runner)
+  // An outdated computer's update is a code block under the status line (PageStatus' sentence is a <p>).
+  const outdated = data.runner?.state === 'outdated'
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!fix) return
@@ -171,43 +174,46 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
     </Btn>
   )
   return (
-    <PageStatus
-      ariaLabel="Test status"
-      marked
-      tone={status.tone}
-      metrics={toMetrics(metrics)}
-      data-testid="fresh-eyes-status"
-      sentence={
-        <span className="flex flex-col gap-1.5">
-          <span className="flex flex-wrap items-center gap-2">
-            <StatusPill status={mark.status} label={mark.label} />
-            <span data-testid="fresh-eyes-runner">{status.sentence}</span>
-          </span>
-          {fix && (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="fresh-eyes-fix">
-              <CodeValue inline value={fix.command} />
-              {fix.after && <span>{fix.after}</span>}
+    <>
+      <PageStatus
+        ariaLabel="Test status"
+        marked
+        tone={status.tone}
+        metrics={toMetrics(metrics)}
+        data-testid="fresh-eyes-status"
+        sentence={
+          <span className="flex flex-col gap-1.5">
+            <span className="flex flex-wrap items-center gap-2">
+              <StatusPill status={mark.status} label={mark.label} />
+              <span data-testid="fresh-eyes-runner">{status.sentence}</span>
             </span>
-          )}
-        </span>
-      }
-      action={
-        fix ? (
-          <>
-            <Btn size="sm" variant="primary" onClick={() => void copy()} data-testid="fresh-eyes-fix-copy">
-              {copied ? 'Copied' : fix.label}
+            {fix && !outdated && (
+              <span className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="fresh-eyes-fix">
+                <CodeValue inline value={fix.command} />
+                {fix.after && <span>{fix.after}</span>}
+              </span>
+            )}
+          </span>
+        }
+        action={
+          fix ? (
+            <>
+              <Btn size="sm" variant="primary" onClick={() => void copy()} data-testid="fresh-eyes-fix-copy">
+                {copied ? 'Copied' : fix.label}
+              </Btn>
+              {workers}
+            </>
+          ) : !machine.canRun ? (
+            workers
+          ) : (
+            <Btn size="sm" variant="primary" onClick={() => document.getElementById('fresh-eyes-run-now')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+              Start a test
             </Btn>
-            {workers}
-          </>
-        ) : !machine.canRun ? (
-          workers
-        ) : (
-          <Btn size="sm" variant="primary" onClick={() => document.getElementById('fresh-eyes-run-now')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-            Start a test
-          </Btn>
-        )
-      }
-    />
+          )
+        }
+      />
+      {outdated && <WorkerUpdateHint platform={data.runner?.platform} testId="fresh-eyes-update" />}
+    </>
   )
 }
 
