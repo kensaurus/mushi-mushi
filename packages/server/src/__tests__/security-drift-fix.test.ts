@@ -169,14 +169,10 @@ describe('the PR opens green: README migration counts (docs-stats)', () => {
 
   it('bumps only lines that state the current count, both forms, and names the rest', () => {
     const files = [
-      { path: 'README.md', text: 'Intro
-<sub>82 edge functions · 652 SQL migrations · 19 agents</sub>
-End' },
-      { path: 'docs/README.md', text: '| SQL migrations | 652 |
-| Old | x |' },
+      { path: 'README.md', text: ['Intro', '<sub>82 edge functions · 652 SQL migrations · 19 agents</sub>', 'End'].join(String.fromCharCode(10)) },
+      { path: 'docs/README.md', text: ['| SQL migrations | 652 |', '| Old | x |'].join(String.fromCharCode(10)) },
       { path: 'packages/old/README.md', text: 'Back then: 376 SQL migrations.' },
-      { path: 'packages/dup/README.md', text: '652 SQL migrations
-652 SQL migrations' },
+      { path: 'packages/dup/README.md', text: ['652 SQL migrations', '652 SQL migrations'].join(String.fromCharCode(10)) },
       { path: 'packages/none/README.md', text: 'No count here.' },
     ]
     const out = migrationCountEdits(files, 652)
