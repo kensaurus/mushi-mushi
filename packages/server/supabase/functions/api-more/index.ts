@@ -37,6 +37,7 @@ import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
+import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 
@@ -65,6 +66,8 @@ registerContentQualityRoutes(app)
 
 // Reading a Cursor key's usage meter on or off (ADR 0109).
 registerByokUsageMeterRoutes(app)
+// Use the Supabase token saved for another app in this workspace (ADR 0115).
+registerSupabaseTokenReuseRoutes(app)
 
 // The codebase diagram and its public page: moved from api-loop at its upload budget (2026-12-05).
 registerRepoDiagramRoutes(app)

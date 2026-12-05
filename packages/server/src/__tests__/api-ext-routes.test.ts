@@ -107,6 +107,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
+  // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
+  { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
 ]

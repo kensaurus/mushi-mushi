@@ -64,6 +64,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'worker.account_routing_change'
   // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed
   | 'byok.usage_settings_changed'
+  // ADR 0115: another app's saved Supabase token copied to this app after the ownership proof
+  | 'byok.supabase_token_reused'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
   | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'

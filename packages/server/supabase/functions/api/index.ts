@@ -1076,6 +1076,8 @@ forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai
 forwardToApiMore(['/v1/admin/projects/:id/fixes/together']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
 forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
+// Use the Supabase token saved for another app in this workspace (ADR 0115).
+forwardToApiMore(['/v1/admin/projects/:id/supabase-token/reuse']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
