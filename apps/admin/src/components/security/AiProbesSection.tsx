@@ -477,8 +477,9 @@ function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTools, no
   return (
     <Section title="What the last probe run did">
       <div className="text-sm" data-testid="ai-probes-result-summary">
-        {/* The run's sentence is the section's status line above; this block gives its counts (2026-12-05). */}
-        <p className="text-fg-secondary">
+        {/* The run's sentence is the section's status line above; this block gives its counts (2026-12-05).
+            The endpoint address has no spaces, so the line may break inside it on a phone. */}
+        <p className="wrap-anywhere text-fg-secondary">
           Sent {summary.sentThisRun ?? summary.sent} probes to {summary.endpoint}
           {finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}
           {summary.sentThisRun !== undefined && summary.sentThisRun < summary.results.length - g.waiting.length ? ` (with the earlier days of this round: ${summary.results.length - g.waiting.length})` : ''}. {g.reproduced.length} got through, {g.needs_you.length} need you to read the reply, {g.not_reproduced.length} held, {g.not_run.length} did not run
