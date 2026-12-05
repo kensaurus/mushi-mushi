@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch, apiFetchMutate: vi.fn() }))
 
 import { MushiCheckLine } from './MushiCheckLine'
-import { openPrMergeBlocker } from './OpenPullRequests'
+import { countMergeable, openPrMergeBlocker } from './OpenPullRequests'
 import { mushiCheckBlocker, mushiCheckState, type MushiCheckView } from '../../lib/mushiCheck'
 
 const P = '1000000f-0000-4000-8000-000000000000'
@@ -89,6 +89,12 @@ describe('the Merge button', () => {
     // A check of an older commit says nothing about the new one: GitHub's own required check decides.
     expect(mushiCheckBlocker(view({ stale: true }), 'block')).toBeNull()
     expect(mushiCheckBlocker(view({ outcome: 'pass' }), 'block')).toBeNull()
+  })
+
+  it('a held commit is not counted ready to merge in block mode, and is in report-only mode', () => {
+    const prs = [pr(view()), pr(view({ outcome: 'pass' })), pr(undefined)] as never
+    expect(countMergeable(prs, 'block')).toBe(2)
+    expect(countMergeable(prs, 'warn')).toBe(3)
   })
 })
 

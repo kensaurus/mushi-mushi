@@ -23,7 +23,7 @@ vi.mock('../../supabase/functions/_shared/screens-capture-plan.ts', () => ({
 }))
 
 import { pagesForDiff, readBranchCaptureProgress, routeOfFile, newBranchCaptureProgress, branchCaptureClaimTarget } from '../../supabase/functions/_shared/branch-capture.ts'
-import { queueBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
+import { queueBranchCapture, queuePrBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
 import { claimCapture } from '../../supabase/functions/api/routes/work-capture.ts'
 
 const P = '1000000b-0000-4000-8000-000000000001'
@@ -114,6 +114,31 @@ describe('queueBranchCapture', () => {
     await queue({ again: true, pressedBy: 'person-1' })
     expect(db.table('ux_runs')[1]).toMatchObject({ account_granted_by: 'person-1', current_progress: { sign_in: 'pressed' } })
     expect(await queue({ attempt: { ...attempt, pr_url: null } })).toMatchObject({ ok: false, code: 'NO_REPO' })
+  })
+})
+
+describe('queuePrBranchCapture (ADR 0116)', () => {
+  let db: FakeDb
+  beforeEach(() => {
+    db = makeFakeDb({ project_settings: [{ project_id: P, screens_serve_command: 'npm run dev -- --port {port}', screens_signin_grant_until: null, screens_signin_grant_by: null, ux_scorecard_viewport: null }], ux_runs: [] }, { autoId: true })
+  })
+  const queue = (over: Record<string, unknown> = {}) =>
+    queuePrBranchCapture(db as never, { projectId: P, prCheckId: 'chk-1', repo: 'acme/app', branch: 'feature', headSha: HEAD, baseRef: 'main', files: ['app/settings/page.tsx'], requestedBy: null, now: NOW, ...over })
+
+  it("queues a pull request's capture by its check, and reuses it for the same head", async () => {
+    expect(await queue()).toMatchObject({ ok: true, created: true })
+    const row = db.table('ux_runs')[0]!
+    expect(row).toMatchObject({ device: 'Pull request (base and head)', branch: 'feature' })
+    expect(row.current_progress).toMatchObject({ kind: 'branch_capture', fix_attempt_id: null, pr_check_id: 'chk-1', head_sha: HEAD, base_ref: 'main' })
+    expect(await queue()).toMatchObject({ ok: true, created: false, uxRunId: row.id })
+  })
+
+  it('Check again (retryFailed) never reuses a capture that failed; the webhook path does', async () => {
+    await queue()
+    db.table('ux_runs')[0]!.status = 'failed'
+    expect(await queue()).toMatchObject({ ok: true, created: false })
+    expect(await queue({ retryFailed: true })).toMatchObject({ ok: true, created: true })
+    expect(db.table('ux_runs')).toHaveLength(2)
   })
 })
 

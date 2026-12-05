@@ -208,6 +208,9 @@ describe('box-in-box', () => {
     expect(rules([newFile('src/C.tsx', src)])).toEqual([])
     expect(isBox({ name: 'div', attrs: ' className="rounded-none border"', line: 1 })).toBe(false)
     expect(isBox({ name: 'ContainedBlock', attrs: ' boxed', line: 1 })).toBe(true)
+    // A bordered control with no padding (an input's wrapper, a chip) is not a box.
+    expect(isBox({ name: 'div', attrs: ' className="rounded-md border"', line: 1 })).toBe(false)
+    expect(isBox({ name: 'div', attrs: ' className="rounded-md border p-3"', line: 1 })).toBe(true)
   })
 })
 
@@ -258,10 +261,11 @@ describe('destructive actions', () => {
   })
 
   it('flags code that builds DROP statements to run, but not migrations or comments', () => {
-    const code = ['export function sql(o: string) {', '  // drop policy is written below', '  return `drop policy if exists ${o} on public.t;`', '}'].join('\n')
+    const code = ['export function sql(o: string) {', "  // 'drop policy' is written below", '  return `drop policy if exists ${o} on public.t;`', '}'].join('\n')
     const hits = prRuleHits([newFile('supabase/functions/_shared/drift-fix.ts', code)]).hits
     expect(hits.map((h) => [h.rule, h.line])).toEqual([['cross-app-ddl', 3]])
     expect(rules([newFile('supabase/migrations/20261205_x.sql', 'drop policy if exists p on t;')])).toEqual([])
+    expect(rules([newFile('db/migrations/20261205_drop_old.ts', "export const up = (k) => k.raw('drop table old')")])).toEqual([])
     expect(rules([newFile('src/__tests__/drift.test.ts', "const s = 'drop function f()'")])).toEqual([])
   })
 })

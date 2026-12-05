@@ -121,6 +121,10 @@ describe('the policy fields of Mushi check', () => {
   it('a fix gate without a floor (0) keeps ADR 0112 behaviour', () => {
     expect(pairVerdict([page('/home', 6.5, 5)], { scoreDrop: 2, floor: 0 }).verdict).toBe('ship')
     expect(pairVerdict([page('/home', 6.5, 5)], { scoreDrop: 2, floor: 6 }).verdict).toBe('hold')
+    // A page exactly on the floor that falls 1.5 (under the 2-point line, over the 1-point margin) holds.
+    expect(pairVerdict([page('/home', 6, 4.5)], { scoreDrop: 2, floor: 6 }).verdict).toBe('hold')
+    // A fall of exactly the margin does not.
+    expect(pairVerdict([page('/home', 6, 5)], { scoreDrop: 2, floor: 6 }).verdict).toBe('ship')
     // One judgment under the floor waits for a second look, like a drop.
     expect(pairVerdict([page('/home', 6.5, 5, false)], { scoreDrop: 2, floor: 6 }).needsConfirm).toEqual(['/home'])
   })

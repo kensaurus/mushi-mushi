@@ -198,6 +198,19 @@ describe('overridePrCheck', () => {
   })
 })
 
+describe('prCheckBlocksMerge (the console Merge button)', () => {
+  it('stops a held, unchecked or running head in block mode only, and never an overridden one', async () => {
+    const { prCheckBlocksMerge } = await import('../../supabase/functions/_shared/pr-check-read.ts')
+    expect(prCheckBlocksMerge({ outcome: 'hold', status: 'done', override_reason: null }, 'block')).toContain('holds this head')
+    expect(prCheckBlocksMerge({ outcome: 'not_checked', status: 'done', override_reason: null }, 'block')).toContain('could not check')
+    expect(prCheckBlocksMerge({ outcome: 'not_checked', status: 'waiting', override_reason: null }, 'block')).toContain('still running')
+    expect(prCheckBlocksMerge({ outcome: 'hold', status: 'done', override_reason: null }, 'warn')).toBeNull()
+    expect(prCheckBlocksMerge({ outcome: 'hold', status: 'done', override_reason: 'looked myself' }, 'block')).toBeNull()
+    expect(prCheckBlocksMerge({ outcome: 'pass', status: 'done', override_reason: null }, 'block')).toBeNull()
+    expect(prCheckBlocksMerge(null, 'block')).toBeNull()
+  })
+})
+
 describe('sweepPrChecks', () => {
   const waiting = { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'waiting', outcome: 'not_checked', checks: [], reasons: [], ui_touched: true, screens_run_id: 'run-1', check_run_id: 555, updated_at: '2026-12-05T07:00:00Z', override_reason: null }
   const uiFiles = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
