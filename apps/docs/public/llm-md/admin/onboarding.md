@@ -188,7 +188,8 @@ kept for 10 minutes; **Check again** re-checks.
 ## Restarting the tour
 
 Click **Start tour** at the bottom of the page to take the first-run tour of the
-console (it reads **Restart tour** once you have finished or closed it). It opens Home and starts the tour again. It does not reset your setup
+console (it reads **Restart tour** once you have finished or closed it). It opens Home
+and starts the tour again. It does not reset your setup
 progress or delete any projects or data.
 
 ---
