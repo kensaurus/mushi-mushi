@@ -188,6 +188,20 @@ describe("a model's record from stored verdicts", () => {
     expect(await modelRecordFor(d, 'p1', 'composer-2.5', NOW)).toEqual({ fixes: 3, holds: 2, reverts: 0 })
   })
 
+  it("counts a regression against the model only where its own diff shipped (own merge or as-is)", async () => {
+    const { db: d, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'fix_quality_checks') return { data: [] }
+      if (q.table === 'fix_regressions') return { data: [{ fix_attempt_id: 'own' }, { fix_attempt_id: 'as-is' }, { fix_attempt_id: 'content-only' }] }
+      if (q.table === 'fix_attempts') {
+        const ownDiffOnly = q.filters.some((f) => f.method === 'or' && f.args[0] === 'merged_at.not.is.null,shipped_as_is.eq.true')
+        return { data: (ownDiffOnly ? ['own', 'as-is'] : ['own', 'as-is', 'content-only']).map((id) => ({ id })) }
+      }
+      return { data: null }
+    })
+    expect(await modelRecordFor(d, 'p1', 'composer-2.5', NOW)).toEqual({ fixes: 2, holds: 0, reverts: 2 })
+    expect(findQueries(queries, 'fix_attempts', 'select')[0]!.filters).toContainEqual({ method: 'eq', args: ['llm_model', 'composer-2.5'] })
+  })
+
   it('a model that lost trust needs a person even for a change off the screens', async () => {
     const history = ['a', 'b', 'c'].map((id) => ({ fix_attempt_id: id, verdict: 'hold' }))
     const { db: d } = db({ history })
