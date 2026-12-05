@@ -28,7 +28,7 @@ import type { getServiceClient } from '../db.ts'
 import { log } from '../logger.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
-import { SEC_OPEN_STATUSES } from './read.ts'
+import { RUN_STOPPED_REASON, SEC_OPEN_STATUSES, STALE_RUN_MS } from './read.ts'
 import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
@@ -349,6 +349,10 @@ function withoutLater(meta: Record<string, unknown> | null): Record<string, unkn
 async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
   const now = deps.now()
   const nowIso = now.toISOString()
+  // Close runs that were cut off. Holding the lease, no other run of this app is alive;
+  // without one (tests, a caller with no lease), only runs past the stale age.
+  const cutOffBefore = deps.lease ? nowIso : new Date(now.getTime() - STALE_RUN_MS).toISOString()
+  await db.from('security_check_runs').update({ status: 'error', finished_at: nowIso, error: RUN_STOPPED_REASON }).eq('project_id', projectId).eq('status', 'running').lt('started_at', cutOffBefore)
   const { data: runRow, error: runErr } = await db.from('security_check_runs').insert({ project_id: projectId, trigger, status: 'running', started_at: nowIso }).select('id').maybeSingle()
   if (runErr || !runRow) throw new Error(`could not record the run: ${runErr?.message ?? 'no row'}`)
   const runId = (runRow as { id: string }).id

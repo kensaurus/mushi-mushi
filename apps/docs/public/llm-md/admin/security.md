@@ -32,7 +32,7 @@ each with its reason under **What each one needs**:
 
 | Row | It blocks when | It reads "Not checked" when | It reads "Partly checked" when |
 | --- | --- | --- | --- |
-| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, or it ran over 7 days ago | a test was skipped |
+| Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, it ran over 7 days ago, or the last check stopped without finishing ("Scan again") | a test was skipped |
 | AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, or the last scan is over 7 days old | the scan read only part of the repo |
 | Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), no probe ran, or the last run is over 7 days old | some probes did not run, or some wait for tomorrow |
 | Security proof in CI | a required lane found something | no scanner posted a result yet | |
