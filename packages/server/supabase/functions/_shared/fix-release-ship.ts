@@ -25,6 +25,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { finalizeFixMerge, type FixAttemptMergeRow } from './fix-merge.ts'
+import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
@@ -380,6 +381,24 @@ export async function reconcileReleaseShips(
 }
 
 /**
+ * The reports (of these) a merged PR names on purpose: listed as "Mushi report: <id>" in its body,
+ * or recorded as folded into it (reports.custom_metadata.folded_into, same repo and number).
+ * Empty on a read error: the content and commit checks still run.
+ */
+async function reportsNamedBy(db: Db, release: PullFacts, repo: string, reportIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(reportIds.filter(Boolean))]
+  const named = new Set<string>(ids.filter((id) => listsMushiReport(release.body, id)))
+  if (ids.length === 0) return named
+  const { data, error } = await db.from('reports').select('id, custom_metadata').in('id', ids)
+  if (error) return named
+  for (const r of (Array.isArray(data) ? data : []) as Array<{ id: string; custom_metadata: unknown }>) {
+    const f = foldedIntoOf(r.custom_metadata)
+    if (f && f.pr_number === release.number && repoOfPrUrl(f.pr_url) === repo) named.add(r.id)
+  }
+  return named
+}
+
+/**
  * A PR merged into the default branch (webhook): promote the closed fixes it
  * shipped. Only fixes it lists, or whose recorded commit it carries, are read
  * from GitHub. Returns how many were promoted. Never throws.
@@ -410,13 +429,19 @@ export async function shipScanMergedPr(
     const attempts = ((data ?? []) as ShipAttemptRow[]).filter((a) => repoOfPrUrl(a.pr_url) === repo && prNumberOfAttempt(a) !== release.number)
     if (attempts.length === 0) return 0
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
+    // Reports this merged PR names on purpose: a "Mushi report: <id>" line in its body, or the
+    // report's own record that its fix was folded into it (custom_metadata.folded_into). Such a
+    // report shipped even when the batch rewrote the fix, as the "Shipped in PR #" link says
+    // (evidence 'confirmed'); the attempt stays not merged and not as-is for model records.
+    const named = await reportsNamedBy(db, release, repo, attempts.map((a) => a.report_id))
     let reads = 0
     let promoted = 0
     for (const a of attempts) {
       const n = prNumberOfAttempt(a) as number
       const ref = prReference(release.title, release.body, n, a.report_id)
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
-      if (!carried && ref !== 'listed') continue
+      const confirmed = named.has(a.report_id)
+      if (!carried && ref !== 'listed' && !confirmed) continue
       if (reads++ >= MAX_FIX_READS || gh.exhausted) break
       const pull = await gh.pull(repo, n)
       if (!pull || pull.merged || pull.state !== 'closed') continue
@@ -426,6 +451,10 @@ export async function shipScanMergedPr(
         const fixLines = await gh.addedLines(repo, n)
         if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
         match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+      }
+      const created = a.created_at ? Date.parse(a.created_at) : NaN
+      if (!match && confirmed && !(Number.isFinite(created) && Date.parse(release.mergedAt) < created)) {
+        match = { release: toMerged(release), evidence: 'confirmed', overlap: null }
       }
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
     }
