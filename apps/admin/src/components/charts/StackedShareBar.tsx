@@ -42,7 +42,7 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
               />
             ))}
       </div>
-      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-secondary" aria-hidden="true">
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-fg-secondary" aria-hidden="true">
         {segments.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-1">
             <span className={`leading-none ${s.textClass}`}>{s.glyph}</span>

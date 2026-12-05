@@ -131,6 +131,23 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
     )
   }
 
+  if (priority === 'quiet') {
+    return (
+      <StatusBannerShell
+        tone="warn"
+        title="No editor has called in the last day"
+        subtitle={label ?? 'The last call was more than a day ago.'}
+        action={
+          onTab && actionTab ? (
+            <Btn size="sm" variant="primary" onClick={() => onTab(actionTab)}>{actions.setup ?? 'Paste snippet'}</Btn>
+          ) : (
+            <Btn to="/mcp?tab=setup" size="sm" variant="primary">{actions.setup ?? 'Paste snippet'}</Btn>
+          )
+        }
+      />
+    )
+  }
+
   if (priority === 'never_connected') {
     return (
       <StatusBannerShell

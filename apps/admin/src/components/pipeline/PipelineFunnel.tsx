@@ -113,7 +113,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     {s.label}
                   </span>
                 </span>
-                <span className="line-clamp-2 text-3xs leading-tight text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
+                <span className="text-sm leading-snug text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
                   {STAGE_PLAIN[s.id]}
                 </span>
                 <span className={`text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
@@ -141,7 +141,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className="text-fg-faint">empty</span>
                   )}
                   {s.oldestAt && (
-                    <span className="text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
+                    <span className="text-sm text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
                       oldest {ageLabel(s.oldestAt, now)}
                     </span>
                   )}
@@ -189,7 +189,7 @@ export function FunnelLegend({ stages, selected = null }: { stages: PipelineStag
   const tones = Object.values(stageTones(stages))
   const anyStuck = boxes.some((s) => s.stuck > 0)
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-secondary" data-testid="pipeline-funnel-legend">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="pipeline-funnel-legend">
       {tones.includes('danger') && (
         <span className="inline-flex items-center gap-1">
           <StatusGlyph tone="danger" />

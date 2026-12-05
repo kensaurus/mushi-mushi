@@ -290,7 +290,7 @@ export function UsersPage() {
         ) : (
           <div className="overflow-x-auto -mx-4 md:mx-0">
             <table className="w-full text-sm">
-              <thead className="text-2xs uppercase text-fg-muted text-left">
+              <thead className="text-sm uppercase text-fg-muted text-left">
                 <tr className="border-b border-edge/60">
                   <th className="px-3 py-2 font-medium">Email</th>
                   <th className="px-3 py-2 font-medium">Signed up</th>

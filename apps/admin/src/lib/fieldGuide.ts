@@ -145,6 +145,8 @@ export function editorConnectGuide(
       return { pose: 'point', line: 'Pick or create an app first. Everything on this page connects to it.' }
     case 'never_connected':
       return { pose: 'laptop', line: "Your editor hasn't called in yet. Set it up below, then ask it about a report." }
+    case 'quiet':
+      return { pose: 'laptop', line: 'Your editor has not called in the last day. Ask it about a report.' }
     case 'endpoint_mismatch':
       return { pose: 'think', line: 'Your editor is calling an old address. The note above has the fix.' }
     case 'no_mcp_key':

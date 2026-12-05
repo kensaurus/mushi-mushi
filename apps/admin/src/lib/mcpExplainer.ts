@@ -54,6 +54,7 @@ export function isMcpGuideExpanded(topPriority: string | undefined): boolean {
   return (
     topPriority === 'no_mcp_key' ||
     topPriority === 'never_connected' ||
+    topPriority === 'quiet' ||
     topPriority === 'endpoint_mismatch' ||
     topPriority === 'report_only_keys' ||
     topPriority === 'no_project'

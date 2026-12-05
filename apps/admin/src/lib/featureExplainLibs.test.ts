@@ -39,6 +39,7 @@ describe('exploreExplainer', () => {
 describe('mcpExplainer', () => {
   it('expands guide for setup issues', () => {
     expect(isMcpGuideExpanded('never_connected')).toBe(true)
+    expect(isMcpGuideExpanded('quiet')).toBe(true)
     expect(isMcpGuideExpanded('healthy')).toBe(false)
   })
 })

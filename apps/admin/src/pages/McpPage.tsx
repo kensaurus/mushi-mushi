@@ -28,6 +28,7 @@ import { McpStatusBanner } from '../components/mcp/McpStatusBanner'
 import { McpConnectGuide } from '../components/mcp/McpConnectGuide'
 import { McpSnapshotStrip } from '../components/mcp/McpSnapshotStrip'
 import { ContainedBlock } from '../components/report-detail/ReportSurface'
+import { editorConnectionView } from '../components/mcp/connectedEditors'
 import { EMPTY_MCP_STATS } from '../components/mcp/types'
 import type { CatalogTabId, McpProjectsResponse, McpStats, McpTabId } from '../components/mcp/types'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
@@ -96,7 +97,7 @@ export function McpPage() {
     return projectsQuery.data?.projects.find((p) => p.id === activeProjectId) ?? null
   }, [projectsQuery.data, activeProjectId])
 
-  const stats = { ...EMPTY_MCP_STATS, ...statsQuery.data }
+  const stats = editorConnectionView({ ...EMPTY_MCP_STATS, ...statsQuery.data })
 
   const loading = projectsQuery.loading || statsQuery.loading
   const error = projectsQuery.error ?? statsQuery.error
@@ -320,7 +321,7 @@ export function McpPage() {
   }
 
   const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    stats.topPriority === 'endpoint_mismatch' || stats.topPriority === 'never_connected'
+    stats.topPriority === 'endpoint_mismatch' || stats.topPriority === 'never_connected' || stats.topPriority === 'quiet'
       ? 'warn'
       : stats.topPriority === 'healthy'
         ? 'ok'
@@ -331,15 +332,17 @@ export function McpPage() {
   const headerBadge =
     stats.topPriority === 'healthy'
       ? 'CONNECTED'
-      : stats.topPriority === 'endpoint_mismatch'
-        ? 'WRONG SERVER'
-        : stats.topPriority === 'never_connected'
-          ? 'NOT USED YET'
-          : stats.topPriority === 'report_only_keys'
-            ? 'APP KEYS ONLY'
-            : stats.topPriority === 'no_mcp_key'
-              ? 'NO EDITOR KEY'
-              : 'SETUP'
+      : stats.topPriority === 'quiet'
+        ? 'NOT RECENT'
+        : stats.topPriority === 'endpoint_mismatch'
+          ? 'WRONG SERVER'
+          : stats.topPriority === 'never_connected'
+            ? 'NOT USED YET'
+            : stats.topPriority === 'report_only_keys'
+              ? 'APP KEYS ONLY'
+              : stats.topPriority === 'no_mcp_key'
+                ? 'NO EDITOR KEY'
+                : 'SETUP'
 
   return (
     <div className="space-y-4" data-testid="mushi-page-mcp">
