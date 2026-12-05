@@ -72,14 +72,14 @@ function pipelineWhere(run: PipelineRunLite): string {
   return `Step ${Math.min(current, total)} of ${total}${run.mode === 'handoff' ? ' · waiting on your editor' : ''}`
 }
 
-/**
- * @internal Exported for tests. This app's skill runs and pipelines as one
- * list: running first, newest first; with nothing running, the one latest run.
- */
 function namedSkill(slug: string, labels: ReadonlyMap<string, string> | undefined): { skill: string; slug: string } {
   return { slug, skill: skillDisplayName({ slug, label: labels?.get(slug) }) }
 }
 
+/**
+ * @internal Exported for tests. This app's skill runs and pipelines as one
+ * list: running first, newest first; with nothing running, the one latest run.
+ */
 export function runningItems(input: {
   projectId: string
   skillRuns: readonly SkillRun[]
@@ -124,7 +124,7 @@ function BugIdLink({ reportId, reportTitle }: { reportId: string; reportTitle: s
       <Link to={`/reports/${reportId}`} className="min-w-0 truncate text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
         {bug.label}
       </Link>
-      {bug.shortId ? <span className="shrink-0 font-mono text-2xs text-fg-faint">{bug.shortId}</span> : null}
+      {bug.shortId ? <span className="shrink-0 text-2xs tabular-nums text-fg-faint">{bug.shortId}</span> : null}
     </span>
   )
 }

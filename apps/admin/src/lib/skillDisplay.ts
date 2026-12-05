@@ -35,7 +35,7 @@ function isSkillIdentifier(value: string, slug: string): boolean {
 }
 
 /** "workflow-fix-and-ship" → "Workflow fix and ship". */
-export function humanizeSkillSlug(slug: string): string {
+function humanizeSkillSlug(slug: string): string {
   const words = slug.trim().split(/[-_\s]+/).filter(Boolean)
   if (words.length === 0) return slug.trim()
   const sentence = words.join(' ')

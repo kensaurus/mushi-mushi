@@ -181,7 +181,7 @@ function BugTitle({
   return (
     <>
       {bug.label}
-      {bug.shortId ? <span className="ml-1.5 font-mono text-fg-faint">{bug.shortId}</span> : null}
+      {bug.shortId ? <span className="ml-1.5 tabular-nums text-fg-faint">{bug.shortId}</span> : null}
     </>
   )
 }
@@ -1111,7 +1111,7 @@ function PipelinesTab({
                 <div className="flex-1 min-w-0">
                   <span className="text-xs font-semibold text-fg truncate block">{skillName(run.root_skill_slug, skillTitleMap)}</span>
                   {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
-                    <span className="block truncate font-mono text-2xs text-fg-muted">{run.root_skill_slug}</span>
+                    <span className="block truncate text-2xs text-fg-muted">{run.root_skill_slug}</span>
                   ) : null}
                   <p className="text-2xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
                   {run.report_id ? (
@@ -1278,7 +1278,7 @@ function RunDetail({
           >
             {skillName(run.root_skill_slug, skillTitleMap)}
             {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
-              <span className="ml-1.5 font-mono text-2xs font-normal text-fg-muted">{run.root_skill_slug}</span>
+              <span className="ml-1.5 text-2xs font-normal text-fg-muted">{run.root_skill_slug}</span>
             ) : null}
           </Btn>
           <p className="text-2xs text-fg-muted">

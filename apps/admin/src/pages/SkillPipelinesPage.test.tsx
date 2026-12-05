@@ -18,7 +18,7 @@
  *          is still in flight.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,7 +61,7 @@ vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined })
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/PagePosture', () => ({
   POSTURE_PRIORITY: { status: 0, recommended: 10, heroOrSnapshot: 20, guide: 30, nudge: 5 },
-  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: import('react').ReactNode }> }) =>
+  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: ReactNode }> }) =>
     createElement(
       'div',
       { 'data-testid': 'posture' },
