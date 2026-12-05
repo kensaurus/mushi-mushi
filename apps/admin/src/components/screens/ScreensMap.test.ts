@@ -17,6 +17,8 @@ describe("a screen's line under its picture", () => {
 
   it('names why a screen was left out before anything else', () => {
     expect(tileStatus({ row: null, notChecked: 'its link did not open' }, null, none)).toBe('Not checked')
+    // The CLI's BLANK_SCREEN_REASON (capture-routes.ts), word for word: a blank screen is not captured, not "not checked".
+    expect(tileStatus({ row: null, notChecked: 'Blank screen: the app drew no words or labels, even after a second wait.' }, null, none)).toBe('Not captured: blank screen')
     expect(tileStatus({ row: null, notFound: true }, null, none)).toBe('Not found on your site')
     expect(tileStatus({ row: null, notLoaded: true }, null, none)).toBe('Did not finish loading')
     expect(tileStatus({ row }, 'Launch screen', none)).toBe('Same as Launch screen')

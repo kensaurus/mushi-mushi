@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { clearSystemDialogs, walkLinks, type LinkPage } from './capture-links.js'
-import { deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, systemDialogIn, systemDialogReason, withAppRoutes } from './capture-routes.js'
+import { BLANK_SCREEN_REASON, deepLinkPath, deepLinkUrl, expoRouterRoutes, NOT_CHECKED_FILE, parseLinkSchemes, pickLinkScheme, routeLabel, screenSignature, systemDialogIn, systemDialogReason, withAppRoutes } from './capture-routes.js'
 import { expoRouterRoutesIn } from './capture.js'
 import { uiautomatorXml } from './capture-protocol.js'
 
@@ -199,7 +199,7 @@ describe('walking an app by its links', () => {
   it('takes the launch screen, opens each route by its link, and marks a gated screen not checked', async () => {
     const f = fake()
     const res = await walkLinks(f.deps)
-    expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2, blocked: 0, dialog: null })
+    expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2, blocked: 0, blank: 0, dialog: null })
     expect(f.opened).toEqual(['yenyen://budgets', 'yenyen://settings/data', 'yenyen://broken'])
     expect(f.shots).toEqual(['pages/0', 'pages/1', 'pages/2'])
     expect(JSON.parse(f.files.get('pages/1/facts.json')!)).toEqual({ key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets' })
@@ -207,6 +207,43 @@ describe('walking an app by its links', () => {
     expect(f.files.has(`pages/1/${NOT_CHECKED_FILE}`)).toBe(false)
     expect(f.logs.join('\n')).toContain('/transaction/[id]: no link opens it')
     expect(f.logs.join('\n')).toContain('yenyen://broken: the app did not open this link')
+  })
+
+  // 2026-12-05: 6 yen-yen tab screens and /budget/new came out blank (no words, no labels) and were scored 3.
+  it('takes a blank screen again after one more wait, and keeps one still blank out of the scores', async () => {
+    const f = fake()
+    const blankPages: LinkPage[] = [pages[0]!, { key: '/(tabs)/plan', path: '/(tabs)/plan', label: 'Plan' }, { key: '/goals', path: '/goals', label: 'Goals' }]
+    // Plan stays blank (only the status bar's clock); Goals draws its words during the second wait.
+    let waited = 0
+    const blankScreen = xml(node('com.android.systemui', '10:41'), node('app.yenyen', ''))
+    const res = await walkLinks({
+      ...f.deps,
+      pages: blankPages,
+      contentWait: async () => void waited++,
+      dump: async () => {
+        if (f.opened.at(-1) === 'yenyen://plan') return blankScreen
+        if (f.opened.at(-1) === 'yenyen://goals') return waited >= 2 ? xml(node('app.yenyen', 'Goals')) : blankScreen
+        return xml(node('app.yenyen', 'Welcome'))
+      },
+    })
+    expect(waited).toBe(2)
+    expect(res).toEqual({ taken: 3, notChecked: 0, skipped: 0, blocked: 0, blank: 1, dialog: null })
+    // Each blank screen is photographed twice: the second picture is the one kept.
+    expect(f.shots).toEqual(['pages/0', 'pages/1', 'pages/1', 'pages/2', 'pages/2'])
+    expect(f.files.get(`pages/1/${NOT_CHECKED_FILE}`)).toBe(BLANK_SCREEN_REASON)
+    // The console (ScreensMap isBlankCapture) reads these first words to say "Not captured: blank screen".
+    expect(BLANK_SCREEN_REASON.startsWith('Blank screen')).toBe(true)
+    expect(f.files.has(`pages/2/${NOT_CHECKED_FILE}`)).toBe(false)
+    expect(f.logs.join(' ')).toContain('Plan: still blank, not captured')
+  })
+
+  it('never calls a screen blank when its dump failed', async () => {
+    const f = fake()
+    let waited = 0
+    const res = await walkLinks({ ...f.deps, pages: [pages[0]!], dump: async () => null, contentWait: async () => void waited++ })
+    expect(waited).toBe(0)
+    expect(res.blank).toBe(0)
+    expect(f.files.has(`pages/0/${NOT_CHECKED_FILE}`)).toBe(false)
   })
 
   it('stops when the capture must stop', async () => {

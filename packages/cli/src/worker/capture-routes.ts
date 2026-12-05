@@ -150,6 +150,19 @@ function attr(attrs: string, name: string): string | null {
   return m ? m[1]!.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : null
 }
 
+/**
+ * Why a screen that stayed blank was not captured (written to NOT_CHECKED_FILE: its picture
+ * is kept, it is never scored). The console reads the first words ("Blank screen") and says
+ * "Not captured: blank screen" (2026-12-05: 7 blank yen-yen screens were scored 3 and pulled
+ * the typical score from 7 to 6).
+ */
+export const BLANK_SCREEN_REASON = 'Blank screen: the app drew no words or labels, even after a second wait.'
+
+/** Pure: the app drew nothing readable (no words or labels of its own). A dump that failed (null) is unknown, not blank. */
+export function isBlankScreen(xml: string | null, appId: string): boolean {
+  return xml !== null && screenSignature(xml, appId) === null
+}
+
 /** Pure: why a screen that opened as another one was not checked (written to NOT_CHECKED_FILE). */
 export function sameScreenReason(shownLabel: string): string {
   return `The app showed ${shownLabel} instead. It may need sign-in or onboarding first.`

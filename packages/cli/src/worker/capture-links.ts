@@ -10,11 +10,14 @@
  *          open is left out and said in the log. A system dialog over the
  *          app ("System UI isn't responding") is pressed away first; a screen
  *          it stays over is never photographed (clearSystemDialogs).
+ *          A screen with no words or labels from the app gets one longer
+ *          wait and a second picture; one still blank is kept, marked not
+ *          captured (BLANK_SCREEN_REASON) and never scored.
  *
  *          Every device and file step is passed in, so tests run it with fakes.
  */
 
-import { deepLinkUrl, NOT_CHECKED_FILE, sameScreenReason, screenSignature, systemDialogIn } from './capture-routes.js'
+import { BLANK_SCREEN_REASON, deepLinkUrl, isBlankScreen, NOT_CHECKED_FILE, sameScreenReason, screenSignature, systemDialogIn } from './capture-routes.js'
 
 /** @internal Exported for tests only. */
 export interface LinkPage {
@@ -44,6 +47,8 @@ interface LinkWalkDeps {
   stop: () => boolean
   /** Clear a system dialog over the app before the picture (clearSystemDialogs): the title of one that stayed, else null. */
   clearDialogs?: () => Promise<string | null>
+  /** The second, longer wait for a screen that came out blank (default: settle again). */
+  contentWait?: () => Promise<void>
 }
 
 interface LinkWalkResult {
@@ -53,6 +58,8 @@ interface LinkWalkResult {
   skipped: number
   /** Screens a system dialog stayed over: never photographed. */
   blocked: number
+  /** Screens still blank after the second wait: kept, marked not captured, never scored. */
+  blank: number
   /** The last such dialog's title, for the run's message when nothing was taken. */
   dialog: string | null
 }
@@ -60,7 +67,7 @@ interface LinkWalkResult {
 /** Pure in its decisions: open, picture, compare. The caller owns the device and the folder. */
 export async function walkLinks(d: LinkWalkDeps): Promise<LinkWalkResult> {
   const seen = new Map<string, string>()
-  const res: LinkWalkResult = { taken: 0, notChecked: 0, skipped: 0, blocked: 0, dialog: null }
+  const res: LinkWalkResult = { taken: 0, notChecked: 0, skipped: 0, blocked: 0, blank: 0, dialog: null }
   for (const [i, p] of d.pages.entries()) {
     if (d.stop()) break
     if (p.path !== null) {
@@ -89,10 +96,26 @@ export async function walkLinks(d: LinkWalkDeps): Promise<LinkWalkResult> {
     }
     const folder = d.folderFor(p, i)
     await d.shoot(folder)
-    const xml = await d.dump()
+    let xml = await d.dump()
+    // A blank screen (no words or labels from the app) gets one longer wait and a second picture;
+    // one still blank is kept but never scored (2026-12-05: blank screens were scored 3).
+    let blank = isBlankScreen(xml, d.appId)
+    if (blank && !d.stop()) {
+      d.log(`  ${p.label}: blank, waiting once more`)
+      await (d.contentWait ? d.contentWait() : d.settle(false))
+      await d.shoot(folder)
+      xml = await d.dump()
+      blank = isBlankScreen(xml, d.appId)
+    }
     d.writeFile(d.join(folder, 'facts.json'), JSON.stringify({ key: p.key, path: p.path ?? '/', label: p.label }))
     if (xml) d.writeFile(d.join(folder, 'window.xml'), xml)
     res.taken++
+    if (blank) {
+      d.writeFile(d.join(folder, NOT_CHECKED_FILE), BLANK_SCREEN_REASON)
+      d.log(`  ${p.label}: still blank, not captured`)
+      res.blank++
+      continue
+    }
     const sig = xml ? screenSignature(xml, d.appId) : null
     const shown = sig ? seen.get(sig) : undefined
     if (shown !== undefined) {

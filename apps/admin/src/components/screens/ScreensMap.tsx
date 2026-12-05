@@ -182,6 +182,18 @@ function ScreenTile({
 }
 
 /**
+ * A phone screen that stayed blank after the capture's second wait: the capture's reason
+ * starts with these words (BLANK_SCREEN_REASON in the CLI's capture-routes.ts). It is kept,
+ * never scored (2026-12-05: 7 blank yen-yen screens were scored 3). @internal Exported for tests.
+ */
+export const BLANK_SCREEN_PREFIX = 'Blank screen'
+
+/** @internal Exported for tests. */
+export function isBlankCapture(notChecked: string | null | undefined): boolean {
+  return !!notChecked && notChecked.startsWith(BLANK_SCREEN_PREFIX)
+}
+
+/**
  * The line under a screen's picture. A screen Claude never scored (no review row: the
  * scoring failed, or the capture is still running) says so; "Nothing to fix" is only for
  * a screen that was reviewed and had no problems (live re-score 2026-12-05: 23 unscored
@@ -192,6 +204,7 @@ export function tileStatus(
   sameAsLabel: string | null,
   problems: { serious: number; other: number },
 ): string {
+  if (isBlankCapture(screen.notChecked)) return 'Not captured: blank screen'
   if (screen.notChecked) return 'Not checked'
   if (screen.notFound) return 'Not found on your site'
   if (screen.notLoaded) return 'Did not finish loading'
@@ -249,7 +262,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ) : null}
       {notReady ? (
         <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
-          {screen.notChecked
+          {isBlankCapture(screen.notChecked)
+            ? 'Not captured: blank screen. The app drew no words or labels, even after a second wait, so it has no score and is not counted in the numbers above.'
+            : screen.notChecked
             ? `Not checked: ${screen.notChecked} It has no score and is not counted in the numbers above.`
             : screen.notFound
             ? "This address showed your site's not-found page, so it has no score and is not counted in the numbers above. Your site may not have this page; the check found it in visits or the site map."

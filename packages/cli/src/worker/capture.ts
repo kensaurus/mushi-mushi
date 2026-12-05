@@ -67,6 +67,8 @@ const APK_MAX_BYTES = 400 * 1024 * 1024
 const SETTLE_MS = 2500
 /** A screen opened by a link has no load event to wait for: its navigation, data and animations get this long. */
 const LINK_SETTLE_MS = 4500
+/** A screen that came out blank (no words or labels) gets this much more, once, before it is marked not captured. */
+const BLANK_WAIT_MS = 10_000
 /** A lock older than this is a capture that died. */
 const LOCK_STALE_MS = 50 * 60_000
 
@@ -415,6 +417,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         },
         openLink: (url) => adb(['-s', dev, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', url, t.appId], 30_000),
         settle: async (launch) => sleep(launch ? 6000 : LINK_SETTLE_MS, o.signal),
+        contentWait: () => sleep(BLANK_WAIT_MS, o.signal),
         shoot: (dir) => cleanShot(join(dir, 'settled.png')),
         dump: dumpXml,
         clearDialogs,
@@ -429,6 +432,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       blocked = walked.blocked
       lastDialog = walked.dialog
       if (walked.notChecked || walked.skipped) o.log(`  ${walked.notChecked} screen(s) not checked, ${walked.skipped} route(s) left out`)
+      if (walked.blank) o.log(`  ${walked.blank} screen(s) stayed blank: kept, not scored`)
     } else {
       const pages = cdp ? t.pages : t.pages.filter((p) => p.path === null)
       if (!cdp && t.pages.length > 1) o.log('  no WebView devtools and no link scheme: only the launch screen is taken')
