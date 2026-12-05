@@ -58,7 +58,8 @@ import { EXPO_ROUTER_APP_PARENTS, EXPO_ROUTER_DIRS, expoRouterRoutes, parseLinkS
 
 /** A whole capture: the emulator's boot, the screens and the scoring. The lease (45 min) is renewed by the heartbeat. */
 const CAPTURE_TIMEOUT_MS = 40 * 60_000
-const BOOT_TIMEOUT_MS = 5 * 60_000
+// A cold boot on a busy computer took just over 5 minutes twice in a row (2026-12-05), so 5 failed captures that would have worked.
+const BOOT_TIMEOUT_MS = 10 * 60_000
 const BUSY_WAIT_MS = 10 * 60_000
 const APK_MAX_BYTES = 400 * 1024 * 1024
 /** After the page says it is loaded, the time its animations and data get before the screenshot. */
@@ -282,7 +283,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         serial = await ready()
         if (serial) break
         if (o.signal.aborted) return captureOutcome(stage, { aborted: true })
-        if (Date.now() > until) throw new Stop('device', 'the emulator did not finish starting in 5 minutes')
+        if (Date.now() > until) throw new Stop('device', `the emulator did not finish starting in ${BOOT_TIMEOUT_MS / 60_000} minutes`)
         await sleep(5000, o.signal)
       }
     }
