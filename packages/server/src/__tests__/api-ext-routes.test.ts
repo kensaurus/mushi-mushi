@@ -77,6 +77,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'identity', register: 'registerIdentityRoutes', count: 4 },
   // 2026-12-02: the safety stops (ADR 0092) took api past its budget.
   { file: 'safety', register: 'registerSafetyRoutes', count: 9 },
+  // 2026-12-05: an organization's AI keys without an app (GET list, DELETE one).
+  { file: 'org-byok-keys', register: 'registerOrgByokKeyRoutes', count: 2 },
   // 2026-12-02: the break-even card (ADR 0098).
   { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
   // 2026-12-04: the console's "Who fixes your bugs, and who pays" (/credits).

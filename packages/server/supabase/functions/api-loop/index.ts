@@ -80,6 +80,7 @@ import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
+import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 
 ensureSentry('api-loop')
 
@@ -149,6 +150,8 @@ registerBreakEvenRoutes(app)
 registerWhoFixesRoutes(app)
 // Ops alert rules (ADR 0120): escalations, the daily digest and the quiet-hours flush, every 5 min.
 registerOpsSweepRoutes(app)
+// An organization's AI keys without an app, and removing another owner's dead key (lead, 2026-12-05).
+registerOrgByokKeyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

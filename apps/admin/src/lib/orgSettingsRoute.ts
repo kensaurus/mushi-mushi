@@ -6,7 +6,7 @@
  *          canonical members URL for the named team.
  */
 
-type MembersTab = 'roster' | 'invites' | 'setup'
+type MembersTab = 'roster' | 'invites' | 'setup' | 'keys'
 
 const SUB_PATH_TAB: Record<string, MembersTab> = {
   '': 'roster',
@@ -17,6 +17,9 @@ const SUB_PATH_TAB: Record<string, MembersTab> = {
   setup: 'setup',
   general: 'setup',
   billing: 'setup',
+  // Lead 2026-12-05: /org/<slug>/settings/keys opens the team's AI keys (a team with no apps has no other page for them).
+  keys: 'keys',
+  'ai-keys': 'keys',
 }
 
 export type OrgSettingsLinkResolution =

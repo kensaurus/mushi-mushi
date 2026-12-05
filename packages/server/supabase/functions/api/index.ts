@@ -619,6 +619,8 @@ registerApprovalsRoutes(app);
 registerOrganizationRoutes(app);
 // identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).
 forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/sso/domains/verify', '/v1/admin/sso/domains/:domain']);
+// org-byok-keys.ts: an organization's AI keys without an app (lead, 2026-12-05); api-loop (api size budget).
+forwardToApiLoop(['/v1/org/:id/byok/keys', '/v1/org/:id/byok/keys/:keyId']);
 
 registerEnterpriseIntegrationsRoutes(app);
 

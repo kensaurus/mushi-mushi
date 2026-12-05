@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-org-ai-keys",
+      "date": "2026-12-07",
+      "title": "A team's AI keys have their own page, and a dead key can be removed",
+      "summary": "Members now has an AI keys tab: the keys shared by every app in the team and its owners' keys for all their apps, also for a team with no apps. An owner or admin can remove another owner's key once it stops working.",
+      "upgrade": {
+        "change": "Owners and admins can remove another owner's key for all apps, but only when Mushi tests it right then and the provider rejects it; its owner gets an email. Nothing is removed unless someone presses the button.",
+        "default": "opt-in",
+        "turnOff": "Nothing to turn off: a working key can still only be removed by its owner."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Members, AI keys: see and remove your team's shared AI keys, even in a team with no apps. Before, a dead key there could not be removed from the console."
+        },
+        {
+          "tone": "feature",
+          "text": "Another owner's key that the provider rejects can be removed by an owner or admin with \"Remove if it no longer works\". Mushi tests it first and removes nothing if the test is not sure."
+        },
+        {
+          "tone": "fix",
+          "text": "When the same key is saved in another team too, removing it now says where it is still saved, so a dead copy is not left behind. Teams you are not in are counted, never named."
+        }
+      ]
+    },
+    {
       "id": "2026-12-06-ask-for-changes",
       "date": "2026-12-06",
       "title": "Ask for changes on a fix, and test results you can trust",

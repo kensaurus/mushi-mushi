@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **1001** routes.
+> Generated: 2026-12-05 · **1003** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 527 |
+| `jwtAuth` | 529 |
 | `jwtOrApiKey` | 1 |
 | `public` | 74 |
 | `unknown` | 71 |
@@ -889,6 +889,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/org` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | POST | `/v1/org` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PATCH | `/v1/org/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| GET | `/v1/org/:id/byok/keys` | `jwtAuth` | `packages/server/supabase/functions/api/routes/org-byok-keys.ts` |
+| DELETE | `/v1/org/:id/byok/keys/:keyId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/org-byok-keys.ts` |
 | POST | `/v1/org/:id/invitations` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | DELETE | `/v1/org/:id/invitations/:invitationId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | POST | `/v1/org/:id/invitations/:invitationId/resend` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
