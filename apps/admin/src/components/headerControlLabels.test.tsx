@@ -6,10 +6,11 @@
  * word was "Search" while its accessible name was "Open command palette".
  * The page-help control was only a "?" below 640px.
  *
- * Words show from xl (the 1440px scorecard width), the same breakpoint as
- * Search. Below that the buttons stay 32px, so a 768px window with the
- * 240px sidebar open still has room for the team and app names. jsdom
- * cannot measure clipping; the class contract is what this file checks.
+ * Words show from 1400px (so at the 1440px scorecard width). Below that the
+ * buttons stay 32px: at 1280px "Checks › Mushi Mushi health" plus the words
+ * wrapped the header to two rows (measured 2026-12-05), and a 768px window
+ * with the 240px sidebar open still needs room for the team and app names.
+ * jsdom cannot measure clipping; the class contract is what this file checks.
  */
 
 import { act, createElement, type ReactElement } from 'react'
@@ -117,7 +118,8 @@ function hiddenAtEveryWidth(className: string): boolean {
 
 /**
  * The word is on the button, included in its accessible name, and shown only
- * from xl. The button stays 32px below that so the 768px toolbar does not grow.
+ * from 1400px. The button stays 32px below that, so the 768px toolbar does not
+ * grow and a long breadcrumb at 1280px keeps the header on one row.
  */
 function expectXlActionWord(button: HTMLElement, word: string) {
   const span = [...button.querySelectorAll('span')].find(
@@ -126,8 +128,8 @@ function expectXlActionWord(button: HTMLElement, word: string) {
   expect(span, `visible "${word}"`).toBeTruthy()
   const classes = span!.className.split(/\s+/)
   expect(classes, `${word} is screen-reader-only`).not.toContain('sr-only')
-  expect(classes, `${word} shows from xl`).toEqual(expect.arrayContaining(['hidden', 'xl:inline']))
-  expect(classes.some((c) => /^(sm|md|lg):inline$/.test(c)), `${word} would widen the 768px toolbar`).toBe(false)
+  expect(classes, `${word} shows from 1400px`).toEqual(expect.arrayContaining(['hidden', 'min-[1400px]:inline']))
+  expect(classes.some((c) => /^(sm|md|lg|xl):inline$/.test(c)), `${word} would widen the 768px or 1280px toolbar`).toBe(false)
   let parent: HTMLElement | null = span!.parentElement
   while (parent) {
     expect(hiddenAtEveryWidth(typeof parent.className === 'string' ? parent.className : ''), word).toBe(false)
@@ -135,8 +137,8 @@ function expectXlActionWord(button: HTMLElement, word: string) {
   }
   expect((button.getAttribute('aria-label') ?? '').toLowerCase()).toContain(word.toLowerCase())
   const buttonClasses = button.className.split(/\s+/)
-  expect(buttonClasses, `${word} button stays 32px below xl`).toContain('w-8')
-  expect(buttonClasses, `${word} button grows to fit the word at xl`).toContain('xl:w-auto')
+  expect(buttonClasses, `${word} button stays 32px below 1400px`).toContain('w-8')
+  expect(buttonClasses, `${word} button grows to fit the word at 1400px`).toContain('min-[1400px]:w-auto')
 }
 
 describe('desktop header actions', () => {
