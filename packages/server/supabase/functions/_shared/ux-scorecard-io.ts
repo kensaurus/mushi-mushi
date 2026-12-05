@@ -289,6 +289,33 @@ export function isRunningStatus(status: string): boolean {
   return status === 'running' || status === 'queued'
 }
 
+/** A folder's review with no page reviewed for this long has lost the page that drove it. */
+export const UPLOAD_REVIEW_STALL_MS = 3 * 60_000
+
+/** Pure: the screenshot names an uploaded page row holds (`thumbs.scorecard`), at most 2. */
+export function uploadShotNames(thumbs: unknown): string[] {
+  const list = (thumbs as { scorecard?: unknown } | null)?.scorecard
+  return Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string').slice(0, 2) : []
+}
+
+/**
+ * Pure: how far the review of a folder of screenshots got. The console page
+ * that uploaded the folder reviews it (lib/screens.ts uploadScreens); when
+ * that page closes, the check stays running with nobody reviewing it. Null
+ * for anything else: a finished check, or one the server or a worker drives
+ * (it has its own progress).
+ */
+export function uploadReviewState(
+  run: { status: string; started_at: string; current_progress?: unknown },
+  pages: ReadonlyArray<{ score: number | null; updated_at: string | null }>,
+  now: Date,
+): { scored: number; total: number; stalled: boolean } | null {
+  if (!isRunningStatus(run.status) || run.current_progress != null) return null
+  const scored = pages.filter((p) => p.score != null).length
+  const last = Math.max(Date.parse(run.started_at) || 0, ...pages.map((p) => (p.score != null && p.updated_at ? Date.parse(p.updated_at) || 0 : 0)))
+  return { scored, total: pages.length, stalled: now.getTime() - last > UPLOAD_REVIEW_STALL_MS }
+}
+
 /** Pure: the ux_surfaces row of one page. */
 export function scorecardSurfaceRow(p: UxScorecardPage, ctx: { projectId: string; runRowId: string; now: Date }): Record<string, unknown> {
   const key = scorecardPageKey(p.facts.key)

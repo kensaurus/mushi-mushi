@@ -413,7 +413,8 @@ async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Prom
       deploy,
       newestCheckAt: webRuns[0]?.started_at ?? null,
       lastAutoAt: (lastAutoRes.data as { started_at?: string } | null)?.started_at ?? null,
-      checkOpen: webRuns.some((r) => r.status === 'queued' || r.status === 'running'),
+      // A folder's review (no progress of its own) runs in a console page and may have lost it: it never holds this back.
+      checkOpen: webRuns.some((r) => (r.status === 'queued' || r.status === 'running') && r.current_progress != null),
       now,
       triedAt: s.screens_recheck_tried_at ?? null,
     })

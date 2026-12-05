@@ -52,6 +52,7 @@ import { ScreensSignedInCheck } from '../components/screens/ScreensSignedInCheck
 import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
+import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -375,7 +376,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {runningLine}
       {readyLine}
       {view === 'checks' ? (
-        <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
+        <PastChecks
+          projectId={projectId}
+          data={data!}
+          current={run.local_run_id}
+          appName={appName}
+          onOpen={(id) => openCheck(id, { view: null })}
+          onStalledChanged={(id, finished) => (finished ? openCheck(id, { view: null }) : q.reload())}
+        />
       ) : (
         <>
           {/* A check that stopped early says what it left out and why, with one "Check again". */}
@@ -565,7 +573,22 @@ function comparable(r: UxScorecardRun): boolean {
  * and score (live walk 2026-12-01: rows read the same except their age).
  * Tick two to compare them side by side.
  */
-function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: string; data: ScreensData; current: string; appName: string; onOpen: (id: string) => void }) {
+function PastChecks({
+  projectId,
+  data,
+  current,
+  appName,
+  onOpen,
+  onStalledChanged,
+}: {
+  projectId: string
+  data: ScreensData
+  current: string
+  appName: string
+  onOpen: (id: string) => void
+  /** A folder review that lost its page was finished (open it) or stopped (reload). */
+  onStalledChanged: (id: string, finished: boolean) => void
+}) {
   const [ticked, setTicked] = useState<string[]>([])
   const [comparing, setComparing] = useState<[UxScorecardRun, UxScorecardRun] | null>(null)
   // A third tick replaces the oldest of the two.
@@ -612,7 +635,13 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
                 {r.partial ? ')' : ''}
               </span>
-              {typical != null ? <ScoreBadge score={typical} /> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
+              {typical != null ? (
+                <ScoreBadge score={typical} />
+              ) : r.upload?.stalled ? (
+                <Badge tone="warn">review stopped</Badge>
+              ) : r.status !== 'done' ? (
+                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge>
+              ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
               ) : (
@@ -620,6 +649,9 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
                   Open
                 </Btn>
               )}
+              {r.upload?.stalled ? (
+                <ScreensStalledReview projectId={projectId} runId={r.local_run_id} startedAt={r.started_at} appName={appName} upload={r.upload} onChanged={onStalledChanged} />
+              ) : null}
             </li>
           )
         })}
