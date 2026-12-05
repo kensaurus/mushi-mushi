@@ -50,6 +50,8 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     columns: ['name', 'stage', 'reason', 'updated_by', 'updated_at'],
   },
   ux_surfaces: { migration: '20261206120000_ux_surfaces_pairwise', columns: ['pairwise'] },
+  fix_attempts: { migration: '20261207100000_fix_decisions_and_attention', columns: ['expectation'] },
+  pr_checks: { migration: '20261207100000_fix_decisions_and_attention', columns: ['expectation'] },
 }
 
 /**
