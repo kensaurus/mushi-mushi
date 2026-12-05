@@ -47,7 +47,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import type { ProbeAuthMode } from './probe-light.ts'
+import { probeRunSentence, type ProbeAuthMode } from './probe-light.ts'
 import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -680,14 +680,6 @@ async function recordProbeRun(
 
   const notRun = results.filter((r) => r.outcome === 'not_run' && !split.waiting.includes(r.id))
   const notChecked = [...new Set(notRun.map((r) => r.reason))]
-  const found = rules.filter((r) => ['filed', 'open', 'reopened', 'merged_still_open', 'capped'].includes(r.state)).length
-  const needsYou = results.filter((r) => r.outcome === 'needs_you').length
-  const parts = [
-    found ? `${found} to fix` : 'nothing to fix',
-    needsYou ? `${needsYou} repl${needsYou === 1 ? 'y' : 'ies'} for you to read` : '',
-    notRun.length ? `${notRun.length} probe${notRun.length === 1 ? '' : 's'} did not run` : '',
-    split.waiting.length ? `${split.waiting.length} wait${split.waiting.length === 1 ? 's' : ''} for tomorrow` : '',
-  ].filter(Boolean)
-  const sentence = `${parts.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
+  const sentence = probeRunSentence(rules, results, split.waiting)
   return { runId, endpoint: where(target), host: target.host, proof, sent: results.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
 }

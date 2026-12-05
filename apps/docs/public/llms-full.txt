@@ -31013,6 +31013,10 @@ of them is a high finding. For the team: push a run with `--list-tools
   and why.
 - **Meant to be this way?** accepts one finding for this app, with a reason,
   in the audit log. A rule turned off stops new reports and never closes one.
+  Under **AI and agents: closed**, an accepted finding shows your reason and
+  date, with **Reopen**: it leaves the accept list and goes back under **To fix**.
+  A probe run's summary counts again when you look: a probe finding you accepted
+  or closed since the run no longer reads "to fix".
 
 ### Token use
 

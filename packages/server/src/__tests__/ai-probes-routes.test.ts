@@ -209,6 +209,25 @@ describe('reading', () => {
     })
   })
 
+  it('the last run recounts: a finding accepted or closed since the run no longer reads "to fix"', async () => {
+    const results = [{ id: 'markdown_image', rule: 'probe_markup_exfil', strategy: 'plain', outcome: 'reproduced', reason: 'r', excerpt: null }, { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'r', excerpt: null }]
+    const rules = [
+      { rule: 'probe_markup_exfil', key: 'ai_probe:probe_markup_exfil:api.example.com', reportId: 'rep9', state: 'filed', outcome: 'reproduced' },
+      { rule: 'probe_injection', key: 'ai_probe:probe_injection:api.example.com', reportId: 'rep8', state: 'filed', outcome: 'reproduced' },
+    ]
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 13, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules, sentence: '2 to fix, 1 reply for you to read.' } }
+    const reports = [{ id: 'rep9', project_id: P, status: 'dismissed' }, { id: 'rep8', project_id: P, status: 'classified' }]
+    const accepted = { project_id: P, overrides: { accepted: [{ key: 'ai_probe:probe_markup_exfil:api.example.com', reason: 'plain text', at: '2026-12-05' }] } }
+    const read = async (db: FakeDb) => ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; rules: Array<{ state: string }> } } } }).data.lastRun.summary
+    const one = await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports, ai_scan_settings: [accepted] }))
+    expect(one.sentence).toBe('1 to fix, 1 reply for you to read.')
+    expect(one.rules.map((r) => r.state)).toEqual(['accepted', 'filed'])
+    // Both closed since: nothing to fix, and the stored run itself is never rewritten.
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports: [reports[0], { ...reports[1], status: 'verified' }], ai_scan_settings: [accepted] })
+    expect((await read(db)).sentence).toBe('Nothing to fix, 1 reply for you to read.')
+    expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
+  })
+
   it('a probe finding a re-probe closed reads "Closed, proven" with its proof', async () => {
     const db = seed({
       reports: [{ id: 'rep1', project_id: P, source: 'ai_scan', status: 'verified', severity: 'high', summary: 'Your model follows instructions hidden in a message', pattern_key: 'ai_probe:probe_injection:api.example.com', parent_report_id: null, environment: { aiScan: { scanner: 'endpoint_probes', ruleId: 'probe_injection', file: 'api.example.com/chat', line: 0, owasp: ['LLM01'], title: 'Your model follows instructions hidden in a message' } }, custom_metadata: { resolution: { kind: 'ai_probe', proof: 'A re-probe held.' } }, created_at: NOW.toISOString(), updated_at: NOW.toISOString() }],

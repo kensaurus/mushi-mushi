@@ -41,6 +41,7 @@ import { invokeProbes, qaCodeInFunction, verifyProbesInFunction, type ProbeInvok
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { mintQaLocal, qaAddress, qaMailDomain } from '../../_shared/ai-scan/qa-mail.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { parseAiOverrides } from '../../_shared/ai-scan/settings.ts'
 import type { Variables } from '../types.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
@@ -57,6 +58,8 @@ import {
   responsePathProblem,
   utcDayStart,
   templateProblem,
+  withCurrentRuleStates,
+  PROBE_TO_FIX_STATES,
   type ProbeAuthMode,
 } from '../../_shared/ai-scan/probe-light.ts'
 
@@ -229,6 +232,24 @@ async function budget(db: Db, projectId: string, now: Date, runSize: number = PR
   return { perHour: PROBES_PER_HOUR, runSize, sentLastHour, nextAt }
 }
 
+/** ADR 0107: the last run as it reads now: a finding accepted or closed since the run is no longer "to fix". */
+async function currentSummary(db: Db, projectId: string, summary: unknown): Promise<unknown> {
+  const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string }>; sentence?: string; waiting?: string[] } | null
+  if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
+  const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))
+  if (!filed.length) return summary
+  const ids = filed.map((r) => r.reportId).filter((id): id is string => typeof id === 'string')
+  const [reps, set] = await Promise.all([
+    ids.length ? db.from('reports').select('id, status').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
+    db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle(),
+  ])
+  // Unreadable now: show the run as it was, never a guess.
+  if (reps.error || set.error) return summary
+  const statuses = new Map(((reps.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
+  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
+  return withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], statuses, accepted)
+}
+
 async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, null)
@@ -279,7 +300,7 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
           }
         : null,
       running,
-      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: last.summary } : null,
+      lastRun: last ? { id: last.id, trigger: last.trigger, startedAt: last.started_at, finishedAt: last.finished_at, summary: await currentSummary(db, a.projectId, last.summary) } : null,
       lastProblem: problem && (!last || Date.parse(String(problem.started_at)) > Date.parse(String(last.started_at))) ? { status: problem.status, error: problem.error, at: problem.started_at } : null,
       budget: await budget(db, a.projectId, now, plannedSize(row)),
       sentToday: row?.daily_limit ? await sentToday(db, a.projectId, now) : null,

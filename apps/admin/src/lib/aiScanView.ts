@@ -179,6 +179,21 @@ export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']
   return { rules, accepted }
 }
 
+/** The accept list without one key: Reopen puts the finding back on the next scan. */
+export function withoutAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string): Record<string, unknown> {
+  const rules: Record<string, { enabled: boolean; reason?: string }> = {}
+  for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
+  const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+  return { rules, accepted }
+}
+
+/** Why a person accepted this finding, and when, or null. */
+export function acceptedNote(settings: AiScanResponse['settings'] | null | undefined, key: string | null): { reason: string | null; at: string | null } | null {
+  if (!settings || !key) return null
+  const a = settings.accepted.find((x) => x.key === key)
+  return a ? { reason: a.reason ?? null, at: a.at ?? null } : null
+}
+
 export interface TokenReportView {
   days: number
   sampled: boolean
