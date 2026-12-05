@@ -14,7 +14,7 @@
  *      has a red pixel in the top-right quadrant.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,

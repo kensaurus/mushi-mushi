@@ -28,8 +28,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
+  // CI: ci-reporter.ts prints results without page content (public Actions log, live data).
   reporter: process.env.CI
-    ? [['list'], ['github']]
+    ? [['./ci-reporter.ts']]
     : [
         ['list'],
         ['html', { open: 'never', outputFolder: 'playwright-report' }],

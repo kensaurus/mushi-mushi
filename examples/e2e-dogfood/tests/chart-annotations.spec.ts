@@ -10,7 +10,7 @@
  *     re-fetches with the filtered set (we verify via request spy)
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,

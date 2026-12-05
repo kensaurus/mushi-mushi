@@ -1,7 +1,7 @@
 /**
  * Smoke: Cursor Cloud integration card + optional dispatch from Reports.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

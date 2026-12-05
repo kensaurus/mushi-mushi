@@ -52,10 +52,8 @@ const ADMIN_EMAIL =
   process.env.MUSHI_ADMIN_EMAIL ?? process.env.TEST_USER_EMAIL ?? ''
 const ADMIN_PASSWORD =
   process.env.MUSHI_ADMIN_PASSWORD ?? process.env.TEST_USER_PASSWORD ?? ''
-export const SUPABASE_URL = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
+const SUPABASE_URL = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
-/** The Mushi Mushi API (edge function). The console's `/api` proxy exists only in `vite dev`. */
-export const API_URL = (process.env.MUSHI_API_URL ?? (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/api` : '')).replace(/\/$/, '')
 /** The project the specs open. Override with MUSHI_E2E_PROJECT_ID. */
 export const E2E_PROJECT_ID = process.env.MUSHI_E2E_PROJECT_ID || '67a6453c-375d-41d7-833a-b33471159442'
 
@@ -70,7 +68,7 @@ export function shouldSkipAdminUi(): string | null {
   return null
 }
 
-export interface ConsoleSession {
+interface ConsoleSession {
   access_token: string
   refresh_token: string
   expires_in: number
@@ -85,7 +83,7 @@ let cachedSession: { at: number; session: ConsoleSession } | null = null
  * Sign the QA account in over REST. One token serves the whole worker for
  * 10 minutes, so a 300-test run does not hit Supabase's sign-in rate limit.
  */
-export async function fetchConsoleSession(request: APIRequestContext): Promise<ConsoleSession> {
+async function fetchConsoleSession(request: APIRequestContext): Promise<ConsoleSession> {
   if (cachedSession && Date.now() - cachedSession.at < 10 * 60_000) return cachedSession.session
   const res = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
@@ -95,12 +93,6 @@ export async function fetchConsoleSession(request: APIRequestContext): Promise<C
   const session = (await res.json()) as ConsoleSession
   cachedSession = { at: Date.now(), session }
   return session
-}
-
-/** `Authorization` + `apikey` headers for direct API calls as the QA account. */
-export async function apiHeaders(request: APIRequestContext): Promise<Record<string, string>> {
-  const session = await fetchConsoleSession(request)
-  return { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_ANON_KEY }
 }
 
 /**

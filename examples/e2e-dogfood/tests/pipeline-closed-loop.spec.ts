@@ -2,7 +2,7 @@
  * Pipeline closed-loop smoke — ingest → console list → detail (no 404).
  * Full dispatch/MCP merge loop requires mcp:write keys and is run manually.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -47,6 +47,9 @@ function loadAdminSessionEnv() {
 }
 
 test.describe('Pipeline closed loop (ingest → admin detail)', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test('yen-yen ingest 201 and admin detail loads with ?project=', async ({ page, request }) => {
     const ingestKey = loadEnvKey(
       'C:/Users/kensa/Documents/GitHub/yen-yen/.env',

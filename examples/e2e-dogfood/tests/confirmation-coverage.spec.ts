@@ -22,7 +22,8 @@
  * unfixed fix, an inactive prompt, a connected routing, a BYOK key, and a QA story.
  */
 
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 // seedConsoleSession stores every field supabase-js reads (expires_at, user). The old

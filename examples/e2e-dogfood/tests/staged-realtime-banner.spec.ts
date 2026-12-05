@@ -21,7 +21,7 @@
  * and then using page.evaluate to mount the banner onto a <div id="t3">.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,

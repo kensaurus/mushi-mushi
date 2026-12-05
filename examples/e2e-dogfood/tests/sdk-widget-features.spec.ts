@@ -12,7 +12,8 @@
  *  - Successful submit → report confirmed in Supabase via API
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const BASE_PATH   = '/glot-it'

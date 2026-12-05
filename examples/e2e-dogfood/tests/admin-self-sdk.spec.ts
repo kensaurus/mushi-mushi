@@ -5,7 +5,7 @@
  * The lime BetaBanner strip this spec used to look for was removed on 2026-10-20
  * (6f772b5ea, console audit; lib/mushi-self.ts "Launcher policy").
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 async function adminHasMushiWidget(page: import('@playwright/test').Page): Promise<boolean> {

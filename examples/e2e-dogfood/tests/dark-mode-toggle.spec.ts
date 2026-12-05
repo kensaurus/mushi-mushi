@@ -6,7 +6,8 @@
  * as `data-theme` on <html> (lib/useTheme.ts), not a `dark` class. Light is
  * the default (owner, 2026-11-17).
  */
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 const THEME_KEY = 'mushi:theme:v1'

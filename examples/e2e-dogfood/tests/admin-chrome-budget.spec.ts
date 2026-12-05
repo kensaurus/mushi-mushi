@@ -8,7 +8,8 @@
  * Themes: light, dark, and system (default) via mushi:theme:v1 localStorage.
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -183,6 +184,8 @@ test.describe('Admin chrome budget (PagePosture)', () => {
     {
       const mode = 'beginner' as const
       test(`${theme} — posture rows ≤ ${POSTURE_CAP} on core routes`, async ({ page, request }) => {
+        // ~40 routes, a few seconds each against the live console.
+        test.setTimeout(5 * 60_000)
         await seedSession(page, mode, theme, request)
         const cap = POSTURE_CAP
 
@@ -202,16 +205,15 @@ test.describe('Admin chrome budget (PagePosture)', () => {
   }
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`connect operator surface — brand bridge mounted (${theme})`, async ({ page, request }) => {
+    test(`connect — three steps, at most one open (${theme})`, async ({ page, request }) => {
+      // Connect is three steps with only the current one open (ADR 0069); the operator surface
+      // and its section tabs were removed with it.
       await seedSession(page, 'beginner', theme, request)
       await page.goto(`${ADMIN_URL}/connect?project=${PROJECT_ID}`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('button', { name: 'Dismiss' }).click({ timeout: 2000 }).catch(() => {})
-      await page.waitForTimeout(500)
-
-      await expect(page.locator('[data-connect-surface="operator"]')).toHaveCount(1)
-      await expect(page.getByRole('navigation', { name: 'Connect page sections' })).toBeVisible()
-      const selectedTab = page.locator('[data-connect-surface="operator"] .mushi-connect-tab--selected')
-      await expect(selectedTab).toHaveCount(1)
+      const steps = page.getByTestId('connect-steps')
+      await expect(steps).toBeVisible({ timeout: 20_000 })
+      await expect(steps.locator(':scope > li')).toHaveCount(3)
+      expect(await steps.locator(':scope > li > button[aria-expanded="true"]').count()).toBeLessThanOrEqual(1)
     })
   }
 

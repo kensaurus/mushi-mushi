@@ -17,7 +17,7 @@
  * which are invariant under different DB states.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   loginToAdmin,

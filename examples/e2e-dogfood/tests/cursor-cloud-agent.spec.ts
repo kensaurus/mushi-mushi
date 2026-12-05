@@ -14,7 +14,7 @@
  *     npx playwright test cursor-cloud-agent.spec.ts
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -151,20 +151,7 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
   // ── 1. Migration: autofix_agent enum accepts 'cursor_cloud' ───────────────
 
   test('1. migration — project_settings accepts cursor_cloud autofix_agent', async ({ request }) => {
-    // Use Supabase REST to verify the constraint was applied.
-    await request.post(
-      `${SUPABASE_URL}/rest/v1/rpc/check_cursor_constraint`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        data: {},
-      },
-    )
-    // RPC may not exist (it's a schema check); verify via information_schema instead.
-    // We just confirm the column exists by checking it was added by the migration.
+    // Confirm the migration's columns exist by selecting them (a missing column is a 400).
     // Signed out, project_settings is closed (401), so read it as the QA account: selecting the
     // columns proves the migration added them (a missing column is a 400).
     const auth = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
@@ -313,6 +300,9 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 
 test.describe('Cursor Cloud Agent — Live tier', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(!IS_LIVE, 'Set E2E_LIVE_CURSOR=1 to run live tier')
   test.skip(!CURSOR_API_KEY, 'Set CURSOR_API_KEY to run live tier')
 

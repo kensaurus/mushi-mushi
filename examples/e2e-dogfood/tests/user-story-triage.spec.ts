@@ -29,7 +29,8 @@
  * are absent (`.env.local` not present in CI without rotation).
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 
 import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
@@ -48,6 +49,9 @@ const BUG_DESCRIPTION = `${MARKER} — the login button does nothing and the pag
 test.describe.configure({ mode: 'serial' })
 
 test.describe('User story: real user drives glot.it → admin PDCA', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(
     !SUPABASE_ANON_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
     'Requires VITE_SUPABASE_ANON_KEY + TEST_USER_EMAIL + TEST_USER_PASSWORD (see apps/admin/.env.local)',

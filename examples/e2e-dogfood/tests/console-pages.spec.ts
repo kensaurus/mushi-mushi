@@ -24,7 +24,8 @@
  *
  * Read-only: no spec here clicks anything that writes.
  */
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { ADMIN_URL, E2E_PROJECT_ID, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 interface PageCase {
@@ -158,7 +159,7 @@ const REDIRECTS: PageCase[] = [
 ]
 
 function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\]/g, '\$&')
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /** True when the URL picks a view or section itself; otherwise the default may depend on the project's data. */

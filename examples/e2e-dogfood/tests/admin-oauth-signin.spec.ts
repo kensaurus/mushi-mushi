@@ -17,7 +17,7 @@
  * mushi.kensaur.us. The old login link must still reach the sign-in page.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 const PROD = (process.env.MUSHI_ADMIN_PROD_URL ?? 'https://mushi.kensaur.us').replace(/\/$/, '');
 const LOGIN_URL = `${PROD}/login`;

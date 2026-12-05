@@ -22,7 +22,8 @@
  * iteration on a single stage.
  */
 
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 import { createClient } from '@supabase/supabase-js'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
@@ -69,6 +70,9 @@ let createdReportId: string | null = null
 test.describe.configure({ mode: 'serial' })
 
 test.describe('Full PDCA dogfood', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(
     !SUPABASE_SERVICE_KEY,
     'SUPABASE_SERVICE_ROLE_KEY must be set (service-role read-only access to the dev DB).',

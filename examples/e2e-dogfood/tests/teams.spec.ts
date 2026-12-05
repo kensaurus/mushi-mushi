@@ -15,7 +15,8 @@
  * never point it at production.
  */
 
-import { expect, test, type Browser, type Page, type APIRequestContext } from '@playwright/test'
+import { type Browser, type Page, type APIRequestContext } from '@playwright/test'
+import { expect, test, ALLOW_WRITES } from './fixtures'
 import { createClient } from '@supabase/supabase-js'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
@@ -40,6 +41,9 @@ const db = SERVICE_KEY && SUPABASE_URL
   : (null as unknown as ReturnType<typeof createClient>)
 
 test.describe('Teams v1 invitations', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(
     !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
     'Requires Supabase URL/anon/service keys, TEST_USER_*',

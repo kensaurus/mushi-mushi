@@ -13,7 +13,7 @@
  *   - Typing ≥2 chars in global-search mode shows the cross-project results section
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 

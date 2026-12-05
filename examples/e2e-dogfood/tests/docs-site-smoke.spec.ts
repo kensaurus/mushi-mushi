@@ -3,7 +3,7 @@
  * PURPOSE: Smoke-test public docs surfaces after UX unification work.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const DOCS_URL = (process.env.MUSHI_DOCS_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '')
 
