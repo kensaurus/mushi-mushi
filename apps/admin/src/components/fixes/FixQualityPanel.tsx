@@ -215,9 +215,17 @@ export function FixQualityPanel({ fixId }: Props) {
               return (
                 <li key={c.id} className="text-2xs leading-snug" data-testid={`fix-quality-check-${c.id}`} data-status={c.status}>
                   <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <Badge tone={cm.tone} icon={cm.glyph} className="shrink-0">
-                      {cm.word}
-                    </Badge>
+                    {c.status === 'not_needed' ? (
+                      // Nothing to look at: plain faint words, not a bordered tag that reads like a button.
+                      <span className="shrink-0 text-fg-faint">
+                        <span aria-hidden="true">{cm.glyph} </span>
+                        {cm.word}
+                      </span>
+                    ) : (
+                      <Badge tone={cm.tone} icon={cm.glyph} className="shrink-0">
+                        {cm.word}
+                      </Badge>
+                    )}
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
                   {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}

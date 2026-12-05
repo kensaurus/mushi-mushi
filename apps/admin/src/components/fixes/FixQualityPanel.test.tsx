@@ -97,6 +97,16 @@ describe('FixQualityPanel', () => {
     expect(q('fix-quality-revert')).toBeNull()
   })
 
+  it('a check that was not needed reads as plain words, not a bordered tag', async () => {
+    const checks = [...HELD.checks, { id: 'journey_extra', status: 'not_needed', label: 'User test: not needed', detail: 'No screen changed.' }]
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: { ...HELD, checks } }) })
+    await render()
+    const quiet = q('fix-quality-check-journey_extra')!
+    expect(quiet.textContent).toContain('Not needed')
+    expect(quiet.querySelector('[data-badge]')).toBeNull()
+    expect(q('fix-quality-check-model')!.querySelector('[data-badge]')).not.toBeNull()
+  })
+
   it('says a reason or a not-checked note once: in its check, or in the list when no check carries it', async () => {
     const detail = '/settings fell 2.5 on two judgments of each side (noise ±0.5; the hold line is 2).'
     const quality = {
