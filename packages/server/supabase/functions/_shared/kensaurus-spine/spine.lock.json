@@ -2,14 +2,14 @@
   "version": 3,
   "manifest": {
     "version": 2,
-    "updated": "2026-11-20"
+    "updated": "2026-12-05"
   },
   "files": {
-    "apps.generated.ts": "0190f110b89bc166a40298a991437954802ff3bcdbf8eb815f16bd274f6ae3d9",
+    "apps.generated.ts": "747bd3eb31b6f4c71e271c5c4e86f4fce5bdec25ed3f8579082a41b7381a5955",
     "account.ts": "a00cb4f34fa6b43849644042e751a446f94de5e6d7fb7bacb933e9b4dbc66f17",
     "events.ts": "34f23d53af8db17a3d3104e0440694fc994cdc4302ac022f46b74ac15377bb22",
     "links.ts": "ffdd3dcb251cc4f33da94d9d02fc8e06a5376ad1a5edb576eacfb0930739cf1b",
-    "mail.ts": "b411b58a8c0b242420ca86af7177e7c0860fb342fc1c879b274b67a0a4c2cd84",
+    "mail.ts": "c6d4ec08dbc6548387c60b351a6045ea2078f2653f13d743bab5a25f4c3d2d11",
     "price.ts": "1aa30fff1ec4b3d55970d3c1e5cb5daee90f9c7831ace8881b263f75cfb37041",
     "check-spine.mjs": "e753ba0f57ae09571c69f617ae1f5240b63a26c235156104c16220654541807f"
   }
