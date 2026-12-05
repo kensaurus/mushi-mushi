@@ -317,6 +317,44 @@ describe('applyCloudAgentOutcome', () => {
     expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalled()
   })
 
+  it('an unrelated unique violation is an update failure, not a pull-request conflict', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') {
+        return { error: { code: '23505', message: 'duplicate key value violates unique constraint "fix_attempts_pkey"' } }
+      }
+      return { data: null }
+    })
+    const res = await applyCloudAgentOutcome(db, TARGET, { kind: 'pr_opened', prUrl: 'https://github.com/o/r/pull/12', agentFinished: true })
+    expect(res).toEqual({ applied: false, reason: 'update_failed' })
+    expect(queries.some((q) => q.op === 'rpc')).toBe(false)
+  })
+
+  it('a duplicate pull-request url is claimed in the database before the outcome is applied', async () => {
+    let prWrite = 0
+    const { db, queries } = createFakeDb((q) => {
+      if (q.op === 'rpc') return { data: { outcome: 'transferred' } }
+      if (q.table === 'fix_attempts' && q.op === 'update') {
+        prWrite += 1
+        if (prWrite === 1) {
+          return { error: { code: '23505', message: 'duplicate key value violates unique constraint "uq_fix_attempts_pr_url"' } }
+        }
+        return { data: [{ id: 'fa-1' }] }
+      }
+      return { data: null }
+    })
+    const res = await applyCloudAgentOutcome(
+      db,
+      TARGET,
+      { kind: 'pr_opened', prUrl: 'https://github.com/o/r/pull/12', agentFinished: true },
+      { inspectPr: async () => ({ kind: 'unread', reason: 'test' }) },
+    )
+    expect(res).toEqual({ applied: true })
+    const claim = queries.find((q) => q.op === 'rpc')
+    expect(claim?.table).toBe('claim_fix_attempt_pr')
+    expect(claim?.payload).toMatchObject({ p_attempt_id: 'fa-1', p_pr_url: 'https://github.com/o/r/pull/12' })
+    expect(mocks.notifyTeamFixEvent).toHaveBeenCalledTimes(1)
+  })
+
   it('failed: closes attempt + job, stamps the report, notifies fix_failed + plugin fix.failed', async () => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
@@ -1500,40 +1538,41 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     expect(prompt).not.toContain('Open the pull request as a DRAFT')
   })
 
-  it('moves the PR from an older attempt of the same report to the retry', async () => {
-    const db = makeFakeDb({
-      fix_attempts: [
-        { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR },
-        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
-      ],
-      fix_merge_queue: [{ fix_attempt_id: 'old', state: 'queued' }],
-    })
+  it('asks the database to claim the PR and does not clear it in the client', async () => {
+    const db = makeFakeDb(
+      {
+        fix_attempts: [
+          { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-29T00:00:00Z' },
+          { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-30T00:00:00Z' },
+        ],
+        fix_merge_queue: [{ fix_attempt_id: 'old', state: 'queued' }],
+      },
+      { rpc: () => ({ outcome: 'transferred', from_attempt_id: 'old' }) },
+    )
     await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
-    const old = db.table('fix_attempts').find((r) => r.id === 'old')
-    expect(old).toMatchObject({ pr_url: null, superseded_by: 'new' })
-    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
+    expect(db.rpcCalls[0]).toMatchObject({
+      fn: 'claim_fix_attempt_pr',
+      args: { p_attempt_id: 'new', p_pr_url: PR },
+    })
+    expect(db.table('fix_attempts').find((r) => r.id === 'old')).toMatchObject({ pr_url: PR })
+    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'queued' })
   })
 
-  it('never moves the PR back to an older attempt', async () => {
-    const db = makeFakeDb({
-      fix_attempts: [
-        { id: 'newer', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-30T10:00:00Z' },
-        { id: 'older', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-29T10:00:00Z' },
-      ],
-    })
+  it('a refused claim leaves the holder and the queue alone', async () => {
+    const db = makeFakeDb(
+      {
+        fix_attempts: [
+          { id: 'newer', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-30T10:00:00Z' },
+          { id: 'older', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-29T10:00:00Z' },
+        ],
+        fix_merge_queue: [{ fix_attempt_id: 'newer', state: 'queued' }],
+      },
+      { rpc: () => ({ outcome: 'not_newer' }) },
+    )
     await takeOverPrFromSameReport(db as never, { attemptId: 'older', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(['claim_fix_attempt_pr'])
     expect(db.table('fix_attempts').find((r) => r.id === 'newer')).toMatchObject({ pr_url: PR })
-  })
-
-  it("never takes another report's PR", async () => {
-    const db = makeFakeDb({
-      fix_attempts: [
-        { id: 'other', project_id: 'p1', report_id: 'another-report', pr_url: PR },
-        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
-      ],
-    })
-    await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
-    expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
+    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'queued' })
   })
 })
 

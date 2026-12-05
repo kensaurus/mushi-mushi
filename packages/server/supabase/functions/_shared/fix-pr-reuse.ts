@@ -10,15 +10,15 @@
  *     parsing a name, so old and new branches match the same way.
  *   - A retry for a report that already has an open Mushi PR pushes a new
  *     commit to that PR's branch instead of opening another
- *     (pickReusableFixPr). The newer attempt takes the PR over
- *     (transferFixPr): fix_attempts.pr_url is unique, so the older row lets
- *     go of it first and records who replaced it.
+ *     (pickReusableFixPr). When the write hits uq_fix_attempts_pr_url,
+ *     claim_fix_attempt_pr moves the URL in one transaction: the older row
+ *     of the same bug lets go only if the newer row saved it.
  *   - When two open PRs exist for one report anyway (a cloud agent opened its
  *     own, or a branch template changed), the older ones are closed with a
  *     short comment that links the new one (supersededFixPrs, supersedeComment).
  *
- *          Pure apart from transferFixPr, which takes a structural database
- *          handle, so vitest imports this file directly.
+ *          Pure apart from claimFixAttemptPr, which calls that function, so
+ *          vitest imports this file directly.
  */
 
 import { isOpenFixPr } from './autofix-brakes.ts'
@@ -141,42 +141,105 @@ export function supersedeComment(newPr: { url: string; number: number }): string
 
 // ── Taking a PR over ─────────────────────────────────────────────────────────
 
-type DbResult = PromiseLike<{ error: { message: string; code?: string } | null }>
-interface UpdateQuery extends DbResult {
-  eq(column: string, value: unknown): UpdateQuery
-  in(column: string, values: readonly unknown[]): UpdateQuery
-}
-/** The slice of the Supabase client transferFixPr uses. */
-export interface FixPrTransferDb {
-  from(table: string): { update(values: Record<string, unknown>): UpdateQuery }
+const PR_URL_CONSTRAINT = 'uq_fix_attempts_pr_url'
+
+/** The slice of the Supabase client the claim RPC uses. */
+export interface FixPrClaimDb {
+  rpc(
+    fn: string,
+    args: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message?: string; code?: string; details?: string | null } | null }>
 }
 
-/** Merge-queue states a PR leaves when it gets a new commit (fix-close.ts uses the same set). */
-const QUEUED_STATES = ['queued', 'waiting', 'resolving', 'blocked'] as const
+export type FixPrUrlWriteError = { code?: string; message?: string; details?: string | null } | null
+
+export type FixPrClaimResult =
+  | { ok: true; outcome: 'claimed' | 'transferred' | 'already_mine'; fromAttemptId?: string }
+  | { ok: false; outcome: 'not_newer' | 'other_report' | 'not_found' | 'lost_race' | 'error'; error: string }
+
+export type FixPrUrlSettlement =
+  | { action: 'saved'; outcome: 'wrote' | 'claimed' | 'transferred' | 'already_mine' }
+  | { action: 'drop_pr' }
+  | { action: 'taken' }
+  | { action: 'missing' }
+  | { action: 'unhandled'; error: { code?: string; message: string; details?: string | null } }
 
 /**
- * Move an open PR from the attempt that opened it to the retry that just
- * pushed to it. Must run BEFORE the retry writes `pr_url`: the unique index
- * on fix_attempts.pr_url refuses a second row with the same PR.
- *
- *   1. The older attempt lets go of `pr_url` (it keeps pr_number and branch,
- *      so its history still names the PR). A failure here stops the move.
- *   2. It records the retry in `superseded_by` (best effort: before
- *      migration 20261130180000 the column is missing).
- *   3. Its merge-queue entry is removed: the new commit is reviewed again.
+ * True only for the partial unique index on fix_attempts.pr_url.
+ * Any other 23505, and XX000, stay ordinary database errors.
  */
-export async function transferFixPr(
-  db: FixPrTransferDb,
-  input: { fromAttemptId: string; toAttemptId: string; now: Date },
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const at = input.now.toISOString()
-  const released = await db.from('fix_attempts').update({ pr_url: null, updated_at: at }).eq('id', input.fromAttemptId)
-  if (released.error) return { ok: false, error: released.error.message }
-  await db.from('fix_attempts').update({ superseded_by: input.toAttemptId }).eq('id', input.fromAttemptId)
-  await db
-    .from('fix_merge_queue')
-    .update({ state: 'removed', detail: 'A newer attempt pushed a new commit to this pull request; it is reviewed again.', updated_at: at, claimed_until: null })
-    .eq('fix_attempt_id', input.fromAttemptId)
-    .in('state', QUEUED_STATES)
-  return { ok: true }
+export function isFixPrUrlConflict(
+  error: { code?: string; message?: string; details?: string | null } | null | undefined,
+): boolean {
+  if (!error || error.code !== '23505') return false
+  return `${error.message ?? ''}\n${error.details ?? ''}`.includes(PR_URL_CONSTRAINT)
+}
+
+function readClaimBody(data: unknown): { outcome?: string; from_attempt_id?: string; error?: string } | null {
+  const value = typeof data === 'string' ? safeJson(data) : data
+  if (!value || typeof value !== 'object') return null
+  return value as { outcome?: string; from_attempt_id?: string; error?: string }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Move `prUrl` onto `attemptId` inside claim_fix_attempt_pr. The function
+ * releases the holder, writes this attempt, and drops the queue entry in
+ * one transaction, or it changes nothing. A missing function is an error:
+ * the caller must not clear the holder itself.
+ */
+export async function claimFixAttemptPr(
+  db: FixPrClaimDb,
+  input: { attemptId: string; prUrl: string; patch: Record<string, unknown> },
+): Promise<FixPrClaimResult> {
+  const res = await db.rpc('claim_fix_attempt_pr', {
+    p_attempt_id: input.attemptId,
+    p_pr_url: input.prUrl,
+    p_patch: input.patch,
+  })
+  if (res.error) return { ok: false, outcome: 'error', error: res.error.message ?? 'claim_fix_attempt_pr failed' }
+  const body = readClaimBody(res.data)
+  const outcome = body?.outcome
+  if (outcome === 'claimed' || outcome === 'transferred' || outcome === 'already_mine') {
+    return { ok: true, outcome, fromAttemptId: body?.from_attempt_id }
+  }
+  if (outcome === 'not_newer' || outcome === 'other_report' || outcome === 'not_found' || outcome === 'lost_race') {
+    return { ok: false, outcome, error: body?.error ?? outcome }
+  }
+  return { ok: false, outcome: 'error', error: body?.error ?? 'The pull request claim did not finish' }
+}
+
+/**
+ * After a fix_attempts update: a free URL is already saved. This constraint
+ * goes to claim_fix_attempt_pr. Anything else, including a different unique
+ * index, is returned unchanged so the caller reports it as a database error.
+ */
+export async function settlePrUrlWrite(
+  db: FixPrClaimDb,
+  input: { attemptId: string; prUrl: string | null; patch: Record<string, unknown>; error: FixPrUrlWriteError },
+): Promise<FixPrUrlSettlement> {
+  if (!input.error) return { action: 'saved', outcome: 'wrote' }
+  if (!input.prUrl || !isFixPrUrlConflict(input.error)) {
+    return {
+      action: 'unhandled',
+      error: {
+        code: input.error.code,
+        message: input.error.message ?? 'database error',
+        details: input.error.details,
+      },
+    }
+  }
+  const claim = await claimFixAttemptPr(db, { attemptId: input.attemptId, prUrl: input.prUrl, patch: input.patch })
+  if (claim.ok) return { action: 'saved', outcome: claim.outcome }
+  if (claim.outcome === 'not_newer') return { action: 'drop_pr' }
+  if (claim.outcome === 'other_report' || claim.outcome === 'lost_race') return { action: 'taken' }
+  if (claim.outcome === 'not_found') return { action: 'missing' }
+  return { action: 'unhandled', error: { code: input.error.code, message: claim.error, details: input.error.details } }
 }
