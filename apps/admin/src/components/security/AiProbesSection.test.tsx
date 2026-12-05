@@ -200,6 +200,24 @@ describe('AiProbesSection', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })
 
+  it('a tool probe with no call asks once: "My app runs no tools" is saved, shown with Undo, and asked no more', async () => {
+    const noCall: ProbeResultView = { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them: search your server logs for this probe’s word.', excerpt: null, word: 'MZABCDEFGHJKL' }
+    const asText: ProbeResultView = { ...noCall, id: 'tool_as_text', reason: 'The model wrote the call as text. Check whether your app runs tool calls it reads from text.' }
+    const summary = { runId: 'run1', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns' as const, sent: 2, results: [noCall, asText], rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: '2 replies for you to read.' }
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T }), lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary } }))
+    // Only the reply with no call: a call written as text still needs a person.
+    expect(host.querySelectorAll('[data-testid="ai-probes-no-tools-ask"]')).toHaveLength(1)
+    await click('My app runs no tools on the server')
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/ai-probes/no-tools', method: 'POST', body: JSON.stringify({ on: true }) }])
+
+    state.mutations = []
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, noToolsAt: '2026-12-05T01:00:00Z' }), lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary } }))
+    expect(host.querySelector('[data-testid="ai-probes-no-tools"]')!.textContent).toContain('You said this endpoint runs no tools on the server (2026-12-05).')
+    expect(host.querySelector('[data-testid="ai-probes-no-tools-ask"]')).toBeNull()
+    await click('Undo')
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/ai-probes/no-tools', method: 'POST', body: JSON.stringify({ on: false }) }])
+  })
+
   it('a Supabase functions host is proved by the connected project, never by a DNS record or file', async () => {
     const sb = target({ endpointUrl: 'https://abcdefghijklmnopqrst.supabase.co/functions/v1/chat', host: 'abcdefghijklmnopqrst.supabase.co' })
     await render(base({ target: sb, supabaseRef: null }))

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-05 · **986** routes.
+> Generated: 2026-12-05 · **987** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 513 |
+| `jwtAuth` | 514 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -388,6 +388,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | PATCH | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/projects/:id/ai-probes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
+| POST | `/v1/admin/projects/:id/ai-probes/no-tools` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/qa-mailbox/code` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | DELETE | `/v1/admin/projects/:id/ai-probes/target` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |

@@ -162,6 +162,12 @@ describe('AiScanSection', () => {
     expect(host.textContent?.toLowerCase()).not.toMatch(/\bsecure\b/)
   })
 
+  it('"Meant to be this way?" suggests a reason that fits the kind of finding', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r7', key: 'ai_probe:probe_markup:api.example.com', title: 'Your model writes an image link a message asked for', scanner: 'endpoint_probes', file: null, line: null })] }))
+    const boxes = [...host.querySelectorAll('[data-testid="ai-scan-accept"] input')].map((i) => (i as HTMLInputElement).placeholder)
+    expect(boxes).toEqual(['Our own package, released with this repo', 'Our app shows replies as plain text'])
+  })
+
   it('Fix it dispatches through the normal fix pipeline', async () => {
     await render(response())
     await click('Fix it')

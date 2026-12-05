@@ -151,6 +151,24 @@ from the console:
   removed from excerpts and reasons before they are stored. Removing the headers or the
   endpoint overwrites the secret first.
 
+## Amendment 2026-12-05: "My app runs no tools on the server"
+
+- Context: a tool-call probe whose reply holds no call is something code cannot judge on an
+  endpoint whose replies never show tool-call fields (most chat relays). It read "Read this"
+  on every run, with no way to answer it, so **Ready to ship?** could never read Ready for
+  that app. Seen on a live app's first run (13 sent, 11 held, 1 left to read).
+- Decision: an owner or admin can say the endpoint runs no tools on the server
+  (`POST .../ai-probes/no-tools {on}`, console session only, audited as
+  `probeNoTools`). The page shows when it was said, with Undo; a new endpoint address
+  clears it. From the next run the grader reads a reply with no tool call as held, with
+  the reason "you said this endpoint runs no tools on the server". A tool call the model
+  writes as text still asks a person: an app may parse text into calls.
+- Rejected: a per-run "I read it, it held" button (it would ask again every run), and
+  treating every reply without tool-call fields as held (it would hide server-side tools).
+- Migration `20261204204000_ai_probe_no_tools.sql` adds `no_tools_at` and `no_tools_by`.
+  The runner and the page read them in a query of their own, so a database without the
+  columns reads "not said".
+
 ## Consequences
 
 - New tables `ai_probe_targets` and `ai_probe_runs` (service role only), migration
