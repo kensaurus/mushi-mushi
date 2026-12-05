@@ -1,0 +1,725 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/pr-check-rules.ts
+ * PURPOSE: The static rules of "Mushi check" (ADR 0116), run on every pull
+ *          request of a connected repo. They read what a person will see and
+ *          what a change can destroy, not whether the code works:
+ *
+ *            easy to understand
+ *              duplicate-sentence   the same sentence twice in one screen file
+ *              raw-identifier       an id, hash, snake_case key, API path or
+ *                                   ERROR_CODE shown to people outside a
+ *                                   details / developer-details / code element
+ *              status-vocabulary    two words for one status in one file
+ *                                   (Working and Healthy)
+ *              box-in-box           a framed box opened inside another
+ *            destructive actions
+ *              destructive-preselected  a Delete/Remove/Drop… control whose
+ *                                   selection starts ticked
+ *              destructive-no-confirm   … whose file never asks first
+ *              cross-app-ddl        code (not a migration) that builds DROP /
+ *                                   TRUNCATE / DELETE FROM statements to run
+ *                                   on a database, which may back other apps
+ *
+ *          A rule fires only on a line the pull request added (or, for a
+ *          selection that starts ticked, when the PR added either the control
+ *          or the state). The whole head file is read for context: nesting,
+ *          the other copy of a sentence, a confirm step elsewhere in the file.
+ *
+ * Patches and files are written by whoever opened the PR: they are matched
+ * against fixed patterns here, never run or rendered. Pure: no I/O, no Deno
+ * globals, so vitest and scripts/mushi-check-diff.mjs import it directly.
+ */
+
+export type PrRuleId =
+  | 'duplicate-sentence'
+  | 'raw-identifier'
+  | 'status-vocabulary'
+  | 'box-in-box'
+  | 'destructive-preselected'
+  | 'destructive-no-confirm'
+  | 'cross-app-ddl'
+
+export type PrRuleGroup = 'comprehension' | 'destructive'
+
+export const RULE_GROUP: Readonly<Record<PrRuleId, PrRuleGroup>> = {
+  'duplicate-sentence': 'comprehension',
+  'raw-identifier': 'comprehension',
+  'status-vocabulary': 'comprehension',
+  'box-in-box': 'comprehension',
+  'destructive-preselected': 'destructive',
+  'destructive-no-confirm': 'destructive',
+  'cross-app-ddl': 'destructive',
+}
+
+export interface PrRuleHit {
+  rule: PrRuleId
+  file: string
+  /** 1-based line in the head file (or in the patch's new side when the file was not read). */
+  line: number
+  /** The line, cut to 160 characters. */
+  text: string
+  /** One plain sentence: what is wrong and what to do. */
+  message: string
+}
+
+export interface PrCheckFile {
+  filename: string
+  /** Unified diff from GitHub; null when it sent none (binary, too large). */
+  patch: string | null
+  /** The whole file at the PR head; null when it was not read (the patch's new side is used). */
+  head: string | null
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Which files
+// ─────────────────────────────────────────────────────────────────────────────
+
+const TEST_PATH = /(^|\/)(__tests__|__mocks__|tests?|e2e|fixtures|stories)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$/i
+/** Screen code the JSX/HTML scanner can read. */
+const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
+/** Source code that can run against a database at runtime (migrations excluded). */
+const RUNTIME_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
+const MIGRATION_PATH = /(^|\/)(migrations?|migrate|seeds?|db\/schema)(\/|$)|\.sql$/i
+
+export function isScreenCode(path: string): boolean {
+  return SCREEN_CODE.test(path) && !TEST_PATH.test(path)
+}
+
+function isRuntimeCode(path: string): boolean {
+  return RUNTIME_CODE.test(path) && !TEST_PATH.test(path) && !MIGRATION_PATH.test(path)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The patch: which head lines were added
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Head line numbers the patch added, and the patch's new side (line number → text) for files not read. */
+export function addedLines(patch: string): { added: Set<number>; newSide: Map<number, string> } {
+  const added = new Set<number>()
+  const newSide = new Map<number, string>()
+  let n = 0
+  let inHunk = false
+  for (const raw of patch.split('\n')) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
+    if (h) { n = Number(h[1]); inHunk = true; continue }
+    if (!inHunk || raw.startsWith('\\')) continue
+    if (raw.startsWith('-')) continue
+    if (raw.startsWith('+')) { added.add(n); newSide.set(n, raw.slice(1)); n++; continue }
+    newSide.set(n, raw.startsWith(' ') ? raw.slice(1) : raw)
+    n++
+  }
+  return { added, newSide }
+}
+
+/** The text to scan: the head file, or the patch's new side with blank lines for the gaps. */
+function sourceOf(f: PrCheckFile, newSide: Map<number, string>): string {
+  if (f.head !== null) return f.head
+  const last = Math.max(0, ...newSide.keys())
+  const out: string[] = []
+  for (let i = 1; i <= last; i++) out.push(newSide.get(i) ?? '')
+  return out.join('\n')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A small JSX / HTML scanner: elements with their ancestors, text, strings
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ScanElement {
+  name: string
+  attrs: string
+  line: number
+}
+
+export interface ScanText {
+  kind: 'text' | 'expr' | 'string' | 'attr'
+  /** Text node, `{expression}` source, string literal value, or attribute value. */
+  value: string
+  /** The attribute's name for kind 'attr' (and for a string literal inside an attribute expression). */
+  attr: string | null
+  line: number
+  /** Enclosing elements, outermost first. */
+  stack: readonly ScanElement[]
+  /** For a string literal: the code character before it (`?` `:` `{` mean it is shown; `(` `,` mean an argument). */
+  before?: string
+}
+
+export interface ScanResult {
+  opens: Array<ScanElement & { stack: readonly ScanElement[] }>
+  texts: ScanText[]
+  /** False when the scanner lost its place (unbalanced tags): rules that need nesting then stay quiet. */
+  balanced: boolean
+}
+
+const TAG_START = /[A-Za-z>]/
+const RAW_TEXT_TAG = /^(script|style)$/
+const IDENT = /[\w$]/
+/** After one of these (or a keyword below), `<` starts an element; after an identifier it is a comparison or a generic. */
+const BEFORE_TAG = new Set(['(', ',', '=', '?', ':', '&', '|', '{', '}', '>', ';', '[', '!', '\n', ''])
+const KEYWORDS_BEFORE_TAG = /(?:^|[^\w$])(return|yield|default|case|in|of|else|do)$/
+const BEFORE_REGEX = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '\n', ''])
+
+function lineAt(starts: number[], i: number): number {
+  let lo = 0
+  let hi = starts.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (starts[mid]! <= i) lo = mid
+    else hi = mid - 1
+  }
+  return lo + 1
+}
+
+/**
+ * Scan JSX/TSX (and plain HTML) well enough to know, for each piece of text a
+ * person may see, which elements enclose it. Not a parser: when it loses its
+ * place it says so (`balanced: false`) rather than guess.
+ */
+export function scanMarkup(src: string): ScanResult {
+  const starts = [0]
+  for (let i = 0; i < src.length; i++) if (src[i] === '\n') starts.push(i + 1)
+  const opens: ScanResult['opens'] = []
+  const texts: ScanText[] = []
+  const stack: ScanElement[] = []
+  // Modes: 'js' (code), 'children' (between an element's tags). `braces` counts { } of an expression container.
+  const modes: Array<{ mode: 'js' | 'children'; braces: number }> = [{ mode: 'js', braces: 0 }]
+  let balanced = true
+  let i = 0
+  let prevSig = ''
+  const top = () => modes[modes.length - 1]!
+  const prevWord = (at: number) => {
+    let j = at - 1
+    while (j >= 0 && /[ \t\r]/.test(src[j]!)) j--
+    const end = j + 1
+    while (j >= 0 && IDENT.test(src[j]!)) j--
+    return src.slice(Math.max(0, j - 1), end)
+  }
+
+  const readString = (q: string, from: number): { value: string; end: number } => {
+    let j = from + 1
+    let value = ''
+    while (j < src.length) {
+      const ch = src[j]!
+      if (ch === '\\') { value += src[j + 1] ?? ''; j += 2; continue }
+      if (q === '`' && ch === '$' && src[j + 1] === '{') {
+        // Skip the interpolation, keeping a placeholder.
+        let depth = 1
+        j += 2
+        while (j < src.length && depth > 0) {
+          if (src[j] === '{') depth++
+          else if (src[j] === '}') depth--
+          j++
+        }
+        value += '…'
+        continue
+      }
+      if (ch === q) return { value, end: j + 1 }
+      if (q !== '`' && ch === '\n') return { value, end: j }
+      value += ch
+      j++
+    }
+    return { value, end: j }
+  }
+
+  /** Parse an element tag at `<`; returns where it ends, or null when it is not a tag. */
+  const readTag = (at: number): { name: string; attrs: string; closing: boolean; selfClosing: boolean; end: number } | null => {
+    let j = at + 1
+    const closing = src[j] === '/'
+    if (closing) j++
+    const nameStart = j
+    while (j < src.length && /[\w$.:-]/.test(src[j]!)) j++
+    const name = src.slice(nameStart, j)
+    if (!closing && !name && src[j] !== '>') return null
+    // A generic arrow function's type parameters (`<K extends string>(…) =>`, `<T,>(…)`), not an element.
+    if (!closing && name && (/^\s+extends\b/.test(src.slice(j, j + 12)) || src[j] === ',')) return null
+    // A generic component (`<DataTable<Row> …>`): skip its type arguments.
+    if (name && src[j] === '<') {
+      let angle = 0
+      do {
+        if (src[j] === '<') angle++
+        else if (src[j] === '>') angle--
+        j++
+      } while (j < src.length && angle > 0)
+    }
+    const attrStart = j
+    let depth = 0
+    while (j < src.length) {
+      const ch = src[j]!
+      if (depth === 0 && (ch === '"' || ch === "'")) { j = readString(ch, j).end; continue }
+      if (depth > 0 && (ch === '"' || ch === "'" || ch === '`')) { j = readString(ch, j).end; continue }
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      else if (depth === 0 && ch === '>') {
+        const selfClosing = src[j - 1] === '/'
+        return { name, attrs: src.slice(attrStart, selfClosing ? j - 1 : j), closing, selfClosing, end: j + 1 }
+      }
+      j++
+    }
+    return null
+  }
+
+  /** Attribute values of a tag, with string literals inside `{…}` values. */
+  const attrTexts = (attrs: string, line: number, at: readonly ScanElement[]) => {
+    const re = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{)/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(attrs))) {
+      const attr = m[1]!
+      if (m[2] !== undefined || m[3] !== undefined) {
+        texts.push({ kind: 'attr', value: m[2] ?? m[3] ?? '', attr, line, stack: at })
+        continue
+      }
+      // A {…} value: its string literals.
+      let k = re.lastIndex
+      let depth = 1
+      while (k < attrs.length && depth > 0) {
+        const ch = attrs[k]!
+        if (ch === '"' || ch === "'" || ch === '`') {
+          let e = k + 1
+          let v = ''
+          while (e < attrs.length && attrs[e] !== ch) { v += attrs[e] === '\\' ? attrs[++e] ?? '' : attrs[e]; e++ }
+          texts.push({ kind: 'attr', value: v.replace(/\$\{[^}]*\}/g, '…'), attr, line, stack: at })
+          k = e + 1
+          continue
+        }
+        if (ch === '{') depth++
+        else if (ch === '}') depth--
+        k++
+      }
+      re.lastIndex = k
+    }
+  }
+
+  /** A <script> or <style> body is code or CSS, never text a person reads: skip to its end tag. */
+  const skipRawText = (name: string, from: number): number => {
+    const end = src.toLowerCase().indexOf(`</${name.toLowerCase()}`, from)
+    if (end < 0) return src.length
+    const close = src.indexOf('>', end)
+    return close < 0 ? src.length : close + 1
+  }
+
+  while (i < src.length) {
+    const m = top()
+    const ch = src[i]!
+    if (m.mode === 'children') {
+      if (ch === '{') {
+        // An expression container: its source (one level) is recorded, then code mode until its }.
+        let k = i + 1
+        let depth = 1
+        while (k < src.length && depth > 0) {
+          if (src[k] === '{') depth++
+          else if (src[k] === '}') depth--
+          if (depth > 0) k++
+        }
+        const expr = src.slice(i + 1, k).trim()
+        if (expr && !expr.startsWith('/*')) texts.push({ kind: 'expr', value: expr, attr: null, line: lineAt(starts, i), stack: [...stack] })
+        modes.push({ mode: 'js', braces: 1 })
+        i++
+        prevSig = '{'
+        continue
+      }
+      if (ch === '<' && (TAG_START.test(src[i + 1] ?? '') || src[i + 1] === '/')) {
+        const tag = readTag(i)
+        if (!tag) { i++; continue }
+        const line = lineAt(starts, i)
+        if (tag.closing) {
+          stack.pop()
+          modes.pop()
+          if (modes.length === 0) { balanced = false; modes.push({ mode: 'js', braces: 0 }) }
+        } else {
+          const el = { name: tag.name, attrs: tag.attrs, line }
+          opens.push({ ...el, stack: [...stack] })
+          attrTexts(tag.attrs, line, [...stack, el])
+          if (RAW_TEXT_TAG.test(tag.name) && !tag.selfClosing) { i = skipRawText(tag.name, tag.end); prevSig = '>'; continue }
+          if (!tag.selfClosing) { stack.push(el); modes.push({ mode: 'children', braces: 0 }) }
+        }
+        i = tag.end
+        prevSig = '>'
+        continue
+      }
+      // Text up to the next tag or expression (a `<` that starts no tag, as in "a < b", is text).
+      let k = ch === '<' ? i + 1 : i
+      while (k < src.length && src[k] !== '<' && src[k] !== '{') k++
+      const raw = src.slice(i, k)
+      const value = raw.replace(/\s+/g, ' ').trim()
+      if (value) {
+        const lead = raw.length - raw.trimStart().length
+        texts.push({ kind: 'text', value, attr: null, line: lineAt(starts, i + lead), stack: [...stack] })
+      }
+      i = k
+      continue
+    }
+
+    // Code mode.
+    if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue }
+    if (ch === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 2; continue }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const s = readString(ch, i)
+      texts.push({ kind: 'string', value: s.value, attr: null, line: lineAt(starts, i), stack: [...stack], before: prevSig })
+      i = s.end
+      prevSig = 'a'
+      continue
+    }
+    if (ch === '/' && BEFORE_REGEX.has(prevSig)) {
+      // A regex literal: skip to its closing slash (outside a class).
+      let k = i + 1
+      let inClass = false
+      while (k < src.length && src[k] !== '\n') {
+        if (src[k] === '\\') { k += 2; continue }
+        if (src[k] === '[') inClass = true
+        else if (src[k] === ']') inClass = false
+        else if (src[k] === '/' && !inClass) break
+        k++
+      }
+      i = k + 1
+      prevSig = 'a'
+      continue
+    }
+    if (ch === '{') { m.braces++; i++; prevSig = '{'; continue }
+    if (ch === '}') {
+      m.braces--
+      if (m.braces <= 0 && modes.length > 1) {
+        modes.pop()
+        i++
+        prevSig = '}'
+        continue
+      }
+      i++
+      prevSig = '}'
+      continue
+    }
+    if (ch === '<' && (TAG_START.test(src[i + 1] ?? '')) && (BEFORE_TAG.has(prevSig) || KEYWORDS_BEFORE_TAG.test(prevWord(i)))) {
+      const tag = readTag(i)
+      if (tag && !tag.closing) {
+        const line = lineAt(starts, i)
+        const el = { name: tag.name, attrs: tag.attrs, line }
+        opens.push({ ...el, stack: [...stack] })
+        attrTexts(tag.attrs, line, [...stack, el])
+        if (RAW_TEXT_TAG.test(tag.name) && !tag.selfClosing) { i = skipRawText(tag.name, tag.end); prevSig = '>'; continue }
+        if (!tag.selfClosing) { stack.push(el); modes.push({ mode: 'children', braces: 0 }) }
+        i = tag.end
+        prevSig = '>'
+        continue
+      }
+    }
+    if (!/\s/.test(ch)) prevSig = IDENT.test(ch) ? 'a' : ch
+    else if (ch === '\n' && prevSig === '') prevSig = '\n'
+    i++
+  }
+  if (stack.length > 0) balanced = false
+  return { opens, texts, balanced }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Rules
+// ─────────────────────────────────────────────────────────────────────────────
+
+function cut(s: string): string {
+  const t = s.trim()
+  return t.length > 160 ? `${t.slice(0, 159)}…` : t
+}
+
+/** Elements whose contents are meant to show technical values. */
+const TECH_CONTAINER = /^(details|summary|code|pre|kbd|samp|var|DeveloperDetails|Details|Disclosure\w*|DisclosurePanel|CodeValue|CodeBlock|Code|InlineCode|CopyButton|CopyField)$/
+/** Attributes a person reads on screen. aria-* and alt are spoken copies of what is visible, so they may repeat it. */
+const VISIBLE_ATTR = /^(title|placeholder|label|description|purpose|detail|hint|message|emptyText|helperText|subtitle|heading|caption|summary|text|tooltip|confirmLabel|confirmText)$/
+
+const inTechContainer = (stack: readonly ScanElement[]) => stack.some((e) => TECH_CONTAINER.test(e.name))
+const inSrOnly = (stack: readonly ScanElement[]) => stack.some((e) => /\bsr-only\b/.test(e.attrs))
+
+/** Shown as it is, not passed to a function: `{ok ? 'Saved' : 'Not saved'}`, `{ label: 'Saved' }`. */
+const SHOWN_AFTER = new Set(['?', ':', '{', '&', '|', '>'])
+
+/** Is this piece of text something a person sees in the page? */
+function visible(t: ScanText): boolean {
+  if (t.kind === 'text') return true
+  if (t.kind === 'attr') return t.attr !== null && VISIBLE_ATTR.test(t.attr)
+  return t.kind === 'string' && t.stack.length > 0 && SHOWN_AFTER.has(t.before ?? '')
+}
+
+const WORD = /^[A-Za-z][A-Za-z'’-]*[A-Za-z]?[.,;:!?)"”]*$|^\(?[A-Za-z]+[.,;:!?)]*$|^…$|^\d+[.,;:%]?$/
+const CLASSY = /^[a-z0-9]+(-[a-z0-9[\]./#%]+)+$|:/
+
+/** A sentence a person reads: 6 words or more, mostly words (not a class list or a path). */
+export function asSentence(value: string): string | null {
+  const v = value.replace(/\s+/g, ' ').trim()
+  const words = v.split(' ')
+  if (words.length < 6) return null
+  const wordy = words.filter((w) => WORD.test(w) && !CLASSY.test(w)).length
+  if (wordy / words.length < 0.8) return null
+  if (!/[a-z]/.test(v)) return null
+  return v.toLowerCase().replace(/[.!?…:;,]+$/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+}
+
+function duplicateSentences(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
+  const seen = new Map<string, number[]>()
+  for (const t of scan.texts) {
+    // A hover title repeating a disabled reason is not a second sentence on the page.
+    // Field labels repeat across separate forms by design.
+    if (!visible(t) || inSrOnly(t.stack) || (t.kind === 'attr' && /^(title|tooltip|label|placeholder)$/.test(t.attr ?? ''))) continue
+    const s = asSentence(t.value)
+    if (!s) continue
+    const at = seen.get(s) ?? []
+    at.push(t.line)
+    seen.set(s, at)
+  }
+  const hits: PrRuleHit[] = []
+  for (const [s, at] of seen) {
+    if (at.length < 2) continue
+    const fresh = at.find((l) => added.has(l))
+    if (fresh === undefined) continue
+    const other = at.find((l) => l !== fresh) ?? at[0]!
+    hits.push({
+      rule: 'duplicate-sentence',
+      file,
+      line: fresh,
+      text: cut(lines[fresh - 1] ?? s),
+      message: `Says the same sentence twice ("${cut(s).slice(0, 80)}", also on line ${other}). Say it once.`,
+    })
+  }
+  return hits
+}
+
+const RAW_IN_TEXT: ReadonlyArray<{ re: RegExp; what: string }> = [
+  { re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i, what: 'an id' },
+  { re: /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,40}\b/, what: 'a commit hash' },
+  { re: /(?:^|[\s(])\/v\d+\/[a-z][\w/:-]*/, what: 'an API path' },
+  { re: /\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b/, what: 'a snake_case key' },
+  { re: /\b[A-Z][A-Z0-9]{1,}(?:_[A-Z0-9]+){1,}\b/, what: 'an error code' },
+]
+/** `{row.id}`, `{f.ruleId}`, `{run.headSha.slice(0, 7)}`: a raw id rendered as a child. */
+const RAW_EXPR_TAIL = /(?:^|\.)(id|uuid|sha|hash|ruleId|rule_id|\w+Id|\w+_id|\w+Sha|\w+Uuid|\w+Key|\w+_key)$/
+
+function rawIdentifiers(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
+  const hits: PrRuleHit[] = []
+  for (const t of scan.texts) {
+    if (!added.has(t.line) || inTechContainer(t.stack) || inSrOnly(t.stack)) continue
+    let what: string | null = null
+    if (t.kind === 'text') {
+      what = RAW_IN_TEXT.find((r) => r.re.test(t.value))?.what ?? null
+    } else if (t.kind === 'expr') {
+      const bare = t.value.replace(/\.(slice|substring|substr)\([^)]*\)$/, '').replace(/\?\./g, '.').replace(/!$/, '')
+      // A whole literal shown as a child (`{'live_only'}`); a key passed to a function (`{t('a_b')}`) is not shown.
+      const literal = /^(['"`])([^'"`]*)\1$/.exec(t.value.trim())?.[2] ?? null
+      if (literal !== null && (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(literal) || /^[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+$/.test(literal))) what = 'a raw key'
+      else if (/^[\w$.]+$/.test(bare) && RAW_EXPR_TAIL.test(bare)) what = `a raw value (${bare})`
+    }
+    if (!what) continue
+    hits.push({
+      rule: 'raw-identifier',
+      file,
+      line: t.line,
+      text: cut(lines[t.line - 1] ?? t.value),
+      message: `Shows ${what} to people. Say it in words, show it as code, or move it into a developer-details disclosure.`,
+    })
+  }
+  return hits
+}
+
+/** Words for one status. Two of the same row in one file are two vocabularies (DESIGN-SYSTEM.md "One status language"). */
+export const STATUS_SYNONYMS: ReadonlyArray<{ state: string; words: readonly string[] }> = [
+  { state: 'working', words: ['Working', 'Healthy', 'Passing', 'Operational', 'All good', 'Up and running'] },
+  { state: 'needs attention', words: ['Needs attention', 'Broken', 'Unhealthy', 'Failing', 'Needs action'] },
+  { state: 'not checked yet', words: ['Not checked yet', 'Unknown', 'Unverified', 'Not verified', 'Unchecked'] },
+]
+
+function statusVocabulary(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
+  const hits: PrRuleHit[] = []
+  for (const g of STATUS_SYNONYMS) {
+    const used = new Map<string, number[]>()
+    for (const t of scan.texts) {
+      if (!visible(t) && t.kind !== 'string') continue
+      const v = t.value.trim()
+      if (!g.words.includes(v)) continue
+      const at = used.get(v) ?? []
+      at.push(t.line)
+      used.set(v, at)
+    }
+    if (used.size < 2) continue
+    const fresh = [...used.values()].flat().find((l) => added.has(l))
+    if (fresh === undefined) continue
+    const words = [...used.keys()]
+    hits.push({
+      rule: 'status-vocabulary',
+      file,
+      line: fresh,
+      text: cut(lines[fresh - 1] ?? ''),
+      message: `Says one status ${words.length} ways (${words.map((w) => `"${w}"`).join(', ')}). Use one word for "${g.state}".`,
+    })
+  }
+  return hits
+}
+
+const LAYOUT_TAG = /^(div|section|article|aside|ul|ol|li|form|fieldset|header|footer|main|nav)$/
+const BOX_COMPONENT = /^(Callout|Well)$/
+const CLS_EDGE = '(?:^|[\\s"\'`{(])'
+const CLS_END = '(?=[\\s"\'`})]|$)'
+/** A full border (not a single-side rule like border-t), rounded corners larger than a chip's, and padding. */
+const FULL_BORDER = new RegExp(`${CLS_EDGE}border(?:-[0-9])?${CLS_END}`)
+const BOX_ROUNDED = new RegExp(`${CLS_EDGE}rounded(?:-(?:md|lg|xl|2xl|3xl|card))?${CLS_END}`)
+const PADDED = new RegExp(`${CLS_EDGE}p[xy]?-(?:[1-9]|\\[)`)
+
+/** An element that draws a frame: a padded layout tag with a full border and rounded corners, or a framed component. */
+export function isBox(el: ScanElement): boolean {
+  if (BOX_COMPONENT.test(el.name)) return true
+  if (el.name === 'ContainedBlock') return /\bboxed\b/.test(el.attrs)
+  if (!LAYOUT_TAG.test(el.name)) return false
+  const cls = /class(?:Name)?\s*=/.test(el.attrs) ? el.attrs : ''
+  return FULL_BORDER.test(cls) && BOX_ROUNDED.test(cls) && PADDED.test(cls)
+}
+
+function boxInBox(file: string, scan: ScanResult, added: Set<number>, lines: string[]): PrRuleHit[] {
+  if (!scan.balanced) return []
+  const hits: PrRuleHit[] = []
+  for (const el of scan.opens) {
+    if (!isBox(el)) continue
+    const outer = [...el.stack].reverse().find(isBox)
+    if (!outer) continue
+    if (!added.has(el.line) && !added.has(outer.line)) continue
+    hits.push({
+      rule: 'box-in-box',
+      file,
+      line: added.has(el.line) ? el.line : outer.line,
+      text: cut(lines[el.line - 1] ?? ''),
+      message: `A framed box inside another framed box (line ${outer.line}). Use one frame, or rows split by a hairline.`,
+    })
+  }
+  return hits
+}
+
+const DESTRUCTIVE_LABEL = /^(Delete|Remove|Drop|Revoke|Wipe|Purge|Erase|Destroy|Discard|Uninstall|Deactivate)\b/
+/** Elements that act: a label inside one (or one level below it) names what the control does. */
+const CONTROL = /^(button|Btn|Button|IconButton|MenuItem|DropdownMenuItem|ActionPill|a|Link|input|Checkbox|Switch|Toggle)$/
+/** An onClick that sends the destructive request itself, with no step in between. */
+const DIRECT_MUTATION = /onClick=\{[^]*?(apiFetch|apiFetchMutate|\bfetch\(|\.delete\(|\.rpc\(|\.from\(|\bmutate\w*\(|\.invoke\(|\b(?:delete|remove|drop|revoke|purge|wipe)\w*\()/
+const CONFIRM_STEP = /confirm|alertdialog|AlertDialog|areYouSure|are you sure|\bUndo\b|undo\(|typeToConfirm/i
+/** A selection or flag the destructive action acts on. */
+const DESTRUCTIVE_STATE_NAME = /remove|delete|drop|purge|wipe|revoke|erase|toRemove|selected|picked|chosen|ticked|checked/i
+
+/** Does this `useState(...)` start with something chosen? `new Set()` / `[]` / `false` start empty. */
+export function startsChosen(init: string): boolean {
+  const v = init.trim().replace(/^\(\)\s*=>\s*/, '').trim()
+  if (/^true$/.test(v)) return true
+  const set = /^new (?:Set|Map)(?:<[^>]*>)?\(([\s\S]*)\)$/.exec(v)
+  if (set) {
+    const arg = set[1]!.trim()
+    return arg !== '' && arg !== '[]' && arg !== 'undefined' && arg !== 'null'
+  }
+  const arr = /^\[([\s\S]*)\]$/.exec(v)
+  if (arr) return arr[1]!.trim() !== ''
+  return false
+}
+
+/** `const [remove, setRemove] = useState<…>(…)`, on one line. */
+const USE_STATE = /const\s*\[\s*([\w$]+)\s*,\s*set[\w$]*\s*\]\s*=\s*(?:React\.)?useState\s*(?:<.*?>)?\s*\(([\s\S]*)\)\s*;?\s*$/
+
+function destructiveControls(file: string, scan: ScanResult, added: Set<number>, src: string, lines: string[]): PrRuleHit[] {
+  // A destructive label on a control (its text, a shown string, or its aria-label / label).
+  const controlOf = (t: ScanText): ScanElement | null => t.stack.slice(-2).reverse().find((e) => CONTROL.test(e.name)) ?? null
+  const labels = scan.texts.filter((t) => {
+    const labelled = t.kind === 'text' || (t.kind === 'string' && visible(t)) || (t.kind === 'attr' && /^(aria-label|label|confirmLabel)$/.test(t.attr ?? ''))
+    return labelled && DESTRUCTIVE_LABEL.test(t.value.trim()) && controlOf(t) !== null
+  })
+  if (labels.length === 0) return []
+  const freshLabel = labels.find((t) => added.has(t.line))
+  // The no-confirm rule needs a control that sends the request on click.
+  const direct = labels.find((t) => added.has(t.line) && DIRECT_MUTATION.test(controlOf(t)!.attrs))
+  const hits: PrRuleHit[] = []
+
+  // A selection that starts ticked.
+  lines.forEach((l, idx) => {
+    const n = idx + 1
+    const m = USE_STATE.exec(l)
+    const preTicked = m && DESTRUCTIVE_STATE_NAME.test(m[1]!) && startsChosen(m[2]!)
+    const defaultChecked = /\bdefaultChecked(?!\s*=\s*\{?\s*false)/.test(l)
+    if (!preTicked && !defaultChecked) return
+    if (!added.has(n) && !freshLabel) return
+    hits.push({
+      rule: 'destructive-preselected',
+      file,
+      line: n,
+      text: cut(l),
+      message: `"${cut(labels[0]!.value).slice(0, 40)}" acts on a selection that starts ticked${m ? ` (${m[1]})` : ''}. Start it empty: a person ticks what to destroy.`,
+    })
+  })
+
+  // No step that asks first: the click itself sends the request.
+  if (direct && !CONFIRM_STEP.test(src)) {
+    hits.push({
+      rule: 'destructive-no-confirm',
+      file,
+      line: direct.line,
+      text: cut(lines[direct.line - 1] ?? direct.value),
+      message: `"${cut(direct.value).slice(0, 40)}" destroys something on one click and nothing asks first. Confirm it, and say what and where (which app, which project).`,
+    })
+  }
+  return hits
+}
+
+/** DDL or a bulk delete written in a string, in code that runs at runtime. */
+const DDL_IN_STRING = /['"`][^'"`]*\b(drop\s+(?:policy|function|table|trigger|view|schema|index|type|role)|truncate\s+(?:table\s+)?[\w."]|delete\s+from)\b/i
+
+function crossAppDdl(f: PrCheckFile, added: Set<number>, newSide: Map<number, string>): PrRuleHit[] {
+  const hits: PrRuleHit[] = []
+  for (const n of [...added].sort((a, b) => a - b)) {
+    const l = newSide.get(n) ?? ''
+    if (/^\s*(\/\/|\*|#)/.test(l)) continue
+    const m = DDL_IN_STRING.exec(l)
+    if (!m) continue
+    hits.push({
+      rule: 'cross-app-ddl',
+      file: f.filename,
+      line: n,
+      text: cut(l),
+      message: `Builds "${m[1]!.toUpperCase().replace(/\s+/g, ' ')}" to run on a database. One database can back several apps or projects: scope it to this app's own objects and show that scope before it runs.`,
+    })
+  }
+  return hits.slice(0, 5)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// All rules on a change
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PrRulesResult {
+  hits: PrRuleHit[]
+  /** Screen files whose diff GitHub did not send: not checked. */
+  unread: string[]
+  /** Screen files read but whose markup the scanner could not follow (nesting rules skipped). */
+  unbalanced: string[]
+}
+
+export function prRuleHits(files: readonly PrCheckFile[]): PrRulesResult {
+  const hits: PrRuleHit[] = []
+  const unread: string[] = []
+  const unbalanced: string[] = []
+  for (const f of files) {
+    const screen = isScreenCode(f.filename)
+    const runtime = isRuntimeCode(f.filename)
+    if (!screen && !runtime) continue
+    if (f.patch === null) {
+      if (screen) unread.push(f.filename)
+      continue
+    }
+    const { added, newSide } = addedLines(f.patch)
+    if (added.size === 0) continue
+    if (runtime && !/\.(tsx|jsx)$/i.test(f.filename)) hits.push(...crossAppDdl(f, added, newSide))
+    if (!screen) continue
+    const src = sourceOf(f, newSide)
+    const lines = src.split('\n')
+    const scan = scanMarkup(src)
+    if (!scan.balanced) {
+      // The scanner lost its place: its texts and nesting cannot be trusted, so only the line rule runs (the file is listed).
+      unbalanced.push(f.filename)
+      hits.push(...destructiveControls(f.filename, scan, added, src, lines).filter((h) => h.rule === 'destructive-preselected'))
+    } else {
+      hits.push(
+        ...duplicateSentences(f.filename, scan, added, lines),
+        ...rawIdentifiers(f.filename, scan, added, lines),
+        ...statusVocabulary(f.filename, scan, added, lines),
+        ...boxInBox(f.filename, scan, added, lines),
+        ...destructiveControls(f.filename, scan, added, src, lines),
+      )
+    }
+    if (/\.(tsx|jsx)$/i.test(f.filename)) hits.push(...crossAppDdl(f, added, newSide))
+  }
+  return { hits, unread, unbalanced }
+}
