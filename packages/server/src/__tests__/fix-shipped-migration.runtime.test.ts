@@ -113,6 +113,18 @@ describe('migration 20261205300100_fix_attempts_shipped_vs_merged on Postgres', 
     expect([byContent.merged_at, byContent.pr_state, byContent.shipped_as_is]).toEqual([null, 'closed', false])
   })
 
+  it('keeps each corrected row as it was, so the correction can be undone exactly', async () => {
+    const kept = await db.query<Record<string, unknown>>(`select id, merged_at, pr_state from mushi.fix_attempts_pre_20261205300200 order by id`)
+    expect(kept.rows.map((r) => [r.id, iso(r.merged_at), r.pr_state])).toEqual([
+      [A(2), '2026-12-04T08:11:59.000Z', 'merged'],
+      [A(3), '2026-12-04T08:11:59.000Z', 'merged'],
+      [A(5), '2026-12-04T08:11:59.000Z', 'merged'],
+      [A(6), '2026-12-04T08:11:59.000Z', 'merged'], // the combined child, corrected with its lead
+    ])
+    const grants = await db.query<{ n: number }>(`select count(*) n from information_schema.role_table_grants where table_schema = 'mushi' and grantee in ('anon', 'authenticated', 'PUBLIC')`)
+    expect(Number(grants.rows[0]!.n)).toBe(0)
+  })
+
   it('a combined fix child takes the lead shipped state', async () => {
     const child = await attempt(A(6))
     expect([child.merged_at, iso(child.shipped_at), child.pr_state, child.merged_via_pr_number]).toEqual([null, '2026-12-04T08:11:59.000Z', 'closed', 1698])

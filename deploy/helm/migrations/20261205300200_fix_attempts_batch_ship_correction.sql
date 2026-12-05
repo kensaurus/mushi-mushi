@@ -23,6 +23,29 @@
 --      and merged_via_pr_number is distinct from pr_number;                             -- 0
 -- =============================================================================
 
+-- ROLLBACK: the rows' values before the correction are kept in an internal table
+-- (schema mushi, no client grants). Down path, should this ever need undoing:
+--   UPDATE public.fix_attempts fa SET merged_at = b.merged_at, pr_state = b.pr_state,
+--          shipped_at = b.shipped_at, shipped_as_is = b.shipped_as_is
+--     FROM mushi.fix_attempts_pre_20261205300200 b WHERE b.id = fa.id;
+CREATE SCHEMA IF NOT EXISTS mushi;
+CREATE TABLE IF NOT EXISTS mushi.fix_attempts_pre_20261205300200 (
+  id            uuid PRIMARY KEY,
+  merged_at     timestamptz,
+  pr_state      text,
+  shipped_at    timestamptz,
+  shipped_as_is boolean,
+  saved_at      timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON TABLE mushi.fix_attempts_pre_20261205300200 FROM PUBLIC, anon, authenticated;
+INSERT INTO mushi.fix_attempts_pre_20261205300200 (id, merged_at, pr_state, shipped_at, shipped_as_is)
+SELECT fa.id, fa.merged_at, fa.pr_state, fa.shipped_at, fa.shipped_as_is
+  FROM public.fix_attempts fa
+ WHERE fa.merged_via_pr_number IS NOT NULL
+   AND fa.merged_via_pr_number IS DISTINCT FROM fa.pr_number
+   AND fa.merged_at IS NOT NULL
+ON CONFLICT (id) DO NOTHING;
+
 UPDATE public.fix_attempts fa SET
   shipped_at = coalesce(fa.shipped_at, fa.merged_at),
   shipped_as_is = EXISTS (
