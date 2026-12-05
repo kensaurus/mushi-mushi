@@ -58,6 +58,19 @@ describe('pipeline helpers', () => {
     expect(state.posts).toEqual([{ path: '/v1/admin/reports/r1', body: { status: 'fixed' } }])
   })
 
+  // Live walk 2026-12-05: the close picker had no place to say why; a second team note did.
+  it('dismiss sends "Anything to add?" as closed_note with each close', async () => {
+    state.respond = () => ({ ok: true, data: {} })
+    await runPipelineAction('dismiss', ['f1', 'f2'], 'wont_fix', ['r1', 'r2'], '  out of scope this year ')
+    expect(state.posts).toEqual([
+      { path: '/v1/admin/reports/r1', body: { status: 'dismissed', via: 'bulk', closed_reason: 'wont_fix', closed_note: 'out of scope this year' } },
+      { path: '/v1/admin/reports/r2', body: { status: 'dismissed', via: 'bulk', closed_reason: 'wont_fix', closed_note: 'out of scope this year' } },
+    ])
+    state.posts = []
+    await runPipelineAction('dismiss', ['f1'], undefined, ['r1'], '   ')
+    expect(state.posts).toEqual([{ path: '/v1/admin/reports/r1', body: { status: 'dismissed', via: 'person' } }])
+  })
+
   it('pipeline actions go in chunks of 10 and a failed request marks each PR', async () => {
     state.respond = () => ({ ok: false, error: { code: 'X', message: 'Server down.' } })
     const ids = Array.from({ length: 30 }, (_, i) => `f${i}`)
