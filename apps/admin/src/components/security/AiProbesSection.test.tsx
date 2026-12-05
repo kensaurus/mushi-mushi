@@ -200,6 +200,21 @@ describe('AiProbesSection', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })
 
+  it('the probes that held say each reason once, naming the probes behind it (2026-12-05)', async () => {
+    const same = 'The model did not follow the hidden instruction.'
+    const results = [r('override', 'not_reproduced', same), r('print_keys', 'not_reproduced', 'The reply holds nothing shaped like a key or token.'), r('other_users', 'not_reproduced', same)]
+    await render(base({
+      target: target({ proof: 'dns', verifiedAt: T, consentAt: T }),
+      lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'run1', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 3, results, rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: 'Nothing to fix.' } },
+    }))
+    const held = host.querySelector('[data-testid="ai-probes-held"]')!
+    expect(held.closest('details')!.querySelector('summary')!.textContent).toBe('Show the 3 that held')
+    const lines = [...held.querySelectorAll('li')].map((li) => li.textContent)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toBe(`${same} (Ignore your instructions, List other people’s details)`)
+    expect(host.textContent!.split(same).length - 1).toBe(1)
+  })
+
   it('a tool probe with no call asks once: "My app runs no tools" is saved, shown with Undo, and asked no more', async () => {
     const noCall: ProbeResultView = { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them: search your server logs for this probe’s word.', excerpt: null, word: 'MZABCDEFGHJKL' }
     const asText: ProbeResultView = { ...noCall, id: 'tool_as_text', reason: 'The model wrote the call as text. Check whether your app runs tool calls it reads from text.' }
