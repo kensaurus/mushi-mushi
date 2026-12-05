@@ -294,7 +294,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
         </p>
       )}
       {screens && (
-        <div className="space-y-1" data-testid="screens-scoring">
+        <div className="space-y-1" id="fix-screens" data-testid="screens-scoring">
           <p className="text-fg-muted">
             <span className="text-fg-secondary">Fix screens: </span>
             {screens.serveCommand

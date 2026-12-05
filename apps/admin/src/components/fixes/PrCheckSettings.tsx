@@ -1,16 +1,22 @@
 /**
  * FILE: apps/admin/src/components/fixes/PrCheckSettings.tsx
- * PURPOSE: "Mushi check on pull requests" (ADR 0116), under the quality gate
- *          in Fixes → Automation: Block / Report only / Off (a change asks
- *          why, for the audit log), the screens floor, what the check still
- *          needs on each repo (the GitHub App's Checks permission, whether
- *          GitHub requires the check, a serve command, a worker that serves
- *          branches), and the last checks with every outcome and override.
+ * PURPOSE: "Mushi check on pull requests" (ADR 0116), on Fixes → Pull requests
+ *          beside the results it decides: Block / Report only / Off (a change
+ *          asks why, for the audit log), the screens floor, what the check
+ *          still needs on each repo (the GitHub App's Checks permission,
+ *          whether GitHub requires the check, a serve command, a worker that
+ *          serves branches), and the last checks, folded.
+ *
+ *          One switch, one place (2026-12-05): it lived only under the quality
+ *          gate in All attempts, a page an app with no fix never showed, while
+ *          its results showed on Pull requests. All attempts keeps one line
+ *          with the mode and a link here (PrCheckLink).
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, SegmentedControl } from '../ui'
+import { Details } from '../ui/Details'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import {
   loadMushiChecks,
@@ -85,12 +91,12 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
         })
       }
     }
-    if (!setup.serveCommand) needs.push({ key: 'serve', text: <>Screens are not compared before and after: set how your app is served locally (Fix screens, above). It serves pull requests too.</> })
+    if (!setup.serveCommand) needs.push({ key: 'serve', text: <>Screens are not compared before and after: set how your app is served locally under <Link className="underline" to={`/fixes?view=attempts&project=${encodeURIComponent(projectId)}#fix-screens`}>Fix screens, in All attempts</Link>. It serves pull requests too.</> })
     else if (!setup.branchWorker) needs.push({ key: 'worker', text: <>No worker of this app serves branches now (mushi work 0.46.0 or newer, with the sandbox), so screen changes read Not checked.</> })
   }
 
   return (
-    <div className="space-y-1.5 text-2xs" data-testid="pr-check-settings">
+    <div className="space-y-1.5 text-2xs" id="mushi-check" data-testid="pr-check-settings">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl
           label="Mushi check on pull requests"
@@ -150,9 +156,9 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
+      {/* Folded: the open pull requests below already show their own result (2026-12-05). */}
       {data.checks.length > 0 && (
-        <div className="space-y-0.5" data-testid="pr-check-recent">
-          <p className="font-medium text-fg">Last pull requests checked</p>
+        <Details summary={`Last ${Math.min(RECENT, data.checks.length)} pull requests checked`} testId="pr-check-recent">
           <ul className="divide-y divide-rule-subtle">
             {data.checks.slice(0, RECENT).map((c) => {
               const s = mushiCheckState({ ...c, stale: false }, data.mode)
@@ -167,8 +173,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
               )
             })}
           </ul>
-          <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}`}>Open pull requests</Link>
-        </div>
+        </Details>
       )}
       {notice && (
         <p role="status" className={notice.ok ? 'text-fg-secondary' : 'text-warn'} data-testid="pr-check-notice">
@@ -176,5 +181,31 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * All attempts' one line about Mushi check (2026-12-05): its mode and the way to its one switch,
+ * on Pull requests. Nothing while it loads or when the app has no check data.
+ */
+export function PrCheckLink({ projectId }: { projectId: string }) {
+  const [mode, setMode] = useState<MushiCheckMode | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadMushiChecks(projectId).then((res) => {
+      if (live && res.ok && res.data) setMode(res.data.mode)
+    })
+    return () => {
+      live = false
+    }
+  }, [projectId])
+  if (!mode) return null
+  return (
+    <p className="text-2xs text-fg-secondary" data-testid="pr-check-link">
+      Mushi check on pull requests: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>.{' '}
+      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`}>
+        Change it on Pull requests
+      </Link>
+    </p>
   )
 }

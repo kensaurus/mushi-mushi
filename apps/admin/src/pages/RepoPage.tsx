@@ -54,6 +54,7 @@ import { EmptySectionMessage } from '../components/report-detail/ReportClassific
 import { EMPTY_REPO_STATS, type RepoStats, type RepoTabId } from '../components/repo/RepoStatsTypes'
 import { usePageData } from '../lib/usePageData'
 import { ProjectReposCard } from '../components/repo/ProjectReposCard'
+import { PrCheckSettings } from '../components/fixes/PrCheckSettings'
 import { OpenPullRequests } from '../components/repo/OpenPullRequests'
 import { RepoCleanup } from '../components/repo/RepoCleanup'
 import { ListPager } from '../components/ListPager'
@@ -622,7 +623,7 @@ export function RepoPage() {
 
       {/* Every open PR in the connected repos, fix or not, with Merge once its checks pass. */}
       {activeTab === 'branches' && activeProjectId && (
-        <OpenPullRequests projectId={activeProjectId} onCounts={setPrCounts} footer={hasRepo && branches.length === 0 ? emptyBranchesRow : undefined} />
+        <OpenPullRequests projectId={activeProjectId} onCounts={setPrCounts} footer={hasRepo && branches.length === 0 ? emptyBranchesRow : undefined} settings={<PrCheckSettings projectId={activeProjectId} />} />
       )}
 
       {/* Open PRs lead; the per-attempt history is a closed panel under them. */}
