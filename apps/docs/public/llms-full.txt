@@ -30593,8 +30593,8 @@ here.
 The quickest way is from the console: under **Upgrade PRs fail `npm ci`? Add the
 lockfile helper**, click **Add it for me (opens a PR)**, or **Add lockfile
 workflow** on an app row whose upgrade PR is open. Mushi Mushi opens one PR that
-adds the file below. Review it, change `runs-on` if you use your own runner, and
-merge it. Nothing runs until you merge.
+adds the file below. Review it and merge it. It runs on GitHub's runner unless the
+repository variable `LINUX_RUNNER` names your own runner. Nothing runs until you merge.
 
 To add it by hand, save this as `.github/workflows/mushi-sdk-lockfile.yml` on
 your default branch. The console shows the same file with a copy button.
@@ -30621,7 +30621,8 @@ jobs:
   lockfile:
     # Never react to this workflow's own lockfile commit.
     if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    # Your own runner? Set the repository variable LINUX_RUNNER to its label.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
