@@ -37,7 +37,9 @@ import {
   captureOutcome,
   detectCaptureSetup,
   emulatorName,
+  emulatorsToStop,
   parseAdbDevices,
+  parseAdbEmulators,
   parseDensity,
   parseDumpsysVersion,
   readSheetGuard,
@@ -213,6 +215,8 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
   let locked = false
   let serial: string | null = null
   let started = false
+  // The emulators adb listed before this capture started one, so a boot that never finishes stops only its own.
+  let emulatorsBefore: string[] = []
   let forward: string | null = null
   let cdp: CdpSession | null = null
   const timedOut = () => Date.now() > deadline
@@ -260,6 +264,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     }
     serial = await ready()
     if (!serial) {
+      emulatorsBefore = parseAdbEmulators((await adb(['devices'], 30_000)).stdout)
       if (s.startTask) {
         o.log(`  starting the emulator (task ${s.startTask})`)
         const r = await run('schtasks', ['/Run', '/TN', s.startTask], { timeoutMs: 30_000, signal: o.signal })
@@ -457,8 +462,11 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
   } finally {
     cdp?.close()
     if (serial && forward) await adb(['-s', serial, 'forward', '--remove', forward], 10_000).catch(() => null)
-    // An emulator this capture started is stopped again; one that was running stays.
-    if (serial && started) await adb(['-s', serial, 'emu', 'kill'], 30_000).catch(() => null)
+    // An emulator this capture started is stopped again, even one that never finished starting; one that was running stays.
+    if (started) {
+      const now = serial ? [] : parseAdbEmulators((await adb(['devices'], 30_000).catch(() => null))?.stdout ?? '')
+      for (const e of emulatorsToStop({ started, serial, before: emulatorsBefore, now })) await adb(['-s', e, 'emu', 'kill'], 30_000).catch(() => null)
+    }
     if (locked) rmSync(lockFile, { force: true })
     rmSync(work, { recursive: true, force: true })
   }

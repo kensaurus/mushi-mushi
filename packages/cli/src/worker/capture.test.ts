@@ -7,7 +7,9 @@ import {
   captureOutcome,
   detectCaptureSetup,
   emulatorName,
+  emulatorsToStop,
   parseAdbDevices,
+  parseAdbEmulators,
   parseCaptureTarget,
   parseDensity,
   parseDumpsysVersion,
@@ -113,6 +115,27 @@ describe('how a capture ends', () => {
     expect(captureOutcome('busy', {})).toMatchObject({ result: 'skipped' })
     expect(captureOutcome('capture', { aborted: true })).toMatchObject({ result: 'stopped' })
     expect(captureOutcome('capture', { timedOut: true })).toMatchObject({ result: 'timeout', failureKind: 'infra' })
+  })
+})
+
+describe('the emulators a capture stops', () => {
+  const listed = 'List of devices attached\r\nemulator-5554\toffline\r\nemulator-5556\tdevice\r\n127.0.0.1:15555\tdevice\r\n\r\n'
+
+  it('lists every emulator adb knows, booted or not, and no other device', () => {
+    expect(parseAdbEmulators(listed)).toEqual(['emulator-5554', 'emulator-5556'])
+    expect(parseAdbEmulators('List of devices attached\r\n\r\n')).toEqual([])
+  })
+
+  it('stops the one it started when its boot never finished (it stays offline)', () => {
+    // 2026-12-05: the boot timed out with emulator-5554 offline; it kept running and the next capture started a second one.
+    expect(emulatorsToStop({ started: true, serial: null, before: [], now: parseAdbEmulators(listed) })).toEqual(['emulator-5554', 'emulator-5556'])
+    expect(emulatorsToStop({ started: true, serial: null, before: ['emulator-5556'], now: parseAdbEmulators(listed) })).toEqual(['emulator-5554'])
+  })
+
+  it('stops the device it used when it started it, and never one that was already running', () => {
+    expect(emulatorsToStop({ started: true, serial: 'emulator-5554', before: [], now: [] })).toEqual(['emulator-5554'])
+    expect(emulatorsToStop({ started: false, serial: 'emulator-5554', before: ['emulator-5554'], now: ['emulator-5554'] })).toEqual([])
+    expect(emulatorsToStop({ started: false, serial: null, before: [], now: ['emulator-5554'] })).toEqual([])
   })
 })
 
