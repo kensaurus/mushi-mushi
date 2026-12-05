@@ -192,7 +192,7 @@ describe('ByokPanel spend-down freshness', () => {
     expect(document.body.querySelector('option[value="key-2"]')).not.toBeNull()
   })
   it("a Cursor key's usage is the meter line alone; other providers keep their balance note", async () => {
-    mocks.keys = [cursorKey('key-1', '…a1b2'), { ...cursorKey('key-9', '…e5f6'), provider_slug: 'openai' }]
+    mocks.keys = [{ ...cursorKey('key-1', '…a1b2'), usageMeter: false }, { ...cursorKey('key-9', '…e5f6'), provider_slug: 'openai' }]
     mocks.credits = [
       { id: 'key-1', provider: 'cursor', hint: '…a1b2', openRouter: false, credits: { kind: 'unavailable', reason: 'Cursor does not report remaining usage through the API key.' } },
       { id: 'key-9', provider: 'openai', hint: '…e5f6', openRouter: false, credits: { kind: 'unavailable', reason: 'OpenAI has no API for the remaining balance.' } },
