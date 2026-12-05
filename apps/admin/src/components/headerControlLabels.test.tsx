@@ -1,0 +1,236 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Header controls on Docs and Code size were icons: a bell, "?", a chat
+ * mark, and (below the xl breakpoint) a magnifying glass. Search's visible
+ * word was "Search" while its accessible name was "Open command palette".
+ * The page-help control was only a "?" below 640px.
+ *
+ * Words show from xl (the 1440px scorecard width), the same breakpoint as
+ * Search. Below that the buttons stay 32px, so a 768px window with the
+ * 240px sidebar open still has room for the team and app names. jsdom
+ * cannot measure clipping; the class contract is what this file checks.
+ */
+
+import { act, createElement, type ReactElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../lib/useNavCounts', () => ({
+  useNavCounts: () => ({ ready: false, slices: {} }),
+  toneForBacklog: () => 'warn',
+}))
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'u1', email: 'owner@example.com', user_metadata: {}, app_metadata: {} },
+    signOut: async () => {},
+    signInWithGoogle: async () => ({}),
+    signInWithGitHub: async () => ({}),
+  }),
+}))
+vi.mock('../lib/accountSessions', () => ({
+  useAccounts: () => ({ accounts: [], activeUserId: 'u1' }),
+  addAccount: vi.fn(),
+  switchToAccount: vi.fn(),
+  removeAccount: vi.fn(),
+  clearAllAccounts: vi.fn(),
+}))
+vi.mock('../lib/useEntitlements', () => ({
+  useEntitlements: () => ({ isSuperAdmin: false, isOperator: true, has: () => true, loading: false }),
+}))
+vi.mock('../lib/useSetupStatus', () => ({
+  useSetupStatus: () => ({ loading: false, resolved: true, activeProject: null, selectors: { done: true } }),
+}))
+vi.mock('../lib/useProjectSnapshots', () => ({
+  useProjectSnapshots: () => ({ byId: new Map() }),
+}))
+vi.mock('./ProjectSwitcher', () => ({
+  ProjectSwitcher: () => null,
+  useActiveProjectId: () => 'p1',
+}))
+vi.mock('../lib/sidebarCollapsed', () => ({
+  useSidebarCollapsed: () => [false, () => {}],
+}))
+vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
+vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('./WhatsNew', () => ({
+  useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [], hasUnread: false, openPanel: () => {} }),
+  WhatsNewModal: () => null,
+}))
+vi.mock('./billing/UpgradeNudge', () => ({
+  UpgradePill: () => null,
+  UpgradeBanner: () => null,
+  UpgradeLockOverlay: () => null,
+}))
+vi.mock('@mushi-mushi/brand', () => ({ MUSHI_CANONICAL_URLS: { home: 'https://example.com' } }))
+vi.mock('../lib/track', () => ({ trackSelf: () => {}, trackAdHoc: () => {} }))
+vi.mock('./OrgSwitcher', () => ({ OrgSwitcher: () => null }))
+vi.mock('./ChromeBreadcrumb', () => ({ ChromeBreadcrumb: () => null }))
+vi.mock('./FirstRunTour', () => ({ FirstRunTour: () => null }))
+vi.mock('./setup-guide/SetupGuide', () => ({ SetupGuide: () => null }))
+vi.mock('./CommandPalette', () => ({ CommandPalette: () => null }))
+vi.mock('./HotkeysModal', () => ({ HotkeysModal: () => null }))
+vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
+vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
+vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
+vi.mock('./RoutePageHelp', () => ({ RoutePageHelp: () => null }))
+vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
+
+import { Layout } from './Layout'
+import { PageHeaderBar } from './PageHeaderBar'
+import { SearchButton } from './SearchButton'
+import { PageHelpProvider } from '../lib/pageHelpContext'
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  window.localStorage.clear()
+  window.localStorage.setItem('mushi:focusMode:v1', '0')
+  window.matchMedia ??= ((query: string) =>
+    ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList)
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+function render(node: ReactElement) {
+  act(() => {
+    root.render(node)
+  })
+}
+
+/** `hidden` with no responsive display utility removes the element at every width. */
+function hiddenAtEveryWidth(className: string): boolean {
+  const classes = className.split(/\s+/).filter(Boolean)
+  if (!classes.includes('hidden')) return false
+  return !classes.some((c) => /:(?:inline|inline-flex|flex|block)$/.test(c))
+}
+
+/**
+ * The word is on the button, included in its accessible name, and shown only
+ * from xl. The button stays 32px below that so the 768px toolbar does not grow.
+ */
+function expectXlActionWord(button: HTMLElement, word: string) {
+  const span = [...button.querySelectorAll('span')].find(
+    (el) => el.textContent?.trim() === word && el.getAttribute('aria-hidden') !== 'true',
+  )
+  expect(span, `visible "${word}"`).toBeTruthy()
+  const classes = span!.className.split(/\s+/)
+  expect(classes, `${word} is screen-reader-only`).not.toContain('sr-only')
+  expect(classes, `${word} shows from xl`).toEqual(expect.arrayContaining(['hidden', 'xl:inline']))
+  expect(classes.some((c) => /^(sm|md|lg):inline$/.test(c)), `${word} would widen the 768px toolbar`).toBe(false)
+  let parent: HTMLElement | null = span!.parentElement
+  while (parent) {
+    expect(hiddenAtEveryWidth(typeof parent.className === 'string' ? parent.className : ''), word).toBe(false)
+    parent = parent.parentElement
+  }
+  expect((button.getAttribute('aria-label') ?? '').toLowerCase()).toContain(word.toLowerCase())
+  const buttonClasses = button.className.split(/\s+/)
+  expect(buttonClasses, `${word} button stays 32px below xl`).toContain('w-8')
+  expect(buttonClasses, `${word} button grows to fit the word at xl`).toContain('xl:w-auto')
+}
+
+describe('desktop header actions', () => {
+  it('names Activity, Shortcuts, Ask Mushi and Search with the word a person sees', () => {
+    render(createElement(MemoryRouter, { initialEntries: ['/docs-bridge'] }, createElement(Layout, null, createElement('div'))))
+    const header = container.querySelector('header.chrome-top-row')
+    expect(header).not.toBeNull()
+    const toolbar = header!.querySelector('[aria-label="Toolbar"]')
+    expect(toolbar).not.toBeNull()
+
+    const buttons = [...toolbar!.querySelectorAll('button')]
+    const activity = buttons.find((b) => (b.getAttribute('aria-label') ?? '').toLowerCase().includes('activity'))
+    const shortcuts = buttons.find((b) => (b.getAttribute('aria-label') ?? '').toLowerCase().includes('shortcut'))
+    const ask = toolbar!.querySelector<HTMLButtonElement>('[data-tour-id="ask-mushi-launcher"]')
+
+    expect(activity, 'activity control').toBeTruthy()
+    expect(shortcuts, 'shortcuts control').toBeTruthy()
+    expect(ask, 'ask control').toBeTruthy()
+    expectXlActionWord(activity!, 'Activity')
+    expectXlActionWord(shortcuts!, 'Shortcuts')
+    expectXlActionWord(ask!, 'Ask Mushi')
+
+    const search = [...header!.querySelectorAll('button')].find((b) =>
+      [...b.querySelectorAll('span')].some((s) => s.textContent?.trim() === 'Search'),
+    )
+    expect(search, 'search control').toBeTruthy()
+    expect(search!.getAttribute('aria-label')).toBe('Search')
+    expectXlActionWord(search!, 'Search')
+  })
+})
+
+describe('Docs and Code size page headers', () => {
+  it('shows the Docs help action in words at every width', () => {
+    render(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/docs-bridge'] },
+        createElement(PageHelpProvider, null,
+          createElement(PageHeaderBar, {
+            title: 'Docs bridge',
+            showCopyLink: false,
+            helpTitle: 'About the docs bridge',
+            helpWhatIsIt: 'Sign-in bridge opened by the docs Migration Hub.',
+          }),
+        ),
+      ),
+    )
+    const trigger = container.querySelector<HTMLButtonElement>('[data-testid="help-popover-trigger"]')
+    expect(trigger).not.toBeNull()
+    const label = [...trigger!.querySelectorAll('span')].find(
+      (el) => el.textContent?.trim() === 'How this page works' && el.getAttribute('aria-hidden') !== 'true',
+    )
+    expect(label, 'help label').toBeTruthy()
+    expect(label!.className.split(/\s+/), 'help label hidden below 640px').not.toContain('hidden')
+    expect(label!.className).not.toMatch(/(^|\s)sr-only(\s|$)/)
+    expect(trigger!.getAttribute('aria-label')).toContain('How this page works')
+  })
+
+  it('shows the Code size help action and the filtered copy action in words', () => {
+    window.history.replaceState(null, '', '/health?view=code')
+    render(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/health?view=code'] },
+        createElement(PageHelpProvider, null,
+          createElement(PageHeaderBar, {
+            title: 'Code size',
+            helpTitle: 'About code size',
+            helpWhatIsIt: 'How big your files and your app bundle are.',
+          }),
+        ),
+      ),
+    )
+    const trigger = container.querySelector<HTMLButtonElement>('[data-testid="help-popover-trigger"]')
+    const help = [...trigger!.querySelectorAll('span')].find((el) => el.textContent?.trim() === 'How this page works')
+    expect(help!.className.split(/\s+/)).not.toContain('hidden')
+    expect(trigger!.getAttribute('aria-label')).toContain('How this page works')
+
+    const copy = container.querySelector<HTMLButtonElement>('button[aria-label^="Copy link"]')
+    expect(copy).not.toBeNull()
+    expect(copy!.textContent?.trim()).toBe('Copy link')
+    expect(copy!.getAttribute('aria-label')).toBe('Copy link to this filtered view')
+    expect(copy!.getAttribute('aria-label')).toContain('Copy link')
+    const copyWord = [...copy!.querySelectorAll('span')].find((el) => el.textContent?.trim() === 'Copy link')
+    expect(copyWord!.className.split(/\s+/)).not.toContain('hidden')
+  })
+})
+
+describe('SearchButton', () => {
+  it('uses the visible word Search as its accessible name', () => {
+    render(createElement(SearchButton))
+    const button = container.querySelector('button')
+    expect(button).not.toBeNull()
+    expect(button!.getAttribute('aria-label')).toBe('Search')
+    expectXlActionWord(button!, 'Search')
+  })
+})

@@ -1,6 +1,8 @@
 /**
  * FILE: apps/admin/src/components/AskMushiLauncherButton.tsx
- * PURPOSE: Ask Mushi launcher — matches sibling toolbar icon buttons (h-8).
+ * PURPOSE: Ask Mushi launcher. Icon at the toolbar's 32px size; the words
+ *          "Ask Mushi" show from xl, where Search does too, and that phrase
+ *          is the accessible name.
  */
 
 import { useSyncExternalStore } from 'react'
@@ -38,15 +40,16 @@ export function AskMushiLauncherButton({ onClick, panelOpen = false }: AskMushiL
           markAskMushiIntroSeen()
           onClick()
         }}
-        aria-label="Open Ask Mushi"
+        aria-label="Ask Mushi"
         className={[
-          'relative inline-flex items-center justify-center h-8 w-8 rounded-sm',
+          'relative inline-flex items-center justify-center gap-1 h-8 w-8 xl:w-auto xl:px-2 whitespace-nowrap rounded-sm',
           showPulse ? 'text-brand' : 'text-fg-muted hover:text-fg hover:bg-surface-overlay',
           'motion-safe:transition-opacity',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
         ].join(' ')}
       >
-        <IconChat className="h-3.5 w-3.5" aria-hidden />
+        <IconChat className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="hidden xl:inline text-xs font-medium">Ask Mushi</span>
         {showPulse ? (
           <span
             aria-hidden
