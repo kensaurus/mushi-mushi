@@ -653,6 +653,8 @@ export function ByokPanel() {
           {(() => {
             const kc = !legacy ? credits.data?.keys?.find((c) => c.id === k.id) : undefined;
             if (!kc) return null;
+            // A Cursor key's usage is the meter line above; "Cursor does not report usage" beside it contradicted it.
+            if (poolKey?.provider_slug === 'cursor' && kc.credits.kind === 'unavailable') return null;
             const line = creditsLine(kc.credits);
             const toneClass =
               line.tone === 'low' ? 'text-warn' : line.tone === 'error' ? 'text-danger' : line.tone === 'ok' ? 'text-fg-secondary' : 'text-fg-muted';
