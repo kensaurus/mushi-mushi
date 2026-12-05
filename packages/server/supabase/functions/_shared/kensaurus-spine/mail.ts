@@ -302,8 +302,8 @@ export const MAIL_BRANDS: Readonly<Record<MailAppId, MailBrand>> = {
   'the-wanting-mind': {
     id: 'the-wanting-mind',
     name: 'the wanting mind',
-    accent: '#8B6914',
-    accentInk: '#7C5D12',
+    accent: '#2E6B66',
+    accentInk: '#24524E',
     logo: 'https://kensaur.us/the-wanting-mind/pwa-192x192.png',
     web: 'https://kensaur.us/the-wanting-mind/',
     support: 'https://kensaur.us/the-wanting-mind/',
@@ -311,7 +311,7 @@ export const MAIL_BRANDS: Readonly<Record<MailAppId, MailBrand>> = {
   },
   'help-her-take-photo': {
     id: 'help-her-take-photo',
-    name: 'help her take photo',
+    name: 'Cheezu',
     accent: '#F5A0B8',
     accentInk: '#A8445F',
     logo: 'https://kensaur.us/help-her-take-photo/assets/apple-touch-icon.png',
