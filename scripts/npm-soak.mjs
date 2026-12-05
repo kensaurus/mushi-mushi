@@ -12,6 +12,10 @@
  *     Otherwise exit 1, before anything publishes. NPM_SOAK_OVERRIDE (a repo variable holding the
  *     reason: a security fix, a broken install) lets one release through with a warning.
  *
+ *   node scripts/npm-soak.mjs --published
+ *     Right after `pnpm release:next`. Every package the snapshot gave a -next version must be
+ *     readable on npm within 10 minutes, else exit 1 (a publish that "succeeded" but never landed).
+ *
  *   node scripts/npm-soak.mjs --changed <before-sha>
  *     Prints "yes" when this push changed a publishable package or a changeset since <before-sha>
  *     (or <before-sha> is unknown), else "no". release.yml publishes a new snapshot only on "yes",
@@ -116,6 +120,53 @@ async function check() {
   return 1
 }
 
+/** Pure. The packages whose workspace version is a soak build (after `changeset version --snapshot next`). */
+export function nextBuilds(packages) {
+  return packages.filter((p) => /-next\.\d+$/.test(p.version))
+}
+
+/**
+ * Wait until npm serves every soak build. npm answers "published" before every registry mirror
+ * has the version (2026-12-05: about 2-5 min), so a check right after publishing reads stale data.
+ * @param {Array<{name: string, version: string}>} builds
+ * @param {(name: string, version: string) => Promise<boolean>} exists
+ * @returns {Promise<string[]>} the builds npm still does not serve, as name@version
+ */
+export async function waitPublished(builds, exists, { tries = 30, delayMs = 20_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let missing = builds
+  for (let attempt = 1; attempt <= tries && missing.length > 0; attempt++) {
+    const left = []
+    for (const b of missing) if (!(await exists(b.name, b.version))) left.push(b)
+    missing = left
+    if (missing.length > 0 && attempt < tries) await sleep(delayMs)
+  }
+  return missing.map((b) => `${b.name}@${b.version}`)
+}
+
+async function npmHasVersion(name, version) {
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${name.replaceAll('/', '%2f')}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' }, cache: 'no-store' })
+    await res.body?.cancel()
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+async function published() {
+  const builds = nextBuilds(publishablePackages())
+  if (builds.length === 0) {
+    console.log('npm-soak: no -next build in this workspace, nothing to verify.')
+    return 0
+  }
+  const missing = await waitPublished(builds, npmHasVersion)
+  for (const b of builds) {
+    const id = `${b.name}@${b.version}`
+    console.log(missing.includes(id) ? `::error::${id} is not on npm after 10 minutes` : `npm-soak: ${id} is on npm`)
+  }
+  return missing.length === 0 ? 0 : 1
+}
+
 function changed(before) {
   const dirs = publishablePackages().map((p) => p.dir)
   if (!before || /^0+$/.test(before)) return 'yes'
@@ -131,9 +182,10 @@ function changed(before) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
   if (args[0] === '--check') process.exit(await check())
+  else if (args[0] === '--published') process.exit(await published())
   else if (args[0] === '--changed') console.log(changed(args[1]))
   else {
-    console.error('usage: npm-soak.mjs --check | --changed <before-sha>')
+    console.error('usage: npm-soak.mjs --check | --published | --changed <before-sha>')
     process.exit(2)
   }
 }

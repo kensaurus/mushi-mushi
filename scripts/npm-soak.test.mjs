@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { SOAK_HOURS, publishablePackages, soakVerdict, touchesPublishable } from './npm-soak.mjs'
+import { SOAK_HOURS, nextBuilds, publishablePackages, soakVerdict, touchesPublishable, waitPublished } from './npm-soak.mjs'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-12-07T12:00:00.000Z')
@@ -68,5 +68,29 @@ describe('publishablePackages', () => {
     assert.ok(names.includes('@mushi-mushi/web'))
     assert.ok(!names.includes('@mushi-mushi/server'))
     assert.ok(!names.includes('@mushi-mushi/admin'))
+  })
+})
+
+describe('the soak publish is verified on npm', () => {
+  const pkgs = [
+    { name: '@mushi-mushi/cli', version: '0.46.1-next.20261205120013' },
+    { name: '@mushi-mushi/node', version: '1.3.8' },
+    { name: '@mushi-mushi/web', version: '1.42.0-next.20261205120013' },
+  ]
+  const noSleep = { delayMs: 0, sleep: async () => {} }
+
+  it('checks only the packages the snapshot gave a -next version', () => {
+    assert.deepEqual(nextBuilds(pkgs).map((p) => p.name), ['@mushi-mushi/cli', '@mushi-mushi/web'])
+  })
+
+  it('waits through registry lag until every build is served', async () => {
+    let calls = 0
+    const exists = async (name) => { calls++; return name === '@mushi-mushi/cli' || calls > 4 }
+    assert.deepEqual(await waitPublished(nextBuilds(pkgs), exists, { tries: 5, ...noSleep }), [])
+  })
+
+  it('names the builds npm never served, so the step fails', async () => {
+    const exists = async (name) => name === '@mushi-mushi/cli'
+    assert.deepEqual(await waitPublished(nextBuilds(pkgs), exists, { tries: 3, ...noSleep }), ['@mushi-mushi/web@1.42.0-next.20261205120013'])
   })
 })
