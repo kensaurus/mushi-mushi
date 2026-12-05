@@ -279,12 +279,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
   return (
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
-      {/* Screens check 2026-12-05: "Saving app settings is unclear" (only the team bot's Save was in view). */}
-      <SettingsList
-        id="web-address"
-        title="Your app"
-        description={<>Changes on this tab wait for <span className="font-medium text-fg-secondary">Save changes</span>, at the bottom once you change something.</>}
-      >
+      <SettingsList id="web-address" title="Your app">
         <SettingsRow title="Web address" purpose="Screens checks the pages here.">
           <Input
             aria-label="Your app's web address"
@@ -319,7 +314,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             ) : !(slackInput.botSet || slackCanPost) ? (
               // A direct way to connect it (Screens check 2026-12-05: "Disconnected Slack setup has no direct route").
               <Btn size="sm" variant="ghost" to="/integrations/config#slack">
-                Connect the Slack app
+                Connect Slack
               </Btn>
             ) : null
           }
@@ -339,7 +334,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           <p className="text-xs text-fg-muted">
             {slackInput.botSet || slackCanPost
               ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app, or the older webhook under Advanced. The team Slack bot further down posts payments, releases and ops alerts only.'}
+              : 'Bug alerts need the Mushi Mushi Slack app or the older webhook under Advanced. The team bot below posts payments, releases and ops only.'}
           </p>
 
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
