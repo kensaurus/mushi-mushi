@@ -23,6 +23,15 @@ Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
 the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
+When the coding agent stopped to ask you something (an approved version, where a
+test goes, whether a narrower scope is fine), the row reads **Your decision** and
+offers **Answer and try again** next to **Not a code bug**, **It is fixed: close**
+and **Send to my worker**. It shows the agent's question; type your answer (at
+most 1,500 characters) and press **Try again with my answer**. The retry sends
+your answer to the agent with its question, as your decision for this fix. It
+never widens what the agent may touch. Only a console session can answer: a key
+can ask for a fix, but cannot answer for a person.
+
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.

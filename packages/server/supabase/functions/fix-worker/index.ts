@@ -223,6 +223,7 @@ import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
+import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 
@@ -1139,9 +1140,14 @@ ${
       // asked a person for one, so it gets npm's latest as a fact to pin.
       const pinPkg = unpinnedPackage(report);
       const pinTo = pinPkg ? await npmLatestVersion(pinPkg) : null;
-      const promptReport = pinPkg && pinTo
+      const pinnedReport = pinPkg && pinTo
         ? { ...report, description: `${(report.description as string | null | undefined) ?? ''}\n\nVersion to pin: npm's latest published version of ${pinPkg} is ${pinTo} (registry.npmjs.org, ${new Date().toISOString().slice(0, 10)}). Pin exactly this version.` }
         : report;
+      // "Answer and try again": the person's answer to the last try's question (person-answer.ts).
+      const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
+      const promptReport = answerBlock
+        ? { ...pinnedReport, description: `${(pinnedReport.description as string | null | undefined) ?? ''}\n\n${answerBlock}` }
+        : pinnedReport;
       const userPrompt = buildUserPrompt(
         promptReport,
         settings,
@@ -2419,7 +2425,10 @@ async function dispatchToCloudAgent(
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  const withEarlier = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
+  const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
+  // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
+  const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
+  const withEarlier = answerBlock ? `${withPrior.trimEnd()}\n\n${answerBlock}` : withPrior;
   const prompt = buildCloudAgentPrompt(togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier, {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
