@@ -67,7 +67,7 @@ describe('nativeFacts', () => {
   })
 
   // 2026-12-05 hhtp: the capture says when a screen's words could not be read (the app never idles).
-  it('keeps the capture's no-text mark, and nothing else in its place', () => {
+  it('keeps the no-text mark the capture wrote, and nothing else in its place', () => {
     expect(nativeFacts({ folder: 'x', given: { noText: 'never_idle' } }).noText).toBe('never_idle')
     expect(nativeFacts({ folder: 'x', given: { noText: 'other' as never } })).not.toHaveProperty('noText')
     expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('noText')
