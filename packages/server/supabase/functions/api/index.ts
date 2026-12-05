@@ -565,8 +565,9 @@ forwardToApiExt([
 
 registerRepoDigestRoutes(app);
 
-// The codebase diagram and its public page (repo-diagram.ts): served by api-loop (api size budget, 2026-12-01).
-forwardToApiLoop([
+// The codebase diagram and its public page (repo-diagram.ts): served by api-more (api size budget 2026-12-01;
+// moved from api-loop at its own budget, 2026-12-05).
+forwardToApiMore([
   '/v1/admin/projects/:id/codebase/diagram',
   '/v1/admin/projects/:id/codebase/diagram/overlay',
   '/v1/admin/projects/:id/codebase/diagram/publish-preview',

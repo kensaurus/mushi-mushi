@@ -57,15 +57,14 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
-  // 2026-12-01: api over its budget once the Sentry intake guard (ADR 0076) landed.
-  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
   { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
   // 2026-12-01: api-ext within ~17 KB of its budget after b5; the Journey optimizer moved from it.
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   // 2026-12-02: the native config checks (ADR 0086) took api and api-ext past their budgets.
   // work.ts (with work-status and work-collapse) moved from api-ext under the /v1/worker/* and /v1/admin/work/* forwards.
-  // 2026-12-04: + POST /v1/admin/work/hosts/:id/lanes (pause or resume all of one machine's lanes).
-  { file: 'work', register: 'registerWorkRoutes', count: 14 },
+  // 2026-12-04: + POST /v1/admin/work/hosts/:id/lanes (pause or resume all of one machine's lanes);
+  // + POST /v1/admin/work/lanes/:id/queue/move-all (Move all to another lane).
+  { file: 'work', register: 'registerWorkRoutes', count: 15 },
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
@@ -107,6 +106,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
+  // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
+  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
 ]
 
 describe('route groups that run in api-more', () => {
