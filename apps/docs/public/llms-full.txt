@@ -25045,7 +25045,7 @@ Five findings that belong together should ship as one change: one pull request, 
 1. Tick the findings on Bugs, then press **Fix selected together** on the bar above the list.
 2. Pick who fixes them:
    - **Your worker: _lane name_**: one of your own worker lanes for this app (`mushi work --daemon`). It takes the fix after what it is working on now.
-   - **Mushi cloud**: Mushi's cloud fix starts it now.
+   - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
 On Security, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.

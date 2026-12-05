@@ -223,7 +223,7 @@ import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
-import { mushiReportLines, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
+import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
@@ -858,11 +858,21 @@ Deno.serve(
         action: (report.user_intent as string | undefined) ?? '',
         component: (report.component as string | undefined) ?? '',
       });
-      const codeFiles = ragResult.files;
+      let codeFiles = ragResult.files;
+      // A combined fix (ADR 0111): each report searches with its own words and page; the files take turns.
+      if (others.length && leadReport) {
+        const perReport = await Promise.all(
+          [leadReport, ...others].map((r) =>
+            getRelevantCodeWithReason(db, dispatch.project_id, togetherRagQuery(r)).then((x) => x.files).catch(() => [] as typeof codeFiles),
+          ),
+        );
+        codeFiles = interleaveTogetherFiles(perReport);
+      }
       ragSpan.end({
         fileCount: codeFiles.length,
         reason: ragResult.reason,
         detail: ragResult.detail ?? null,
+        reports: others.length + 1,
       });
 
       const MIN_RAG_CHUNKS = Math.max(
@@ -906,6 +916,7 @@ Deno.serve(
         baseSha: base?.sha ?? null,
         ragFiles: codeFiles,
         nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
+        maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,
       });
       const codeContext = fullContext.text;
       fullSpan.end({
@@ -3180,6 +3191,8 @@ async function assembleFullFileContext(
     ragFiles: CodeContext[];
     /** nativePlaybookForReport's section ('' when none); fitted into the budget. */
     nativePlaybook?: string;
+    /** A combined fix reads more files (togetherMaxFiles); the byte budget stays the same. */
+    maxFiles?: number;
   },
 ): Promise<FullFileContext & { literals: string[] }> {
   const { projectId, report, repo, ghToken, baseSha, ragFiles } = args;
@@ -3328,6 +3341,7 @@ async function assembleFullFileContext(
       : null;
   const built = await buildFullFileContext(candidates, readFile, {
     ...FULL_CONTEXT_LIMITS,
+    maxFiles: args.maxFiles ?? FULL_CONTEXT_LIMITS.maxFiles,
     repoMap,
     playbook: args.nativePlaybook ?? '',
   });
