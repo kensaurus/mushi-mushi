@@ -93,7 +93,7 @@ const PAGE_RAW_IDS: ReadonlyArray<{ id: string; name: string }> = [
 ]
 
 /** Raw identifiers and commands a person sees outside a closed <details>. */
-export function rawIdentifiers(text: string): string[] {
+function rawIdentifiers(text: string): string[] {
   const found: string[] = []
   for (const { id, name } of PAGE_RAW_IDS) {
     const pattern = RAW_ID_PATTERNS.find((p) => p.id === id)
@@ -105,7 +105,7 @@ export function rawIdentifiers(text: string): string[] {
 }
 
 /** Status words outside the shared set (lib/statusWords.ts). */
-export function offVocabulary(root: Element): string[] {
+function offVocabulary(root: Element): string[] {
   const bad: string[] = []
   const check = (el: Element) => {
     const t = (el.textContent ?? '').trim()

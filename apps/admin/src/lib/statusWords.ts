@@ -29,7 +29,7 @@ export const STATUS_WORD_TEXT: Record<StatusWordState, string> = {
   running: 'Running',
 }
 
-/** Every word a status pill may say (the comprehension guard reads this). */
+/** @internal Every word a status pill may say (the comprehension guard and its tests read this). */
 export const STATUS_WORDS: ReadonlySet<string> = new Set(Object.values(STATUS_WORD_TEXT))
 
 /** The signal kit's mark for each state: ✓ green, ✕ red, clock amber, ○ grey, ● blue. */
