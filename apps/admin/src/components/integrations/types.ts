@@ -78,6 +78,13 @@ export interface PlatformFieldDef {
   /** Comma-separated in the form, a string array on the wire
    *  (see lib/platformIntegrationForm.ts). */
   list?: boolean
+  /**
+   * Required to connect the card, but not to change its other fields: Cursor
+   * work also runs on the organization's keys (Settings > AI keys), so an app
+   * with no key of its own still sets its model here (2026-12-05: kensaur.us's
+   * model could not be changed, "Required: API Key").
+   */
+  requiredToConnectOnly?: boolean
 }
 
 export interface PlatformDef {
@@ -337,8 +344,8 @@ export const PLATFORM_DEFS: PlatformDef[] = [
       'Use "Send to Cursor" from any report to trigger on-demand',
     ],
     fields: [
-      { name: 'cursor_api_key_ref', label: 'API Key', placeholder: 'crsr_…', type: 'password', help: 'Create at cursor.com/dashboard/integrations → API Keys.', required: true, helpId: 'integrations.cursor_cloud.api_key', validator: 'token' },
-      { name: 'cursor_default_model', label: 'Default model', placeholder: 'e.g. grok-4.7', help: 'Pick from this app\'s Cursor models. A setting such as reasoning effort shows under the model. Leave blank for the account default. If the list does not load, or the id is not listed, type it and add settings after a ?, e.g. grok-4.7?reasoning_effort=xhigh.', helpId: 'integrations.cursor_cloud.default_model' },
+      { name: 'cursor_api_key_ref', label: 'API Key', placeholder: 'crsr_…', type: 'password', help: 'Create at cursor.com/dashboard/integrations → API Keys. Not needed to change the model when the app runs on the Cursor keys in Settings > AI keys.', required: true, requiredToConnectOnly: true, helpId: 'integrations.cursor_cloud.api_key', validator: 'token' },
+      { name: 'cursor_default_model', label: 'Default model', placeholder: 'e.g. grok-4.7', help: 'Pick from this app\'s Cursor models. A setting such as reasoning effort shows under the model. Required: with no model, no Cursor agent starts. If the list does not load, or the id is not listed, type it and add settings after a ?, e.g. grok-4.7?reasoning_effort=xhigh.', helpId: 'integrations.cursor_cloud.default_model' },
       { name: 'cursor_auto_create_pr', label: 'Auto-create PRs', placeholder: 'true', help: 'When enabled (default), Cursor automatically opens a signed draft PR when the agent finishes. Disable to review the branch first.', helpId: 'integrations.cursor_cloud.auto_create_pr' },
     ],
   },

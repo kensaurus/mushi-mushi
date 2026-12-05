@@ -597,7 +597,7 @@ export function PlatformIntegrationCard({
                         ? 'Environment variable'
                         : isDraftEmpty && fieldSource === 'org'
                           ? 'Organization default'
-                          : 'Cursor account default'
+                          : 'None: no Cursor agent starts'
                     }
                   />
                 ) : (

@@ -61,7 +61,7 @@ import { STATUS_INK, StatusMark } from '../components/signal/StatusMark'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { IntegrationsProvenanceReadout } from '../components/integrations/IntegrationsProvenanceReadout'
 import { usePageCopy } from '../lib/copy'
-import { draftFromSaved, platformSaveBody } from '../lib/platformIntegrationForm'
+import { draftFromSaved, missingRequiredFields, platformSaveBody } from '../lib/platformIntegrationForm'
 import { readIntegrationOAuthReturn } from '../lib/integrationOAuthReturn'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { useScrollToHash } from '../lib/useScrollToHash'
@@ -283,13 +283,8 @@ export function IntegrationsPage() {
       // A required field only needs to be filled if there is no existing coverage
       // (project draft, org default, or env var). If sourceByField shows 'env' or 'org'
       // the resolver will fall back to those values even when the project draft is empty.
-      const missing = def.fields.filter((f) => {
-        if (!f.required) return false
-        const draftEmpty = !(body[f.name] ?? '').trim()
-        if (!draftEmpty) return false
-        const src = sourceByField[f.name]
-        return src !== 'env' && src !== 'org'
-      })
+      // A field required only to connect (the Cursor key) does not block changing the model alone.
+      const missing = missingRequiredFields(def, body, platformSaveBody(def, body, platform?.[kind] ?? {}), sourceByField)
       if (missing.length > 0) {
         const msg = `Required: ${missing.map((f) => f.label).join(', ')}`
         setInlineErrors((e) => ({ ...e, [kind]: msg }))
