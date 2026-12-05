@@ -9,7 +9,7 @@
  * and needs a connected repo; it stays a manual check.
  */
 import { test, expect } from './fixtures'
-import { ADMIN_URL } from './admin-polish.helpers'
+import { ADMIN_URL, CORS_HEADERS } from './admin-polish.helpers'
 import {
   WRITER_PROJECT_ID,
   closeReport,
@@ -53,6 +53,22 @@ test.describe('Pipeline closed loop (writer project)', () => {
       },
       { k: key, v: value, p: WRITER_PROJECT_ID },
     )
+    // Opening a report writes a "who is viewing" heartbeat (lib/reportPresence.ts) as soon as
+    // the project resolves; whether it lands before the text check is timing. fixtures.ts
+    // blocks every unstubbed write, so answer it here.
+    await page.route(/\/rest\/v1\/report_presence/, (route) => {
+      const req = route.request()
+      if (req.method() === 'GET') return route.fallback()
+      return route.fulfill({
+        status: req.method() === 'OPTIONS' ? 204 : 201,
+        headers: {
+          ...CORS_HEADERS,
+          'access-control-allow-headers':
+            req.headers()['access-control-request-headers'] ?? CORS_HEADERS['access-control-allow-headers'],
+        },
+        body: '',
+      })
+    })
     await page.goto(`${ADMIN_URL}/reports/${reportId}?project=${WRITER_PROJECT_ID}`, {
       waitUntil: 'domcontentloaded',
     })
