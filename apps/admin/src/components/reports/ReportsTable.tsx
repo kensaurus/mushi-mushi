@@ -143,6 +143,8 @@ export function ReportsTable({
               dispatchBusy={dispatching.has(d.row.id)}
               variantCount={d.variantCount}
               appCount={d.appCount}
+              groupKey={d.groupKey}
+              expanded={d.expanded}
               onToggleSelect={() => onToggleSelect(d.row.id)}
               onOpen={() => onOpen(d.row)}
               onDispatchFix={() => onDispatchFix(d.row)}
@@ -163,6 +165,7 @@ export function ReportsTable({
                 dispatchBusy={dispatching.has(d.row.id)}
                 variantCount={d.variantCount}
                 appCount={d.appCount}
+                groupKey={d.groupKey}
                 expanded={d.expanded}
                 isVariant={Boolean(d.isVariantOf)}
                 onToggleGroup={

@@ -238,6 +238,44 @@ describe('bulk "Close as fixed" with one note (POST /bulk close_fixed)', () => {
   })
 })
 
+// Live walk 2026-12-05: the close picker had no place to say why, so a second
+// step (a separate team note) was needed after every close.
+describe('"Anything to add?" on a dismiss (PATCH closed_note, bulk note)', () => {
+  it('PATCH keeps it as a team note with the close', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'wont_fix', closed_note: 'covered by the redesign' })
+    expect(res.status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R2)).toMatchObject({ status: 'dismissed', closed_reason: 'wont_fix' })
+    expect(db.table('report_comments').map((n) => [n.report_id, n.body, n.visible_to_reporter])).toEqual([
+      [R2, 'Why it was closed: covered by the redesign', false],
+    ])
+    expect(res.json.data?.note_saved).toBe(true)
+  })
+
+  it('PATCH refuses it on a change that does not dismiss', async () => {
+    const res = await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixing', closed_note: 'x' })
+    expect(res.status).toBe(400)
+    expect(db.table('reports').find((r) => r.id === R2)?.status).toBe('classified')
+    expect(db.table('report_comments')).toEqual([])
+  })
+
+  it('a bulk dismiss keeps the one note on each report it closed', async () => {
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R1, R2], action: 'dismiss', reason: 'wont_fix', note: 'out of scope this year' })
+    expect(res.status).toBe(200)
+    expect(db.table('report_comments').map((n) => [n.report_id, n.body])).toEqual([
+      [R1, 'Why it was closed: out of scope this year'],
+      [R2, 'Why it was closed: out of scope this year'],
+    ])
+    expect(db.table('report_bulk_mutations')[0]?.payload).toMatchObject({ note: 'out of scope this year' })
+  })
+
+  it('a bulk status change to dismissed keeps it too, and a non-closing change ignores it', async () => {
+    await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'set_status', value: 'dismissed', note: 'dupe of the login bug' })
+    expect(db.table('report_comments').map((n) => n.body)).toEqual(['Why it was closed: dupe of the login bug'])
+    await call('POST', '/v1/admin/reports/bulk', { ids: [R2], action: 'set_severity', value: 'high', note: 'ignored' })
+    expect(db.table('report_comments')).toHaveLength(1)
+  })
+})
+
 describe('reads that must not fail open', () => {
   it('verdict=already_fixed with no match lists nothing, never the whole list', async () => {
     const res = await call('GET', '/v1/admin/reports?verdict=already_fixed')

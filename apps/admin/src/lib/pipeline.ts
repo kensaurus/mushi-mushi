@@ -12,6 +12,7 @@
  */
 
 import { apiFetch } from './supabase'
+import { closeNoteField } from './closeReasons'
 
 type PipelineStageId = 'reported' | 'triaged' | 'pr' | 'review' | 'ci' | 'train' | 'merged' | 'deployed'
 type GroupTone = 'stuck' | 'moving' | 'done'
@@ -513,7 +514,7 @@ async function perFix(ids: string[], kind: 're_review' | 'rerun_ci'): Promise<Ac
 }
 
 /** "Not a code bug": close each item's report through the report route (the reporter is told). */
-async function dismissReports(fixIds: string[], reportIds: Array<string | null>, reason?: string, status: 'dismissed' | 'fixed' = 'dismissed'): Promise<ActionOutcome[]> {
+async function dismissReports(fixIds: string[], reportIds: Array<string | null>, reason?: string, status: 'dismissed' | 'fixed' = 'dismissed', note?: string): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
   for (let i = 0; i < fixIds.length; i++) {
     const reportId = reportIds[i]
@@ -525,7 +526,7 @@ async function dismissReports(fixIds: string[], reportIds: Array<string | null>,
       method: 'PATCH',
       scope: 'enumeration',
       // `via: 'bulk'`: a group button closes many; Progress counts it apart from a person's one-at-a-time dismiss.
-      body: JSON.stringify(status === 'fixed' ? { status, ...(reason ? { fixed_how: reason } : {}) } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}) }),
+      body: JSON.stringify(status === 'fixed' ? { status, ...(reason ? { fixed_how: reason } : {}) } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}), ...closeNoteField(note ?? '') }),
     })
     out.push(res.ok ? { id: fixIds[i], ok: true, message: 'Report closed; its reporter is told.' } : { id: fixIds[i], ok: false, message: res.error?.message ?? 'The report was not closed.' })
   }
@@ -554,9 +555,10 @@ export function sharedBlockReason(items: readonly Pick<PipelineItem, 'blocked'>[
 }
 
 /** Run one action on these fixes; every item gets its own result. `reportIds` lines up with `fixIds` (dismiss). */
-export async function runPipelineAction(action: PipelineAction, fixIds: string[], reason?: string, reportIds: Array<string | null> = []): Promise<ActionOutcome[]> {
+export async function runPipelineAction(action: PipelineAction, fixIds: string[], reason?: string, reportIds: Array<string | null> = [], note?: string): Promise<ActionOutcome[]> {
   if (fixIds.length === 0) return []
-  if (action === 'dismiss') return dismissReports(fixIds, reportIds, reason)
+  // `note`: the close picker's "Anything to add?", kept as a team note with each close.
+  if (action === 'dismiss') return dismissReports(fixIds, reportIds, reason, 'dismissed', note)
   // `reason` here is "How was it fixed?", kept as a team note with each close (ADR 0104).
   if (action === 'mark_fixed') return dismissReports(fixIds, reportIds, reason, 'fixed')
   if (action === 're_review' || action === 'rerun_ci') return perFix(fixIds, action)

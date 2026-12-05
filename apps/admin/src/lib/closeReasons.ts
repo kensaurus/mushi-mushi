@@ -30,6 +30,19 @@ export const CLOSE_REASONS: readonly CloseReason[] = [
   { value: 'false_alarm', label: 'Test or false alarm (nobody is told)' },
 ]
 
+/**
+ * "Anything to add?" in the close picker: optional words kept as a team note
+ * with the close (server: PATCH `closed_note`, bulk `note`; it saves them as
+ * "Why it was closed: …"). The reporter never sees it.
+ */
+export const CLOSE_NOTE_MAX = 1000
+
+/** The PATCH field for the note, or nothing when it is blank. */
+export function closeNoteField(note: string): Record<string, string> {
+  const text = note.trim()
+  return text ? { closed_note: text } : {}
+}
+
 /** Reasons a list or bulk close can offer without looking at each report. */
 export const QUICK_CLOSE_REASONS: readonly CloseReason[] = CLOSE_REASONS.filter((r) => !r.needsGroup)
 

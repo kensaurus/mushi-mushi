@@ -1160,6 +1160,8 @@ function describeTriageUpdate(updates: Record<string, string>): string | null {
     parts.push(updates.severity ? `severity \u2192 ${severityLabel(updates.severity)}` : 'severity cleared')
   }
   if (updates.category) parts.push(`category \u2192 ${categoryLabel(updates.category)}`)
+  // The close picker's "Anything to add?" is kept as a team note, shown in the thread below.
+  if (updates.closed_note) parts.push('your note is in the Triage thread')
   return parts.length > 0 ? parts.join(' \u00b7 ') : null
 }
 

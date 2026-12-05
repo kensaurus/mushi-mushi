@@ -35,7 +35,7 @@ import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-de
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
-import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
+import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
@@ -1710,6 +1710,19 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
       teamNote = [`How it was fixed: ${fixedHow}`, teamNote].filter(Boolean).join('\n\n');
     }
+    // "Anything to add?" from the close picker: why it was closed, in the
+    // person's own words. Kept as a team note with the dismiss, so saying why
+    // is not a second step after closing (live walk 2026-12-05).
+    const closedNote = typeof body.closed_note === 'string' ? body.closed_note.trim() : '';
+    if (closedNote) {
+      if (closedNote.length > 1_000) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'closed_note is at most 1000 chars' } }, 400);
+      }
+      if (updates.status !== 'dismissed') {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'closed_note goes with status "dismissed"' } }, 400);
+      }
+      teamNote = [`${CLOSED_NOTE_PREFIX}${closedNote}`, teamNote].filter(Boolean).join('\n\n');
+    }
 
     if (typeof updates.status === 'string') {
       const normalized = normalizeAdminStatus(updates.status as string);
@@ -1934,8 +1947,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
-    const closeNote = action === 'close_fixed' && typeof body.note === 'string' ? body.note.trim() : '';
-    if (closeNote.length > 1_000) {
+    // One shared note: how they were fixed ("Close as fixed"), or why they were
+    // closed (a dismiss). Any other action ignores it.
+    const rawNote = typeof body.note === 'string' ? body.note.trim() : '';
+    if (rawNote.length > 1_000) {
       return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: 'note is at most 1000 chars' } }, 400);
     }
 
@@ -1983,6 +1998,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (updates.status === 'dismissed') updates.closed_via = 'bulk';
     // Fixed by hand records when, as the single-report PATCH does (time-to-fix, release notes).
     if (updates.status === 'fixed') updates.fixed_at = new Date().toISOString();
+    const closeNote = action === 'close_fixed' || updates.status === 'dismissed' ? rawNote : '';
+    const notePrefix = action === 'close_fixed' ? 'How it was fixed: ' : CLOSED_NOTE_PREFIX;
 
     // Snapshot pre-update rows so we can fan out reputation events for status
     // transitions, identical to the per-row PATCH path. We also capture
@@ -2160,12 +2177,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       mutationId = mutationRow.id as string;
     }
 
-    // One shared note, kept on each report closed as fixed.
+    // One shared note, kept on each report closed (as fixed, or dismissed).
     const noteMissing: Array<{ id: string; reason: string }> = [];
     if (closeNote) {
       for (const id of allowedIds) {
         const row = beforeMap.get(id)!;
-        const saved = await postTeamNote(db, { projectId: row.project_id as string, reportId: id, body: `How it was fixed: ${closeNote}`, authorName: 'Team' });
+        const saved = await postTeamNote(db, { projectId: row.project_id as string, reportId: id, body: `${notePrefix}${closeNote}`, authorName: 'Team' });
         if (!saved.ok) noteMissing.push({ id, reason: `Closed, but the note was not saved: ${saved.error}` });
       }
     }
