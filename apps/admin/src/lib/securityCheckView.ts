@@ -66,6 +66,8 @@ interface SecRunSummary {
 export interface SecurityCheckResponse {
   available: boolean
   supabaseConnected?: boolean
+  /** Other apps use this Supabase project too: the drift finding is read-only (null: not shared). */
+  sharedDatabase?: { apps: string[]; elsewhere: number } | null
   running?: boolean
   lastRun?: { id: string; status: string; trigger: string; started_at: string; finished_at: string | null; summary: SecRunSummary | null } | null
   findings?: SecFindingView[]
@@ -258,6 +260,13 @@ const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
  * removes it (drops it) or keeps it (writes it down as it is live). Read from the draft's own
  * `-- object: <name> | keep|remove` lines, so the page shows what Fix it will do.
  */
+/** The line a read-only drift list shows on a database other apps share (same words as the server's refusal). */
+export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }): string {
+  const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
+  const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+}
+
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
   if (!migration) return []
   return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))
