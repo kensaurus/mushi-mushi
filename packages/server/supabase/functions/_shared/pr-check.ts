@@ -28,6 +28,7 @@ import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
 import { expectationMarkdown, type Expectation } from './expectation-contract.ts'
 import { migrationSafetyItem } from './migration-safety.ts'
 import { testWeakeningItem } from './test-weakening.ts'
+import { apiContractItem, type ApiContractState } from './api-contract-item.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
@@ -85,6 +86,11 @@ export interface PrCheckInput {
    * a weakened test holds; on anyone else's it is a note. Absent: no item.
    */
   testWeakening?: { agentPr: boolean }
+  /**
+   * Release flag pr_check_api_contract is on for the app: an API contract item
+   * from the app's spec-drift run for this head (api-contract-item.ts). Absent: no item.
+   */
+  apiContract?: ApiContractState
   /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
   /**
@@ -253,6 +259,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
   if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
   if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
+  if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })
 
   const reasons: string[] = []
   for (const c of checks) if (c.status === 'fail') reasons.push(c.detail)

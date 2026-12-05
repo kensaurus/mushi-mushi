@@ -107,4 +107,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'pr_check_api_contract',
+    description: "When a pull request changes an API route or OpenAPI spec, Mushi's check reads your CI's spec check (mcp-ci spec-drift) for that exact commit and holds the pull request when it breaks the API. With no result for the commit it says Not checked, without stopping the merge.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
 ]

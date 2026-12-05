@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -70,6 +70,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null, release_ring: opts.ring ?? 1 } }
     if (q.table === 'release_flags') return { data: [] }
     if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
+    if (q.table === 'gate_runs') return { data: opts.gateRuns ?? [] }
+    if (q.table === 'gate_findings') return { data: opts.gateFindings?.[String(q.filters.find((f) => f.args[0] === 'gate_run_id')?.args[1])] ?? [] }
     if (q.table === 'pr_checks') {
       // An earlier head of the same PR that a person overrode (the carry-forward lookup).
       if (q.op === 'select' && q.filters.some((f) => f.method === 'neq' && f.args[0] === 'head_sha')) return { data: opts.prior ?? null }
@@ -172,6 +174,27 @@ describe('startPrCheck', () => {
     expect(items(person).find((c) => c.id === 'tests')).toMatchObject({ status: 'pass', label: 'Tests: kept, 1 note' })
     const [ring1] = await startPrCheck(fakeDb({ fix }).db, deps(fakeGithub({ files }).gh), ev)
     expect(items(ring1).some((c) => c.id === 'migrations' || c.id === 'tests')).toBe(false)
+  })
+
+  it('in ring 0 the API contract item reads the spec check of this exact head, never an older one', async () => {
+    const files = [{ filename: 'server/routes/items.ts', status: 'modified', patch: ['@@ -1 +1 @@', '-export const a = 1', '+export const a = 2'].join('\n') }]
+    const older = { id: 'run-old', commit_sha: 'f'.repeat(40), status: 'fail' }
+    const breaking = { 'run-old': [{ rule_id: 'api-path-removed-without-deprecation', message: 'api path removed', file_path: '/v1/items', suggested_fix: { method: 'get', path: '/v1/items' } }] }
+    const item = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; advisory?: boolean; detail: string }>).find((c) => c.id === 'api_contract')
+    // Only an older head's run, which found a breaking change: not used, so Not checked (advisory), not a hold.
+    const [stale] = await startPrCheck(fakeDb({ ring: 0, gateRuns: [older], gateFindings: breaking }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(item(stale)).toMatchObject({ status: 'not_checked', advisory: true })
+    expect(stale).toMatchObject({ outcome: 'not_checked' })
+    // This head's run found the breaking change: Needs you.
+    const mine = { id: 'run-head', commit_sha: HEAD, status: 'fail' }
+    const [held] = await startPrCheck(fakeDb({ ring: 0, gateRuns: [mine, older], gateFindings: { 'run-head': breaking['run-old'] } }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(item(held)).toMatchObject({ status: 'fail' })
+    expect(item(held)!.detail).toContain('GET /v1/items')
+    // No spec check in the window: nothing to compare against.
+    const [none] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(item(none)).toMatchObject({ status: 'not_needed' })
+    const [ring1] = await startPrCheck(fakeDb({ gateRuns: [mine] }).db, deps(fakeGithub({ files }).gh), ev)
+    expect(item(ring1)).toBeUndefined()
   })
 
   it('a redelivered webhook for a checked head changes nothing', async () => {
