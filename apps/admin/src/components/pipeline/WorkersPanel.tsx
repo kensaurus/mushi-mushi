@@ -68,6 +68,8 @@ import { WorkerFlags, flagTone, flagsSentence } from './WorkerFlags'
 import { WorkerKeyForm } from './WorkerKeyForm'
 import { WorkerLaneCard, commonLaneSettings, commonSettingsLine } from './WorkerLaneCard'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
+import { WorkerUpdateHint, WorkerUpdateLink } from './WorkerUpdateHint'
+import { workerUpdate } from '../../lib/workerUpdate'
 import { WhoPaysSection } from './WhoPaysSection'
 import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
@@ -104,9 +106,14 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
         {/* Owner, 2026-12-01: spend a Cursor account's leftover credits here. The machine signs in to Cursor once. */}
         {cursor.needs && (
           <p className="text-fg-secondary" data-testid={`${testId}-cursor-needs`}>
-            {cursor.needs === 'update_cli'
-              ? `To spend Cursor credits here, update the Mushi Mushi CLI on ${host.hostname} (npm i -g @mushi-mushi/cli), install the Cursor CLI there, and restart the worker. `
-              : `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then restart the worker. `}
+            {cursor.needs === 'update_cli' ? (
+              <>
+                {`To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then update the Mushi Mushi CLI there ${workerUpdate(host.platform).howTo}: `}
+                <WorkerUpdateHint platform={host.platform} />{' '}
+              </>
+            ) : (
+              `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then restart the worker. `
+            )}
             <a href={CURSOR_CLI_URL} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
               Install the Cursor CLI
             </a>
@@ -124,7 +131,7 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
             <span>{CURSOR_ON_WORKER_NOTE}</span>
           </div>
         )}
-        {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} onClose={() => setOpen(false)} onChanged={onChanged} />}
+        {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} platform={host.platform} onClose={() => setOpen(false)} onChanged={onChanged} />}
       </div>
     )
   }
@@ -138,7 +145,7 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
           {login?.state === 'link_ready' ? 'Open the sign-in' : 'Switch account'}
         </Btn>
       )}
-      {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} onClose={() => setOpen(false)} onChanged={onChanged} />}
+      {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} platform={host.platform} onClose={() => setOpen(false)} onChanged={onChanged} />}
     </div>
   )
 }
@@ -197,7 +204,7 @@ interface HostTelemetry {
  * Pure: the machine's sandbox in plain words (ADR 0087): a mark and one
  * sentence with the one thing to do. @internal Exported for tests.
  */
-export function sandboxLine(status: unknown): { status: RunStatus; label: string; text: string } {
+export function sandboxLine(status: unknown): { status: RunStatus; label: string; text: string; update?: true } {
   const sb = (status as { sandbox?: { state?: unknown; detail?: unknown; diskGb?: unknown; diskCapGb?: unknown } } | null)?.sandbox
   const detail = typeof sb?.detail === 'string' ? sb.detail : ''
   if (sb?.state === 'bwrap') {
@@ -209,7 +216,7 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
   }
   if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
   if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `No sandbox, so no lane takes work.${detail ? ` ${detail}` : ''}` }
-  return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there (npm i -g @mushi-mushi/cli)." }
+  return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there.", update: true }
 }
 
 /** Seconds since the machine's last heartbeat. */
@@ -225,7 +232,12 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   const t = host.status as HostTelemetry
   const testId = `worker-host-${host.id}`
   if (!t.checks && !t.slots) {
-    return <p className="text-2xs text-fg-faint">This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there (npm i -g @mushi-mushi/cli) to see them.</p>
+    return (
+      <p className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
+        This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. To see them, update it {workerUpdate(host.platform).howTo}:{' '}
+        <WorkerUpdateHint platform={host.platform} />
+      </p>
+    )
   }
   const stale = !host.online || host.revoked
   const lag = stale ? heartbeatAgeSec(host, now) : 0
@@ -254,7 +266,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
         <span className="ml-2">GitHub (gh):</span>
         {gh ? <StatusPill status={stale ? 'idle' : signInRunStatus(gh.result)} label={gh.result.replace('_', ' ')} /> : <StatusPill status="idle" label="not checked yet" />}
       </p>
-      <SandboxRow status={host.status} stale={stale} testId={testId} />
+      <SandboxRow status={host.status} stale={stale} testId={testId} platform={host.platform} />
       {!stale && t.waitWhy && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
       {t.slots &&
         (stale ? (
@@ -274,13 +286,14 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   )
 }
 
-function SandboxRow({ status, stale, testId }: { status: unknown; stale: boolean; testId: string }) {
+function SandboxRow({ status, stale, testId, platform }: { status: unknown; stale: boolean; testId: string; platform?: string | null }) {
   const sb = sandboxLine(status)
   return (
     <p className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-sandbox`}>
       <span>Sandbox:</span>
       <StatusPill status={stale ? 'idle' : sb.status} label={sb.label} />
       <span>{sb.text}</span>
+      {sb.update && <WorkerUpdateLink platform={platform} />}
     </p>
   )
 }

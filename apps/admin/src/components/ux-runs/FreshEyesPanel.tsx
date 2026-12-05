@@ -187,6 +187,11 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
             <span className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="fresh-eyes-fix">
               <CodeValue inline value={fix.command} />
               {fix.after && <span>{fix.after}</span>}
+              {fix.docs && (
+                <a href={fix.docs.href} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+                  {fix.docs.label}
+                </a>
+              )}
             </span>
           )}
         </span>

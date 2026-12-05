@@ -12,6 +12,7 @@
  */
 
 import type { PersonaFields } from './personas'
+import { workerUpdate } from './workerUpdate'
 
 /** A persona as the test page reads it (GET …/fresh-eyes `personas`): the saved fields, no brief. */
 export type FreshEyesPersona = PersonaFields & { id: string }
@@ -201,7 +202,7 @@ export function runnerMessage(r: FreshEyesRunner | null | undefined, now: number
     case 'paused':
       return { tone: 'warn', text: `Every lane for this app on ${host} is paused or only fixes review findings. Turn one back on to run the test.`, canRun: false, setup: 'workers' }
     case 'outdated':
-      return { tone: 'warn', text: `The Mushi Mushi on ${host} is too old to run this test. Update it with npm i -g @mushi-mushi/cli@latest, then restart the worker.`, canRun: false, setup: 'update' }
+      return { tone: 'warn', text: `The Mushi Mushi on ${host} is too old to run this test. Update it ${workerUpdate(null).howTo}.`, canRun: false, setup: 'update' }
     case 'offline':
       return { tone: 'warn', text: `${host} is offline${r.lastSeenAt ? ` (last seen ${agoText(r.lastSeenAt, now)})` : ''}. Turn it on, or start the worker on it, to run the test.`, canRun: false, setup: 'workers' }
     case 'none':
@@ -238,7 +239,7 @@ export function runnerMark(r: FreshEyesRunner | null | undefined): { status: 'pa
  * block at the top (2026-11-19: "alienwarex16 offline" blocked Run now with no command to
  * copy). Null when the computer can run it, or when the fix is a switch in Workers (paused).
  */
-export function runnerFix(r: FreshEyesRunner | null | undefined): { command: string; label: string; after: string | null } | null {
+export function runnerFix(r: FreshEyesRunner | null | undefined): { command: string; label: string; after: string | null; docs?: { href: string; label: string } } | null {
   if (r == null) return null
   const host = r.hostname ?? 'your computer'
   switch (r.state) {
@@ -246,8 +247,11 @@ export function runnerFix(r: FreshEyesRunner | null | undefined): { command: str
       return { command: 'mushi work --daemon', label: 'Copy the start command', after: `Run it on ${host}.` }
     case 'none':
       return { command: 'mushi worker install', label: 'Copy the install command', after: 'Run it once on the computer that should run the test.' }
-    case 'outdated':
-      return { command: 'npm i -g @mushi-mushi/cli@latest', label: 'Copy the update command', after: `Run it on ${host}, then restart the worker (mushi work --daemon).` }
+    case 'outdated': {
+      // The runner does not say its platform: the plain update, and the docs for a Linux service (lib/workerUpdate.ts).
+      const u = workerUpdate(null)
+      return { command: u.command, label: 'Copy the update command', after: `Run it on ${host}, then restart the worker.`, docs: { href: u.docsHref, label: u.docsLabel } }
+    }
     default:
       return null
   }

@@ -51,10 +51,10 @@ const login = (s: CursorLoginView['state'], extra: Partial<CursorLoginView> = {}
 })
 const status = (extra: Partial<CursorSwitchStatus> = {}): CursorSwitchStatus => ({ account: 'kensaurus@gmail.com', login: null, online: true, canSwitch: true, runs: 0, check: null, ...extra })
 
-async function render(s: CursorSwitchStatus) {
+async function render(s: CursorSwitchStatus, platform?: string) {
   state.status = s
   await act(async () => {
-    root.render(createElement(SwitchCursorAccountDialog, { hostId: 'h1', hostname: 'alienware', onClose: () => {}, pollMs: 60_000 }))
+    root.render(createElement(SwitchCursorAccountDialog, { hostId: 'h1', hostname: 'alienware', platform, onClose: () => {}, pollMs: 60_000 }))
   })
   await act(async () => {})
 }
@@ -95,7 +95,15 @@ describe('Switch account dialog', () => {
     await render(status({ canSwitch: false }))
     expect(q('cursor-switch-too-old')).not.toBeNull()
     expect(text()).toContain('npm i -g @mushi-mushi/cli@latest')
+    expect(text()).toContain('How to update a worker')
     expect(q('cursor-switch-form')).toBeNull()
+  })
+
+  it('on a WSL2 worker the update goes to the copy its service runs, and restarts it', async () => {
+    await render(status({ canSwitch: false }), 'wsl2')
+    expect(text()).toContain('npm i -g --prefix')
+    expect(text()).toContain('systemctl --user restart mushi-worker')
+    expect(text()).toContain('which updates the copy the worker service runs and restarts it')
   })
 
   it('starts a switch with the prefilled account, and refuses a value that is not an e-mail address', async () => {

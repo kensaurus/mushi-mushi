@@ -41,7 +41,17 @@ describe('laneAgentView', () => {
     const v = laneAgentView(lane('cursor'), host({ canLaneAgent: false, version: '0.43.0' }))
     expect(v.runsOn).toBe('claude')
     expect(v.steps.map((s) => s.kind)).toEqual(['update_cli', 'install'])
-    expect(v.steps[0]!.text).toMatch(/Update the Mushi Mushi CLI on k \(npm i -g @mushi-mushi\/cli\), then restart the worker/)
+    // The host fixture's platform picks the command (lib/workerUpdate.ts); every step links the docs.
+    expect(v.steps[0]!.text).toMatch(/The Mushi Mushi CLI on k runs .* for every app\. .*Update it with this command/)
+    expect(v.steps[0]!.link).toEqual({ label: 'How to update a worker', href: expect.stringMatching(/\/sdks\/cli#updating-a-worker$/) })
+  })
+  it('an older CLI on a Linux or WSL2 worker: the update goes to the copy the service runs', () => {
+    const linux = laneAgentView(lane('cursor'), host({ canLaneAgent: false, version: '0.43.0', platform: 'wsl2' }))
+    expect(linux.steps[0]!.command).toMatch(/^P=\$\(systemctl --user show -p ExecStart --value mushi-worker .* npm i -g --prefix .* && systemctl --user restart mushi-worker$/)
+    expect(linux.steps[0]!.text).toMatch(/updates the copy the worker service runs and restarts it:$/)
+    const win = laneAgentView(lane('cursor'), host({ canLaneAgent: false, version: '0.43.0', platform: 'windows' }))
+    expect(win.steps[0]!.command).toBe('npm i -g @mushi-mushi/cli@latest')
+    expect(win.steps[0]!.text).toMatch(/Update it with this command, then restart the worker:$/)
   })
   it('no Cursor CLI on the machine: install it, with the link', () => {
     const v = laneAgentView(lane('cursor'), host({}, { agentChecks: { cursor: { result: 'missing', ageSec: 3 } } }))
