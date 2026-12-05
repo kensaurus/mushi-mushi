@@ -339,6 +339,27 @@ export function parseAdbDevices(out: string): string[] {
     .map((f) => f[0]!)
 }
 
+/** Pure: every emulator adb lists, ready or not (`offline` while it boots or hangs), in its order. */
+export function parseAdbEmulators(out: string): string[] {
+  return out
+    .split(/\r?\n/)
+    .slice(1)
+    .map((l) => l.trim().split(/\s+/))
+    .filter((f) => f.length >= 2 && /^emulator-\d{1,5}$/.test(f[0]!))
+    .map((f) => f[0]!)
+}
+
+/**
+ * Pure: the emulators a capture stops when it ends. Only one it started: the device it used, or, when
+ * that never finished starting, the emulators adb lists now that were not there before it started
+ * (2026-12-05: a boot that timed out stayed `offline`, so the next capture started a second copy).
+ */
+export function emulatorsToStop(s: { started: boolean; serial: string | null; before: readonly string[]; now: readonly string[] }): string[] {
+  if (!s.started) return []
+  if (s.serial) return [s.serial]
+  return s.now.filter((e) => !s.before.includes(e))
+}
+
 /** Pure: the installed app's version and build from `dumpsys package <id>`. */
 export function parseDumpsysVersion(out: string): { versionName: string | null; versionCode: string | null } {
   const clean = out.replace(/\r/g, '')

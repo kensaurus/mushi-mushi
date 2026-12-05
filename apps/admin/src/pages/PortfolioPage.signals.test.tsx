@@ -337,7 +337,7 @@ describe('Apps tabs', () => {
     expect(shown()).toEqual(['portfolio-tab-apps'])
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="mock-MonetizationCard"]')).toBeNull()
-    expect(tabLink('Apps').getAttribute('aria-selected')).toBe('true')
+    expect(tabLink('Each app').getAttribute('aria-selected')).toBe('true')
     // The alerts lead the Apps tab (the ranking chips stay above the tabs).
     expect(container.querySelector('[data-testid="portfolio-tab-apps"] [data-testid="portfolio-alert-glot"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="portfolio-worst-first"]')).not.toBeNull()
@@ -354,13 +354,13 @@ describe('Apps tabs', () => {
     expect(tabLink('Payments').getAttribute('aria-selected')).toBe('true')
     expect(tabLink('Releases').getAttribute('href')).toBe('/portfolio?group=work&tab=releases')
     // Apps is the default: its link drops the param instead of spelling it.
-    expect(tabLink('Apps').getAttribute('href')).toBe('/portfolio?group=work')
+    expect(tabLink('Each app').getAttribute('href')).toBe('/portfolio?group=work')
   })
 
   it('an unknown tab falls back to Apps', async () => {
     await render('/portfolio?tab=nope')
     expect(shown()).toEqual(['portfolio-tab-apps'])
-    expect(tabLink('Apps').getAttribute('aria-selected')).toBe('true')
+    expect(tabLink('Each app').getAttribute('aria-selected')).toBe('true')
   })
 
   it('clicking a tab updates the URL, and back returns to the tab before', async () => {

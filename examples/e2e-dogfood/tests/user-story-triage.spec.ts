@@ -29,9 +29,10 @@
  * are absent (`.env.local` not present in CI without rotation).
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 
-const DOGFOOD_URL = process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000'
+import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? 'https://dxptnwrhwsqckaftyymj.supabase.co'
 // Admin API lives on the Supabase Edge Function router, not on the admin SPA.
@@ -48,6 +49,9 @@ const BUG_DESCRIPTION = `${MARKER} — the login button does nothing and the pag
 test.describe.configure({ mode: 'serial' })
 
 test.describe('User story: real user drives glot.it → admin PDCA', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(
     !SUPABASE_ANON_KEY || !TEST_USER_EMAIL || !TEST_USER_PASSWORD,
     'Requires VITE_SUPABASE_ANON_KEY + TEST_USER_EMAIL + TEST_USER_PASSWORD (see apps/admin/.env.local)',
@@ -67,7 +71,9 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
     accessToken = body.access_token ?? null
   })
 
-  test('1. submit report from glot.it shake widget', async ({ page }) => {
+  test('1. submit report from glot.it shake widget', async ({ page, request }) => {
+    const unreachable = await dogfoodUnreachable(request, '/e2e')
+    test.skip(!!unreachable, unreachable ?? '')
     // The widget is lazy — give the page a moment to hydrate before reaching
     // into its shadow DOM. The dogfood app exposes `window.__mushi__.open()`
     // for test use (see `apps/glot.it/lib/mushi.ts`). If that hook is absent
@@ -102,8 +108,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
             'Content-Type': 'application/json',
           },
           data: {
-            projectId:
-              process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86',
+            // No default: the id that sat here was a real app's.
+            projectId: process.env.MUSHI_PROJECT_ID ?? '',
             category: 'bug',
             description: BUG_DESCRIPTION,
             environment: {
@@ -200,7 +206,7 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         data: {
           reportId,
-          projectId: process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86',
+          projectId: process.env.MUSHI_PROJECT_ID ?? '',
         },
       })
       expect([200, 202, 400, 404, 409]).toContain(res.status())

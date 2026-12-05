@@ -47,6 +47,9 @@ const IN_PROGRESS: ReadonlySet<string> = new Set(['waiting', 'fix', 'ci', 'train
  * is said once, in words, where the release is. It leads with the total in progress, so the line
  * adds up with the stations above it: "55 stuck" beside stations of 12 + 43 + 1 + 4 read as a
  * wrong sum, and a footnote had to explain it (scorecard 2026-12-03). Null when nothing is stuck.
+ * Where it is stuck is the stations' own "N stuck", right below: the line no longer lists them a
+ * second time ("15 stuck: 3 waiting for a fix, 12 being written" above stations saying 3 and 12,
+ * live walk 2026-12-05).
  */
 export function releaseStuckLine(stations: HomeRelease['stations']): string | null {
   const stuck = stations.filter((s) => s.stuck > 0)
@@ -54,13 +57,7 @@ export function releaseStuckLine(stations: HomeRelease['stations']): string | nu
   if (total === 0) return null
   const inProgress = stations.filter((s) => IN_PROGRESS.has(s.id)).reduce((n, s) => n + s.count, 0)
   const lead = inProgress > total ? `${inProgress} in progress, ${total} stuck` : `${total} stuck`
-  return `${lead}: ${stuck.map((s) => `${s.stuck} ${stationInSentence(s)}`).join(', ')}.`
-}
-
-/** A station's label mid-sentence: "waiting for a fix", "in CI" (lowercasing the acronym read "1 cI"). */
-function stationInSentence(s: HomeRelease['stations'][number]): string {
-  if (s.id === 'ci') return 'in CI'
-  return /^[A-Z][a-z]/.test(s.label) ? `${s.label.charAt(0).toLowerCase()}${s.label.slice(1)}` : s.label
+  return `${lead}.`
 }
 
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {

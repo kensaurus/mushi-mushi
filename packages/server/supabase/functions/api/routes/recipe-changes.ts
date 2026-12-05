@@ -284,7 +284,7 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
     const reads = await Promise.all([
       db.from('projects').select('id, name').in('id', ids),
       db.from('deploy_observations').select('project_id, observed_version, observed_at, ok').in('project_id', ids).order('observed_at', { ascending: false }).limit(500),
-      db.from('fix_attempts').select('project_id, merged_at, files_changed').in('project_id', ids).order('merged_at', { ascending: false, nullsFirst: false }).limit(500),
+      db.from('fix_attempts').select('project_id, merged_at:shipped_at, files_changed').in('project_id', ids).order('shipped_at', { ascending: false, nullsFirst: false }).limit(500),
       db.from('ci_workflow_runs').select('project_id, est_billable_minutes').in('project_id', ids).limit(5000),
       db.from('connector_snapshots').select('project_id, kind, snapshot').in('project_id', ids).in('kind', ['app_store_connect', 'play_console']).eq('is_current', true).eq('ok', true),
     ])

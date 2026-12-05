@@ -195,6 +195,7 @@ export function PipelinePage() {
   }, [top, showApp, projectNames])
   // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
   const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
+  const stuckReasons = useMemo(() => causes.filter((c) => !c.setAside).length, [causes])
   // One button and one count per group on the page: Start here's groups point up; the panel's own drop theirs from the list.
   const heroGroupIds = useMemo(() => new Set(heroRun?.groupIds ?? []), [heroRun])
   const panelButtons = useMemo(() => panelButtonGroupIds(causes, heroGroupIds), [causes, heroGroupIds])
@@ -267,12 +268,12 @@ export function PipelinePage() {
   })
 
   const confirmAction = useCallback(
-    async (reason: string | undefined) => {
+    async (reason: string | undefined, note?: string) => {
       if (!pending) return
       const { action, key } = pending
       setBusyKey(key)
       try {
-        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds)
+        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note)
         setResults((prev) => {
           const next = new Map(prev)
           for (const r of out) next.set(r.id, r)
@@ -398,7 +399,12 @@ export function PipelinePage() {
                     // intake); stuck backlog alone is a warning (2026-11-18).
                     tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
                     sentence={
-                      top
+                      top && !heroRun
+                        ? // No one button runs the top group (its choices are per report, or it closes reports):
+                          // name it once, in What's stuck, instead of here, there and in the groups (live walk
+                          // 2026-12-05: one reason said four times).
+                          `Stuck for ${stuckReasons} ${stuckReasons === 1 ? 'reason' : 'reasons'}, under What's stuck.`
+                        : top
                         ? // "Start here", not "the biggest": failed work leads, so a 42-report group led a 773-report backlog (round-3 review, 2026-11-19).
                           <>
                             Start here: <span className="font-medium">{top.group.label}</span>
@@ -465,7 +471,7 @@ export function PipelinePage() {
           {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
 
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
-          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} />
+          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun)} startGroupId={top && !heroRun ? top.group.id : null} />
 
           <section className="space-y-2" aria-label="Stages">
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
@@ -626,7 +632,7 @@ export function PipelinePage() {
       )}
 
       {pending && (
-        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r) => void confirmAction(r)} onCancel={() => setPending(null)} />
+        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n) => void confirmAction(r, n)} onCancel={() => setPending(null)} />
       )}
       {trainAsk && (
         <ConfirmDialog
@@ -652,13 +658,18 @@ function topStuck(groups: PipelineGroup[]): { group: PipelineGroup; action: Pipe
   return primary ? { group, action: primary.action, ids: primary.ids } : { group, action: null, ids: [] }
 }
 
-/** One labelled figure in the pace row: a muted label, the number in mono, a short note. */
+/**
+ * One labelled figure in the pace row: a muted label, the number in mono, a short note. The label
+ * and its number never part; the note wraps. At 390 the whole figure on one line ("Fixes started,
+ * 24 h 26 (23 by your worker, 3 by cloud agents)") pushed the page 22 px sideways (2026-12-05).
+ */
 function PaceFigure({ label, value, note, testId }: { label: string; value: string | number; note?: string | null; testId: string }) {
   return (
-    <span className="inline-flex items-baseline gap-1 whitespace-nowrap" data-testid={testId}>
-      <span className="text-fg-muted">{label}</span>
-      <span className="font-bold tabular-nums text-fg">{value}</span>
-      {note && <span className="text-fg-muted">({note})</span>}
+    <span className="min-w-0" data-testid={testId}>
+      <span className="whitespace-nowrap">
+        <span className="text-fg-muted">{label}</span> <span className="font-bold tabular-nums text-fg">{value}</span>
+      </span>
+      {note && <span className="text-fg-muted"> ({note})</span>}
     </span>
   )
 }
@@ -668,7 +679,8 @@ function PaceFigure({ label, value, note, testId }: { label: string; value: stri
  * status's "Apps no one fixes" tile counts the apps with no fix, so the row drops its "none for …"
  * list and a "Fixes started 0" that only restates it (round-3 review, 2026-11-19).
  */
-function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; openersInTile?: boolean }) {
+/** @internal Exported for tests. */
+export function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; openersInTile?: boolean }) {
   const quiet = openersInTile ? [] : pace.quietApps
   const started = pace.started24h != null && !(openersInTile && pace.started24h === 0)
   return (

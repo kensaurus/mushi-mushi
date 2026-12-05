@@ -253,10 +253,49 @@ describe('risk by path', () => {
     }
   })
 
+  // 2026-12-05: config that silences checks, security headers, access rules and edge functions.
+  it('reads lint, type and ratchet config, .npmrc, next.config, middleware, Firebase rules and edge functions as high', () => {
+    for (const p of [
+      'eslint.config.mjs',
+      'apps/web/.eslintrc.json',
+      'tsconfig.json',
+      'packages/core/tsconfig.build.json',
+      'knip.json',
+      'biome.json',
+      'scripts/knip-baseline.json',
+      '.npmrc',
+      'apps/web/next.config.ts',
+      'middleware.ts',
+      'src/middleware.ts',
+      'proxy.ts',
+      'firestore.rules',
+      'storage.rules',
+      'supabase/functions/x/index.ts',
+      'packages/server/supabase/functions/_shared/a.ts',
+    ]) {
+      expect(pathRisk(p).tier, p).toBe('high')
+    }
+    expect(pathRisk('eslint.config.mjs').what).toBe('checks and build config')
+    expect(pathRisk('apps/web/next.config.ts').what).toBe('security headers')
+    expect(pathRisk('supabase/functions/x/index.ts').what).toBe('server functions')
+    // Names that only look alike stay medium.
+    expect(pathRisk('src/lib/proxy-image.ts').tier).toBe('medium')
+    expect(pathRisk('src/features/deep/nested/area/proxy.ts').tier).toBe('medium')
+    expect(pathRisk('src/screens/baseline.png').tier).toBe('low')
+  })
+
   it('does not read words that merely contain a sensitive word as high', () => {
     expect(pathRisk('src/features/lessons/LessonCard.tsx').tier).toBe('medium')
     expect(pathRisk('src/components/AuthorByline.tsx').tier).toBe('medium')
     expect(pathRisk('src/pages/miracle.tsx').tier).toBe('medium')
+  })
+
+  it('names each high-risk area once, joined with "and"', () => {
+    const two = riskCheck([f('supabase/functions/auth/session.ts'), f('supabase/migrations/1.sql')], true).detail
+    expect(two).toBe('It changes sign-in and the database (supabase/functions/auth/session.ts and 1 more), so a person looks first, whichever model wrote it.')
+    const three = riskCheck([f('src/lib/auth.ts'), f('supabase/migrations/1.sql'), f('.github/workflows/ci.yml')], true).detail
+    expect(three).toContain('It changes sign-in, the database and CI (')
+    expect(riskCheck([f('supabase/migrations/1.sql')], true).detail).toContain('It changes the database (supabase/migrations/1.sql)')
   })
 
   it('reads copy, styles, docs and tests as low, and other code as medium', () => {

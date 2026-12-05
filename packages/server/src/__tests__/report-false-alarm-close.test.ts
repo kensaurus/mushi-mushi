@@ -49,7 +49,7 @@ beforeAll(async () => {
 beforeEach(() => {
   reportSelects.length = 0
   db = makeFakeDb({
-    projects: [{ id: P, name: 'App' }],
+    projects: [{ id: P, name: 'App', owner_id: USER }],
     reports: [
       {
         id: AUDIT,
@@ -86,8 +86,10 @@ beforeEach(() => {
     }) as typeof q.select
     return q
   }
-  const rpcResult = { data: null, error: null }
-  db.rpc = () => {
+  // project_access_role answers as the database function does: the app's owner_id is its owner.
+  db.rpc = (fn: string, args?: Record<string, unknown>) => {
+    const owner = fn === 'project_access_role' && db.table('projects').some((p) => p.id === args?.p_project_id && p.owner_id === args?.p_user_id)
+    const rpcResult = { data: owner ? 'owner' : null, error: null }
     const pending = Promise.resolve(rpcResult) as Promise<typeof rpcResult> & { maybeSingle: () => Promise<typeof rpcResult> }
     pending.maybeSingle = () => Promise.resolve(rpcResult)
     return pending as never

@@ -60,7 +60,7 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(reports: ReportRow[]) {
+async function render(reports: ReportRow[], groupCollapse = false) {
   const noop = vi.fn()
   await act(async () => {
     root.render(
@@ -79,7 +79,7 @@ async function render(reports: ReportRow[]) {
           allSelected: false,
           someSelected: false,
           dispatching: new Set<string>(),
-          groupCollapse: false,
+          groupCollapse,
           expandedGroups: new Set<string>(),
           onToggleGroup: noop,
           onToggleSelectAll: noop,
@@ -98,6 +98,17 @@ async function render(reports: ReportRow[]) {
 }
 
 describe('Bugs list on a phone', () => {
+  // Live walk 2026-12-05: "+1 similar" was plain text inside the title link. It is its own link
+  // now (a link inside a link is not valid HTML) and opens the group in the same list.
+  it('"+1 similar" is its own link that opens the group', async () => {
+    await render([row('a', { report_group_id: 'g1' }), row('b', { report_group_id: 'g1' })], true)
+    const card = container.querySelector('[data-testid="report-card-a"]')!
+    const similar = [...card.querySelectorAll('a')].find((el) => el.textContent?.trim() === '+1 similar')
+    expect(similar).toBeDefined()
+    expect(similar!.parentElement!.closest('a')).toBeNull()
+    expect(new URL(similar!.getAttribute('href')!, 'https://x.test').searchParams.get('expand')).toBe('g1')
+  })
+
   it('renders one stacked row per report, hidden from sm up, with status, severity and an action', async () => {
     await render([row('a'), row('b', { status: 'dismissed', severity: 'low' })])
     const list = container.querySelector('[data-testid="reports-card-list"]')!

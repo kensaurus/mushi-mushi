@@ -22,7 +22,8 @@
  * iteration on a single stage.
  */
 
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect, ALLOW_WRITES } from './fixtures'
 import { createClient } from '@supabase/supabase-js'
 
 const ADMIN_URL = process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464'
@@ -44,8 +45,8 @@ const LIVE_GITHUB = process.env.E2E_LIVE_GITHUB === '1'
 // seed that mints a local key from whatever value you export.
 const MUSHI_API_URL =
   process.env.MUSHI_API_URL ?? `${SUPABASE_URL}/functions/v1/api`
-const MUSHI_PROJECT_ID =
-  process.env.MUSHI_PROJECT_ID ?? '542b34e0-019e-41fe-b900-7b637717bb86'
+// No default: the id that sat here was a real app's.
+const MUSHI_PROJECT_ID = process.env.MUSHI_PROJECT_ID ?? ''
 const MUSHI_API_KEY = process.env.MUSHI_API_KEY ?? ''
 
 // A single, stable marker string so we can find the report we created
@@ -69,13 +70,16 @@ let createdReportId: string | null = null
 test.describe.configure({ mode: 'serial' })
 
 test.describe('Full PDCA dogfood', () => {
+  // It writes to the project (reports, fixes, invitations or a judge run): never against the
+  // live console. fixtures.ts › E2E_ALLOW_WRITES is for a seeded local stack.
+  test.skip(!ALLOW_WRITES, 'Writes to the project; set E2E_ALLOW_WRITES=1 against a seeded local stack')
   test.skip(
     !SUPABASE_SERVICE_KEY,
     'SUPABASE_SERVICE_ROLE_KEY must be set (service-role read-only access to the dev DB).',
   )
   test.skip(
-    !MUSHI_API_KEY,
-    'MUSHI_API_KEY must be set to the key you seeded into the local stack (see README).',
+    !MUSHI_API_KEY || !MUSHI_PROJECT_ID,
+    'MUSHI_API_KEY + MUSHI_PROJECT_ID must be set to the key and project you seeded into the local stack (see README).',
   )
 
   test('Plan — report ingest round-trips through fast-filter', async ({ request }) => {

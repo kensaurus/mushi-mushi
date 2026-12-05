@@ -108,6 +108,10 @@ export function revertLine(state: RevertState | string): string | null {
       return 'Revert PRs are off for this app.'
     case 'failed':
       return 'Mushi Mushi could not open a revert PR.'
+    case 'kept':
+      return 'No revert PR: a person read why and kept the fix.'
+    case 'needs_person':
+      return 'No revert PR: a person decides. Read why above, then revert by hand only if the fix caused it.'
     default:
       return null
   }

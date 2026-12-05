@@ -24,6 +24,8 @@ describe('QA mailbox', () => {
     expect(signInSecretFrom('Welcome to the app! Order 2026 shipped.', null)).toBeNull()
     // Two different bare numbers and no word "code": not a guess.
     expect(signInSecretFrom('Ticket 123456 and 654321', null)).toBeNull()
+    // A text part with no code must not hide the code that is only in the HTML.
+    expect(signInSecretFrom('Welcome to the app! Order 2026 shipped.', '<p>Your code is <b>482913</b></p>')).toEqual({ code: '482913' })
   })
 
   it('lists only the QA address, re-checks the recipient, and takes only mail after the request', async () => {

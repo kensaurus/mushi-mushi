@@ -1736,7 +1736,8 @@ export function renderDogfoodNarrative(params: {
   } else if (draftedFixes > 0) {
     fixes = `${draftedFixes === 1 ? '1 fix drafted' : `${draftedFixes} fixes drafted`}, ready for your review.`
   } else {
-    fixes = 'No fixes drafted yet: open one and let Mushi Mushi try.'
+    // Scoped to this area: read as page-wide it contradicted "Fixing 5" (Screens check 2026-12-05).
+    fixes = 'No fix drafted for this area yet: open one of its bugs and let Mushi Mushi try.'
   }
   const rest = `${counted} ${fixes}`
   return { lead, component, rest, text: `${lead} ${component}: ${rest}` }

@@ -31,6 +31,7 @@
  */
 
 import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
+import { isCheckConfigPath } from './check-config-paths.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
@@ -64,6 +65,10 @@ export interface QualityPolicy {
   requireScreens: boolean
   /** Extra text the app never wants in a screen change (plain substrings). */
   bannedPatterns: string[]
+  /** ADR 0116: a page that falls below this 0-10 score (from at or above it) holds the change; 0 = no floor. */
+  screensFloor: number
+  /** ADR 0116: "Mushi check" on every pull request of the app's repos. off: none; warn: posted, never blocks; block: Hold and Not checked block. */
+  prCheckMode: QualityMode
 }
 
 export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
@@ -75,11 +80,18 @@ export const QUALITY_POLICY_DEFAULTS: QualityPolicy = {
   scoreDrop: DEFAULT_SCREEN_DROP,
   requireScreens: false,
   bannedPatterns: [],
+  // An app whose row has no floor (the column not there yet, or no settings row) is an app that
+  // existed before ADR 0116: no floor, its old behaviour. New apps get DEFAULT_SCREEN_FLOOR from the
+  // column default (migration 20261205300000), and an owner sets it under Fixes > Mushi check.
+  screensFloor: 0,
+  // Off until the app's owner turns it on: no repo gets a new failing check unasked (ADR 0116).
+  prCheckMode: 'off',
 }
 
 export const QUALITY_LIMITS = {
   uiModels: { maxItems: 20, maxLength: 120, pattern: /^[A-Za-z0-9.*:_/-]{1,120}$/ },
   scoreDrop: { min: 1, max: 10 },
+  screensFloor: { min: 0, max: 9 },
   bannedPatterns: { maxItems: 30, maxLength: 120 },
 } as const
 
@@ -90,9 +102,17 @@ export const QUALITY_POLICY_FIELDS: Record<keyof QualityPolicy, string> = {
   scoreDrop: 'quality_score_drop',
   requireScreens: 'quality_require_screens',
   bannedPatterns: 'quality_banned_patterns',
+  screensFloor: 'screens_floor',
+  prCheckMode: 'pr_check_mode',
 }
 
-export const QUALITY_POLICY_COLUMNS = Object.values(QUALITY_POLICY_FIELDS).join(', ')
+/** ADR 0116's columns, read apart: a function deployed before their migration must keep the fix gate on. */
+const PR_CHECK_POLICY_FIELDS: ReadonlyArray<keyof QualityPolicy> = ['screensFloor', 'prCheckMode']
+export const QUALITY_POLICY_COLUMNS = (Object.keys(QUALITY_POLICY_FIELDS) as Array<keyof QualityPolicy>)
+  .filter((k) => !PR_CHECK_POLICY_FIELDS.includes(k))
+  .map((k) => QUALITY_POLICY_FIELDS[k])
+  .join(', ')
+export const PR_CHECK_POLICY_COLUMNS = PR_CHECK_POLICY_FIELDS.map((k) => QUALITY_POLICY_FIELDS[k]).join(', ')
 
 function stringList(v: unknown): string[] | null {
   return Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null
@@ -105,12 +125,16 @@ export function qualityPolicyFromRow(row: Record<string, unknown> | null | undef
   const models = stringList(r.quality_ui_models)?.filter((m) => QUALITY_LIMITS.uiModels.pattern.test(m)) ?? null
   const drop = typeof r.quality_score_drop === 'number' && Number.isInteger(r.quality_score_drop) && r.quality_score_drop >= 1 && r.quality_score_drop <= 10 ? r.quality_score_drop : d.scoreDrop
   const mode = QUALITY_MODES.includes(r.quality_gate_mode as QualityMode) ? (r.quality_gate_mode as QualityMode) : d.mode
+  const floor = typeof r.screens_floor === 'number' && Number.isInteger(r.screens_floor) && r.screens_floor >= 0 && r.screens_floor <= 9 ? r.screens_floor : d.screensFloor
+  const prMode = QUALITY_MODES.includes(r.pr_check_mode as QualityMode) ? (r.pr_check_mode as QualityMode) : d.prCheckMode
   return {
     mode,
     uiModels: models ?? d.uiModels,
     scoreDrop: drop,
     requireScreens: r.quality_require_screens === true,
     bannedPatterns: (stringList(r.quality_banned_patterns) ?? d.bannedPatterns).map((p) => p.trim()).filter(Boolean),
+    screensFloor: floor,
+    prCheckMode: prMode,
   }
 }
 
@@ -126,7 +150,11 @@ export function parseQualityPolicyPatch(body: unknown): { ok: true; patch: Recor
     if (typeof b.enabled !== 'boolean') return { ok: false, message: 'enabled is true or false.' }
     patch.quality_gate_mode = b.enabled ? 'block' : 'off'
   }
-  if (patch.quality_gate_mode !== undefined) {
+  if (b.prCheckMode !== undefined) {
+    if (!QUALITY_MODES.includes(b.prCheckMode as QualityMode)) return { ok: false, message: 'prCheckMode is off, warn or block.' }
+    patch.pr_check_mode = b.prCheckMode
+  }
+  if (patch.quality_gate_mode !== undefined || patch.pr_check_mode !== undefined) {
     const reason = typeof b.reason === 'string' ? b.reason.trim() : ''
     if (reason.length < 3) return { ok: false, message: "Say why you change the gate's mode (a few words). It goes to the audit log." }
     if (reason.length > 300) return { ok: false, message: 'The reason is at most 300 characters.' }
@@ -144,6 +172,11 @@ export function parseQualityPolicyPatch(body: unknown): { ok: true; patch: Recor
     const n = Number(b.scoreDrop)
     if (!Number.isInteger(n) || n < QUALITY_LIMITS.scoreDrop.min || n > QUALITY_LIMITS.scoreDrop.max) return { ok: false, message: 'scoreDrop is 1 to 10 points.' }
     patch.quality_score_drop = n
+  }
+  if (b.screensFloor !== undefined) {
+    const n = Number(b.screensFloor)
+    if (!Number.isInteger(n) || n < QUALITY_LIMITS.screensFloor.min || n > QUALITY_LIMITS.screensFloor.max) return { ok: false, message: 'screensFloor is 0 (no floor) to 9.' }
+    patch.screens_floor = n
   }
   if (b.requireScreens !== undefined) {
     if (typeof b.requireScreens !== 'boolean') return { ok: false, message: 'requireScreens is true or false.' }
@@ -320,6 +353,16 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
   { test: hasWord(PERMISSION_WORDS), what: 'permissions' },
   { test: hasWord(SECRET_WORDS), what: 'secrets' },
   { test: hasWord(PAYMENT_WORDS), what: 'payments' },
+  // 2026-12-05: config that can silence a check, or carries security headers,
+  // access rules or server code, ships only with a person's eye on it.
+  {
+    test: (p) => isCheckConfigPath(p),
+    what: 'checks and build config',
+  },
+  { re: /(^|\/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.c?js|bunfig\.toml)$/i, what: 'dependencies' },
+  { re: /(^|\/)(next\.config\.[cm]?[jt]s|middleware\.[cm]?[jt]s|_headers|_redirects)$|^(?:[^/]+\/){0,2}(?:src\/)?proxy\.[cm]?[jt]s$/i, what: 'security headers' },
+  { re: /(^|\/)(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json)$/i, what: 'access rules' },
+  { re: /(^|\/)supabase\/functions\//i, what: 'server functions' },
   {
     re: /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]+\.tf|config\.toml|vercel\.json|netlify\.toml|wrangler\.toml|firebase\.json|capacitor\.config\.[cm]?[jt]s(on)?|AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|app\.json|eas\.json)$|(^|\/)\.env[^/]*$/i,
     what: 'deploy and app configuration',
@@ -597,8 +640,8 @@ export function screensCheck(pair: readonly PairPage[] | null, ui: boolean, poli
         : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
     }
   }
-  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop })
-  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, scoreDrop: policy.scoreDrop, noise: JUDGE_NOISE }
+  const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor })
+  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE }
   // Not compared is never a pass: a page Mushi could not compare asks a person (lead, 2026-12-04).
   const status = r.verdict === 'hold' ? 'fail' : r.verdict === 'ship' ? 'pass' : 'needs_person'
   return { id: 'screens', status, label: r.line, detail: r.detail, evidence }

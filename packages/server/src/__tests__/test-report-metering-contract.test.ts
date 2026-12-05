@@ -40,4 +40,12 @@ describe('console test report metering', () => {
     expect(quotaAt).toBeGreaterThan(-1)
     expect(quotaAt).toBeLessThan(ingestAt)
   })
+
+  it('marks its report as the test sample and is the caller ingest lets keep the mark', () => {
+    // ingestReport drops metadata.source 'admin_test_report' unless the caller
+    // passes skipAntiGaming, so this route needs both or its sample loses the mark.
+    const call = handler.slice(0, handler.indexOf('});', ingestAt))
+    expect(call).toContain("metadata: { source: 'admin_test_report', userId }")
+    expect(handler.slice(ingestAt, handler.indexOf('});', ingestAt))).toContain('skipAntiGaming: true')
+  })
 })

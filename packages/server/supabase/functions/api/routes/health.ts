@@ -8,6 +8,7 @@ import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { triggerClassification } from '../helpers.ts';
 import { recoverStranded, recoverSummary } from '../queue-actions.ts';
+import { loadScheduledJobs, scheduledJobCounts } from '../../_shared/scheduled-jobs.ts';
 
 export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -178,7 +179,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       'data-retention': 60 * 24,
     };
 
-    const [llmStats, cronRes, lastCallRes] = await Promise.all([
+    const [llmStats, cronRes, lastCallRes, jobViews] = await Promise.all([
       // Exact window totals (was: newest 500 rows, counted as the total).
       loadLlmWindowStats(db, [pid], since).catch((err: unknown) => err as Error),
       // Latest row per job (migration 20260923000000). The previous read —
@@ -198,6 +199,9 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      // Every job in the pg_cron catalog, one status each (_shared/scheduled-jobs.ts). The
+      // three KNOWN_JOBS below only stand in when the catalog cannot be read.
+      loadScheduledJobs(db),
     ]);
 
     if (llmStats instanceof Error) {
@@ -216,7 +220,17 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     let cronWarnCount = 0;
     let cronHealthyCount = 0;
 
-    for (const job of KNOWN_JOBS) {
+    let cronJobCount: number = KNOWN_JOBS.length;
+    if (jobViews) {
+      // The banner counts what the Scheduled jobs list shows (2026-12-05: it counted three jobs
+      // and said OK while the catalog held 79). Failed or stopped → red; late or unanswered → amber.
+      const counts = scheduledJobCounts(jobViews);
+      cronJobCount = counts.total;
+      cronHealthyCount = counts.ok;
+      cronErrorCount = counts.failed;
+      cronStaleCount = counts.needsLook;
+    }
+    for (const job of jobViews ? [] : KNOWN_JOBS) {
       const jobRuns = cronRows.filter((r) => r.job_name === job);
       const lastRun = jobRuns[0];
       const lastStatus = lastRun?.status ?? null;
@@ -264,8 +278,8 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       topPriority = 'cron_stale';
       topPriorityLabel =
         cronStaleCount === 1
-          ? 'A scheduled job missed its expected run time — open Cron to see which one and when it last ran.'
-          : `${cronStaleCount} scheduled jobs missed their expected run time — open Cron to inspect each one.`;
+          ? 'A scheduled job needs a look: it is late or its last call got no answer. Open Cron to see which one.'
+          : `${cronStaleCount} scheduled jobs need a look: late or no answer. Open Cron to see which ones.`;
       topPriorityTo = scoped('/health?tab=cron');
     } else if (totalCalls === 0) {
       topPriority = 'idle';
@@ -299,7 +313,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
         p95LatencyMs,
         // False while latency is computed from the newest calls only.
         latencyExact,
-        cronJobCount: KNOWN_JOBS.length,
+        cronJobCount,
         cronHealthyCount,
         cronErrorCount,
         cronStaleCount,
@@ -471,9 +485,12 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     // is ~40 minutes — judge-batch (nightly), intelligence-report (weekly)
     // and data-retention (daily) never made it in and the console reported
     // all three as "never run" while they ran on schedule.
-    const [{ data: latestRows }, { data: runs }] = await Promise.all([
+    const [{ data: latestRows }, { data: runs }, jobs] = await Promise.all([
       db.from('cron_runs_latest').select('job_name, status, started_at'),
       db.from('cron_runs').select('*').order('started_at', { ascending: false }).limit(100),
+      // Every scheduled job in the pg_cron catalog with one status word, its last run and the
+      // reason (_shared/scheduled-jobs.ts). null = the catalog could not be read.
+      loadScheduledJobs(db),
     ]);
 
     const byJob: Record<
@@ -567,7 +584,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       }
     }
 
-    return c.json({ ok: true, data: { byJob, recent: rowsOrEmpty.slice(0, 30) } });
+    return c.json({ ok: true, data: { byJob, jobs, recent: rowsOrEmpty.slice(0, 30) } });
   });
 
   // Wave T.5.8a: unified chart-annotation feed. Reads the admin_chart_events

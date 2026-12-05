@@ -18,16 +18,13 @@ const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
-  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
   { file: 'modernization-health-super', register: 'registerModernizationHealthSuperRoutes', count: 9 },
   { file: 'qa-coverage', register: 'registerQaCoverageRoutes', count: 9 },
   { file: 'fullstack-audit', register: 'registerFullstackAuditRoutes', count: 2 },
   { file: 'pipeline', register: 'registerPipelineRoutes', count: 3 },
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
-  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
-  { file: 'ops', register: 'registerOpsRoutes', count: 10 },
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
   // Moved from api-loop for its size budget (2026-12-04).
@@ -44,6 +41,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
   { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 7 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
+  // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
+  { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
@@ -101,14 +100,26 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze),
-  // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship).
-  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 10 },
+  // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship),
+  // + ADR 0117 POST /v1/admin/quality/held-reverts (Keep the fix on a revert Mushi held for a person).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 1 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
+  // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
+  { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
+  { file: 'ops', register: 'registerOpsRoutes', count: 11 },
+  // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
+  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
+  // 2026-12-05 api-ext at its budget -> api-more: the design CI push, portfolio resources, recipe drift.
+  { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
+  // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
+  { file: 'mcp-admin', register: 'registerMcpAdminRoutes', count: 8 },
+  { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -131,6 +142,18 @@ describe('route groups that run in api-more', () => {
       expect(more).toContain(`${g.register}(app)`)
     })
   }
+
+  it('api forwards the whole /v1/admin/costs prefix to api-more, and only api-more registers it (2026-12-05)', () => {
+    const src = fn('api/routes/costs.ts')
+    expect(src).toContain("parent.route('/v1/admin/costs', r)")
+    expect([...src.matchAll(/\br\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]).sort()).toEqual(['/', '/price-override', '/reconciliation', '/stats', '/summary'])
+    expect(api).toContain("forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*'])")
+    expect(otherPatterns.some((p) => p.startsWith('/v1/admin/costs'))).toBe(false)
+    expect(api).not.toContain('registerCostsRoutes(app)')
+    expect(ext).not.toContain('registerCostsRoutes(app)')
+    expect(loop).not.toContain('registerCostsRoutes(app)')
+    expect(more).toContain('registerCostsRoutes(app)')
+  })
 
   it('the forward to api-more signs the caller IP like the other forwards', () => {
     expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more'/)

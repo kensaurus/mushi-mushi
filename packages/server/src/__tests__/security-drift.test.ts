@@ -21,6 +21,7 @@ import {
 } from '../../supabase/functions/_shared/security-check/drift.ts'
 import { finalizeFindings, parseOverrides } from '../../supabase/functions/_shared/security-check/check.ts'
 import { decideFindings } from '../../supabase/functions/_shared/security-check/decide.ts'
+import { driftConfirmBlocks, driftRemovalAwaitingConfirm } from '../../supabase/functions/_shared/security-check/drift-confirm.ts'
 import { MAX_MIGRATION_BYTES, MAX_MIGRATION_FILES, readRepoMigrations, type RepoReaderDeps } from '../../supabase/functions/_shared/security-check/drift-repo.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
@@ -355,7 +356,7 @@ describe('keep or remove, per object', () => {
       expect(r.description).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
     }
     check(db.table('reports')[0]!)
-    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: unknown; person_only: boolean } }).security_check).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'], reason: 'Nothing calls it any more', by: 'user-1' } })
+    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: unknown; person_only: boolean } }).security_check).toMatchObject({ person_only: true, remove: { objects: ['public.execute_sql'], reason: 'Nothing calls it any more', by: 'user-1', confirmed: true } })
     // The next scan redraws the draft from the live catalog: the choice stays.
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
     check(db.table('reports')[0]!)
@@ -365,20 +366,96 @@ describe('keep or remove, per object', () => {
     expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).not.toMatch(/^drop function/m)
   })
 
-  it('two apps on one Supabase project: a scan never drops a live-only object, even one a person chose to remove before', async () => {
+  describe('two apps on one Supabase project (drift-owner.ts)', () => {
     const OTHER = '1000000d-0000-4000-8000-000000000000'
+    const ORG = '0000000a-0000-4000-8000-000000000000'
+    const fn = (name: string, oid: string) => ({ name, args: '', oid, def: DEF.replaceAll('grant_admin(uid uuid)', `${name}()`), grantees: ['service_role'] })
+    // App A declares app_a_*; app B declares app_b_*, including app_b_report.
+    const repoOf = (names: string[]) => ({ ok: true as const, repo: 'acme/x', sha: SHA, files: [{ path: 'supabase/migrations/1.sql', text: names.map((n) => `create function public.${n}() returns void language sql security definer as $$ select 1 $$;`).join('\n') }] })
+    const A = repoOf(['app_a_one', 'app_a_two', 'app_a_three'])
+    const B = repoOf(['app_b_one', 'app_b_two', 'app_b_three', 'app_b_report'])
+    // Live: A's hand-made function, B's own (declared by B), a tool's object, a shared helper, and A's declared one.
+    const LIVE: Live = { policies: [{ schema: 'public', table: 'hear_hear_notes', name: 'Users can read own notes' }], definers: [fn('app_a_hand_made', '1'), fn('app_b_report', '2'), fn('kensaurus_wallet_check', '3'), fn('grant_admin', '4'), fn('app_a_one', '5')] }
+    const twoApps = (otherRepo: typeof B | null) => {
+      const db = seed({ projects: [{ id: P, name: 'app-a', organization_id: ORG }, { id: OTHER, name: 'app-b', organization_id: ORG }] })
+      db.table('project_settings').push({ project_id: OTHER, supabase_project_ref: REF })
+      const d = deps(LIVE, A)
+      d.repoMigrations = async (_db, id) => (id === P ? A : otherRepo ?? { ok: false as const, reason: 'No GitHub repo is connected.' })
+      return { db, d }
+    }
+    const reportOf = (db: FakeDb) => db.table('reports').find((r) => (r.environment as { securityCheck?: { ruleId?: string } }).securityCheck?.ruleId === 'live_only')!
+
+    it("offers only A's own object for removal; B's object is left out; the rest are listed, never in the draft", async () => {
+      const { db, d } = twoApps(B)
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      const r = reportOf(db)
+      const sc = (r.environment as { securityCheck: { migration: string; facts: Record<string, unknown> } }).securityCheck
+      expect(driftChoices(sc.migration).map((c) => c.target)).toEqual(['public.app_a_hand_made'])
+      // No block, so no drop line and no write-down line, for anything that is not A's own.
+      for (const other of ['app_b_report', 'kensaurus_wallet_check', 'grant_admin', 'hear_hear_notes']) expect(sc.migration).not.toContain(other)
+      expect(sc.facts).toMatchObject({ sharedWith: ['app-b'], owned: ['public.app_a_hand_made'], excludedCount: 1, unclaimedCount: 3, ownerNote: null })
+      expect(sc.facts.unclaimed).toEqual(['public.hear_hear_notes.Users can read own notes', 'public.kensaurus_wallet_check', 'public.grant_admin'])
+      expect(JSON.stringify(sc.facts)).not.toContain('app_b_report')
+      // Removing an unclaimed object is refused; A's own can be removed.
+      const no = await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [r.id as string], reason: 'x', until: null, objects: ['public.grant_admin'], sharedLine: 'Shared.' }, NOW)
+      expect('results' in no && no.results[0]!.outcome).toBe('skipped')
+      expect(reportOf(db).description).not.toMatch(/^drop /m)
+      const yes = await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [r.id as string], reason: 'unused', until: null, objects: ['public.app_a_hand_made'], sharedLine: 'Shared.' }, NOW)
+      expect('results' in yes && yes.results[0]!.outcome).toBe('chosen')
+      expect(reportOf(db).description).toMatch(/^drop function if exists public\.app_a_hand_made\(\);$/m)
+      expect((reportOf(db).description as string).match(/^drop /gm)).toHaveLength(1)
+    })
+
+    it("B's repo cannot be read: nothing is A's own, nothing is in the draft, and the finding says why", async () => {
+      const { db, d } = twoApps(null)
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      const sc = (reportOf(db).environment as { securityCheck: { migration: string | null; facts: Record<string, unknown> } }).securityCheck
+      expect(sc.migration ?? '').not.toContain('-- object:')
+      expect(sc.facts.owned).toEqual([])
+      expect(sc.facts.ownerNote).toBe('Mushi could not read the migrations of app-b, which uses this database too.')
+      expect(sc.facts.unclaimedCount).toBe(5)
+    })
+
+    it('an app in another workspace on the same project is never read: fail closed', async () => {
+      const { db, d } = twoApps(B)
+      db.table('projects').find((p) => p.id === OTHER)!.organization_id = 'other-org'
+      let readOther = false
+      const inner = d.repoMigrations!
+      d.repoMigrations = async (x, id) => { if (id === OTHER) readOther = true; return inner(x, id) }
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      expect(readOther).toBe(false)
+      const sc = (reportOf(db).environment as { securityCheck: { facts: Record<string, unknown> } }).securityCheck
+      expect(sc.facts.owned).toEqual([])
+      expect(String(sc.facts.ownerNote)).toContain('an app in another workspace')
+    })
+  })
+
+  it('a removal saved before the Security page asked again is not applied, and every dispatch reads it as waiting', async () => {
     const db = seed()
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'manual')
     const rep = db.table('reports')[0]!
-    await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'chosen before the other app connected', until: null, objects: ['public.execute_sql'] }, NOW)
-    expect((db.table('reports')[0]!.environment as { securityCheck: { migration: string } }).securityCheck.migration).toContain('| remove')
-    // Another app connects the same Supabase project: its objects live there too.
-    db.table('project_settings').push({ project_id: OTHER, supabase_project_ref: REF })
+    // A plan saved before hotfix #1387: no `confirmed`.
+    rep.custom_metadata = { security_check: { person_only: true, remove: { objects: ['public.execute_sql'], reason: 'old plan', at: '2026-12-04', by: 'user-1' } } }
+    rep.environment = { securityCheck: { ...(rep.environment as { securityCheck: Record<string, unknown> }).securityCheck, migration: setDriftChoices((rep.environment as { securityCheck: { migration: string } }).securityCheck.migration, new Set(['public.execute_sql'])) } }
+    expect(driftRemovalAwaitingConfirm(rep)).toEqual(['public.execute_sql'])
+    expect((await driftConfirmBlocks(db as never, [rep.id as string])).get(rep.id as string)).toBe('Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql.')
+    // The next scan redraws the draft without the unconfirmed drop; the plan stays, still waiting.
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
-    const r = db.table('reports')[0]!
-    const m = (r.environment as { securityCheck: { migration: string } }).securityCheck.migration
-    expect(driftChoices(m).map((c) => c.choice)).toEqual(['keep', 'keep'])
-    expect(r.description).not.toMatch(/^drop /m)
+    const after = db.table('reports')[0]!
+    expect(driftChoices((after.environment as { securityCheck: { migration: string } }).securityCheck.migration).map((c) => c.choice)).toEqual(['keep', 'keep'])
+    expect(after.description).not.toMatch(/^drop /m)
+    expect(driftRemovalAwaitingConfirm(after)).toEqual(['public.execute_sql'])
+    // Confirmed on the Security page (decide is console-only): no longer waiting, and the drop is back.
+    await decideFindings(db as never, P, 'user-1', { action: 'remove', reportIds: [rep.id as string], reason: 'checked again', until: null, objects: ['public.execute_sql'] }, NOW)
+    expect((db.table('reports')[0]!.custom_metadata as { security_check: { remove: { confirmed: boolean } } }).security_check.remove.confirmed).toBe(true)
+    expect(driftRemovalAwaitingConfirm(db.table('reports')[0]!)).toBeNull()
+    expect((await driftConfirmBlocks(db as never, [rep.id as string])).size).toBe(0)
+    await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
+    expect(db.table('reports')[0]!.description).toMatch(/^drop function if exists public\.execute_sql\(sql text\);$/m)
+    // Not a drift report, or a read error: never a false pass.
+    expect(driftRemovalAwaitingConfirm({ environment: { securityCheck: { ruleId: 'rls_off_exposed' } }, custom_metadata: rep.custom_metadata })).toBeNull()
+    const broken = makeFakeDb({} as never, { failRead: () => ({ code: 'XX000', message: 'down' }) })
+    expect((await driftConfirmBlocks(broken as never, ['r1'])).get('r1')).toContain('could not check')
   })
 
   it('a scan that closes or notes the report keeps person_only and the choice: an API accept that lapses, a merged fix not applied', async () => {

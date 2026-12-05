@@ -149,7 +149,7 @@ describe('Screens with an out-of-date check', () => {
     }
     state.data = scorecard({ run: run(started), fixesSince: { count: 5, latestAt: null }, causes: [fixedCause] })
     mount()
-    expect(byTest('screens-stale')!.textContent).toContain('Your last check is 1 day old, and 1 of its problems was fixed since.')
+    expect(byTest('screens-stale')!.textContent).toContain('Your last check is from yesterday, and 1 of its problems was fixed since.')
   })
 })
 

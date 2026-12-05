@@ -10,7 +10,10 @@
  *            - the AI and agents scan (ADR 0101), from api-loop;
  *            - endpoint probes (ADR 0107), from api-ext.
  *          Also groups moved for the same budgets: the quality gate (ADR 0102,
- *          from api-ext), lessons and clusters and content quality (from api).
+ *          from api-ext), lessons and clusters and content quality (from api),
+ *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
+ *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
+ *          2026-12-05).
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -37,7 +40,15 @@ import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
+import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
+import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
+import { registerCostsRoutes } from '../api/routes/costs.ts'
+import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
+import { registerOpsRoutes } from '../api/routes/ops.ts'
+import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
+import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
+import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 
 ensureSentry('api-more')
 
@@ -64,9 +75,28 @@ registerContentQualityRoutes(app)
 
 // Reading a Cursor key's usage meter on or off (ADR 0109).
 registerByokUsageMeterRoutes(app)
+// Use the Supabase token saved for another app in this workspace (ADR 0115).
+registerSupabaseTokenReuseRoutes(app)
 
 // The codebase diagram and its public page: moved from api-loop at its upload budget (2026-12-05).
 registerRepoDiagramRoutes(app)
+// The Ops hub (docs/execplans/ops-hub-slack.md, ADR 0120): app events, the console feed and settings,
+// the ops key and the team's Slack bot. Moved from api-ext on 2026-12-05 for its upload budget.
+registerOpsRoutes(app)
+// Codebase Atlas (ask, tour, domains, knowledge): moved from api-ext at its upload budget (2026-12-05).
+registerCodebaseUnderstandRoutes(app)
+// The Costs page: moved from api at its upload budget (2026-12-05).
+registerCostsRoutes(app)
+
+// "Mushi check" on every pull request (ADR 0116).
+registerPrCheckRoutes(app)
+
+// The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
+registerRecipeIngestRoutes(app)
+
+// Moved from api at its upload budget (2026-12-05): MCP usage and org keys, the in-app assistant.
+registerMcpAdminRoutes(app)
+registerSdkAssistantRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

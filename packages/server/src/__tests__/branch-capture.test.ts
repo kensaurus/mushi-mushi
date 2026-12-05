@@ -23,7 +23,7 @@ vi.mock('../../supabase/functions/_shared/screens-capture-plan.ts', () => ({
 }))
 
 import { pagesForDiff, readBranchCaptureProgress, routeOfFile, newBranchCaptureProgress, branchCaptureClaimTarget } from '../../supabase/functions/_shared/branch-capture.ts'
-import { queueBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
+import { queueBranchCapture, queuePrBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
 import { claimCapture } from '../../supabase/functions/api/routes/work-capture.ts'
 
 const P = '1000000b-0000-4000-8000-000000000001'
@@ -51,13 +51,24 @@ describe('pages a diff touches', () => {
 
 describe('the queued plan', () => {
   it('reads a well-formed plan and refuses a malformed one (never claimed)', () => {
-    const p = newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/', '/settings'], serveCommand: 'npm run dev -- --port {port}', signIn: null })
+    const p = newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/', '/settings'], serveCommand: 'npm run dev -- --port {port}', signIn: null })
     expect(readBranchCaptureProgress(p)).toMatchObject({ head_sha: HEAD, pages: [{ path: '/' }, { path: '/settings' }] })
     expect(readBranchCaptureProgress({ ...p, head_sha: 'nope' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, repo: 'acme/app; rm -rf' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, serve_command: '' })).toBeNull()
     expect(readBranchCaptureProgress({ ...p, kind: 'worker_capture' })).toBeNull()
     expect(branchCaptureClaimTarget({ local_run_id: 'r1' }, p, null)).toMatchObject({ runId: 'r1', platform: 'branch', repo: 'acme/app', headSha: HEAD, serveCommand: 'npm run dev -- --port {port}', account: null })
+  })
+
+  it("a pull request's Mushi check is a subject too (ADR 0116): exactly one subject, never both or none", () => {
+    const pr = newBranchCaptureProgress({ subject: { prCheckId: 'chk-1' }, headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'feature', paths: ['/'], serveCommand: 'npm run dev', signIn: null })
+    expect(pr).toMatchObject({ fix_attempt_id: null, pr_check_id: 'chk-1' })
+    expect(readBranchCaptureProgress(pr)).toMatchObject({ fix_attempt_id: null, pr_check_id: 'chk-1', head_sha: HEAD })
+    expect(readBranchCaptureProgress({ ...pr, fix_attempt_id: 'fix-1' })).toBeNull()
+    expect(readBranchCaptureProgress({ ...pr, pr_check_id: null })).toBeNull()
+    // A plan written before ADR 0116 has no pr_check_id: still a fix's capture.
+    const { pr_check_id: _drop, ...old } = newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: null, repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: null })
+    expect(readBranchCaptureProgress(old)).toMatchObject({ fix_attempt_id: 'fix-1', pr_check_id: null })
   })
 
   it('a standing grant counts only while it lasts; a PR address names the repo', () => {
@@ -106,6 +117,31 @@ describe('queueBranchCapture', () => {
   })
 })
 
+describe('queuePrBranchCapture (ADR 0116)', () => {
+  let db: FakeDb
+  beforeEach(() => {
+    db = makeFakeDb({ project_settings: [{ project_id: P, screens_serve_command: 'npm run dev -- --port {port}', screens_signin_grant_until: null, screens_signin_grant_by: null, ux_scorecard_viewport: null }], ux_runs: [] }, { autoId: true })
+  })
+  const queue = (over: Record<string, unknown> = {}) =>
+    queuePrBranchCapture(db as never, { projectId: P, prCheckId: 'chk-1', repo: 'acme/app', branch: 'feature', headSha: HEAD, baseRef: 'main', files: ['app/settings/page.tsx'], requestedBy: null, now: NOW, ...over })
+
+  it("queues a pull request's capture by its check, and reuses it for the same head", async () => {
+    expect(await queue()).toMatchObject({ ok: true, created: true })
+    const row = db.table('ux_runs')[0]!
+    expect(row).toMatchObject({ device: 'Pull request (base and head)', branch: 'feature' })
+    expect(row.current_progress).toMatchObject({ kind: 'branch_capture', fix_attempt_id: null, pr_check_id: 'chk-1', head_sha: HEAD, base_ref: 'main' })
+    expect(await queue()).toMatchObject({ ok: true, created: false, uxRunId: row.id })
+  })
+
+  it('Check again (retryFailed) never reuses a capture that failed; the webhook path does', async () => {
+    await queue()
+    db.table('ux_runs')[0]!.status = 'failed'
+    expect(await queue()).toMatchObject({ ok: true, created: false })
+    expect(await queue({ retryFailed: true })).toMatchObject({ ok: true, created: true })
+    expect(db.table('ux_runs')).toHaveLength(2)
+  })
+})
+
 describe('claiming a branch capture', () => {
   let db: FakeDb
   const queued = (over: Record<string, unknown> = {}) => ({
@@ -119,7 +155,7 @@ describe('claiming a branch capture', () => {
     claim_id: null,
     account_granted_by: null,
     account_grant_until: null,
-    current_progress: newBranchCaptureProgress({ fixAttemptId: 'fix-1', headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: 'standing' }),
+    current_progress: newBranchCaptureProgress({ subject: { fixAttemptId: 'fix-1' }, headSha: HEAD, baseRef: 'main', repo: 'acme/app', branch: 'b', paths: ['/'], serveCommand: 'npm run dev', signIn: 'standing' }),
     ...over,
   })
   const lane = { id: 'lane-1', project_id: P }

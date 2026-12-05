@@ -131,13 +131,22 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   if (data.running) return { text: 'Scanning your repo now. The result appears here when it finishes.', tone: 'info' }
   if (data.lastProblem) return { text: `The last scan did not finish: ${data.lastProblem.error ?? data.lastProblem.status}.`, tone: 'warn' }
   if (!data.lastRun) {
-    return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the CLI in your repo.' : `Not scanned yet. Connect GitHub, or run ${CLI_COMMAND} in your repo.`, tone: 'info' }
+    // No command in a status line (2026-12-05): the AI and agents section shows it once, under a disclosure.
+    return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the scan in your own CI.' : 'Not scanned yet. Connect GitHub, or run the scan in your own CI.', tone: 'info' }
   }
   const active = activeAiFindings(data.findings ?? [])
   const high = active.filter((f) => f.severity === 'high').length
   const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
   return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
+}
+
+/**
+ * A not-checked line without its "Run <command> in CI" sentence: the section shows the command once
+ * (live walk 2026-12-05: the same command three times on the Security page).
+ */
+export function withoutScanCommand(text: string): string {
+  return text.split(/(?<=\.)\s+/).filter((s) => !s.includes(CLI_COMMAND)).join(' ')
 }
 
 /** Where and how much the latest run read, and whether each scanner read everything. */

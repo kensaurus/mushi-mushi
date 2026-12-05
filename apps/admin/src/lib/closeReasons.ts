@@ -17,7 +17,7 @@
 export interface CloseReason {
   value: string
   label: string
-  /** Needs the report grouped under its canonical one first (report page only). */
+  /** Needs the other report named, or the report grouped under it (report page only). */
   needsGroup?: boolean
 }
 
@@ -29,6 +29,32 @@ export const CLOSE_REASONS: readonly CloseReason[] = [
   { value: 'spam', label: 'Spam (reporter is not told)' },
   { value: 'false_alarm', label: 'Test or false alarm (nobody is told)' },
 ]
+
+/**
+ * "Anything to add?" in the close picker: optional words kept as a team note
+ * with the close (server: PATCH `closed_note`, bulk `note`; it saves them as
+ * "Why it was closed: …"). The reporter never sees it.
+ */
+export const CLOSE_NOTE_MAX = 1000
+
+/** The PATCH field for the note, or nothing when it is blank. */
+export function closeNoteField(note: string): Record<string, string> {
+  const text = note.trim()
+  return text ? { closed_note: text } : {}
+}
+
+/**
+ * "Same as which report?": the other report's id, from a pasted id or console
+ * link (…/reports/<id>), or null. The server groups the closed report under it
+ * (PATCH `duplicate_of`), so a report the dedup never grouped can still close
+ * as a duplicate (triage 2026-12-05: the picker said "group it first" and
+ * nothing in the console could group a report).
+ */
+export function duplicateOfId(text: string, selfId?: string): string | null {
+  const m = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  const id = m ? m[0].toLowerCase() : null
+  return id && id !== selfId?.toLowerCase() ? id : null
+}
 
 /** Reasons a list or bulk close can offer without looking at each report. */
 export const QUICK_CLOSE_REASONS: readonly CloseReason[] = CLOSE_REASONS.filter((r) => !r.needsGroup)

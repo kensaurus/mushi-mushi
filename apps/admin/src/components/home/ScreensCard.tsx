@@ -29,7 +29,8 @@ export function screensHomeLine(data: Pick<UxScorecardData, 'run' | 'summary'> |
 }
 
 export function ScreensCard({ projectId }: { projectId: string }) {
-  const q = usePageData<UxScorecardData>(`/v1/admin/projects/${projectId}/ux-scorecard`)
+  // lite=1: the headline check only (its stored typical score and screen count); the full read is for Screens.
+  const q = usePageData<UxScorecardData>(`/v1/admin/projects/${projectId}/ux-scorecard?lite=1`)
   const line = screensHomeLine(q.data)
   if (!line) return null
   return (

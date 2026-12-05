@@ -167,3 +167,37 @@ describe('jobs after the publish', () => {
     assert.match(text, /scripts\/generate-release-sboms\.mjs/)
   })
 })
+
+describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
+  const step = (name) => {
+    const at = release.indexOf(`- name: ${name}`)
+    assert.ok(at > 0, `step "${name}" not found`)
+    const next = release.indexOf('\n      - ', at + 1)
+    return release.slice(at, next === -1 ? undefined : next)
+  }
+  const pkg = JSON.parse(read('package.json'))
+  const config = JSON.parse(read('.changeset/config.json'))
+
+  it('a stable release still goes to latest, with no custom dist-tag', () => {
+    assert.match(pkg.scripts.release, /&& changeset publish$/)
+    assert.doesNotMatch(release, /NPM_PUBLISH_TAG/)
+  })
+
+  it('a soak build is X.Y.Z-next.<datetime> on the next dist-tag, never committed or tagged', () => {
+    assert.deepEqual(config.snapshot, { useCalculatedVersion: true, prereleaseTemplate: '{tag}.{datetime}' })
+    assert.match(pkg.scripts['release:next'], /^changeset version --snapshot next && .*&& changeset publish --tag next --no-git-tag$/)
+    const s = step('Publish the soak build to next')
+    assert.match(s, /\n {8}if: steps\.changesets\.outputs\.hasChangesets == 'true'\n/)
+    assert.match(s, /git checkout --force "\$GITHUB_SHA"/)
+    assert.match(s, /node scripts\/npm-soak\.mjs --changed "\$BEFORE"/)
+    assert.match(s, /pnpm release:next/)
+    assert.ok(release.indexOf('- name: Publish the soak build to next') > release.indexOf('publish: pnpm release'))
+  })
+
+  it('latest waits for the 48 h soak, checked before anything publishes', () => {
+    const s = step('Refuse latest before the 48 h soak')
+    assert.match(s, /node scripts\/npm-soak\.mjs --check/)
+    assert.match(s, /NPM_SOAK_OVERRIDE: \$\{\{ vars\.NPM_SOAK_OVERRIDE \}\}/)
+    assert.ok(release.indexOf('- name: Refuse latest before the 48 h soak') < release.indexOf('publish: pnpm release'))
+  })
+})

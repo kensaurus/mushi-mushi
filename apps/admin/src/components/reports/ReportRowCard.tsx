@@ -26,6 +26,7 @@ import { LowConfidenceChip, TableSeverityCell } from './ReportMetricCells'
 import { closedRowAction } from './reportRowAction'
 import { reportRowIntent } from '../../lib/actionIntent'
 import { variantChip } from './reportDisplayRows'
+import { SimilarReportsLink } from './SimilarReportsLink'
 import { formatRelative, rowOffersFix, severityStripeClass, type ReportRow } from './types'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { reportDetailPath } from '../../lib/reportUrl'
@@ -41,6 +42,9 @@ interface Props {
   variantCount?: number
   /** Apps the group spans (canonical rows only). */
   appCount?: number
+  /** The group's `expand=` key: makes "+N similar" a link that opens the group. */
+  groupKey?: string
+  expanded?: boolean
   onToggleSelect: () => void
   onOpen: () => void
   onDispatchFix: () => void
@@ -48,7 +52,7 @@ interface Props {
   dispatchScopeNote?: string | null
 }
 
-function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCount, appCount = 1, onToggleSelect, onOpen, onDispatchFix, preflight, dispatchScopeNote = null }: Props) {
+function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCount, appCount = 1, groupKey, expanded = false, onToggleSelect, onOpen, onDispatchFix, preflight, dispatchScopeNote = null }: Props) {
   const activeProjectId = useActiveProjectId()
   const detailPath = reportDetailPath(row.id, activeProjectId)
   const rawTitle = row.title ?? row.summary ?? row.description
@@ -86,12 +90,16 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
           <Link to={detailPath} className="line-clamp-3 text-sm font-medium leading-snug text-fg hover:underline" title={title}>
             <ReportSourceTag report={row} className="mr-1.5 align-middle" />
             {title}
-            {variantCount && variantCount > 1 ? (
+            {variantCount && variantCount > 1 && !groupKey ? (
               <span className="ml-1 whitespace-nowrap text-2xs font-normal text-fg-muted" title={variantChip(variantCount, appCount).tooltip}>
                 {variantChip(variantCount, appCount).label}
               </span>
             ) : null}
           </Link>
+          {/* Its own link, under the title: a link inside the title link is not valid HTML. */}
+          {variantCount && variantCount > 1 && groupKey ? (
+            <SimilarReportsLink groupKey={groupKey} variantCount={variantCount} appCount={appCount} expanded={expanded} className="-ml-1.5" />
+          ) : null}
           <ReportRowMeta row={row} />
           <div className="flex min-w-0 items-end gap-2">
             <div className="min-w-0 flex-1">

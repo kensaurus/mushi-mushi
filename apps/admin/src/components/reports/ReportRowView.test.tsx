@@ -235,3 +235,55 @@ describe('ReportRowView sample reports', () => {
     expect(tag()?.textContent).toBe('☐Setup task')
   })
 })
+
+// Live walk 2026-12-05: "+1 similar" was plain text. It now links to the same list with that
+// group opened (`expand=`), which lists exactly the reports it counts.
+describe('ReportRowView "+N similar"', () => {
+  async function renderGrouped(expanded: boolean, entry = '/reports?status=all') {
+    await act(async () => {
+      root.render(
+        createElement(
+          MemoryRouter,
+          { initialEntries: [entry] },
+          createElement('table', null, createElement('tbody', null,
+            createElement(ReportRowView, {
+              row: ROW,
+              index: 0,
+              isSelected: false,
+              isCursor: false,
+              variantCount: 2,
+              groupKey: 'g-1',
+              expanded,
+              onToggleGroup: vi.fn(),
+              onToggleSelect: vi.fn(),
+              onFocus: vi.fn(),
+              onOpen: vi.fn(),
+              onCopyLink: vi.fn(),
+              onDismiss: vi.fn(),
+              onDispatchFix: vi.fn(),
+            }),
+          )),
+        ),
+      )
+    })
+  }
+  const similar = () => Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === '+1 similar')
+
+  it('is a link that opens the group, keeping the other filters', async () => {
+    await renderGrouped(false)
+    const link = similar()
+    expect(link).toBeDefined()
+    const href = new URL(link!.getAttribute('href')!, 'https://x.test')
+    expect(href.pathname).toBe('/reports')
+    expect(href.searchParams.get('expand')).toBe('g-1')
+    expect(href.searchParams.get('status')).toBe('all')
+    expect(link!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('once open, the same link closes the group again', async () => {
+    await renderGrouped(true, '/reports?expand=g-1,g-2')
+    const href = new URL(similar()!.getAttribute('href')!, 'https://x.test')
+    expect(href.searchParams.get('expand')).toBe('g-2')
+    expect(similar()!.getAttribute('aria-expanded')).toBe('true')
+  })
+})

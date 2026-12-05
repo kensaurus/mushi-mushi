@@ -70,7 +70,9 @@ export function deriveSdkReleaseUpdate(job: SdkReleaseJob, github: SdkReleaseGit
   if (isMerged) {
     if (deployState === 'success') releaseStatus = 'deployed'
     else if (deployState === 'failure') releaseStatus = 'failed'
-    else if (checks?.conclusion === 'success') releaseStatus = 'deploying'
+    // Deploying only while something deploys: a pending deployment or a run on the merge
+    // commit. A repo with no GitHub deployments otherwise read "Deploying…" forever (P10b).
+    else if (deployState === 'pending' || deployState === 'waiting' || (github.workflow && github.workflow.status !== 'completed')) releaseStatus = 'deploying'
     else releaseStatus = 'merged'
   } else if (rawPrState === 'closed') {
     releaseStatus = 'failed'
@@ -126,11 +128,13 @@ export async function syncSdkReleaseJob(
   try {
     const pr = await fetchPullRequestDetails(token, ref, parseInt(m[3], 10))
     const commitSha = pr?.headSha ?? job.commit_sha ?? null
-    const [checks, deploy, workflow] = commitSha
+    // A merged PR deploys its merge commit, not its head (a squash makes a new commit).
+    const shipSha = pr?.mergeCommitSha ?? commitSha
+    const [checks, deploy, workflow] = commitSha && shipSha
       ? await Promise.all([
           fetchLatestCheckRun(token, ref, commitSha),
-          fetchLatestDeploymentStatusForSha(token, ref, commitSha),
-          opts.workflow ? fetchLatestWorkflowRunForSha(token, ref, pr?.baseRef ?? null, commitSha).catch(() => null) : null,
+          fetchLatestDeploymentStatusForSha(token, ref, shipSha),
+          opts.workflow ? fetchLatestWorkflowRunForSha(token, ref, pr?.baseRef ?? null, shipSha).catch(() => null) : null,
         ])
       : [null, null, null]
     github = { pr, commitSha, checks, deploy, workflow }

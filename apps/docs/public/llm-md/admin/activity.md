@@ -36,6 +36,15 @@ counts for the same window.
 
 The window is fixed at **30 days**.
 
+**Idle tabs.** A session's length runs from its first request to its last. By default an
+open, visible tab sends a heartbeat each minute for as long as it stays open, so a tab left
+open and forgotten keeps counting. To stop that, set `analytics.idleTimeoutMs` in the SDK
+(`1_800_000`, 30 minutes, is the usual choice). Then an open tab sends a heartbeat only while
+someone has used the page within that time. A tab left alone longer goes quiet, and its
+session ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab
+that was hidden or in the back/forward cache), the same session carries on if its last request
+was within that time; otherwise a new session starts. Mushi's own console uses 30 minutes.
+
 ---
 
 ## Data source

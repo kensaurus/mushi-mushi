@@ -139,7 +139,6 @@ describe('needsLookView', () => {
     const view = needsLookView(events)
     expect(view.failures.map((i) => i.thread.event.id)).toEqual(['u1', 'u2'])
     expect(view.warnings.map((i) => i.thread.event.id)).toEqual(['w'])
-    expect(view.count).toBe(lookRowCount(view.failures) + lookRowCount(view.warnings))
     expect(view.count).toBe(3)
   })
 
@@ -163,6 +162,21 @@ describe('needsLookView', () => {
     expect(needsLookView([events[0]!]).failures[0]!.lastEndedAt).toBeNull()
   })
 
+  it('counts an unacknowledged reply under the heading of its own severity', () => {
+    const opener = ev({ id: 'w', severity: 'warn', title: 'Review waiting', occurred_at: '2026-11-17T03:00:00Z' })
+    const reply = ev({ id: 'u', parent_id: 'w', severity: 'urgent', title: 'Submission failed', occurred_at: '2026-11-17T04:00:00Z' })
+    // The reply's severity differs from the opener, and it still counts.
+    expect(lookRowCount([{ kind: 'thread', thread: { event: opener, replies: [reply] }, ids: ['w'] }])).toBe(2)
+    const view = needsLookView([opener, reply])
+    expect(view.failures.map((i) => i.thread.event.id)).toEqual(['u'])
+    expect(view.failures[0]!.thread.replies).toEqual([])
+    expect(view.warnings.map((i) => i.thread.event.id)).toEqual(['w'])
+    expect(view.warnings[0]!.thread.replies).toEqual([])
+    expect(lookRowCount(view.failures)).toBe(1)
+    expect(lookRowCount(view.warnings)).toBe(1)
+    expect(view.count).toBe(2)
+  })
+
   it('counts each failed build listed in one thread, not the thread once', () => {
     const events = [
       ev({ id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', facts: [{ label: 'Build', value: '100' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T03:00:00Z' }),
@@ -172,6 +186,22 @@ describe('needsLookView', () => {
     // One thread, two builds, each still its own row with its own acknowledge.
     expect(view.failures.map((i) => i.thread.event.id)).toEqual(['b1'])
     expect(view.failures[0].thread.replies.map((r) => r.id)).toEqual(['b2'])
+    expect(view.count).toBe(2)
+  })
+
+  it('counts a failed follow-up and not a recovery or an already acknowledged reply', () => {
+    const events = [
+      ev({ id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', facts: [{ label: 'Build', value: '100' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T02:00:00Z' }),
+      ev({ id: 'b2', parent_id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', facts: [{ label: 'Build', value: '101' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T03:00:00Z' }),
+      ev({ id: 'seen', parent_id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', acked_at: '2026-11-17T03:40:00Z', thread_key: 'appstore:bundle', occurred_at: '2026-11-17T03:20:00Z' }),
+      ev({ id: 'up', parent_id: 'b1', severity: 'info', kind: 'app_store.submission_recovered', title: 'App Store submission recovered', thread_key: 'appstore:bundle', occurred_at: '2026-11-17T04:00:00Z' }),
+    ]
+    const view = needsLookView(events)
+    // The thread stays one thread. The recovery and the seen reply are still listed.
+    expect(view.failures.map((i) => i.thread.event.id)).toEqual(['b1'])
+    expect(view.failures[0]!.thread.replies.map((r) => r.id)).toEqual(['b2', 'seen', 'up'])
+    expect(lookRowCount(view.failures)).toBe(2)
+    expect(view.warnings).toEqual([])
     expect(view.count).toBe(2)
   })
 })

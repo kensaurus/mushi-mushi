@@ -52,6 +52,7 @@ import { SpendDownSection } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { AiPrivacySection } from './AiPrivacySection';
+import { SupabaseTokenReuse } from './SupabaseTokenReuse';
 import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
 import { CursorUsageLine, type UsagePatch } from './CursorUsageLine';
@@ -488,6 +489,21 @@ export function ByokPanel() {
   }
 
   async function testKey(key: ManagedKey) {
+    // Test is disabled while the check runs, and a disabled button drops keyboard focus to the
+    // page. Put it back afterwards so the key can be tested again from the keyboard, unless the
+    // user has moved focus somewhere else meanwhile.
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    try {
+      await runKeyTest(key);
+    } finally {
+      requestAnimationFrame(() => {
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (trigger?.isConnected && lost) trigger.focus();
+      });
+    }
+  }
+
+  async function runKeyTest(key: ManagedKey) {
     setTestPending(key.id);
     setNotice(null);
     const name = PROVIDER_META[key.provider_slug]?.name ?? key.provider_slug;
@@ -579,6 +595,18 @@ export function ByokPanel() {
 
   // A plain function, not a component: a component defined in render would
   // remount on every keystroke and drop focus from the expiry field.
+  /** The credits lines of this provider's keys listed above `k` (the card's own order). */
+  function earlierCreditsTexts(k: ManagedKey): string[] {
+    const above = allKeys
+      .filter((x) => x.provider_slug === k.provider_slug)
+      .sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
+    const at = above.findIndex((x) => x.id === k.id);
+    return (at < 0 ? [] : above.slice(0, at))
+      .map((x) => credits.data?.keys?.find((c) => c.id === x.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .map((c) => creditsLine(c.credits).text);
+  }
+
   function keyLine(k: ManagedKey) {
     const meta = PROVIDER_META[k.provider_slug];
     const view = keyStatusView(k, { pool: allKeys, providerName: meta?.name, usedHere: usedHere(k.provider_slug) });
@@ -653,7 +681,12 @@ export function ByokPanel() {
           {(() => {
             const kc = !legacy ? credits.data?.keys?.find((c) => c.id === k.id) : undefined;
             if (!kc) return null;
+            // A Cursor key's usage is the meter line above; "Cursor does not report usage" beside it contradicted it.
+            if (poolKey?.provider_slug === 'cursor' && kc.credits.kind === 'unavailable') return null;
             const line = creditsLine(kc.credits);
+            // Said once per provider: two copies of one key printed "OpenAI has no API for the
+            // remaining balance …" twice (live walk 2026-12-05). The first key that says it keeps it.
+            if (earlierCreditsTexts(k).includes(line.text)) return null;
             const toneClass =
               line.tone === 'low' ? 'text-warn' : line.tone === 'error' ? 'text-danger' : line.tone === 'ok' ? 'text-fg-secondary' : 'text-fg-muted';
             return <p className={`text-xs ${toneClass}`}>{line.text}</p>;
@@ -894,6 +927,14 @@ export function ByokPanel() {
               }
             >
               {noticeHere(`provider:${provider}`)}
+              {provider === 'supabase' && (
+                <SupabaseTokenReuse
+                  onSaved={(message) => {
+                    setNotice({ scope: 'provider:supabase', ok: true, message });
+                    reload();
+                  }}
+                />
+              )}
               {Array.isArray(credits.data?.spend30d) && SPEND_PROVIDERS.has(provider) && (
                 <p className="text-xs text-fg-muted">
                   {spendLine(credits.data?.spend30d?.find((s) => s.provider === provider))}

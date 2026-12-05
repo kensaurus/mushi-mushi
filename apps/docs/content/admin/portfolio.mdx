@@ -135,8 +135,8 @@ listed to the team.
 | Column | What it means |
 |--------|---------------|
 | **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
-| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
-| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. |
+| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0; **How?** names the source to connect (RevenueCat for store sales, Stripe for web sales) and links to Connected sources. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. **Not sold** for an app you marked as not sold. |
 | **Progress** | Paying now / target. |
 | **Still uncovered** | Monthly cost − paying now × margin per payer. |
 | **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
@@ -148,7 +148,7 @@ source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
 A Supabase line also names the project the app is bound to and when Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
-Connected sources** opens the Supabase source on the Spend tab, so the app
+the app's settings** opens **Settings → Your database** for that app, so the app
 stops paying for the old one.
 
 ### Where the cost comes from
@@ -178,6 +178,10 @@ Each app's prices come from, in order:
 3. **Assumed**: the median monthly price in RevenueCat's *State of Subscription
    Apps 2026* ($8), until a connector reads a price or you enter one. The card
    marks every target on an assumed price.
+
+An app that sells nothing (a free app, a portal) can be marked **not sold**
+under **How?**. Its cost still counts in the team total, and it has no price,
+no target and no gap.
 
 The arithmetic uses the monthly price, else the yearly one (÷ 12), else a
 lifetime unlock, else the smallest pack. The others are listed.
@@ -229,6 +233,12 @@ products, and bind the app with that value. Mushi Mushi refuses a secret key
 (`sk_…`). It keeps counts per app and your products' list prices, so the
 break-even price comes from Stripe. It keeps no customers, payment amounts or
 cards. A product with metadata `kind: pack` sells a credit pack.
+
+### Measured lines from your own accounts
+
+**Run the cost importer**, below the table, creates a key for the
+[cost importer](/operating/cost-importer) (shown once, revocable under **MCP →
+Setup → Account keys**) and shows the commands with your team id filled in.
 
 Owners and admins edit prices, table prefixes, figures and the estimate;
 members read.

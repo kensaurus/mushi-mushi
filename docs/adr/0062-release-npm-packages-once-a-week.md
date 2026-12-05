@@ -76,3 +76,29 @@ What that costs:
   move once a week.
 - DEPLOYMENT.md §1.1's "Release cadence" note states the Thursday (JST)
   release day.
+
+## Amendment 2026-12-05: every version soaks 48 h as a `-next` prerelease
+
+Owner, 2026-12-05: Mushi has public users, so a version must run on Mushi's own
+machines before it reaches them, as a prerelease on `next`, for 48 hours, and
+move to `latest` with the lead's sign-off.
+
+- **Soak build.** While the version PR is open, a push to `master` that changes a
+  published package or a changeset publishes that PR's versions as snapshots,
+  `X.Y.Z-next.<datetime>` (`.changeset/config.json` `snapshot`:
+  `useCalculatedVersion`, `{tag}.{datetime}`), with `changeset publish --tag
+  next --no-git-tag`. Nothing is committed. A prerelease number is used, not a
+  stable number under the `next` tag, because npm's `^` ranges and jsDelivr's
+  `@1` URL (the console's script tag) never pick a prerelease.
+- **Promotion** is still merging the version PR on release day. `release.yml`
+  refuses to publish to `latest` unless the newest `-next` build of each version
+  is 48 hours old (`scripts/npm-soak.mjs --check`). The repo variable
+  `NPM_SOAK_OVERRIDE` (the reason) lets one urgent release through.
+- **Pre mode was rejected.** `changeset pre enter next` commits prerelease
+  versions, and `version-packages` then writes them into the root `.mcp.json`
+  pin, the docs version pins and the SDK matrix, which public users copy and
+  which would point at versions that exist only on `next`.
+- This replaces "A `next` dist-tag for every merge" under Rejected: soak builds
+  go only to `next`, and the 5-publishes-in-30-days target counts `latest`.
+- **Rollback** of `latest` is `npm dist-tag add <pkg>@<previous> latest` by a
+  maintainer (CI has no dist-tag access under trusted publishing).

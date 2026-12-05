@@ -29,8 +29,9 @@ interface Props {
 
 /**
  * Whether the fix's own PR closed, and the PR that matters instead. Same read as the Fix progress
- * card (FixProgressStream): a fix folded into a batch keeps pr_state 'merged' and merged_at from
- * the batch merge, so "merged" on the attempt means the fix shipped, not that its own PR did.
+ * card (FixProgressStream): a fix shipped in a batch has merged_via_pr_* and shipped_at; since
+ * 2026-12-05 its own PR stays closed (merged_at null). Rows written before that kept pr_state
+ * 'merged' and merged_at, so merged_via_pr_* decides, not pr_state.
  * @internal Exported for tests only.
  */
 export function readOwnPr(fix: ReportFixAttempt): {

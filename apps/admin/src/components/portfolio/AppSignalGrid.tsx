@@ -89,6 +89,13 @@ interface SparseColumn {
 }
 
 const NO_DATA_WORD: Record<string, string> = { release: 'release data', ci: 'CI data', checkin: 'check-in data', sdk: 'SDK data', risks: 'risk data', bugs: 'bug data' }
+/** Where the missing data comes from, one link each (Screens check 2026-12-05: "Missing release data has no next step"). */
+const NO_DATA_NEXT: Record<string, { to: string; label: string }> = {
+  release: { to: '/releases', label: 'How releases get here' },
+  ci: { to: '/ci', label: 'Connect CI' },
+  checkin: { to: '/connect', label: 'Add the report button' },
+  sdk: { to: '/connect', label: 'Add the report button' },
+}
 
 /**
  * @internal Columns unknown on (nearly) every row: from three apps up, a column with a value
@@ -197,6 +204,11 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
               · {k.name} {k.shown}
             </span>
           ))}
+          {NO_DATA_NEXT[c.id] ? (
+            <Link to={NO_DATA_NEXT[c.id]!.to} className="font-medium text-link underline-offset-2 hover:underline">
+              {NO_DATA_NEXT[c.id]!.label} →
+            </Link>
+          ) : null}
         </p>
       ))}
     </div>

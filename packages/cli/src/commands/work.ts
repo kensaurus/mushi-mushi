@@ -1382,7 +1382,9 @@ interface LocalFollowupClaim {
  */
 /** Used by the local worker (worker/daemon.ts). */
 export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOptions): Promise<{ fixId: string; outcome: string; prUrl?: string; agentUnavailable?: boolean }> {
-  const claim = await api<LocalFollowupClaim>(`/v1/admin/fixes/${f.fixId}/local-followup`, { method: 'POST', body: '{}' })
+  // The local worker names its machine and lane (release 5), so the server judges their sandbox.
+  const whoAsks = { ...(o.identity?.hostId ? { hostId: o.identity.hostId } : {}), ...(o.identity?.laneId ? { laneId: o.identity.laneId } : {}) }
+  const claim = await api<LocalFollowupClaim>(`/v1/admin/fixes/${f.fixId}/local-followup`, { method: 'POST', body: JSON.stringify(whoAsks) })
   // The round's outcome is recorded exactly once: by the run, or by a stop.
   let recorded = false
   const done = async (headAfter: string | null, note: string): Promise<void> => {

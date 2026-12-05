@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { recheckDeployLabel, recheckDetail, recheckDue, recheckKind, type RecheckRun } from '../../supabase/functions/_shared/screens-recheck.ts'
+import { isPhoneCheck, recheckDeployLabel, recheckDetail, recheckDue, recheckKind, recheckSource, type RecheckRun } from '../../supabase/functions/_shared/screens-recheck.ts'
 
 const NOW = new Date('2026-12-04T09:00:00Z')
 const run = (over: Partial<RecheckRun> = {}): RecheckRun => ({
@@ -40,6 +40,46 @@ describe('which check repeats the newest one', () => {
     const phone = recheckKind(run({ platform: 'android', mode: 'local', start_url: null, current_progress: { kind: 'worker_capture' } }))
     expect(phone.kind === null && phone.why).toContain('phone app')
     expect(recheckKind(null).kind).toBeNull()
+  })
+})
+
+// The row a live "Check my site" leaves: the capture upload stores it with mode 'local' (glot, 4 Dec).
+const liveSite = (over: Partial<RecheckRun> = {}): RecheckRun => run({ mode: 'local', capture_source: 'other', start_url: 'https://kensaur.us/glot-it', device: 'Phone size', current_progress: { kind: 'site_check' }, ...over })
+const androidCapture = (over: Partial<RecheckRun> = {}): RecheckRun => run({ mode: 'local', platform: 'android', capture_source: 'adb', start_url: null, device: 'Android 16 emulator', current_progress: { kind: 'worker_capture' }, ...over })
+
+describe('the live rows', () => {
+  it('a website check stored with mode local repeats as a website check', () => {
+    expect(recheckKind(liveSite())).toEqual({ kind: 'site', viewport: 'phone' })
+    expect(recheckKind(liveSite({ device: 'Computer size' }))).toEqual({ kind: 'site', viewport: 'desktop' })
+  })
+
+  it('a newer phone capture does not hide the website check the toggle repeats', () => {
+    const runs = [androidCapture({ started_at: '2026-12-04T11:26:00Z' }), liveSite()]
+    expect(recheckSource(runs)).toBe(runs[1])
+    expect(recheckKind(recheckSource(runs))).toEqual({ kind: 'site', viewport: 'phone' })
+  })
+
+  it('an unfinished website check is skipped for the newest finished one', () => {
+    const runs = [liveSite({ status: 'running', started_at: '2026-12-04T12:00:00Z' }), androidCapture(), liveSite({ started_at: '2026-12-01T00:00:00Z' })]
+    expect(recheckSource(runs)).toBe(runs[2])
+  })
+
+  it('with only phone checks, the phone check says why; with none, nothing repeats', () => {
+    const only = recheckKind(recheckSource([androidCapture()]))
+    expect(only.kind).toBeNull()
+    expect(only.kind === null && only.why).toContain('phone app')
+    expect(recheckSource([])).toBeNull()
+  })
+
+  it('a folder of website screenshots stays a folder (no address, no site progress)', () => {
+    expect(recheckKind(recheckSource([run({ mode: 'local', start_url: null, current_progress: null, device: 'Desktop browser 1440x900' })])).kind).toBeNull()
+  })
+
+  it('tells phone checks from website ones', () => {
+    expect(isPhoneCheck(androidCapture())).toBe(true)
+    expect(isPhoneCheck(run({ platform: 'ios' }))).toBe(true)
+    expect(isPhoneCheck(liveSite())).toBe(false)
+    expect(isPhoneCheck(run({ platform: null }))).toBe(false)
   })
 })
 

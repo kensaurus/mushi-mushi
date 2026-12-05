@@ -341,6 +341,8 @@ const THIN_EVIDENCE =
   /\bno concrete defect\b|\bnothing (?:in|from) the (?:evidence|report)\b|\b(?:couldn['’]t|could not|can['’]t|cannot) find (?:a|any) (?:code path|root cause|cause)\b|\bnothing (?:i could check|in the repo) (?:shows|ties|points)\b|\b(?:gives|has) an error (?:string|message) and nothing else\b|\bdoesn['’]t name (?:the|which)\b/i
 /** Agent notes that say this is a larger piece of work (a backlog item), not a bug a patch closes. */
 const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup|clean-up|job|task)\b|\btracker for\b|\bnot a bug\b|\bcan['’]t be patched\b|\bcannot be patched\b/i
+/** Agent notes that say it was not given the files the fix needs (a cloud agent reads part of the repo). */
+const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t) (?:contain|include)\b|\bnot (?:in|among) the (?:supplied|provided|given) files\b/i
 /** Openers that say only "I changed nothing". */
 const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b[^.]*\.?$/i
 
@@ -388,6 +390,8 @@ export function verdictLine(category: string, error?: string | null): string {
       const body = error ?? ''
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
+      // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
+      if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
       return head
         ? `The coding agent needs your decision: "${head}"`
         : 'The coding agent says a person must decide this. Read its notes, then decide.'
@@ -431,14 +435,17 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
     const merged = attempts.find(isAttemptMerged) ?? null
+    // Verified: a person, a rescan or a probe confirmed the fix works (report status 'verified').
+    const verified = status === 'verified'
+    const markedAs = verified ? 'Verified as fixed.' : 'Marked as fixed.'
     if (!merged) {
       // Its newest PR closed unmerged: the change may have shipped in another
       // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).
       const newestPr = attempts.find((a) => Boolean(a.pr_url))
       if (newestPr && newestPr.pr_state === 'closed') {
-        return make('closed', `Marked as fixed. Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
+        return make('closed', `${markedAs} Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
       }
-      return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+      return make('closed', `${markedAs} No fix PR was merged from Mushi Mushi.`, NONE, false)
     }
     // Shipped inside another merged PR (a release or a batch): name that PR,
     // never the fix's own closed one (F1, 2026-12-04).
@@ -455,6 +462,10 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     }
     if (deployLive?.state === 'live') {
       return make('live', liveLine, NONE, false)
+    }
+    // Verified outranks "not seen in production": the fix was confirmed working (2026-12-05).
+    if (verified) {
+      return make('live', shipped ? `The fix shipped in PR #${via} and is verified.` : `The fix in ${prName(merged)} is merged and verified.`, NONE, false)
     }
     const tail =
       deployLive?.state === 'not_live'

@@ -192,7 +192,7 @@ async function emitFirstFixMerged(db: Db, attempt: FixAttemptMergeRow, actorUser
       .from('fix_attempts')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', attempt.project_id)
-      .not('merged_at', 'is', null)
+      .not('shipped_at', 'is', null)
       .neq('id', attempt.id);
     const decision = decideFirstStep(error ? null : count);
     if (decision === 'unknown') {
@@ -247,27 +247,40 @@ export async function finalizeFixMerge(
   const nowDate = new Date();
   const now = nowDate.toISOString();
 
-  const { data: mergedRow } = await db
-    .from('fix_attempts')
-    .update({ merged_at: resolveMergedAt(meta.mergedAt, nowDate), pr_state: 'merged' })
-    .eq('id', attempt.id)
-    .is('merged_at', null)
-    .select('id')
-    .maybeSingle();
+  // Its own PR merged: merged_at (and shipped_at, by trigger). Shipped inside another PR (a
+  // batch; F1 2026-12-04, split 2026-12-05): only shipped_at and merged_via_*.
+  // The attempt keeps its own closed state, so model records, per-model trust and the quality
+  // gate's track record never count a merge that did not happen. What the customer got (the
+  // report Fixed, Live, the fixes_succeeded meter) follows "shipped", as before.
+  const shippedAt = resolveMergedAt(meta.mergedAt, nowDate);
+  const { data: mergedRow } = meta.shippedVia
+    ? await db
+        .from('fix_attempts')
+        .update({
+          shipped_at: shippedAt,
+          merged_via_pr_number: meta.shippedVia.number,
+          merged_via_pr_url: meta.shippedVia.url,
+          // Its diff landed unchanged: the batch carried its head commit.
+          shipped_as_is: meta.shippedVia.evidence === 'commit',
+        })
+        .eq('id', attempt.id)
+        .is('shipped_at', null)
+        .select('id')
+        .maybeSingle()
+    : await db
+        .from('fix_attempts')
+        .update({ merged_at: shippedAt, shipped_at: shippedAt, pr_state: 'merged' })
+        .eq('id', attempt.id)
+        .is('merged_at', null)
+        .select('id')
+        .maybeSingle();
   const justMerged = !!mergedRow || meta.combinedLead?.justMerged === true;
 
-  if (!justMerged && attempt.merged_at) {
+  if (!justMerged && attempt.merged_at && !meta.shippedVia) {
     await db.from('fix_attempts').update({ pr_state: 'merged' }).eq('id', attempt.id);
   }
 
   if (justMerged && meta.shippedVia) {
-    // Its own update: the columns arrive with migration 20261201100000, and a
-    // missing column must never undo the merge recorded above.
-    const { error: viaErr } = await db
-      .from('fix_attempts')
-      .update({ merged_via_pr_number: meta.shippedVia.number, merged_via_pr_url: meta.shippedVia.url })
-      .eq('id', attempt.id);
-    if (viaErr) log.warn('recording the release PR that shipped a fix failed (non-fatal)', { fixAttemptId: attempt.id, err: viaErr.message });
     const { error: eventErr } = await db.from('fix_events').insert({
       fix_attempt_id: attempt.id,
       project_id: attempt.project_id,

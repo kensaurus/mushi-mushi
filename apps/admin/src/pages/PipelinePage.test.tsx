@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipelineData } from '../lib/pipeline'
+import { comprehensionProblems } from '../lib/comprehension'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -358,8 +359,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-stage-ci-plain')!.textContent).toBe('Your tests run on the fix')
     // The pace is a row of labelled figures, not a paragraph (2026-11-18).
     expect(q('pipeline-pace')!.textContent).toMatch(/^Pace/)
-    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 d0')
-    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 h6(all by your own worker)')
+    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 d 0')
+    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 h 6 (all by your own worker)')
     const glot = q('pipeline-opener-p1')!
     expect(glot.textContent).toContain('Server + local')
     expect(glot.textContent).toContain('On · 0 agent keys (1 off) · 0 in 24h · last 2 d ago')
@@ -559,7 +560,12 @@ describe('PipelinePage', () => {
     const status = q('pipeline-status')!
     expect(status.textContent).not.toContain('Nothing needs you')
     expect(status.textContent).not.toContain('Nothing is stuck')
-    expect(status.textContent).toContain('Start here: 2 reports: triaged over 3 days ago, no fix started')
+    // No button above runs it: the status line says how many reasons, and What's stuck marks where to
+    // start, so the group's name is not said three times (live walk 2026-12-05).
+    expect(status.textContent).toContain("Stuck for 1 reason, under What's stuck.")
+    expect(status.textContent).not.toContain('triaged over 3 days ago')
+    expect(q('whats-stuck-no_fix_old')!.textContent).toMatch(/^Start here/)
+    expect(q('whats-stuck-lead')).toBeNull()
     expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
     expect(status.querySelector('.bg-danger')).toBeNull()
@@ -581,6 +587,13 @@ describe('PipelinePage', () => {
     expect(document.querySelectorAll('[data-testid^="pipeline-item-"][data-testid$="-blocked"], li[data-testid^="pipeline-item-"]').length).toBe(20)
     await click(q('pipeline-group-ci_red_queued-more'))
     expect(document.querySelectorAll('li[data-testid^="pipeline-item-"]').length).toBe(25)
+  })
+})
+
+describe('PipelinePage reads (comprehension guard, 2026-12-05)', () => {
+  it('says each sentence once and shows no raw ids on the default page', async () => {
+    await render()
+    expect(comprehensionProblems(host)).toEqual([])
   })
 })
 
@@ -823,7 +836,12 @@ describe('PipelinePage console polish (2026-11-22)', () => {
       items: [item('f7', { prUrl: null, prNumber: null, repo: null })],
     })
     await render()
-    expect(q('pipeline-status')!.textContent).toContain('Start here: 34 reports: the agent failed, no PR opened')
+    expect(q('pipeline-status')!.textContent).toContain("Stuck for 5 reasons, under What's stuck.")
+    // What's stuck marks where to start, and its one solid button is never a closing action.
+    expect(q('whats-stuck-agent_failed')!.textContent).toMatch(/^Start here/)
+    const solid = [...document.querySelectorAll('[data-testid^="whats-stuck-"][data-testid$="-action"]')].filter((b) => /(^|\s)bg-brand(\s|$)/.test(b.className))
+    expect(solid.length).toBeLessThanOrEqual(1)
+    for (const b of solid) expect(b.textContent).not.toMatch(/Not a code bug|It is fixed|Close/)
     expect(q('pipeline-top-action')).toBeNull()
     expect(q('pipeline-top-why')).not.toBeNull()
   })

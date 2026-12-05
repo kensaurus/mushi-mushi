@@ -281,6 +281,21 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'live', label: 'Live' })
   })
 
+  it('Verified reads Live, never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
+    for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
+      const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
+      expect(own).toMatchObject({ state: 'live', label: 'Live' })
+      expect(own.line).toBe('The fix in PR #7 is merged and verified.')
+      const batch = stateOf({ ...PERSON, status: 'verified' }, [
+        attempt({ status: 'completed', pr_url: 'u', pr_number: 1403, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T07:04:00Z', merged_via_pr_number: 1423 }),
+      ], { deployLive })
+      expect(batch.state).toBe('live')
+      expect(batch.line).toBe('The fix shipped in PR #1423 and is verified.')
+      expect(batch.line).not.toMatch(/not seen it in production/)
+    }
+    expect(stateOf({ ...PERSON, status: 'verified' }).line).toBe('Verified as fixed. No fix PR was merged from Mushi Mushi.')
+  })
+
   it('a merged attempt wins over older failures', () => {
     const s = stateOf({ ...PERSON, status: 'fixed' }, [
       attempt({ id: 'old', status: 'failed', created_at: '2026-11-29T00:00:00Z' }),
@@ -412,6 +427,13 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
   it('a backlog item, not a bug: plan it or close it', () => {
     expect(verdictLine('needs_human', `${NEEDS}I made no changes. The report is accurate, but BL-164 is a large cleanup job, not a bug that a small patch can fix.`)).toMatch(/larger task/)
     expect(verdictLine('needs_human', `${NEEDS}I didn't change anything. BL-047 is a backlog feature that was put off, not a bug.`)).toMatch(/larger task/)
+  })
+
+  // Screens check 2026-12-05: the Fixes row quoted the note, and the user could not tell which button retries it.
+  it('a cloud agent that was not given the files says the worker (whole repo) retries it', () => {
+    const line = 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
+    expect(verdictLine('needs_human', `${NEEDS}The supplied files do not contain the admin components or styles that render these routes. Provide the shared admin typography rules.`)).toBe(line)
+    expect(verdictLine('needs_human', `${NEEDS}The fix is not in the provided files.`)).toBe(line)
   })
 
   it('a real decision quotes the agent, past its "I changed nothing"', () => {

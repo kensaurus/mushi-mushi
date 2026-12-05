@@ -77,6 +77,13 @@ async function render() {
   for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
 }
 const q = (id: string) => host.querySelector(`[data-testid="${id}"]`)
+async function typeReason(text: string) {
+  const input = q('fix-quality-revert-reason') as HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
 
 describe('FixQualityPanel', () => {
   it('names the agent and model, and shows the verdict, reasons, checks and what was not checked', async () => {
@@ -95,6 +102,17 @@ describe('FixQualityPanel', () => {
     // An open PR: approve is the main action; nothing to revert.
     expect(q('fix-quality-approve')).not.toBeNull()
     expect(q('fix-quality-revert')).toBeNull()
+  })
+
+  // The layout itself is measured in Chromium: FixQualityPanel.phone.browser.test.tsx.
+  it('a long file path in a check wraps inside the panel on a phone', async () => {
+    const path = 'packages/server/supabase/functions/_shared/quality-gate-screens-branch-capture-comparison-helpers.ts'
+    const quality = { ...HELD, checks: [{ id: 'design_rules', status: 'needs_person', label: 'Design rules: 1 broken', detail: `A hex colour was added in ${path}:42.` }] }
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality }) })
+    await render()
+    const detail = q('fix-quality-check-design_rules')!.querySelector('p')!
+    expect(detail.textContent).toContain(path)
+    expect(detail.className).toContain('wrap-anywhere')
   })
 
   it('shows a check that did not apply as plain text, not a bordered chip', async () => {
@@ -167,9 +185,40 @@ describe('FixQualityPanel', () => {
     await act(async () => (q('fix-quality-revert') as HTMLButtonElement).click())
     expect(q('fix-quality-revert-confirm')!.textContent).toContain('Nothing changes until you merge')
     expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).endsWith('/revert'))).toBe(false)
+    // A reason first: the server refuses a revert without one (kept in the audit log).
+    expect((q('fix-quality-revert-go') as HTMLButtonElement).disabled).toBe(true)
+    await typeReason('The card lost its border')
     await act(async () => (q('fix-quality-revert-go') as HTMLButtonElement).click())
+    const sent = mocks.apiFetch.mock.calls.find(([p]) => String(p).endsWith('/revert'))!
+    expect(JSON.parse((sent[1] as { body: string }).body)).toEqual({ reason: 'The card lost its border' })
     expect(q('fix-revert-result-headline')!.textContent).toBe('Not reverted: a later change touched the same files.')
     expect([...host.querySelectorAll('[data-testid="fix-revert-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'failed'])
+  })
+
+  // A batch-merged fix names the other fixes of its batch that share its files before anything reverts.
+  it('a batch revert lists the other fixes it would undo, and sends exactly them once confirmed', async () => {
+    const OTHER = '30000000-0000-4000-8000-0000000000bb'
+    mocks.apiFetch.mockImplementation(async (path: string, opts?: { body?: string }) => {
+      if (path.endsWith('/revert')) {
+        const body = JSON.parse(opts!.body!) as { alsoUndo?: string[] }
+        if (!body.alsoUndo) {
+          return { ok: true, data: { ok: false, needsConfirm: true, headline: 'Not reverted yet: it would also undo 1 other fix.', steps: [], revertPrUrl: null, deployRunUrl: null, alsoUndoes: [{ id: OTHER, title: 'fix: card title', prUrl: 'https://github.com/acme/app/pull/12', files: ['src/Card.tsx'] }] } }
+        }
+        return { ok: true, data: { ok: true, headline: 'Revert pull request opened.', steps: [], revertPrUrl: 'https://github.com/acme/app/pull/99', deployRunUrl: null } }
+      }
+      return { ok: true, data: view({ merged: true, canRevert: true, mergedVia: { number: 70, url: null }, quality: { ...HELD, verdict: 'ship', reasons: [] } }) }
+    })
+    await render()
+    await act(async () => (q('fix-quality-revert') as HTMLButtonElement).click())
+    expect(q('fix-quality-revert-confirm')!.textContent).toContain('It shipped in a batch')
+    await typeReason('The card lost its border')
+    await act(async () => (q('fix-quality-revert-go') as HTMLButtonElement).click())
+    expect(q('fix-quality-revert-also')!.textContent).toContain('fix: card title')
+    expect(q('fix-quality-revert-also')!.textContent).toContain('src/Card.tsx')
+    await act(async () => (q('fix-quality-revert-also-go') as HTMLButtonElement).click())
+    const last = mocks.apiFetch.mock.calls.filter(([p]) => String(p).endsWith('/revert')).at(-1)!
+    expect(JSON.parse((last[1] as { body: string }).body)).toEqual({ reason: 'The card lost its border', alsoUndo: [OTHER] })
+    expect(q('fix-revert-result-headline')!.textContent).toBe('Revert pull request opened.')
   })
 
   it('says plainly when the fix was never checked, or the gate is not installed', async () => {
@@ -188,6 +237,13 @@ describe('quality gate helpers', () => {
   it('reads who made a fix in plain words', () => {
     expect(madeByLine({ agent: 'claude', model: 'claude-opus-5-5-medium', lane: null })).toBe('Claude Code · claude-opus-5-5-medium')
     expect(madeByLine({ agent: null, model: null, lane: 'glot.it' })).toBe('lane glot.it · model not recorded')
+  })
+  // ADR 0121: a worker that fell back says what ran and what the lane asked for.
+  it('says what ran when the worker fell back from the lane agent', () => {
+    expect(madeByLine({ agent: 'claude', model: 'claude default', lane: 'glot-it', asked: { agent: 'cursor', model: 'grok-4.7-xhigh' } })).toBe(
+      'ran on Claude Code · claude default (lane asked for Cursor · grok-4.7-xhigh) · lane glot-it',
+    )
+    expect(madeByLine({ agent: 'cursor', model: 'grok-4.7', lane: null, asked: null })).toBe('Cursor · grok-4.7')
   })
   it('reads a model list one per line or comma separated, without repeats', () => {
     expect(parseModelList('claude-opus-*, grok-4.7-*\ngrok-4.7-*')).toEqual(['claude-opus-*', 'grok-4.7-*'])

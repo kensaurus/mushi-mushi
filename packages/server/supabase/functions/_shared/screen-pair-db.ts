@@ -13,7 +13,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { PairPage, PairSide } from './screen-pair.ts'
+import type { PageSignals, PairPage, PairSide } from './screen-pair.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
 export type PairSideName = 'base' | 'head'
@@ -24,7 +24,26 @@ interface HealthFacts {
   headings?: readonly string[]
   text?: string
   controls?: readonly string[]
+  overflowX?: boolean
+  consoleErrors?: number
+  axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
 }
+
+/** Pure: the deterministic signals a capture measured, or null when its facts do not carry them (older uploads). */
+export function pageSignals(facts: HealthFacts | null | undefined): PageSignals | null {
+  if (!facts || typeof facts.overflowX !== 'boolean' || typeof facts.consoleErrors !== 'number') return null
+  const axe = facts.axe ?? null
+  return {
+    overflowX: facts.overflowX,
+    consoleErrors: facts.consoleErrors,
+    axeSerious: axe ? (axe.critical ?? 0) + (axe.serious ?? 0) : 0,
+    axeRules: axe?.rules ? [...axe.rules] : [],
+    controls: [...(facts.controls ?? [])],
+  }
+}
+
+/** How far back a page's own judge spread is read (repeat judgments of one picture). */
+const SPREAD_DAYS = 60
 
 const ERROR_PAGE = /\b(404|500|502|503|not found|page not found|internal server error|application error|failed to compile|cannot (get|read properties)|unhandled runtime error|something went wrong|missing (required )?(environment|env)|supabase(url| url) is required)\b/i
 const SIGN_IN_WORDS = /\b(sign in|log in|login|sign-in|log-in)\b/i
@@ -83,13 +102,22 @@ export function splitSidePageKey(key: string): { side: PairSideName; path: strin
  * the caller treats it as not captured).
  */
 export async function screenPairFor(db: SupabaseClient, projectId: string, fixAttemptId: string, headSha: string): Promise<PairPage[] | null> {
+  return screenPairOf(db, projectId, { key: 'fix_attempt_id', id: fixAttemptId }, headSha)
+}
+
+/** A pull request's pair for its Mushi check (ADR 0116), read the same way as a fix's. */
+export async function prScreenPairFor(db: SupabaseClient, projectId: string, prCheckId: string, headSha: string): Promise<PairPage[] | null> {
+  return screenPairOf(db, projectId, { key: 'pr_check_id', id: prCheckId }, headSha)
+}
+
+async function screenPairOf(db: SupabaseClient, projectId: string, subject: { key: 'fix_attempt_id' | 'pr_check_id'; id: string }, headSha: string): Promise<PairPage[] | null> {
   const { data: runs, error } = await db
     .from('ux_runs')
     .select('id, status, started_at, current_progress')
     .eq('project_id', projectId)
     .eq('kind', 'scorecard')
     .eq('current_progress->>kind', BRANCH_CAPTURE_KIND)
-    .eq('current_progress->>fix_attempt_id', fixAttemptId)
+    .eq(`current_progress->>${subject.key}`, subject.id)
     .eq('current_progress->>head_sha', headSha)
     .order('started_at', { ascending: false })
     .limit(1)
@@ -117,7 +145,35 @@ export async function screenPairFor(db: SupabaseClient, projectId: string, fixAt
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
-    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded }
+    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, signals: pageSignals(s.facts) }
   }
-  return paths.map((path) => ({ path, base: sideOf('base', path), head: sideOf('head', path) }))
+  const spreads = await pageSpreads(db, projectId, paths, run.started_at)
+  return paths.map((path) => ({ path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null }))
+}
+
+/**
+ * Each page's measured judge spread: the largest gap between two judgments of one picture on this app
+ * (score and its second look, ADR 0112) in earlier captures. A read that fails gives no spread (the run's
+ * own repeat judgments still count), never a made-up one.
+ */
+async function pageSpreads(db: SupabaseClient, projectId: string, paths: readonly string[], before: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (paths.length === 0) return out
+  const keys = paths.flatMap((p) => [sidePageKey('base', p), sidePageKey('head', p)])
+  const since = new Date(Date.parse(before) - SPREAD_DAYS * 24 * 3600_000).toISOString()
+  const { data, error } = await db
+    .from('ux_surfaces')
+    .select('path, score, score_confirm')
+    .eq('project_id', projectId)
+    .in('path', keys.slice(0, 120))
+    .not('score_confirm', 'is', null)
+    .gte('updated_at', since)
+    .limit(500)
+  if (error) return out
+  for (const r of (data ?? []) as Array<{ path: string; score: number | null; score_confirm: number | null }>) {
+    const k = splitSidePageKey(r.path)
+    if (!k || typeof r.score !== 'number' || typeof r.score_confirm !== 'number') continue
+    out.set(k.path, Math.max(out.get(k.path) ?? 0, Math.abs(r.score - r.score_confirm)))
+  }
+  return out
 }

@@ -108,7 +108,8 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, mint =
 
 const hb = (lanes: Array<Record<string, unknown>>, takes?: string[], hostId = 'a'.repeat(64)) => ({
   host: { hostId, hostname: 'alienware', platform: 'wsl2', version: '0.33.0', ...(takes ? { takes } : {}) },
-  status: {},
+  // Sandboxed (ADR 0087): code work is refused to a machine without the sandbox.
+  status: { sandbox: { state: 'bwrap', detail: 'bubblewrap' } },
   lanes,
   claims: [],
 })
@@ -160,7 +161,7 @@ describe('heartbeat', () => {
 
 describe('claim', () => {
   it('a fix lane takes the waiting test before its own work, and the run moves to running', async () => {
-    const { db, app } = setup({ ux_runs: [queued()], reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', created_at: '2026-10-28T08:00:00Z' }] })
+    const { db, app } = setup({ ux_runs: [queued()], reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', confidence: 0.9, created_at: '2026-10-28T08:00:00Z' }] })
     const { ids } = await register(app, [{ name: 'glot' }], ['fresh_eyes'])
     const res = await app.call('POST', '/v1/worker/claim', { body: { laneId: ids.glot } })
     expect(res.status).toBe(200)
@@ -287,7 +288,7 @@ describe('done', () => {
   })
 
   it('only a test claim ends as ran', async () => {
-    const { app, db } = setup({ reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', created_at: '2026-10-28T08:00:00Z' }] })
+    const { app, db } = setup({ reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', confidence: 0.9, created_at: '2026-10-28T08:00:00Z' }] })
     const { ids } = await register(app, [{ name: 'glot' }], ['fresh_eyes'])
     const fix = await app.call('POST', '/v1/worker/claim', { body: { laneId: ids.glot } })
     expect(fix.body.data.claim.kind).toBe('fix')

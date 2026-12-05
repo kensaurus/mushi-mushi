@@ -6,7 +6,8 @@
  *  - Focused panel control is not fully obscured by a sticky host header + banner
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const DOGFOOD_URL = process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000'
 const BASE_PATH = '/glot-it'

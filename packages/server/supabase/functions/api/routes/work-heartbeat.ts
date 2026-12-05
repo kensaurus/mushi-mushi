@@ -22,7 +22,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { WORK_LEASE_MS } from '../../_shared/work-claims.ts'
 import { lanesToWake } from './work-fresh-eyes-wake.ts'
-import { accountRoutingFrom, hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type AccountRouting, type LaneConfig } from '../../_shared/work-lanes.ts'
+import { accountRoutingFrom, codeWorkRefusal, hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type AccountRouting, type LaneConfig } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProjects } from '../shared.ts'
 import { mergeCursorLoginReport, parseStoredCursorLogin, pendingCursorLogin, type CursorLoginReport } from '../../_shared/cursor-login.ts'
 
@@ -87,7 +87,7 @@ export interface LaneRow {
   drain: boolean
   prune_own: boolean
   review_model: string | null
-  /** The drain floor (MinSeverity); server-only, never in the heartbeat answer. */
+  /** The drain floor (MinSeverity); server-only, never in the heartbeat answer (only codeWorkRefusal's capturesOnly). */
   min_severity: string | null
   repo: string | null
   status: Record<string, unknown> | null
@@ -224,7 +224,9 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   if (lanesErr) return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
   const known = new Map(((laneRows ?? []) as LaneRow[]).map((l) => [l.name, l]))
   // `agent` sits beside `config`, never inside it: a daemon that predates it refuses an unknown setting and would drop the lane (ADR 0080).
-  const lanes: Array<{ id: string; name: string; projectId: string; config: LaneConfig; agent: 'claude' | 'cursor' | null }> = []
+  // `capturesOnly` sits there too (2026-12-05): codeWorkRefusal says the lane runs no code (Takes "Captures only", or
+  // this machine has no sandbox), so the daemon starts no review follow-up on it. Absent (an older server) = false.
+  const lanes: Array<{ id: string; name: string; projectId: string; config: LaneConfig; agent: 'claude' | 'cursor' | null; capturesOnly: boolean }> = []
   const refused: Array<{ name: string; reason: string }> = []
   // Every app the beat names, checked in one read (not one per app, and not
   // one per lane: a machine runs many lanes on a few apps).
@@ -264,7 +266,7 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
       }
       row = data as LaneRow
     }
-    lanes.push({ id: row.id, name: row.name, projectId: row.project_id, config: laneConfigFromRow(row), agent: laneAgentOf(prev ?? row) })
+    lanes.push({ id: row.id, name: row.name, projectId: row.project_id, config: laneConfigFromRow(row), agent: laneAgentOf(prev ?? row), capturesOnly: codeWorkRefusal(row, host) !== null })
   }
 
   // The heartbeat renews the leases the worker is still working on.

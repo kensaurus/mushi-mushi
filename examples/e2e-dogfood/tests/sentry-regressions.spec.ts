@@ -29,7 +29,7 @@
  * against any admin session — no special DB state required.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   ADMIN_URL,
   CORS_HEADERS,
@@ -54,8 +54,9 @@ test.describe('SERVER-16 regression — integrations PUT (INTEGRATION_KINDS fix)
     // Track whether the PUT was made and what status it returned
     const putRequests: { url: string; status: number }[] = []
 
-    // Stub GET integrations so the UI renders without hitting production
-    await page.route(/\/v1\/admin\/integrations\/platform\b/, async (route) => {
+    // Stub GET integrations so the UI renders without hitting production, and every write under
+    // /integrations/platform (any kind, any method) so a Save never reaches it.
+    await page.route(/\/v1\/admin\/integrations\/platform(\/[^?]*)?(\?.*)?$/, async (route) => {
       if (await handlePreflight(route)) return
       if (route.request().method() === 'GET') {
         await route.fulfill({
@@ -85,7 +86,7 @@ test.describe('SERVER-16 regression — integrations PUT (INTEGRATION_KINDS fix)
         })
         return
       }
-      if (route.request().method() === 'PUT') {
+      if (route.request().method() !== 'GET') {
         putRequests.push({ url: route.request().url(), status: 200 })
         await route.fulfill({
           status: 200,
@@ -97,17 +98,18 @@ test.describe('SERVER-16 regression — integrations PUT (INTEGRATION_KINDS fix)
       await route.continue()
     })
 
-    await loginToAdmin(page)
-    await page.goto(`${ADMIN_URL}/integrations`, { waitUntil: 'domcontentloaded' })
-    await waitForNoSkeleton(page)
-
     // Verify no JavaScript errors occur on the integrations page
     const jsErrors: string[] = []
     page.on('pageerror', (err) => jsErrors.push(err.message))
 
-    // Look for GitHub section and a Save button
-    const githubSection = page.getByRole('heading', { name: /github/i }).first()
-    await expect(githubSection).toBeVisible({ timeout: 10_000 })
+    await loginToAdmin(page)
+    await page.goto(`${ADMIN_URL}/integrations`, { waitUntil: 'domcontentloaded' })
+    await waitForNoSkeleton(page)
+
+    // The connection grid lists GitHub ("GitHub: <state>. Open its settings."); open its settings.
+    const githubSection = page.getByRole('button', { name: /^GitHub: .*Open its settings\.$/ }).first()
+    await expect(githubSection).toBeVisible({ timeout: 15_000 })
+    await githubSection.click()
 
     // Find and click any save button in the GitHub card
     const saveButtons = page.getByRole('button', { name: /save/i })
@@ -172,7 +174,7 @@ test.describe('SERVER-18 regression — vault_store_secret failure handling', ()
     })
 
     // Stub BYOK save to return VAULT_WRITE_FAILED (simulating vault failure)
-    await page.route(/\/v1\/admin\/byok\/anthropic\b/, async (route) => {
+    await page.route(/\/v1\/admin\/byok\/(keys|anthropic)(\/[^?]*)?(\?.*)?$/, async (route) => {
       if (await handlePreflight(route)) return
       if (route.request().method() === 'POST' || route.request().method() === 'PUT') {
         await route.fulfill({
@@ -261,7 +263,7 @@ test.describe('SERVER-18 regression — vault_store_secret failure handling', ()
     })
 
     // Stub BYOK save success
-    await page.route(/\/v1\/admin\/byok\/anthropic\b/, async (route) => {
+    await page.route(/\/v1\/admin\/byok\/(keys|anthropic)(\/[^?]*)?(\?.*)?$/, async (route) => {
       if (await handlePreflight(route)) return
       if (route.request().method() === 'POST' || route.request().method() === 'PUT') {
         await route.fulfill({
@@ -279,7 +281,8 @@ test.describe('SERVER-18 regression — vault_store_secret failure handling', ()
     await waitForNoSkeleton(page)
 
     // Verify the BYOK panel renders without errors
-    const byokHeading = page.getByRole('heading', { name: /api key|byok|bring your own/i }).first()
+    // Settings › AI keys (the BYOK panel's heading since the key pool).
+    const byokHeading = page.getByRole('heading', { name: /^AI keys$|api key|byok|bring your own/i }).first()
     await expect(byokHeading).toBeVisible({ timeout: 8_000 })
   })
 })

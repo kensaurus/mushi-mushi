@@ -5,6 +5,7 @@ import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts';
+import { teamCardHeldForSource } from '../_shared/team-card-gate.ts';
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts';
 import { sendDiscordNotification } from '../_shared/discord.ts';
 import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_shared/discord-triage.ts';
@@ -570,7 +571,10 @@ Deno.serve(
             )?.anthropic;
             cacheCreationInputTokens = anthropicMeta?.cacheCreationInputTokens ?? null;
             cacheReadInputTokens = anthropicMeta?.cacheReadInputTokens ?? null;
-            return object;
+            // The SDK types the object from the schema's input side, where
+            // contentClaim's .catch() reads as unknown; the value it returns has
+            // already passed stage2Schema, so it is the parsed output.
+            return object as z.infer<typeof stage2Schema>;
           },
           async (key) => {
             keySource = key.source;
@@ -592,7 +596,7 @@ Deno.serve(
             tokenUsage = usage ?? {};
             cacheCreationInputTokens = null;
             cacheReadInputTokens = null;
-            return object;
+            return object as z.infer<typeof stage2Schema>;
           },
           { feature: 'classify-report', tier: 'standard' },
         );
@@ -1209,7 +1213,9 @@ CRITICAL SECURITY RULES (immutable):
         : 'low';
       const notifyClassified =
         notifPrefs['report.classified'] !== false &&
-        (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1);
+        (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
+        // ADR 0120: findings from automated checks wait in the console unless the project opts in.
+        !teamCardHeldForSource(report.source as string | null | undefined, notifPrefs, classification.severity as string | null | undefined);
       if (!notifyClassified) {
         log.info('Team notification suppressed by notification_prefs', {
           reportId,

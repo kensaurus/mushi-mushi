@@ -49,7 +49,6 @@
 import { fetchWithTimeout } from './http.ts'
 
 export const CURSOR_API_BASE = 'https://api.cursor.com'
-export const CURSOR_DEFAULT_MODEL = 'composer-2.5'
 /** Bound a single Cursor call — agent creation is a plain enqueue, never long. */
 export const CURSOR_TIMEOUT_MS = 30_000
 
@@ -514,6 +513,13 @@ export interface CreateCursorAgentV0Input {
   webhook: { url: string; secret: string }
 }
 
+/** The model a Cursor agent runs; an empty one is refused, never filled with a default. */
+export function requireCursorModel(model: string | null | undefined): string {
+  const m = (model ?? '').trim()
+  if (!m) throw new Error('Cursor agent not started: no model was chosen, and Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud.')
+  return m
+}
+
 export function buildCreateAgentV0Body(input: CreateCursorAgentV0Input): Record<string, unknown> {
   if (input.webhook.secret.length < CURSOR_V0_WEBHOOK_MIN_SECRET_LEN) {
     throw new Error(`Cursor v0 webhook.secret must be ≥ ${CURSOR_V0_WEBHOOK_MIN_SECRET_LEN} chars`)
@@ -526,7 +532,8 @@ export function buildCreateAgentV0Body(input: CreateCursorAgentV0Input): Record<
       ...(input.branchName ? { branchName: input.branchName } : {}),
       skipReviewerRequest: true,
     },
-    model: input.model ?? CURSOR_DEFAULT_MODEL,
+    // No built-in default (it was composer-2.5): every caller names the model it was asked for.
+    model: requireCursorModel(input.model),
     webhook: { url: input.webhook.url, secret: input.webhook.secret },
   }
 }

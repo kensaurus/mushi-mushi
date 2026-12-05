@@ -94,6 +94,8 @@ interface WhoFixesRow {
   /** Why it cannot be fixed now; null when it can. */
   why: string | null
   fixers: Fixer[]
+  /** Lanes on workers that were removed: counted, not listed (they fix nothing). */
+  removed: number
   followups: string
   action: Step
 }
@@ -271,7 +273,11 @@ export function whoFixesRows(data: WhoFixesData, lanes: WorkLanesData | null | u
   const rows = data.apps.map((app): WhoFixesRow => {
     // A "Captures only" lane fixes nothing, so it is not one of the app's fixers.
     const appLanes = (lanes?.lanes ?? []).filter((l) => l.projectId === app.projectId && l.config.mode === 'fix' && !laneCapturesOnly(l))
-    const local = appLanes.map((l) => laneFixer(l, hosts.get(l.hostId), now))
+    // A lane on a removed worker fixes nothing: it is counted, not listed, so the order shows who fixes
+    // (Screens check 2026-12-05: "Removed workers obscure the active route").
+    const allLocal = appLanes.map((l) => laneFixer(l, hosts.get(l.hostId), now))
+    const local = allLocal.filter((f) => f.note !== 'removed')
+    const removed = allLocal.length - local.length
     const spend = app.spendDownBy ? accounts.get(app.spendDownBy) : undefined
     const spendFixer: Fixer[] = app.spendDownBy
       ? [
@@ -302,7 +308,7 @@ export function whoFixesRows(data: WhoFixesData, lanes: WorkLanesData | null | u
       // It fixes on the next key, but the refused key is still saved: the one thing left to tidy.
       action = { label: 'Remove the refused key', to: LINKS.integrationsCursor }
     }
-    return { projectId: app.projectId, name: app.name, canFix, why, fixers, followups: followupsLine(app, accounts), action }
+    return { projectId: app.projectId, name: app.name, canFix, why, fixers, removed, followups: followupsLine(app, accounts), action }
   })
   return rows.sort((a, b) => Number(a.canFix) - Number(b.canFix) || a.name.localeCompare(b.name))
 }

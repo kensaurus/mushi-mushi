@@ -92,10 +92,11 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
     outsideQ.order('created_at', { ascending: true }).limit(OUTSIDE_ROWS),
     db
       .from('fix_attempts')
-      .select('merged_at')
+      // The first fix that reached the app, through its own PR or a batch (2026-12-05).
+      .select('merged_at:shipped_at')
       .in('project_id', projectIds)
-      .not('merged_at', 'is', null)
-      .order('merged_at', { ascending: true })
+      .not('shipped_at', 'is', null)
+      .order('shipped_at', { ascending: true })
       .limit(1),
   ])
   must(ownSources, 'own reports')

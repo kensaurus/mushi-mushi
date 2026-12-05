@@ -33,6 +33,8 @@ import { putOffUntil } from './later.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
+import { attributeDrift, type Sibling } from './drift-owner.ts'
+import { driftRemovalAwaitingConfirm } from './drift-confirm.ts'
 import {
   applyAuthSettings,
   baseFinding,
@@ -266,19 +268,51 @@ const RULE_CHECK: Readonly<Record<SecRuleId, SecCheckId>> = {
 }
 
 /** The drift check for one run: findings, or why it was not checked (never a pass). */
-async function checkDrift(db: Db, projectId: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[] } | { ok: false; reason: string }> {
+/**
+ * The other apps connected to this Supabase project, with their repos' declared objects (null when
+ * unreadable). An app in another workspace is never read: it counts as unreadable (fail closed).
+ */
+async function siblingsOf(db: Db, projectId: string, ref: string, deps: SecurityCheckDeps): Promise<Sibling[] | null> {
+  const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId)
+  if (error) return [{ name: 'another app', declared: null }]
+  const ids = ((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)
+  if (!ids.length) return null
+  const [mine, others] = await Promise.all([
+    db.from('projects').select('organization_id').eq('id', projectId).maybeSingle(),
+    db.from('projects').select('id, name, organization_id').in('id', ids),
+  ])
+  const org = (mine.data as { organization_id?: string | null } | null)?.organization_id ?? null
+  const byId = new Map(((others.data ?? []) as Array<{ id: string; name: string | null; organization_id: string | null }>).map((p) => [p.id, p]))
+  return Promise.all(ids.map(async (id) => {
+    const p = byId.get(id)
+    if (!p || !org || p.organization_id !== org || !deps.repoMigrations) return { name: p && org && p.organization_id === org ? (p.name ?? 'another app') : 'an app in another workspace', declared: null }
+    const repo = await deps.repoMigrations(db, id).catch(() => null)
+    return { name: p.name ?? 'another app', declared: repo && repo.ok ? declaredIn(repo.files) : null }
+  }))
+}
+
+async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[] } | { ok: false; reason: string }> {
   if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
   const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
   if (!repo.ok) return repo
   const names = await mcp.sql<{ kind: string; schema: string; table: string | null; name: string; args: string | null; oid: string | null }>(SQL_DRIFT_NAMES)
   if (names === null) return { ok: false, reason: 'Mushi could not read your live policies and functions. Check that your access token has Database (Read).' }
-  const only = liveOnly(
+  const declared = declaredIn(repo.files)
+  const all = liveOnly(
     {
       policies: names.filter((n) => n.kind === 'policy' && n.table).map((n) => ({ schema: n.schema, table: n.table!, name: n.name })),
       definers: names.filter((n) => n.kind === 'function' && n.oid).map((n) => ({ schema: n.schema, name: n.name, args: n.args ?? '', oid: n.oid! })),
     },
-    declaredIn(repo.files),
+    declared,
   )
+  // A database other apps use too: only this app's own objects go in the draft (drift-owner.ts).
+  const siblings = await siblingsOf(db, projectId, ref, deps)
+  const owner = siblings ? attributeDrift(all, declared, siblings) : null
+  const only = owner ? owner.owned : all
+  const unclaimed = owner ? [...owner.unclaimed.policies.map((p) => `${p.schema}.${p.table}.${p.name}`), ...owner.unclaimed.definers.map((f) => `${f.schema}.${f.name}`)] : []
+  const shared = owner && siblings
+    ? { sharedWith: siblings.map((s) => s.name).slice(0, 20), owned: [...only.policies.map((p) => `${p.schema}.${p.table}.${p.name}`), ...only.definers.map((f) => `${f.schema}.${f.name}`)].slice(0, MAX_DRIFT_TARGETS), unclaimed: unclaimed.slice(0, MAX_DRIFT_TARGETS), unclaimedCount: unclaimed.length, excludedCount: owner.excludedCount, ownerNote: owner.failClosed }
+    : null
   const policyNames = only.policies.slice(0, MAX_DRIFT_TARGETS)
   const definerNames = only.definers.slice(0, MAX_DRIFT_TARGETS)
   // Full text only for what the drafts copy (at most 50 of each).
@@ -292,12 +326,24 @@ async function checkDrift(db: Db, projectId: string, mcp: SecurityMcp, deps: Sec
   const policies: LivePolicyDef[] = policyNames.map((p) => pByKey.get(`${p.schema}.${p.table}.${p.name}`) ?? { ...p, permissive: true, roles: [], cmd: 'ALL', qual: null, with_check: null })
   const definers: LiveDefinerDef[] = definerNames.map((f) => ({ ...f, def: fByOid.get(f.oid)?.def ?? null, grantees: fByOid.get(f.oid)?.grantees ?? null }))
   // One finding for every live-only object: one row to decide on, one Fix it, one pull request.
-  const findings = evaluateDrift(`${repo.repo}@${repo.sha.slice(0, 7)}`, policies, definers, (message, facts, migration) => {
-    const f = baseFinding('live_only', 'drift', 'objects', 'medium', message, { ...facts, targetCount: only.policies.length + only.definers.length }, migration)
+  const repoAt = `${repo.repo}@${repo.sha.slice(0, 7)}`
+  const findings = evaluateDrift(repoAt, policies, definers, (message, facts, migration) => {
+    const targets = [...((facts.targets as string[] | undefined) ?? []), ...(shared?.unclaimed ?? [])].slice(0, MAX_DRIFT_TARGETS)
+    const f = baseFinding('live_only', 'drift', 'objects', 'medium', shared?.unclaimedCount ? `${message} ${unclaimedSentence(shared.unclaimedCount, shared.sharedWith)}` : message, { ...facts, targets, targetCount: only.policies.length + only.definers.length + (shared?.unclaimedCount ?? 0), ...(shared ?? {}) }, migration)
     f.title = 'Policies and functions made outside your migrations'
     return f
   })
+  // Shared, and none of it is this app's: one read-only finding that lists them, with no draft.
+  if (!findings.length && shared && shared.unclaimedCount) {
+    const f = baseFinding('live_only', 'drift', 'objects', 'medium', unclaimedSentence(shared.unclaimedCount, shared.sharedWith), { repo: repoAt, targets: shared.unclaimed, targetCount: shared.unclaimedCount, policyCount: 0, functionCount: 0, ...shared }, null)
+    f.title = 'Policies and functions made outside your migrations'
+    findings.push(f)
+  }
   return { ok: true, findings }
+}
+
+function unclaimedSentence(n: number, sharedWith: readonly string[]): string {
+  return `${n} more in this database ${n === 1 ? 'is' : 'are'} in no connected app's migrations. This database is shared with ${sharedWith.join(', ') || 'other apps'}, so Mushi cannot tell which app or tool made ${n === 1 ? 'it' : 'them'}: ${n === 1 ? 'it is' : 'they are'} listed, never dropped.`
 }
 
 function emptySummary(status: SecurityRunSummary['status'], runId: string | null, sentence: string): SecurityRunSummary {
@@ -456,7 +502,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   let findings: SecFinding[] = evaluateSnapshot(snapshot)
 
   // ── 3b. Made outside your migrations: live policies and definers no repo SQL file creates ──
-  const drift = await checkDrift(db, projectId, mcp, deps)
+  const drift = await checkDrift(db, projectId, ref, mcp, deps)
   if (drift.ok) {
     checked.push('drift')
     readOk.drift = true
@@ -593,13 +639,6 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   const newest = new Map<string, ExistingRow>()
   for (const r of existing) if (r.pattern_key && !newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
 
-  // Another app uses this Supabase project too: Mushi cannot tell which app owns a live-only
-  // object, so the drift draft keeps every object and no saved removal is applied (a read
-  // error counts as shared).
-  const sharedDb = await (async () => {
-    const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId).limit(1)
-    return Boolean(error) || ((data ?? []) as unknown[]).length > 0
-  })()
   const summaryFindings: SummaryFinding[] = []
   let filed = 0
   let reopened = 0
@@ -609,7 +648,11 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const prev = newest.get(found.key) ?? null
     // "Made outside your migrations": the objects a person chose to remove stay removed in the
     // fresh draft, so a scan never puts back what they chose (and a running fix is not undone).
-    const removed = found.ruleId === 'live_only' && found.migration && !sharedDb ? driftRemoveOf(prev?.custom_metadata) : []
+    // On a shared database the draft holds only this app's own objects (drift-owner.ts), so a
+    // saved choice for any other object has no block to apply to.
+    // A plan saved before a person confirmed it on the Security page (drift-confirm.ts) is not applied:
+    // the draft keeps those objects until they are ticked and confirmed there.
+    const removed = found.ruleId === 'live_only' && found.migration && !driftRemovalAwaitingConfirm(prev ? { environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: prev.custom_metadata } : null) ? driftRemoveOf(prev?.custom_metadata) : []
     const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
     const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     if (f.accepted) {

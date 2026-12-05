@@ -1,7 +1,7 @@
 /**
  * Intelligence digest generation — verifies failed-job banner and retry affordance.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 

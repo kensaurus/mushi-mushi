@@ -45,11 +45,14 @@ export interface ReportListFacets extends ReportStatusStats {
 export function bugsSourceLine(bySourceKind: Record<string, number> | null | undefined): string | null {
   if (!bySourceKind) return null
   const n = (k: string) => bySourceKind[k] ?? 0
-  const parts = [`${n('user')} from people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
+  // Said as where THESE bugs came from, and "reported by people" (not "affected"): read as covering every bug, or
+  // as "no person was affected", it contradicted a card's "1 person" (Screens check 2026-12-05).
+  const parts = [`${n('user')} reported by people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
   const other = n('alarm') + n('task')
   if (other > 0) parts.push(`${other} from alarms and setup tasks`)
   if (n('test') > 0) parts.push(`${n('test')} test`)
-  return parts.join(' · ')
+  const total = Object.values(bySourceKind).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+  return `Of the ${total} ${total === 1 ? 'bug' : 'bugs'} listed: ${parts.join(' · ')}`
 }
 
 /** The Bugs page's subtitle: the source line, never a claim that people ran into them. */
@@ -324,14 +327,42 @@ export function defaultSortDir(field: string): 'asc' | 'desc' {
  * Link to every report from this report's reporter, or null when it has
  * none (integration and Sentry imports). Identified users filter by the
  * durable end_users FK; anonymous reporters by the per-device token hash.
+ * Every status (`status=all`): the default Open tab hid the reporter's bugs
+ * being fixed or already fixed (live walk 2026-12-05).
  */
 export function reporterReportsHref(report: {
   end_user_id?: string | null
   reporter_token_hash?: string | null
 }): string | null {
-  if (report.end_user_id) return `/reports?end_user=${encodeURIComponent(report.end_user_id)}`
-  if (report.reporter_token_hash) return `/reports?reporter=${encodeURIComponent(report.reporter_token_hash)}`
+  if (report.end_user_id) return `/reports?end_user=${encodeURIComponent(report.end_user_id)}&status=all`
+  if (report.reporter_token_hash) return `/reports?reporter=${encodeURIComponent(report.reporter_token_hash)}&status=all`
   return null
+}
+
+/**
+ * Link to every report filed against a component, on every status. Live walk
+ * 2026-12-05: the link opened the default Open tab, which said "No reports
+ * match" while the component had 2 reports under Fixing.
+ */
+export function componentReportsHref(component: string): string {
+  return `/reports?component=${encodeURIComponent(component)}&status=all`
+}
+
+/**
+ * An empty list under a status chip: how many rows the same filters match
+ * on every status (`facets.total`), for "2 reports match under other
+ * statuses" and a "Show all" button. Null on All, when none match, before the
+ * counts load, and under a severity chip (the counts lift that filter too, so
+ * they would not equal what All then lists).
+ */
+export function otherTabsMatch(
+  status: string,
+  severity: string,
+  facets: Pick<ReportListFacets, 'total'> | null | undefined,
+): { total: number; line: string } | null {
+  const total = facets?.total ?? 0
+  if (!status || severity || total <= 0) return null
+  return { total, line: `${total} ${total === 1 ? 'report matches' : 'reports match'} under other statuses.` }
 }
 
 /**
@@ -344,24 +375,35 @@ export function bulkConfirmCopy(
   count: number,
 ): { title: string; body: string; confirmLabel: string } {
   const n = `${count} report${count === 1 ? '' : 's'}`
+  // Undo restores the fields only: each body names what leaves Mushi and cannot come back
+  // (the server's notUndone lines, report-bulk-undo.ts).
+  const fixedEffects = 'Each reporter is told their bug is fixed, linked GitHub, Linear, Jira and Sentry issues are marked resolved, and a fix still running on one is stopped.'
+  const fixedUndo = 'Undo puts the status back, but it cannot take those messages back, reopen those issues or restart the fixes.'
   // ADR 0104: one note for all of them, e.g. every report an agent says is already fixed.
   if (pending.action === 'close_fixed') {
     return {
       title: `Close ${n} as fixed?`,
-      body: 'Each reporter is told their bug is fixed, and a fix still running on one is stopped. Reports already closed are skipped. Undo puts the status back, but it cannot take those messages back.',
+      body: `${fixedEffects} Reports already closed are skipped. ${fixedUndo}`,
       confirmLabel: 'Close as fixed',
     }
   }
   if (pending.action === 'set_status' && pending.value === 'fixed') {
     return {
       title: `Mark ${n} fixed?`,
-      body: 'Each reporter is told their bug is fixed. Undo puts the status back, but it cannot take those messages back.',
+      body: `${fixedEffects} ${fixedUndo}`,
       confirmLabel: 'Mark fixed',
+    }
+  }
+  if (pending.action === 'set_status' && pending.value === 'fixing') {
+    return {
+      title: `Mark ${n} as being fixed?`,
+      body: 'Each reporter is told their bug was confirmed. Undo puts the status back, but it cannot take those messages back.',
+      confirmLabel: 'Mark as being fixed',
     }
   }
   return {
     title: `Dismiss ${n}?`,
-    body: 'Each reporter gets the message below. Undo puts the status back, but it cannot take those messages back.',
+    body: 'Each reporter gets the message below, and a fix still running on one is stopped. Undo puts the status back, but it cannot take those messages back or restart the fixes.',
     confirmLabel: 'Dismiss',
   }
 }

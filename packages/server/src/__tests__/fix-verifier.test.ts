@@ -12,7 +12,10 @@
  *            - automatic merge: only when on, under the daily cap, through
  *              gated-merge as a service caller pinned to the verified head;
  *            - the regression watch: signals, regressed_at, and a revert PR
- *              only when no later commit touched the fix's files.
+ *              only when no later commit touched the fix's files;
+ *            - CI on the merge counts against the fix only when the check
+ *              passed before the merge and still fails later; a security fix
+ *              is never reverted on its own (both: needs_person).
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,6 +59,11 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   installationIdForAttempt: async () => null,
   resolveProjectGithubToken: async () => null,
   markPullRequestReady: async () => ({ ok: true, alreadyReady: true }),
+}))
+vi.mock('../../supabase/functions/_shared/github-pr-checks.ts', () => ({
+  requiredChecks: async () => {
+    throw new Error('inject requiredChecks')
+  },
 }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
   DISPATCHABLE_CLOUD_AGENTS: new Set(['cursor_cloud', 'github_cloud_agent']),
@@ -161,7 +169,7 @@ function deps(over: Record<string, unknown> = {}) {
     merge: vi.fn(async () => ({ ok: true, result: { merged: true, alreadyMerged: false, sha: 'mergesha' }, gate: {}, audit: {} })),
     finalize: vi.fn(async () => ({ justMerged: true, reportStatus: 'fixed' })),
     openRevert: vi.fn(async () => ({ url: 'https://github.com/acme/app/pull/200', number: 200, branch: 'mushi/revert-mergesh' })),
-    compare: vi.fn(async () => ({ status: 'ahead', totalCommits: 1, commitsListed: 1, files: [{ filename: 'README.md' }] })),
+    compare: vi.fn(async () => ({ status: 'ahead', totalCommits: 1, commitsListed: 1, files: [{ filename: 'README.md' }], commitShas: ['latersha'] })),
   }
   const d = {
     now: () => NOW,
@@ -178,6 +186,8 @@ function deps(over: Record<string, unknown> = {}) {
     finalize: calls.finalize,
     compare: calls.compare,
     defaultBranch: async () => 'main',
+    commitsBefore: async () => ['parentsha'],
+    requiredChecks: async () => [],
     openRevert: calls.openRevert,
     ...over,
   }
@@ -397,8 +407,10 @@ describe('the regression watch', () => {
       ...tables,
     })
   }
+  const run = (name: string, conclusion: string) => ({ name, status: 'completed', conclusion, started_at: '2026-10-21T10:05:00Z' })
+  /** "test" passed before the merge (parentsha), fails on it and still fails on the later commit: the fix's doing. */
   const redOnMerge = async (_t: string, _r: unknown, sha: string) =>
-    sha === 'mergesha' ? [{ name: 'test', status: 'completed', conclusion: 'failure', started_at: '2026-10-21T10:05:00Z' }] : []
+    sha === 'parentsha' ? [run('test', 'success')] : sha === 'mergesha' || sha === 'latersha' ? [run('test', 'failure')] : []
 
   it('CI failing on the merge commit marks the fix regressed and opens a revert PR when safe', async () => {
     merged()
@@ -416,7 +428,7 @@ describe('the regression watch', () => {
 
   it('a later commit touching the same file gives not_safe, and no revert PR', async () => {
     merged()
-    const { d, calls } = deps({ listChecks: redOnMerge, compare: async () => ({ status: 'ahead', totalCommits: 1, commitsListed: 1, files: [{ filename: 'src/cart.ts' }] }) })
+    const { d, calls } = deps({ listChecks: redOnMerge, compare: async () => ({ status: 'ahead', totalCommits: 1, commitsListed: 1, files: [{ filename: 'src/cart.ts' }], commitShas: ['latersha'] }) })
     await worker.runFixVerifier(db as never, {}, d)
     expect(calls.openRevert).not.toHaveBeenCalled()
     expect(db.table('fix_regressions')[0]).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'not_safe' })
@@ -469,5 +481,189 @@ describe('the regression watch', () => {
 
     merged({ fix_merge_gates: [{ id: 'g', fix_attempt_id: FIX, project_id: P, head_sha: HEAD, gates: [], passed: true, auto_merge_state: 'merged', merged_at: '2026-10-18T10:00:00.000Z', merge_sha: 'mergesha' }] })
     expect((await worker.runFixVerifier(db as never, {}, deps({ listChecks: redOnMerge }).d)).watched).toBe(0)
+  })
+
+  describe('a fix that shipped inside a batch PR (its own PR closed)', () => {
+    const BATCH_URL = 'https://github.com/acme/app/pull/512'
+    function shippedInBatch(tables: Record<string, Row[]> = {}) {
+      merged({
+        fix_attempts: [attempt({ pr_state: 'closed', merged_at: null, shipped_at: MERGED_AT, merged_via_pr_number: 512, merged_via_pr_url: BATCH_URL })],
+        ...tables,
+      })
+    }
+
+    it('CI broken by it: regressed, but no revert PR of the batch; a person decides', async () => {
+      shippedInBatch()
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      const summary = await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(summary).toMatchObject({ regressions: 1, revertsOpened: 0 })
+      const row = db.table('fix_regressions')[0]
+      expect(row).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person', revert_pr_url: null })
+      expect(row.detail).toMatch(/Not reverted: This fix shipped inside PR #512 with other changes, so Mushi does not revert it on its own\./)
+      expect(row.evidence).toMatchObject({ shippedIn: { number: 512, url: BATCH_URL }, worst: { name: 'test' } })
+      expect(db.table('fix_attempts')[0].regressed_at).toBe(NOW.toISOString())
+      expect(db.table('fix_events').map((e) => e.label)).toContain('Revert held: shipped in a batch, needs a person')
+    })
+
+    it('a reopened report: the same, no revert PR', async () => {
+      shippedInBatch({ reports: [{ id: REPORT, project_id: P, status: 'reopened', reopened_at: '2026-10-21T11:00:00.000Z', created_at: '2026-10-20T00:00:00.000Z' }] })
+      const { d, calls } = deps()
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const row = db.table('fix_regressions').find((r) => r.signal === 'report_reopened')
+      expect(row).toMatchObject({ revert_state: 'needs_person' })
+      expect(row!.detail).toMatch(/^The report was reopened after the merge\. Not reverted: This fix shipped inside PR #512/)
+    })
+
+    it('with revert PRs off for the app it stays off', async () => {
+      shippedInBatch({ project_settings: [{ project_id: P, auto_revert: 'off' }] })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'off' })
+    })
+  })
+
+  describe('was the CI failure the fix\'s? (read before any revert)', () => {
+    it('a check that already failed before the merge is not the fix\'s: no revert, not regressed, a person decides', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) => (sha === 'parentsha' || sha === 'mergesha' ? [run('test', 'failure')] : [])
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const row = db.table('fix_regressions')[0]
+      expect(row).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person' })
+      expect(row.detail).toMatch(/Not reverted: Test was already failing before the merge \(parents\)/)
+      expect(row.evidence).toMatchObject({ attribution: { verdict: 'not_caused', checks: [{ name: 'test', blame: 'already_failing' }] } })
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+      expect(db.table('fix_events')).toEqual([expect.objectContaining({ kind: 'regressed', status: 'pending', label: 'CI failed after the merge: needs a person' })])
+    })
+
+    it('a check that passed on a later commit still holding the fix is not the fix\'s', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'parentsha' ? [run('test', 'success')] : sha === 'mergesha' ? [run('test', 'failure')] : sha === 'latersha' ? [run('test', 'success')] : []
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/passed on a later commit that still has the fix \(latersh\)/)
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+    })
+
+    it('the shape of the 2026-12-05 case: three scans, none of them the fix\'s', async () => {
+      merged()
+      // deps-alerts failed on the parent; remote-advisors did not run on the parent but failed on the commit
+      // before it; fs-scan passed before, failed on the merge and on the first later commit, then passed.
+      const at: Record<string, ReturnType<typeof run>[]> = {
+        parentsha: [run('deps-alerts', 'failure')],
+        grandsha: [run('remote-advisors', 'failure'), run('fs-scan', 'success')],
+        mergesha: [run('deps-alerts', 'failure'), run('remote-advisors', 'failure'), run('fs-scan', 'failure'), run('build', 'success')],
+        later1: [run('fs-scan', 'failure'), run('remote-advisors', 'failure')],
+        later2: [run('fs-scan', 'success'), run('remote-advisors', 'failure')],
+      }
+      const { d, calls } = deps({
+        listChecks: async (_t: string, _r: unknown, sha: string) => at[sha] ?? [],
+        commitsBefore: async () => ['parentsha', 'grandsha'],
+        compare: async () => ({ status: 'ahead', totalCommits: 2, commitsListed: 2, files: [{ filename: 'README.md' }], commitShas: ['later1', 'later2'] }),
+      })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const blame = Object.fromEntries((db.table('fix_regressions')[0].evidence as { attribution: { checks: Array<{ name: string; blame: string }> } }).attribution.checks.map((c) => [c.name, c.blame]))
+      expect(blame).toEqual({ 'deps-alerts': 'already_failing', 'remote-advisors': 'already_failing', 'fs-scan': 'passed_later' })
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+    })
+
+    it('with no later result yet it records nothing and looks again; after a day a person decides', async () => {
+      merged()
+      const noLater = { compare: async () => ({ status: 'identical', totalCommits: 0, commitsListed: 0, files: [], commitShas: [] }) }
+      const { d, calls } = deps({ listChecks: redOnMerge, ...noLater })
+      const summary = await worker.runFixVerifier(db as never, {}, d)
+      expect(summary.regressions).toBe(0)
+      expect(db.table('fix_regressions')).toEqual([])
+      expect(db.table('fix_events')).toEqual([])
+      expect(calls.openRevert).not.toHaveBeenCalled()
+
+      const later = deps({ listChecks: redOnMerge, ...noLater, now: () => new Date(Date.parse(MERGED_AT) + 25 * 3600_000) })
+      await worker.runFixVerifier(db as never, {}, later.d)
+      expect(later.calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Test has no result on a later commit yet/)
+    })
+
+    it('a security fix is never reverted on its own, even when CI really broke', async () => {
+      merged()
+      const floorBump = [
+        ...FILES,
+        { filename: 'package.json', status: 'modified', additions: 1, deletions: 1, previousFilename: null, patch: '@@ -20,3 +20,3 @@\n   "overrides": {\n-    "next": ">=16.4.1 <17",\n+    "next": ">=16.4.5 <17",\n   }' },
+      ]
+      const { d, calls } = deps({ listChecks: redOnMerge, fetchFiles: async () => ({ files: floorBump, complete: true }) })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const row = db.table('fix_regressions')[0]
+      expect(row).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person' })
+      expect(row.detail).toMatch(/Not reverted: this is a security fix\. It raises a dependency's version floor \(next 16\.4\.1 → 16\.4\.5\)/)
+      // CI did break after it, so the fix still reads regressed; only the revert waits for a person.
+      expect(db.table('fix_attempts')[0].regressed_at).toBe(NOW.toISOString())
+      expect(db.table('fix_events').map((e) => e.label)).toContain('Revert held: security fix, needs a person')
+    })
+
+    it('a PR labelled security, or one that names an advisory, is held the same way', async () => {
+      merged()
+      const labelled = deps({ listChecks: redOnMerge, fetchPr: async () => ({ number: 194, state: 'closed', merged: true, title: 'Fix cart', body: 'b', labels: ['Security'], headSha: HEAD }) })
+      await worker.runFixVerifier(db as never, {}, labelled.d)
+      expect(labelled.calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0].detail).toMatch(/labelled "Security"/)
+
+      merged({ fix_attempts: [attempt({ pr_state: 'merged', merged_at: MERGED_AT, summary: 'Bump the parser past GHSA-abcd-efgh-ijkm' })] })
+      const advisory = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, advisory.d)
+      expect(advisory.calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0].detail).toMatch(/published advisory \(GHSA-abcd-efgh-ijkm\)/)
+    })
+    it('only a check the default branch requires can blame the fix: a red non-required check is not the fix’s', async () => {
+      merged()
+      // "deps-audit" passed before the merge, failed on it and stays red (an advisory published after the merge).
+      const checks = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'parentsha' ? [run('deps-audit', 'success'), run('gate', 'success')] : [run('deps-audit', 'failure'), run('gate', 'success')]
+      const { d, calls } = deps({ listChecks: checks, requiredChecks: async () => ['gate'] })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Deps-audit is not a check the default branch requires/)
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+    })
+
+    it('with no required checks, a time-dependent check (an audit) red after the merge goes to a person at once, never a revert', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) => (sha === 'parentsha' ? [run('npm audit', 'success')] : [run('npm audit', 'failure')])
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Npm audit depends on when it runs/)
+      expect(db.table('fix_attempts')[0].regressed_at).toBeNull()
+    })
+
+    it('as the merge queue reads it: an aggregator that did not run on the base, beside a check already red there, is not the fix’s', async () => {
+      merged()
+      const checks = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'parentsha' ? [run('test', 'failure')] : [run('test', 'failure'), run('gate', 'failure')]
+      const { d, calls } = deps({ listChecks: checks })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      const blame = Object.fromEntries((db.table('fix_regressions')[0].evidence as { attribution: { checks: Array<{ name: string; blame: string }> } }).attribution.checks.map((c) => [c.name, c.blame]))
+      expect(blame).toEqual({ test: 'already_failing', gate: 'with_base' })
+    })
+
+    it("a fix for a security finding (the report's source) is never reverted on its own, with no advisory text at all", async () => {
+      merged({ reports: [{ id: REPORT, project_id: P, status: 'fixed', source: 'security_check', summary: 'Table readable by anyone', description: 'x' }] })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/It fixes a finding from Mushi's security check\./)
+    })
   })
 })

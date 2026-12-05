@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { IconLink, IconExternalLink, IconArrowRight } from '../icons'
 import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
-import { reporterReportsHref } from '../../lib/reportsListFilters'
+import { componentReportsHref, reporterReportsHref } from '../../lib/reportsListFilters'
 import { reportHasReporter } from './reporterPresence'
 
 interface RelatedLink {
@@ -17,7 +17,7 @@ export function ReportRelatedFooter({ report, dispatchState }: { report: ReportD
 
   if (report.component) {
     links.push({
-      to: `/reports?component=${encodeURIComponent(report.component)}`,
+      to: componentReportsHref(report.component),
       label: 'Other reports for this component',
       description: `View all reports filed against ${report.component}.`,
     })

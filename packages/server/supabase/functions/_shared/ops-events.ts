@@ -27,6 +27,14 @@
  *   ackOpsEvent      Acknowledge (console or Slack button): set acked_*,
  *                    then ✅ on the message and "Seen by …" in its thread.
  *
+ * Alert rules (ADR 0120, 2026-12-05; ops-rules.ts): with the workspace's rules
+ * on, one incident is one message. A repeat or a reopen inside the window
+ * edits the incident's message (its status line counts it) instead of posting;
+ * a release on a day its app already posted edits that day's message; a
+ * successful deploy resolves the app's open "deploy failed" incidents; a new
+ * warning waits for the digest. The sweep (api/routes/ops-sweep.ts) escalates
+ * and sends the digest.
+ *
  * Small and dependency-free apart from the logger, because `api` (Sentry
  * webhook) and webhooks-github-indexer import it.
  */
@@ -34,6 +42,7 @@
 import { log as rootLog } from './logger.ts'
 import {
   buildOpsMessage,
+  buildReleaseRollup,
   buildResolvedParent,
   clampEvent,
   eventCommit,
@@ -49,6 +58,7 @@ import {
   type OpsMessageContext,
 } from './ops-format.ts'
 import { postSlackWebhook, slackApi, type SlackCallDeps } from './ops-slack.ts'
+import { holdFor, rulesFrom, startOfLocalDay, type OpsRules } from './ops-rules.ts'
 import { projectOrgRow } from './project-org.ts'
 
 const log = rootLog.child('ops-hub')
@@ -65,8 +75,12 @@ function sameApp<Q extends { eq: (c: string, v: unknown) => Q; is: (c: string, v
   return projectId ? q.eq('project_id', projectId) : q.is('project_id', null)
 }
 
-export const OPS_EVENT_COLUMNS =
-  'id, organization_id, project_id, category, severity, kind, title, body, facts, url, amount_minor, currency, thread_key, dedupe_key, parent_id, occurred_at, source, slack_channel, slack_ts, slack_thread_ts, slack_error, acked_by, acked_at, created_at'
+/**
+ * Every column: the incident-state columns of 20261205600000 (ADR 0120) come
+ * back when they exist, and the code reads them as optional, so it runs before
+ * and after that migration.
+ */
+export const OPS_EVENT_COLUMNS = '*'
 
 export interface OpsSettingsRow {
   organization_id: string
@@ -84,6 +98,18 @@ export interface OpsSettingsRow {
   command: string
   icon_base_url: string | null
   updated_at?: string
+  /** Alert rules (20261205600000, ADR 0120); absent before that migration. Read with rulesFrom. */
+  release_mode?: 'daily' | 'each'
+  warn_delivery?: 'digest' | 'post'
+  digest_hour?: number
+  timezone?: string
+  quiet_start_hour?: number | null
+  quiet_end_hour?: number | null
+  escalate_after_min?: number | null
+  escalate_to?: string | null
+  reopen_window_min?: number
+  last_digest_at?: string | null
+  last_weekly_digest_at?: string | null
 }
 
 export const OPS_SETTINGS_COLUMNS =
@@ -98,7 +124,8 @@ export function isMissingRelation(err: { code?: string; message?: string } | nul
 export type SettingsRead = { ok: true; row: OpsSettingsRow | null } | { ok: false; missing: boolean; error: string }
 
 export async function readOpsSettings(db: Db, organizationId: string): Promise<SettingsRead> {
-  const { data, error } = await db.from('ops_slack_settings').select(OPS_SETTINGS_COLUMNS).eq('organization_id', organizationId).maybeSingle()
+  // `*`: the alert-rule columns (20261205600000) come back when they exist; rulesFrom reads them.
+  const { data, error } = await db.from('ops_slack_settings').select('*').eq('organization_id', organizationId).maybeSingle()
   if (error) return { ok: false, missing: isMissingRelation(error), error: String(error.message ?? 'read failed') }
   return { ok: true, row: (data as OpsSettingsRow | null) ?? null }
 }
@@ -157,7 +184,15 @@ export type RecordResult =
  * same URL, weeks after the first was fixed, gets its own message and its own
  * resolve edits that message, not the first one.
  */
-async function findThreadParent(db: Db, organizationId: string, projectId: string | null, threadKey: string, category: OpsCategory, repeat: { at: Date } | null): Promise<OpsEventRow | null> {
+async function findThreadParent(
+  db: Db,
+  organizationId: string,
+  projectId: string | null,
+  threadKey: string,
+  category: OpsCategory,
+  repeat: { at: Date } | null,
+  reopenWindowMs = 0,
+): Promise<{ root: OpsEventRow; reopen: boolean } | null> {
   const { data, error } = await sameApp(db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('organization_id', organizationId), projectId)
     .eq('thread_key', threadKey)
     .eq('category', category)
@@ -166,16 +201,80 @@ async function findThreadParent(db: Db, organizationId: string, projectId: strin
     .limit(1)
   if (error) return null
   const latest = ((data as OpsEventRow[] | null) ?? [])[0]
-  if (!latest || latest.severity === 'resolved') return null
+  if (!latest) return null
+  if (latest.severity === 'resolved') {
+    // ADR 0120: a failure soon after its resolve is the same incident coming
+    // back (flapping), not news. It reopens the same message instead of
+    // posting a new one. Outside the window it starts a new incident.
+    if (!repeat || reopenWindowMs <= 0 || !latest.parent_id) return null
+    if (Date.parse(latest.occurred_at) < repeat.at.getTime() - reopenWindowMs) return null
+    const { data: found } = await db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('id', latest.parent_id).maybeSingle()
+    const root = found as OpsEventRow | null
+    return root ? { root, reopen: true } : null
+  }
   let root = latest
   if (latest.parent_id) {
     const { data: found } = await db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('id', latest.parent_id).maybeSingle()
     root = (found as OpsEventRow | null) ?? latest
   }
   // A repeat (anything but a resolve) threads under a root from the last 24 h
-  // only: an older root is buried, so the repeat starts a new message.
-  if (repeat && Date.parse(root.occurred_at) < repeat.at.getTime() - OPS_REPEAT_WINDOW_MS) return null
-  return root
+  // only: an older root is buried, so the repeat starts a new message. With the
+  // alert rules on (ADR 0120) the 24 h count from the incident's LAST event:
+  // an incident that keeps happening stays one message ("Still open ×N").
+  const since = reopenWindowMs > 0 ? (root.last_seen_at ?? root.occurred_at) : root.occurred_at
+  if (repeat && Date.parse(since) < repeat.at.getTime() - OPS_REPEAT_WINDOW_MS) return null
+  return { root, reopen: false }
+}
+
+/** PostgREST / Postgres "column does not exist" (a migration not applied yet). */
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false
+  return err.code === '42703' || err.code === 'PGRST204' || /column .*(does not exist|not find)/i.test(err.message ?? '')
+}
+
+/**
+ * Update the incident-state columns of 20261205600000. Before that migration
+ * they do not exist: the update is skipped, never thrown (rules are off then).
+ */
+async function patchIncident(db: Db, id: string, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await db.from('ops_events').update(patch).eq('id', id)
+  if (error && !isMissingColumnError(error)) log.warn('ops incident state not saved', { id, err: String(error.message ?? '') })
+}
+
+/** Fold an event into its incident's root: count it, and move resolved_at with it. */
+async function foldIntoRoot(db: Db, root: OpsEventRow, e: { severity: string; occurred_at: string }, reopen: boolean): Promise<void> {
+  if (e.severity === 'resolved') {
+    await patchIncident(db, root.id, { resolved_at: e.occurred_at, last_seen_at: e.occurred_at })
+    return
+  }
+  await patchIncident(db, root.id, {
+    repeat_count: (root.repeat_count ?? 0) + 1,
+    last_seen_at: e.occurred_at,
+    ...(reopen ? { reopen_count: (root.reopen_count ?? 0) + 1, resolved_at: null } : {}),
+  })
+}
+
+/** The rules of the org's workspace (LEGACY_RULES when unset or before the migration). */
+async function orgRules(db: Db, organizationId: string): Promise<{ rules: OpsRules; settings: OpsSettingsRow | null }> {
+  const read = await readOpsSettings(db, organizationId)
+  const settings = read.ok ? read.row : null
+  return { rules: rulesFrom(settings as unknown as Record<string, unknown> | null), settings }
+}
+
+/** Today's first posted release of this app (the day's one message), in the workspace's time zone. */
+async function releaseDayRoot(db: Db, organizationId: string, projectId: string, at: Date, tz: string): Promise<OpsEventRow | null> {
+  const { data, error } = await db
+    .from('ops_events')
+    .select(OPS_EVENT_COLUMNS)
+    .eq('organization_id', organizationId)
+    .eq('project_id', projectId)
+    .eq('category', 'releases')
+    .is('parent_id', null)
+    .gte('occurred_at', startOfLocalDay(at, tz).toISOString())
+    .order('occurred_at', { ascending: true })
+    .limit(20)
+  if (error) return null
+  return ((data as OpsEventRow[] | null) ?? []).find((r) => r.slack_ts && r.slack_channel && r.slack_channel !== 'webhook') ?? null
 }
 
 export async function recordOpsEvent(
@@ -187,10 +286,23 @@ export async function recordOpsEvent(
   const e = { ...clamped, threadKey: opsThreadKey(clamped) }
   const now = (deps.now ?? (() => new Date()))()
   const at = e.occurredAt && Number.isFinite(Date.parse(e.occurredAt)) ? new Date(e.occurredAt) : now
-  // Every release is its own message in #releases, whatever thread key it carries.
-  const parent = e.threadKey && e.category !== 'releases'
-    ? await findThreadParent(db, args.organizationId, args.projectId, e.threadKey, e.category, e.severity === 'resolved' ? null : { at })
-    : null
+  const { rules } = await orgRules(db, args.organizationId)
+  // A release threads only into its app's message of the day (release_mode
+  // 'daily', ADR 0120); otherwise every release is its own message.
+  let found: { root: OpsEventRow; reopen: boolean } | null = null
+  if (e.category === 'releases') {
+    if (rules.active && rules.releaseMode === 'daily' && args.projectId) {
+      const root = await releaseDayRoot(db, args.organizationId, args.projectId, at, rules.timezone)
+      found = root ? { root, reopen: false } : null
+    }
+  } else if (e.threadKey) {
+    found = await findThreadParent(db, args.organizationId, args.projectId, e.threadKey, e.category, e.severity === 'resolved' ? null : { at }, rules.active ? rules.reopenWindowMin * 60_000 : 0)
+  }
+  // An urgent event never hides inside an incident that is waiting for the
+  // digest: it starts its own message (a held warning that turns into a
+  // regression must page).
+  if (found && e.severity === 'urgent' && (found.root.held_for === 'digest' || found.root.held_for === 'quiet')) found = null
+  const parent = found?.root ?? null
   const row = {
     organization_id: args.organizationId,
     project_id: args.projectId,
@@ -210,7 +322,10 @@ export async function recordOpsEvent(
     source: e.source ?? 'app',
   }
   const { data, error } = await db.from('ops_events').insert(row).select(OPS_EVENT_COLUMNS).single()
-  if (!error && data) return { status: 'created', event: data as OpsEventRow }
+  if (!error && data) {
+    if (found && rules.active && e.category === 'alerts') await foldIntoRoot(db, found.root, data as OpsEventRow, found.reopen)
+    return { status: 'created', event: data as OpsEventRow }
+  }
   if (error?.code === '23505' && row.dedupe_key) {
     const { data: existing } = await sameApp(db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('organization_id', args.organizationId), args.projectId)
       .eq('dedupe_key', row.dedupe_key)
@@ -223,8 +338,8 @@ export async function recordOpsEvent(
 // ── deliver ─────────────────────────────────────────────────────────────────
 
 export type DeliverResult =
-  | { delivered: true; via: 'bot' | 'webhook'; ts?: string }
-  | { delivered: false; reason: 'slack_off' | 'muted' | 'no_channel' | 'failed'; error?: string }
+  | { delivered: true; via: 'bot' | 'webhook'; ts?: string; edited?: boolean }
+  | { delivered: false; reason: 'slack_off' | 'muted' | 'no_channel' | 'failed' | 'held'; error?: string }
 
 interface ProjectLook {
   name: string | null
@@ -232,7 +347,7 @@ interface ProjectLook {
   icon_url: string | null
 }
 
-async function projectLook(db: Db, projectId: string | null): Promise<ProjectLook | null> {
+export async function projectLook(db: Db, projectId: string | null): Promise<ProjectLook | null> {
   if (!projectId) return null
   const { data } = await db.from('projects').select('name, slug, icon_url').eq('id', projectId).maybeSingle()
   return (data as ProjectLook | null) ?? null
@@ -306,7 +421,131 @@ async function supersedeGithubRelease(db: Db, event: OpsEventRow, token: string,
   }
 }
 
+/** Mark an event as not posted on its own (held for the digest, or folded into its incident's message). */
+async function markHeld(db: Db, id: string, heldFor: 'digest' | 'quiet' | 'folded', channel: string | null): Promise<void> {
+  await patchIncident(db, id, { held_for: heldFor, ...(channel ? { slack_channel: channel } : {}) })
+}
+
+/**
+ * Delivery with the alert rules on (ADR 0120). One incident is one message:
+ *   - a release on a day its app already posted edits that day's message;
+ *   - a repeat or a reopen of an open alert edits its incident's message (the
+ *     status line counts it), and posts nothing new;
+ *   - a resolve of a flapping incident only edits it (a normal incident's
+ *     first resolve still replies in the thread, so the thread tells the story);
+ *   - a new warning or info alert waits for the digest; a non-urgent one waits
+ *     out quiet hours.
+ * Null: deliver the classic way (post, or reply in the thread).
+ */
+async function deliverWithRules(
+  db: Db,
+  event: OpsEventRow,
+  rules: OpsRules,
+  settings: OpsSettingsRow,
+  token: string,
+  channel: string,
+  deps: OpsDeps,
+  now: Date,
+): Promise<DeliverResult | null> {
+  if (!event.parent_id) {
+    const hold = holdFor(event, rules, now)
+    if (!hold) return null
+    await markHeld(db, event.id, hold, null)
+    return { delivered: false, reason: 'held' }
+  }
+  const { data } = await db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('id', event.parent_id).maybeSingle()
+  const root = (data as OpsEventRow | null) ?? null
+  if (!root) return null
+  if (root.held_for === 'digest' || root.held_for === 'quiet') {
+    // Its incident waits for the digest: this event is counted there, not posted.
+    await markHeld(db, event.id, 'folded', null)
+    return { delivered: false, reason: 'held' }
+  }
+  if (!root.slack_ts || root.slack_channel !== channel) return null
+  const ctx = messageContext(await projectLook(db, root.project_id), settings, opsConsoleUrl(adminBase(deps), root))
+
+  let edit: { text: string; blocks: unknown[] } | null = null
+  if (event.category === 'releases') {
+    const { data: kids } = await db.from('ops_events').select(OPS_EVENT_COLUMNS).eq('parent_id', root.id).limit(200)
+    edit = buildReleaseRollup(root, [root, ...((kids as OpsEventRow[] | null) ?? [])], ctx)
+  } else if (event.category === 'alerts' && event.severity !== 'resolved') {
+    edit = buildOpsMessage(root, ctx)
+  } else if (event.category === 'alerts' && (root.reopen_count ?? 0) > 0) {
+    edit = buildResolvedParent(root, event, ctx)
+  }
+  if (!edit) return null
+  const updated = await slackApi(token, 'chat.update', { channel: root.slack_channel, ts: root.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
+  if (!updated.ok) {
+    log.warn('ops incident edit failed', { id: root.id, err: updated.error })
+    await setSlackState(db, event.id, { slack_channel: channel, slack_error: `edit failed: ${updated.error ?? 'unknown'}` })
+    return { delivered: false, reason: 'failed', error: updated.error }
+  }
+  await markHeld(db, event.id, 'folded', channel)
+  return { delivered: true, via: 'bot', ts: root.slack_ts, edited: true }
+}
+
+/**
+ * ADR 0120: a successful deploy of an app resolves its open "deploy failed"
+ * incidents (all 9 failed-deploy incidents of 2026-11-21..12-05 were followed
+ * by a green deploy and stayed red in Slack). Each resolve goes through the
+ * normal path, so the incident's message turns ✅ and says what fixed it.
+ */
+async function resolveFailedDeploys(db: Db, release: OpsEventRow, deps: OpsDeps): Promise<number> {
+  if (release.category !== 'releases' || !release.project_id || isSupersededReleaseRow(release)) return 0
+  const { rules } = await orgRules(db, release.organization_id)
+  if (!rules.active) return 0
+  const since = new Date(Date.parse(release.occurred_at) - 14 * 24 * 60 * 60_000).toISOString()
+  const { data, error } = await db
+    .from('ops_events')
+    .select(OPS_EVENT_COLUMNS)
+    .eq('organization_id', release.organization_id)
+    .eq('project_id', release.project_id)
+    .eq('category', 'alerts')
+    .eq('kind', 'deploy.failed')
+    .is('parent_id', null)
+    .gte('occurred_at', since)
+    .limit(50)
+  if (error) return 0
+  let resolved = 0
+  for (const root of (data as OpsEventRow[] | null) ?? []) {
+    if (root.resolved_at || !root.thread_key || Date.parse(root.occurred_at) > Date.parse(release.occurred_at)) continue
+    if (!(await threadIsOpen(db, root.organization_id, root.project_id, root.thread_key, 'alerts'))) continue
+    const rec = await recordOpsEvent(db, {
+      organizationId: root.organization_id,
+      projectId: root.project_id,
+      input: {
+        category: 'alerts',
+        severity: 'resolved',
+        kind: 'deploy.recovered',
+        title: `Fixed by the next deploy: ${release.title}`.slice(0, 150),
+        url: release.url,
+        threadKey: root.thread_key,
+        dedupeKey: `autoresolve:${root.id}`,
+        occurredAt: release.occurred_at,
+        source: 'mushi',
+      },
+    }, deps)
+    if (rec.status === 'created') {
+      await deliverCore(db, rec.event, deps)
+      resolved++
+    }
+  }
+  return resolved
+}
+
+function isSupersededReleaseRow(e: { slack_error?: string | null }): boolean {
+  return String(e.slack_error ?? '').startsWith(OPS_SUPERSEDED_PREFIX)
+}
+
 export async function deliverOpsEvent(db: Db, event: OpsEventRow, deps: OpsDeps = {}): Promise<DeliverResult> {
+  const result = await deliverCore(db, event, deps)
+  if (event.category === 'releases' && event.kind === 'deploy.succeeded') {
+    await resolveFailedDeploys(db, event, deps).catch((err) => log.warn('ops deploy auto-resolve failed', { id: event.id, err: String(err).slice(0, 200) }))
+  }
+  return result
+}
+
+async function deliverCore(db: Db, event: OpsEventRow, deps: OpsDeps = {}): Promise<DeliverResult> {
   try {
     const now = (deps.now ?? (() => new Date()))()
     const read = await readOpsSettings(db, event.organization_id)
@@ -322,6 +561,12 @@ export async function deliverOpsEvent(db: Db, event: OpsEventRow, deps: OpsDeps 
     const ctx = messageContext(await projectLook(db, event.project_id), settings, opsConsoleUrl(adminBase(deps), event))
     const channel = channelFor(settings, event.category)
     const token = await readVaultSecret(db, settings.bot_token_secret_id)
+    const rules = rulesFrom(settings as unknown as Record<string, unknown>)
+
+    if (rules.active && token && channel) {
+      const ruled = await deliverWithRules(db, event, rules, settings, token, channel, deps, now)
+      if (ruled) return ruled
+    }
 
     if (token && channel) {
       let parent: OpsEventRow | null = null

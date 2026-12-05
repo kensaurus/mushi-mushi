@@ -29,6 +29,7 @@ import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
 import { createNotification, buildNotificationMessage } from '../../_shared/notifications.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
+import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEvent } from '../../_shared/plugins.ts';
@@ -224,6 +225,12 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     );
   }
 
+  // A drift finding's saved removals start a fix only once a person confirmed them on Security.
+  const driftBlock = (await driftConfirmBlocks(db, [body.reportId])).get(body.reportId);
+  if (driftBlock) {
+    return c.json({ ok: false, error: { code: 'DRIFT_CONFIRM_FIRST', message: driftBlock } }, 409);
+  }
+
   // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
   const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null });
   if (signalBlock) {
@@ -243,7 +250,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // 2026-10-04 would have re-run 4 fixed bugs).
   const { data: mergedAttempts, error: mergedErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, pr_state, merged_at, created_at, combined_into')
+    .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at, combined_into')
     .eq('report_id', body.reportId)
     .limit(50);
   if (mergedErr) return dbError(c, mergedErr);

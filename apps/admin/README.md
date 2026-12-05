@@ -171,7 +171,7 @@ Amber (`brand`) is **reserved** for primary CTAs and the nav active-state. Every
 
 ### Theme control (light / dark / system)
 
-The sidebar footer exposes **System**, **Dark**, and **Light** via `useTheme()` (`data-theme` on `<html>`). **System is the default** for new sessions (honours `prefers-color-scheme` and reacts to OS changes without reload). Light mode maps `--color-brand` to `--mushi-vermillion` (editorial vermillion) while dark mode keeps amber oklch — intentional perceptual mapping per theme.
+The sidebar footer exposes **System**, **Dark**, and **Light** via `useTheme()` (`data-theme` on `<html>`). **Light is the default** for new sessions (ADR 0099; `index.html` ships `data-theme="light"`); **System** honours `prefers-color-scheme` and reacts to OS changes without reload. Light mode maps `--color-brand` to `--mushi-vermillion` (editorial vermillion) while dark mode keeps amber oklch — intentional perceptual mapping per theme.
 
 ### Diet chrome (Supabase-style flat panels)
 

@@ -18,7 +18,7 @@ interface FixTogetherGroup {
 
 interface FixTogetherSkip {
   reportId: string
-  code: 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo'
+  code: 'not_found' | 'closed' | 'not_fixable' | 'already_fixing' | 'no_repo' | 'different_repo' | 'confirm_first'
   reason: string
 }
 

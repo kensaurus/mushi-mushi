@@ -19,7 +19,8 @@
  *                       both are optional)
  *   - instance checks (self-hosted callers, or a super-admin on Cloud;
  *     _shared/doctor-checks.ts): llm_key, runtime_url (cron jobs still
- *     calling Mushi Mushi Cloud), screenshots_bucket, console_url
+ *     calling Mushi Mushi Cloud), screenshots_bucket, console_url,
+ *     scheduled_jobs (the jobs Health → Scheduled jobs marks "Needs you")
  *   - platform_*:       super-admins only: server secrets an app owner cannot
  *                       set (Slack and Linear OAuth, Slack signing), present
  *                       or missing, never their values
@@ -32,6 +33,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { ownedProjectIds } from '../shared.ts';
 import { codebaseIndexDoctorCheck, type IndexDoctorRepo } from '../../_shared/index-coverage.ts';
 import { getUserRole, SUPER_ADMIN_ROLE } from '../../_shared/super-admin.ts';
+import { loadScheduledJobs } from '../../_shared/scheduled-jobs.ts';
 import { platformGaps } from '../../_shared/platform-setup-checks.ts';
 import { CLOUD_PROJECT_REF, instanceMode } from '../../_shared/instance-mode.ts';
 import {
@@ -43,6 +45,7 @@ import {
   observabilityCheck,
   REAPPLY_SETUP,
   runtimeUrlCheck,
+  scheduledJobsCheck,
   screenshotsBucketCheck,
   SELF_HOST_DOCS,
   sentryDsnSet,
@@ -268,10 +271,11 @@ async function instanceChecks(
   const envOpenai = Boolean(Deno.env.get('OPENAI_API_KEY'));
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((id): id is string => !!id))];
 
-  const [appKeys, runtime, bucket] = await Promise.all([
+  const [appKeys, runtime, bucket, jobs] = await Promise.all([
     envAnthropic || envOpenai ? Promise.resolve(0) : countAppLlmKeys(db, userId, projectIds, orgIds),
     readRuntimeUrl(db),
     readScreenshotsBucket(db),
+    loadScheduledJobs(db),
   ]);
 
   return [
@@ -279,6 +283,7 @@ async function instanceChecks(
     runtimeUrlCheck({ mode, cloudRef: CLOUD_PROJECT_REF, ...runtime }),
     screenshotsBucketCheck(bucket),
     consoleUrlCheck({ adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }),
+    scheduledJobsCheck(jobs),
   ];
 }
 

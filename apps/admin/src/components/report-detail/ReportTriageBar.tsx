@@ -21,7 +21,8 @@ import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
-import { CLOSE_REASONS, closeReasonSentryNotice } from '../../lib/closeReasons'
+import { CLOSE_REASONS, closeNoteField, closeReasonSentryNotice, duplicateOfId } from '../../lib/closeReasons'
+import { CloseNoteField } from '../reports/CloseReasonSelect'
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
@@ -106,6 +107,9 @@ export function ReportTriageBar({
   const [syncing, setSyncing] = useState(false)
   const [closing, setClosing] = useState(false)
   const [closeReason, setCloseReason] = useState('')
+  const [closeNote, setCloseNote] = useState('')
+  // "Same as which report?": a pasted link or id; the server groups this report under it.
+  const [sameAs, setSameAs] = useState('')
   const toast = useToast()
   const { data: integrationsData } = usePageData<{ integrations: RoutingIntegration[]; syncDestinations?: string[] }>(
     '/v1/admin/integrations',
@@ -123,6 +127,10 @@ export function ReportTriageBar({
     const t = setTimeout(() => setShowSaved(false), 2_000)
     return () => clearTimeout(t)
   }, [savedAt])
+
+  const sameAsId = duplicateOfId(sameAs, report.id)
+  // An ungrouped report needs the other one named; a grouped one may leave it empty.
+  const duplicateBlocked = closeReason === 'duplicate' && !sameAsId && (!report.report_group_id || Boolean(sameAs.trim()))
 
   // One gate for every dispatch control on the page (dispatchBlock()).
   const dispatchDisabled = dispatchBlock.blocked
@@ -195,6 +203,8 @@ export function ReportTriageBar({
           // Closing asks why first: the reason decides what the reporter is told.
           if (next === 'dismissed' && report.status !== 'dismissed') {
             setCloseReason('')
+            setCloseNote('')
+            setSameAs('')
             setClosing(true)
             return
           }
@@ -217,12 +227,38 @@ export function ReportTriageBar({
           >
             <option value="">No reason</option>
             {CLOSE_REASONS.map((r) => (
-              <option key={r.value} value={r.value} disabled={r.needsGroup && !report.report_group_id}>
+              <option key={r.value} value={r.value}>
                 {r.label}
-                {r.needsGroup && !report.report_group_id ? ' (group it first)' : ''}
               </option>
             ))}
           </SelectField>
+          {closeReason === 'duplicate' && (
+            <div className="w-64 max-w-full space-y-1.5 pt-1.5">
+              <label className="block text-xs font-medium text-fg-secondary" htmlFor="close-same-as">
+                Same as which report?
+              </label>
+              <input
+                id="close-same-as"
+                type="text"
+                value={sameAs}
+                disabled={saving}
+                onChange={(e) => setSameAs(e.currentTarget.value)}
+                placeholder="Paste its link or id"
+                className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                data-testid="close-same-as"
+              />
+              <p className="text-xs text-fg-muted" data-testid="close-same-as-help">
+                {sameAs.trim() && !sameAsId
+                  ? 'That is not a report link or id.'
+                  : report.report_group_id
+                    ? 'Leave it empty to keep it with its group. Its reporter follows the other report.'
+                    : 'Its reporter follows the other report.'}
+              </p>
+            </div>
+          )}
+          <div className="w-64 max-w-full">
+            <CloseNoteField value={closeNote} onChange={setCloseNote} disabled={saving} />
+          </div>
           <Btn
             size="sm"
             onClick={() => {
@@ -230,11 +266,19 @@ export function ReportTriageBar({
               trackAdHoc('report_closed', {
                 report_id: report.id,
                 reason: closeReason || 'none',
+                // Whether a note went with it; never its words.
+                has_note: Boolean(closeNote.trim()),
                 sentry_linked: report.sentry_links?.some((l) => !l.resolved_at) ?? false,
               })
-              void onTriage(closeReason ? { status: 'dismissed', closed_reason: closeReason } : { status: 'dismissed' })
+              void onTriage({
+                status: 'dismissed',
+                ...(closeReason ? { closed_reason: closeReason } : {}),
+                ...(closeReason === 'duplicate' && sameAsId ? { duplicate_of: sameAsId } : {}),
+                ...closeNoteField(closeNote),
+              })
             }}
-            disabled={saving}
+            disabled={saving || duplicateBlocked}
+            title={duplicateBlocked ? "Paste the other report's link or id first" : undefined}
             data-testid="triage-close-report"
           >
             {closeLabel('Close report', report.active_run)}
@@ -349,6 +393,8 @@ export function ReportTriageBar({
             size={hasCodeLocation || reasonInHeader ? 'sm' : 'md'}
             onClick={() => {
               setCloseReason('working_as_intended')
+              setCloseNote('')
+              setSameAs('')
               setClosing(true)
             }}
             disabled={saving}

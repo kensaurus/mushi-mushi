@@ -16,8 +16,13 @@ import {
   OPEN_REPORT_STATUSES,
   TRIAGE_BACKLOG_STATUSES,
   userCanAccessProject,
+  callerCanAccessProject,
 } from '../shared.ts';
+import { isUuid } from '../ids.ts';
+import { groupUnderReport } from '../../_shared/report-groups.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
+import { storedNotUndone, undoCannotReverse } from '../../_shared/report-bulk-undo.ts';
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts';
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
@@ -32,7 +37,7 @@ import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-de
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
-import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
+import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
@@ -1102,7 +1107,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .from('fix_attempts')
         .select(
           // summary / rationale / failure_category: the bug page's "Proposed fix" (ADR 0075 §4).
-          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, summary, rationale, failure_category, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, merged_via_pr_number, merged_via_pr_url, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
+          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, summary, rationale, failure_category, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, shipped_at, merged_via_pr_number, merged_via_pr_url, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
         )
         .eq('report_id', reportId)
         .order('created_at', { ascending: false })
@@ -1707,6 +1712,19 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
       teamNote = [`How it was fixed: ${fixedHow}`, teamNote].filter(Boolean).join('\n\n');
     }
+    // "Anything to add?" from the close picker: why it was closed, in the
+    // person's own words. Kept as a team note with the dismiss, so saying why
+    // is not a second step after closing (live walk 2026-12-05).
+    const closedNote = typeof body.closed_note === 'string' ? body.closed_note.trim() : '';
+    if (closedNote) {
+      if (closedNote.length > 1_000) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'closed_note is at most 1000 chars' } }, 400);
+      }
+      if (updates.status !== 'dismissed') {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'closed_note goes with status "dismissed"' } }, 400);
+      }
+      teamNote = [`${CLOSED_NOTE_PREFIX}${closedNote}`, teamNote].filter(Boolean).join('\n\n');
+    }
 
     if (typeof updates.status === 'string') {
       const normalized = normalizeAdminStatus(updates.status as string);
@@ -1754,6 +1772,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', reportId)
       .in('project_id', projectIds)
       .single();
+    if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    // Viewers have read-only access (an API key bound to the app resolves as its owner).
+    const patchAccess = await callerCanAccessProject(c, db, userId, report.project_id as string);
+    if (!patchAccess.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    const patchViewer = denyViewerWrite(c, patchAccess.role, 'change a report');
+    if (patchViewer) return patchViewer;
     // The status before this change, read once (the stop-on-close below compares against it).
     const statusBefore = (report as { status?: string | null } | null)?.status ?? null;
 
@@ -1782,6 +1806,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // "We'll update you there" must be true: a duplicate close needs a
       // canonical report for the reporter's updates to follow.
       if (updates.closed_reason === 'duplicate') {
+        // "Same as which report?": group it under that one first, so a report
+        // the dedup never grouped can still close as a duplicate (triage 2026-12-05).
+        const duplicateOf = typeof body.duplicate_of === 'string' ? body.duplicate_of.trim().toLowerCase() : '';
+        if (duplicateOf) {
+          if (!isUuid(duplicateOf)) {
+            return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'duplicate_of must be a report id' } }, 400);
+          }
+          const grouped = await groupUnderReport(db as never, { projectId: report.project_id as string, reportId, targetId: duplicateOf });
+          if (!grouped.ok) {
+            return c.json(
+              { ok: false, error: { code: grouped.status === 500 ? 'GROUP_FAILED' : 'VALIDATION_ERROR', message: grouped.message } },
+              grouped.status,
+            );
+          }
+          (report as { report_group_id?: string | null }).report_group_id = grouped.groupId;
+        }
         const groupId = report?.report_group_id as string | null | undefined;
         const { data: group } = groupId
           ? await db.from('report_groups').select('canonical_report_id').eq('id', groupId).maybeSingle()
@@ -1874,7 +1914,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
   // Bulk mutations on reports — drives the triage table's checkbox toolbar.
   // Limit batch size so a single request can't touch thousands of rows;
   // front-end sends ids in chunks if needed. Same allow-listed fields as the
-  // per-row PATCH so we don't widen the attack surface.
+  // per-row PATCH so we don't widen the attack surface. One app per call
+  // (`projectId`, or the one app every id belongs to); viewers are refused;
+  // the audit row is written first, under that app (ADR 0090).
   app.post('/v1/admin/reports/bulk', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const body = (await c.req.json().catch(() => null)) as {
@@ -1885,6 +1927,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       reason?: unknown;
       /** `close_fixed`: how they were fixed, one note kept on each report (ADR 0104). */
       note?: unknown;
+      /** The app every id belongs to. Optional while older consoles omit it; then the ids must share one app. */
+      projectId?: unknown;
     } | null;
     if (!body || !Array.isArray(body.ids) || body.ids.length === 0) {
       return c.json(
@@ -1907,6 +1951,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
+    const requestedApp = body.projectId;
+    if (requestedApp !== undefined && requestedApp !== null && (typeof requestedApp !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedApp))) {
+      return c.json({ ok: false, error: { code: 'INVALID_INPUT', message: 'projectId must be an app id' } }, 400);
+    }
+
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
     if (projectIds.length === 0) {
@@ -1916,8 +1965,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
-    const closeNote = action === 'close_fixed' && typeof body.note === 'string' ? body.note.trim() : '';
-    if (closeNote.length > 1_000) {
+    // One shared note: how they were fixed ("Close as fixed"), or why they were
+    // closed (a dismiss). Any other action ignores it.
+    const rawNote = typeof body.note === 'string' ? body.note.trim() : '';
+    if (rawNote.length > 1_000) {
       return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: 'note is at most 1000 chars' } }, 400);
     }
 
@@ -1965,6 +2016,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (updates.status === 'dismissed') updates.closed_via = 'bulk';
     // Fixed by hand records when, as the single-report PATCH does (time-to-fix, release notes).
     if (updates.status === 'fixed') updates.fixed_at = new Date().toISOString();
+    const closeNote = action === 'close_fixed' || updates.status === 'dismissed' ? rawNote : '';
+    const notePrefix = action === 'close_fixed' ? 'How it was fixed: ' : CLOSED_NOTE_PREFIX;
 
     // Snapshot pre-update rows so we can fan out reputation events for status
     // transitions, identical to the per-row PATCH path. We also capture
@@ -1975,6 +2028,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, reporter_token_hash, status, severity, category, closed_reason')
       .in('id', ids)
       .in('project_id', projectIds);
+    // One app per call: the role check, the audit row and undo all belong to one app.
+    const apps = new Set((before ?? []).map((r) => r.project_id as string));
+    if (typeof requestedApp === 'string') apps.add(requestedApp);
+    if (apps.size > 1) {
+      return c.json(
+        { ok: false, error: { code: 'ONE_APP_PER_CALL', message: 'These reports belong to more than one app. Change one app at a time; nothing was changed.' } },
+        400,
+      );
+    }
+    const appId = [...apps][0] ?? null;
+    if (appId) {
+      const access = await callerCanAccessProject(c, db, userId, appId);
+      if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No reports matched' } }, 404);
+      const viewer = denyViewerWrite(c, access.role, 'change reports');
+      if (viewer) return viewer;
+    }
     // Copies: the prior state for undo must not follow the rows after the update.
     const beforeMap = new Map((before ?? []).map((r) => [r.id, { ...r }]));
     // What each row did, for the result: ids the caller cannot see, and (for
@@ -2004,19 +2073,37 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
+    // Audit first (ADR 0090): no row, no change. Filed under the one app the rows belong to.
+    const plannedMutationId = crypto.randomUUID();
+    const refusedAudit = await requireAudit(c, db, {
+      projectId: appId as string,
+      actorId: userId,
+      action: 'report.triaged',
+      resourceType: 'report',
+      metadata: {
+        action,
+        value: body.value ?? null,
+        reason: updates.closed_reason ?? null,
+        count: allowedIds.length,
+        ids: allowedIds,
+        mutation_id: plannedMutationId,
+      },
+    });
+    if (refusedAudit) return refusedAudit;
+
     const { error: updErr } = await db
       .from('reports')
       .update(updates)
       .in('id', allowedIds)
-      .in('project_id', projectIds);
+      .eq('project_id', appId as string);
     if (updErr) {
       return dbError(c, updErr);
     }
 
-    // Record the mutation for undo. We only surface `mutation_id` to the
-    // client when the insert succeeded — a failure here silently disables
-    // undo but leaves the data change intact, which is the safer failure
-    // mode than rolling back successful triage work.
+    // The undo record is written after the side effects below, so it can say
+    // what undo cannot take back. We only surface `mutation_id` to the client
+    // when the insert succeeded — a failure there disables undo but leaves the
+    // data change intact, the safer failure mode than rolling back triage work.
     const priorState = allowedIds.map((id) => {
       const prev = beforeMap.get(id);
       return {
@@ -2027,27 +2114,6 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         closed_reason: (prev as { closed_reason?: string | null } | undefined)?.closed_reason ?? null,
       };
     });
-    const firstProjectIdForLog = beforeMap.values().next().value?.project_id ?? projectIds[0];
-    let mutationId: string | null = null;
-    const { data: mutationRow, error: mutationErr } = await db
-      .from('report_bulk_mutations')
-      .insert({
-        admin_id: userId,
-        project_id: firstProjectIdForLog,
-        // The table's action check predates close_fixed; undo treats it as the status change it is.
-        action: action === 'close_fixed' ? 'set_status' : action,
-        payload: { action, value: action === 'close_fixed' ? 'fixed' : body.value ?? null, reason: updates.closed_reason ?? null, ids: allowedIds, ...(closeNote ? { note: closeNote } : {}) },
-        prior_state: priorState,
-        affected_count: allowedIds.length,
-      })
-      .select('id')
-      .single();
-    if (mutationErr) {
-      log.warn('Bulk mutation log insert failed', { err: String(mutationErr) });
-    } else if (mutationRow) {
-      mutationId = mutationRow.id as string;
-    }
-
     // Side effects mirror PATCH: reputation, notifications, plugin dispatch on
     // status changes. Done sequentially per row but each kicked off without await
     // so the bulk endpoint stays snappy.
@@ -2096,27 +2162,49 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
-    // One shared note, kept on each report closed as fixed.
+    // What undo cannot take back: the side effects of the status change and the stops above.
+    const changedRows = typeof updates.status === 'string'
+      ? allowedIds.map((id) => beforeMap.get(id)!).filter((r) => toStoredStatus(String(r.status ?? '')) !== updates.status)
+      : [];
+    const notUndone = undoCannotReverse({
+      newStatus: typeof updates.status === 'string' ? updates.status : null,
+      closedReason: (updates.closed_reason as string | null | undefined) ?? null,
+      changed: changedRows.length,
+      withReporter: changedRows.filter((r) => r.reporter_token_hash).length,
+      stoppedRuns,
+      cloudStopped,
+    });
+    let mutationId: string | null = null;
+    const { data: mutationRow, error: mutationErr } = await db
+      .from('report_bulk_mutations')
+      .insert({
+        id: plannedMutationId,
+        admin_id: userId,
+        project_id: appId,
+        // The table's action check predates close_fixed; undo treats it as the status change it is.
+        action: action === 'close_fixed' ? 'set_status' : action,
+        payload: { action, value: action === 'close_fixed' ? 'fixed' : body.value ?? null, reason: updates.closed_reason ?? null, ids: allowedIds, ...(closeNote ? { note: closeNote } : {}), ...(notUndone.length ? { not_undone: notUndone } : {}) },
+        prior_state: priorState,
+        affected_count: allowedIds.length,
+      })
+      .select('id')
+      .single();
+    if (mutationErr) {
+      log.warn('Bulk mutation log insert failed', { err: String(mutationErr) });
+    } else if (mutationRow) {
+      mutationId = mutationRow.id as string;
+    }
+
+    // One shared note, kept on each report closed (as fixed, or dismissed).
     const noteMissing: Array<{ id: string; reason: string }> = [];
     if (closeNote) {
       for (const id of allowedIds) {
         const row = beforeMap.get(id)!;
-        const saved = await postTeamNote(db, { projectId: row.project_id as string, reportId: id, body: `How it was fixed: ${closeNote}`, authorName: 'Team' });
+        const saved = await postTeamNote(db, { projectId: row.project_id as string, reportId: id, body: `${notePrefix}${closeNote}`, authorName: 'Team' });
         if (!saved.ok) noteMissing.push({ id, reason: `Closed, but the note was not saved: ${saved.error}` });
       }
     }
     const closed = allowedIds.length;
-
-    const firstProjectId = beforeMap.values().next().value?.project_id ?? '';
-    await logAudit(db, firstProjectId, userId, 'report.triaged', 'report', undefined, {
-      action,
-      value: body.value ?? null,
-      reason: updates.closed_reason ?? null,
-      count: allowedIds.length,
-      ids: allowedIds,
-      mutation_id: mutationId,
-      ...(stoppedRuns ? { stopped_runs: stoppedRuns } : {}),
-    });
 
     const parts: string[] = [];
     if (action === 'close_fixed') parts.push(`Closed ${closed} as fixed.`);
@@ -2138,6 +2226,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         skipped,
         failed: [...failed, ...noteMissing],
         stopped: { runs: stoppedRuns, lanes: stoppedLanes, cloud: cloudStopped, cloudLeft },
+        // What the Undo button will not take back (empty when it restores everything).
+        notUndone,
         message: parts.length ? parts.join(' ') : null,
       },
     });
@@ -2235,6 +2325,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
+    // Still a member who may write in that app (a role lowered to viewer since cannot undo).
+    const undoAccess = await callerCanAccessProject(c, db, userId, mutation.project_id as string);
+    if (!undoAccess.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Mutation not found' } }, 404);
+    const undoViewer = denyViewerWrite(c, undoAccess.role, 'undo a change');
+    if (undoViewer) return undoViewer;
+    const notUndone = storedNotUndone(mutation.payload);
+    // Audit first (ADR 0090): no row, no undo.
+    const refusedAudit = await requireAudit(c, db, {
+      projectId: mutation.project_id as string,
+      actorId: userId,
+      action: 'report.bulk_undone',
+      resourceType: 'report',
+      metadata: { mutation_id: mutationId, action, rows: priorState.length, not_undone: notUndone },
+    });
+    if (refusedAudit) return refusedAudit;
+
     let restored = 0;
     for (const raw of priorState as unknown[]) {
       const prev = raw as PriorRow;
@@ -2259,17 +2365,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .update({ undone_at: new Date().toISOString() })
       .eq('id', mutationId);
 
-    await logAudit(
-      db,
-      mutation.project_id as string,
-      userId,
-      'report.bulk_undone',
-      'report',
-      undefined,
-      { mutation_id: mutationId, action, restored },
-    );
-
-    return c.json({ ok: true, data: { mutation_id: mutationId, restored } });
+    // The fields are back; what already left Mushi is not, and the answer says so.
+    return c.json({ ok: true, data: { mutation_id: mutationId, restored, notUndone } });
   });
 
 }

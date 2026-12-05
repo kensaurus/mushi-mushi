@@ -31,6 +31,7 @@ import { reviewStatesForPrs } from '../../_shared/fix-review-db.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
 import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
+import { latestPrChecks, mushiCheckView, type MushiCheckView } from '../../_shared/pr-check-read.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
 /**
@@ -84,6 +85,8 @@ export interface OpenPullRequest {
     /** Any review linked to the PR is still running (first review, or a newer commit's): the console confirms a merge. */
     pending: boolean
   }
+  /** "Mushi check" of this PR (ADR 0116): absent when the app has it off and never ran it. */
+  mushiCheck?: MushiCheckView
 }
 
 interface GithubPull {
@@ -144,16 +147,23 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         projectId,
         pullRequests.map((p) => ({ repo: p.repo, number: p.number, headSha: heads.get(`${p.repo}#${p.number}`) ?? null })),
       )
+      const [mushiChecks, mushiCheckMode] = await Promise.all([
+        latestPrChecks(db, projectId, pullRequests.map((p) => ({ repo: p.repo.toLowerCase(), number: p.number }))),
+        db.from('project_settings').select('pr_check_mode').eq('project_id', projectId).maybeSingle()
+          .then(({ data }) => ((data as { pr_check_mode?: string } | null)?.pr_check_mode ?? 'off'), () => 'off'),
+      ])
       for (const pr of pullRequests) {
         const linked = reviews.get(`${pr.repo}#${pr.number}`)
         if (linked) {
           const { review, pending } = linked
           pr.review = { state: review.state, label: review.label, fixId: review.fixAttemptId, verdict: review.verdict, pending }
         }
+        const mc = mushiChecks.get(`${pr.repo.toLowerCase()}#${pr.number}`)
+        if (mc) pr.mushiCheck = mushiCheckView(mc, heads.get(`${pr.repo}#${pr.number}`) ?? null)
       }
       pullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       const hasMore = lists.some((l) => l.pulls.length >= limit)
-      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`), hasMore, limit } })
+      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`), hasMore, limit, mushiCheckMode } })
     } catch (err) {
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not answer: ${(err as Error).message.slice(0, 200)}`, 502)
     }

@@ -52,6 +52,8 @@ const SITES: Site[] = [
   // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts).
   { file: 'work-status.ts', handler: 'async function setAccountRouting', change: ".from('work_hosts').update(" },
   { file: 'byok-usage-meter.ts', handler: "'/v1/admin/byok/keys/:keyId/usage-meter'", change: ".from('byok_keys')" },
+  // ADR 0115: another app's saved Supabase token copied here (after the proof, before the copy).
+  { file: 'supabase-token-reuse.ts', handler: 'async function reuse(', change: "db.rpc('vault_store_secret'" },
   { file: 'projects-crud.ts', handler: 'let autoKey', change: ".from('project_api_keys').insert(" },
   // Project delete.
   { file: 'projects-crud.ts', handler: "app.delete('/v1/admin/projects/:id'", change: 'moveBillingAnchors(' },

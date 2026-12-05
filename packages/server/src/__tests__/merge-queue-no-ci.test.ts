@@ -33,6 +33,7 @@ function setup(opts: { ran: string[]; mergeWithoutCi?: boolean }) {
     cursorKey: async () => ({ ok: false, reason: 'none' }),
     createAgent: async () => ({ agentId: 'a' }),
     agentDone: async () => ({ done: false, result: null }),
+    safety: async () => ({ allowed: true, tripped: [] }),
     requeueReview: vi.fn(async () => undefined),
   } as unknown as MergeQueueDeps
   const row = (db.table('fix_merge_queue')[0] as unknown) as QueueRow

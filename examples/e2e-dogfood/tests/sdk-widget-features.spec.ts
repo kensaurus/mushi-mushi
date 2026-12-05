@@ -12,9 +12,10 @@
  *  - Successful submit → report confirmed in Supabase via API
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 
-const DOGFOOD_URL = process.env.MUSHI_DOGFOOD_URL ?? 'http://localhost:3000'
+import { DOGFOOD_URL, dogfoodUnreachable } from './dogfood.helpers'
 const BASE_PATH   = '/glot-it'
 const WIDGET_TRIGGER = process.env.MUSHI_WIDGET_TRIGGER ?? 'fab'
 
@@ -118,7 +119,9 @@ test.describe('Mushi SDK widget — May 2026 Quality Pass', () => {
     }
   })
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
+    const unreachable = await dogfoodUnreachable(request, `${BASE_PATH}/`)
+    test.skip(!!unreachable, unreachable ?? '')
     await page.goto(`${DOGFOOD_URL}${BASE_PATH}/`, { waitUntil: 'load', timeout: 45_000 })
     // initMushi runs via deferWork → requestIdleCallback(timeout:300ms) →
     // dynamic import. Poll until the widget host appears.

@@ -32,6 +32,10 @@ beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   const { registerQueryFixesRepoRoutes } = await import('../../supabase/functions/api/routes/query-fixes-repo.ts')
   app = new Hono()
+  app.use('*', async (c, next) => {
+    c.set('requestId', c.req.header('x-request-id') ?? 'req-test')
+    await next()
+  })
   registerQueryFixesRepoRoutes(app as never)
   db = makeFakeDb({
     fix_attempts: [
@@ -72,5 +76,35 @@ describe('GET /v1/admin/repo/activity', () => {
     expect(ci[0]!.fix_attempt_id).toBe(F)
     // Stages with no stored row are still synthesized.
     expect(kinds).toEqual(expect.arrayContaining(['dispatched', 'branch', 'commit', 'pr_opened', 'completed']))
+  })
+
+  it('a gateway 525 with an empty fix_events body is a 503 with the request id, not a reported 500', async () => {
+    const { reportError } = await import('../../supabase/functions/_shared/sentry.ts')
+    vi.mocked(reportError).mockClear()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const realFrom = db.from.bind(db)
+    db.from = ((table: string) => {
+      if (table !== 'fix_events') return realFrom(table)
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'in', 'order', 'limit']) q[m] = () => q
+      q.then = (resolve: (v: unknown) => unknown) =>
+        Promise.resolve({ data: null, error: { message: '' }, status: 525, statusText: '' }).then(resolve)
+      return q
+    }) as typeof db.from
+    try {
+      const res = await app.request(`/v1/admin/repo/activity?project_id=${P}`, {
+        headers: { 'x-request-id': 'req-repo-525' },
+      })
+      expect(res.status).toBe(503)
+      const body = (await res.json()) as { ok: boolean; error: { code: string; requestId?: string; message: string } }
+      expect(body.ok).toBe(false)
+      expect(body.error.code).toBe('DB_ERROR')
+      expect(body.error.requestId).toBe('req-repo-525')
+      expect(body.error.message.length).toBeGreaterThan(0)
+      expect(reportError).not.toHaveBeenCalled()
+    } finally {
+      db.from = realFrom
+      warn.mockRestore()
+    }
   })
 })

@@ -31,7 +31,7 @@ function harness(capture?: DaemonDeps['capture']) {
     call: (async (path: string, init?: RequestInit) => {
       calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
       if (path === '/v1/worker/heartbeat') return ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG }], refused: [], renewed: [], lost: [] })
-      if (path.endsWith('/local-followups')) return ok({ fixes: [] })
+      if (path.includes('/local-followups')) return ok({ fixes: [] })
       if (path === '/v1/worker/claim') return claims.shift() ?? ok({ claim: null })
       if (path.startsWith('/v1/worker/claims/')) return ok({ requeued: false })
       return { ok: false, error: { code: 'NOT_FOUND', message: path } }

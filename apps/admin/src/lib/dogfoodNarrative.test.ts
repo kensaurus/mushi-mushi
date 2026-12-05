@@ -35,7 +35,7 @@ describe('renderDogfoodNarrative', () => {
       mergedFixes: 0,
     })
     expect(sentence).toBe(
-      'The most reported area is Checkout: 95 reports in the last 14 days. No fixes drafted yet: open one and let Mushi Mushi try.',
+      'The most reported area is Checkout: 95 reports in the last 14 days. No fix drafted for this area yet: open one of its bugs and let Mushi Mushi try.',
     )
     expect(sentence).not.toContain('more drafted')
   })

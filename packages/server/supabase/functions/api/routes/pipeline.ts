@@ -48,6 +48,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { fetchWithTimeout } from '../../_shared/http.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import {
@@ -95,6 +96,7 @@ import {
   type ReviewRow,
   type TrainRow,
   type ExpiredReportRow,
+  type HeldRevertRow,
   type OpenRevertRow,
 } from '../../_shared/pipeline-view.ts';
 import { groupByRevertPr, setRevertPrs, type RevertRow } from '../../_shared/revert-prs.ts';
@@ -295,6 +297,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   });
   const expiredP = readExpired(db, projectIds, now);
   const revertsP = readOpenReverts(db, projectIds);
+  const heldP = readHeldReverts(db, projectIds, now);
   const fixReportsP = started(
     inChunks<ReportRow>(missing, (ids) => db.from('reports').select('id, project_id, status, title, summary, description, created_at, processing_error').in('id', ids) as never),
   );
@@ -334,7 +337,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     }),
   );
   const actionFactsP = started(followupsP.then((followups) => readActionFacts(db, projectIds, attempts, followups, now)));
-  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts] = await Promise.all([
+  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts, heldReverts] = await Promise.all([
     fixReportsP,
     reviewsP,
     followupsP,
@@ -348,6 +351,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     historyP,
     expiredP,
     revertsP,
+    heldP,
   ]);
   const ciJobs = ci.jobs;
   const ciReadable = ci.readable;
@@ -358,6 +362,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     history,
     expired,
     reverts,
+    heldReverts,
     attempts,
     reviews,
     queue: (queueRes.data ?? []) as QueueRow[],
@@ -569,6 +574,41 @@ async function readOpenReverts(db: Db, projectIds: string[]): Promise<OpenRevert
     });
   } catch (err) {
     plog.warn('open reverts read failed', { err: err instanceof Error ? err.message : String(err) });
+    return [];
+  }
+}
+
+/** Reverts are listed as held for a person this long after the watch held them. */
+const HELD_REVERT_DAYS = 7;
+
+/**
+ * Reverts the fix-verifier held for a person in the last week (ADR 0117),
+ * with the fix each is about. Never fails the pipeline.
+ */
+async function readHeldReverts(db: Db, projectIds: string[], now: Date): Promise<HeldRevertRow[]> {
+  try {
+    const since = new Date(now.getTime() - HELD_REVERT_DAYS * 86_400_000).toISOString();
+    const rows = await inChunks<{ id: string; project_id: string; fix_attempt_id: string; created_at: string; detail: string | null }>(projectIds, (ids) =>
+      db
+        .from('fix_regressions')
+        .select('id, project_id, fix_attempt_id, created_at, detail')
+        .in('project_id', ids)
+        .eq('revert_state', 'needs_person')
+        .gte('created_at', since)
+        .limit(200) as never,
+    );
+    if (rows.length === 0) return [];
+    const fixIds = [...new Set(rows.map((r) => r.fix_attempt_id))];
+    const fixes = await inChunks<{ id: string; report_id: string | null; summary: string | null; pr_number: number | null; pr_url: string | null }>(fixIds, (ids) =>
+      db.from('fix_attempts').select('id, report_id, summary, pr_number, pr_url').in('id', ids) as never,
+    );
+    const fixById = new Map(fixes.map((f) => [f.id, f]));
+    return rows.map((r) => {
+      const fix = fixById.get(r.fix_attempt_id);
+      return { id: r.id, project_id: r.project_id, fix_attempt_id: r.fix_attempt_id, created_at: r.created_at, detail: r.detail, report_id: fix?.report_id ?? null, fix_title: fix?.summary ?? null, fix_pr_number: fix?.pr_number ?? null, fix_pr_url: fix?.pr_url ?? null };
+    });
+  } catch (err) {
+    plog.warn('held reverts read failed', { err: err instanceof Error ? err.message : String(err) });
     return [];
   }
 }
@@ -970,6 +1010,22 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
       .in('id', fixIds);
     if (error) return dbError(c, error);
     const roles = new Map<string, string | null>();
+    for (const p of new Set(((attempts ?? []) as AttemptForAction[]).map((a) => a.project_id))) {
+      const access = await userCanAccessProject(db, userId, p);
+      roles.set(p, access.allowed ? access.role ?? 'member' : null);
+    }
+    // Audit first (ADR 0090): one row per app the action reaches, before anything changes. No row, no change.
+    const reached = [...roles].filter(([, r]) => r && r !== 'viewer').map(([p]) => p);
+    if (reached.length) {
+      const refused = await requireAudit(c, db, reached.map((p) => ({
+        projectId: p,
+        actorId: userId,
+        action: 'settings.updated' as const,
+        resourceType: 'pipeline_action',
+        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined },
+      })));
+      if (refused) return refused;
+    }
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
     const author = 'Mushi console';
@@ -978,10 +1034,6 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
       if (!a) {
         results.push({ id, ok: false, message: 'Fix not found.' });
         continue;
-      }
-      if (!roles.has(a.project_id)) {
-        const access = await userCanAccessProject(db, userId, a.project_id);
-        roles.set(a.project_id, access.allowed ? access.role ?? 'member' : null);
       }
       const role = roles.get(a.project_id);
       if (!role) {
@@ -1001,7 +1053,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     for (const p of [...new Set(((attempts ?? []) as AttemptForAction[]).map((a) => a.project_id))]) {
       if (roles.get(p) && roles.get(p) !== 'viewer') {
-        await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, fixes: results.filter((r) => r.ok).length, reason: reason || undefined }).catch(() => {});
+        await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', fixes: results.filter((r) => r.ok).length, reason: reason || undefined }).catch(() => {});
       }
     }
     return c.json({ ok: true, data: { results } });
@@ -1035,6 +1087,12 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
     else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot close pull requests.' });
     else allowed.push(r);
   }
+  const revertApps = [...new Set(allowed.map((r) => r.project_id))];
+  if (revertApps.length) {
+    // Audit first (ADR 0090): closing or reopening a PR on GitHub. No row, no change.
+    const refused = await requireAudit(c, db, revertApps.map((p) => ({ projectId: p, actorId: userId, action: 'settings.updated' as const, resourceType: 'pipeline_action', metadata: { action, revertIds: allowed.filter((r) => r.project_id === p).map((r) => r.id) } })));
+    if (refused) return refused;
+  }
   try {
     results.push(...(await setRevertPrs(db as never, liveRevertGithub(db), allowed, action === 'close_revert' ? 'closed' : 'open', now)));
   } catch (err) {
@@ -1042,7 +1100,7 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
     results.push(...allowed.map((r) => ({ id: r.id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
   }
   for (const p of new Set(allowed.map((r) => r.project_id))) {
-    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
   }
   return c.json({ ok: true, data: { results } });
 }
@@ -1074,6 +1132,10 @@ async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | '
     else allowed.push(id);
   }
   if (allowed.length) {
+    // Audit first (ADR 0090): one row per app, before any report changes. No row, no change.
+    const expireApps = [...new Set(allowed.map((id) => projectOf.get(id)!))];
+    const refused = await requireAudit(c, db, expireApps.map((p) => ({ projectId: p, actorId: userId, action: 'settings.updated' as const, resourceType: 'pipeline_action', metadata: { action, reportIds: allowed.filter((id) => projectOf.get(id) === p) } })));
+    if (refused) return refused;
     try {
       results.push(...(action === 'expire' ? await expireReports(db as never, allowed, { now, by: userId }) : await unexpireReports(db as never, allowed, { now })));
     } catch (err) {
@@ -1082,7 +1144,7 @@ async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | '
     }
   }
   for (const p of new Set(allowed.map((id) => projectOf.get(id)!))) {
-    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reports: results.filter((r) => r.ok && projectOf.get(r.id) === p).length }).catch(() => {});
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', reports: results.filter((r) => r.ok && projectOf.get(r.id) === p).length }).catch(() => {});
   }
   return c.json({ ok: true, data: { results } });
 }

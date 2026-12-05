@@ -610,6 +610,12 @@ export function WorkbenchSplit({
   )
 }
 
+/** @internal Exported for tests. Pure: the data is under a minute old (seconds are noise in a status line). */
+function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean {
+  const t = typeof at === 'string' ? Date.parse(at) : at.getTime()
+  return Number.isFinite(t) && now - t < 60_000
+}
+
 export function FreshnessPill({ at, isValidating, channel, className = '' }: FreshnessPillProps) {
   // Nobody has used the console for 15 minutes: live updates are paused (lib/userIdle.ts). Say so,
   // quietly, with one way back; any click or key also resumes and refreshes.
@@ -645,7 +651,9 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
     : isValidating
     ? 'Refreshing data…'
     : at
-    ? `Updated ${formatRelative(at)}`
+    ? freshWithinMinute(at)
+      ? 'Updated just now'
+      : `Updated ${formatRelative(at)}`
     : 'Awaiting first data'
   return (
     <span
@@ -665,9 +673,15 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
           skeleton. No fill now, and the word "Updated" says what the time is. */}
       <span className="inline-block text-left tabular-nums" style={{ minWidth: '4.5rem' }}>
         {at ? (
-          <>
-            Updated <RelativeTime value={at} className="cursor-default" />
-          </>
+          // Under a minute it says "just now": each re-render moved "now" to "1 second ago", "3 seconds ago"…,
+          // so the header kept changing while the page loaded (Screens check 2026-12-05: Home settled at 6.9 s).
+          freshWithinMinute(at) ? (
+            <span title={new Date(at).toLocaleString()}>Updated just now</span>
+          ) : (
+            <>
+              Updated <RelativeTime value={at} className="cursor-default" />
+            </>
+          )
         ) : (
           isValidating ? 'Loading…' : '—'
         )}
