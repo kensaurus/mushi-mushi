@@ -9,7 +9,7 @@
  *          Not checked from this script.
  *
  *          A release that ships a change to the check itself is checked by the
- *          code it ships before it merges (ADR 0116, point 8).
+ *          code it ships before it merges (ADR 0116, point 9).
  *
  * Usage:
  *   node scripts/mushi-check-diff.mjs origin/master..HEAD        compare the merge-base with HEAD

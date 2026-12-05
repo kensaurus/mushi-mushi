@@ -77,11 +77,23 @@ override in their own UI with the reason recorded.
    "a person looks".
 2. **What it checks** (each Pass, Hold, Not checked or Not needed):
    - **Screens** (ADR 0112, any PR): a worker of the app serves the PR's
-     merge-base and head in its sandbox and captures the same pages; a page
-     holds when it fell by the app's hold line (2 by default) on two
-     judgments of each side, when it stopped loading, or when it **fell below
-     the app's floor** (`screens_floor`, 6 by default; 0 = no floor): base
-     at or above the floor, head under it, by more than the noise (1 point).
+     merge-base and head in its sandbox and captures the same pages. A Mushi
+     fix's PR shares its fix's capture (one worker run per head).
+     - Measured signals hold whatever the judge says: the page stopped
+       loading, it scrolls sideways now, more console errors, more serious
+       accessibility problems (contrast included), a button or link of the
+       base is gone.
+     - The judge swings by up to 3 on one page with no change (audit-merges,
+       2026-12-05: glot "/" 6 → 3 → 8). Each side's score is the **median** of
+       its judgments (two per side today, ADR 0112's second look), and a page
+       holds only when the median drop is at least the hold line (2) **and**
+       larger than the page's own measured spread (this run's repeat
+       judgments, and earlier second looks of the same page, 60 days). A drop
+       inside the spread, or any drop on a page whose spread is 2 or more, is
+       **Not conclusive: the score varies by ±N**, never a pass. A page that
+       **fell below the app's floor** (`screens_floor`, 6 by default; 0 = no
+       floor) by more than 1 point and more than its spread holds too. This
+       applies to fixes (ADR 0102's gate) as well.
    - **Design rules** (ADR 0102's, unchanged).
    - **Easy to understand** (static, added lines of screen code, read against
      the whole head file):
@@ -101,6 +113,34 @@ override in their own UI with the reason recorded.
      asks for no confirmation. Code outside migrations that builds `DROP` /
      `TRUNCATE` / `DELETE FROM` statements to run against a database holds as
      **can act across apps or projects**: a database can back several apps.
+   - **CI and workflows** (paths): any change to `.github/workflows/**`,
+     `.github/actions/**`, `.github/dependabot.yml`, CODEOWNERS, another CI
+     system's config, or git hooks (`.husky/`, lefthook) **always holds for a
+     person**, whoever opened the PR, the Mushi App included. Every merge path
+     where Mushi merges on its own (merge queue, verified merge, release
+     trains, the train PR itself) refuses such a PR in every mode (the merge
+     audit: the App changed 8 workflows on hhtp #397, `release-mobile.yml`
+     among them, and merged its own PR).
+   - **Content facts** (diff): a changed price or currency amount,
+     percentage, date, opening hours or time of day, duration or amount with
+     a unit (days, seats, credits, GB …) in copy, locale and screen files; any
+     change of legal, terms, privacy or tax text (by path); any changed number
+     in plan, pricing, entitlement or limit configuration. It holds with each
+     fact **side by side** (before → after) in the console and on GitHub. A
+     layout gate cannot catch a confident wrong fact. Not detected:
+     descriptions of real places, people or companies (no reliable pattern);
+     the owner reads those in review.
+   - **Folded fixes** (fold, batch and release PRs listing `Mushi report:
+     <id>` lines): each report's latest finished AI review. A review that said
+     hold or fix first **holds the PR** until its description says how it was
+     resolved (a line `Resolved <first 8 of the id>: <what changed>`). A folded
+     fix never reviewed is Not checked. The AI review is **not** re-run on the
+     folded diff: that is a full review of a release-sized diff per fix; the
+     PR's own screens and rules run instead.
+   The comprehension rules come from one module shared with the console's
+   comprehension guard (`_shared/comprehension-rules.ts`, copied byte for byte
+   to `apps/admin/src/lib/comprehensionRules.ts` with a test that fails when
+   they differ).
 3. **Outcome and what GitHub shows.** Any failed check → **Hold**. Else, a
    screen change whose screens were not compared, or a diff Mushi could not
    read in full → **Not checked**, with every reason. Else **Pass** (a PR that
@@ -118,9 +158,13 @@ override in their own UI with the reason recorded.
    you, Not checked, Running), never a fifth vocabulary; the outcome ids stay
    `pass` / `hold` / `not_checked` in the data.
 
-   In block mode, Hold and Not checked stop a merge wherever "Mushi check" is
-   a required check, and the console's own Merge button (ADR 0088) refuses
-   both whether or not GitHub requires it.
+   In block mode, Hold, Not checked and a check still running stop **every
+   merge path that goes through Mushi** (`gated-merge.ts`: the console, the
+   merge queue, verified merges, release trains), whether or not GitHub
+   requires the check; the one way past is the override on the check (point
+   4), never a second override at merge time. Mushi merging on its own also
+   waits for a check of the exact head. A merge made on GitHub or with `gh`
+   is stopped only where "Mushi check" is a required check (point 7).
 4. **Override in the console, never on GitHub.** An owner or admin overrides
    one head with a reason (3–500 characters). Mushi re-posts that head's
    check as `success` with who and why, and writes an audit row
@@ -131,21 +175,36 @@ override in their own UI with the reason recorded.
    hours, or whose capture failed, becomes Not checked with that reason. A
    check that could not be posted (the App lacks the Checks permission on
    that installation) is shown in the console with the step to fix it
-   ("Accept the new Checks permission for the Mushi GitHub App"), never
-   dropped silently.
-6. **Setting per app**, under Fixes → Automation: **Mushi check on pull
+   ("Accept the new permission on GitHub so Mushi can post checks", with the
+   link), never dropped silently; a pass GitHub never saw reads "Not checked
+   on GitHub: the app can't post checks yet".
+6. **Every shipped fix is watched.** When a fold or release PR merges, each
+   fix it ships (closed fix PRs promoted by the release scan) gets its
+   `fix_merge_gates` row at the release's merge commit, so the 72 h
+   regression watch and the safety stops see it. Before this, 260 of 288
+   fixes in 14 days shipped that way and 28 of 288 were watched.
+7. **Setting per app**, under Fixes → Automation: **Mushi check on pull
    requests: Off / Report only / Block** (default Off for every app, so no
    customer repo gets a new failing check unasked), and the screens floor.
    Every change needs a reason and is audited (`pr_check.mode_changed`).
    Making the check *required* stays a GitHub ruleset setting: the console
    links to the repo's ruleset page and reads the required checks back to say
    whether "Mushi check" is required. Mushi asks for no Administration
-   permission for this.
-7. **The GitHub App needs `checks: write`.** A new job scope `pr_check`:
-   contents:read, pull_requests:read, checks:write. Adding the permission to
+   permission for this. **Order:** (1) the owner grants Checks: write and
+   accepts it on the installation; (2) the check posts successfully on one
+   pull request; (3) block mode in Mushi for a week with no false hold;
+   (4) only then "Mushi check" becomes a required context in the repo's
+   ruleset (before/after JSON recorded). For mushi-mushi that is **not before
+   2026-12-13**; each app repo follows the same week from its own first
+   successful post. Requiring it earlier blocks every PR forever if posting
+   fails.
+8. **The GitHub App needs `checks: write`.** A new job scope `pr_check`:
+   contents:read, pull_requests:read; checks:write optional (amends ADR
+   0088's per-job token table: `pr_check | contents:read, pull_requests:read |
+   checks:write`). Adding the permission to
    the App asks every installation to accept it; until one does, its checks
    are computed and shown in the console with the line from point 5.
-8. **The rules run outside the server too.** `node scripts/mushi-check-diff.mjs
+9. **The rules run outside the server too.** `node scripts/mushi-check-diff.mjs
    <base>..<head>` runs the same static rules on a local diff and prints the
    same outcome, so a release that ships a change to this check can be
    checked by the code it ships before it merges.
@@ -175,6 +234,11 @@ Rejected:
 - Overrides by re-running or by a GitHub comment: no reason, no audit.
 - Default On for every app: customer repos would get a failing check they
   did not ask for.
+- Re-running the AI review on a fold PR's whole diff per folded fix: a
+  release-sized review per fix, on every fold; the hold-until-explained rule
+  and the PR's own rules carry the risk instead.
+- Single judgments of a screen: the judge's own swing (±3) gives both false
+  holds and misses.
 - Capturing a fork's screens in the sandbox: the sandbox was built for code
   Mushi's own agents wrote (ADR 0112); a public repo would let anyone start
   installs and AI spend on the owner's worker.
