@@ -215,9 +215,16 @@ export function FixQualityPanel({ fixId }: Props) {
               return (
                 <li key={c.id} className="text-2xs leading-snug" data-testid={`fix-quality-check-${c.id}`} data-status={c.status}>
                   <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <Badge tone={cm.tone} icon={cm.glyph} className="shrink-0">
-                      {cm.word}
-                    </Badge>
+                    {c.status === 'not_needed' ? (
+                      // A check that did not apply is plain text: a bordered chip read like a button (2026-12-05).
+                      <span className="shrink-0 text-fg-faint" data-testid={`fix-quality-check-${c.id}-word`}>
+                        {cm.word}:
+                      </span>
+                    ) : (
+                      <Badge tone={cm.tone} icon={cm.glyph} className="shrink-0">
+                        {cm.word}
+                      </Badge>
+                    )}
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
                   {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted">{c.detail}</p>}
