@@ -3,8 +3,10 @@
  *
  * The QA account (TEST_USER_*) sees the owner's real apps and stays
  * read-only (fixtures.ts). Specs that create reports run as the writer
- * (E2E_WRITER_EMAIL / _PASSWORD), a member of WRITER_PROJECT_ID and nothing
- * else, and ingest with that project's SDK key (E2E_WRITER_API_KEY).
+ * (E2E_WRITER_EMAIL / _PASSWORD), and ingest with WRITER_PROJECT_ID's SDK
+ * key (E2E_WRITER_API_KEY). The writer is its own Free team: it signed up
+ * through the console and made WRITER_PROJECT_ID there, its only app. No
+ * one invites it anywhere, and it is in no team of the owner's.
  *
  * `writerSession()` is the setup guard. Before any write it signs the writer
  * in and checks, through the console API:
@@ -22,8 +24,8 @@
  */
 import type { APIRequestContext } from '@playwright/test'
 
-/** "Mushi demo (sample data)" (slug mushi-demo). */
-export const WRITER_PROJECT_ID = '1946e098-0103-4d87-98f1-4543199402b5'
+/** "Mushi e2e sample", the writer's own app in its own team. */
+export const WRITER_PROJECT_ID = '278b6e6b-3e5e-481d-b11c-9f4e0a5f311c'
 
 const SUPABASE_URL = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
@@ -187,7 +189,7 @@ export async function ingestReport(
 
 /**
  * Close what a spec created: dismissed as a false alarm (silent, no reporter
- * message), so test reports leave the demo project's open list.
+ * message), so test reports leave the writer project's open list.
  */
 export async function closeReport(request: APIRequestContext, id: string): Promise<void> {
   const session = await writerSession(request)

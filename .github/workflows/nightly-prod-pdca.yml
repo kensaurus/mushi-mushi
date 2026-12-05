@@ -23,11 +23,11 @@
 #   - TEST_USER_*: the QA account. Read-only, enforced: tests/fixtures.ts
 #     aborts every browser write to the backend that a spec did not stub, and
 #     fails the test if it was a console API or table write.
-#   - E2E_WRITER_*: the e2e writer, a member of the writer project only. The
-#     specs that write (full-pdca, user-story-triage, pipeline-closed-loop)
-#     run as this account, and only after tests/writer.ts has signed it in and
-#     seen exactly that one project; anything else aborts them. Unset = they
-#     skip.
+#   - E2E_WRITER_*: the e2e writer, its own Free team with one app (the
+#     writer project). The live writes (pipeline-closed-loop) run as this
+#     account, and only after tests/writer.ts has signed it in and seen
+#     exactly that one project; anything else aborts them. Unset = they skip.
+#     full-pdca and user-story-triage write only against a local stack.
 #   - TEST_OUTSIDER_* (optional): an account in another team, for the
 #     cross-team checks.
 #

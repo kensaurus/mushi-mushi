@@ -4,7 +4,7 @@
  *
  * Runs as the e2e writer against its one project (writer.ts guards both the
  * account and the SDK key before anything is written), and closes what it
- * created, so the demo project's open list stays as it was. The QA account
+ * created, so the writer project's open list stays as it was. The QA account
  * never writes. The fix dispatch / merge half of the loop spends agent credit
  * and needs a connected repo; it stays a manual check.
  */
