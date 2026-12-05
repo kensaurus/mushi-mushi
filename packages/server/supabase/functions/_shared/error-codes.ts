@@ -144,8 +144,11 @@ export function isApiErrorCode(value: string): value is ApiErrorCode {
  *   - "delayed connect error: 111" / "upstream connect error" — Supabase pooler
  *     cold-start or transient reset (Supabase Discussions #26769).
  *   - Cloudflare / gateway HTML (body starts with `<!DOCTYPE` or `<html`, or
- *     names "Error code 502/503/504/520-524", "502 Bad Gateway", …). The raw
- *     page leaks into PostgREST error.message (MUSHI-61dfa948).
+ *     names "Error code 502/503/504/520-527", "502 Bad Gateway", …). The raw
+ *     page leaks into PostgREST error.message (MUSHI-61dfa948). 525-527 are
+ *     the same gateway class as 520-524 (isTransientGatewayStatus). An empty
+ *     body carries no HTML, so the status has to be copied into the message
+ *     (annotateEmptyGatewayError) before this match can see it.
  *   - "Could not query the database for the schema cache. Retrying." — the
  *     PGRST002 message, matched verbatim for callers that kept only the text
  *     (MUSHI-MUSHI-SERVER-1M).
@@ -163,11 +166,11 @@ export function isHtmlGatewayDbMessage(message: string | null | undefined): bool
   const lower = (message ?? '').replace(/^\uFEFF/, '').trim().toLowerCase()
   if (!lower) return false
   if (lower.startsWith('<!doctype') || lower.startsWith('<html') || lower.includes('<!doctype')) return true
-  if (/\berror code:?\s*(?:50[234]|52[0-4])\b/.test(lower)) return true
+  if (/\berror code:?\s*(?:50[234]|52[0-7])\b/.test(lower)) return true
   if (/\b502 bad gateway\b/.test(lower)) return true
   if (/\b503 service (?:temporarily )?unavailable\b/.test(lower)) return true
   if (/\b504 gateway time/.test(lower)) return true
-  if (/\b52[0-4]:\s*(?:connection timed out|web server|origin is unreachable|a timeout occurred)/.test(lower)) {
+  if (/\b52[0-7]:\s*(?:connection timed out|web server|origin is unreachable|a timeout occurred|ssl handshake failed)/.test(lower)) {
     return true
   }
   return false
@@ -400,4 +403,53 @@ export function isTransientGatewayStatus(status: number | null | undefined): boo
   if (status === 0) return true
   if (status === 502 || status === 503 || status === 504) return true
   return typeof status === 'number' && status >= 520 && status <= 527
+}
+
+/**
+ * postgrest-js stores a non-JSON body as `{ message: body }` and leaves the
+ * HTTP status on the result (PostgrestBuilder). A gateway 525 with an empty
+ * body is therefore `{ message: '' }`: no SQLSTATE, no HTML, and
+ * isTransientDbConnectionError returned false, so dbError filed a DbError
+ * titled "Unknown DB error (unknown)" and answered 500 (repo activity,
+ * 2026-12). Copy a transient gateway status into the message the classifier
+ * already matches. A non-empty message, a SQLSTATE, and any other status
+ * (including an empty 500) stay as they are.
+ */
+export function annotateEmptyGatewayError<
+  E extends { message?: string | null; code?: string | null },
+>(
+  err: E,
+  res: { status?: number | null; statusText?: string | null } = {},
+): E {
+  if ((err.message ?? '').trim() || (err.code ?? '').trim()) return err
+  const status = typeof res.status === 'number' ? res.status : null
+  if (!isTransientGatewayStatus(status)) return err
+  return { ...err, message: `Error code ${status} from the API gateway, no response body` }
+}
+
+/**
+ * The fetch in front of the Supabase client. Same rule as
+ * annotateEmptyGatewayError, applied before postgrest-js parses the body, so
+ * a route that only forwards `error` still classifies an empty 525.
+ * A non-empty body is returned unchanged apart from being re-buffered,
+ * because reading it consumes the original response.
+ */
+export async function rewriteEmptyGatewayResponse(res: Response): Promise<Response> {
+  if (!isTransientGatewayStatus(res.status)) return res
+  const body = await res.text()
+  // text() has already decoded the body. A leftover content-encoding or
+  // content-length would make the re-buffered response unreadable.
+  const headers = new Headers(res.headers)
+  headers.delete('content-encoding')
+  headers.delete('content-length')
+  if (body.trim()) {
+    return new Response(body, { status: res.status, statusText: res.statusText, headers })
+  }
+  headers.set('content-type', 'application/json')
+  const annotated = annotateEmptyGatewayError({ message: '', code: '' }, { status: res.status })
+  return new Response(JSON.stringify(annotated), {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  })
 }

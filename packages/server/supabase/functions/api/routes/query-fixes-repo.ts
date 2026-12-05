@@ -1656,7 +1656,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // for its attempt (the per-fix timeline's mergeStoredFixTimeline rule),
     // so nothing appears twice and stages without a stored row still show.
     // Cap on attempt count + per-row synthesis keeps the response fast.
-    const { data: fixes } = await db
+    const fixesResult = await db
       .from('fix_attempts')
       .select(
         'id, report_id, branch, pr_url, pr_number, status, check_run_status, check_run_conclusion, ci_infra, commit_sha, started_at, completed_at, created_at, check_run_updated_at',
@@ -1664,6 +1664,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .eq('project_id', projectId)
       .order('created_at', { ascending: false })
       .limit(limit);
+    // A gateway 525 with an empty body is `{ message: '' }` plus the HTTP
+    // status. Dropping the status made dbError report it as a 500 DbError.
+    if (fixesResult.error) return dbError(c, fixesResult.error, fixesResult);
+    const fixes = fixesResult.data;
 
     interface RepoActivityEvent {
       at: string;
@@ -1694,14 +1698,15 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
-      const { data: stored, error: storedErr } = await db
+      const storedResult = await db
         .from('fix_events')
         .select('fix_attempt_id, kind, status, label, detail, at')
         .eq('project_id', projectId)
         .in('fix_attempt_id', fixIds)
         .order('at', { ascending: false })
         .limit(2000);
-      if (storedErr) return dbError(c, storedErr);
+      if (storedResult.error) return dbError(c, storedResult.error, storedResult);
+      const stored = storedResult.data;
       for (const e of stored ?? []) {
         const list = storedByFix.get(e.fix_attempt_id) ?? [];
         list.push({

@@ -1,5 +1,17 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { rewriteEmptyGatewayResponse } from './error-codes.ts'
 import { fanoutCoalescingFetch } from './request-memo.ts'
+
+/**
+ * postgrest-js turns an empty gateway body into `{ message: '' }` and keeps
+ * the HTTP status off the error object. Rewrite that body first so every
+ * caller of dbError classifies a 525 (and the other gateway statuses) as
+ * transient. Fan-out coalescing stays outside this, so a shared read is
+ * rewritten once.
+ */
+function dbFetch(base: typeof fetch = (...args) => fetch(...args)): typeof fetch {
+  return async (input, init) => rewriteEmptyGatewayResponse(await base(input, init))
+}
 
 let serviceClient: SupabaseClient | null = null
 
@@ -13,7 +25,7 @@ export function getServiceClient(): SupabaseClient {
     auth: { autoRefreshToken: false, persistSession: false },
     // Identical reads inside one nav-meta fan-out share one request
     // (request-memo.ts); everywhere else this is plain fetch.
-    global: { fetch: fanoutCoalescingFetch() },
+    global: { fetch: fanoutCoalescingFetch(dbFetch()) },
   })
 
   return serviceClient
@@ -24,7 +36,7 @@ export function getUserClient(authHeader: string): SupabaseClient {
   const key = Deno.env.get('SUPABASE_ANON_KEY')!
 
   return createClient(url, key, {
-    global: { headers: { Authorization: authHeader } },
+    global: { headers: { Authorization: authHeader }, fetch: dbFetch() },
     auth: { autoRefreshToken: false, persistSession: false },
   })
 }

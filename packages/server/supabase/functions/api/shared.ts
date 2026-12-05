@@ -24,6 +24,7 @@ import {
   type ApiErrorCode,
   SAFE_DB_MESSAGE,
   SAFE_INTERNAL_MESSAGE,
+  annotateEmptyGatewayError,
   dbDiagnosticMessage,
   isHtmlGatewayDbMessage,
   dbErrorFingerprint,
@@ -45,8 +46,9 @@ import {
  *
  * TRANSIENT CONNECTIVITY ERRORS: pooler resets (`delayed connect error: 111`,
  * `upstream connect error`), HTML gateway pages (`<!DOCTYPE html>`, 502/503/
- * 504/520-524), and TCP-level connection failures are NOT reported to
- * Sentry — they are external infra noise that self-resolves and would
+ * 504/520-527), an empty gateway body (the HTTP status is the only signal;
+ * pass it as the third argument), and TCP-level connection failures are NOT
+ * reported to Sentry — they are external infra noise that self-resolves and would
  * regress repeatedly (same pattern as the client-abort fix in
  * sentryHonoErrorHandler). They are emitted as a structured console.warn to
  * Supabase Logs instead, queryable via:
@@ -61,15 +63,21 @@ import {
 export function dbError(
   c: Context,
   err:
-    | { message?: string; code?: string; details?: string | null; hint?: string | null }
+    | { message?: string; code?: string; details?: string | null; hint?: string | null; status?: number | null }
     | null
     | undefined,
+  source?: { status?: number | null; statusText?: string | null },
 ): Response {
+  // An empty gateway body keeps its status on the PostgREST result, not on
+  // `error`. Without it, a 525 is "Unknown DB error" and a reported 500.
+  const seen = err
+    ? annotateEmptyGatewayError(err, source ?? { status: err.status })
+    : err;
   const requestId = c.get('requestId') as string | undefined;
-  if (isTransientDbConnectionError(err)) {
+  if (isTransientDbConnectionError(seen)) {
     // Do NOT report transient pooler/network failures as Sentry exceptions —
     // they are infrastructure noise, not app bugs. Route to Supabase Logs.
-    const gateway = isHtmlGatewayDbMessage(err?.message);
+    const gateway = isHtmlGatewayDbMessage(seen?.message);
     console.warn(
       JSON.stringify({
         ts: new Date().toISOString(),
@@ -82,15 +90,15 @@ export function dbError(
         // Same id jsonError puts in the body, so a client-reported
         // requestId can be matched to this log line.
         ...(requestId ? { requestId } : {}),
-        db_code: err?.code ?? 'unknown',
+        db_code: seen?.code ?? 'unknown',
         // Gateway HTML collapses to a title. Other messages cap at 500 chars.
-        err_message: dbDiagnosticMessage(err?.message),
+        err_message: dbDiagnosticMessage(seen?.message),
       }),
     );
     return jsonError(c, 'DB_ERROR', gateway ? SAFE_INTERNAL_MESSAGE : SAFE_DB_MESSAGE, gateway ? 503 : 500);
   }
 
-  const diagnostic = dbFailureMessage(err);
+  const diagnostic = dbFailureMessage(seen);
   // The Sentry issue webhook that filed this kept only the exception title.
   // An empty message became "Error" at this frame and the code was lost.
   console.error(
@@ -103,27 +111,27 @@ export function dbError(
       path: c.req.path,
       method: c.req.method,
       ...(requestId ? { requestId } : {}),
-      db_code: err?.code ?? 'unknown',
+      db_code: seen?.code ?? 'unknown',
       err_message: diagnostic.slice(0, 500),
     }),
   );
   const captured =
-    err instanceof Error && err.message === diagnostic
-      ? err
+    seen instanceof Error && seen.message === diagnostic
+      ? seen
       : Object.assign(new Error(diagnostic), { name: 'DbError' });
   reportError(captured, {
     tags: {
       path: c.req.path,
       method: c.req.method,
-      db_code: err?.code ?? 'unknown',
+      db_code: seen?.code ?? 'unknown',
       error_type: 'db',
     },
     extra: {
-      pg_code: err?.code ?? null,
-      pg_details: dbErrorDetail(err?.details),
-      pg_hint: dbErrorDetail(err?.hint),
+      pg_code: seen?.code ?? null,
+      pg_details: dbErrorDetail(seen?.details),
+      pg_hint: dbErrorDetail(seen?.hint),
     },
-    fingerprint: dbErrorFingerprint(err?.code, c.req.path),
+    fingerprint: dbErrorFingerprint(seen?.code, c.req.path),
   });
   return jsonError(c, 'DB_ERROR', SAFE_DB_MESSAGE, 500);
 }
