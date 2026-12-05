@@ -31,6 +31,7 @@ import { reviewStatesForPrs } from '../../_shared/fix-review-db.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
 import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
+import { latestPrChecks, mushiCheckView, prCheckBlocksMerge, type MushiCheckView } from '../../_shared/pr-check-read.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
 /**
@@ -84,6 +85,8 @@ export interface OpenPullRequest {
     /** Any review linked to the PR is still running (first review, or a newer commit's): the console confirms a merge. */
     pending: boolean
   }
+  /** "Mushi check" of this PR (ADR 0116): absent when the app has it off and never ran it. */
+  mushiCheck?: MushiCheckView
 }
 
 interface GithubPull {
@@ -95,6 +98,24 @@ interface GithubPull {
   head: { ref: string; sha: string }
   base: { ref: string }
   updated_at: string
+}
+
+/** Why Mushi check stops the console merge of this head, or null (ADR 0116). */
+async function mushiCheckRefusal(db: ReturnType<typeof getServiceClient>, projectId: string, repo: string, number: number, headSha: string | null): Promise<string | null> {
+  if (!headSha) return null
+  const { data: s } = await db.from('project_settings').select('pr_check_mode').eq('project_id', projectId).maybeSingle()
+  const mode = (s as { pr_check_mode?: string } | null)?.pr_check_mode
+  if (mode !== 'block') return null
+  const { data: row } = await db
+    .from('pr_checks')
+    .select('outcome, status, override_reason')
+    .eq('project_id', projectId)
+    .eq('repo', repo)
+    .eq('pr_number', number)
+    .eq('head_sha', headSha)
+    .maybeSingle()
+  // No check of this head yet (it just got a commit): GitHub's own required check says so; the console does not guess.
+  return prCheckBlocksMerge((row ?? null) as Parameters<typeof prCheckBlocksMerge>[0], 'block')
 }
 
 export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -144,12 +165,15 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         projectId,
         pullRequests.map((p) => ({ repo: p.repo, number: p.number, headSha: heads.get(`${p.repo}#${p.number}`) ?? null })),
       )
+      const mushiChecks = await latestPrChecks(db, projectId, pullRequests.map((p) => ({ repo: p.repo.toLowerCase(), number: p.number })))
       for (const pr of pullRequests) {
         const linked = reviews.get(`${pr.repo}#${pr.number}`)
         if (linked) {
           const { review, pending } = linked
           pr.review = { state: review.state, label: review.label, fixId: review.fixAttemptId, verdict: review.verdict, pending }
         }
+        const mc = mushiChecks.get(`${pr.repo.toLowerCase()}#${pr.number}`)
+        if (mc) pr.mushiCheck = mushiCheckView(mc, heads.get(`${pr.repo}#${pr.number}`) ?? null)
       }
       pullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       const hasMore = lists.some((l) => l.pulls.length >= limit)
@@ -195,6 +219,9 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
       .catch(() => null)
     if (!pull) return jsonError(c, 'NOT_FOUND', `Pull request #${number} was not found in ${owner}/${repo}.`, 404)
     if (pull.state !== 'open') return jsonError(c, 'NOT_OPEN', `Pull request #${number} is not open.`, 409)
+    // ADR 0116: in block mode a Hold or Not checked on this head waits for a fix or an owner's override with a reason.
+    const mushiRefusal = await mushiCheckRefusal(db, projectId, `${owner}/${repo}`.toLowerCase(), number, pull.head?.sha ?? null)
+    if (mushiRefusal) return jsonError(c, 'MUSHI_CHECK_HOLD', mushiRefusal, 409)
 
     // Audit first (ADR 0090): a merge runs only once its record is written.
     const resourceId = `${owner}/${repo}#${number}`
