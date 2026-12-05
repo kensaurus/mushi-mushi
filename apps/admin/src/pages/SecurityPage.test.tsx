@@ -180,6 +180,13 @@ describe('SecurityPage', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\bsecure\b/)
   })
 
+  it('while a check runs, "What this run checked" says so instead of "Checked: nothing"', () => {
+    state.data = response({ running: true, lastRun: { id: 'run2', status: 'running', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: null, summary: null } })
+    render()
+    expect(host.textContent).toContain('A check is running. What it checked appears here when it finishes.')
+    expect(host.textContent).not.toContain('Checked: nothing')
+  })
+
   it('Scan now starts a check; without Supabase connected it asks to connect instead', async () => {
     state.data = response()
     render()
