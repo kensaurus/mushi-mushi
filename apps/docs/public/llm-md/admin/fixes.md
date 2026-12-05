@@ -433,9 +433,13 @@ side, so it costs no GitHub Actions minutes.
 It checks:
 
 - **Screens:** a worker of the app serves the pull request's base and its
-  head, captures the same pages and scores both. A page that fell 2 points,
-  stopped loading, or fell below the app's floor (6 of 10 by default; set it
-  next to the switch) holds the pull request.
+  head, captures the same pages and scores both. A page holds when it stopped
+  loading, scrolls sideways, shows more console errors or accessibility
+  problems, or lost a button, whatever its score. On scores, a page holds only
+  when it fell 2 points or more **and** more than its score usually varies
+  (each side's score is the middle of its judgments); a fall inside that
+  variation reads **Not conclusive**, never OK. A page that fell below the
+  app's floor (6 of 10 by default; set it next to the switch) holds too.
 - **Design rules:** the same rules as the quality gate.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two
@@ -443,6 +447,17 @@ It checks:
 - **Destructive actions:** a delete or remove selection that starts ticked, a
   destroy button with no confirm, and code that builds `DROP` statements to run
   on a database (a database can serve several apps).
+- **CI and workflows:** any change to `.github/workflows`, `.github/actions`,
+  CODEOWNERS, Dependabot or git hooks always waits for a person, whoever
+  opened the pull request. Mushi Mushi never merges one on its own.
+- **Content facts:** a changed price, percentage, date, opening hours,
+  duration or limit in the copy, any change to legal, terms, privacy or tax
+  text, and any changed number in plan or pricing configuration. The check
+  lists each fact before and after, side by side, for you to confirm.
+- **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
+  while a folded fix's latest AI review said hold or fix first, until its
+  description says how that was resolved: add a line
+  `Resolved <first 8 characters of the id>: <what changed>`.
 
 Each pull request reads **OK**, **Needs you** (held, with the reason and every
 problem by file and line), **Not checked** (and why, for example no worker
