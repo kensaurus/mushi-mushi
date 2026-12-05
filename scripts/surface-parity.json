@@ -160,6 +160,8 @@
     "PUT /v1/admin/projects/:id/quality-policy": {"allow": "jwt-only", "note": "ADR 0102: the quality gate and rollback, on /fixes (a fix's detail and the release list). Acts on GitHub for the app from a console session."},
     "GET /v1/admin/quality/fixes": {"allow": "jwt-only", "note": "ADR 0102: the newest quality-gate verdict of each recent fix, read by the Security page's Ready to ship row."},
     "POST /v1/admin/quality/held-reverts": {"allow": "jwt-only", "note": "ADR 0117: Keep the fix (and its Undo) on a revert Mushi held for a person, from Pipeline > What's stuck."},
+    "GET /v1/admin/fixes/:id/expectation": {"allow": "jwt-only", "note": "ADR 0124: what a fix PR asks of its reviewer, shown in the console fix detail; the same text is on the PR and its Mushi check."},
+    "POST /v1/admin/fixes/:id/attention": {"allow": "jwt-only", "note": "ADR 0124: the console records how long a fix detail stayed open (a bucket, never who); a console-only signal by design."},
     "POST /v1/admin/projects/:id/release-freezes/:freezeId/lift": {"allow": "jwt-only", "note": "ADR 0102: an owner or admin lifts the merge freeze a release rollback set, with a reason (audited). A key never lifts it."},
     "GET /v1/admin/sso/domains": {"allow": "jwt-only", "note": "The SSO page lists domain proofs and their DNS records."},
     "GET /v1/admin/slack/link": {"allow": "jwt-only", "note": "ADR 0093: shows which Slack user a one-time link connects, before the member confirms."},

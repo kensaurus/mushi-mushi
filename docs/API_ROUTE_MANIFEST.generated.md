@@ -180,7 +180,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/fixes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | PATCH | `/v1/admin/fixes/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| POST | `/v1/admin/fixes/:id/attention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/ci/rerun` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
+| GET | `/v1/admin/fixes/:id/expectation` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup/done` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/merge` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
