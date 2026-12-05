@@ -61,7 +61,7 @@ import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
 import { FixedHowField } from '../components/reports/FixedHowField'
 import { toggleExpandParam } from '../components/reports/reportDisplayRows'
-import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -921,6 +921,8 @@ export function ReportsPage() {
 
   const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
   const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
+  // An empty list under a status chip: the same filters may match under another status.
+  const otherTabs = otherTabsMatch(status, severity, data?.facets ?? null)
   const listBody = (
     listLoading ? (
       <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
@@ -939,9 +941,14 @@ export function ReportsPage() {
     ) : reports.length === 0 && hasFilters ? (
       <EmptyState
         title="No reports match the selected filters."
-        description="Try clearing a filter or widening the time window in the search bar."
+        description={otherTabs ? otherTabs.line : 'Try clearing a filter or widening the time window in the search bar.'}
         action={
-          hasFilters ? (
+          otherTabs ? (
+            // The matches sit under another status (live walk 2026-12-05: a component's 2 reports were under Fixing).
+            <Btn size="sm" onClick={() => setFilter('status', '')} data-testid="reports-empty-show-all">
+              Show all {otherTabs.total}
+            </Btn>
+          ) : hasFilters ? (
             <Btn
               size="sm"
               variant="ghost"

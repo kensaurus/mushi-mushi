@@ -23,6 +23,8 @@ import {
   defaultSortDir,
   kpiTileFilter,
   reporterReportsHref,
+  componentReportsHref,
+  otherTabsMatch,
   sanitizeListFilters,
   statusChipCount,
   statusFilterLabel,
@@ -99,13 +101,38 @@ describe('Severity sort (#74)', () => {
 })
 
 describe('reporter links (item 233)', () => {
-  it('prefer the identified user, then the device token', () => {
-    expect(reporterReportsHref({ end_user_id: 'eu 1', reporter_token_hash: 'rk1_abc' })).toBe('/reports?end_user=eu%201')
-    expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: 'rk1_abc' })).toBe('/reports?reporter=rk1_abc')
+  // Every status (live walk 2026-12-05): the default Open tab hid a reporter's fixed and fixing bugs.
+  it('prefer the identified user, then the device token, on every status', () => {
+    expect(reporterReportsHref({ end_user_id: 'eu 1', reporter_token_hash: 'rk1_abc' })).toBe('/reports?end_user=eu%201&status=all')
+    expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: 'rk1_abc' })).toBe('/reports?reporter=rk1_abc&status=all')
   })
 
   it('give no link for a report without a reporter (was ?reporter=null)', () => {
     expect(reporterReportsHref({ end_user_id: null, reporter_token_hash: null })).toBeNull()
+  })
+})
+
+// Live walk 2026-12-05: "View all reports filed against <component>" opened the Open tab, which
+// said "No reports match" while the component had 2 reports under Fixing.
+describe('component links', () => {
+  it('open the list on every status', () => {
+    expect(componentReportsHref('Checkout page')).toBe('/reports?component=Checkout%20page&status=all')
+    expect(resolveStatusParam('all')).toBe('')
+  })
+})
+
+describe('an empty list says when other tabs hold matches', () => {
+  it('counts the matches the status filter hides', () => {
+    expect(otherTabsMatch('open', '', { total: 2 })).toEqual({ total: 2, line: '2 reports match under other statuses.' })
+    expect(otherTabsMatch('fixed', '', { total: 1 })).toEqual({ total: 1, line: '1 report matches under other statuses.' })
+  })
+
+  it('says nothing on All, with none hidden, before the counts load, or under a severity chip', () => {
+    expect(otherTabsMatch('', '', { total: 2 })).toBeNull()
+    expect(otherTabsMatch('open', '', { total: 0 })).toBeNull()
+    expect(otherTabsMatch('open', '', null)).toBeNull()
+    // The counts lift the severity filter too, so they would not match what "All" then lists.
+    expect(otherTabsMatch('open', 'high', { total: 2 })).toBeNull()
   })
 })
 

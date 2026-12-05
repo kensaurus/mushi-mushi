@@ -324,14 +324,42 @@ export function defaultSortDir(field: string): 'asc' | 'desc' {
  * Link to every report from this report's reporter, or null when it has
  * none (integration and Sentry imports). Identified users filter by the
  * durable end_users FK; anonymous reporters by the per-device token hash.
+ * Every status (`status=all`): the default Open tab hid the reporter's bugs
+ * being fixed or already fixed (live walk 2026-12-05).
  */
 export function reporterReportsHref(report: {
   end_user_id?: string | null
   reporter_token_hash?: string | null
 }): string | null {
-  if (report.end_user_id) return `/reports?end_user=${encodeURIComponent(report.end_user_id)}`
-  if (report.reporter_token_hash) return `/reports?reporter=${encodeURIComponent(report.reporter_token_hash)}`
+  if (report.end_user_id) return `/reports?end_user=${encodeURIComponent(report.end_user_id)}&status=all`
+  if (report.reporter_token_hash) return `/reports?reporter=${encodeURIComponent(report.reporter_token_hash)}&status=all`
   return null
+}
+
+/**
+ * Link to every report filed against a component, on every status. Live walk
+ * 2026-12-05: the link opened the default Open tab, which said "No reports
+ * match" while the component had 2 reports under Fixing.
+ */
+export function componentReportsHref(component: string): string {
+  return `/reports?component=${encodeURIComponent(component)}&status=all`
+}
+
+/**
+ * An empty list under a status chip: how many rows the same filters match
+ * on every status (`facets.total`), for "2 reports match under other
+ * statuses" and a "Show all" button. Null on All, when none match, before the
+ * counts load, and under a severity chip (the counts lift that filter too, so
+ * they would not equal what All then lists).
+ */
+export function otherTabsMatch(
+  status: string,
+  severity: string,
+  facets: Pick<ReportListFacets, 'total'> | null | undefined,
+): { total: number; line: string } | null {
+  const total = facets?.total ?? 0
+  if (!status || severity || total <= 0) return null
+  return { total, line: `${total} ${total === 1 ? 'report matches' : 'reports match'} under other statuses.` }
 }
 
 /**
