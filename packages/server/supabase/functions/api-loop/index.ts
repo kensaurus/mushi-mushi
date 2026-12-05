@@ -23,6 +23,7 @@
  *          (github-share.ts) and Connections for every app (connections.ts).
  *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
  *          Since 2026-12-04: who fixes each app and who pays (who-fixes.ts).
+ *          Since 2026-12-05: the Ops alert rules sweep (ops-sweep.ts, ADR 0120).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
@@ -78,6 +79,7 @@ import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
+import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 
 ensureSentry('api-loop')
 
@@ -145,6 +147,8 @@ registerSafetyRoutes(app)
 registerBreakEvenRoutes(app)
 // Who fixes each app's bugs, in order, and which account pays (/credits, 2026-12-04).
 registerWhoFixesRoutes(app)
+// Ops alert rules (ADR 0120): escalations, the daily digest and the quiet-hours flush, every 5 min.
+registerOpsSweepRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

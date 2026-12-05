@@ -40,6 +40,7 @@ import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
+import { registerOpsRoutes } from '../api/routes/ops.ts'
 
 ensureSentry('api-more')
 
@@ -71,6 +72,9 @@ registerSupabaseTokenReuseRoutes(app)
 
 // The codebase diagram and its public page: moved from api-loop at its upload budget (2026-12-05).
 registerRepoDiagramRoutes(app)
+// The Ops hub (docs/execplans/ops-hub-slack.md, ADR 0120): app events, the console feed and settings,
+// the ops key and the team's Slack bot. Moved from api-ext on 2026-12-05 for its upload budget.
+registerOpsRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)

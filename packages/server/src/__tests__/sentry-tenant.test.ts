@@ -172,6 +172,37 @@ describe('guardSentryDelivery (the 2026-12-01 contamination)', () => {
     // A configured app drops another app's issue (200, counted).
     expect(await t.guardSentryDelivery(missing({ primary: 'glot-it' }).db, { projectId: GLOT, payload: ISSUE_CREATED })).toMatchObject({ proceed: false, reason: 'not_owned' })
   })
+  // ADR 0120: 7874537456 (help her take photo) and 7874817615 (the-wanting-mind) were filed under glot.it
+  // too on 2026-11-30, from deliveries that named no Sentry project. Sentry's API now says whose it is.
+  it('a delivery that names no Sentry project is attributed by Sentry’s API, never by the webhook it arrived at', async () => {
+    const noSlug = (id: string) => ({ action: 'created', data: { issue: { id, title: 'Error encountered while fetching Expo token' } } })
+    const asked: string[] = []
+    const lookupSlug = async (id: string) => {
+      asked.push(id)
+      return id === '7874537456' ? 'help-her-take-photo' : 'the-wanting-mind'
+    }
+    const hhtp = dbFor({ slugs: { primary: 'glot-it' }, owners: [HHTP] })
+    expect(await t.guardSentryDelivery(hhtp.db, { projectId: GLOT, payload: noSlug('7874537456'), lookupSlug })).toEqual({
+      proceed: true,
+      targetProjectId: HHTP,
+      sentryProjectSlug: 'help-her-take-photo',
+      routed: true,
+    })
+    const twm = dbFor({ slugs: { primary: 'glot-it' }, owners: [TWM] })
+    const alert = { action: 'triggered', data: { event: { issue_id: 7874817615, title: 'RevenueCatError' } } }
+    expect(await t.guardSentryDelivery(twm.db, { projectId: GLOT, payload: alert, lookupSlug })).toMatchObject({ targetProjectId: TWM, routed: true })
+    expect(asked).toEqual(['7874537456', '7874817615'])
+    // The lookup is only for a payload that names no project, and a failed one decides as before.
+    const own = dbFor({ slugs: { primary: 'the-wanting-mind' } })
+    await t.guardSentryDelivery(own.db, { projectId: TWM, payload: ISSUE_CREATED, lookupSlug })
+    expect(asked).toHaveLength(2)
+    const failing = async () => {
+      throw new Error('sentry down')
+    }
+    expect(await t.guardSentryDelivery(dbFor({ slugs: { primary: 'glot-it' } }).db, { projectId: GLOT, payload: noSlug('1'), lookupSlug: failing })).toMatchObject({ proceed: true, targetProjectId: GLOT })
+    expect(t.sentryIssueIdFromPayload({ data: { issue: { id: 'abc' } } })).toBeNull()
+  })
+
   it('throws when the owner lookup fails, so the route answers 503 and Sentry retries instead of misfiling', async () => {
     const { db } = dbFor({ slugs: { primary: 'glot-it' }, ownersError: 'boom' })
     await expect(t.guardSentryDelivery(db, { projectId: GLOT, payload: ISSUE_CREATED })).rejects.toThrow(/sentry_project_owners failed/)

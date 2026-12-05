@@ -217,6 +217,7 @@
     "GET /v1/admin/ops/slack-settings": {"allow": "credentials", "note": "The team's Slack bot settings (secrets as set / not set)."},
     "PUT /v1/admin/ops/slack-settings": {"allow": "credentials", "note": "Saves the bot token and signing secret into Vault; owners and admins only."},
     "POST /v1/admin/ops/slack-settings/test": {"allow": "credentials", "note": "Posts one test message per channel with the saved bot token."},
+    "POST /v1/admin/ops/slack-settings/test-incident": {"allow": "credentials", "note": "Alert rules: runs one test incident (open, repeat, resolve) through the saved bot token (ADR 0120)."},
     "POST /v1/admin/projects/:id/ops-key": {"allow": "credentials", "note": "Mints an ops:write key for an app server, shown once (like the runner key)."},
     "POST /v1/admin/fixes/:id/ci/rerun": {"cli": ["fixes rerun-ci"]},
     "GET /v1/admin/chart-events": {"allow": "jwt-only"},

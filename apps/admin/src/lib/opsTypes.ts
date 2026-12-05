@@ -69,9 +69,33 @@ export interface OpsSlackSettings {
   channels: Record<OpsCategory, string | null>
   command: string
   iconBaseUrl: string | null
+  /** ADR 0120: the workspace's alert rules (absent from servers before 2026-12-05). */
+  rules?: OpsAlertRules
   updatedAt: string | null
   requestUrls: { commands: string; interactions: string } | null
   canEdit: boolean
+}
+
+/** ADR 0120: one incident is one Slack message; low-priority alerts wait for a digest. */
+export interface OpsAlertRules {
+  /** False until database update 20261205600000 is applied. */
+  available: boolean
+  releaseMode: 'daily' | 'each'
+  warnDelivery: 'digest' | 'post'
+  digestHour: number
+  timezone: string
+  quietStartHour: number | null
+  quietEndHour: number | null
+  escalateAfterMin: number | null
+  escalateTo: string | null
+  reopenWindowMin: number
+}
+
+export interface OpsTestIncidentStep {
+  step: 'opened' | 'repeated' | 'resolved'
+  ok: boolean
+  how: string
+  error?: string
 }
 
 export interface OpsKeyMinted {
