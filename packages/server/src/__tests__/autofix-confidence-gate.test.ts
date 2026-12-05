@@ -16,7 +16,7 @@ const surePersonReport = { source: 'widget', proactive_trigger: null, confidence
 const rageTapGuess = { source: 'sentry', proactive_trigger: null, confidence: 0.55 }
 const confidentCheck = { source: 'code_audit', confidence: 0.92 }
 
-describe('isLowConfidenceReport (mirrors apps/admin/src/lib/fixOffer.ts)', () => {
+describe('isLowConfidenceReport (the console Fix button, fixOffer.ts, still leads for a person: a person pressing it decides)', () => {
   it('uses the console number', () => {
     expect(CONFIDENT_DIAGNOSIS_MIN).toBe(0.8)
   })

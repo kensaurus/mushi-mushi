@@ -27,7 +27,7 @@ export const CONTENT_CLAIM_KINDS = ['fact', 'price', 'hours', 'legal', 'translat
 export type ContentClaimKind = (typeof CONTENT_CLAIM_KINDS)[number]
 
 /** How the console and the skip reason name each kind. */
-export const CONTENT_CLAIM_LABELS: Record<ContentClaimKind, string> = {
+const CONTENT_CLAIM_LABELS: Record<ContentClaimKind, string> = {
   fact: 'a fact',
   price: 'a price',
   hours: 'a date or opening hours',
@@ -49,7 +49,7 @@ export interface ContentClaim {
   from: 'diagnosis' | 'words'
 }
 
-export function isContentClaimKind(v: unknown): v is ContentClaimKind {
+function isContentClaimKind(v: unknown): v is ContentClaimKind {
   return typeof v === 'string' && (CONTENT_CLAIM_KINDS as readonly string[]).includes(v)
 }
 

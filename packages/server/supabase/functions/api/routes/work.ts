@@ -118,6 +118,7 @@ import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, regis
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
+import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 
@@ -397,7 +398,11 @@ const CANDIDATE_COLUMNS =
  */
 export function laneMayPick(r: CandidateReport): boolean {
   if (r.signal_promoted_at) return true
-  return selfPickBlock({
+  return selfPickBlock(candidateDiagnosis(r)) == null
+}
+
+function candidateDiagnosis(r: CandidateReport) {
+  return {
     source: r.source,
     platform: r.env_platform ?? null,
     proactive_trigger: r.proactive_trigger ?? null,
@@ -407,7 +412,7 @@ export function laneMayPick(r: CandidateReport): boolean {
     summary: r.summary ?? null,
     title: r.title ?? null,
     description: r.description ?? null,
-  }) == null
+  }
 }
 
 /**
@@ -435,10 +440,13 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       .order('position', { ascending: true })
       .order('created_at', { ascending: true })
       .limit(QUEUE_HEAD)
-  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null }
-  let read = await readQueue('report_id, position, created_at, combined_report_ids')
+  type QueueRow = { report_id: string; position: number; created_at: string; combined_report_ids?: string[] | null; source?: string | null }
+  let read = await readQueue('report_id, position, created_at, combined_report_ids, source')
   // Before migration 20261204700000: no combined fixes yet.
   if (read.error?.code === '42703') read = await readQueue('report_id, position, created_at')
+  // Queued by a person in the console: their decision. Filed and queued by a key
+  // (an agent or a script), or put back after a failed run: not a person's.
+  const queuedByPerson = new Set(((read.data ?? []) as unknown as QueueRow[]).filter((r) => r.source === 'console').map((r) => r.report_id))
   if (read.error) throw new Error(`work queue read failed: ${read.error.message}`)
   const queueRows = (read.data ?? []) as unknown as QueueRow[]
   // A combined fix (ADR 0111) waits in the queue for a daemon that takes it.
@@ -484,6 +492,9 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
       // A guess no person promoted leaves the queue too: no claim may take it, and it
       // would hold a place under QUEUE_MAX. Promoted, it can be queued again.
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
+      // Content, not code (a price, a translation…): only a person in the console may send it to an agent.
+      // It stays queued, so the console shows it waiting; a person re-queues it from there to run it.
+      else if (!queuedByPerson.has(id) && contentClaimOf(candidateDiagnosis(r))) continue
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(combinedOf.has(id) ? { ...r, combined: combinedOf.get(id) } : r)
     }

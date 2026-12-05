@@ -500,7 +500,13 @@ describe('POST /v1/worker/claim', () => {
     expect(first.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(4) } })
     const none = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(none.body.data.claim).toBeNull()
-    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(2), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    // Filed and queued by a key (an agent or a script), the content claim still waits, and stays queued.
+    s.db.table('work_queue').push({ id: 'q0', lane_id: s.laneA, project_id: P1, report_id: R(3), position: 0, source: 'report_file', created_at: '2026-10-27T00:00:00Z' })
+    const byKey = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(byKey.body.data.claim).toBeNull()
+    expect(s.db.table('work_queue').map((q) => q.id)).toEqual(['q0'])
+    // A person queued it in the console: their decision, it goes.
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(2), position: 1, source: 'console', created_at: '2026-10-27T00:00:00Z' })
     const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(2) } })
   })
