@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-load-freeze-and-request-bucket",
+      "date": "2026-12-08",
+      "title": "A load freeze for test suites, and a brake on runaway request loops",
+      "summary": "The Mushi operator can freeze test suites and bulk runs against production from Health > Safety stops. The console now waits and retries once when the server asks it to slow down.",
+      "upgrade": {
+        "change": "Self-hosters: /health now also returns loadFreeze and dbMemory (null when unknown); status is unchanged. A per-caller request bucket ships off: PER_USER_REQUEST_BUCKET=log_only logs who would be slowed, enforce answers 429 with Retry-After. The e2e suite refuses a non-local target unless E2E_ALLOW_PROD=1 and /health says the load freeze is off and database memory is ok.",
+        "default": "unchanged",
+        "turnOff": "Leave PER_USER_REQUEST_BUCKET unset (off). The load freeze is off until the operator turns it on."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Health > Safety stops: the Mushi operator can turn on a load freeze, with a reason, so no test suite runs against production while the database is short of memory."
+        },
+        {
+          "tone": "fix",
+          "text": "The console waits the time the server asks for after \"too many requests\", tries once more, and says \"Too many requests: slowing down for a moment.\" if it still can't."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-content-facts-date-stamps",
       "date": "2026-12-08",
       "title": "Mushi check lets a routine \"last updated\" date through",
