@@ -23,6 +23,7 @@ import {
   settleStaleLiveJobs,
   type CollectorDeps,
 } from '../../supabase/functions/_shared/ci-collector.ts'
+import { ciSignal } from '../../supabase/functions/_shared/project-home.ts'
 
 const NOW = new Date('2026-10-21T09:00:00Z')
 const P1 = '1000000a-0000-4000-8000-000000000000'
@@ -121,6 +122,21 @@ describe('runCiCollector', () => {
     // Visibility and the closed pull requests are read once a day, not every tick.
     expect(gh.calls.some((u) => u.endsWith('/repos/kensaurus/glot.it'))).toBe(false)
     expect(gh.calls.some((u) => u.includes('/pulls?'))).toBe(false)
+  })
+
+  // J4 (user-walk 2026-12-06): a repo connected 9 h after its last run on main read "No runs seen".
+  it("the first collection of a repo reads its default branch's last finished run, even outside the window", async () => {
+    const db = makeFakeDb({ project_repos: [{ project_id: P1, repo_url: 'https://github.com/example/app', github_app_installation_id: null, default_branch: 'main' }] })
+    const gh = github({ runs: [run(7, 'completed', 9 * 60)] })
+    await runCiCollector(db as never, deps(gh.fetchImpl))
+    expect(gh.calls.filter((u) => /actions\/runs\?.*branch=main/.test(u))).toHaveLength(1)
+    expect(db.table('ci_jobs').map((j) => j.run_id)).toEqual([7])
+    const jobs = db.table('ci_jobs').map((j) => ({ ...j, gh_created_at: String(j.gh_created_at), infra: false })) as never[]
+    expect(ciSignal({ repo: 'example/app', branch: 'main', jobs, now: NOW }).headline).not.toBe('No runs seen')
+    // Later ticks keep the 2-hour window: no extra call.
+    gh.calls.length = 0
+    await runCiCollector(db as never, deps(gh.fetchImpl, new Date(NOW.getTime() + 10 * 60_000)))
+    expect(gh.calls.some((u) => /branch=main/.test(u))).toBe(false)
   })
 
   it('records a private repo, reads visibility again after a day, and keeps the last known value when GitHub refuses', async () => {
