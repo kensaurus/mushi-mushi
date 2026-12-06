@@ -124,7 +124,9 @@ describe('header Versions chip defers the RN catalog lookup (review finding 3, P
     expect(fetchedPackages()).not.toContain('@mushi-mushi/react-native')
   })
 
-  it('fetches @mushi-mushi/react-native once the popover opens, even for a non-RN app', async () => {
+  // 2026-12-06: the popover lists the headline packages plus the app's own SDK, so a non-RN app
+  // never shows the RN line and never needs its catalog, popover open or not.
+  it('does not fetch @mushi-mushi/react-native for a non-RN app, even with the popover open', async () => {
     act(() => {
       root!.render(createElement(VersionBadge, { whatsNew, projectSdk: null }))
     })
@@ -137,7 +139,7 @@ describe('header Versions chip defers the RN catalog lookup (review finding 3, P
     })
     await flush()
 
-    expect(fetchedPackages()).toContain('@mushi-mushi/react-native')
+    expect(fetchedPackages()).not.toContain('@mushi-mushi/react-native')
   })
 
   it('fetches @mushi-mushi/react-native immediately for an RN app, popover closed', async () => {

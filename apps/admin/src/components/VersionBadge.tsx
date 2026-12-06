@@ -8,7 +8,7 @@
  *
  * NOTES (review round 2, PR #1288): the `@mushi-mushi/react-native` catalog
  * lookup (`latestRn`) only starts once it is actually needed — the active
- * app is RN, or the popover (whose package list always shows it) is open —
+ * app is RN (the popover lists the RN line only for an RN app since 2026-12-06) —
  * instead of on every header mount for every app (finding 3).
  */
 
@@ -94,6 +94,19 @@ const ADMIN_LABEL = 'text-accent-foreground font-semibold'
 const ADMIN_VER = 'text-accent-foreground tabular-nums'
 
 /** Every published package with its version, one name/version row each (npm link; server: GitHub). */
+/** The packages the popover lists: the four most embedded, plus the open app's own SDK. */
+const HEADLINE_PACKAGES: ReadonlySet<string> = new Set(['core', 'web', 'react', 'cli'])
+
+/** Every published package lives on npm under the org (the popover lists a few). */
+const ALL_PACKAGES_HREF = 'https://www.npmjs.com/org/mushi-mushi'
+
+const LINK = 'text-accent-foreground hover:text-accent hover:underline underline-offset-2'
+
+/** The rows the popover shows (lead 2026-12-06: 23 packages was noise; the server is internal). */
+function shownPackageRows(latestWeb: string, latestRn: string, appPackage: string) {
+  return packageRows(latestWeb, latestRn).filter((r) => HEADLINE_PACKAGES.has(r.name) || `@mushi-mushi/${r.name}` === appPackage)
+}
+
 function packageRows(latestWeb: string, latestRn: string): Array<{ name: string; version: string; hint: string; href: string }> {
   const npm = (name: string) => `https://www.npmjs.com/package/${name}`
   const rows: Array<[string, string, string, string]> = [
@@ -129,12 +142,9 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   const isRnApp = projectSdk?.packageName === '@mushi-mushi/react-native'
   // The build constant goes stale after each npm release; the catalog doesn't.
   const latestWeb = usePublishedVersion('@mushi-mushi/web', __SDK_WEB_VERSION__)
-  // Only the RN agreement fix (header pill for an RN app) and the open
-  // popover's package list actually display this — fetching it from every
-  // header mount, for every app, including a closed popover on a non-RN
-  // app, started a catalog lookup nothing on screen needed yet (review
-  // finding 3, PR #1288).
-  const latestRn = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__, isRnApp || open)
+  // Only an RN app shows the RN line now (the popover lists the headline packages and the app's
+  // own SDK), so the RN catalog is read for an RN app only, open or not.
+  const latestRn = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__, isRnApp)
   const chip: VersionChipModel = versionChipModel({
     sdkPackage: projectSdk?.packageName,
     observedVersion: projectSdk?.observedVersion,
@@ -345,7 +355,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           <section aria-label="Packages">
             <h3 className="mb-1 text-2xs font-semibold text-fg-secondary">Packages</h3>
             <dl className="grid grid-cols-2 gap-x-6" data-testid="version-packages">
-              {packageRows(latestWeb, latestRn).map((row) => (
+              {shownPackageRows(latestWeb, latestRn, chip.packageName).map((row) => (
                 <div key={row.name} className="flex items-baseline justify-between gap-2 py-0.5 text-2xs" title={row.hint}>
                   <dt className="min-w-0 truncate">
                     <a href={row.href} target="_blank" rel="noreferrer noopener" className="text-fg-secondary hover:text-fg hover:underline">
@@ -356,10 +366,13 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
                 </div>
               ))}
             </dl>
+            <a href={ALL_PACKAGES_HREF} target="_blank" rel="noreferrer noopener" className={`mt-1 inline-block text-2xs ${LINK}`} data-testid="version-all-packages">
+              All packages <span aria-hidden>→</span>
+            </a>
           </section>
           <nav aria-label="Pipelines" className="flex flex-wrap gap-x-3 gap-y-1 text-2xs" data-testid="version-pipelines">
             {PIPELINE_LINKS.map((link) => (
-              <a key={link.href} href={link.href} target="_blank" rel="noreferrer noopener" title={link.hint} className="text-fg-secondary hover:text-fg hover:underline">
+              <a key={link.href} href={link.href} target="_blank" rel="noreferrer noopener" title={link.hint} className={LINK}>
                 {link.label}
               </a>
             ))}

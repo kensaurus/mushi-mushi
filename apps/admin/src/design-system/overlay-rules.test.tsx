@@ -115,7 +115,12 @@ describe('version popover', () => {
   it('has no explanatory sentences: packages are a name/version list, pipelines one row of links', () => {
     const { panel } = openPopover()
     expect(panel.textContent).not.toMatch(/SDK = |Admin = |release line/)
-    expect(panel.querySelectorAll('[data-testid="version-packages"] dt')).toHaveLength(23)
+    // The four most embedded packages, not all 23 (lead 2026-12-06); the rest are one link away.
+    expect([...panel.querySelectorAll('[data-testid="version-packages"] dt')].map((d) => d.textContent)).toEqual(['core', 'web', 'react', 'cli'])
+    expect(panel.querySelector('[data-testid="version-all-packages"]')?.getAttribute('href')).toBe('https://www.npmjs.com/org/mushi-mushi')
+    expect(panel.textContent).not.toContain('server')
+    // Pipelines read as links: the link colour, not plain text.
+    for (const a of panel.querySelectorAll('[data-testid="version-pipelines"] a')) expect(a.className).toContain('text-accent-foreground')
     expect([...panel.querySelectorAll('[data-testid="version-pipelines"] a')].map((a) => a.textContent)).toEqual([
       'Admin CI/CD',
       'Edge Functions CI/CD',
