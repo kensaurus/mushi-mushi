@@ -38,22 +38,10 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
  * not have yet. Drop an entry once the snapshot is refreshed after its deploy.
  */
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
-  work_queue: { migration: '20261205951700_work_queue_person_answer', columns: ['person_answer'] },
-  work_claims: { migration: '20261205951700_work_queue_person_answer', columns: ['person_answer'] },
-  automation_switches: {
-    migration: '20261206100000_widget_switch + 20261207130000_load_freeze_switch',
-    columns: ['widget_paused', 'widget_paused_versions', 'widget_reason', 'widget_updated_at', 'load_frozen'],
-  },
-  project_settings: { migration: '20261206110000_release_rings', columns: ['release_ring'] },
-  release_flags: {
-    migration: '20261206110000_release_rings',
-    columns: ['name', 'stage', 'reason', 'updated_by', 'updated_at'],
-  },
-  ux_surfaces: { migration: '20261206120000_ux_surfaces_pairwise', columns: ['pairwise'] },
-  fix_attempts: { migration: '20261207100000_fix_decisions_and_attention', columns: ['expectation'] },
-  pr_checks: { migration: '20261207100000_fix_decisions_and_attention', columns: ['expectation'] },
+  automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   reports: { migration: '20261207140000_reports_reporter_kind', columns: ['reporter_kind'] },
 }
+
 
 /**
  * Known selects of a column the database does not have, each with the reason
