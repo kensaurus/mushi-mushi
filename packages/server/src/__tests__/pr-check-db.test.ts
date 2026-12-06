@@ -171,7 +171,7 @@ describe('startPrCheck', () => {
     expect(items(agent).find((c) => c.id === 'tests')).toMatchObject({ status: 'fail' })
     expect(agent).toMatchObject({ status: 'done', outcome: 'hold' })
     const [person] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(fakeGithub({ files }).gh), ev)
-    expect(items(person).find((c) => c.id === 'tests')).toMatchObject({ status: 'pass', label: 'Tests: kept, 1 note' })
+    expect(items(person).find((c) => c.id === 'tests')).toMatchObject({ status: 'pass', label: 'Tests: none weakened, 1 note' })
     const [ring1] = await startPrCheck(fakeDb({ fix }).db, deps(fakeGithub({ files }).gh), ev)
     expect(items(ring1).some((c) => c.id === 'migrations' || c.id === 'tests')).toBe(false)
   })

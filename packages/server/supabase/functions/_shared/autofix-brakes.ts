@@ -114,8 +114,7 @@ export const SOURCE_DRAFT_YIELD_FLOOR = 0.15
  * (shipped + closed unshipped), 30 days to 2026-12-05; status/signal-audit.md
  * §2b). Keyed by the raw source, not its kind: "check" spans code_audit
  * (0.45) and ai_scan (0.01). A source missing here has no measured yield and
- * drafts as before. skill_run (0.06, n = 6) is left out on purpose: it was
- * not on the approved list.
+ * drafts as before.
  * @internal Exported for unit tests only.
  */
 export const SOURCE_PR_YIELD_LB_2026_12_05: Readonly<Record<string, number>> = {
@@ -128,6 +127,8 @@ export const SOURCE_PR_YIELD_LB_2026_12_05: Readonly<Record<string, number>> = {
   library_modernizer: 0.02,
   security_check: 0.01,
   ai_scan: 0.01,
+  // n = 6; below the floor, so diagnose-only (lead, 2026-12-06). Tighten-only: a person can still Fix it.
+  skill_run: 0.06,
 }
 
 /** Security sources: never held by the floor or the cap (owner decision (b)). */
@@ -188,7 +189,7 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
   return {
     allowed: false,
     brake: 'ask_cap',
-    reason: `Ready to draft: ${openAsks} fixes Mushi started on its own are waiting for you. Mushi drafts this one when fewer than ${cap} wait, or when you click Fix it.`,
+    reason: `${openAsks} ${openAsks === 1 ? 'fix' : 'fixes'} Mushi started on its own wait for your OK before another draft is written. Review them, or press Fix it on this one.`,
   }
 }
 

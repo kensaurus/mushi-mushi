@@ -117,8 +117,8 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'ask_cap_and_source_floor',
     description: "Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own wait for you, across your apps, and never for a source whose fixes rarely ship (Sentry, library upgrades, AI scans). Your own reports, security findings and Fix it are never held.",
-    // 'off' until the lead turns it on: 21 of Mushi's own fixes waited on the owner on 2026-12-05.
-    stage: 'off',
+    // Counts only asks opened on or after `added` (ask-cap-db.ts), so the backlog before it never holds an app.
+    stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },

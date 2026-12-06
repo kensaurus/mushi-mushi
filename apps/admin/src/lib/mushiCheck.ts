@@ -55,6 +55,8 @@ interface MushiCheckSetup {
   repos: Array<{ repo: string; app: boolean; canPostChecks: boolean; required: boolean | null; rulesUrl: string | null; branch: string | null }>
   serveCommand: boolean
   branchWorker: boolean
+  /** An API spec check (mcp-ci spec-drift) posted a result in the last 30 days; null when not read. Release 8. */
+  apiSpec?: boolean | null
 }
 
 export interface MushiCheckList {

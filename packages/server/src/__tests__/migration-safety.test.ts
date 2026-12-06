@@ -180,7 +180,7 @@ describe('the Mushi check item', () => {
   it('notes only: OK with the notes kept aside, never a hold and never listed as problems', () => {
     const item = migrationSafetyItem([added('create index items_owner_idx on items (owner_id);')])
     expect(item.status).toBe('pass')
-    expect(item.label).toBe('Migrations: kept, 1 note')
+    expect(item.label).toBe('Migrations: nothing risky, 1 note')
     expect(item.hits).toBeUndefined()
     expect(item.evidence?.notes.map((h) => h.rule)).toEqual(['index-not-concurrent'])
   })
@@ -193,6 +193,6 @@ describe('the Mushi check item', () => {
 
   it('clean SQL: OK', () => {
     const item = migrationSafetyItem([added("set lock_timeout = '5s';\nalter table items add column note text;")])
-    expect(item).toMatchObject({ status: 'pass', label: 'Migrations: kept' })
+    expect(item).toMatchObject({ status: 'pass', label: 'Migrations: nothing risky' })
   })
 })

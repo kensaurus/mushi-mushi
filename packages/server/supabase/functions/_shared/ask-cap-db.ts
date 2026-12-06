@@ -20,6 +20,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { RELEASE_FLAGS } from './rollout-flags.ts'
 
 /** How long one owner's count is reused in this isolate. */
 const ASK_COUNT_TTL_MS = 60_000
@@ -28,18 +29,30 @@ const cache = new Map<string, { at: number; count: number }>()
 const IN_FLIGHT_MAX_AGE_MS = 6 * 3600_000
 
 /** The release flag that turns the floor and the cap on for an app. */
-export const ASK_CAP_FLAG = 'ask_cap_and_source_floor'
+const ASK_CAP_FLAG = 'ask_cap_and_source_floor'
+
+/**
+ * Only asks opened on or after the flag's start count (lead decision, option (c), 2026-12-06):
+ * the cap applies going forward and never freezes an app on the backlog it had before the flag.
+ * The start is the flag's own `added` date in rollout-flags.ts, so there is one date to change.
+ * @internal Exported for unit tests only.
+ */
+export const ASK_CAP_COUNTS_FROM = `${RELEASE_FLAGS.find((f) => f.name === ASK_CAP_FLAG)?.added ?? '2026-12-06'}T00:00:00Z`
+
+/** Per app, reused for a minute: is the flag on, and whose apps share the cap. Lanes poll; this saves two reads a poll. */
+const flagCache = new Map<string, { at: number; on: boolean }>()
+const ownerCache = new Map<string, { at: number; owner: string | null }>()
 
 /** Columns of a report that askExempt and decideSourceDraft read. */
-export const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, platform:environment->>platform'
+const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, platform:environment->>platform'
 
 type Db = Pick<SupabaseClient, 'from'>
 
 /** Open AI asks across the owner's apps, or null when it could not be read. */
 async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; count: number } | null> {
-  const { data: project, error: pErr } = await db.from('projects').select('owner_id').eq('id', projectId).maybeSingle()
-  if (pErr) return null
-  const owner = ((project as { owner_id?: string | null } | null)?.owner_id ?? null) || `project:${projectId}`
+  const ownerId = await ownerOf(db, projectId)
+  if (ownerId === undefined) return null
+  const owner = ownerId || `project:${projectId}`
   const hit = cache.get(owner)
   if (hit && Date.now() - hit.at < ASK_COUNT_TTL_MS) return { owner, count: hit.count }
   let projectIds = [projectId]
@@ -55,14 +68,15 @@ async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; c
     .not('pr_url', 'is', null)
     .is('merged_at', null)
     .or('pr_state.in.(open,draft),pr_state.is.null')
+    .gte('created_at', ASK_CAP_COUNTS_FROM)
     .limit(1000)
   if (oErr) return null
   const rows = (open ?? []) as Array<AskRow & { report_id: string }>
   // Fixes Mushi started on its own with no PR yet: cloud jobs it queued, and reports a lane picked itself.
-  const since = new Date(Date.now() - IN_FLIGHT_MAX_AGE_MS).toISOString()
+  const since = new Date(Math.max(Date.now() - IN_FLIGHT_MAX_AGE_MS, Date.parse(ASK_CAP_COUNTS_FROM))).toISOString()
   const [jobs, claims] = await Promise.all([
     db.from('fix_dispatch_jobs').select('id, report_id').in('project_id', projectIds).in('status', ['queued', 'running']).is('pr_url', null).eq('dispatch_metadata->>trigger', 'automatic').gte('created_at', since).limit(200),
-    db.from('work_claims').select('id, report_id').in('project_id', projectIds).eq('status', 'active').eq('from_queue', false).is('pr_url', null).gt('lease_until', new Date().toISOString()).limit(200),
+    db.from('work_claims').select('id, report_id').in('project_id', projectIds).eq('status', 'active').eq('from_queue', false).is('pr_url', null).gt('lease_until', new Date().toISOString()).gte('claimed_at', ASK_CAP_COUNTS_FROM).limit(200),
   ])
   if (jobs.error || claims.error) return null
   const inFlightRows = [
@@ -99,16 +113,31 @@ async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow)
   if (!floor.allowed) return floor
   if (askExempt(report)) return { allowed: true }
   const asks = await readAiAsks(db, projectId)
-  if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Ready to draft: Mushi could not count the fixes waiting for you; it tries again on the next run.' }
+  if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
   const verdict = decideAskCap(asks.count)
   // Reserve this one's place, so the next draft inside the minute sees it.
   if (verdict.allowed) cache.set(asks.owner, { at: cache.get(asks.owner)?.at ?? Date.now(), count: asks.count + 1 })
   return verdict
 }
 
-/** Is the floor and cap on for this app (release flag)? A flag that cannot be read is off. */
+/** Is the floor and cap on for this app (release flag)? A flag that cannot be read is off. Cached a minute per app. */
 export async function askCapOn(db: Db, projectId: string): Promise<boolean> {
-  return await releaseFlagOn(db as SupabaseClient, projectId, ASK_CAP_FLAG).catch(() => false)
+  const hit = flagCache.get(projectId)
+  if (hit && Date.now() - hit.at < ASK_COUNT_TTL_MS) return hit.on
+  const on = await releaseFlagOn(db as SupabaseClient, projectId, ASK_CAP_FLAG).catch(() => false)
+  flagCache.set(projectId, { at: Date.now(), on })
+  return on
+}
+
+/** The app's owner (whose apps share one cap), cached a minute per app; null = none, undefined = unreadable. */
+async function ownerOf(db: Db, projectId: string): Promise<string | null | undefined> {
+  const hit = ownerCache.get(projectId)
+  if (hit && Date.now() - hit.at < ASK_COUNT_TTL_MS) return hit.owner
+  const { data, error } = await db.from('projects').select('owner_id').eq('id', projectId).maybeSingle()
+  if (error) return undefined
+  const owner = (data as { owner_id?: string | null } | null)?.owner_id ?? null
+  ownerCache.set(projectId, { at: Date.now(), owner })
+  return owner
 }
 
 /**
@@ -125,7 +154,7 @@ export async function askBrake(db: Db, projectId: string, report: DiagnosisRepor
 export async function askBrakeForReport(db: Db, projectId: string, reportId: string): Promise<BrakeVerdict> {
   if (!(await askCapOn(db, projectId))) return { allowed: true }
   const { data, error } = await db.from('reports').select(ASK_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
-  if (error || !data) return { allowed: false, brake: 'ask_cap', reason: 'Ready to draft: Mushi could not read the report; it tries again on the next run.' }
+  if (error || !data) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not read the report, so it writes no draft now; it tries again on the next run.' }
   return verdictFor(db, projectId, data as DiagnosisReportRow)
 }
 
@@ -158,7 +187,7 @@ export async function askCapForLane(
   if (!asks || (cap && !cap.allowed)) {
     for (const r of rest) held.add(r.id)
     // The cap is the reason a person can act on: it comes before a floor sentence.
-    reason = cap && !cap.allowed ? cap.reason : 'Ready to draft: Mushi could not count the fixes waiting for you; it tries again on the next claim.'
+    reason = cap && !cap.allowed ? cap.reason : 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next claim.'
     return { ...none, held, reason }
   }
   const started = (r: DiagnosisReportRow) => {
@@ -172,4 +201,6 @@ export async function askCapForLane(
 /** @internal Tests only: forget cached counts. */
 export function resetAskCountCache(): void {
   cache.clear()
+  flagCache.clear()
+  ownerCache.clear()
 }

@@ -46,7 +46,7 @@ describe('a Mushi fix pull request', () => {
 
   it('swapping one assertion for another passes (net zero)', () => {
     const item = testWeakeningItem([src, changed('src/cart.test.ts', ['  expect(total).toBe(3)'], ['  expect(total).toBe(5)'])], true)
-    expect(item).toMatchObject({ status: 'pass', label: 'Tests: kept' })
+    expect(item).toMatchObject({ status: 'pass', label: 'Tests: none weakened' })
   })
 
   it('removing assertions, net over all test files, holds', () => {
@@ -81,7 +81,7 @@ describe("a person's pull request", () => {
   it('a skip is a note, never a hold', () => {
     const item = testWeakeningItem([src, changed('src/cart.test.ts', ["it('adds', () => {"], ["it.skip('adds', () => {"])], false)
     expect(item.status).toBe('pass')
-    expect(item.label).toBe('Tests: kept, 1 note')
+    expect(item.label).toBe('Tests: none weakened, 1 note')
     expect(item.hits).toBeUndefined()
     expect(item.evidence?.notes.map((h) => h.kind)).toEqual(['skip'])
   })
@@ -101,6 +101,6 @@ describe('the item', () => {
   })
 
   it('adding tests passes', () => {
-    expect(testWeakeningItem([src, changed('src/cart.test.ts', [], ["it('adds b', () => {", '  expect(add(1, 2)).toBe(3)', '})'])], true)).toMatchObject({ status: 'pass', label: 'Tests: kept' })
+    expect(testWeakeningItem([src, changed('src/cart.test.ts', [], ["it('adds b', () => {", '  expect(add(1, 2)).toBe(3)', '})'])], true)).toMatchObject({ status: 'pass', label: 'Tests: none weakened' })
   })
 })

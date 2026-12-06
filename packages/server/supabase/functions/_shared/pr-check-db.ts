@@ -32,7 +32,7 @@ import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
-import { isApiPath, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
+import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
 
 const plog = log.child('pr-check')
 
@@ -342,9 +342,6 @@ async function ruleItemsFor(
   if (api) out.apiContract = await apiContractFor(db, row, files)
   return out
 }
-
-/** How far back a spec-drift run still means "this app has a spec check in CI". */
-const SPEC_CHECK_WINDOW_DAYS = 30
 
 /**
  * The app's spec-drift result for exactly this head (gate_runs.commit_sha), or why

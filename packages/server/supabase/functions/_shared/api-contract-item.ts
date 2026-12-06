@@ -40,6 +40,9 @@ const SPEC_FILE = /(?:^|\/)(?:openapi|swagger)[^/]*\.(?:ya?ml|json)$/i
 const API_CODE = /(?:^|\/)(?:api|apis|routes?|handlers?|controllers?|endpoints?)\/(?:.+\/)?[^/]+\.(?:[cm]?[jt]s|py|go|rb|php)$/i
 const TEST_PATH = /(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|fixtures)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i
 
+/** How far back a spec-drift run still means "this app has a spec check in CI". */
+export const SPEC_CHECK_WINDOW_DAYS = 30
+
 export function isApiPath(path: string): boolean {
   return !TEST_PATH.test(path) && (SPEC_FILE.test(path) || API_CODE.test(path))
 }
@@ -54,12 +57,13 @@ export function apiContractItem(
   if (api.state === 'no_spec') {
     return {
       status: 'not_needed',
-      label: 'API contract: no spec set up',
-      detail: `It changes ${what}, but this app has no OpenAPI spec check in CI, so the API was not compared. Add the mcp-ci spec-drift step to compare it on every pull request.`,
+      label: 'API contract: no API spec set up',
+      // The setup tip lives once on the project (Mushi check setup, GET …/pr-checks?setup=1), not on every PR.
+      detail: `It changes ${what}. No API spec is set up for this app, so the API was not compared.`,
     }
   }
   if (api.state === 'missing') {
-    return { status: 'not_checked', advisory: true, label: 'API contract: not compared for this commit', detail: `It changes ${what}. ${api.why} This does not stop the merge.` }
+    return { status: 'not_checked', advisory: true, label: 'API contract: not checked for this commit', detail: `It changes ${what}. ${api.why} This does not stop the merge.` }
   }
   if (api.breaking.length > 0) {
     const first = api.breaking[0]!

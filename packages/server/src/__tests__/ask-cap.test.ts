@@ -57,6 +57,9 @@ const OWNER = '00000000-0000-4000-8000-0000000000aa'
 const P = '10000000-0000-4000-8000-000000000001'
 const P2 = '10000000-0000-4000-8000-000000000002'
 const NEW = '20000000-0000-4000-8000-000000000001'
+/** An ask opened after the flag's start (option (c)); the start is the flag's `added` date. */
+const AFTER_START = '2026-12-06T12:00:00Z'
+const BEFORE_START = '2026-12-05T09:00:00Z'
 
 const pr = (id: string, report: AskRow['report'], url = `https://github.com/acme/app/pull/${id}`): AskRow => ({ id, pr_url: url, pr_state: 'open', merged_at: null, status: 'completed', report })
 const machine = (source: string) => ({ source })
@@ -74,7 +77,11 @@ describe('decideSourceDraft: the per-source floor', () => {
   it('a source that ships drafts (ux_scorecard, code_audit); a source with no measured yield drafts as before', () => {
     expect(decideSourceDraft(machine('ux_scorecard')).allowed).toBe(true)
     expect(decideSourceDraft(machine('code_audit')).allowed).toBe(true)
-    expect(decideSourceDraft(machine('skill_run')).allowed).toBe(true)
+    expect(decideSourceDraft(machine('site_audit')).allowed).toBe(true)
+  })
+
+  it('skill_run (0.06, n = 6) is below the floor too: diagnosed, not drafted', () => {
+    expect(decideSourceDraft(machine('skill_run'))).toMatchObject({ allowed: false, brake: 'source_floor' })
   })
 
   it('security sources and a person\'s report are exempt, whatever their yield', () => {
@@ -94,7 +101,7 @@ describe('countAiAsks and decideAskCap', () => {
     expect(decideAskCap(1).allowed).toBe(true)
     const v = decideAskCap(2)
     expect(v).toMatchObject({ allowed: false, brake: 'ask_cap' })
-    expect(v.allowed === false && v.reason).toMatch(/^Ready to draft: 2 fixes/)
+    expect(v.allowed === false && v.reason).toMatch(/^2 fixes Mushi started on its own wait for your OK/)
   })
 
   it('a combined or retried PR is one ask (rows sharing one PR count once)', () => {
@@ -116,7 +123,7 @@ describe('countAiAsks and decideAskCap', () => {
 })
 
 describe('dispatchFixForReport with the flag on (ring 0)', () => {
-  function db(opts: { asks?: number; source?: string; flag?: 'ring0' | 'off'; otherApp?: boolean } = {}): FakeDb {
+  function db(opts: { asks?: number; source?: string; flag?: 'ring0' | 'off'; otherApp?: boolean; openedAt?: string } = {}): FakeDb {
     const open = Array.from({ length: opts.asks ?? 0 }, (_, i) => ({
       id: `fa-${i}`,
       project_id: opts.otherApp && i === 0 ? P2 : P,
@@ -125,6 +132,7 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
       pr_state: 'open',
       merged_at: null,
       status: 'completed',
+      created_at: opts.openedAt ?? AFTER_START,
     }))
     const d = makeFakeDb({
       projects: [{ id: P, owner_id: OWNER }, { id: P2, owner_id: OWNER }],
@@ -145,7 +153,7 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
     const d = db({ asks: 2 })
     const r = await run('automatic')
     expect(r).toMatchObject({ ok: false, code: 'READY_TO_DRAFT', brake: 'ask_cap' })
-    expect(r.message).toContain('waiting for you')
+    expect(r.message).toContain('wait for your OK')
     expect(d.table('fix_dispatch_jobs')).toEqual([])
   })
 
@@ -182,6 +190,13 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
     expect(d.table('fix_dispatch_jobs')).toEqual([])
   })
 
+  it("option (c): asks opened before the flag's start never count, so the backlog before it holds nothing", async () => {
+    expect(askDb.ASK_CAP_COUNTS_FROM).toBe('2026-12-06T00:00:00Z')
+    const d = db({ asks: 5, openedAt: BEFORE_START })
+    expect(await run('automatic')).toMatchObject({ ok: true })
+    expect(d.table('fix_dispatch_jobs')).toHaveLength(1)
+  })
+
   it('with the flag off nothing changes', async () => {
     db({ asks: 5, source: 'sentry', flag: 'off' })
     expect(await run('automatic')).toMatchObject({ ok: true })
@@ -189,14 +204,14 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
 })
 
 describe('askCapForLane: a lane\'s own picks', () => {
-  function db(asks: number): FakeDb {
+  function db(asks: number, reads?: Record<string, number>): FakeDb {
     const d = makeFakeDb({
       projects: [{ id: P, owner_id: OWNER }],
       project_settings: [{ project_id: P, release_ring: 0 }],
       release_flags: [{ name: 'ask_cap_and_source_floor', stage: 'ring0' }],
       reports: Array.from({ length: asks }, (_, i) => ({ id: `r-old-${i}`, project_id: P, source: 'code_audit' })),
-      fix_attempts: Array.from({ length: asks }, (_, i) => ({ id: `fa-${i}`, project_id: P, report_id: `r-old-${i}`, pr_url: `https://github.com/acme/app/pull/${i}`, pr_state: 'open', merged_at: null, status: 'completed' })),
-    })
+      fix_attempts: Array.from({ length: asks }, (_, i) => ({ id: `fa-${i}`, project_id: P, report_id: `r-old-${i}`, pr_url: `https://github.com/acme/app/pull/${i}`, pr_state: 'open', merged_at: null, status: 'completed', created_at: AFTER_START })),
+    }, reads ? { readDelayMs: (t) => { reads[t] = (reads[t] ?? 0) + 1; return 0 } } : {})
     state.db = d
     return d
   }
@@ -205,7 +220,7 @@ describe('askCapForLane: a lane\'s own picks', () => {
     db(2)
     const r = await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }, { id: 'b', ...person }])
     expect([...r.held]).toEqual(['a'])
-    expect(r.reason).toMatch(/^Ready to draft/)
+    expect(r.reason).toMatch(/wait for your OK before another draft/)
   })
 
   it('a low-yield source is held by the floor with its reason, the rest pass', async () => {
@@ -213,6 +228,15 @@ describe('askCapForLane: a lane\'s own picks', () => {
     const r = await askDb.askCapForLane(state.db as never, P, [{ id: 's', source: 'sentry' }, { id: 'u', source: 'ux_scorecard' }])
     expect([...r.held]).toEqual(['s'])
     expect(r.reason).toContain('sentry')
+  })
+
+  it('a lane poll reads the flag and the owner once a minute, not on every poll', async () => {
+    const reads: Record<string, number> = {}
+    db(0, reads)
+    for (let i = 0; i < 3; i++) await askDb.askCapForLane(state.db as never, P, [{ id: 'u', source: 'ux_scorecard' }])
+    expect(reads.project_settings).toBe(1)
+    // The owner once (cached), and the owner's apps on the one count read (the count is cached too).
+    expect(reads.projects).toBe(2)
   })
 
   it('a pick that is claimed reserves its place: the next claim inside the minute is held', async () => {

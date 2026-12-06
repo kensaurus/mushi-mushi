@@ -398,14 +398,14 @@ export function migrationSafetyItem(files: ReadonlyArray<{ filename: string; pat
   if (scan.unread.length > 0) {
     return {
       status: 'not_checked',
-      label: 'Migrations: not all read',
+      label: `Migrations: ${scan.unread.length} of ${scan.read.length + scan.unread.length} ${scan.read.length + scan.unread.length === 1 ? 'file' : 'files'} not checked`,
       detail: `GitHub sent no diff for ${scan.unread.length} migration ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.${noteWords}`,
       ...(notes.length > 0 ? { evidence: { notes: notes.slice(0, 40) } } : {}),
     }
   }
   return {
     status: 'pass',
-    label: notes.length > 0 ? `Migrations: kept, ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : 'Migrations: kept',
+    label: notes.length > 0 ? `Migrations: nothing risky, ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : 'Migrations: nothing risky',
     detail: `No migration drops a policy, a column or a table, turns row level security off, takes a permission away, adds a NOT NULL column with no default or changes a column type.${noteWords}`,
     ...(notes.length > 0 ? { evidence: { notes: notes.slice(0, 40) } } : {}),
   }

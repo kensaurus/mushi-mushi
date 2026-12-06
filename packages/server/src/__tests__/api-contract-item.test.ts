@@ -44,7 +44,7 @@ describe('apiContractItem', () => {
 
   it('no spec set up for the app: nothing to check, said so; it never blocks', () => {
     const item = apiContractItem([route], { state: 'no_spec' })
-    expect(item).toMatchObject({ status: 'not_needed', label: 'API contract: no spec set up' })
+    expect(item).toMatchObject({ status: 'not_needed', label: 'API contract: no API spec set up' })
   })
 
   it('no API file changed: nothing to check, whatever the spec check said', () => {

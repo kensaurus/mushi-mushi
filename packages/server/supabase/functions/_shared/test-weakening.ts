@@ -168,14 +168,14 @@ export function testWeakeningItem(
     }
     return {
       status: 'pass',
-      label: `Tests: kept, ${scan.hits.length} ${scan.hits.length === 1 ? 'note' : 'notes'}`,
+      label: `Tests: none weakened, ${scan.hits.length} ${scan.hits.length === 1 ? 'note' : 'notes'}`,
       detail: `A person opened this pull request, so this is a note, not a hold: ${first.message} (${where})${more}`,
       // Notes stay out of `hits`, which GitHub and the console list as problems.
       evidence: { notes: scan.hits.slice(0, 40) },
     }
   }
   if (scan.unread.length > 0) {
-    return { status: 'not_checked', label: 'Tests: not all read', detail: `GitHub sent no diff for ${scan.unread.length} test ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.` }
+    return { status: 'not_checked', label: `Tests: ${scan.unread.length} of ${scan.testFiles} ${scan.testFiles === 1 ? 'file' : 'files'} not checked`, detail: `GitHub sent no diff for ${scan.unread.length} test ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.` }
   }
-  return { status: 'pass', label: 'Tests: kept', detail: 'No test file deleted or skipped, no assertions lost, no snapshot changed on its own.' }
+  return { status: 'pass', label: 'Tests: none weakened', detail: 'No test file deleted or skipped, no assertions lost, no snapshot changed on its own.' }
 }
