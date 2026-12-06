@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -69,7 +69,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     }
     if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null, release_ring: opts.ring ?? 1 } }
     if (q.table === 'release_flags') return { data: [] }
-    if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
+    if (q.table === 'security_check_runs') return opts.securityError ? { data: null, error: { message: 'read failed' } } : { data: opts.securityRun ?? null }
     if (q.table === 'gate_runs') return { data: opts.gateRuns ?? [] }
     if (q.table === 'gate_findings') return { data: opts.gateFindings?.[String(q.filters.find((f) => f.args[0] === 'gate_run_id')?.args[1])] ?? [] }
     if (q.table === 'pr_checks') {
@@ -147,6 +147,21 @@ describe('startPrCheck', () => {
     expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
     const [ring1] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
     expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
+  })
+
+  it('in ring 0 a permission change on an app with no Security scan is an advisory Not checked linking to Security, not a blocking gap', async () => {
+    const { gh } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
+    const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gh), ev)
+    const item = (row!.checks as Array<{ id: string; status: string; advisory?: boolean; detail: string; evidence?: Record<string, unknown> }>).find((c) => c.id === 'policies')!
+    expect(item).toMatchObject({ status: 'not_checked', advisory: true, evidence: { setup: 'security_scan' } })
+    expect(item.detail).toContain('https://mushi.example/security?project=p1')
+    // Its other ring-0 items may hold the revoke (Migrations); the policies gap itself never blocks.
+    expect((row!.checks as Array<{ status: string; advisory?: boolean }>).filter((c) => c.status === 'not_checked').every((c) => c.advisory === true)).toBe(true)
+    // A scan Mushi could not read is not a setup gap: it stays a blocking Not checked.
+    const [unread] = await startPrCheck(fakeDb({ ring: 0, securityError: true }).db, deps(gh), ev)
+    const blocked = (unread!.checks as Array<{ id: string; status: string; advisory?: boolean }>).find((c) => c.id === 'policies')!
+    expect(blocked).toMatchObject({ status: 'not_checked' })
+    expect(blocked.advisory).toBeUndefined()
   })
 
   it('a routine date stamp passes Content facts only in the date_stamp_autopass ring; ring 1 holds it as before', async () => {
@@ -244,17 +259,31 @@ describe('startPrCheck', () => {
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
   })
 
-  it('ring 0 (setup_gap_off_pr): no serve command is one app setup step, not a Not checked on the PR', async () => {
+  // ADR 0116 Block promotion (lead 2026-12-06): a setup gap is never shown as OK. It says why, links
+  // to the setting, is advisory (neutral, never a merge stop) and counts in screens coverage.
+  it('ring 0 (setup_gap_off_pr): no serve command is an advisory Not checked that says why and links to the setting, never OK', async () => {
     queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
     const d = fakeDb({ ring: 0 })
     const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
-    const screens = (row!.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'screens')
-    expect(screens).toMatchObject({ status: 'not_needed', label: 'Screens: not set up for this app' })
-    expect(screens!.detail).toContain('Fixes, All attempts, Fix screens')
-    expect((row!.reasons as string[]).join(' ')).not.toContain('Set how your app is served')
-    expect(row).toMatchObject({ outcome: 'pass' })
-    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+    const screens = (row!.checks as Array<{ id: string; status: string; advisory?: boolean; label: string; detail: string; evidence?: Record<string, unknown> }>).find((c) => c.id === 'screens')
+    expect(screens).toMatchObject({ status: 'not_checked', advisory: true, evidence: { setup: 'serve_command' } })
+    expect(screens!.detail).toContain('Screens not compared: no serve command set for this app.')
+    expect(screens!.detail).toContain('https://mushi.example/fixes?view=attempts&project=p1#quality-gate')
+    expect(row).toMatchObject({ outcome: 'not_checked' })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'neutral' })
+  })
+
+  it('ring 0: any other capture refusal (rate limit, missing permission) stays a blocking Not checked', async () => {
+    const files = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
+    for (const code of ['RATE_LIMITED', 'GITHUB_PERMISSION_MISSING']) {
+      queued.result = { ok: false, code, message: 'Capture refused.' }
+      const g = fakeGithub({ files })
+      const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(g.gh), ev)
+      const screens = (row!.checks as Array<{ id: string; advisory?: boolean }>).find((c) => c.id === 'screens')!
+      expect(screens.advisory).toBeUndefined()
+      expect(g.calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+    }
   })
 
   it('without Checks: write it still stores the outcome and says how to fix it, posting nothing', async () => {

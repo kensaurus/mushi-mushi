@@ -66,6 +66,13 @@ export interface MushiCheckList {
   checkName: string
   checks: MushiCheckRecent[]
   setup: MushiCheckSetup | null
+  /**
+   * How often screens / policies were really checked over the recent checks (ADR 0116 Block
+   * promotion). unconfigured = Not checked because of app setup (no serve command, no Security
+   * scan); notCompared = any other Not checked. Absent from older servers.
+   */
+  screensCoverage?: { touched: number; compared: number; unconfigured: number; notCompared: number }
+  policiesCoverage?: { touched: number; compared: number; unconfigured: number; notCompared: number }
 }
 
 /** The console's status words (docs/DESIGN-SYSTEM.md "One status language"). */

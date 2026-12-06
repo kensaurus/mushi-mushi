@@ -11,7 +11,7 @@ import {
   privilegeChanges,
   POLICY_SCAN_MAX_AGE_DAYS,
 } from '../../supabase/functions/_shared/rls-blast-radius.ts'
-import { evaluatePrCheck } from '../../supabase/functions/_shared/pr-check.ts'
+import { checkRunOutput, evaluatePrCheck } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS } from '../../supabase/functions/_shared/quality-gate.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
 
@@ -137,5 +137,22 @@ describe('the Policies item in the Mushi check', () => {
     expect(held.checks.find((c) => c.id === 'policies')).toMatchObject({ status: 'fail' })
     const unread = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan: null }, now: NOW })
     expect(unread.outcome).toBe('not_checked')
+    // Without a setup link (setup_gap_off_pr off) it stays a blocking Not checked.
+    expect(unread.checks.find((c) => c.id === 'policies')!.advisory).toBeUndefined()
+    expect(checkRunOutput(unread, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).toBe('action_required')
+  })
+
+  // Lead 2026-12-06: no Security scan is a setup gap, not a finding (setup_gap_off_pr).
+  it('with a setup link, no Security scan is an advisory Not checked that links to the scan; a dependent policy still holds', () => {
+    const setupUrl = 'https://mushi.example/security?project=p1'
+    const gap = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan: null, setupUrl }, now: NOW })
+    const item = gap.checks.find((c) => c.id === 'policies')!
+    expect(item).toMatchObject({ status: 'not_checked', advisory: true, label: 'Policies: not checked (no Security scan)', evidence: { setup: 'security_scan' } })
+    expect(item.detail).toContain(setupUrl)
+    expect(gap.outcome).toBe('not_checked')
+    expect(checkRunOutput(gap, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).toBe('neutral')
+    const held = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan, setupUrl }, now: NOW })
+    expect(held.checks.find((c) => c.id === 'policies')).toMatchObject({ status: 'fail' })
+    expect(held.checks.find((c) => c.id === 'policies')!.advisory).toBeUndefined()
   })
 })

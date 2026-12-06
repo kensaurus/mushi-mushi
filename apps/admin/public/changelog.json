@@ -101,6 +101,27 @@
       ]
     },
     {
+      "id": "2026-12-09-setup-gaps-counted",
+      "date": "2026-12-09",
+      "title": "Mushi's check says plainly when your app's setup kept it from checking, and counts it",
+      "summary": "When a pull request changes screens and no serve command is set, or changes database permissions and there is no recent Security scan, Mushi's check now says \"Not checked\", why, and links to the setup step. Mushi also counts, per app, how often screens and policies were really checked, so a setup gap stays visible.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\". With no serve command, the Screens item read \"not set up\" and the check could read OK; it now reads \"Screens not compared: no serve command set for this app\", links to the setting, and leaves the check Neutral. With no recent Security scan, the Policies item linked nowhere and stopped a merge in Block; it now links to Security and leaves the check Neutral, so this setup gap no longer blocks a merge by itself. A hold, a failed or timed-out capture, a fork, a scan Mushi could not read and an incomplete file list still block. Other apps see no change.",
+        "default": "opt-in",
+        "turnOff": "Set a serve command (Fixes, All attempts, Fix screens) and run a Security scan so both are checked, or set the app back from \"Get Mushi changes first\" in Settings."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A missing serve command no longer lets Mushi's check read OK: it says Not checked, why, and links to the setting."
+        },
+        {
+          "tone": "feature",
+          "text": "Screens and policies coverage: Mushi counts per app how many pull requests had their screens and permission changes really checked."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-mushi-check-false-alarms",
       "date": "2026-12-09",
       "title": "Fewer false holds from the Mushi check",

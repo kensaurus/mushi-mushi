@@ -67,7 +67,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'setup_gap_off_pr',
-    description: "When your app has not said how it is served, Mushi check no longer marks each pull request's screens Not checked for it: the screens item reads not set up, and the one setup step is listed in the Mushi check settings.",
+    description: "A gap in your app's setup is not a problem with the pull request: with no serve command set, or no recent Security scan when the change touches permissions, that item of Mushi check says Not checked, why, and links to the setup step. It never reads OK, it does not stop a merge, and it counts in the app's screens and policies coverage.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

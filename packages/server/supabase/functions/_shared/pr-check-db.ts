@@ -328,7 +328,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       const note = online
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
-      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
       const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
@@ -338,13 +338,13 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       }
       return
     }
-    // Release flag setup_gap_off_pr (ADR 0122): an app with no serve command has one setup step, shown
-    // once in its Mushi check settings, not a Not checked reason repeated on every pull request.
+    // Release flag setup_gap_off_pr (ADR 0122, ADR 0116 Block promotion): an app with no serve command
+    // has one setup step. The screens item is an advisory Not checked that says so and links to it.
     screens = q.code === 'NO_SERVE_COMMAND' && (await releaseFlagOn(db, row.project_id, 'setup_gap_off_pr').catch(() => false))
-      ? { state: 'setup', why: SERVE_SETUP_WHY }
+      ? { state: 'setup', why: SERVE_SETUP_WHY, settingsUrl: setupUrlOf(detailsUrl, 'serve_command') }
       : { state: 'none', why: q.message }
   }
-  const policyScan = await policyScanFor(db, row.project_id, files.files)
+  const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
   const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
 }
@@ -413,8 +413,10 @@ async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project
  * Release flag rls_blast_radius (ADR 0122): the app's last finished Security
  * scan's policy list, read only when the flag is on for this app and a SQL
  * file changes a permission. Undefined = the flag is off (no Policies item).
+ * With release flag setup_gap_off_pr, a missing or old scan is a setup gap (setupUrl, the
+ * Security page); a scan Mushi could not read is not, so it stays a blocking Not checked.
  */
-async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[]): Promise<{ scan: PolicyScan | null; scanWithoutRefsAt?: string | null } | undefined> {
+async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[], detailsUrl: string): Promise<{ scan: PolicyScan | null; scanWithoutRefsAt?: string | null; setupUrl?: string } | undefined> {
   if (!(await releaseFlagOn(db, projectId, 'rls_blast_radius'))) return undefined
   if (privilegeChanges(files).length === 0) return { scan: null }
   const { data, error } = await db
@@ -425,13 +427,31 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
     .order('finished_at', { ascending: false })
     .limit(1)
     .maybeSingle()
-  if (error || !data) return { scan: null }
+  if (error) return { scan: null }
+  const setup = async () => ((await releaseFlagOn(db, projectId, 'setup_gap_off_pr').catch(() => false)) ? { setupUrl: setupUrlOf(detailsUrl, 'security_scan') } : {})
+  if (!data) return { scan: null, ...(await setup()) }
   const run = data as { finished_at: string | null; summary: { policyRefs?: unknown } | null }
   const refs = run.summary?.policyRefs
-  if (!run.finished_at) return { scan: null }
+  if (!run.finished_at) return { scan: null, ...(await setup()) }
   // A scan made before policy references were recorded: say so, not "no scan" (sieve S-r8-5).
-  if (!Array.isArray(refs)) return { scan: null, scanWithoutRefsAt: run.finished_at }
-  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at } }
+  if (!Array.isArray(refs)) return { scan: null, scanWithoutRefsAt: run.finished_at, ...(await setup()) }
+  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at }, ...(await setup()) }
+}
+
+/**
+ * The console page of an app setup step, from the check's details link (same console, same app):
+ * the serve command lives in Fixes, All attempts (Fix screens); the Security scan on Security.
+ */
+function setupUrlOf(detailsUrl: string, step: 'serve_command' | 'security_scan'): string {
+  try {
+    const u = new URL(detailsUrl)
+    const project = u.searchParams.get('project') ?? ''
+    const base = u.pathname.replace(/fixes\/?$/, '')
+    const q = `project=${encodeURIComponent(project)}`
+    return step === 'serve_command' ? `${u.origin}${base}fixes?view=attempts&${q}#quality-gate` : `${u.origin}${base}security?${q}`
+  } catch {
+    return detailsUrl
+  }
 }
 
 async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean; headDate: string | null } | null> {
@@ -766,7 +786,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         continue
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
-      const policyScan = await policyScanFor(db, row.project_id, files.files)
+      const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
       const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
