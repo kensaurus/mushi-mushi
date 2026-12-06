@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-pr-check-precision",
+      "date": "2026-12-09",
+      "title": "Mushi's check holds far less often for things that are not problems",
+      "summary": "An independent look at 40 of Mushi check's holds found many were wrong: design rules, destructive actions and easy-to-understand were wrong more often than right, and content facts about half the time. Those rules are fixed, and until a new sample shows them precise, their findings are shown and counted but never hold a pull request.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\". Design rules, destructive actions and easy-to-understand findings, and a CI change that only bumps pinned action versions, now read as a Note: shown in the check and counted, never a hold, and the check reads Neutral instead of Needs you. Content facts, CI and workflow changes, folded fixes, screens and policies still hold. The rules themselves are fixed for every app: comments, class and style strings, issue numbers, moved or vendored code, a link or bold around the same words, a colour already on the line, a deleted element and a name moved into a child component are no longer findings, and a focus outline counts only on something a keyboard can focus.",
+        "default": "opt-in",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to keep these rules as holds."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Content facts: comments, class names, moved or vendored code and link-only edits are no longer read as changed facts, and the example shown is the strongest one."
+        },
+        {
+          "tone": "fix",
+          "text": "Design rules: an issue number is not a colour, a deleted element takes its label with it, and a focus outline counts only where a keyboard can focus."
+        },
+        {
+          "tone": "fix",
+          "text": "Destructive actions: code that recognises DROP statements is not code that runs them."
+        },
+        {
+          "tone": "feature",
+          "text": "A Dependabot bump of pinned action versions is shown, not held."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-watch-combined-fixes",
       "date": "2026-12-09",
       "title": "The 72-hour regression watch now covers every report a combined fix shipped",

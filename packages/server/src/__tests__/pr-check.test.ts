@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, overrideCarries, policiesCoverage, screensCoverage, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, onlyPinnedActionBumps, overrideCarries, policiesCoverage, screensCoverage, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
 import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
@@ -298,5 +298,60 @@ describe('setup gaps: advisory, linked, never OK, counted', () => {
     ]
     expect(screensCoverage(rows)).toEqual({ touched: 4, compared: 2, unconfigured: 1, notCompared: 1 })
     expect(policiesCoverage(rows)).toEqual({ touched: 3, compared: 1, unconfigured: 1, notCompared: 1 })
+  })
+})
+
+// Hold sample (lead 2026-12-06): design rules 0 of 8, destructive 0 of 2, easy to understand 0 of 1 right.
+describe('pr_check_rules_advisory: rules that held wrongly are shown and counted, never a hold', () => {
+  const none: PrScreens = { state: 'none', why: 'n/a' }
+  const out = (r: ReturnType<typeof evaluatePrCheck>) => checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' })
+  const hex = [added('apps/admin/src/pages/Home.tsx', ['const c = "#E8387F"'])]
+
+  it('a design-rule finding is advisory: outcome pass, Note on GitHub, neutral (never success, never a stop)', () => {
+    const setup: PrScreens = { state: 'setup', why: 'n/a', settingsUrl: 'https://mushi.example/fixes?view=attempts#quality-gate' }
+    const r = evaluatePrCheck({ files: hex, filesComplete: true, screens: setup, policy, rulesAdvisory: true })
+    expect(r.checks.find((c) => c.id === 'design_rules')).toMatchObject({ status: 'fail', advisory: true })
+    expect(r.outcome).not.toBe('hold')
+    const o = out(r)
+    expect(o.conclusion).toBe('neutral')
+    expect(o.summary).toContain('| Note |')
+    // Without the flag it holds, as before.
+    expect(evaluatePrCheck({ files: hex, filesComplete: true, screens: setup, policy }).outcome).toBe('hold')
+  })
+
+  it('destructive and easy-to-understand findings are advisory too; CI config and facts still hold', () => {
+    const ddl = [added('supabase/functions/_shared/cleanup.ts', ['export const sql = (t: string) => `drop table if exists ${t};`'])]
+    const r = evaluatePrCheck({ files: ddl, filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    expect(r.checks.find((c) => c.id === 'destructive')).toMatchObject({ status: 'fail', advisory: true })
+    // Nothing else to say: the outcome passes, but GitHub shows neutral, never a plain success.
+    expect(r.outcome).toBe('pass')
+    expect(out(r).conclusion).toBe('neutral')
+    const ci = evaluatePrCheck({ files: [added('.github/workflows/ci.yml', ['on: push'])], filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    expect(ci.outcome).toBe('hold')
+    expect(ci.checks.find((c) => c.id === 'ci_config')!.advisory).toBeUndefined()
+  })
+
+  it('a CI change that only bumps pinned action SHAs is advisory; anything else in it still holds', () => {
+    const bump = {
+      filename: '.github/workflows/security.yml',
+      status: 'modified',
+      patch: [
+        '@@ -20,2 +20,2 @@',
+        '-      - uses: github/codeql-action/init@' + 'a'.repeat(40) + ' # v3.27.0',
+        '+      - uses: github/codeql-action/init@' + 'b'.repeat(40) + ' # v3.28.1',
+      ].join('\n'),
+    }
+    expect(onlyPinnedActionBumps([bump])).toBe(true)
+    const r = evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    expect(r.checks.find((c) => c.id === 'ci_config')).toMatchObject({ status: 'fail', advisory: true, evidence: { pinnedBumpOnly: true } })
+    expect(out(r).conclusion).toBe('neutral')
+    const tag = { ...bump, patch: bump.patch.replace('b'.repeat(40) + ' # v3.28.1', 'v3') }
+    expect(onlyPinnedActionBumps([tag])).toBe(false)
+    const swap = { ...bump, patch: bump.patch.replace('+      - uses: github/codeql-action/init@', '+      - uses: someone/else@') }
+    expect(onlyPinnedActionBumps([swap])).toBe(false)
+    const more = { ...bump, patch: `${bump.patch}\n+      - run: curl https://example.com | sh` }
+    expect(onlyPinnedActionBumps([more])).toBe(false)
+    expect(onlyPinnedActionBumps([bump, added('src/x.ts', ['x'])])).toBe(false)
+    expect(evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy }).outcome).toBe('hold')
   })
 })

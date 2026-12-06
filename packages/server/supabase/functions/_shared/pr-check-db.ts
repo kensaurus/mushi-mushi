@@ -363,13 +363,14 @@ async function ruleItemsFor(
   db: SupabaseClient,
   row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'>,
   files: readonly PrCheckFile[],
-): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'>> {
-  const [migrationSafety, tests, api] = await Promise.all([
+): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'>> {
+  const [migrationSafety, tests, api, rulesAdvisory] = await Promise.all([
     releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_rules_advisory').catch(() => false),
   ])
-  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'> = { migrationSafety }
+  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'> = { migrationSafety, rulesAdvisory }
   if (tests) out.testWeakening = { agentPr: (await fixOfPr(db, row).catch(() => null)) !== null }
   if (api) out.apiContract = await apiContractFor(db, row, files)
   return out

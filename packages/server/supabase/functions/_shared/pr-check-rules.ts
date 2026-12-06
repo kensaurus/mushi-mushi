@@ -653,6 +653,8 @@ function crossAppDdl(f: PrCheckFile, added: Set<number>, newSide: Map<number, st
     // A string handed to RegExp is a pattern that reads SQL, not SQL that runs (sieve S-r8-2: a
     // migration-safety rule's `new RegExp(\`^drop table …\`)`), also when `RegExp(` ends the line above.
     if (/\bRegExp\s*\([^)]*$/.test(l.slice(0, m.index)) || /\bRegExp\s*\(\s*$/.test((newSide.get(n - 1) ?? '').trimEnd())) continue
+    // Likewise a string only matched against SQL it reads (`.startsWith('drop table ')`, `.test(`, `.includes(`).
+    if (/\.(?:test|exec|match|matchAll|search|startsWith|includes)\(\s*$/.test(l.slice(0, m.index))) continue
     hits.push({
       rule: 'cross-app-ddl',
       file: f.filename,
@@ -734,7 +736,7 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
-  /\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  /\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
 
 /** Pure: the facts written in one line, normalised ("$ 9" and "$9" are one fact). */
@@ -840,16 +842,99 @@ export function withoutBlockComments(lines: readonly string[]): string[] {
   })
 }
 
+/** A copy kept byte for byte from elsewhere (its own header says so, or a vendor folder): not this change's facts. */
+const VENDORED_PATH = /(^|\/)(vendor|vendored|third[_-]party)\//i
+// Only a copy that says it is vendored byte for byte: generated price or locale files are where prices live.
+const VENDORED_HEADER = /\bvendor(?:s|ed)?\b[^\n]{0,80}\bbyte for byte\b|\bbyte for byte\b[^\n]{0,80}\bvendor|\bvendored copy\b/i
+
+function vendoredFile(f: PrCheckFile): boolean {
+  if (VENDORED_PATH.test(f.filename)) return true
+  // Read only the top of the file: its first hunk when that starts at line 1.
+  const first = /^@@ -\d+(?:,\d+)? \+1(?:,\d+)? @@[^\n]*\n((?:[^\n]*\n){0,25})/.exec(f.patch ?? '')
+  return first ? VENDORED_HEADER.test(first[1]!) : false
+}
+
+/** Style objects and CSS colour functions are styling, never facts (`hsla(…, 45%, 48%)`); class strings: withoutClassStrings. */
+function withoutStyling(line: string): string {
+  return line
+    .replace(/\bstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{\{[^{}]*\}\})/g, ' ')
+    .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
+}
+
+/** Markup is not wording: a link around the same words, bold, or an id on a heading reads the same (twm #506, SBC #1445). */
+function wordsOf(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<\/?[A-Za-z][^<>]*>/g, ' ')
+    .replace(/(\*\*|__|\*|_|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** A plan or limit line that sets a value (`reports: 50`, `{ free: 1 }`, `const VAT = 0.1`), not arithmetic (`(n ?? 0) + 5`). */
+const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?[\w$-]+["']?\s*[:=]\s*-?\d|^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+(?:\s*:\s*[^=]+)?\s*=\s*-?\d/
+
+/**
+ * What a moved fact travels in: each string of a line long enough to be a sentence (20+ characters),
+ * and each `key: number` pair, normalised without spaces (facts are compared without spaces too).
+ */
+function movableKeys(line: string): string[] {
+  const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
+  const out: string[] = []
+  for (const m of line.matchAll(/"((?:[^"\\]|\\.){20,})"|'((?:[^'\\]|\\.){20,})'|`([^`]{20,})`/g)) out.push(`s:${squash(m[1] ?? m[2] ?? m[3] ?? '')}`)
+  for (const m of line.matchAll(/["']?([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
+  return out
+}
+
 /**
  * The content facts a change rewrites, file by file and hunk by hunk: a fact
  * removed from a hunk and not written back the same, or (in legal, plan and
- * copy files) a fact added. Legal text holds on any change. Code comments and
- * test files never count.
+ * copy files) a fact added. Legal text holds on any change of its words. Code
+ * comments, class and style strings, test files and vendored copies never
+ * count; a sentence or a key-value pair moved elsewhere in the change is not a
+ * change, a value swapped between keys or files is. Strongest first: legal,
+ * then plans, then copy, by facts changed. (Agent sample of 40 holds, lead
+ * 2026-12-06: 9 of 19 facts holds were wrong.)
  */
 export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: string | null } = {}): FactChange[] {
   const out: FactChange[] = []
+  // Moved word for word: the same line, the same sentence, or the same key with the same value,
+  // removed in one place and added in another. Never a bare fact: a price swapped between two tiers,
+  // or a limit set to a number some other line also uses, is a change.
+  const norm = (l: string) => l.replace(/\s+/g, ' ').trim()
+  // Only a sentence-length line, or one that says no fact, travels as a move: a short line such as
+  // `<Price label='$9 a month' />` swapped between two files is two changes.
+  const movable = (l: string) => norm(l).length >= 40 || factsIn(withoutStyling(l)).length === 0
+  const removedLines = new Set<string>()
+  const addedLines = new Set<string>()
+  const removedKeys = new Set<string>()
+  const addedKeys = new Set<string>()
+  // A sentence the change leaves in place elsewhere (an unchanged locale line) still says the fact:
+  // removing a hard-coded copy of it loses nothing (yen-yen #692).
+  const keptKeys = new Set<string>()
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
+    for (const raw of f.patch.split('\n')) {
+      if (raw.startsWith('+++') || raw.startsWith('---')) continue
+      const text = raw.slice(1)
+      if (raw.startsWith(' ')) { for (const k of movableKeys(text)) if (k.startsWith('s:')) keptKeys.add(k); continue }
+      const side = raw.startsWith('-') ? 'removed' : raw.startsWith('+') ? 'added' : null
+      if (!side) continue
+      if (norm(text).length >= 12) (side === 'removed' ? removedLines : addedLines).add(norm(text))
+      for (const k of movableKeys(text)) {
+        ;(side === 'removed' ? removedKeys : addedKeys).add(k)
+        if (side === 'added') keptKeys.add(k)
+      }
+    }
+  }
+  /** The facts of one line that sit in a sentence or a key-value pair also found on the other side of the change. */
+  const movedFacts = (line: string, facts: readonly string[], other: ReadonlySet<string>): Set<string> => {
+    const keys = movableKeys(line).filter((k) => other.has(k))
+    return new Set(facts.filter((x) => keys.some((k) => k.includes(x))))
+  }
+  const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
+  for (const f of files) {
+    if (!f.patch || TEST_PATH.test(f.filename) || vendoredFile(f)) continue
     // Legal wording lives in content files. A component or module whose name says "legal"
     // (legal-section-nav.tsx) is code: an import or a prop there is not legal text (SBC #1442,
     // 2026-12-05). Such code holds only when a number or fact that was there changes (a tax rate).
@@ -861,18 +946,28 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
     const screen = !legal && !legalCode && !plan && !copy && isScreenCode(f.filename)
     if (!legal && !legalCode && !plan && !copy && !screen) continue
     const codeFile = CODE_FILE.test(f.filename)
+    const hashComments = codeFile || /\.(?:ya?ml|toml|po|ini|sh)$/i.test(f.filename)
     // Walk hunk by hunk: removed and added lines of one hunk are one edit.
     let n = 0
-    let removed: string[] = []
-    let added: Array<{ n: number; text: string }> = []
+    let removed: Array<{ text: string; moved: boolean }> = []
+    let added: Array<{ n: number; text: string; moved: boolean }> = []
     const flush = () => {
       if (removed.length === 0 && added.length === 0) return
-      const code = (l: string) => /^\s*(\/\/|\*|\/\*|#)/.test(l) || MODULE_LINE.test(l)
-      // In code, comments and class-name strings are not copy (sieve S-r8-3): read the rest.
+      // `*` and `#` open a comment only in code and config; in Markdown they are bold and headings (SBC #1445).
+      const code = (l: string) => l.trim() === '' || (hashComments && /^\s*(\/\/|\*|\/\*|#)/.test(l)) || MODULE_LINE.test(l)
+      // A line found word for word on the other side elsewhere moved (yen-yen #702), unless this edit puts
+      // a line with the same key back in its place: then it is a value swapped between files, two changes.
+      const keysRemoved = new Set(removed.map((r) => keyOf(r.text)).filter((k): k is string => k !== null))
+      const keysAdded = new Set(added.map((a) => keyOf(a.text)).filter((k): k is string => k !== null))
+      const movedAway = (text: string, moved: boolean, otherSide: ReadonlySet<string>) => {
+        const k = keyOf(text)
+        return moved && !(k !== null && otherSide.has(k))
+      }
+      // In code, comments, class-name strings, style objects and colour functions are not copy (sieve S-r8-3).
       const strip = (lines: string[]) =>
-        codeFile ? withoutBlockComments(lines).map(withoutClassStrings) : lines
-      const keptBefore = removed.filter((l) => !code(l))
-      const keptAfter = added.filter((a) => !code(a.text))
+        codeFile ? withoutBlockComments(lines).map(withoutClassStrings).map(withoutStyling) : lines
+      const keptBefore = removed.filter((r) => !code(r.text) && !movedAway(r.text, r.moved, keysAdded)).map((r) => r.text)
+      const keptAfter = added.filter((a) => !code(a.text) && !movedAway(a.text, a.moved, keysRemoved))
       const strippedBefore = strip(keptBefore)
       const strippedAfter = strip(keptAfter.map((a) => a.text))
       const shownBefore = new Map(strippedBefore.map((s, i) => [s, keptBefore[i]!]))
@@ -880,13 +975,28 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       const after = keptAfter.map((a, i) => ({ n: a.n, text: strippedAfter[i]! })).filter((a) => a.text.trim().length > 0)
       const original = (l: string) => shownBefore.get(l) ?? l
       const originalAfter = new Map(keptAfter.map((a, i) => [strippedAfter[i]!, a.text]))
-      // In plan and limit configuration every number is a fact (`reports: 50`).
-      const read = (l: string) => (plan || legalCode ? [...factsIn(l), ...(l.match(/\b\d[\d,._]*\b/g) ?? [])] : factsIn(l))
+      // In plan and limit configuration every number a line sets is a fact (`reports: 50`), not arithmetic.
+      const read = (l: string) => (plan || legalCode ? [...factsIn(l), ...(CONFIG_VALUE.test(l) ? (l.match(/\b\d[\d,._]*\b/g) ?? []) : [])] : factsIn(l))
       const factsBefore = before.flatMap(read)
       const factsAfter = after.flatMap((a) => read(a.text))
-      const gone = factsBefore.filter((x) => !factsAfter.includes(x))
-      const fresh = factsAfter.filter((x) => !factsBefore.includes(x))
-      const textChanged = before.join('\n').trim() !== after.map((a) => a.text).join('\n').trim()
+      // A fact whose sentence or key-value pair was written back elsewhere in the change moved (into a
+      // locale file, a new module, a reformatted table): not gone, not new.
+      const movedOut = new Set(before.flatMap((l) => [...movedFacts(l, read(l), keptKeys)]))
+      const movedIn = new Set(after.flatMap((a) => [...movedFacts(a.text, read(a.text), removedKeys)]))
+      const gone = factsBefore.filter((x) => !factsAfter.includes(x) && !movedOut.has(x))
+      const fresh = factsAfter.filter((x) => !factsBefore.includes(x) && !movedIn.has(x))
+      // A line keeps its key (`"pro": …`): compare its facts key by key, so two values swapped between
+      // keys in one edit are two changes, not none.
+      for (const b of before) {
+        const k = keyOf(b)
+        const a = k ? after.find((x) => keyOf(x.text) === k) : undefined
+        if (!a) continue
+        const fb = read(b)
+        const fa = read(a.text)
+        for (const x of fb) if (!fa.includes(x) && !gone.includes(x)) gone.push(x)
+        for (const x of fa) if (!fb.includes(x) && !fresh.includes(x)) fresh.push(x)
+      }
+      const textChanged = wordsOf(before.join('\n')) !== wordsOf(after.map((a) => a.text).join('\n'))
       const holds = legal
         ? textChanged
         : legalCode
@@ -898,12 +1008,23 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
             // Screen code: only a fact that was there and is now different.
             : gone.length > 0
       if (holds) {
-        const firstAdded = after[0]?.n ?? n
+        // The example shown is the strongest pair: the line that lost the most facts, and the added
+        // line that carries a new fact or shares the most words with it, never an unrelated line.
+        const lost = (l: string) => read(l).filter((x) => gone.includes(x)).length
+        const shownBefore = [...before].sort((a, b) => lost(b) - lost(a))[0] ?? before[0]
+        const words = (l: string) => new Set(wordsOf(l).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))
+        const near = (l: string) => {
+          if (!shownBefore) return 0
+          const a = words(shownBefore)
+          return [...words(l)].filter((w) => a.has(w)).length
+        }
+        const freshLine = after.find((a) => read(a.text).some((x) => fresh.includes(x)))
+        const shownAfter = freshLine ?? [...after].sort((a, b) => near(b.text) - near(a.text))[0]
         out.push({
           file: f.filename,
-          line: firstAdded,
-          before: SHOWN(original(before.find((l) => read(l).length > 0) ?? before[0] ?? '(nothing)')),
-          after: SHOWN((() => { const t = after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text; return t === undefined ? '(removed)' : originalAfter.get(t) ?? t })()),
+          line: shownAfter?.n ?? after[0]?.n ?? n,
+          before: SHOWN(shownBefore === undefined ? '(nothing)' : original(shownBefore)),
+          after: SHOWN(shownAfter === undefined ? '(removed)' : originalAfter.get(shownAfter.text) ?? shownAfter.text),
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
@@ -916,13 +1037,16 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
       if (h) { flush(); n = Number(h[1]); continue }
       if (raw.startsWith('\\')) continue
-      if (raw.startsWith('-')) { removed.push(raw.slice(1)); continue }
-      if (raw.startsWith('+')) { added.push({ n, text: raw.slice(1) }); n++; continue }
+      const text = raw.slice(1)
+      if (raw.startsWith('-')) { removed.push({ text, moved: movable(text) && addedLines.has(norm(text)) }); continue }
+      if (raw.startsWith('+')) { added.push({ n, text, moved: movable(text) && removedLines.has(norm(text)) }); n++; continue }
       // A context line ends one edit.
       flush()
       n++
     }
     flush()
   }
-  return out.slice(0, 40)
+  // Strongest first: legal, then plans, then copy, then by how many facts changed.
+  const weight = (c: FactChange) => (c.why === 'legal' ? 3000 : c.why === 'plan' ? 2000 : 1000) + c.facts.removed.length + c.facts.added.length
+  return out.sort((a, b) => weight(b) - weight(a)).slice(0, 40)
 }

@@ -270,6 +270,21 @@ describe('destructive actions', () => {
     expect(rules([newFile('db/migrations/20261205_drop_old.ts', "export const up = (k) => k.raw('drop table old')")])).toEqual([])
     expect(rules([newFile('src/__tests__/drift.test.ts', "const s = 'drop function f()'")])).toEqual([])
   })
+
+  // Hold sample (lead 2026-12-06): destructive held wrongly 2 times out of 2, both on readers of SQL.
+  it('a pattern that detects DROP in SQL it reads builds none (mushi-mushi #1393, #1405)', () => {
+    const reader = [
+      'export function droppedTables(stmt: string, id: string) {',
+      '  const view = new RegExp(`^(?:create (?:or replace )?view|drop view (?:if exists )?) ?(${id})`).exec(stmt)',
+      '  const drop = new RegExp(`^drop table (?:if exists )?(${id})`).exec(stmt)',
+      "  if (stmt.startsWith('drop table ')) return [drop, view]",
+      "  return /^truncate table/i.test(stmt) ? [] : [drop]",
+      '}',
+    ].join('\n')
+    expect(rules([newFile('supabase/functions/_shared/migration-safety.ts', reader)])).toEqual([])
+    // Building the same statement to run still fires.
+    expect(rules([newFile('supabase/functions/_shared/cleanup.ts', 'export const sql = (t: string) => `drop table if exists ${t};`')])).toEqual(['cross-app-ddl'])
+  })
 })
 
 describe('what was not read', () => {
@@ -436,6 +451,70 @@ describe('content facts (ADR 0116)', () => {
       expect(factChanges([edit(manifest, [], ['export { toc } from "./toc-30-days"'])])).toEqual([])
       // A copy key that only starts with "import" is still copy.
       expect(factChanges([edit('locales/en/common.json', ['  "important": "Free for 14 days"'], ['  "important": "Free for 30 days"'])])).toHaveLength(1)
+    })
+  })
+
+  // Hold sample (lead 2026-12-06): 9 of 19 facts holds were wrong. Each case is the shape of one.
+  describe('false holds from the hold sample', () => {
+    const file = (filename: string, patch: string[]) => ({ filename, head: null, patch: patch.join('\n') })
+
+    it('a fact inside a block comment, carried over lines, is not copy (yen-yen #701, tsumagoi #1509)', () => {
+      expect(factChanges([file('app/receipts/upload.tsx', [
+        '@@ -165,6 +165,5 @@',
+        '       {/* The add row used to show a camera',
+        '-         (walk 2026-11-20): the row shows a receipt icon instead. */}',
+        "+         now shows a receipt icon. */}",
+        '       <Button',
+        "-        title={t('add.title')}",
+        "+        label={t('add.button')}",
+      ])])).toEqual([])
+      expect(factChanges([edit('src/locales/en/app.ts', ['  title: "Plans",'], ['  title: "Plans", /* since 2026-12-01 */'])])).toEqual([])
+      expect(factChanges([edit('src/BookingCalendar.tsx', ['{/* The native pointer (2026-09-27): picking a day */}'], ["{/* The grid takes the browser's own pointer (ADR 0199) */}"])])).toEqual([])
+    })
+
+    it('class names and colour functions are styling, not facts (mushi-mushi #1405, yen-yen #692)', () => {
+      expect(factChanges([edit('src/components/Layout.tsx', ['  className="h-8 w-8 min-[1400px]:w-auto min-[1400px]:px-2"'], ['  className="h-8 w-8"'])])).toEqual([])
+      expect(factChanges([edit('src/components/Bar.tsx', ['  backgroundColor: `hsla(${hue(s.currency)}, 45%, 48%, 0.85)`,'], ['  backgroundColor: colorOf(s.currency),'])])).toEqual([])
+      // Copy that says a duration still counts.
+      expect(factChanges([edit('src/components/Bar.tsx', ['  <p>Wait 8 min</p>'], ['  <p>Wait</p>'])])[0]).toBeDefined()
+    })
+
+    it('a link or bold around the same words, or an id on a heading, is not a legal change (SBC #1445, twm #506)', () => {
+      expect(factChanges([edit('src/content/public-docs/legal-data-flow.md', ['**Settings → AI** lets you choose what is sent.'], ['[Settings → AI](/settings?tab=ai) lets you choose what is sent.'])])).toEqual([])
+      expect(factChanges([edit('public/terms.html', ['<h2>Contact</h2>'], ['<h2 id="contact">Contact</h2>'])])).toEqual([])
+      // A paragraph moved word for word from one legal page to another is not a change.
+      const para = 'We keep backups for thirty days and then delete them for good.'
+      expect(factChanges([edit('src/content/legal/privacy.md', [para, 'Old.'], ['Old.']), edit('src/content/legal/retention.md', ['Intro.'], ['Intro.', para])])).toEqual([])
+      // Changed words in legal text still hold.
+      expect(factChanges([edit('public/terms.html', ['<h2>Contact</h2>'], ['<h2>Contact us by post</h2>'])])[0]).toMatchObject({ why: 'legal' })
+    })
+
+    it('a table of values moved and reformatted, or a fact moved to a locale file, is not a change (yen-yen #702, #692)', () => {
+      const index = file('functions/parse/index.ts', ['@@ -10,6 +10,1 @@', '-const TIER_RANK: Record<Plan, number> = {', '-  free: 1,', '-  pro: 2,', '-  team: 4,', '-}', ' export {}'])
+      const plan = file('functions/parse/plan.ts', ['@@ -0,0 +1,1 @@', '+const TIER_RANK: Record<Plan, number> = { free: 1, pro: 2, team: 4 }'])
+      expect(factChanges([index, plan])).toEqual([])
+      expect(factChanges([plan])[0]).toMatchObject({ why: 'plan' })
+      const auth = edit('apps/mobile/app/auth/index.tsx', ["      return 'Wait about 1 minute before asking for another link.'"], ["      return t('auth.errors.cooldown')"])
+      const locale = file('apps/mobile/locales/en/auth.json', ['@@ -3,0 +3,1 @@', '+    "cooldown": "Wait about 1 minute before asking for another link."'])
+      expect(factChanges([auth, locale])).toEqual([])
+    })
+
+    it('arithmetic in a plan file and a vendored copy are not plan facts (glot.it #1708)', () => {
+      expect(factChanges([edit('supabase/functions/_shared/pricing/cost.ts', ['  return (usage.input ?? 0) + 5'], ['  return (usage.input ?? 0) * 60 + 1000'])])).toEqual([])
+      const vendored = file('supabase/functions/_shared/spine/price.ts', ['@@ -0,0 +1,4 @@', '+/**', '+ * SOURCE: the shared spine. A sync script vendors it byte for byte; never edit a vendored copy.', '+ */', '+export const PRO_PRICE = { usd: 9 }'])
+      expect(factChanges([vendored])).toEqual([])
+      // A limit a plan sets still holds.
+      expect(factChanges([edit('src/plans.ts', ['  reports: 50,'], ['  reports: 100,'])])[0]).toMatchObject({ why: 'plan' })
+    })
+
+    it('the example shown is the strongest pair, legal before copy', () => {
+      const copy = edit('src/locales/en/app.json', ['  "trial": "Free for 14 days"'], ['  "trial": "Free for 7 days"'])
+      const legal = edit('src/content/legal/terms.md', ['Fees are $9 a month.'], ['Fees are $12 a month.'])
+      const [first, second] = factChanges([copy, legal])
+      expect(first).toMatchObject({ why: 'legal', before: 'Fees are $9 a month.', after: 'Fees are $12 a month.' })
+      expect(second).toMatchObject({ why: 'copy' })
+      const paired = factChanges([edit('src/locales/en/app.json', ['  "title": "Pricing"', '  "trial": "Free for 14 days"'], ['  "intro": "Plans for teams"', '  "trial": "Free for 7 days"'])])[0]
+      expect(paired).toMatchObject({ before: '"trial": "Free for 14 days"', after: '"trial": "Free for 7 days"' })
     })
   })
 })
