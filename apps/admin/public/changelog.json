@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-revoke-key-reason",
+      "date": "2026-12-11",
+      "title": "Say why you revoked an API key",
+      "summary": "The Revoke dialog for an app's API key has an optional Why? field. The reason is kept in the audit log with the key it names.",
+      "upgrade": {
+        "change": "Revoke on an API key takes an optional reason, up to 500 characters. It is saved in the api_key.revoked audit row and nowhere else. Revoking without one works as before.",
+        "default": "unchanged",
+        "turnOff": "Leave Why? empty."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Revoking an API key can say why, in the audit log."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-start-a-fix-instructions",
       "date": "2026-12-11",
       "title": "Tell the agent what you want when you start a fix",
