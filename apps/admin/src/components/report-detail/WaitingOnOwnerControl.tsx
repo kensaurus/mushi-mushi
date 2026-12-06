@@ -18,7 +18,7 @@ interface Props {
   onChanged: () => void
 }
 
-/** The hold on this report: since when, and why. Null when it is not set. */
+/** @internal Exported for tests only. The hold on this report: since when, and why. Null when not set. */
 export function waitingOnOwnerOf(meta: Record<string, unknown> | null | undefined): { since: string; reason: string | null } | null {
   const w = (meta ?? {})['waiting_on_owner'] as { since?: unknown; reason?: unknown } | null | undefined
   if (!w || typeof w.since !== 'string') return null
