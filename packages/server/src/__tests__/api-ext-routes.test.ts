@@ -126,6 +126,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'work', register: 'registerWorkRoutes', count: 15 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
   { file: 'migration-progress', register: 'registerMigrationProgressRoutes', count: 3 },
+  // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
+  // organization's app groups, both rarely called.
+  { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
+  { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {

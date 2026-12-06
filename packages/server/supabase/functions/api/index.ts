@@ -53,7 +53,6 @@ import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
 import { registerPullRequestRoutes } from './routes/pull-requests.ts';
 import { registerUxCloudRoutes } from './routes/ux-cloud.ts';
-import { registerProjectGroupRoutes } from './routes/project-groups.ts';
 import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
@@ -63,7 +62,6 @@ import { forwardPageView } from './page-view-forward.ts';
 import { registerEventsAdminRoutes } from './routes/events-admin.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
-import { registerTelegramAdminRoutes } from './routes/telegram-admin.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
 import { registerPushRoutes } from './routes/push.ts';
 import { registerReportFileRoutes } from './routes/report-file.ts';
@@ -1028,7 +1026,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/test-accounts',
 ]);
 registerPullRequestRoutes(app);
-registerProjectGroupRoutes(app);
+// project-groups.ts (an organization's app groups): api-more since 2026-12-06 (api upload budget, release 7.2).
+forwardToApiMore(['/v1/admin/orgs/:orgId/project-groups', '/v1/admin/orgs/:orgId/project-groups/:gid', '/v1/admin/orgs/:orgId/project-groups/:gid/projects']);
 registerBootstrapRoutes(app);
 registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
@@ -1042,7 +1041,8 @@ app.post('/v1/public/page-view', forwardPageView);
 registerEventsAdminRoutes(app);
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
-registerTelegramAdminRoutes(app);
+// telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
+forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
 registerPushRoutes(app);
 // Sentry issue import (sentry-import.ts): served by api-ext (api-loop size budget, 2026-12-04).

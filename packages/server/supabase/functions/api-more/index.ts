@@ -56,6 +56,8 @@ import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
 import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
+import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
+import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 
 ensureSentry('api-more')
 
@@ -115,6 +117,10 @@ registerOrgByokKeyRoutes(app)
 registerWorkRoutes(app)
 registerRadarRoutes(app)
 registerMigrationProgressRoutes(app)
+// Release 7.2 (2026-12-06), api upload budget: binding a Telegram chat and an organization's app
+// groups (both rarely called).
+registerTelegramAdminRoutes(app)
+registerProjectGroupRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
