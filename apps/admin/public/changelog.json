@@ -47,6 +47,27 @@
       ]
     },
     {
+      "id": "2026-12-10-load-freeze-heavy-actions",
+      "date": "2026-12-10",
+      "title": "Heavy actions pause during a load freeze",
+      "summary": "While the Mushi operator's load freeze is on, Scan now, the Supabase data check, Retry indexing now and the bulk re-runs of diagnosis say \"Paused while Mushi is under a load freeze\" and start nothing. The repo scan also reads your files in small batches instead of all at once.",
+      "upgrade": {
+        "change": "Self-hosters: while automation_switches.load_frozen is on, POST …/ai-scan/scan, …/security-check/scan and …/verify, …/codebase/sweep, /v1/admin/queue/flush-queued and /v1/admin/queue/recover answer 423 LOAD_FROZEN. If the switch cannot be read they run as before. The GitHub repo scan reads at most 40 files or 2 MB at a time; its findings are unchanged.",
+        "default": "safer",
+        "turnOff": "Lift the load freeze in Health > Safety stops (operator only)."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Scans, checks, re-indexing and bulk re-runs wait while the load freeze is on, and say why."
+        },
+        {
+          "tone": "fix",
+          "text": "The repo scan holds one small batch of file text at a time."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-mushi-check-false-alarms",
       "date": "2026-12-09",
       "title": "Fewer false holds from the Mushi check",
