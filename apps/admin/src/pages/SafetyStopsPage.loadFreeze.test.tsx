@@ -109,4 +109,18 @@ describe('load freeze', () => {
     render()
     expect(container.querySelector('[data-testid="safety-load-freeze"]')).toBeNull()
   })
+
+  // console-design saw each "Pause: ..." sentence twice in this render: one list per scope editor
+  // (This app, Every app), never the same list twice inside one editor.
+  it('lists each pause switch once per scope editor', () => {
+    const pauses = (sel: string) => (container.querySelector(sel)?.textContent?.match(/Pause: /g) ?? []).length
+    state.data = view()
+    render()
+    expect(pauses('[data-testid="safety-switches-project"]')).toBe(4)
+    expect(pauses('[data-testid="safety-switches-platform"]')).toBe(4)
+    state.data = view({ canManagePlatform: false, switches: { platform: off, project: off } })
+    render()
+    expect(container.querySelector('[data-testid="safety-switches-platform"]')).toBeNull()
+    expect((container.textContent?.match(/Pause: /g) ?? []).length).toBe(4)
+  })
 })
