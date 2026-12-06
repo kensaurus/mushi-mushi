@@ -79,6 +79,7 @@ import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
 import { ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
+import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
 import { DiagnosisVerdict, ReportDiagnosisGraph } from '../components/report-detail/ReportDiagnosisGraph'
 import { BeforeAfterCard } from '../components/report-detail/BeforeAfterCard'
@@ -844,6 +845,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         showDispatch={githubConnected && !headerRetries && !closed}
         reasonInHeader={Boolean(bugState)}
       />
+      {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
+      {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} /> : null}
       {confirmed.dialog}
 
       {/* Optional and below the answer (audit 2026-11-11). Open only when GitHub is connected and
