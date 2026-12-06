@@ -27,6 +27,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { recordRecurrence } from './bug-guards-db.ts';
 
 export interface CloudWatchAlarm {
   AlarmName: string;
@@ -307,6 +308,8 @@ export async function ingestCloudWatchAlarm(db: SupabaseClient, input: CloudWatc
           })
           .eq('id', row.report_id);
         if (error) throw new Error(`reports reopen failed: ${error.message}`);
+        // ADR 0129 §4: the same alarm firing again is a deterministic recurrence of the fixed bug.
+        await recordRecurrence(db as never, { projectId, reportId: row.report_id, signal: 'cloudwatch' });
         await updateRow();
         return { outcome: 'reopened', reportId: row.report_id };
       }

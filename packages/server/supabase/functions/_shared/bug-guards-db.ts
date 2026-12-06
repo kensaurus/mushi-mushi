@@ -19,12 +19,15 @@
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
+  errorFingerprint,
+  fingerprintFromConsole,
   GUARD_POLICIES,
   guardChangesOnMerge,
   guardCoverage,
   guardProofCheck,
   guardRows,
   provenTests,
+  sha256Hex,
   type GateRowLike,
   type GuardCheck,
   type GuardCoverage,
@@ -306,6 +309,48 @@ export async function guardCheckFor(
     return null
   }
 }
+
+/**
+ * A new widget report (fast-filter, flag guard_recurrence_link): store its error fingerprint, and
+ * when a report closed as fixed has the same one, record it as a possible regression of that
+ * report (`regression_of_report_id`). It never reopens: a console error in a widget report is not
+ * proof that the reported bug is the old one (ADR 0129 §4, precision first). Never throws.
+ */
+export async function linkFingerprint(
+  db: SupabaseClient,
+  input: { projectId: string; reportId: string; consoleLogs: unknown },
+): Promise<{ fingerprint: string | null; possibleOf: string | null }> {
+  const out = { fingerprint: null as string | null, possibleOf: null as string | null }
+  try {
+    if (!(await releaseFlagOn(db, input.projectId, BUG_GUARD_FLAGS.recurrence))) return out
+    const fp = fingerprintFromConsole(input.consoleLogs)
+    if (!fp) return out
+    out.fingerprint = await errorFingerprint(fp, sha256Hex)
+    if (!out.fingerprint) return out
+    const { data: earlier } = await db
+      .from('reports')
+      .select('id')
+      .eq('project_id', input.projectId)
+      .eq('error_fingerprint', out.fingerprint)
+      .in('status', [...CLOSED_AS_FIXED])
+      .neq('id', input.reportId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    out.possibleOf = ((earlier ?? []) as Array<{ id: string }>)[0]?.id ?? null
+    const { error } = await db
+      .from('reports')
+      .update({ error_fingerprint: out.fingerprint, ...(out.possibleOf ? { regression_of_report_id: out.possibleOf } : {}) })
+      .eq('id', input.reportId)
+      .eq('project_id', input.projectId)
+    if (error && !isMissingRelation(error)) log.warn('Storing the error fingerprint failed', { reportId: input.reportId, err: error.message })
+  } catch (err) {
+    log.warn('Fingerprint linking failed', { reportId: input.reportId, err: String(err) })
+  }
+  return out
+}
+
+/** Report statuses that mean "fixed" (the knowledge graph's regression rule). */
+const CLOSED_AS_FIXED = ['fixed', 'resolved', 'verified'] as const
 
 export interface GuardListRow {
   id: string

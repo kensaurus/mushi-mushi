@@ -472,6 +472,23 @@ export function framesFromStack(stack: string): Array<{ file: string; function: 
   return out
 }
 
+/**
+ * The fingerprint input of a widget report: its newest console error that carries a stack (the web
+ * SDK keeps an Error's stack, capture/console.ts). Null when no error has one.
+ */
+export function fingerprintFromConsole(consoleLogs: unknown): FingerprintInput | null {
+  if (!Array.isArray(consoleLogs)) return null
+  for (let i = consoleLogs.length - 1; i >= 0; i--) {
+    const e = consoleLogs[i] as { level?: unknown; message?: unknown; stack?: unknown } | null
+    if (!e || e.level !== 'error' || typeof e.stack !== 'string' || !e.stack.trim()) continue
+    const head = e.stack.split('\n')[0] ?? ''
+    const type = /^([A-Z][A-Za-z0-9_]*(?:Error|Exception))\b/.exec(head)?.[1] ?? /^([A-Z][A-Za-z0-9_]*(?:Error|Exception))\b/.exec(String(e.message ?? ''))?.[1] ?? null
+    const frames = framesFromStack(e.stack)
+    if (type && frames.length > 0) return { type, frames }
+  }
+  return null
+}
+
 /** sha-256 hex of fingerprintText, or null. `digest` is injected (crypto.subtle in Deno and Node 20). */
 export async function errorFingerprint(input: FingerprintInput, digest: (text: string) => Promise<string>): Promise<string | null> {
   const text = fingerprintText(input)
