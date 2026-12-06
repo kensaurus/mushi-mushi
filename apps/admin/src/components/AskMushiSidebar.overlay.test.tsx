@@ -77,11 +77,10 @@ describe('Ask Mushi drawer', () => {
     const drawer = await openDrawer()
     const empty = drawer.querySelector('[data-testid="ask-mushi-empty"]') as HTMLElement
     expect(empty.querySelector('p')?.textContent).toBe('Ask about Reports.')
-    expect([...empty.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'What is new today?',
-      'Which reports are stuck?',
-      'What should I fix first?',
-    ])
+    const suggestions = [...empty.querySelectorAll<HTMLButtonElement>('[data-testid="ask-mushi-suggestion"]')]
+    expect(suggestions.map((b) => b.textContent)).toEqual(['→What is new today?', '→Which reports are stuck?', '→What should I fix first?'])
+    // Clickable at rest: a pointer and a hover fill, not plain text (lead 2026-12-06).
+    for (const b of suggestions) expect(b.className).toMatch(/cursor-pointer.*hover:bg-surface-overlay/)
     expect(drawer.textContent).not.toMatch(/Try a command|Page actions|Resume recent|Page context/)
     const scroller = drawer.querySelector('.ask-mushi-scroll') as HTMLElement
     expect(overlayProblems(scroller, { maxWidthPx: null })).toEqual([])
@@ -93,6 +92,9 @@ describe('Ask Mushi drawer', () => {
     const notice = drawer.querySelector('[data-ai-interaction-notice]')!
     expect(textarea.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(notice.className).toContain('text-fg-muted')
+    expect(notice.textContent).toBe("AI-generated: answers from Mushi Mushi's AI, not a person.")
+    // One hairline above the composer: the drawer footer's, not a second one on the composer.
+    expect(textarea.closest('.relative')!.className).not.toMatch(/border-t/)
   })
 
   it('offers the page actions first in the "/" menu, and runs one without sending', async () => {

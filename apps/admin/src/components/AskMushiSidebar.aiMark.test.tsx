@@ -64,8 +64,8 @@ describe('Ask Mushi AI marks', () => {
     await act(async () => {})
 
     const notice = document.querySelector('[data-ai-interaction-notice]')
-    expect(notice?.textContent).toContain("You're talking to Mushi Mushi's AI, not a person.")
-    expect(notice?.textContent).toContain("AI-generated: Mushi Mushi's AI wrote these answers.")
+    // One line under the composer (lead 2026-12-06): both marks, the "AI-generated:" prefix first.
+    expect(notice?.textContent).toBe("AI-generated: answers from Mushi Mushi's AI, not a person.")
 
     const marked = [...document.querySelectorAll('[data-ai-generated="true"]')]
     expect(marked).toHaveLength(1)

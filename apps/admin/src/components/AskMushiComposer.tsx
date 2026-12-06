@@ -239,7 +239,8 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
   }
 
   return (
-    <div ref={wrapRef} className="relative px-3 py-2 border-t border-edge/60">
+    // No rule of its own: the drawer footer already draws the one hairline above the composer.
+    <div ref={wrapRef} className="relative px-3 py-2">
       {popover && (popover.kind === 'slash' ? slashItems.length > 0 : mentionItems.length > 0 || mentionLoading) && (
         <div
           className="absolute bottom-full left-3 right-3 mb-2 rounded-md border border-edge bg-surface-raised shadow-raised overflow-hidden"

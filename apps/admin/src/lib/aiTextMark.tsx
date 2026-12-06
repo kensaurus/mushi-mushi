@@ -25,15 +25,22 @@ export const AI_ANSWER_NOTICE = `${AI_MARK_PREFIX} Mushi Mushi's AI wrote these 
 /** The machine-readable mark on each model-written answer element. */
 export const AI_ATTR = { 'data-ai-generated': 'true' } as const
 
+/**
+ * Both marks in one short line, for a panel with little room under its composer (Ask Mushi,
+ * lead 2026-12-06: the two sentences said the same thing). It keeps the "AI-generated:" prefix
+ * a parser looks for, says the answers are the AI's (50(2)) and that it is not a person (50(1)).
+ */
+export const AI_COMPACT_NOTICE = `${AI_MARK_PREFIX} answers from Mushi Mushi's AI, not a person.`
+
 /** The interaction line and the visible answer line, once per panel. */
-export function AiPanelNotice({ className }: { className?: string }) {
+export function AiPanelNotice({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <p
       role="note"
       data-ai-interaction-notice="true"
       className={className ?? 'text-2xs text-fg-muted leading-snug'}
     >
-      {AI_INTERACTION_LINE} {AI_ANSWER_NOTICE}
+      {compact ? AI_COMPACT_NOTICE : `${AI_INTERACTION_LINE} ${AI_ANSWER_NOTICE}`}
     </p>
   )
 }

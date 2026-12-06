@@ -555,7 +555,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             />
             <div className="flex items-center justify-between gap-2 px-3 pb-2">
               {/* EU AI Act Art. 50: always visible, one muted line under the composer. */}
-              <AiPanelNotice className="min-w-0 text-3xs text-fg-muted leading-snug" />
+              <AiPanelNotice compact className="min-w-0 truncate text-3xs text-fg-muted" />
               {intentOverride && intentOverride !== 'default' && (
                 <span className="shrink-0 text-2xs text-brand">intent: {intentOverride}</span>
               )}
@@ -640,12 +640,15 @@ function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
       <ul aria-label="Suggested questions" className="space-y-1">
         {suggestions.map((q) => (
           <li key={q}>
+            {/* Clickable at rest (lead 2026-12-06): an arrow, a pointer, a hover fill; no box. */}
             <button
               type="button"
               onClick={() => onSend(q)}
-              className="text-left text-xs text-fg-secondary hover:text-fg hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 rounded-sm"
+              data-testid="ask-mushi-suggestion"
+              className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
-              {q}
+              <span aria-hidden className="text-accent-foreground">→</span>
+              <span className="min-w-0">{q}</span>
             </button>
           </li>
         ))}
