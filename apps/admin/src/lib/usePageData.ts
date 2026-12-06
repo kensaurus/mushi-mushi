@@ -96,11 +96,13 @@ export interface UsePageDataOptions<T> {
  * minutes while the database was near its memory limit. Every team or project signal flip
  * (another tab of the same browser switching the shared team) refetched every hook on the page.
  *
- * - A read set off only by the team, project or project-data signal: at most one per second. A
- *   trigger inside the second waits for its end, a later one replaces it, so one trailing read
- *   always lands with the newest context.
+ * - A read set off only by the team, project or project-data signal: at most one per second per
+ *   (scope, path) across the tab. A trigger inside the second waits for its end, a later one
+ *   replaces it, so one trailing read always lands with the newest context.
  * - A read a page asked for (reload(), a deps or path change): straight away, up to
- *   MAX_READS_PER_SECOND in any one second; past that, it waits the same way.
+ *   MAX_READS_PER_SECOND in any one second for that hook; past that, it waits the same way.
+ *   Per hook, because several hooks reading one path at once is normal (apiFetch folds their
+ *   identical GETs into one request).
  * - A first paint is never held back.
  */
 const WINDOW_MS = 1_000
@@ -112,11 +114,9 @@ export function resetPageDataThrottle(): void {
   readStarts.clear()
 }
 
-/** How long this read must wait (0 = now), given the reads that key started in the last second. */
-function readDelay(key: string, now: number, signalOnly: boolean): number {
-  const recent = (readStarts.get(key) ?? []).filter((t) => now - t < WINDOW_MS)
-  readStarts.set(key, recent)
-  const allowed = signalOnly ? 1 : MAX_READS_PER_SECOND
+/** How long a read must wait (0 = now), given the reads started in the last second. */
+function readDelay(starts: readonly number[], now: number, allowed: number): number {
+  const recent = starts.filter((t) => now - t < WINDOW_MS)
   if (recent.length < allowed) return 0
   // Wait until enough of the recent reads leave the window.
   return WINDOW_MS - (now - recent[recent.length - allowed]!)
@@ -175,6 +175,8 @@ export function usePageData<T>(
   // What the effect last ran with: when only the team/project signals moved since, the read was
   // set off by context churn, not asked for by the page (reload(), deps, path).
   const lastAsked = useRef<string | null>(null)
+  // This hook's own read starts in the last second (the limit for reads the page asked for).
+  const ownStarts = useRef<number[]>([])
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
@@ -238,7 +240,9 @@ export function usePageData<T>(
     setErrorEndpoint(null)
     const key = `${scope}|${path}`
     const run = () => {
-      readStarts.set(key, [...(readStarts.get(key) ?? []), Date.now()])
+      const at = Date.now()
+      readStarts.set(key, [...(readStarts.get(key) ?? []).filter((t) => at - t < WINDOW_MS), at])
+      ownStarts.current = [...ownStarts.current.filter((t) => at - t < WINDOW_MS), at]
       if (!hasLoadedOnce.current) attemptsWithoutData.current += 1
       void (async () => {
         try {
@@ -289,7 +293,12 @@ export function usePageData<T>(
     const signalOnly = lastAsked.current === asked
     lastAsked.current = asked
     const firstPaint = !hasLoadedOnce.current && attemptsWithoutData.current < 2
-    const wait = firstPaint ? 0 : readDelay(key, Date.now(), signalOnly)
+    const now = Date.now()
+    const wait = firstPaint
+      ? 0
+      : signalOnly
+        ? readDelay(readStarts.get(key) ?? [], now, 1)
+        : readDelay(ownStarts.current, now, MAX_READS_PER_SECOND)
     let timer: ReturnType<typeof setTimeout> | null = null
     if (wait <= 0) run()
     else timer = setTimeout(run, wait)
