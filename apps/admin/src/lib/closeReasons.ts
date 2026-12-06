@@ -62,7 +62,7 @@ export function duplicateOfId(text: string, selfId?: string): string | null {
  * fitting reason (user-walk 2026-12-06). Silent. The server refuses it on any other
  * report (`closedReasonAllowed`), so lists and the bulk bar never offer it.
  */
-export const SAMPLE_DATA_REASON: CloseReason = { value: 'sample_data', label: 'Sample data (nobody is told)' }
+const SAMPLE_DATA_REASON: CloseReason = { value: 'sample_data', label: 'Sample data (nobody is told)' }
 
 /** The report page's reasons: a sample report gets "Sample data" first. */
 export function closeReasonsFor(isSample: boolean): readonly CloseReason[] {

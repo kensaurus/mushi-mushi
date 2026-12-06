@@ -37,7 +37,7 @@ export interface DispatchGate {
 }
 
 /** The server's limit for a note (person-answer.ts PERSON_NOTE_MAX). */
-export const FIX_INSTRUCTIONS_MAX = 1000
+const FIX_INSTRUCTIONS_MAX = 1000
 
 export interface ConfirmedDispatch {
   /** Open the confirm, or explain why a fix cannot be dispatched. */
