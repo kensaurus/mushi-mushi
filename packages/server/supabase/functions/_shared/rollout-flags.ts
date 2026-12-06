@@ -86,4 +86,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'needs_you_one_row_per_pr',
+    description: 'Fixes → Needs you shows a pull request that fixes several reports together once, as "N fixes in this PR", and counts it once, instead of one row per report.',
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
 ]

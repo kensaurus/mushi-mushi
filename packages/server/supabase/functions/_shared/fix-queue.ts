@@ -50,6 +50,17 @@ const SECTION_OF: Readonly<Record<BugStateName, FixQueueSection | null>> = {
 /** Inside "Needs you": a PR to review first, then a failed fix, then a decision. */
 const NEEDS_YOU_ORDER: Readonly<Record<string, number>> = { ready_to_review: 0, fix_failed: 1, needs_you: 2 }
 
+/**
+ * Then the more severe bug first, then a person's report above an automated
+ * one (signal audit 2026-12-05: 15 critical and high bugs people reported sat
+ * under newer screen-score drafts, because the order was newest first only).
+ */
+const SEVERITY_ORDER: Readonly<Record<string, number>> = { critical: 0, high: 1, medium: 2, low: 3 }
+
+function severityRank(v: string | null | undefined): number {
+  return SEVERITY_ORDER[(v ?? '').toLowerCase()] ?? 4
+}
+
 export function fixQueueSectionOf(state: string | null | undefined): FixQueueSection | null {
   return state ? (SECTION_OF[state as BugStateName] ?? null) : null
 }
@@ -67,6 +78,8 @@ export interface FixQueueAttempt {
   /** Its change reached the default branch (own merge or a batch). */
   shipped_at?: string | null
   created_at?: string | null
+  /** A combined fix (ADR 0111): the lead attempt that owns the pull request; null on the lead. */
+  combined_into?: string | null
 }
 
 export interface FixQueueRow {
@@ -78,6 +91,14 @@ export interface FixQueueRow {
   attempt: FixQueueAttempt | null
   /** When the row last moved: the attempt's time, else the report's. */
   at: string | null
+  /** A person wrote the report (reporter-kind.ts reportedByPerson); false for agents and machines. */
+  from_person?: boolean
+  /**
+   * Set on the one row that stands for a combined pull request (ADR 0111),
+   * with every report it fixes, this row's first (release flag
+   * needs_you_one_row_per_pr).
+   */
+  combined?: { count: number; report_ids: string[]; line: string } | null
 }
 
 export interface FixQueue {
@@ -93,11 +114,50 @@ function time(v: string | null | undefined): number {
 }
 
 /**
+ * Reports fixed by one combined pull request become one row: the lead
+ * attempt's report, with the others listed. Signal audit 2026-12-05: 83
+ * member rows of 19 combined drafts made 102 "needs you" rows for 38 PRs.
+ * The row takes the most severe member's severity and counts as a person's
+ * report when any member is one, so a combined PR never sorts lower than its
+ * most important bug.
+ */
+function oneRowPerPullRequest(rows: FixQueueRow[]): FixQueueRow[] {
+  const groups = new Map<string, FixQueueRow[]>()
+  const order: string[] = []
+  for (const row of rows) {
+    const key = row.attempt?.combined_into ?? row.attempt?.id ?? `report:${row.report_id}`
+    const list = groups.get(key)
+    if (list) list.push(row)
+    else {
+      groups.set(key, [row])
+      order.push(key)
+    }
+  }
+  return order.map((key) => {
+    const members = groups.get(key)!
+    if (members.length === 1) return members[0]!
+    const lead = members.find((r) => r.attempt?.id === key) ?? members[0]!
+    const others = members.filter((r) => r !== lead)
+    const severity = members.reduce<string | null | undefined>(
+      (best, r) => (severityRank(r.severity) < severityRank(best) ? r.severity : best),
+      lead.severity,
+    )
+    return {
+      ...lead,
+      severity: severity ?? null,
+      from_person: members.some((r) => r.from_person === true),
+      combined: { count: members.length, report_ids: [lead.report_id, ...others.map((r) => r.report_id)], line: `${members.length} fixes in this PR` },
+    }
+  })
+}
+
+/**
  * Sort rows into the three sections. Done keeps only fixes merged on or
  * after `doneSince` (the 30-day fix window), so "Done" and "fixed in the
  * last 30 days" are one number. `limit` caps each list, never its count.
+ * `oneRowPerPr`: Needs you shows a combined pull request once (and counts it once).
  */
-export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; limit?: number }): FixQueue {
+export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; limit?: number; oneRowPerPr?: boolean }): FixQueue {
   const since = time(opts.doneSince)
   const needsYou: FixQueueRow[] = []
   const working: FixQueueRow[] = []
@@ -111,16 +171,21 @@ export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; li
     else if (section === 'working') working.push(row)
     else if (section === 'done' && time((row.attempt?.shipped_at ?? row.attempt?.merged_at) ?? row.at) >= since) done.push(row)
   }
-  needsYou.sort(
-    (a, b) => (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) || time(b.at) - time(a.at),
+  const needs = opts.oneRowPerPr ? oneRowPerPullRequest(needsYou) : needsYou
+  needs.sort(
+    (a, b) =>
+      (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) ||
+      severityRank(a.severity) - severityRank(b.severity) ||
+      Number(b.from_person === true) - Number(a.from_person === true) ||
+      time(b.at) - time(a.at),
   )
   working.sort((a, b) => time(b.at) - time(a.at))
   done.sort((a, b) => time((b.attempt?.shipped_at ?? b.attempt?.merged_at) ?? b.at) - time((a.attempt?.shipped_at ?? a.attempt?.merged_at) ?? a.at))
   const cap = opts.limit ?? Number.POSITIVE_INFINITY
   return {
-    needs_you: needsYou.slice(0, cap),
+    needs_you: needs.slice(0, cap),
     working: working.slice(0, cap),
     done: done.slice(0, cap),
-    counts: { needs_you: needsYou.length, working: working.length, done: done.length },
+    counts: { needs_you: needs.length, working: working.length, done: done.length },
   }
 }
