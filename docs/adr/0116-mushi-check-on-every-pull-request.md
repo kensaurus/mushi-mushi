@@ -368,7 +368,12 @@ The wrong ones were a plural form's own number, a digit inside a name
 heading, a hold on an older attempt of the same report, a resolution named by
 the member's pull request number or kept in a linked draft fold. Release 12
 fixes each with a test of its shape; a pinned action bumped to a new major
-version now holds. On the same 78 heads, release 12 clears every wrong facts
-and folded-fixes item but one (copy removed with a whole panel) and keeps
-every right one. The two agent samples disagree on glot.it #1710's facts
+version now holds. Copy inside a JSX panel or component removed whole from a
+screen file the change keeps (#1411: a spend list, a page hero, a setup
+funnel) is a note under `pr_check_deleted_copy_note`, the same as copy in a
+file deleted whole. A fact edited in a panel that stays still holds, and so
+does a cut that is not whole JSX: half a block, one line, data rows, a locale
+or MDX block. On the same 78 heads, release 12 clears every wrong facts and
+folded-fixes item and keeps every right one; only #1411 changed with the
+panel rule, its facts item went from 3 held to a note. The two agent samples disagree on glot.it #1710's facts
 item (the 12-06 one said right, this one wrong); release 12 follows this one.
