@@ -26,7 +26,9 @@ import {
   type MushiCheckList,
   type MushiCheckMode,
   SERVE_COMMAND_HREF,
+  SECURITY_SCAN_HREF,
   screensCoverageLine,
+  policiesCoverageLine,
 } from '../../lib/mushiCheck'
 
 const REASON = 'min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg'
@@ -61,6 +63,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
   if (missing) return null
   if (!data) return null
   const coverage = data.mode === 'off' ? null : screensCoverageLine(data.screensCoverage)
+  const policies = data.mode === 'off' ? null : policiesCoverageLine(data.policiesCoverage)
 
   const save = async (patch: { prCheckMode?: MushiCheckMode; screensFloor?: number; reason?: string }, message: string) => {
     setSaving(true)
@@ -158,6 +161,20 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
               {' '}
               <Link to={SERVE_COMMAND_HREF} className="font-medium text-fg underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                 Set the serve command
+              </Link>
+            </>
+          ) : null}
+        </p>
+      )}
+      {policies && (
+        // Same rule as the screens line: neutral, never green, with the one fix when setup is missing.
+        <p className="text-fg-secondary" data-testid="pr-check-policies-coverage">
+          {policies.text}
+          {policies.unconfigured ? (
+            <>
+              {' '}
+              <Link to={SECURITY_SCAN_HREF} className="font-medium text-fg underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+                Run a Security scan
               </Link>
             </>
           ) : null}

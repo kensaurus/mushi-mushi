@@ -81,9 +81,18 @@ describe('PrCheckSettings', () => {
     expect(line.className).not.toMatch(/text-ok|bg-ok/)
   })
 
+  it('says how often policies were checked, and links the Security scan when none ran', async () => {
+    await render(list({ policiesCoverage: { touched: 14, compared: 9, unconfigured: 4, notCompared: 1 } }))
+    const line = host.querySelector('[data-testid="pr-check-policies-coverage"]')!
+    expect(line.textContent).toContain('Policies checked on 9 of 14 pull requests they apply to; 4 not checked because no Security scan has run')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/security')
+    expect(line.className).not.toMatch(/text-ok|bg-ok/)
+  })
+
   it('shows no coverage line for an older server or when no pull request changed a screen', async () => {
     await render(list())
     expect(host.querySelector('[data-testid="pr-check-screens-coverage"]')).toBeNull()
+    expect(host.querySelector('[data-testid="pr-check-policies-coverage"]')).toBeNull()
   })
 
   it('says what the check still needs, with the place to fix each', async () => {
