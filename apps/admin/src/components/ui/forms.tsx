@@ -43,6 +43,14 @@ export function FilterSelect({ label, options, id, className = '', optionLabel, 
 
 /* ── SegmentedControl (brand-pill radio group) ─────────────────────────── */
 
+/**
+ * @internal Exported for tests. The track when a caller asks for neither `wrap` nor `scrollable`:
+ * one row, and on a phone its segments wrap rather than run past the column. Before
+ * (consistency pass 2026-12-06), five tabs on Compliance were cut off at 390 px ("Reside…")
+ * with nothing to scroll them into view.
+ */
+export const SEGMENT_TRACK_DEFAULT = 'inline-flex max-sm:flex-wrap'
+
 export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
@@ -95,7 +103,7 @@ export function SegmentedControl<T extends string>({
       // and background wrap every tab instead of being clipped to the
       // viewport while the tabs overflow it.
       // self-start: in a column stack the track hugs its tabs instead of stretching into a full-width grey bar.
-      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : 'inline-flex'} max-w-full self-start items-center gap-0.5 rounded-lg border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
+      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : SEGMENT_TRACK_DEFAULT} max-w-full self-start items-center gap-0.5 rounded-lg border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
     >
       {options.map((opt) => {
         const active = opt.id === value
@@ -149,7 +157,7 @@ export function SegmentedControl<T extends string>({
     return track
   }
   return (
-    <div className={`inline-flex max-w-full items-center gap-1.5 ${scrollable ? 'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]' : ''}`}>
+    <div className={`inline-flex max-w-full items-center gap-1.5 ${scrollable ? 'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]' : 'max-sm:flex-wrap'}`}>
       <span className="shrink-0 text-3xs text-fg-secondary font-semibold">{label}</span>
       {track}
     </div>
