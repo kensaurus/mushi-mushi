@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-console-consistency",
+      "date": "2026-12-09",
+      "title": "One way to read every console page",
+      "summary": "A pass over every console page: one page width, one set of status words, plain sentences said once, nothing risky switched on for you, and every page fits a phone.",
+      "upgrade": {
+        "change": "Starting a skill run no longer has \"Merge each round\" switched on: each round waits for you to merge its pull request unless you turn the switch on. Runs already started keep their setting.",
+        "default": "safer",
+        "turnOff": "Turn \"Merge each round when the AI review approves and CI passes\" on when you start a run."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Credits, skill runs: \"Merge each round\" starts off, so a run never merges code you did not choose to merge."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-sandbox-off-needs-owner",
       "date": "2026-12-08",
       "title": "A worker with its sandbox turned off waits for its owner before it fixes code",
