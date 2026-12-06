@@ -1785,20 +1785,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code.includes('UNAUTHORIZED') ||
         code.includes('INVALID_API_KEY') ||
         code.includes('MISSING_API_KEY');
-      if (isKeyRejected) {
-        log.warn('Report rejected — the API key was revoked or changed; queued', { reportId: finalReport.id, error: result.error });
-        await offlineQueue.enqueue(finalReport);
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
-        return { reportId: null, queuedOffline: true, failureKind: 'key_rejected' };
-      }
       const isQuota =
         code === 'HTTP_403' ||
         code.includes('QUOTA') ||
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
+      if (isKeyRejected || (isRateLimited && !isQuota)) {
+        log.warn('Report rejected — queued for retry', { reportId: finalReport.id, error: result.error });
+        await offlineQueue.enqueue(finalReport);
+        emit('report:failed', { reportId: finalReport.id, error: result.error });
+        pendingScreenshot = null;
+        pendingElement = null;
+        pendingProactiveTrigger = null;
+        return { reportId: null, queuedOffline: true, failureKind: isKeyRejected ? 'key_rejected' : 'rate_limited' };
+      }
       if (isQuota) {
         log.warn('Report rejected — credentials/quota', { reportId: finalReport.id, error: result.error });
         emit('report:failed', { reportId: finalReport.id, error: result.error });
@@ -1806,15 +1806,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         pendingElement = null;
         pendingProactiveTrigger = null;
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
-      }
-      if (isRateLimited) {
-        log.warn('Report rate-limited — queued for retry', { reportId: finalReport.id, error: result.error });
-        await offlineQueue.enqueue(finalReport);
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
-        return { reportId: null, queuedOffline: true, failureKind: 'rate_limited' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
       await offlineQueue.enqueue(finalReport);
