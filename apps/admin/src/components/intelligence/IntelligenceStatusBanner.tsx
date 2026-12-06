@@ -16,7 +16,6 @@ interface Props {
   refreshing?: boolean
   onGenerate?: () => void
   generating?: boolean
-  plainBanner?: boolean
 }
 
 export function IntelligenceStatusBanner({
@@ -26,21 +25,17 @@ export function IntelligenceStatusBanner({
   refreshing,
   onGenerate,
   generating,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/intelligence')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Weekly summaries are per app — choose one in the header.'
-            : 'Pick a project to generate weekly bug intelligence digests.'
+          'Weekly summaries are per app — choose one in the header.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -53,7 +48,7 @@ export function IntelligenceStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Weekly summaries need a paid plan' : 'Intelligence reports locked'}
+        title={'Weekly summaries need a paid plan'}
         subtitle={stats.topPriorityLabel}
         action={
           <Btn to="/billing" size="sm" variant="ghost">{actions.upgrade ?? 'Upgrade plan'}</Btn>
@@ -67,7 +62,7 @@ export function IntelligenceStatusBanner({
       <StatusBannerShell
         tone="brand"
         pulseDot
-        title={plainBanner ? 'Generating your weekly summary…' : `Digest generation running on ${projectLabel}`}
+        title={'Generating your weekly summary…'}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
@@ -84,7 +79,7 @@ export function IntelligenceStatusBanner({
     return (
       <StatusBannerShell
         tone="danger"
-        title={plainBanner ? 'Last summary failed to generate' : 'Last digest generation failed'}
+        title={'Last summary failed to generate'}
         subtitle={
           <span className="truncate max-w-prose" title={stats.lastJobError ?? undefined}>
             {stats.topPriorityLabel}
@@ -108,7 +103,7 @@ export function IntelligenceStatusBanner({
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No weekly summaries yet' : `No digests on ${projectLabel} yet`}
+        title={'No weekly summaries yet'}
         subtitle={stats.topPriorityLabel}
         action={
           onGenerate ? (
@@ -129,7 +124,7 @@ export function IntelligenceStatusBanner({
         // One amber line: the age and the week it covers. The subtitle
         // ("Last digest was 9 days ago — …") and the snapshot card under it
         // said the same thing twice more (round-3 sweep 2026-11-19).
-        title={`${plainBanner ? 'Summary' : 'Digest'} is ${stats.daysSinceLastDigest} days old${staleWeek ? ` · week of ${staleWeek}` : ''}`}
+        title={`${'Summary'} is ${stats.daysSinceLastDigest} days old${staleWeek ? ` · week of ${staleWeek}` : ''}`}
         action={
           onGenerate ? (
             <Btn size="sm" variant="ghost" onClick={onGenerate} loading={generating} disabled={generating}>
@@ -146,9 +141,7 @@ export function IntelligenceStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${stats.pendingFindings} upgrade suggestion${stats.pendingFindings === 1 ? '' : 's'} to review`
-            : `${stats.pendingFindings} modernization finding${stats.pendingFindings === 1 ? '' : 's'} need triage`
+          `${stats.pendingFindings} upgrade suggestion${stats.pendingFindings === 1 ? '' : 's'} to review`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -165,7 +158,7 @@ export function IntelligenceStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Weekly summaries are up to date' : `Intelligence pipeline healthy on ${projectLabel}`}
+      title={'Weekly summaries are up to date'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

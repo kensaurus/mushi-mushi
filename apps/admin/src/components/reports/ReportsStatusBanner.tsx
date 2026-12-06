@@ -25,7 +25,6 @@ interface Props {
   onTab?: (tab: ReportsTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function ReportsStatusBanner({
@@ -33,7 +32,6 @@ export function ReportsStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/reports')
   const actions = copy?.actionLabels ?? {}
@@ -44,11 +42,9 @@ export function ReportsStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project first' : 'No projects — reports inbox empty'}
+        title={'No projects — reports inbox empty'}
         subtitle={
-          plainBanner
-            ? 'Install the widget after you create an app — bugs land here automatically.'
-            : 'Create a project and install the SDK before user-felt bugs can land here.'
+          'Create a project and install the SDK before user-felt bugs can land here.'
         }
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -62,15 +58,11 @@ export function ReportsStatusBanner({
       <StatusBannerShell
         tone="brand"
         title={
-          plainBanner
-            ? 'Waiting for your first bug report'
-            : `Waiting for first report on ${projectLabel}`
+          `Waiting for first report on ${projectLabel}`
         }
         subtitle={
           stats.topPriorityLabel ??
-          (plainBanner
-            ? 'Send a test bug from Setup to confirm the widget is working.'
-            : 'Send a test report from Setup to fill the bug queue.')
+          ('Send a test report from Setup to fill the bug queue.')
         }
         action={
           <StatusBannerAction
@@ -133,9 +125,7 @@ export function ReportsStatusBanner({
       <StatusBannerShell
         tone="info"
         title={
-          plainBanner
-            ? `${stats.newUntriaged} new bug${stats.newUntriaged === 1 ? '' : 's'} to review`
-            : `${stats.newUntriaged} new report${stats.newUntriaged === 1 ? '' : 's'} awaiting triage`
+          `${stats.newUntriaged} new report${stats.newUntriaged === 1 ? '' : 's'} awaiting triage`
         }
         subtitle={
           stats.lastReportAt ? (
@@ -144,9 +134,7 @@ export function ReportsStatusBanner({
             </>
           ) : (
             stats.topPriorityLabel ??
-            (plainBanner
-              ? 'Confirm severity before sending to auto-fix.'
-              : 'Classifier scored severity — confirm before starting fixes.')
+            ('Classifier scored severity — confirm before starting fixes.')
           )
         }
         action={
@@ -171,7 +159,7 @@ export function ReportsStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Bug queue is up to date' : `Bug queue current on ${projectLabel}`}
+      title={`Bug queue current on ${projectLabel}`}
       subtitle={
         <>
           {stats.topPriorityLabel ?? `${stats.total14d} reports in 14d`}

@@ -14,7 +14,6 @@
 
 import { useMemo } from 'react'
 import { usePageData } from '../../lib/usePageData'
-import { useAdminMode } from '../../lib/mode'
 import { PageLoadError } from '../PageLoadError'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
 import { StatLine, type StatLineItem } from '../ui'
@@ -76,24 +75,13 @@ export function severityTileSparkAccent(key: SeverityKey): string {
   return SEVERITY_TRAFFIC[key].bg.replace(/^bg-/, 'text-')
 }
 
-const TILES_ADVANCED: Array<{
+const TILES: Array<{
   key: 'critical' | 'high' | 'medium' | 'low'
   label: string
   /** Number colour; null keeps the number ink. */
   accent: 'danger' | 'warn' | null
   meaning: string
 }> = [
-  { key: 'critical', label: 'Critical', accent: 'danger',
-    meaning: 'Critical reports from the window that are not fixed yet. These usually block user flow: triage first.' },
-  { key: 'high', label: 'High', accent: 'warn',
-    meaning: 'High-severity reports — broken functionality but with a workaround. Schedule a fix before next release.' },
-  { key: 'medium', label: 'Medium', accent: null,
-    meaning: 'Medium-severity reports — annoyance or polish. Batch-review at end of week.' },
-  { key: 'low', label: 'Low', accent: null,
-    meaning: 'Low-severity reports — usually visual nits or confusion. Useful signal, low individual urgency.' },
-]
-
-const TILES_PLAIN: typeof TILES_ADVANCED = [
   { key: 'critical', label: 'Critical', accent: 'danger',
     meaning: 'Bugs that block user flow — review these first.' },
   { key: 'high', label: 'High', accent: 'warn',
@@ -105,8 +93,6 @@ const TILES_PLAIN: typeof TILES_ADVANCED = [
 ]
 
 export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, windowDays = 14 }: Props) {
-  const { isAdvanced } = useAdminMode()
-  const tiles = isAdvanced ? TILES_ADVANCED : TILES_PLAIN
   const { data, loading, error, reload } = usePageData<SeverityStats>(
     `/v1/admin/reports/severity-stats?days=${windowDays}`,
     { deps: [windowDays, scope], scope },
@@ -141,7 +127,7 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
   // Only the two problem severities colour their number, and only when it is not zero.
   const VALUE_INK = { danger: 'text-danger-foreground', warn: 'text-warn-foreground' } as const
   const DOT = { critical: 'danger', high: 'warn', medium: 'medium', low: 'ok' } as const
-  const items: StatLineItem[] = tiles.map((tile) => {
+  const items: StatLineItem[] = TILES.map((tile) => {
     const isActive = activeSeverity === tile.key
     const total = data?.total ?? 0
     const count = counts[tile.key]

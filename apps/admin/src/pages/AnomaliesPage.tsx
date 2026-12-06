@@ -13,8 +13,6 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
-import { useAnomaliesUx, resolveQuickAnomaliesTab } from '../lib/anomaliesModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { useToast } from '../lib/toast'
 import { describeApiError } from '../lib/humanizeApiError'
 import { parseBoundedInt, utcInputToIso, consoleDate } from '../lib/format'
@@ -22,17 +20,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
-import {
-  Card,
-  Badge,
-  Btn,
-  Input,
-  EmptyState,
-  RelativeTime,
-  SegmentedControl,
-  FreshnessPill,
-  Tooltip,
-} from '../components/ui'
+import { Card, Badge, Btn, Input, EmptyState, RelativeTime, SegmentedControl, Tooltip } from '../components/ui'
 import { IconCheck, IconClose } from '../components/icons'
 import {
   ContainedBlock,
@@ -109,7 +97,6 @@ function resolveAnomaliesTab(value: string | null): AnomaliesTabId {
 
 export function AnomaliesPage() {
   const copy = usePageCopy('/anomalies')
-  const ux = useAnomaliesUx()
   const toast = useToast()
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
@@ -134,7 +121,6 @@ export function AnomaliesPage() {
     error: anomalyError,
     errorCode: anomalyErrorCode,
     reload: reloadAnomalies,
-    isValidating: anomaliesValidating,
   } = usePageData<{ data: AnomalyDetection[]; total: number }>(
     projectId && activeTab === 'anomalies' ? `/v1/admin/anomalies?project_id=${projectId}&limit=100` : null,
     { deps: [projectId, activeTab] },
@@ -146,7 +132,6 @@ export function AnomaliesPage() {
     error: metricsError,
     errorCode: metricsErrorCode,
     reload: reloadMetrics,
-    isValidating: metricsValidating,
   } = usePageData<{ data: MetricPoint[] }>(
     projectId && activeTab === 'metrics' ? `/v1/admin/metric-series?project_id=${projectId}` : null,
     { deps: [projectId, activeTab] },
@@ -172,16 +157,6 @@ export function AnomaliesPage() {
     reloadAnomalies()
     reloadMetrics()
   }, [reloadStats, reloadAnomalies, reloadMetrics])
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: searchParams.get('tab'),
-    activeTab: activeTab,
-    quickTab: resolveQuickAnomaliesTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const tabOptions = useMemo(
     () =>
@@ -255,19 +230,6 @@ export function AnomaliesPage() {
     return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
   }
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    !stats.hasAnyProject
-      ? 'neutral'
-      : stats.topPriority === 'open_critical'
-        ? 'danger'
-        : stats.topPriority === 'open_anomalies'
-          ? 'warn'
-          : stats.topPriority === 'no_metrics'
-            ? 'brand'
-            : stats.topPriority === 'healthy'
-              ? 'ok'
-              : 'info'
-
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-anomalies">
       <PageHeaderBar
@@ -284,41 +246,7 @@ export function AnomaliesPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Send some values from the Metrics tab, then click Check now or wait for the hourly check. Confirm a real spike or dismiss noise under its chart.'}
       >
-        {!ux.hideOverviewChrome && (
-          <>
-        <Badge
-          className={
-            bannerSeverity === 'ok'
-              ? CHIP_TONE.ok
-              : bannerSeverity === 'danger'
-                ? CHIP_TONE.danger
-                : bannerSeverity === 'warn'
-                  ? CHIP_TONE.warn
-                  : bannerSeverity === 'brand'
-                    ? CHIP_TONE.neutral
-                    : CHIP_TONE.neutral
-          }
-        >
-          {!stats.hasAnyProject
-            ? 'NO PROJECT'
-            : stats.openAnomalies > 0
-              ? `${stats.openAnomalies} OPEN`
-              : stats.metricPointCount === 0
-                ? 'NO DATA'
-                : 'NORMAL'}
-        </Badge>
-        <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} />
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || anomaliesValidating || metricsValidating}>
-          Refresh
-        </Btn>
-        {/* Without numbers there is nothing to check: the page's one first step ("Add metrics") says so. */}
-        {stats.metricPointCount > 0 && (
-          <Btn size="sm" variant="ghost" onClick={() => setActiveTab('anomalies')}>
-            Check now
-          </Btn>
-        )}
-          </>
-        )}
+        
       </PageHeaderBar>
 
       <PagePosture
@@ -327,20 +255,19 @@ export function AnomaliesPage() {
             priority: POSTURE_PRIORITY.status,
             // No metrics: the snapshot below is the page's one first step (P3).
             // The status sentence below says the same thing; the banner stands in only when it is hidden.
-            show: isAnomaliesStatusBannerCritical(stats) && stats.topPriority !== 'no_metrics' && (ux.hideAnomaliesSnapshot || !stats.hasAnyProject),
+            show: isAnomaliesStatusBannerCritical(stats) && stats.topPriority !== 'no_metrics' && (!stats.hasAnyProject),
             children: (
               <AnomaliesStatusBanner
                 stats={stats}
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideAnomaliesSnapshot,
+            show: true,
             children: (
               <AnomaliesSnapshotStrip
                 stats={stats}
@@ -372,7 +299,7 @@ export function AnomaliesPage() {
       {/* No metrics yet: the "No metric data yet" state above is the one thing on the page. The
           tabs come once a number arrives, or once you open Metrics from that state (round 3:
           Summary / Spikes / Metrics and an explainer sat under the empty state). */}
-      {!ux.hideTabs && (stats.metricPointCount > 0 || activeTab !== 'overview') && (
+      {(stats.metricPointCount > 0 || activeTab !== 'overview') && (
       <SegmentedControl<AnomaliesTabId> appearance="tabs"
         size="sm"
         scrollable

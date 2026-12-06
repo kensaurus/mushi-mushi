@@ -13,7 +13,6 @@ import '@xyflow/react/dist/style.css'
 
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
-import { useExploreUx, resolveBeginnerExploreTab, resolveQuickExploreTab } from '../lib/exploreModeUx'
 import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import {
   resolveExploreTab,
@@ -25,6 +24,7 @@ import {
   isUnderstandView,
   isMapView,
   exploreTabSearchParams,
+  resolveExploreLandingTab,
   type ExplorePrimaryTabId,
   type ExploreUnderstandView,
   type ExploreMapView,
@@ -33,17 +33,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useTheme } from '../lib/useTheme'
-import { SnapshotSectionHint,
-  SegmentedControl,
-  StatCard,
-  StatGrid,
-  FreshnessPill,
-  Badge,
-  Btn,
-  Card,
-  DetailRows,
-  DisclosurePanel,
-  type DetailRowItem, } from '../components/ui'
+import { SnapshotSectionHint, SegmentedControl, StatCard, StatGrid, Btn, Card, DetailRows, DisclosurePanel, type DetailRowItem } from '../components/ui'
 import { GraphSkeleton } from '../components/skeletons/GraphSkeleton'
 import { exploreGridLayout, EXPLORE_HEADER_H } from '../components/explore/exploreLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -200,7 +190,6 @@ const INNER_TABS = 'w-full sm:w-auto sm:ml-2 border-transparent! bg-transparent!
 
 export function ExplorePage() {
   const copy = usePageCopy('/explore')
-  const ux = useExploreUx()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlProjectId = searchParams.get('project')
@@ -217,7 +206,6 @@ export function ExplorePage() {
     loading: statsLoading,
     error: statsError,
     reload: reloadStats,
-    lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<ExploreStats>('/v1/admin/explore/stats')
   const stats = { ...EMPTY_EXPLORE_STATS, ...statsData }
@@ -295,11 +283,11 @@ export function ExplorePage() {
   // has no `?tab`, so re-checking on every render bounced every "show in
   // graph" action straight back to Ask/Summary/Search.
   useQuickstartLandingTab({
-    enabled: ux.isQuickstart || ux.isBeginner,
+    enabled: true,
     ready: !statsLoading,
     tabParam,
     activeTab,
-    quickTab: ux.isQuickstart ? resolveQuickExploreTab(stats) : resolveBeginnerExploreTab(stats),
+    quickTab: resolveExploreLandingTab(stats),
     setActiveTab,
   })
 
@@ -638,13 +626,13 @@ export function ExplorePage() {
     () =>
       // Index stays out of the switcher until it is the open section ("Open Index tab",
       // ?tab=index); hiding it then left the panel with no section selected (live e2e 2026-12-05).
-      EXPLORE_PRIMARY_TABS.filter((t) => !(ux.hideIndexTab && t.id === 'index' && primaryTab !== 'index')).map((t) => ({
+      EXPLORE_PRIMARY_TABS.filter((t) => !(t.id === 'index' && primaryTab !== 'index')).map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         // No count badges: the file and chunk counts were on the banner, the tabs and the
         // tiles at once (fresh-eyes 2026-11-18). The tiles and the banner carry them.
       })),
-    [copy?.tabLabels, ux.hideIndexTab, primaryTab],
+    [copy?.tabLabels, primaryTab],
   )
 
   const understandViewOptions = useMemo(
@@ -850,20 +838,9 @@ export function ExplorePage() {
   // Files / Symbols sits in the Map views row above (round 3: three stacked tab bars); with
   // the tabs hidden it stays here.
   const mapViewToggles =
-    ux.hideTabs || loading || exploreQuery.isValidating ? (
+    loading || exploreQuery.isValidating ? (
       <div className="flex items-center gap-2">
-        {ux.hideTabs && (
-          <SegmentedControl
-            size="sm"
-            ariaLabel="Show files or symbols"
-            value={density}
-            onChange={(v) => setDensity(v as DensityMode)}
-            options={[
-              { id: 'files', label: 'Files' },
-              { id: 'symbols', label: 'Symbols' },
-            ]}
-          />
-        )}
+        
         {(loading || exploreQuery.isValidating) && (
           <SignalChip tone="info" className="animate-pulse font-normal">
             Loading…
@@ -1045,12 +1022,7 @@ export function ExplorePage() {
           'Overview for posture. Graph/Layers for the map. Search for plain-English lookup. Index tab when debugging sweeper errors.'
         }
       >
-        {!ux.hideOverviewChrome && (
-          <FreshnessPill
-            at={statsFetchedAt ?? exploreQuery.lastFetchedAt}
-            isValidating={statsValidating || exploreQuery.isValidating}
-          />
-        )}
+        
         {projectId && <CopyRepoDigestButton projectId={projectId} fill />}
       </PageHeaderBar>
 
@@ -1064,8 +1036,8 @@ export function ExplorePage() {
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating || loading}
-                plainBanner={ux.plainBanner}
-                hideCounts={activeTab === 'overview' && !ux.hideExploreSnapshot}
+                plainBanner={true}
+                hideCounts={(activeTab === 'overview')}
                 // Phones on a map view: one line, so the canvas starts higher.
                 compact={narrow && isMapView(activeTab)}
               />
@@ -1083,7 +1055,7 @@ export function ExplorePage() {
         ]}
       />
 
-      {!ux.hideTabs && (
+      {(
         <div className="space-y-2 min-w-0">
           <SegmentedControl<ExplorePrimaryTabId> appearance="tabs"
             size="sm"
@@ -1136,7 +1108,7 @@ export function ExplorePage() {
 
       {/* Indexing off or empty: the banner above names the one next step. Four tiles of
           "0 / Not checked / Not checked / 0" under it said nothing more (audit 2026-11-21). */}
-      {!ux.hideExploreSnapshot && activeTab === 'overview' && !indexOffOrEmpty && (
+      {(activeTab === 'overview') && !indexOffOrEmpty && (
       // One level of box: the four tiles under a plain heading, not tiles in a card; no second time
       // beside the status's "indexed 14 hours ago" (round 3).
       <section aria-label="Code map at a glance" data-testid="explore-snapshot">
@@ -1182,41 +1154,7 @@ export function ExplorePage() {
 
       {activeTab === 'overview' && (
         <>
-          {!ux.hideOverviewChrome && (
-          <>
-          {stats.topPriority === 'ready' && stats.indexedFiles > 0 && (
-            <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-fg">New teammate?</p>
-                <p className="text-xs text-fg-muted mt-0.5">
-                  Start the guided tour or ask plain-English questions about the repo.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Btn size="sm" variant="primary" onClick={() => setActiveTab('tour')}>
-                  Start tour
-                </Btn>
-                <Btn size="sm" variant="ghost" onClick={() => setActiveTab('ask')}>
-                  Ask a question
-                </Btn>
-              </div>
-            </Card>
-          )}
-
-          {stats.topLanguages?.length > 0 && (
-            <Card className="p-4">
-              <p className="text-2xs font-semibold text-fg-secondary mb-2">Top languages</p>
-              <div className="flex flex-wrap gap-2">
-                {stats.topLanguages.map((lang) => (
-                  <Badge key={lang}>
-                    {lang}
-                  </Badge>
-                ))}
-              </div>
-            </Card>
-          )}
-          </>
-          )}
+          
         </>
       )}
 

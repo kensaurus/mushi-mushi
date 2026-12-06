@@ -6,6 +6,8 @@
  *          of repeating the card (fresh-eyes sweep 2026-11-18).
  */
 
+import type { LessonsStats, LessonsTabId } from '../components/lessons/LessonsStatsTypes'
+
 interface ClusterLike {
   id: string
   status: string
@@ -60,4 +62,13 @@ export function groupClusters<C extends ClusterLike>(clusters: readonly C[]): Cl
 export function groupedClustersLabel(count: number, size: number): string {
   const each = `(${size} ${size === 1 ? 'report' : 'reports'} each)`
   return size >= 3 ? `${count} patterns with no rule suggested yet ${each}` : `${count} patterns still growing ${each}`
+}
+
+/** The tab a visit with no `?tab=` opens on, from the lesson memory's state. */
+export function resolveLessonsLandingTab(stats: LessonsStats): LessonsTabId {
+  if (stats.topPriority === 'lessons_waiting' || stats.topPriority === 'critical_lessons') return 'lessons'
+  if (stats.topPriority === 'candidates_ready' || stats.topPriority === 'no_lessons') return 'clusters'
+  if (stats.activeLessons > 0) return 'lessons'
+  if (stats.readyToPromote > 0) return 'clusters'
+  return 'overview'
 }

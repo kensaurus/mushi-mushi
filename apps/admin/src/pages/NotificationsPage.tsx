@@ -15,20 +15,8 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { apiFetch } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { usePageCopy } from '../lib/copy'
-import { useNotificationsUx, resolveQuickNotificationsTab } from '../lib/notificationsModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { ReporterNotificationsToggle } from '../components/notifications/ReporterNotificationsToggle'
-import {
-  Section,
-  Badge,
-  Btn,
-  EmptyState,
-  FilterSelect,
-  LogBlock,
-  RelativeTime,
-  SegmentedControl,
-  FreshnessPill,
-} from '../components/ui'
+import { Section, Badge, Btn, EmptyState, FilterSelect, LogBlock, RelativeTime, SegmentedControl } from '../components/ui'
 import { ActionPill } from '../components/report-detail/ReportSurface'
 import { StatusPill } from '../components/signal/StatusMark'
 import { reporterLabel, reporterSetupChecks, sentRowTitle, sentCount } from '../lib/notificationsView'
@@ -52,7 +40,7 @@ import {
   type NotificationTabId,
   type ReporterNotification,
 } from '../components/notifications/types'
-import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
+import { chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 const TABS: Array<{ id: NotificationTabId; label: string; description: string }> = [
@@ -87,7 +75,6 @@ export function NotificationsPage() {
   const toast = useToast()
   const navigate = useNavigate()
   const copy = usePageCopy('/notifications')
-  const ux = useNotificationsUx()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
@@ -154,16 +141,6 @@ export function NotificationsPage() {
     },
     [searchParams, setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart && Boolean(activeProjectId),
-    ready: statsData != null,
-    tabParam: tabParam,
-    activeTab: activeTab,
-    quickTab: resolveQuickNotificationsTab(stats),
-    setActiveTab: setTab,
-  })
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -260,24 +237,6 @@ export function NotificationsPage() {
     return <PageLoadError error={error} resource="notifications" onRetry={reloadAll} />
   }
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    stats.topPriority === 'disabled'
-      ? 'warn'
-      : stats.topPriority === 'healthy' || stats.topPriority === 'unread_backlog'
-          ? 'ok'
-          : stats.topPriority === 'no_messages'
-            ? 'brand'
-            : 'neutral'
-
-  const headerBadge =
-    stats.topPriority === 'healthy' || stats.topPriority === 'unread_backlog'
-      ? 'ACTIVE'
-      : stats.topPriority === 'disabled'
-        ? 'DISABLED'
-        : stats.total === 0
-            ? 'EMPTY'
-            : 'SETUP'
-
   return (
     <div className="space-y-4" data-testid="mushi-page-notifications">
       <PageHeaderBar
@@ -301,24 +260,7 @@ export function NotificationsPage() {
           'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
         }
       >
-        {!ux.hideOverviewChrome && (
-          <>
-            <Badge
-              className={
-                bannerSeverity === 'ok'
-                  ? CHIP_TONE.ok
-                  : bannerSeverity === 'warn'
-                    ? CHIP_TONE.warn
-                    : bannerSeverity === 'brand'
-                      ? CHIP_TONE.neutral
-                      : CHIP_TONE.neutral
-              }
-            >
-              {headerBadge}
-            </Badge>
-            <FreshnessPill at={fetchedAt} isValidating={validating} />
-          </>
-        )}
+        
         {/* Refresh, filters and Mark all read work in every mode: the page
             help tells everyone to filter the Inbox. */}
         <Btn variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
@@ -332,18 +274,17 @@ export function NotificationsPage() {
             // One status row: the summary below carries the count and the action.
             // The banner only speaks when that row is hidden (quick mode) or there is no app.
             priority: POSTURE_PRIORITY.status,
-            show: !stats.hasAnyProject || ux.hideNotificationsSnapshot,
+            show: !stats.hasAnyProject,
             children: (
               <NotificationsStatusBanner
                 stats={stats}
                 onTab={setTab}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideNotificationsSnapshot,
+            show: true,
             children: (
               <NotificationsSnapshotStrip
                 stats={stats}
@@ -358,7 +299,7 @@ export function NotificationsPage() {
       />
 
       {/* Tabs above the summary: they sat under the funnel, so the page read as content first, then its own tabs. */}
-      {!ux.hideTabs && (
+      {(
       <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}

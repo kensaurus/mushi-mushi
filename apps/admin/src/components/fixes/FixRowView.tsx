@@ -11,17 +11,15 @@
 
 import { memo, useCallback, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { RelativeTime, Tooltip, PipelineStrip, Btn } from '../ui'
+import { RelativeTime, Tooltip, Btn } from '../ui'
 import { pipelineStatusLabel } from '../../lib/tokens'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
-import { ciRunStatus, fixRunStatus } from './fixRunStatus'
+import { fixRunStatus } from './fixRunStatus'
 import { isGithubUrl } from '../../lib/githubUrl'
 import { useRowFlash } from '../../lib/useRowFlash'
 import { useStaggeredAppear } from '../../lib/useStaggeredAppear'
-import { CursorAgentBadge } from './CursorAgentBadge'
-import { ClaudeAgentBadge } from './ClaudeAgentBadge'
-import { buildFixPipelineStages, fixStatusStripeClass } from './fixPipelineStages'
+import { fixStatusStripeClass } from './fixPipelineStages'
 import type { FixAttempt } from './types'
 import { credentialAdvice, failureHeadline, fixReportLabel, isSuperseded, needsAttention, supersededLabel } from '../../lib/fixReportTruth'
 import { IconChevronDown, IconChevronUp } from '../icons'
@@ -53,7 +51,6 @@ interface Props {
   isInFlight: boolean
   onToggle: () => void
   onRetry: () => void
-  compactTable?: boolean
   /** Bulk selection (console QA 92): shown when the page passes a handler. */
   selected?: boolean
   onSelectChange?: (selected: boolean) => void
@@ -69,8 +66,6 @@ function useFixRowModel(fix: FixAttempt) {
   const superseded = isSuperseded(fix)
   const stopped = needsAttention(fix)
   return {
-    ci: ciRunStatus(fix),
-    stages: buildFixPipelineStages(fix),
     stripe: fixStatusStripeClass(fix),
     agentShort: AGENT_LABEL[fix.agent] ?? fix.agent,
     superseded,
@@ -270,28 +265,6 @@ function FixRowReport({
   )
 }
 
-/** The agent's own link and the CI state. */
-function FixRowCi({ fix, model }: { fix: FixAttempt; model: FixRowModel }) {
-  return (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      {fix.agent === 'cursor_cloud' && fix.cursor_agent_id && (
-        <CursorAgentBadge agentId={fix.cursor_agent_id} />
-      )}
-      {fix.agent === 'claude_code_agent' && (
-        <ClaudeAgentBadge
-          workflowRunUrl={fix.claude_workflow_run_url}
-          isRunning={fix.status === 'running' || fix.status === 'queued'}
-        />
-      )}
-      {model.ci ? (
-        <StatusPill status={model.ci.status} label={model.ci.label} />
-      ) : (
-        <span className="text-3xs text-fg-faint">—</span>
-      )}
-    </div>
-  )
-}
-
 /** One action per row (ADR 0069), then the open/close chevron. */
 function FixRowActions({
   fix,
@@ -365,7 +338,6 @@ function FixRowViewInner({
   isInFlight,
   onToggle,
   onRetry,
-  compactTable = false,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -403,16 +375,8 @@ function FixRowViewInner({
       <td className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 align-middle min-w-0 overflow-hidden`}>
         <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle={false} />
       </td>
-      {!compactTable ? (
-        <td className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 align-middle whitespace-nowrap`}>
-          <PipelineStrip stages={model.stages} compact />
-        </td>
-      ) : null}
-      {!compactTable ? (
-        <td className={`${FIXES_TABLE_COL.ci} ${TABLE_CELL.pxMeta} py-2 align-middle hidden md:table-cell`}>
-          <FixRowCi fix={fix} model={model} />
-        </td>
-      ) : null}
+      
+      
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
         <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" />
       </td>
@@ -445,7 +409,6 @@ function FixRowCardInner({
   isInFlight,
   onToggle,
   onRetry,
-  compactTable = false,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -493,12 +456,7 @@ function FixRowCardInner({
             </div>
           </div>
           <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle />
-          {!compactTable ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <PipelineStrip stages={model.stages} compact />
-              <FixRowCi fix={fix} model={model} />
-            </div>
-          ) : null}
+          
         </div>
       </div>
       {isExpanded && children ? <div className="min-w-0">{children}</div> : null}

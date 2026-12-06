@@ -46,14 +46,9 @@ import { HeroPulseHealth, HeroSearch } from '../components/illustrations/HeroIll
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
-import { useHealthUx, resolveQuickHealthTab } from '../lib/healthModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { ADMIN_ONLY_HINT } from '../lib/orgPermissions'
 import { fallbackRateDetail, latencyDetail } from '../lib/statTooltips/health'
-import { PageHero } from '../components/PageHero'
-import type { OperatorTraceLine } from '../components/hero-flow/operatorTrace'
-import { useNextBestAction } from '../lib/useNextBestAction'
 import { markJudgeBatchSeen } from '../lib/judgeFreshness'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -195,7 +190,6 @@ function HealthPageContent() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/health')
-  const ux = useHealthUx()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const activeTab = resolveHealthTab(tabParam)
@@ -224,17 +218,6 @@ function HealthPageContent() {
     },
     [setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    // A status shortcut (?status=) picks a tab too, so it counts as a deep link.
-    tabParam: tabParam ?? searchParams.get('status'),
-    activeTab: activeTab,
-    quickTab: resolveQuickHealthTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const llmQuery = usePageData<LlmHealth>(`/v1/admin/health/llm?window=${window}`, { deps: [window] })
   const cronQuery = usePageData<CronHealth>('/v1/admin/health/cron')
@@ -404,12 +387,6 @@ function HealthPageContent() {
     ],
   })
 
-  const healthAction = useNextBestAction({
-    scope: 'health',
-    redCount: stats.redCount,
-    amberCount: stats.amberCount,
-  })
-
   const sectionCounts = useMemo<Partial<Record<HealthSection, number>>>(
     () => ({
       cron: stats.cronErrorCount > 0 ? stats.cronErrorCount : undefined,
@@ -422,7 +399,7 @@ function HealthPageContent() {
   // the page title once it renders (ADR 0066), above the content until then.
   const withBar = (node: ReactNode) => (
     <div className="flex w-full min-w-0 flex-col gap-3">
-      <PageHeaderTabsProvider tabs={ux.hideTabs ? null : <HealthSectionsBar tabLabels={tabLabels} counts={sectionCounts} />}>
+      <PageHeaderTabsProvider tabs={<HealthSectionsBar tabLabels={tabLabels} counts={sectionCounts} />}>
         {node}
       </PageHeaderTabsProvider>
     </div>
@@ -465,29 +442,10 @@ function HealthPageContent() {
   }
 
   const fallbackPct = ((llm.fallbackRate ?? 0) * 100).toFixed(1)
-  const errorPct = ((llm.errorRate ?? 0) * 100).toFixed(1)
   const byFunction = llm.byFunction ?? {}
   const byModel = llm.byModel ?? {}
   const fnNames = Object.keys(byFunction).sort()
-
-  const healthSeverity: 'ok' | 'warn' | 'crit' | 'neutral' =
-    stats.redCount > 0 ? 'crit' : stats.amberCount > 0 ? 'warn' : 'ok'
-  const lastLlmCall = llm.recent?.[0]
-
-  const healthDebugLines: OperatorTraceLine[] = [
-    { level: 'debug', source: 'window', message: `telemetry window=${window}` },
-    { level: stats.redCount > 0 ? 'error' : 'info', source: 'probes', message: `red=${stats.redCount} amber=${stats.amberCount}` },
-    ...(lastLlmCall
-      ? [{ level: 'info' as const, source: 'llm.last', message: `${lastLlmCall.function_name} · ${lastLlmCall.used_model}`, ts: lastLlmCall.created_at }]
-      : []),
-  ]
-
-  // A failed or overdue job, and a failing share of AI calls, lead the status line below with
-  // their one button ("Run now", "See failed calls"); the cards that said them again are gone
-  // (console UX overhaul, 2026-11-19).
-  // Quick mode hides the strip, but never while it carries a problem and its button.
-  const leadProblem = lead.sentence != null
-  const showStrip = !ux.hideHealthSnapshot || leadProblem
+  const showStrip = true
   const jobMarks = jobSummary ? jobSummary.marks : cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
   const recommendedAction = (() => {
     if (llm.totalCalls === 0) {
@@ -511,7 +469,6 @@ function HealthPageContent() {
       <PageHeaderBar
         title={copy?.title ?? 'Mushi Mushi health'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-        withPageHero={!ux.hideOverviewChrome}
 
         helpTitle={copy?.help?.title ?? 'About Mushi Mushi health'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Live operational dashboard showing every LLM call routed by Mushi Mushi (Anthropic primary, OpenAI fallback) and every scheduled job (judge, intelligence, retention). Each event is written to a telemetry table and streamed here via Supabase Realtime.'}
@@ -564,7 +521,6 @@ function HealthPageContent() {
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating || llmQuery.isValidating || cronQuery.isValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
@@ -604,60 +560,7 @@ function HealthPageContent() {
         ]}
       />
 
-      {activeTab === 'overview' && !ux.hideOverviewChrome && (
-        <>
-          <PageHero
-            scope="health"
-            title={copy?.title ?? 'Mushi Mushi health'}
-            kicker="Pipeline vitals"
-            decide={{
-              label: verdict,
-              metric: `${llm.totalCalls} calls · ${errorPct}% err`,
-              summary: stats.redCount > 0
-                ? `${stats.redCount} red probe${stats.redCount === 1 ? '' : 's'} — blocking the pipeline. Act now.`
-                : stats.amberCount > 0
-                  ? `${stats.amberCount} amber probe${stats.amberCount === 1 ? '' : 's'} — fallbacks or slow jobs, not yet blocking.`
-                  : `Fallback rate ${fallbackPct}% · avg ${Math.round(llm.avgLatencyMs)}ms (${window}).`,
-              severity: healthSeverity,
-              anchor: 'health:decide',
-              evidence: {
-                kind: 'metric-breakdown',
-                whyNow: stats.redCount > 0
-                  ? `${stats.redCount} red probe${stats.redCount === 1 ? '' : 's'} are blocking the pipeline — error rate ${errorPct}% exceeds the 5% threshold.`
-                  : `Pipeline is nominal: ${errorPct}% errors · ${fallbackPct}% fallbacks · ${Math.round(llm.avgLatencyMs)}ms avg latency.`,
-                items: [
-                  { label: 'Total calls', value: llm.totalCalls, tone: 'neutral' },
-                  { label: 'Error rate', value: `${errorPct}%`, tone: llm.errorRate > 0.05 ? 'crit' : llm.errorRate > 0 ? 'warn' : 'ok' },
-                  { label: 'Fallback rate', value: `${fallbackPct}%`, tone: llm.fallbackRate > 0.1 ? 'crit' : llm.fallbackRate > 0 ? 'warn' : 'ok' },
-                  { label: 'Avg latency', value: `${Math.round(llm.avgLatencyMs)}ms`, tone: 'neutral' },
-                ],
-              },
-              debugLines: healthDebugLines,
-            }}
-            act={healthAction}
-            actAnchor="health:act"
-            actEvidence={healthAction ? { kind: 'rule-trace', why: healthAction.reason ?? healthAction.title, threshold: stats.redCount > 0 ? 'errorRate > 5% or probes failing' : undefined } : undefined}
-            verify={{
-              label: lastLlmCall ? `Last LLM call · ${lastLlmCall.used_model}` : 'Awaiting first call',
-              detail: lastLlmCall
-                ? `${lastLlmCall.function_name} · ${new Date(lastLlmCall.created_at).toISOString().slice(11, 19)}Z`
-                : '—',
-              to: lastLlmCall?.report_id ? `/reports/${lastLlmCall.report_id}` : '/reports',
-              secondaryTo: '/audit',
-              secondaryLabel: 'Open audit log',
-              anchor: 'health:verify',
-              evidence: lastLlmCall ? {
-                kind: 'last-event',
-                at: lastLlmCall.created_at,
-                by: lastLlmCall.used_model ?? 'unknown',
-                payloadSummary: lastLlmCall.function_name ?? 'llm call',
-                status: lastLlmCall.status === 'success' ? 'ok' : 'warn',
-              } : undefined,
-            }}
-          />
-
-        </>
-      )}
+      
 
       {activeTab === 'llm' && (
         <>

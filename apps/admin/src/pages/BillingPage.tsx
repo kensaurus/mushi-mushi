@@ -27,10 +27,7 @@ import { useAuth } from '../lib/auth'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { useBillingUx, resolveQuickBillingTab } from '../lib/billingModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { describeBillingError } from '../lib/billingErrors'
-import { formatPlanQuotaChip } from '../lib/billingUsageForecast'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { trackAdHoc } from '../lib/track'
@@ -41,7 +38,6 @@ import { BillingSeatFaqCallout } from '../components/billing/BillingSeatFaqCallo
 import { useActivePlan } from '../lib/useActivePlan'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { EMPTY_MEMBERS_STATS, type MembersStats } from '../components/members/types'
-import { BillingPlanReadout } from '../components/billing/BillingPlanReadout'
 import {
   EMPTY_BILLING_STATS,
   type BillingStats,
@@ -53,17 +49,7 @@ import { BillingSupportPanel } from '../components/billing/BillingSupportPanel'
 import { ChangePlanDialog, type ChangePlanTarget } from '../components/billing/ChangePlanDialog'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import {
-  Card,
-  EmptyState,
-  SegmentedControl,
-} from '../components/ui'
-import {
-  ActionPill,
-  ActionPillRow,
-  ContainedBlock,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
+import { EmptyState, SegmentedControl } from '../components/ui'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PlanComparisonTable } from '../components/billing/PlanComparisonTable'
 import { PageLoadError } from '../components/PageLoadError'
@@ -92,7 +78,6 @@ function isBillingTabId(value: string | null): value is BillingTabId {
 
 export function BillingPage() {
   const copy = usePageCopy('/billing')
-  const ux = useBillingUx()
   const toast = useToast()
   const { user } = useAuth()
   const activeProjectId = useActiveProjectId()
@@ -167,16 +152,6 @@ export function BillingPage() {
     },
     [searchParams, setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsQuery.loading,
-    tabParam: param,
-    activeTab: activeTab,
-    quickTab: resolveQuickBillingTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const criticalCount =
     (stats.projectCount === 0 ? 1 : 0) +
@@ -313,19 +288,7 @@ export function BillingPage() {
           'Overview shows your project card with usage + invoices. Plans compares tiers. Support opens a ticket. Upgrade starts Stripe Checkout; Manage opens the customer portal.'
         }
       >
-        {!ux.hideOverviewChrome && (
-        <SignalChip tone="neutral" className="tabular-nums">
-          {formatPlanQuotaChip(
-            stats.planDisplayName,
-            stats.diagnosesLimit,
-            // The retired Hobby plan has no explicit report limit on stats: the free quota is it.
-            stats.reportsLimit ??
-              (stats.planId === 'hobby'
-                ? billing?.free_limit_reports_per_month ?? stats.freeLimitReports
-                : null),
-          )}
-        </SignalChip>
-        )}
+        
       </PageHeaderBar>
 
       <PagePosture
@@ -338,13 +301,12 @@ export function BillingPage() {
                 onManage={activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
                 onUpgrade={activeProject && activeProject.billing_mode !== 'complimentary' ? triggerUpgrade : undefined}
                 onTab={setActiveTab}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideBillingSnapshot,
+            show: true,
             children: (
               <BillingSnapshotStrip
                 stats={stats}
@@ -376,7 +338,7 @@ export function BillingPage() {
         />
       )}
 
-      {!ux.hideTabs && (
+      {(
       // The same tab strip as the Team views above and AI spend.
       <SegmentedControl appearance="tabs"
         value={activeTab}
@@ -389,95 +351,11 @@ export function BillingPage() {
       />
       )}
 
-      {activeTab === 'overview' && !ux.hideOverviewChrome ? (
-        <BillingPlanReadout
-          planName={stats.planDisplayName}
-          planSlug={stats.planId}
-          stripePortalUrl={null}
-          diagnosesUsed={
-            (stats as unknown as { diagnosesUsed?: number | null }).diagnosesUsed ?? null
-          }
-          diagnosesLimit={
-            (stats as unknown as { diagnosesLimit?: number | null }).diagnosesLimit ?? null
-          }
-          fetchedAt={statsQuery.lastFetchedAt}
-          isValidating={statsQuery.isValidating}
-        />
-      ) : null}
+      
 
-      {!ux.hideOverviewChrome &&
-        (stats.overQuota ||
-          stats.approachingQuota ||
-          (stats as unknown as { overDiagnosisQuota?: boolean }).overDiagnosisQuota ||
-          (stats as unknown as { approachingDiagnosisQuota?: boolean }).approachingDiagnosisQuota ||
-          stats.pastDueProjects > 0 ||
-          stats.unpaidProjects > 0 ||
-          (stats.hasStripeCustomer && !stats.paymentOk) ||
-          stats.cancelAtPeriodEnd) && (
-        <Card
-          className={`space-y-3 p-4 ${
-            stats.overQuota ||
-            (stats as unknown as { overDiagnosisQuota?: boolean }).overDiagnosisQuota ||
-            stats.pastDueProjects > 0 || stats.unpaidProjects > 0 || !stats.paymentOk
-              ? 'border-danger/40 bg-surface-raised'
-              : 'border-warn/40 bg-surface-raised'
-          }`}
-        >
-          <SignalChip
-            tone={
-              stats.overQuota ||
-              (stats as unknown as { overDiagnosisQuota?: boolean }).overDiagnosisQuota ||
-              stats.pastDueProjects > 0 || stats.unpaidProjects > 0
-                ? 'danger'
-                : 'warn'
-            }
-          >
-            Needs attention
-          </SignalChip>
-          <ContainedBlock tone="warn">
-            <p className="text-xs font-medium leading-snug text-fg">
-              {(stats as unknown as { overDiagnosisQuota?: boolean }).overDiagnosisQuota
-                ? (() => {
-                    const s = stats as unknown as { diagnosesUsed: number; diagnosesLimit: number | null }
-                    return `Diagnosis quota reached — ${s.diagnosesUsed.toLocaleString()} of ${s.diagnosesLimit?.toLocaleString() ?? '?'} diagnoses used. New bug reports are still captured; plain-English reads resume next billing cycle or on upgrade.`
-                  })()
-                : stats.overQuota
-                  ? `Over quota — ${stats.reportsUsed.toLocaleString()} reports this period${stats.reportsLimit != null ? ` (limit ${stats.reportsLimit.toLocaleString()})` : ''}.`
-                  : stats.pastDueProjects > 0
-                    ? `${stats.pastDueProjects} project${stats.pastDueProjects === 1 ? '' : 's'} past due — update payment method.`
-                    : stats.unpaidProjects > 0
-                      ? `${stats.unpaidProjects} unpaid invoice${stats.unpaidProjects === 1 ? '' : 's'} need settlement.`
-                      : (stats as unknown as { approachingDiagnosisQuota?: boolean }).approachingDiagnosisQuota
-                        ? `Approaching quota — ${(stats as unknown as { diagnosesUsagePct: number }).diagnosesUsagePct ?? 0}% of monthly diagnoses used.`
-                        : stats.approachingQuota
-                          ? `Approaching quota — ${stats.usagePct ?? 0}% of monthly reports used.`
-                          : stats.cancelAtPeriodEnd
-                            ? 'Subscription cancels at period end — renew to keep Pro features.'
-                            : 'Payment method needs attention — open the billing portal.'}
-            </p>
-          </ContainedBlock>
-          <ActionPillRow>
-            {activeProject?.customer?.stripe_customer_id ? (
-              <ActionPill onClick={() => void triggerManage()} tone="brand">
-                Manage billing →
-              </ActionPill>
-            ) : (
-              <ActionPill onClick={() => activeProject && void triggerUpgrade()} tone="brand">
-                Upgrade plan →
-              </ActionPill>
-            )}
-            <ActionPill onClick={() => setActiveTab('plans')} tone="neutral">
-              Compare plans
-            </ActionPill>
-          </ActionPillRow>
-        </Card>
-      )}
+      
 
-      {ux.hideBillingSnapshot && (
-        <ContainedBlock tone="muted" className="mb-1">
-          <p className="text-2xs leading-relaxed text-fg-muted">{activeTabMeta.description}</p>
-        </ContainedBlock>
-      )}
+      
 
       <div
         role="tabpanel"
@@ -503,7 +381,6 @@ export function BillingPage() {
             setup={setup}
             // One source per number: the team meters own the quota, and the
             // cards' seat entitlement reads the Seats meter's limit.
-            quotaInStrip={!ux.hideBillingSnapshot}
             seatLimit={seatLimit}
             seatLimitKnown={membersStatsQuery.data != null}
           />

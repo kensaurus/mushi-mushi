@@ -13,7 +13,6 @@ interface Props {
   onTab?: (tab: LessonsTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
   /** The viewer is a project owner or admin, so the waiting lessons wait for them. */
   canApprove?: boolean
 }
@@ -30,20 +29,17 @@ export function lessonsWaitingTitle(n: number, canApprove: boolean): string {
     : `${head} for an owner or admin to approve ${them} before agents can use ${them}.`
 }
 
-export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, canApprove = false }: Props) {
+export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canApprove = false }: Props) {
   const copy = usePageCopy('/lessons')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Mistake memory is per app — choose one in the header.'
-            : 'Pick a project to view mistake clusters and promoted lessons.'
+          'Mistake memory is per app — choose one in the header.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -56,7 +52,7 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, plain
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No lesson memory yet' : `No lesson memory on ${projectLabel}`}
+        title={'No lesson memory yet'}
         subtitle={stats.topPriorityLabel}
         action={
           <Btn to="/reports" size="sm" variant="ghost">{actions.reports ?? 'Open Reports'}</Btn>
@@ -135,7 +131,7 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, plain
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Lesson memory active' : `Lesson memory active on ${projectLabel}`}
+      title={'Lesson memory active'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

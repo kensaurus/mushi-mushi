@@ -34,8 +34,6 @@ import { useCreateProject } from '../lib/useCreateProject'
 import { useUpdateProject } from '../lib/useUpdateProject'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useActiveOrgId, type OrganizationSummary } from '../components/OrgSwitcher'
-import { useAdminMode } from '../lib/mode'
-import { ProjectsPageHero } from '../components/projects/ProjectsPageHero'
 import { RevokeKeyReasonField, revokeKeyInit } from '../components/projects/RevokeKeyReason'
 import { type CreatedProjectInfo } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
@@ -114,7 +112,6 @@ export function ProjectsPage() {
   const copy = usePageCopy('/projects')
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
-  const { isAdvanced } = useAdminMode()
 
   const tabParam = searchParams.get('tab')
   const activeTab: ProjectsTabId = resolveProjectsTab(tabParam)
@@ -653,7 +650,7 @@ export function ProjectsPage() {
         </Btn>
       </PageHeaderBar>
 
-      {isAdvanced && <ProjectsPageHero stats={stats} />}
+      
 
       <PagePosture
         slots={[
@@ -749,7 +746,7 @@ export function ProjectsPage() {
               }
             />
             </div>
-          ) : stats.topPriority === 'healthy' && !isAdvanced ? (
+          ) : stats.topPriority === 'healthy' ? (
             <RecommendedAction
               tone="success"
               title={projectsAllClearCopy(stats).title}

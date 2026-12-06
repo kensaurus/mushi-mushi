@@ -13,10 +13,9 @@ interface Props {
   onTab?: (tab: IterateTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
-export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false }: Props) {
+export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Props) {
   const copy = usePageCopy('/iterate')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'workspace'
@@ -25,11 +24,9 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing, plain
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Page improvement runs are per app — choose one in the header.'
-            : 'Pick an app to start an improvement run.'
+          'Page improvement runs are per app — choose one in the header.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -44,9 +41,7 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         tone="warn"
         pulseDot
         title={
-          plainBanner
-            ? `${stats.running} improvement run${stats.running === 1 ? '' : 's'} in progress`
-            : `${stats.running} run${stats.running === 1 ? '' : 's'} running on ${projectLabel}`
+          `${stats.running} improvement run${stats.running === 1 ? '' : 's'} in progress`
         }
         subtitle={stats.topPriorityLabel}
         action={

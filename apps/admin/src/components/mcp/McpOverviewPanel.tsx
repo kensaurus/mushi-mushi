@@ -19,8 +19,6 @@ export interface McpOverviewPanelProps {
   keys: McpKeyRow[] | null
   onOpenExamples: () => void
   onOpenSetup: () => void
-  /** The page status above already says no editor has called: skip the empty card. */
-  hideEmptyEditors?: boolean
   /** The banner above already gives the key mix: keep only the Manage keys link. */
   keyMixShown?: boolean
 }
@@ -33,7 +31,6 @@ export function McpOverviewPanel({
   keys,
   onOpenExamples,
   onOpenSetup,
-  hideEmptyEditors = false,
   keyMixShown = false,
 }: McpOverviewPanelProps) {
   const editors = connectedEditors(keys ?? [])
@@ -43,7 +40,7 @@ export function McpOverviewPanel({
     formatRelative,
     (iso) => consoleDate(iso, { time: true }),
   )
-  const showEditors = !(hideEmptyEditors && keys != null && editors.length === 0)
+  const showEditors = !((keys != null) && editors.length === 0)
   return (
     <div className="space-y-4">
       {showEditors && (

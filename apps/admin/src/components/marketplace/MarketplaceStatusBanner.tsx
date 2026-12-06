@@ -14,7 +14,6 @@ interface Props {
   onTab?: (tab: MarketplaceTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 function tabFromPath(path: string | null): MarketplaceTabId | null {
@@ -30,17 +29,15 @@ export function MarketplaceStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/marketplace')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'active project'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle="Plugin installs and delivery logs are scoped to the active project."
       />
     )
@@ -50,7 +47,7 @@ export function MarketplaceStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Plugins need Builder' : 'Plugins need Builder or higher'}
+        title={'Plugins need Builder'}
         subtitle="Browse the catalog read-only — installing webhook plugins needs the plugins entitlement."
         action={
           <Btn to="/billing" size="sm" variant="ghost">{actions.plans ?? 'View plans'}</Btn>
@@ -68,9 +65,7 @@ export function MarketplaceStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.deliveriesFailed} webhook failure${stats.deliveriesFailed === 1 ? '' : 's'} (7d)`
-            : `${stats.deliveriesFailed} failed deliver${stats.deliveriesFailed === 1 ? 'y' : 'ies'} (7d)`
+          `${stats.deliveriesFailed} webhook failure${stats.deliveriesFailed === 1 ? '' : 's'} (7d)`
         }
         subtitle={label}
         action={
@@ -103,7 +98,7 @@ export function MarketplaceStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No plugins installed yet' : `No plugins installed on ${projectLabel}`}
+        title={'No plugins installed yet'}
         subtitle={label}
         action={
           onTab ? (
@@ -119,7 +114,7 @@ export function MarketplaceStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Plugins delivering' : `Plugins delivering on ${projectLabel}`}
+      title={'Plugins delivering'}
       subtitle={label}
       action={
         onRefresh ? (

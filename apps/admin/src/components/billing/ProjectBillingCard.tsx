@@ -3,13 +3,7 @@
  */
 
 import React from 'react'
-import {
-  Card,
-  Btn,
-  Badge,
-  RelativeTime,
-  SegmentedControl,
-} from '../ui'
+import { Card, Btn, Badge, SegmentedControl } from '../ui'
 import { ContainedBlock, InlineProof, SignalChip } from '../report-detail/ReportSurface'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { ConfigHelp } from '../ConfigHelp'
@@ -34,11 +28,6 @@ export interface ProjectBillingCardProps {
   onPickPlan: (planId: string, billingInterval: 'monthly' | 'annual') => void
   onManage: () => void
   onReload?: () => void
-  /**
-   * The team meters at the top of the page already show the diagnoses quota,
-   * its % and its reset: the card does not draw them again.
-   */
-  quotaInStrip?: boolean
   /** The seat limit the Seats meter uses (members stats), for the entitlements. */
   seatLimit?: number | null
   /** seatLimit came from members stats, where null means no limit. */
@@ -54,7 +43,6 @@ export function ProjectBillingCard({
   onPickPlan,
   onManage,
   onReload,
-  quotaInStrip = false,
   seatLimit = null,
   seatLimitKnown = false,
 }: ProjectBillingCardProps) {
@@ -156,11 +144,7 @@ export function ProjectBillingCard({
           </div>
           {/* The team meters above already say when the quota resets: the
               period end showed a third time here (review 2026-11-18). */}
-          {!quotaInStrip && project.subscription?.current_period_end && (
-            <InlineProof className="mt-1 border-0 bg-transparent px-0 py-0">
-              Period ends <RelativeTime value={project.subscription.current_period_end} />
-            </InlineProof>
-          )}
+          
           <p className="mt-1 text-2xs text-fg-muted">
             Team plan: it covers every app in this team, and the diagnoses and spend cap are shared.
           </p>
@@ -220,7 +204,6 @@ export function ProjectBillingCard({
         diagnosesUsed={project.diagnoses_used ?? null}
         diagnosesLimit={project.limit_diagnoses ?? null}
         complimentary={isComplimentary}
-        quotaInStrip={quotaInStrip}
         appName={project.project_name}
         projectId={project.project_id}
       />

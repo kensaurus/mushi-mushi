@@ -17,7 +17,7 @@
  *          (useSentryConnectionQuery), not only the saved DSN.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
 import { Btn, Card, PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from '../components/ui';
@@ -66,11 +66,6 @@ import { NextStep } from '../components/NextStep';
 import { useActiveProjectId } from '../components/ProjectSwitcher';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
-import {
-  useSettingsUx,
-  resolveQuickSettingsTab,
-  shouldResolveQuickSettingsTab,
-} from '../lib/settingsModeUx';
 import { usePublishPageContext } from '../lib/pageContext';
 import { usePageData } from '../lib/usePageData';
 import { usePersistentState } from '../lib/usePersistentState';
@@ -120,7 +115,6 @@ function SettingsPageBody({
   const location = useLocation();
   const navigate = useNavigate();
   const copy = usePageCopy('/settings');
-  const ux = useSettingsUx();
   const activeProjectId = useActiveProjectId();
   // Pull request review, verified merge, CI cost and CI policy are four long
   // cards most people never change; on a ~2,600-word General tab they wait
@@ -143,9 +137,7 @@ function SettingsPageBody({
     validate: isStoredSettingsTab,
   });
   const param = searchParams.get('tab');
-  // Quick mode hides the tab strip, so a remembered tab could strand you on
-  // it; there the link or Quick mode's own pick decides.
-  const rememberedTab = ux.hideTabs ? null : (resolveSettingsTab(storedTab)?.tab ?? null);
+  const rememberedTab = resolveSettingsTab(storedTab)?.tab ?? null;
   const active: SettingsTabId = resolveSettingsTab(param)?.tab ?? rememberedTab ?? 'general';
 
   // An old id in the link (?tab=health) shows the right tab straight away;
@@ -213,39 +205,12 @@ function SettingsPageBody({
     [searchParams, setSearchParams, setStoredTab],
   );
 
-  // Quick mode picks a starting tab when no link says which one to show.
-  // It waits for the saved-keys list and the shared Sentry verdict, so it
-  // picks from the same facts the banner shows.
-  // It picks once per visit: after that, a tab the user opens stays open.
   const poolPending = byokEnabled && pool.loading && !pool.data;
   // Scroll to a #section (#firecrawl, #key-supabase, …) once the panels that
   // hold those ids can render: the AI keys rows wait for the saved-keys list.
   // General's lower cards mount only once its settings land, so a link to one
   // of them waits for that or it scrolls before the card exists.
   useScrollToHash(Boolean(statsData) && !entitlementsLoading && !poolPending && (active !== 'general' || generalLoaded));
-  const quickPicked = useRef(false);
-  useEffect(() => {
-    if (!ux.isQuickstart || !activeProjectId || statsLoading || poolPending || !sentryConn.settled || quickPicked.current) return;
-    quickPicked.current = true;
-    if (!shouldResolveQuickSettingsTab(param) || rememberedTab !== null) return;
-    const quickTab = resolveQuickSettingsTab(stats, keySummary, hasAnthropicKey, byokEnabled, sentryConn.view);
-    if (active !== quickTab) setActive(quickTab);
-  }, [
-    ux.isQuickstart,
-    activeProjectId,
-    statsLoading,
-    poolPending,
-    stats,
-    keySummary,
-    hasAnthropicKey,
-    byokEnabled,
-    sentryConn.settled,
-    sentryConn.view,
-    active,
-    param,
-    rememberedTab,
-    setActive,
-  ]);
 
   // Same count as the banner title (keysNeedingAction): every key row that asks for something.
   const keyProblems = keySummary ? keysNeedingAction(keySummary) : 0;
@@ -335,7 +300,6 @@ function SettingsPageBody({
                 hasAnthropicKey={hasAnthropicKey}
                 sentry={sentryConn.view}
                 onTab={setActive}
-                plainBanner={ux.plainBanner}
                 branchPatternInvalid={branchPatternInvalid}
                 onFixBranch={() => document.getElementById('fix-branch')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
               />
@@ -344,7 +308,7 @@ function SettingsPageBody({
         ]}
       />
 
-      {!ux.hideTabs && (
+      {(
         // On a phone the strip scrolls: no raw scrollbar, and the right edge
         // fades so a clipped "SDK & co…" reads as more tabs, not a cut word.
         <div

@@ -21,20 +21,8 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import {
-  ErrorAlert,
-  EmptyState,
-  Btn,
-  Card,
-  CodeValue,
-  DefinitionChips,
-  DisclosurePanel,
-  RelativeTime,
-  SegmentedControl,
-  FreshnessPill,
-  type DefinitionChipItem, } from '../components/ui'
+import { ErrorAlert, EmptyState, Btn, Card, CodeValue, DefinitionChips, DisclosurePanel, RelativeTime, SegmentedControl, type DefinitionChipItem } from '../components/ui'
 import { usePageCopy } from '../lib/copy'
-import { useRepoUx } from '../lib/repoModeUx'
 import { FixGitGraph, type FixTimelineEvent } from '../components/FixGitGraph'
 import { useRealtimeReload } from '../lib/realtime'
 import { pluralize, pluralizeWithCount } from '../lib/format'
@@ -238,7 +226,6 @@ export function RepoPage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/repo')
-  const ux = useRepoUx()
 
   const activeTab = resolveRepoTab(searchParams.get('tab'))
 
@@ -563,7 +550,7 @@ export function RepoPage() {
         ].join('\n')}
       >
         {/* The status line carries "Updated"; the header shows it only when that line is hidden. */}
-        {ux.hideRepoSnapshot ? <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} /> : null}
+        
         {(counts.branches ?? counts.total) > 0 && (
           <span className="text-2xs text-fg-faint whitespace-nowrap tabular-nums" title="Branches Mushi Mushi pushed for fixes">
             {pluralizeWithCount(counts.branches ?? counts.total, 'fix branch', 'fix branches')}
@@ -588,7 +575,6 @@ export function RepoPage() {
                 onTab={setActiveTab}
                 onRefresh={reload}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
@@ -596,7 +582,7 @@ export function RepoPage() {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             // Clean up's own blocker (a missing token) is its status; "1 PR ready to merge" above it
             // pointed at another tab (round 3).
-            show: !ux.hideRepoSnapshot && activeTab !== 'cleanup',
+            show: (activeTab !== 'cleanup'),
             children: (
               <RepoSnapshotStrip
                 stats={repoStats}
@@ -611,7 +597,7 @@ export function RepoPage() {
         ]}
       />
 
-      {!ux.hideTabs && (
+      {(
       <SegmentedControl<RepoTabId> appearance="tabs"
         ariaLabel="Repo sections"
         value={activeTab}

@@ -66,20 +66,12 @@ import {
 } from '../components/graph/types'
 import { GraphWorkspaceReadout } from '../components/graph/GraphWorkspaceReadout'
 import { planGraphSnapshot } from '../components/graph/graphSnapshot'
-import {
-  ActionPill,
-  ActionPillRow,
-  ContainedBlock,
-  InlineProof,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
+import { ActionPill, ContainedBlock, InlineProof, SignalChip } from '../components/report-detail/ReportSurface'
 import {
   EMPTY_GRAPH_STATS,
   type GraphStats,
   type GraphTabId,
 } from '../components/graph/GraphStatsTypes'
-import { useGraphUx, resolveQuickGraphTab } from '../lib/graphModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import {
   edgesDetail,
   edgesTooltip,
@@ -134,7 +126,6 @@ export function GraphPage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/graph')
-  const ux = useGraphUx()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const activeTab = resolveGraphTab(tabParam)
@@ -159,16 +150,6 @@ export function GraphPage() {
     },
     [searchParams, setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: tabParam,
-    activeTab: activeTab,
-    quickTab: resolveQuickGraphTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const nodesQuery = usePageData<{ nodes: GraphNode[]; total?: number }>('/v1/admin/graph/nodes')
   const edgesQuery = usePageData<{ edges: GraphEdge[]; total?: number }>('/v1/admin/graph/edges')
@@ -675,7 +656,6 @@ export function GraphPage() {
                 onTab={setActiveTab}
                 onRefresh={reloadGraph}
                 refreshing={statsValidating || loading}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
@@ -696,7 +676,7 @@ export function GraphPage() {
       {/* The clusters as a named list first; the map below is the second view (journeys 2026-10-27). */}
       {activeTab !== 'backend' && <BugClusterList />}
 
-      {!ux.hideTabs && (
+      {(
         <SegmentedControl<GraphTabId> appearance="tabs"
           size="sm"
           scrollable
@@ -707,7 +687,7 @@ export function GraphPage() {
         />
       )}
 
-      {!ux.hideGraphSnapshot && activeTab === 'overview' && (
+      {(activeTab === 'overview') && (
       <Section title={copy?.sections?.snapshot ?? 'GRAPH SNAPSHOT'} freshness={{ at: statsFetchedAt, isValidating: statsValidating }}>
         <SnapshotSectionHint text={activeTabMeta.description} />
         {snapshotPlan.tiles.length > 0 ? (
@@ -740,7 +720,7 @@ export function GraphPage() {
             value={stats.fragileComponents}
             accent="text-danger"
             tooltip={fragileTooltip(stats)}
-            detail={fragileDetail(ux.plainBanner)}
+            detail={fragileDetail()}
             to={graphLinks.fragile}
           />
           )}
@@ -765,18 +745,7 @@ export function GraphPage() {
 
       {activeTab === 'overview' && (
         <>
-          {!ux.hideOverviewChrome && (
-          <ActionPillRow>
-            <ActionPill tone="brand" onClick={() => setActiveTab('explore')}>
-              {copy?.actionLabels?.explore ?? 'Open map'} →
-            </ActionPill>
-            {!stats.hasIngest ? (
-              <ActionPill to="/onboarding?tab=verify" tone="neutral">
-                {copy?.actionLabels?.verify ?? 'Send test report'}
-              </ActionPill>
-            ) : null}
-          </ActionPillRow>
-          )}
+          
         </>
       )}
 

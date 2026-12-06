@@ -6,12 +6,8 @@
 
 import { useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Section,
-  Badge,
-  Btn,
-  SegmentedControl,
-  FreshnessPill, } from '../components/ui'
+import { useCallback, useMemo, useState } from 'react'
+import { Section, Btn, SegmentedControl } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
@@ -23,11 +19,9 @@ import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { usePageCopy } from '../lib/copy'
-import { useMcpUx, resolveQuickMcpTab } from '../lib/mcpModeUx'
 import { McpStatusBanner } from '../components/mcp/McpStatusBanner'
 import { McpConnectGuide } from '../components/mcp/McpConnectGuide'
 import { McpSnapshotStrip } from '../components/mcp/McpSnapshotStrip'
-import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { editorConnectionView } from '../components/mcp/connectedEditors'
 import { EMPTY_MCP_STATS } from '../components/mcp/types'
 import type { CatalogTabId, McpProjectsResponse, McpStats, McpTabId } from '../components/mcp/types'
@@ -51,7 +45,6 @@ import {
 } from '../lib/mcpPageHelpers'
 import { accountKeyForProject, mcpJsonDraftCheck } from '../lib/mcpSetupView'
 import type { AccountKeyRow } from '../components/mcp/McpAccountKeysList'
-import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 export function McpPage() {
@@ -59,7 +52,6 @@ export function McpPage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/mcp')
-  const ux = useMcpUx()
   const toast = useToast()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -120,19 +112,6 @@ export function McpPage() {
     },
     [searchParams, setSearchParams],
   )
-
-  // Quick mode opens on the tab that fits the project's MCP state, once per
-  // visit, and only when the URL didn't ask for one. Re-running it on every
-  // change sent deep links like "Fix snippet" (/mcp?tab=setup) to Catalog
-  // and undid the user's own tab clicks.
-  const quickTabPicked = useRef(false)
-  useEffect(() => {
-    if (quickTabPicked.current || !ux.isQuickstart || !activeProjectId || loading) return
-    quickTabPicked.current = true
-    if (param) return
-    const quickTab = resolveQuickMcpTab(stats)
-    if (activeTab !== quickTab) setTab(quickTab)
-  }, [ux.isQuickstart, activeProjectId, loading, stats, activeTab, setTab, param])
 
   const setCatalogTab = useCallback(
     (tab: CatalogTabId) => {
@@ -320,30 +299,6 @@ export function McpPage() {
     )
   }
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    stats.topPriority === 'endpoint_mismatch' || stats.topPriority === 'never_connected'
-      ? 'warn'
-      : stats.topPriority === 'healthy'
-        ? 'ok'
-        : stats.topPriority === 'report_only_keys' || stats.topPriority === 'no_mcp_key'
-          ? 'brand'
-          : 'neutral'
-
-  const headerBadge =
-    stats.topPriority === 'healthy'
-      ? 'CONNECTED'
-      : stats.topPriority === 'quiet'
-        ? 'NOT RECENT'
-        : stats.topPriority === 'endpoint_mismatch'
-          ? 'WRONG SERVER'
-          : stats.topPriority === 'never_connected'
-            ? 'NOT USED YET'
-            : stats.topPriority === 'report_only_keys'
-              ? 'APP KEYS ONLY'
-              : stats.topPriority === 'no_mcp_key'
-                ? 'NO EDITOR KEY'
-                : 'SETUP'
-
   return (
     <div className="space-y-4" data-testid="mushi-page-mcp">
       <PageHeaderBar
@@ -367,24 +322,7 @@ export function McpPage() {
           '1. On Connect, pick your editor and press Connect (it makes the key). 2. Or copy the snippet on Setup. 3. Restart your editor. 4. Ask "list mushi tools".'
         }
       >
-        {!ux.hideOverviewChrome && (
-          <>
-            <Badge
-              className={
-                bannerSeverity === 'ok'
-                  ? CHIP_TONE.ok
-                  : bannerSeverity === 'warn'
-                    ? CHIP_TONE.warn
-                    : bannerSeverity === 'brand'
-                      ? CHIP_TONE.neutral
-                      : CHIP_TONE.neutral
-              }
-            >
-              {headerBadge}
-            </Badge>
-            <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-          </>
-        )}
+        
         <Btn size="sm" variant="ghost" onClick={reloadAll} loading={isValidating}>
           Refresh
         </Btn>
@@ -402,14 +340,13 @@ export function McpPage() {
               <McpStatusBanner
                 stats={stats}
                 onTab={setTab}
-                plainBanner={ux.plainBanner}
                 accountKey={accountKey}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideMcpSnapshot,
+            show: true,
             children: (
               <McpSnapshotStrip
                 stats={stats}
@@ -427,7 +364,7 @@ export function McpPage() {
         ]}
       />
 
-      {!ux.hideTabs && (
+      {(
       <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}
@@ -443,18 +380,13 @@ export function McpPage() {
           keys={projectsQuery.data ? (activeProject?.api_keys ?? []) : null}
           onOpenExamples={() => setTab('examples')}
           onOpenSetup={() => setTab('setup')}
-          hideEmptyEditors={!ux.hideMcpSnapshot}
           keyMixShown={stats.topPriority === 'report_only_keys'}
         />
       )}
 
       {activeTab !== 'overview' && (
       <Section title={activeTab === 'setup' ? 'Agent setup' : activeTab === 'catalog' ? 'Tool catalog' : 'Agent examples'}>
-        {ux.hideMcpSnapshot && (
-        <ContainedBlock tone="muted" className="mb-4">
-          <p className="text-2xs leading-relaxed text-fg-muted">{activeMeta.description}</p>
-        </ContainedBlock>
-        )}
+        
 
         {activeTab === 'setup' && (
           <McpSetupPanel

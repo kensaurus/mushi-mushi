@@ -9,6 +9,8 @@
  *   - the simulator starts from the action names the live feed uses.
  */
 
+import type { RewardsTopPriority } from './types'
+
 const DAY_MS = 86_400_000
 
 // ─── Retention lift ──────────────────────────────────────────
@@ -182,4 +184,20 @@ export function reviewEmptyCopy(status: 'pending' | 'accepted' | 'all', listing:
     title: 'No submissions yet',
     description: listing === 'live' ? 'Testers find your app on the marketplace; their reports land here.' : 'Testers can send submissions once your listing is published.',
   }
+}
+
+// ─── Economy guide ───────────────────────────────────────────
+
+/** Priorities the status banner already explains: the economy guide would say it twice. */
+const BANNER_COVERED_PRIORITIES: RewardsTopPriority[] = [
+  'webhooks_failing',
+  'open_disputes',
+  'no_rules',
+  'high_rejection',
+  'project_disabled',
+]
+
+export function shouldHideEconomyGuide(topPriority: RewardsTopPriority | undefined): boolean {
+  if (!topPriority) return false
+  return BANNER_COVERED_PRIORITIES.includes(topPriority)
 }

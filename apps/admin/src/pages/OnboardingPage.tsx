@@ -38,7 +38,6 @@ import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { OnboardingSkeleton } from '../components/skeletons/OnboardingSkeleton'
 import { ConnectionStatus } from '../components/ConnectionStatus'
 import { SetupChecklist } from '../components/SetupChecklist'
-import { PdcaFlow } from '../components/pdca-flow/PdcaFlow'
 import { SdkInstallCard } from '../components/SdkInstallCard'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { withSetupRequiredCounts } from '../lib/setupProgress'
@@ -47,7 +46,6 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useToast } from '../lib/toast'
 import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject } from '../lib/useCreateProject'
 import { usePageCopy } from '../lib/copy'
-import { useOnboardingUx, resolveQuickOnboardingTab } from '../lib/onboardingModeUx'
 import { restartFirstRunTour, tourFooterLabel } from '../components/FirstRunTour'
 import { ConfigHelp } from '../components/ConfigHelp'
 import { FirstDiagnosisScreen } from '../components/onboarding/FirstDiagnosisScreen'
@@ -64,12 +62,10 @@ import { signupCheckIdOf } from '../lib/signupAttribution'
 import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
 import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
 import { IsItLiveCard } from '../components/onboarding/IsItLiveCard'
-import { IconChat, IconBolt } from '../components/icons'
-import { askMushiPanel } from '../lib/useAskMushiPanel'
+import { IconBolt } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { Mascot } from '../components/mascot/Mascot'
 import { FIRST_RUN_NAME_PROJECT, onboardingTabGuide } from '../lib/fieldGuide'
-import { CHIP_TONE } from '../lib/chipTone'
 import { newKeyLabel } from '../lib/keyLabel'
 
 const SetupCopilotPage = lazy(() => import('./SetupCopilotPage').then((m) => ({ default: m.SetupCopilotPage })))
@@ -154,7 +150,6 @@ export function OnboardingPage() {
       }
     : legacySetup
   const copy = usePageCopy('/onboarding')
-  const ux = useOnboardingUx()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const tabParam = resolveTabParam(searchParams.get('tab'))
@@ -183,9 +178,7 @@ export function OnboardingPage() {
   // clickable but inert. Now an explicit URL param always wins so the user can
   // navigate freely; we only fall back to the computed default when no valid
   // param is present.
-  const effectiveTab: OnboardingTabId = ux.hideOverviewTab
-    ? (isOnboardingTab(tabParam) && tabParam !== 'overview' ? tabParam : resolveQuickOnboardingTab(stats))
-    : activeTab
+  const effectiveTab: OnboardingTabId = activeTab
   const activeTabMeta = ONBOARDING_TABS.find((t) => t.id === effectiveTab) ?? ONBOARDING_TABS[1]
 
   const reloadAll = useCallback(() => {
@@ -268,7 +261,7 @@ export function OnboardingPage() {
         setActiveTab('steps')
         return
       }
-      if (ux.hideOverviewTab) setActiveTab('verify')
+      
     },
   })
 
@@ -431,7 +424,7 @@ export function OnboardingPage() {
       setup.reload()
       reloadStats()
       // In Quickstart linear flow: pipeline verified → advance to Install SDK.
-      if (ux.hideOverviewTab) setActiveTab('sdk')
+      
     } else {
       setError(res.message)
     }
@@ -476,9 +469,7 @@ export function OnboardingPage() {
   })
 
   const tabOptions = useMemo(() => {
-    const visibleTabs = ux.hideOverviewTab
-      ? ONBOARDING_TABS.filter((t) => t.id !== 'overview')
-      : ONBOARDING_TABS
+    const visibleTabs = ONBOARDING_TABS
     return visibleTabs.map((t) => {
       let count: number | undefined
       // No count on the extras tab: the rail above is the one place that
@@ -492,7 +483,7 @@ export function OnboardingPage() {
         count,
       }
     })
-  }, [ux.hideOverviewTab, copy?.tabLabels, stats])
+  }, [copy?.tabLabels, stats])
 
   if (setup.loading || legacySetup.loading || (statsLoading && !statsData)) return <OnboardingSkeleton />
   // UW-5 (user walk, 2026-12-06): a background refresh that failed replaced the loaded page (the
@@ -654,7 +645,6 @@ export function OnboardingPage() {
         title={copy?.title ?? 'Set up'}
         icon={<IconBolt />}
         projectScope={stats.projectName ?? undefined}
-        withPageHero={!ux.hideOverviewChrome}
         description={copy?.description ?? 'Create a project, make a key, install the SDK, and watch your first bug get a plain-English read — target: under 2 minutes.'}
         helpTitle={copy?.help?.title ?? 'About this wizard'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'A guided checklist that creates your first project, generates an API key, sends a test report, and shows the SDK snippet. Progress saves across devices.'}
@@ -729,7 +719,7 @@ export function OnboardingPage() {
         </Card>
       )}
 
-      {!ux.hideOverviewTab || tabOptions.length > 1 ? (
+      {(
         <SegmentedControl appearance="tabs"
           value={effectiveTab}
           onChange={setActiveTab}
@@ -739,7 +729,7 @@ export function OnboardingPage() {
           // Its own width, like the tabs on To-do and Settings, not a full-width bordered strip.
           className="self-start"
         />
-      ) : null}
+      )}
 
       {/* One field-guide line for the open tab: what this step is for. On a wired-up Overview the
           rail's heading already says "Your app is wired up" (round-3 review, 2026-11-19). */}
@@ -771,98 +761,7 @@ export function OnboardingPage() {
           loop they're about to enter, with outcome copy instead of empty
           zero-counts. Wrapped in a section so the FirstRunTour's "plan"
           stop can anchor on the Plan node via `data-tour-id="pdca-flow"`. */}
-      {!ux.hideOverviewChrome ? (
-      <section aria-label="What the loop does" className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          <h3 className="text-sm font-semibold text-fg">What happens after a report</h3>
-          <span className="text-2xs text-fg-faint hidden sm:block">
-            Plan → Do → Check → Act (loops back)
-          </span>
-        </div>
-        <PdcaFlow variant="onboarding" ariaLabel="How a reported bug gets fixed" />
-
-        {/* Setup funnel panel — 7-day operator view of onboarding event counts */}
-        {stats.funnelCounts && Object.keys(stats.funnelCounts).length > 0 && (
-          <details className="rounded-lg border border-edge-subtle bg-surface-raised">
-            <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-fg-muted hover:text-fg">
-              Setup funnel (last 7 days) ▸
-            </summary>
-            <div className="border-t border-edge-subtle px-4 py-3">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-                {([
-                  { key: 'cli_auth_started',        label: 'CLI auth started' },
-                  { key: 'cli_auth_approved',        label: 'Browser approved' },
-                  { key: 'cli_auth_token_claimed',   label: 'Token claimed' },
-                  { key: 'cli_project_created',      label: 'Project created' },
-                  { key: 'cli_key_minted',           label: 'Key minted' },
-                  { key: 'wizard_env_written',       label: 'Env written' },
-                  { key: 'sdk_first_heartbeat',      label: 'SDK heartbeat' },
-                  { key: 'mcp_setup_done',           label: 'MCP setup done' },
-                  { key: 'mcp_first_tool_call',      label: 'MCP first tool call' },
-                  { key: 'cli_auth_denied',          label: 'Auth denied' },
-                  { key: 'cli_auth_expired',         label: 'Auth expired' },
-                ] as const).map(({ key, label }) => {
-                  const count = (stats.funnelCounts as Record<string, number>)[key] ?? 0
-                  return (
-                    <div key={key} className="flex items-baseline justify-between py-0.5">
-                      <span className="text-2xs text-fg-muted">{label}</span>
-                      <span className={`font-mono text-xs font-medium ${count > 0 ? 'text-fg' : 'text-fg-faint'}`}>
-                        {count}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-              <p className="mt-2 text-2xs text-fg-faint">
-                Counts distinct users per event. Key conversion: <strong>Key minted → SDK heartbeat → MCP setup done → MCP first tool call</strong>.
-                Powered by <code className="font-mono">setup_funnel_events</code>.
-              </p>
-            </div>
-          </details>
-        )}
-        <section
-          aria-label="Ask Mushi"
-          // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="flex flex-col gap-3 rounded-md border border-brand/40 bg-surface-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex min-w-0 items-start gap-3">
-            <span
-              aria-hidden
-              className="relative mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center text-brand"
-            >
-              <IconChat className="h-3.5 w-3.5" />
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand"
-              />
-            </span>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-fg">Ask about this page</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
-                Press{' '}
-                <kbd className={`rounded-sm ${CHIP_TONE.neutral} px-1 py-px font-mono text-2xs`}>
-                  Cmd/Ctrl+J
-                </kbd>
-                {' '}or run{' '}
-                <span className="font-mono text-fg-secondary">/explain</span>
-                {' '}from the header chat — Ask Mushi answers from the current route and your project docs.
-              </p>
-            </div>
-          </div>
-          <Btn
-            size="sm"
-            variant="primary"
-            className="shrink-0 self-start sm:self-center"
-            onClick={() => {
-              navigate('/dashboard')
-              window.setTimeout(() => askMushiPanel.open(), 400)
-            }}
-          >
-            Open Ask Mushi
-          </Btn>
-        </section>
-      </section>
-      ) : null}
+      
         </>
       )}
 
@@ -1109,7 +1008,7 @@ export function OnboardingPage() {
         <OnboardingSetupReadout stats={stats} />
       ) : null}
 
-      {!ux.hideFooterLinks ? (
+      {(
       <p className="text-center flex items-center justify-center gap-3">
         <Btn
           variant="ghost"
@@ -1132,7 +1031,7 @@ export function OnboardingPage() {
           {tourFooterLabel()}
         </Btn>
       </p>
-      ) : null}
+      )}
     </div>
   )
 }

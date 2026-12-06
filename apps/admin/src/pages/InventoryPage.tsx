@@ -12,7 +12,6 @@ import { PageLoadError } from '../components/PageLoadError'
 import { inventoryFindingsEnabled } from '../lib/inventoryReadout'
 import { useRealtimeReload } from '../lib/realtime'
 import { useScrollToHash } from '../lib/useScrollToHash'
-import { useAdminMode } from '../lib/mode'
 import {
   SegmentedControl,
   Btn,
@@ -21,7 +20,6 @@ import {
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { PageHero } from '../components/PageHero'
 import { PageStatus } from '../components/ui/page-status'
 import { PageFirstStep } from '../components/ui/page-first-step'
 import { PageActionMap } from '../components/inventory/PageActionMap'
@@ -41,7 +39,6 @@ import { DriftDiffPanel } from '../components/inventory/DriftDiffPanel'
 import { codeCheckGroups, gateStatusLine } from '../components/inventory/inventoryView'
 import { InventoryWorkspaceReadout } from '../components/inventory/InventoryWorkspaceReadout'
 import { INVENTORY_HELP } from '../components/inventory/inventoryCopy'
-import { useNextBestAction } from '../lib/useNextBestAction'
 
 type Tab = 'stories' | 'tree' | 'gates' | 'synthetic' | 'drift' | 'discovery' | 'yaml'
 
@@ -172,7 +169,6 @@ function buildTreeRows(parsed: Record<string, unknown> | undefined): TreeRow[] {
 
 export function InventoryPage() {
   const toast = useToast()
-  const { isAdvanced } = useAdminMode()
   const projectId = useActiveProjectId()
   const { has, loading: entLoading, planName } = useEntitlements()
   const copy = usePageCopy('/inventory')
@@ -245,12 +241,6 @@ export function InventoryPage() {
   useRealtimeReload(['inventories', 'gate_runs', 'gate_findings', 'status_history', 'synthetic_runs'], reloadAll, {
     debounceMs: 1200,
     enabled: Boolean(projectId) && has('inventory_v2'),
-  })
-
-  const nba = useNextBestAction({
-    scope: 'inventory',
-    fragileComponents: Number(summary.regressed ?? 0),
-    untestedComponents: Number(summary.unknown ?? 0),
   })
 
   const runGates = async (storyNodeId?: string) => {
@@ -471,7 +461,6 @@ export function InventoryPage() {
       <PageHeaderBar
         title={copy?.title ?? 'User stories'}
         projectScope={null}
-        withPageHero={isAdvanced}
 
         helpTitle={INVENTORY_HELP.title}
         helpWhatIsIt={INVENTORY_HELP.whatIsIt}
@@ -479,52 +468,7 @@ export function InventoryPage() {
         helpHowToUse={INVENTORY_HELP.howToUse}
       />
 
-      {isAdvanced ? (
-      <PageHero
-        scope="inventory"
-        title="Truth layer snapshot"
-        kicker="User story truth layer"
-        decide={{
-          label: total ? `${verified} / ${total} actions verified` : 'No actions ingested',
-          metric: `${stub} stub · ${regressed} regressed`,
-          summary: regressed > 0 ? 'Regressed actions need a fix or rollback before the next release.' : 'Surface looks healthy — keep gates green in CI.',
-          severity: regressed > 0 ? 'crit' : total === 0 ? 'neutral' : 'ok',
-          anchor: 'inventory:decide',
-          evidence: {
-            kind: 'metric-breakdown',
-            whyNow: regressed > 0
-              ? `${regressed} regressed action${regressed === 1 ? '' : 's'} need a fix or rollback before the next release.`
-              : total === 0
-                ? 'No actions ingested yet — connect a repo to populate the inventory.'
-                : `${verified}/${total} actions verified · ${stub} stub · ${regressed} regressed.`,
-            items: [
-              { label: 'Total', value: total, tone: 'neutral' },
-              { label: 'Verified', value: verified, tone: verified > 0 ? 'ok' : 'neutral' },
-              { label: 'Stub', value: stub, tone: stub > 0 ? 'info' : 'neutral' },
-              { label: 'Regressed', value: regressed, tone: regressed > 0 ? 'crit' : 'ok' },
-            ],
-          },
-        }}
-        act={nba}
-        actAnchor="inventory:act"
-        actEvidence={nba ? { kind: 'rule-trace', why: nba.reason ?? nba.title, threshold: regressed > 0 ? `${regressed} regressed` : undefined } : undefined}
-        verify={{
-          label: 'Latest ingest',
-          detail: snapshot?.commit_sha ? `commit ${snapshot.commit_sha.slice(0, 7)}` : '—',
-          to: '/repo',
-          secondaryTo: '/graph',
-          secondaryLabel: 'Open graph',
-          anchor: 'inventory:verify',
-          evidence: snapshot?.commit_sha ? {
-            kind: 'last-event',
-            at: mainQuery.lastFetchedAt ?? new Date().toISOString(),
-            by: 'crawler / reconciler',
-            payloadSummary: `commit ${snapshot.commit_sha.slice(0, 7)}`,
-            status: regressed > 0 ? 'warn' : 'ok',
-          } : undefined,
-        }}
-      />
-      ) : null}
+      
 
       {hasInventory ? (
         <PageStatus

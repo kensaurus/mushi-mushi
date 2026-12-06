@@ -33,7 +33,6 @@ import { useToast } from '../lib/toast'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import type { FixTimelineEvent } from '../components/FixGitGraph'
-import { FixSummaryRow } from '../components/fixes/FixSummaryRow'
 import { FixRecommendation } from '../components/fixes/FixRecommendation'
 import { InflightDispatches } from '../components/fixes/InflightDispatches'
 import { StatusMark } from '../components/signal/StatusMark'
@@ -65,7 +64,6 @@ import { FixesSnapshotStrip } from '../components/fixes/FixesSnapshotStrip'
 import { FixesFailedSummary } from '../components/fixes/FixesFailedSummary'
 import { EMPTY_FIXES_STATS, type FixesStats } from '../components/fixes/FixesStatsTypes'
 import { usePageCopy } from '../lib/copy'
-import { useFixesUx } from '../lib/fixesModeUx'
 import { countRepoFilters, matchesRepoFilter } from '../lib/repoBranches'
 import { fixRowDomId, readFixDeepLinkId } from '../lib/fixDeepLink'
 import { usePageData } from '../lib/usePageData'
@@ -164,7 +162,6 @@ export function FixesPage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/fixes')
-  const ux = useFixesUx()
 
   const tabParam = searchParams.get('tab')
   const causeFilter = searchParams.get('cause')
@@ -408,13 +405,6 @@ export function FixesPage() {
   }, [expanded, fixes, inventoryActions])
 
   const platform = usePlatformIntegrations()
-
-  const successRate = useMemo(() => {
-    if (!summary) return null
-    const finished = summary.completed + summary.failed
-    if (finished === 0) return null
-    return summary.completed / finished
-  }, [summary])
 
   // One entry per still-unfixed report a retry can clear now — never an
   // attempt on a report a merged PR already fixed (server-derived flag).
@@ -982,13 +972,12 @@ export function FixesPage() {
                 causeSummary={causeSummary}
                 onRefresh={reloadAll}
                 refreshing={isValidating || statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideFixesSnapshot,
+            show: true,
             children: (
               <FixesSnapshotStrip
                 stats={snapshotStats}
@@ -1015,9 +1004,7 @@ export function FixesPage() {
       )}
 
       {/* Quick mode has no snapshot strip, so the KPI row stands in for it. */}
-      {summary && ux.hideFixesSnapshot && (
-        <FixSummaryRow summary={{ ...summary, inProgress: inFlightCount, prsOpen: prCounts.open }} successRate={successRate} />
-      )}
+      
 
       {/* Ready to merge: actions, so they sit above the list, and only when there are any. */}
       {fixes.length > 0 && (
@@ -1154,7 +1141,7 @@ export function FixesPage() {
               The tab counts cover the {fixes.length} newest attempts shown here, not all {fixesTotal}.
             </p>
           )}
-          {statusBucket === 'failed' && !ux.hideFailureCategories && (
+          {(statusBucket === 'failed') && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
           )}
           {(() => {
@@ -1238,8 +1225,6 @@ export function FixesPage() {
                 selectedIds={selectedIds}
                 onSelectFix={toggleSelectFix}
                 selectionDisabled={bulkBusy}
-                compactTable={ux.compactTable}
-                hideTableChrome={ux.hideTableChrome}
               />
               {fixesTotal != null && fixesTotal > fixes.length ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-fg-muted">

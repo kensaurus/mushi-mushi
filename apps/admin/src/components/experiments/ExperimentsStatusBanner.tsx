@@ -13,23 +13,19 @@ interface Props {
   onTab?: (tab: ExperimentsTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
-export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false }: Props) {
+export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }: Props) {
   const copy = usePageCopy('/experiments')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'A/B tests are per app — choose one in the header.'
-            : 'Pick a project to create and monitor A/B experiments.'
+          'A/B tests are per app — choose one in the header.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -43,9 +39,7 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing, p
       <StatusBannerShell
         tone="info"
         title={
-          plainBanner
-            ? `${stats.runningCount} experiment${stats.runningCount === 1 ? '' : 's'} live`
-            : `${stats.runningCount} experiment${stats.runningCount === 1 ? '' : 's'} live on ${projectLabel}`
+          `${stats.runningCount} experiment${stats.runningCount === 1 ? '' : 's'} live`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -80,7 +74,7 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing, p
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No experiments yet' : `No experiments on ${projectLabel}`}
+        title={'No experiments yet'}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
@@ -128,7 +122,7 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing, p
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Experiment library idle' : `Experiment library idle on ${projectLabel}`}
+      title={'Experiment library idle'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

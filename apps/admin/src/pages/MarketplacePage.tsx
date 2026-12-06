@@ -17,21 +17,10 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { usePageCopy } from '../lib/copy'
-import { useMarketplaceUx, resolveQuickMarketplaceTab } from '../lib/marketplaceModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { useEntitlements } from '../lib/useEntitlements'
 import { UpgradePrompt } from '../components/billing/UpgradePrompt'
-import {
-  Btn,
-  Badge,
-  EmptyState,
-  Input,
-  FilterSelect,
-  SegmentedControl,
-  FreshnessPill,
-  Section,
-} from '../components/ui'
+import { Btn, EmptyState, Input, FilterSelect, SegmentedControl, Section } from '../components/ui'
 import {
   ContainedBlock,
 } from '../components/report-detail/ReportSurface'
@@ -61,7 +50,6 @@ import {
   splitCatalog,
   marketplaceEmptyCopy,
 } from '../components/marketplace/types'
-import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 const TABS: Array<{ id: MarketplaceTabId; label: string; description: string }> = [
@@ -98,7 +86,6 @@ export function MarketplacePage() {
   const entitlements = useEntitlements()
   const pluginsUnlocked = entitlements.has('plugins')
   const copy = usePageCopy('/marketplace')
-  const ux = useMarketplaceUx()
 
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
@@ -157,17 +144,6 @@ export function MarketplacePage() {
     },
     [searchParams, setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart && Boolean(activeProjectId),
-    ready: !loading,
-    // `?filter=disabled` also picks a tab (Installed), so it counts as a deep link.
-    tabParam: param ?? urlFilter,
-    activeTab: activeTab,
-    quickTab: resolveQuickMarketplaceTab(stats),
-    setActiveTab: setTab,
-  })
   // Plugin writes are owner/admin only on the server; older APIs without the
   // flag keep the controls enabled and the server still refuses.
   const canManage = installedQuery.data?.canManage !== false
@@ -508,17 +484,6 @@ export function MarketplacePage() {
     return <PageLoadError error={error} resource="marketplace" onRetry={reloadAll} />
   }
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    stats.topPriority === 'delivery_failures'
-      ? 'danger'
-      : stats.topPriority === 'plugins_paused'
-        ? 'warn'
-        : stats.topPriority === 'healthy'
-          ? 'ok'
-          : stats.topPriority === 'no_plugins_installed'
-            ? 'brand'
-            : 'neutral'
-
   // Nothing installed: one empty state with the catalog inline replaces the
   // banner, zero stats, readout and tabs that all said the same thing.
   const isEmpty = stats.topPriority === 'no_plugins_installed' && installed.length === 0
@@ -562,17 +527,6 @@ export function MarketplacePage() {
     </div>
   )
 
-  const headerBadge =
-    stats.topPriority === 'healthy'
-      ? 'DELIVERING'
-      : stats.topPriority === 'delivery_failures'
-        ? `${stats.deliveriesFailed} FAILED`
-        : stats.topPriority === 'plugins_paused'
-          ? `${stats.installedPaused} PAUSED`
-          : stats.installedTotal === 0
-            ? 'EMPTY'
-            : 'SETUP'
-
   return (
     <div className="space-y-4" data-testid="mushi-page-marketplace">
       <PageHeaderBar
@@ -596,31 +550,7 @@ export function MarketplacePage() {
           'Pick a plugin on Browse, paste your HTTPS webhook URL, and Mushi Mushi stores the signing secret in Vault. Send a test event from Installed to verify delivery.'
         }
       >
-        {!ux.hideOverviewChrome && (
-          <>
-        {!isEmpty && (
-        <Badge
-          className={
-            bannerSeverity === 'ok'
-              ? CHIP_TONE.ok
-              : bannerSeverity === 'danger'
-                ? CHIP_TONE.danger
-                : bannerSeverity === 'warn'
-                  ? CHIP_TONE.warn
-                  : bannerSeverity === 'brand'
-                    ? CHIP_TONE.neutral
-                    : CHIP_TONE.neutral
-          }
-        >
-          {headerBadge}
-        </Badge>
-        )}
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn variant="ghost" size="sm" onClick={reloadAll} loading={isValidating}>
-          Refresh
-        </Btn>
-          </>
-        )}
+        
       </PageHeaderBar>
 
       <PagePosture
@@ -635,14 +565,13 @@ export function MarketplacePage() {
                 onTab={setTab}
                 onRefresh={reloadAll}
                 refreshing={isValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
         ]}
       />
 
-      {!ux.hideTabs && !isEmpty && (
+      {!isEmpty && (
       <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}

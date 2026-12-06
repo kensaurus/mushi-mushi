@@ -38,7 +38,6 @@ describe('BillingStatusBanner', () => {
           MemoryRouter,
           null,
           createElement(BillingStatusBanner, {
-            plainBanner: true,
             stats: {
               ...EMPTY_BILLING_STATS,
               projectName: 'mushi-mushi',

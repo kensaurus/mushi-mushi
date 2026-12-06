@@ -21,8 +21,7 @@ import { RewardsTabNav } from '../components/rewards/RewardsTabNav'
 import { ProjectRewardsSwitch, useProjectRewardsToggle } from '../components/rewards/ProjectRewardsSwitch'
 import { EMPTY_REWARDS_STATS, type RewardsStats, type RewardsTabId } from '../components/rewards/types'
 import { REWARDS_TABS, rewardsTabMeta, resolveRewardsTabParam } from '../components/rewards/rewardsTabs'
-import { useRewardsUx, resolveQuickRewardsTab } from '../lib/rewardsModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
+import { shouldHideEconomyGuide } from '../components/rewards/rewardsView'
 import { Badge, Btn, Card } from '../components/ui'
 import { runStatusTone } from '../lib/chipTone'
 import { rewardsHeaderChip } from '../components/rewards/overviewHelpers'
@@ -52,7 +51,6 @@ export function RewardsPage() {
     lastFetchedAt: rewardsStatsFetchedAt,
   } = usePageData<RewardsStats>('/v1/admin/rewards/stats')
   const rewardsStats = rewardsStatsData ?? EMPTY_REWARDS_STATS
-  const ux = useRewardsUx(rewardsStats)
   const projectRewards = useProjectRewardsToggle(reloadRewardsStats)
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -66,17 +64,6 @@ export function RewardsPage() {
     else next.set('tab', id)
     setSearchParams(next, { replace: true, preventScrollReset: true })
   }
-
-  // Quick mode opens the posture tab once, after the stats load; a deep link
-  // or a click wins from then on.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: rewardsStatsData != null,
-    tabParam: param,
-    activeTab: active,
-    quickTab: resolveQuickRewardsTab(rewardsStats),
-    setActiveTab: setActive,
-  })
 
   usePublishPageContext({
     route: '/rewards',
@@ -96,7 +83,7 @@ export function RewardsPage() {
   // "Off" is the page status's own sentence; its button rides there instead of a second banner.
   const offInStatus = rewardsEnabled && rewardsStats.topPriority === 'project_disabled' && enableRewards != null
   // A healthy program is said by the status line; the banner is for what needs you.
-  const showStatus = !ux.hideRewardsSnapshot || offInStatus
+  const showStatus = true
   const showBanner = !offInStatus && !(showStatus && rewardsEnabled && rewardsStats.topPriority === 'healthy')
 
   // Off is said once, by the status line, with its one button: no "Off for this app" chip
@@ -177,7 +164,7 @@ export function RewardsPage() {
           },
           {
             priority: POSTURE_PRIORITY.guide,
-            show: !ux.hideEconomyGuide,
+            show: !shouldHideEconomyGuide(rewardsStats?.topPriority),
             children: <RewardsEconomyGuide topPriority={rewardsStats.topPriority} stats={rewardsStats} />,
           },
         ]}
@@ -191,11 +178,9 @@ export function RewardsPage() {
         </Card>
       )}
 
-      <RewardsTabNav active={active} onChange={setActive} hideTabs={ux.hideTabs} />
+      <RewardsTabNav active={active} onChange={setActive} />
 
-      {!ux.hideTabs && ux.hideRewardsSnapshot && (
-        <p className="text-2xs text-fg-muted">{activeMeta.description}</p>
-      )}
+      
 
       {orgId && (
         <div

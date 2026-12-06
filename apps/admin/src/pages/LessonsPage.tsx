@@ -23,7 +23,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { refreshNavCounts } from '../lib/useNavCounts'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
-import { useLessonsUx, resolveQuickLessonsTab } from '../lib/lessonsModeUx'
+import { resolveLessonsLandingTab } from '../lib/lessonsView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
@@ -804,7 +804,6 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
 
 export function LessonsPage() {
   const copy = usePageCopy('/lessons')
-  const ux = useLessonsUx()
   const { canEditProject, projectRole } = useEntitlements()
   const canApproveLessons = projectRole === 'owner' || projectRole === 'admin'
   const projectId = useActiveProjectId()
@@ -830,7 +829,7 @@ export function LessonsPage() {
   }, [reloadStats])
   const stats = { ...EMPTY_LESSONS_STATS, ...statsData }
   // Every mode lands on the work tab that matches the posture; the URL wins.
-  const postureTab = resolveQuickLessonsTab(stats)
+  const postureTab = resolveLessonsLandingTab(stats)
   const activeTab: LessonsTabId = explicitLessonsTab(tabParam) ?? (postureTab === 'overview' ? 'lessons' : postureTab)
 
   const setActiveTab = useCallback(
@@ -906,11 +905,7 @@ export function LessonsPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Promote a recurring pattern to turn its suggested rule into a rule in use. Retire a rule that no longer applies, or run mushi sync-lessons to copy the rules into your repo.'}
       >
-        {!ux.hideOverviewChrome && (
-          <Btn size="sm" variant="ghost" onClick={reloadStats} loading={statsValidating}>
-            Refresh
-          </Btn>
-        )}
+        
       </PageHeaderBar>
 
       <PagePosture
@@ -927,7 +922,6 @@ export function LessonsPage() {
                 onTab={setActiveTab}
                 onRefresh={reloadStats}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
                 canApprove={canApproveLessons}
               />
             ),
@@ -936,7 +930,7 @@ export function LessonsPage() {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             // Nothing learned and nothing growing: the tab's empty state says
             // so once (round-2 sweep: "No lessons yet" twice over 0/0 tiles).
-            show: !ux.hideLessonsSnapshot && !lessonsNothingYet(stats),
+            show: !lessonsNothingYet(stats),
             children: (
               <LessonsSnapshotStrip
                 stats={stats}
@@ -950,7 +944,7 @@ export function LessonsPage() {
         ]}
       />
 
-      {!ux.hideTabs && (
+      {(
       <SegmentedControl<LessonsTabId> appearance="tabs"
         size="sm"
         ariaLabel="Lessons sections"

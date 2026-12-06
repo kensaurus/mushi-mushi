@@ -5,8 +5,6 @@
  *          orchestration.
  */
 
-import { CHIP_TONE } from '../../lib/chipTone'
-import { readFixCi } from '../../lib/ciInfra'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 
 /**
@@ -172,40 +170,4 @@ export const DISPATCH_STATUS_LABEL: Record<DispatchJob['status'], string> = {
   skipped_no_sandbox: 'Skipped — sandbox required',
 };
 
-const CHECK_RUN_TONE: Record<string, string> = {
-  success: CHIP_TONE.ok,
-  failure: CHIP_TONE.danger,
-  cancelled: 'bg-surface-overlay text-fg-muted',
-  timed_out: CHIP_TONE.warn,
-  action_required: CHIP_TONE.warn,
-  neutral: 'bg-surface-overlay text-fg-muted',
-  in_progress: CHIP_TONE.info,
-  queued: CHIP_TONE.info,
-  pending: CHIP_TONE.info,
-};
 
-/**
- * Surfaces what we actually know about a fix's CI run. Returns null when the
- * GitHub webhook hasn't fired yet — better empty than a faked "passed".
- */
-export function ciBadge(fix: FixAttempt): { label: string; className: string } | null {
-  if (fix.ci_infra?.infra) {
-    // ADR 0033: the machine stopped or never came; the code was not tested.
-    return { label: readFixCi(fix).label, className: CHIP_TONE.warn };
-  }
-  const conclusion = fix.check_run_conclusion?.toLowerCase();
-  const status = fix.check_run_status?.toLowerCase();
-  if (conclusion) {
-    return {
-      label: `CI: ${conclusion}`,
-      className: CHECK_RUN_TONE[conclusion] ?? 'bg-surface-overlay text-fg-muted',
-    };
-  }
-  if (status) {
-    return {
-      label: `CI: ${status.replace(/_/g, ' ')}`,
-      className: CHECK_RUN_TONE[status] ?? 'bg-surface-overlay text-fg-muted',
-    };
-  }
-  return null;
-}

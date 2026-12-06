@@ -25,7 +25,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { NextStep } from '../components/NextStep'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { useReleasesUx, resolveQuickReleasesTab } from '../lib/releasesModeUx'
+import { resolveReleasesLandingTab } from '../lib/releasesView'
 import { pluralizeWithCount } from '../lib/format'
 import {
   Card,
@@ -617,7 +617,6 @@ export function releasesListTab(tab: ReleasesTabId): boolean {
 
 export function ReleasesPage() {
   const copy = usePageCopy('/releases')
-  const ux = useReleasesUx()
   const { canEditProject } = useEntitlements()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
@@ -634,9 +633,9 @@ export function ReleasesPage() {
   } = usePageData<ReleasesStats>('/v1/admin/releases/stats')
   const stats = statsWithProjectPresence(statsData, EMPTY_RELEASES_STATS)
   // All zeros: the status block is the one empty state with the one Draft button.
-  const emptyFirstStep = !ux.hideReleasesSnapshot && Boolean(statsData) && releasesFirstStep(stats)
+  const emptyFirstStep = Boolean(statsData) && releasesFirstStep(stats)
   // Every mode lands on the work tab that matches the posture; the URL wins.
-  const postureTab = resolveQuickReleasesTab(stats)
+  const postureTab = resolveReleasesLandingTab(stats)
   const activeTab: ReleasesTabId = explicitReleasesTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'drafts' : postureTab)
 
   const listPath = activeProjectId && (activeTab === 'drafts' || activeTab === 'published')
@@ -777,14 +776,13 @@ export function ReleasesPage() {
             show:
               stats.topPriority !== 'no_releases' &&
               stats.topPriority !== 'no_fixes' &&
-              !(stats.topPriority === 'ready_to_draft' && !ux.hideReleasesSnapshot),
+              !((stats.topPriority === 'ready_to_draft')),
             children: (
               <ReleasesStatusBanner
                 stats={stats}
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
@@ -794,7 +792,7 @@ export function ReleasesPage() {
             // not drawn above the Batch, App stores or draft-form tabs, which have their own content.
             // The empty first step renders under the tab bar (below), so Drafts and Published start with the
             // tabs like every other tab (round 3: the layout jumped between tabs).
-            show: !ux.hideReleasesSnapshot && !emptyFirstStep,
+            show: !emptyFirstStep,
             children: (
               <ReleasesSnapshotStrip
                 stats={stats}
@@ -826,7 +824,7 @@ export function ReleasesPage() {
         />
       )}
 
-      {!ux.hideTabs && (
+      {(
       <SegmentedControl<ReleasesTabId> appearance="tabs"
         size="sm"
         scrollable
@@ -837,7 +835,7 @@ export function ReleasesPage() {
       />
       )}
 
-      {!ux.hideReleasesSnapshot && emptyFirstStep && releasesListTab(activeTab) && (
+      {emptyFirstStep && releasesListTab(activeTab) && (
         <ReleasesSnapshotStrip
           stats={stats}
           statsFetchedAt={statsFetchedAt}

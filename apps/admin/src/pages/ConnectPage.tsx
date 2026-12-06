@@ -36,7 +36,6 @@ import { GithubConnectionCard, useGithubConnection } from '../components/connect
 import { UpdateCenter } from '../components/connect/UpdateCenter'
 import { McpStatusBanner } from '../components/mcp/McpStatusBanner'
 import { StatusMark, type RunStatus } from '../components/signal/StatusMark'
-import { useConnectUx } from '../lib/connectModeUx'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import { usePublishPageContext } from '../lib/pageContext'
@@ -174,8 +173,7 @@ function NativeCiSection({
 
 export function ConnectPage() {
   const copy = usePageCopy('/connect')
-  const connectUx = useConnectUx()
-  const showSectionDescriptions = connectUx.hideConnectSnapshot
+  const showSectionDescriptions = false
   usePublishPageContext({
     route: '/connect',
     title: 'Connect',
@@ -377,7 +375,7 @@ export function ConnectPage() {
             id: 'connect-mcp-problem',
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             show: mcpStats.topPriority === 'endpoint_mismatch' || mcpStats.topPriority === 'never_connected',
-            children: <McpStatusBanner stats={mcpStats} plainBanner />,
+            children: <McpStatusBanner stats={mcpStats} />,
           },
         ]}
       />

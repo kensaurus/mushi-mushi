@@ -14,7 +14,6 @@ interface Props {
   onManage?: () => void
   onUpgrade?: () => void
   onTab?: (tab: BillingTabId) => void
-  plainBanner?: boolean
 }
 
 function usagePct(stats: BillingStats): number | null {
@@ -30,7 +29,7 @@ function isApproachingQuota(stats: BillingStats): boolean {
   return stats.approachingDiagnosisQuota ?? stats.approachingQuota
 }
 
-export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBanner = false }: Props) {
+export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props) {
   const copy = usePageCopy('/billing')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'active project'
@@ -47,11 +46,9 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Create a project first' : 'No projects yet'}
+        title={'Create a project first'}
         subtitle={
-          plainBanner
-            ? 'Plans are per team — add your first app on Projects, then usage appears here.'
-            : 'A plan covers every app in your team — create an app first, then usage and invoices appear here.'
+          'Plans are per team — add your first app on Projects, then usage appears here.'
         }
         action={
           <Btn to="/projects" size="sm" variant="ghost">{actions.projects ?? 'Create project'}</Btn>
@@ -64,7 +61,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
     return (
       <StatusBannerShell
         tone="danger"
-        title={plainBanner ? 'Payment failed — update your card' : `Payment past due for ${projectLabel}`}
+        title={'Payment failed — update your card'}
         subtitle="Stripe couldn't charge the card on file — update payment method or ingest may stop."
         action={
           onManage ? (
@@ -83,12 +80,8 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
         tone="danger"
         title={
           stats.overDiagnosisQuota
-            ? plainBanner
-              ? 'Diagnosis quota reached'
-              : 'Diagnosis quota reached — plain-English reads paused'
-            : plainBanner
-              ? 'Over quota — upgrade to keep ingesting'
-              : 'Over quota — new reports may be rejected'
+            ? 'Diagnosis quota reached'
+            : 'Over quota — upgrade to keep ingesting'
         }
         subtitle={`${limitLine} this period on ${stats.planDisplayName}. Upgrade or wait for the next billing cycle.`}
         action={
@@ -152,7 +145,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
       <StatusBannerShell
         tone="info"
         // Ink, not the info blue: a title in link colour that isn't a link (2026-11-19).
-        title={<span className="text-fg">{plainBanner ? 'Admin account — no charges' : 'Admin account — complimentary billing'}</span>}
+        title={<span className="text-fg">{'Admin account — no charges'}</span>}
         subtitle={`${stats.planDisplayName} features on ${projectLabel}; nothing is billed.`}
         action={
           <Btn to="/team?view=spend" size="sm" variant="ghost">{actions.cost ?? 'See AI spend'}</Btn>
@@ -182,7 +175,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Free plan — no usage yet' : 'Free plan — no usage this period yet'}
+        title={'Free plan — no usage yet'}
         subtitle={`3 apps and ${(stats.diagnosesLimit ?? 300).toLocaleString()} diagnoses a month included. Send a test report from Health or wire the SDK widget.`}
         action={
           <Btn to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
@@ -195,9 +188,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
     <StatusBannerShell
       tone="ok"
       title={
-        plainBanner
-          ? `${stats.planDisplayName} active`
-          : `${stats.planDisplayName} active for ${projectLabel}`
+        `${stats.planDisplayName} active`
       }
       subtitle={
         <>
