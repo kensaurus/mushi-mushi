@@ -26,6 +26,9 @@
  *          Pure and import-free: pr-check.ts calls migrationSafetyItem.
  */
 
+/** Squawk's names: ban-drop-column, ban-drop-table, adding-required-field, changing-column-type,
+ * require-concurrent-index-creation, require-timeout-settings; the policy, RLS and revoke rules are Mushi's own.
+ * @internal Exported for unit tests only. */
 export type MigrationRuleId =
   | 'drop-policy'
   | 'alter-policy'
@@ -39,7 +42,7 @@ export type MigrationRuleId =
   | 'no-lock-timeout'
   | 'bare-waiver'
 
-export interface MigrationHit {
+interface MigrationHit {
   rule: MigrationRuleId
   file: string
   /** 1-based line in the head file where the statement starts. */
@@ -50,26 +53,13 @@ export interface MigrationHit {
   message: string
 }
 
-/** The Squawk rule each one mirrors (shown to developers who know Squawk). */
-export const SQUAWK_EQUIVALENT: Readonly<Record<Exclude<MigrationRuleId, 'bare-waiver'>, string>> = {
-  'drop-policy': 'ban-drop-policy (Mushi)',
-  'alter-policy': 'ban-alter-policy (Mushi)',
-  'rls-disabled': 'ban-disable-rls (Mushi)',
-  revoke: 'ban-revoke (Mushi)',
-  'drop-column': 'ban-drop-column',
-  'drop-table': 'ban-drop-table',
-  'add-not-null-without-default': 'adding-required-field',
-  'alter-column-type': 'changing-column-type',
-  'index-not-concurrent': 'require-concurrent-index-creation',
-  'no-lock-timeout': 'require-timeout-settings',
-}
-
 /**
  * Rules that hold the pull request ("Needs you"). The others are notes: shown
  * with the item, never a hold. Measured on Mushi's own 673 migrations
  * (2026-12-05): a missing lock_timeout hit 297 files and a plain CREATE INDEX
  * 134, so as holds they would stop most migration pull requests for a risk
  * that rarely bites. Keep this list short: a hold must be a real decision.
+ * @internal Exported for unit tests only.
  */
 export const HOLD_RULES: ReadonlySet<MigrationRuleId> = new Set<MigrationRuleId>([
   'drop-policy',
@@ -99,7 +89,7 @@ const MESSAGE: Readonly<Record<MigrationRuleId, string>> = {
 
 const MIGRATION_FILE = /(^|\/)(migrations?|migrate)\/.*\.sql$|(^|\/)supabase\/[^/]+\.sql$/i
 
-/** Is this path a migration file the rules read? */
+/** Is this path a migration file the rules read? @internal Exported for unit tests only. */
 export function isMigrationFile(path: string): boolean {
   return MIGRATION_FILE.test(path)
 }
@@ -333,7 +323,7 @@ function clausesOf(sql: string): string[] {
   return out
 }
 
-export interface MigrationScan {
+interface MigrationScan {
   hits: MigrationHit[]
   /** Migration files the rules read. */
   read: string[]
@@ -341,7 +331,7 @@ export interface MigrationScan {
   unread: string[]
 }
 
-/** Every rule hit in the pull request's migration files. */
+/** Every rule hit in the pull request's migration files. @internal Exported for unit tests only. */
 export function migrationSafetyHits(files: ReadonlyArray<{ filename: string; patch: string | null; status?: string }>): MigrationScan {
   const hits: MigrationHit[] = []
   const read: string[] = []
@@ -384,6 +374,8 @@ export function migrationSafetyItem(files: ReadonlyArray<{ filename: string; pat
   label: string
   detail: string
   hits?: MigrationHit[]
+  /** Notes (never a hold): kept out of `hits`, which GitHub and the console list as problems. */
+  evidence?: { notes: MigrationHit[] }
 } {
   const scan = migrationSafetyHits(files)
   if (scan.read.length === 0 && scan.unread.length === 0) {
@@ -399,7 +391,8 @@ export function migrationSafetyItem(files: ReadonlyArray<{ filename: string; pat
       status: 'fail',
       label: `Migrations: ${holds.length} risky ${holds.length === 1 ? 'statement' : 'statements'}`,
       detail: `${first.message} (${first.file}:${first.line})${holds.length > 1 ? ` And ${holds.length - 1} more (${rules.join(', ')}).` : ''} If it is safe, add "-- mushi:allow ${first.rule} <why>" above it.`,
-      hits: [...holds, ...notes].slice(0, 40),
+      hits: holds.slice(0, 40),
+      ...(notes.length > 0 ? { evidence: { notes: notes.slice(0, 40) } } : {}),
     }
   }
   if (scan.unread.length > 0) {
@@ -407,13 +400,13 @@ export function migrationSafetyItem(files: ReadonlyArray<{ filename: string; pat
       status: 'not_checked',
       label: 'Migrations: not all read',
       detail: `GitHub sent no diff for ${scan.unread.length} migration ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.${noteWords}`,
-      ...(notes.length > 0 ? { hits: notes.slice(0, 40) } : {}),
+      ...(notes.length > 0 ? { evidence: { notes: notes.slice(0, 40) } } : {}),
     }
   }
   return {
     status: 'pass',
     label: notes.length > 0 ? `Migrations: kept, ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : 'Migrations: kept',
     detail: `No migration drops a policy, a column or a table, turns row level security off, takes a permission away, adds a NOT NULL column with no default or changes a column type.${noteWords}`,
-    ...(notes.length > 0 ? { hits: notes.slice(0, 40) } : {}),
+    ...(notes.length > 0 ? { evidence: { notes: notes.slice(0, 40) } } : {}),
   }
 }

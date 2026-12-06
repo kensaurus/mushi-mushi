@@ -19,9 +19,9 @@
  *          calls testWeakeningItem.
  */
 
-export type TestWeakeningKind = 'deleted' | 'skip' | 'assertions' | 'snapshot'
+type TestWeakeningKind = 'deleted' | 'skip' | 'assertions' | 'snapshot'
 
-export interface TestWeakeningHit {
+interface TestWeakeningHit {
   rule: 'test-weakened'
   kind: TestWeakeningKind
   file: string
@@ -36,6 +36,7 @@ const TEST_DIR = /(?:^|\/)(?:__tests__|tests?|spec|e2e)\//i
 const TEST_FILE = /(?:\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.(?:py|go)$|_spec\.rb$)/i
 const SNAPSHOT = /(?:^|\/)__snapshots__\/|\.snap$/i
 
+/** @internal Exported for unit tests only. */
 export function isTestPath(path: string): boolean {
   return TEST_DIR.test(path) || TEST_FILE.test(path) || SNAPSHOT.test(path)
 }
@@ -75,13 +76,14 @@ function code(line: string): string {
   return line.replace(/\s\/\/.*$/, '')
 }
 
-export interface TestWeakeningScan {
+interface TestWeakeningScan {
   hits: TestWeakeningHit[]
   /** Test files GitHub sent no diff for (not deleted): not read. */
   unread: string[]
   testFiles: number
 }
 
+/** @internal Exported for unit tests only. */
 export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch: string | null; status?: string }>): TestWeakeningScan {
   const hits: TestWeakeningHit[] = []
   const unread: string[] = []
@@ -149,7 +151,7 @@ export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch
 export function testWeakeningItem(
   files: ReadonlyArray<{ filename: string; patch: string | null; status?: string }>,
   agentPr: boolean,
-): { status: 'pass' | 'fail' | 'not_checked' | 'not_needed'; label: string; detail: string; hits?: TestWeakeningHit[] } {
+): { status: 'pass' | 'fail' | 'not_checked' | 'not_needed'; label: string; detail: string; hits?: TestWeakeningHit[]; evidence?: { notes: TestWeakeningHit[] } } {
   const scan = testWeakeningHits(files)
   if (scan.testFiles === 0) return { status: 'not_needed', label: 'Tests: none changed', detail: 'No test file changed.' }
   if (scan.hits.length > 0) {
@@ -168,7 +170,8 @@ export function testWeakeningItem(
       status: 'pass',
       label: `Tests: kept, ${scan.hits.length} ${scan.hits.length === 1 ? 'note' : 'notes'}`,
       detail: `A person opened this pull request, so this is a note, not a hold: ${first.message} (${where})${more}`,
-      hits: scan.hits.slice(0, 40),
+      // Notes stay out of `hits`, which GitHub and the console list as problems.
+      evidence: { notes: scan.hits.slice(0, 40) },
     }
   }
   if (scan.unread.length > 0) {

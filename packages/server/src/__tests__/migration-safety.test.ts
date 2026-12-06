@@ -177,11 +177,18 @@ describe('the Mushi check item', () => {
     expect(item.detail).toContain('-- mushi:allow revoke <why>')
   })
 
-  it('notes only: OK with the notes listed, never a hold', () => {
+  it('notes only: OK with the notes kept aside, never a hold and never listed as problems', () => {
     const item = migrationSafetyItem([added('create index items_owner_idx on items (owner_id);')])
     expect(item.status).toBe('pass')
     expect(item.label).toBe('Migrations: kept, 1 note')
-    expect(item.hits?.map((h) => h.rule)).toEqual(['index-not-concurrent'])
+    expect(item.hits).toBeUndefined()
+    expect(item.evidence?.notes.map((h) => h.rule)).toEqual(['index-not-concurrent'])
+  })
+
+  it('a hold with notes lists only the hold as a problem', () => {
+    const item = migrationSafetyItem([added('revoke select on items from anon;\ncreate index items_owner_idx on items (owner_id);')])
+    expect(item.hits?.map((h) => h.rule)).toEqual(['revoke'])
+    expect(item.evidence?.notes.map((h) => h.rule)).toEqual(['index-not-concurrent'])
   })
 
   it('clean SQL: OK', () => {

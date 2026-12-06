@@ -82,7 +82,8 @@ describe("a person's pull request", () => {
     const item = testWeakeningItem([src, changed('src/cart.test.ts', ["it('adds', () => {"], ["it.skip('adds', () => {"])], false)
     expect(item.status).toBe('pass')
     expect(item.label).toBe('Tests: kept, 1 note')
-    expect(item.hits?.map((h) => h.kind)).toEqual(['skip'])
+    expect(item.hits).toBeUndefined()
+    expect(item.evidence?.notes.map((h) => h.kind)).toEqual(['skip'])
   })
 
   it('a deleted test file is a note', () => {

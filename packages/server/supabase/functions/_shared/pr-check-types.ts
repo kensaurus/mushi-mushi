@@ -27,7 +27,7 @@ export interface PrRuleHit {
 }
 
 /** A hit of any rule an item lists (file and line), as GitHub's detail text and the console show it. */
-export interface PrCheckHit {
+interface PrCheckHit {
   /** A PrRuleId, a migration rule (migration-safety.ts) or 'test-weakened'. */
   rule: string
   file: string
