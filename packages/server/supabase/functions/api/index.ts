@@ -1116,7 +1116,7 @@ forwardToApiMore(['/v1/admin/projects/:id/supabase-token/reuse']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
-forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail']);
+forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
 // api-loop since 2026-12-01, when api-ext neared its upload budget.
 forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
