@@ -37,6 +37,7 @@ const QUALIFIED = String.raw`(${ID})(?:\s*\.\s*(${ID}))?`
 const CREATE_POLICY = new RegExp(String.raw`create\s+policy\s+(?:if\s+not\s+exists\s+)?(${ID}|%[IsL])\s+on\s+([^\s(;]+)`, 'gi')
 const RENAME_POLICY = new RegExp(String.raw`alter\s+policy\s+${ID}\s+on\s+${QUALIFIED}\s+rename\s+to\s+(${ID})`, 'gi')
 const CREATE_FUNCTION = new RegExp(String.raw`create\s+(?:or\s+replace\s+)?function\s+${QUALIFIED}\s*\(`, 'gi')
+const CREATE_TABLE = new RegExp(String.raw`create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${QUALIFIED}`, 'gi')
 const SINGLE_QUOTED = /'((?:[^']|'')*)'/g
 
 /** SQL without comments, so a commented-out statement does not count. Strings are kept. */
@@ -80,6 +81,8 @@ export interface Declared {
   anyTable: Set<string>
   /** Policy name templates (`create policy "owner_select_%I" on %I`) as patterns. */
   templates: RegExp[]
+  /** Tables a file creates (name only): who made a table owns its hand-made policies (drift-owner.ts). */
+  tables?: Set<string>
 }
 
 function escapeRegex(s: string): string {
@@ -93,7 +96,7 @@ function tableOf(token: string): string | null {
 }
 
 export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
-  const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set(), anyTable: new Set(), templates: [] }
+  const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set(), anyTable: new Set(), templates: [], tables: new Set() }
   const seenTemplates = new Set<string>()
   for (const f of files) {
     const sql = stripSqlComments(f.text)
@@ -115,6 +118,7 @@ export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
     }
     for (const m of sql.matchAll(RENAME_POLICY)) d.policies.add(`${ident(m[2] ?? m[1]!)}.${ident(m[3]!)}`)
     for (const m of sql.matchAll(CREATE_FUNCTION)) d.functions.add(ident(m[2] ?? m[1]!))
+    for (const m of sql.matchAll(CREATE_TABLE)) d.tables!.add(ident(m[2] ?? m[1]!))
     for (const m of sql.matchAll(SINGLE_QUOTED)) if (m[1]!.length <= 120) d.literals.add(m[1]!.replace(/''/g, "'"))
   }
   return d

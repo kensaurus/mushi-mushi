@@ -27,6 +27,8 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'expired_no_progress',
   // A sample report (the new project's sample bug, "Send a test report", the demo seed): done with.
   'sample_data',
+  // A Security drift report whose objects now show on the app that made them (security-check/run.ts, flag drift_attribution_v2).
+  'moved_to_other_app',
 ])
 
 /**
@@ -40,7 +42,7 @@ export const SAMPLE_REPORT_METADATA_SOURCES: ReadonlySet<string> = new Set(['mus
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
  */
-const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress', 'sample_data'])
+const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress', 'sample_data', 'moved_to_other_app'])
 
 export function silentClosedReason(reason: string | null | undefined): boolean {
   return typeof reason === 'string' && SILENT_CLOSED_REASONS.has(reason)
@@ -58,6 +60,8 @@ export function closedReasonAllowed(reason: string, source: string | null | unde
   if (reason === 'deferred_over_cap') return source === 'code_audit'
   // Only an expiry sets it (report-expiry.ts), with the old status kept for Undo.
   if (reason === 'expired_no_progress') return false
+  // Only a Security scan sets it, when a drift report's objects move to the app that made them.
+  if (reason === 'moved_to_other_app') return false
   return true
 }
 

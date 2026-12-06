@@ -216,6 +216,31 @@ page, the API, and an MCP key's approval, which runs the same checks), `dispatch
 Linear, voice, pipelines, design actions), fix together (skip code `confirm_first`), a lane's queue
 (`PUT …/queue`, `enqueueReports`), and the worker claim, which passes over such a report.
 
+### Amendment 2026-12-07: one place per object (release flag `drift_attribution_v2`, ring 0)
+
+On the first shared project measured (four Mushi apps), every app listed the same 329 to 334
+"unclaimed" objects, and 5 of them were another connected app's: only this app's own prefix could
+claim an object, so a sibling's prefix or a table a sibling creates never counted. Behind the flag
+(`attributeDriftV2`), each live-only object gets one place, in this order, failing closed as before:
+
+1. an app's migrations declare it: that app's;
+2. a policy on a public table exactly one connected app's migrations create (`Declared.tables`): that app's;
+3. its name starts with exactly one app's prefix (a function's name, a policy's table, or for a policy on
+   `storage.objects` the policy's own name, because every app's storage policies share that table);
+4. otherwise **outside**: no connected app made it.
+
+Two matching apps, or a sibling repo that could not be read, leave the object unclaimed (listed read-only)
+and never make it this app's or outside. Another app's objects are only counted on this app's finding
+(`facts.otherApps`). Outside objects are one read-only finding, `drift:outside` ("Policies and functions
+no connected app made", severity low, grouped by name prefix), on the **holder**: the earliest-created
+Mushi app in the same workspace connected to that project; the finding says so. Every other app's own
+finding names where they are. An explicit holder choice waits until someone asks for it.
+
+A drift report that vanishes because its objects now show elsewhere is not a fix: when objects it listed
+still exist live, the scan closes it as `dismissed` with `closed_reason = 'moved_to_other_app'` (migration
+20261211100000; silent, set only by the scan) and `custom_metadata.resolution.kind = 'drift_moved'`, and
+lists it in the run's `moved`, not `closed`. A report whose objects are really gone still closes as verified.
+
 ## Amendment 2026-12-05: the drift fix is Mushi's draft, not a model's
 
 - **Why.** The first live Fix it on a drift finding (13 removed, 1 kept) went to the

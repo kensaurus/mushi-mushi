@@ -144,6 +144,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'drift_attribution_v2',
+    description: "On a Supabase project several of your apps share, each policy or function made outside migrations shows on one app only: the app whose migrations or table names made it, or, when no connected app made it, once on the first app connected to that database. A Security report whose objects move there closes as moved, never as fixed.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_fold_quality',
     description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
     stage: 'ring0',

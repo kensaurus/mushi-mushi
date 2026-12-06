@@ -131,6 +131,13 @@ functions.
     no tick box and never go in the fix: not dropped, and not written into this app's migrations.
   - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
     removal, and the line says why. **Meant to be this way?** still works.
+  - **Apps that get Mushi changes first** (release flag `drift_attribution_v2`): each object shows on
+    one app only. A policy on a table another app's migrations create, or a name with another app's
+    prefix (for a storage policy, its own name), is that app's: this app's finding only counts it.
+    Objects no connected app made are listed once, in a read-only finding on the first app connected to
+    that database ("Policies and functions no connected app made", grouped by name prefix). Connect the
+    app or tool that makes them and its own scan claims them, or mark the finding as meant to be this way.
+    A report whose objects move this way closes as **moved**, never as fixed.
 - **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
