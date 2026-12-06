@@ -13,19 +13,31 @@
       "highlights": [
         {
           "tone": "fix",
-          "text": "Content facts: comments, class names, moved or vendored code and link-only edits are no longer read as changed facts, and the example shown is the strongest one."
+          "text": "Content facts (facts): comments, including comments over several lines, class and style strings, colour functions and arithmetic are not facts; a link or bold around the same words is not a legal change; a sentence or a key-value pair moved elsewhere in the change, or a byte-for-byte vendored copy, is not a change; a price swapped between tiers still is; the example shown is the strongest one."
         },
         {
           "tone": "fix",
-          "text": "Design rules: an issue number is not a colour, a deleted element takes its label with it, and a focus outline counts only where a keyboard can focus."
+          "text": "Hex colour (hex-colour): an issue number such as #1399, a hex inside a comment, and a colour that was already on the line before the edit are not new colours."
         },
         {
           "tone": "fix",
-          "text": "Destructive actions: code that recognises DROP statements is not code that runs them."
+          "text": "Screen-reader name removed (a11y-name-removed): an element deleted outright takes its name with it, and a name moved into a child component the change adds is kept."
+        },
+        {
+          "tone": "fix",
+          "text": "Focus outline removed (focus-outline-removed): only on something a keyboard can focus (a link, a button, a field, tabindex, :focus), never in print styles."
+        },
+        {
+          "tone": "fix",
+          "text": "Destructive SQL in code (cross-app-ddl): a pattern that recognises DROP or TRUNCATE in SQL it reads is not code that runs it."
         },
         {
           "tone": "feature",
-          "text": "A Dependabot bump of pinned action versions is shown, not held."
+          "text": "CI and workflows (ci_config): a change that only moves pinned action versions (Dependabot) is shown as a note, not held, for apps on early changes."
+        },
+        {
+          "tone": "feature",
+          "text": "Design rules, destructive actions and easy to understand are shown as notes, never holds, for apps on early changes, until a new sample shows them precise."
         }
       ]
     },
