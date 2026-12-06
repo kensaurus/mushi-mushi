@@ -57,10 +57,12 @@ bound to one report. It lives in a new table, `bug_guards`, with:
 Rules:
 - **Only a proof creates a guard.** A marker or a file name never does: an agent could tag an unrelated
   passing test.
-- **The registry is written when a fix ships:** `finalizeFixMerge`, the one function every merge path
-  calls (the GitHub webhook, a console merge, ci-sync, the release fold, combined members). It copies the
-  passing `fail_to_pass` gate's test files from that attempt's `fix_merge_gates` rows. It is insert-only
-  and idempotent, and it runs inside calls that already exist: no new tick or job.
+- **The registry is written after a fix ships,** in fix-verifier's existing tick (no new cron): the fixes
+  shipped in the last day (`fix_attempts.shipped_at`, set by every merge path: the GitHub webhook, a
+  console merge, ci-sync, a release ship, combined members) that have no guard yet get the passing
+  `fail_to_pass` gate's test files from their `fix_merge_gates` rows. Insert-only and idempotent, at most
+  100 fixes a tick. It lives outside `finalizeFixMerge` on purpose: that function is in the api function,
+  which has no upload room for it.
 - **`reason_checked`.** The verify action adds `reason_checked: true` to its result (schema 1, additive
   and optional) when `judgeBaseRun` ran. An older action's result reads `false`, and the console says
   "proven by exit code only".
@@ -129,7 +131,18 @@ quality gate holds today. A person merging from the console is unchanged (0083).
 
 ### 4. A recurrence that Mushi can prove reopens the report and flags the guard (flag `guard_recurrence_link`)
 - **Deterministic signals reopen.** A Sentry or CloudWatch issue that fires again (the same issue or
-  alarm id) already reopens its report; that reopen now also records the recurrence below.
+  alarm id) already reopens its report (status `reopened`, `regressed_at`). fix-verifier's tick reads
+  those reopens of the last day and records the recurrence below; the ingest paths are unchanged.
+- **A ship never says "fixed" over a scan that still finds it** (lead, 2026-12-07, from yen-yen report
+  57c9cffe). A finding only a re-scan closes (`security_check`, `ai_scan`) is not marked `fixed` by its
+  own merge or by a release ship: the newest deterministic scan still finds it until the re-scan runs.
+  - The report stays open with `custom_metadata.merged_fix` (when, which PR, own merge or release), and
+    the Security page reads it as "merged, not live yet" or "re-test pending", as a `fixed` one did.
+  - A release ship now re-tests too (before, only an own merge did).
+  - The re-scan closes it as proven, as today. A marker older than a later reopen no longer counts.
+  - Seen on 57c9cffe: the release scan set it `fixed` at 2026-12-05 23:14Z through release PR #698; the
+    drift scan of 2026-12-06 05:42-05:43Z still listed 334 objects and could only note `still_open`
+    under a report that read "Fixed".
 - **The error fingerprint links, it does not reopen (release 12).** fast-filter stores a widget report's
   fingerprint: a hash of the error type plus the top three in-app frames (file and function, no line
   numbers) of its newest console error with a stack. A new report with the fingerprint of one closed as
@@ -171,7 +184,10 @@ quality gate holds today. A person merging from the console is unchanged (0083).
 - The guard policy (off, warn, require) is set on the tile by an owner or admin, with a reason, audited.
 - **MCP `get_bug_guards`** is a follow-up: the routes exist, and the tool joins the catalog in a later
   release.
-- The routes live in `api-more`. api keeps at least 20,480 bytes of upload headroom.
+- The routes live in `api-more`. api keeps at least 20,480 bytes of upload headroom: what api loads of this
+  ADR is two small pure modules (the ship rule and the recorded-path steps), and the anomalies route group
+  moved to `api-more` to make room (measured on the branch: api 4,513,552 of 4,540,000 bytes, 26,448
+  left; master 81154771b had 21,004).
 
 ### 7. Rollout
 - Four ring-0 flags: `bug_guard_registry`, `pr_check_bug_guards`, `fix_guard_gate`,
