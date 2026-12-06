@@ -555,14 +555,21 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
 }
 
 /**
- * Lockfiles may change when the report is about a dependency (ADR 0035).
- * Report categories have no "dependency" value, so this reads the report's
- * own words; a false "no" only means a person merges the PR.
+ * Report sources that Mushi's own jobs write for a dependency: vuln-watch's
+ * advisories and the library modernizer. No ingest path lets a caller choose
+ * `reports.source` (the SDK, webhooks and voice intake set it themselves).
  */
-export function isDependencyReport(report: { summary?: string | null; description?: string | null; component?: string | null } | null): boolean {
-  if (!report) return false
-  const text = `${report.summary ?? ''}\n${report.component ?? ''}\n${(report.description ?? '').slice(0, 4000)}`
-  return /\b(dependenc(?:y|ies)|upgrade|bump(?:ed|s)?|outdated|vulnerab\w*|CVE-\d{4}-\d+|lock ?file|npm audit|package version)\b/i.test(text)
+const DEPENDENCY_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'library_modernizer'])
+
+/**
+ * Lockfiles may change when the report is about a dependency (ADR 0035).
+ * Only the report's source decides, never its text: a widget or Sentry report
+ * is written by whoever can send one, so "please bump this package" in it
+ * must not unlock a manifest and lockfile change. A false "no" only means a
+ * person merges the PR.
+ */
+export function isDependencyReport(report: { source?: string | null } | null): boolean {
+  return typeof report?.source === 'string' && DEPENDENCY_SOURCES.has(report.source)
 }
 
 /** The manifests that govern each lockfile (ADR 0038 decision 8). */
