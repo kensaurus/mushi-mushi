@@ -70,6 +70,13 @@ describe('migration 20261209300300_local_model_aliases on Postgres', () => {
     await db.exec(`update public.local_model_aliases set local = true`)
   })
 
+  it('skips BYOK and provider-named rows in the WHEN clause, before the function runs, as the caller', async () => {
+    const def = await db.query<{ d: string }>(`select pg_get_triggerdef(oid) as d from pg_trigger where tgname = 'llm_invocations_local_alias'`)
+    expect(def.rows[0]!.d).toMatch(/WHEN \(\(\(new\.provider IS NULL\) AND \(new\.key_source IS DISTINCT FROM 'byok'/)
+    const fn = await db.query<{ prosecdef: boolean; proconfig: string[] | null }>(`select prosecdef, proconfig from pg_proc where proname = 'llm_invocations_local_alias'`)
+    expect(fn.rows[0]).toEqual({ prosecdef: false, proconfig: ['search_path=public, pg_temp'] })
+  })
+
   it('keeps the table closed to clients', async () => {
     const grants = await db.query<{ grantee: string }>(`select grantee from information_schema.role_table_grants where table_name = 'local_model_aliases' and grantee in ('anon','authenticated')`)
     expect(grants.rows).toEqual([])

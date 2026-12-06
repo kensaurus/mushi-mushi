@@ -20,6 +20,12 @@
 --                         gets the served id; a local one also gets provider
 --                         'local', execution 'selfhost', cost_usd 0 and
 --                         price_source 'local', so the budget never estimates it.
+-- Fast path: the trigger's WHEN clause skips every row that names a provider
+-- or came from a BYOK key without calling the function at all (on the hosted
+-- platform 99% of rows are BYOK). Any other row costs one primary-key probe of
+-- local_model_aliases, which is empty on the hosted platform. Only the service
+-- role inserts into llm_invocations (RLS policy service_role_writes_llm_invocations),
+-- and the function runs as that caller (SECURITY INVOKER, fixed search_path).
 -- ROLLBACK:
 --   drop trigger if exists llm_invocations_local_alias on public.llm_invocations;
 --   drop function if exists public.llm_invocations_local_alias();
@@ -35,16 +41,19 @@ create table if not exists public.local_model_aliases (
 
 alter table public.local_model_aliases enable row level security;
 revoke all on public.local_model_aliases from anon, authenticated;
+-- Only the service role writes it (model-registry-sync); RLS stays on with no policy for anyone else.
 
 create or replace function public.llm_invocations_local_alias()
 returns trigger
 language plpgsql
+security invoker
 set search_path = public, pg_temp
 as $$
 declare
   a record;
 begin
-  if new.provider is not null or coalesce(new.key_source, '') = 'byok' then
+  -- The WHEN clause already holds this; kept so a direct call can never rewrite a named row.
+  if new.provider is not null or new.key_source is not distinct from 'byok' then
     return new;
   end if;
   select to_model, local into a from public.local_model_aliases where from_model = new.used_model;
@@ -70,4 +79,6 @@ revoke all on function public.llm_invocations_local_alias() from public, anon, a
 drop trigger if exists llm_invocations_local_alias on public.llm_invocations;
 create trigger llm_invocations_local_alias
   before insert on public.llm_invocations
-  for each row execute function public.llm_invocations_local_alias();
+  for each row
+  when (new.provider is null and new.key_source is distinct from 'byok')
+  execute function public.llm_invocations_local_alias();
