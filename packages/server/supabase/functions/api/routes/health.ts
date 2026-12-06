@@ -1,4 +1,4 @@
-import type { Hono } from 'npm:hono@4';
+import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
@@ -8,7 +8,7 @@ import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { triggerClassification } from '../helpers.ts';
 import { recoverStranded, recoverSummary } from '../queue-actions.ts';
-import { loadScheduledJobs, scheduledJobCounts } from '../../_shared/scheduled-jobs.ts';
+import { jobKey, loadScheduledJobs, scheduledJobCounts, type CatalogJob } from '../../_shared/scheduled-jobs.ts';
 import { isOperatorUser } from '../../_shared/operator-gate.ts';
 
 export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -592,8 +592,10 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       }
     }
 
-    if (!operator) return c.json({ ok: true, data: { byJob } });
-    return c.json({ ok: true, data: { byJob, jobs, recent: recentRows ?? [] } });
+    // Trigger now for any job that calls an edge function: the platform operator only, since
+    // most jobs run for every app (POST /health/cron/:job/trigger).
+    if (!operator) return c.json({ ok: true, data: { byJob, canRunAnyJob: false } });
+    return c.json({ ok: true, data: { byJob, jobs, recent: recentRows ?? [], canRunAnyJob: true } });
   });
 
   // Wave T.5.8a: unified chart-annotation feed. Reads the admin_chart_events
@@ -696,14 +698,9 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/admin/health/cron/:job/trigger', jwtAuth, async (c) => {
     const job = c.req.param('job')!;
     const allowed = ['judge-batch', 'intelligence-report', 'pipeline-recovery'] as const;
-    if (!allowed.includes(job as (typeof allowed)[number])) {
-      return c.json(
-        { ok: false, error: { code: 'UNKNOWN_JOB', message: `Unknown job: ${job}` } },
-        400,
-      );
-    }
     const userId = c.get('userId') as string;
     const db = getServiceClient();
+    if (!allowed.includes(job as (typeof allowed)[number])) return runAnyJob(c, db, userId, job);
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
@@ -771,4 +768,38 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     }
     return c.json({ ok: true, data: result.data ?? result });
   });
+}
+
+/**
+ * Trigger now for any scheduled job that calls an edge function (2026-12-06, release 8). Most
+ * jobs run for every app, so only the platform operator may: an app's owner gets 403. The job
+ * runs as its schedule would, with `trigger: 'manual'`, and the run is audited.
+ */
+async function runAnyJob(c: Context<{ Variables: Variables }>, db: ReturnType<typeof getServiceClient>, userId: string, job: string) {
+  if (!isOperatorUser(userId)) {
+    return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only the Mushi operator can run a job for every app by hand.' } }, 403);
+  }
+  const { data, error } = await db.rpc('mushi_scheduled_jobs');
+  if (error) return dbError(c, error);
+  const found = ((data ?? []) as CatalogJob[]).find((j) => j.jobname === job || jobKey(j.jobname) === job);
+  if (!found) return c.json({ ok: false, error: { code: 'UNKNOWN_JOB', message: `Unknown job: ${job}` } }, 400);
+  if (!found.target || !/^[a-z0-9-]+$/.test(found.target)) {
+    return c.json({ ok: false, error: { code: 'NOT_AN_HTTP_JOB', message: `${found.jobname} runs inside the database, not as an edge function: it cannot be run by hand here.` } }, 400);
+  }
+  const resolved = await resolveOwnedProject(c, db, userId);
+  const auditProject = 'response' in resolved ? null : resolved.project.id;
+  const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/${found.target}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json', 'X-Mushi-Internal': 'cron' },
+    body: JSON.stringify({ trigger: 'manual' }),
+  }).catch(() => null);
+  if (auditProject) {
+    await logAudit(db, auditProject, userId, 'cron_job.run_now', 'cron_job', found.jobname, {
+      target: found.target, scope: 'every app', status: res?.status ?? null,
+    }).catch(() => {});
+  }
+  if (!res || !res.ok) {
+    return c.json({ ok: false, error: { code: 'JOB_FAILED', message: `${found.jobname} did not run (${res ? `it answered HTTP ${res.status}` : 'no answer'}). Retry in a minute; if it keeps failing, check the job's logs.` } }, 502);
+  }
+  return c.json({ ok: true, data: { job: found.jobname, target: found.target, status: res.status } });
 }
