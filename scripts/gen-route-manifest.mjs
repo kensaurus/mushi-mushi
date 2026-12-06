@@ -35,6 +35,8 @@ const AUTH_PATTERNS = [
   ['requireServiceRoleAuth', 'requireServiceRoleAuth'],
   ['requireAuthOrApiKey', 'requireAuthOrApiKey'],
   ['jwtOrApiKey', 'jwtOrApiKey'],
+  // cli-auth.ts: the CLI's device-login token (POST /v1/cli/auth/token), not a project key.
+  ['cliTokenAuth', 'cliToken'],
   // After requireAuthOrApiKey and requireServiceRoleAuth, which it would also match.
   ['requireAuth', 'requireAuth'],
 ]
@@ -48,17 +50,45 @@ function authLabelOf(middleware) {
 }
 
 /**
+ * Local names a file gives its auth middleware, resolved to a label:
+ * `const readAuth = adminOrApiKey({ scope: 'mcp:read' })` and object members
+ * such as `workerAuth: adminOrApiKey({ scope: 'worker:run' })` (used as
+ * `deps.workerAuth`). Without this, 60 such routes read `unknown`.
+ */
+export function authAliasesOf(source) {
+  const aliases = new Map()
+  const re = /(?:\bconst\s+([A-Za-z_$][\w$]*)\s*=|^\s*([A-Za-z_$][\w$]*)\s*:)\s*([^\n]{0,200})/gm
+  let m
+  while ((m = re.exec(source)) !== null) {
+    const name = m[1] ?? m[2]
+    const label = authLabelOf(m[3])
+    if (label && !aliases.has(name)) aliases.set(name, label)
+  }
+  return aliases
+}
+
+/** A label for a middleware list that names a local alias (`readAuth`, `deps.workerAuth`). */
+function aliasLabelOf(middleware, aliases) {
+  if (!aliases || aliases.size === 0) return null
+  for (const ident of middleware.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g) ?? []) {
+    const last = ident.split('.').pop()
+    if (aliases.has(last)) return aliases.get(last)
+  }
+  return null
+}
+
+/**
  * `rest` is the registration source after the path's comma. The text before
  * the inline `(c) =>` handler is the middleware list: a known auth name there
  * labels the route, an empty list means `public`, anything else (custom
  * middleware, a named handler) stays `unknown`.
  */
-export function inferAuth(rest, nextRouteRe = NEXT_ROUTE_RE) {
+export function inferAuth(rest, nextRouteRe = NEXT_ROUTE_RE, aliases = null) {
   const next = rest.search(nextRouteRe)
   const registration = next === -1 ? rest : rest.slice(0, next)
   const handlerAt = registration.search(HANDLER_RE)
   const middleware = handlerAt === -1 ? registration : registration.slice(0, handlerAt)
-  const label = authLabelOf(middleware)
+  const label = authLabelOf(middleware) ?? aliasLabelOf(middleware, aliases)
   if (label) return label
   if (handlerAt !== -1 && middleware.trim() === '') return 'public'
   return 'unknown'
@@ -175,13 +205,14 @@ export function routesOf(source, rel) {
   const names = [...routers.keys()].map(escapeRe).join('|')
   const nextRouteRe = new RegExp(`\\b(?:${names})\\.(?:get|post|put|patch|delete|use|all|on|route)\\(`)
   const routes = []
+  const aliases = authAliasesOf(source)
   ROUTE_RE.lastIndex = 0
   let match
   while ((match = ROUTE_RE.exec(source)) !== null) {
     const router = routers.get(match[1])
     if (!router) continue
     const method = match[2].toUpperCase()
-    const inline = inferAuth(source.slice(ROUTE_RE.lastIndex, ROUTE_RE.lastIndex + 800), nextRouteRe)
+    const inline = inferAuth(source.slice(ROUTE_RE.lastIndex, ROUTE_RE.lastIndex + 800), nextRouteRe, aliases)
     let auth = inline
     if ((inline === 'public' || inline === 'unknown') && router.auth) {
       const routerAuth = router.auth.method && router.auth.method !== method ? router.auth.otherwise : router.auth.when
@@ -192,7 +223,8 @@ export function routesOf(source, rel) {
   return routes
 }
 
-function collectRoutes() {
+/** Every route the api's route files register, sorted by path then method. */
+export function collectRoutes() {
   const routes = []
   for (const file of readdirSync(ROUTES_DIR).filter(isRouteSource)) {
     const source = readFileSync(path.join(ROUTES_DIR, file), 'utf8')
