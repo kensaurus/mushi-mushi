@@ -40,7 +40,7 @@ import {
 type Db = ReturnType<typeof getServiceClient>;
 
 const FIX_CONTEXT_COLUMNS =
-  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, bug_ontology_tags, screenshot_url';
+  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, screenshot_url';
 
 function notFound(message: string) {
   return { ok: false as const, error: { code: 'NOT_FOUND', message } };

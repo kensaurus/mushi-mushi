@@ -27,6 +27,7 @@ import { tagLangfuseTrace } from '../_shared/sentry.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
+import { timelineSteps } from '../_shared/bug-guards.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -53,7 +54,8 @@ Rules:
 3. The test should fail on the reported bug and pass once the product is fixed — assert something concrete (visible copy, URL, or network).
 4. Never hardcode secrets, tokens, or production passwords. Use test.only / .skip only if the user must supply credentials — default to a normal test.
 5. Keep the file self-contained: import test, expect from '@playwright/test', use a relative baseURL pattern or process.env.BASE_URL if needed.
-6. Do NOT emit placeholders like "TODO" as the entire test body — write a real flow or set needsHumanReview=true with a minimal skeleton.`
+6. Do NOT emit placeholders like "TODO" as the entire test body — write a real flow or set needsHumanReview=true with a minimal skeleton.
+7. This test guards the bug from coming back (a "bug guard"). Put the comment \`// mushi-report: <report id>\` on the line above it, pass \`{ tag: '@mushi-guard', annotation: { type: 'mushi-report', description: '<report id>' } }\` as its details, and name it for the behaviour it protects ("keeps the draft when the sheet closes"), never "regression for <id>". When the report lists a recorded path, follow those steps.`
 
 const SECRET_PATTERNS = [
   /sk-(ant-|or-|proj-|live-)?[a-zA-Z0-9_-]{20,}/,
@@ -175,6 +177,8 @@ async function resolveGithubToken(
 }
 
 function buildUserPrompt(report: Record<string, unknown>, repo: ResolvedRepo): string {
+  // ADR 0129: the recorded path as steps (paths only, no query values; bug-guards.ts timelineSteps).
+  const recorded = timelineSteps(report.repro_timeline)
   report = reportForModel(report)
   const env = (report.environment ?? {}) as Record<string, unknown>
   const repro = (report.reproduction_steps ?? []) as string[]
@@ -192,6 +196,9 @@ ${JSON.stringify(report.stage2_analysis ?? {}, null, 2)}
 
 ## Reproduction steps
 ${repro.length > 0 ? repro.map((s, i) => `${i + 1}. ${s}`).join('\n') : '(none)'}
+
+## Recorded path before the report
+${recorded.length > 0 ? recorded.map((s) => `- ${s}`).join('\n') : '(none)'}
 
 ## Capture environment (JSON)
 ${JSON.stringify(env, null, 2)}
@@ -349,7 +356,7 @@ async function handler(req: Request): Promise<Response> {
       .from('reports')
       .select(
         'id, project_id, description, summary, category, severity, component, classification, ' +
-          'stage2_analysis, reproduction_steps, environment',
+          'stage2_analysis, reproduction_steps, repro_timeline, environment',
       )
       .eq('id', reportId)
       .eq('project_id', projectId)

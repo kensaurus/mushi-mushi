@@ -28,6 +28,7 @@ import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { codeFenceFor, fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
+import { timelineSteps } from './bug-guards.ts'
 
 export interface FixPacketFile {
   path: string
@@ -50,6 +51,11 @@ export interface FixPacketContext {
   confidence?: number | null
   rootCause: string | null
   reproductionSteps: string[] | null
+  /**
+   * The recorded path (repro_timeline as steps, bug-guards.ts timelineSteps): pages opened, clicks,
+   * failed requests. Reporter data, so it stays inside the fence. A UI bug's guard follows it.
+   */
+  reproTimeline?: string[] | null
   suggestedFix: string | null
   screenshotUrl?: string | null
   /** RAG code hints (best-effort; may be empty). */
@@ -142,6 +148,10 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
 
   if (ctx.reproductionSteps && ctx.reproductionSteps.length > 0) {
     diag.push(`Reproduction:\n${ctx.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`)
+  }
+
+  if (ctx.reproTimeline && ctx.reproTimeline.length > 0) {
+    diag.push(`Recorded path before the report (a Playwright guard can follow it):\n${ctx.reproTimeline.map((s) => `- ${s}`).join('\n')}`)
   }
 
   if (ctx.suggestedFix) {
@@ -241,6 +251,7 @@ export function fixPacketContextFromReport(
     rootCause: (s2.rootCause as string | null) ?? null,
     reproductionSteps:
       (s2.reproductionSteps as string[] | null) ?? (row.reproduction_steps as string[] | null) ?? null,
+    reproTimeline: timelineSteps(row.repro_timeline),
     suggestedFix: (s2.suggestedFix as string | null) ?? null,
     screenshotUrl: (row.screenshot_url as string | null) ?? null,
     ragFiles: extras.ragFiles ?? [],
