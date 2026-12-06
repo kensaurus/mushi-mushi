@@ -89,6 +89,25 @@ export interface UsePageDataOptions<T> {
   timeoutMs?: number
 }
 
+/**
+ * At most one network read per (scope, path) per this many ms, across every hook instance in the
+ * tab. A trigger inside the window waits for its end instead of fetching, and later triggers in
+ * the same window replace it, so one trailing read always lands with the newest context.
+ *
+ * 2026-12-06 05:39Z: one console tab read /security's two routes ~5 times a second for four
+ * minutes while the database was near its memory limit. Every team or project signal flip
+ * (another tab of the same browser switching the shared team) refetched every hook on the page.
+ */
+const MIN_FETCH_INTERVAL_MS = 1_000
+/** The same, for a person's Refresh or Retry (`reload()`): still bounded, barely noticeable. */
+const MIN_RELOAD_INTERVAL_MS = 250
+const lastFetchStart = new Map<string, number>()
+
+/** @internal Exported for tests only. */
+export function resetPageDataThrottle(): void {
+  lastFetchStart.clear()
+}
+
 export function usePageData<T>(
   path: string | null,
   opts: UsePageDataOptions<T> = {},
@@ -136,6 +155,11 @@ export function usePageData<T>(
   const lastContext = useRef(`${activeOrgSignal}|${activeProjectSignal}`)
   // Bumping `tick` forces a refetch from `reload()` without changing path.
   const [tick, setTick] = useState(0)
+  // Reads started for the current path before any answer arrived: the first two (StrictMode runs
+  // an effect twice) never wait, so a first paint is never held by the throttle below.
+  const attemptsWithoutData = useRef(0)
+  // The tick the effect last ran with: a changed tick means `reload()` asked for this read.
+  const lastTick = useRef(0)
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
@@ -168,6 +192,7 @@ export function usePageData<T>(
     // the consumer's `if (loading) return <Skeleton />` guard fires
     // instead of rendering the prior path's rows against the new URL.
     const pathChanged = lastPath.current !== path
+    if (pathChanged) attemptsWithoutData.current = 0
     const context = `${activeOrgSignal}|${activeProjectSignal}`
     const contextChanged = lastContext.current !== context
     lastContext.current = context
@@ -196,50 +221,66 @@ export function usePageData<T>(
     setErrorMessage(null)
     setRequestId(null)
     setErrorEndpoint(null)
-    void (async () => {
-      try {
-        // `tick > 0` means the user hit "Retry" or "Refresh" — bypass the
-        // micro-cache so we never serve a stale value to a user who explicitly
-        // asked for fresh data. The first mount (`tick === 0`) still uses
-        // dedup so concurrent component mounts share one request.
-        const res = await apiFetch<T>(path, {
-          ...(tick > 0 ? { cache: 'no-store' } : {}),
-          ...(schema ? { schema } : {}),
-          ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
-          scope,
-        })
-        if (aborted.current) return
-        if (res.ok && res.data !== undefined) {
-          setData(res.data as T)
-          setLastFetchedAt(new Date().toISOString())
-          hasLoadedOnce.current = true
-        } else {
-          const code = res.error?.code ?? null
-          const message = res.error?.message ?? 'Request failed'
-          const rid = res.error?.requestId ?? res.requestId ?? null
-          setErrorCode(code)
+    const key = `${scope}|${path}`
+    const run = () => {
+      lastFetchStart.set(key, Date.now())
+      if (!hasLoadedOnce.current) attemptsWithoutData.current += 1
+      void (async () => {
+        try {
+          // `tick > 0` means the user hit "Retry" or "Refresh" — bypass the
+          // micro-cache so we never serve a stale value to a user who explicitly
+          // asked for fresh data. The first mount (`tick === 0`) still uses
+          // dedup so concurrent component mounts share one request.
+          const res = await apiFetch<T>(path, {
+            ...(tick > 0 ? { cache: 'no-store' } : {}),
+            ...(schema ? { schema } : {}),
+            ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+            scope,
+          })
+          if (aborted.current) return
+          if (res.ok && res.data !== undefined) {
+            setData(res.data as T)
+            setLastFetchedAt(new Date().toISOString())
+            hasLoadedOnce.current = true
+          } else {
+            const code = res.error?.code ?? null
+            const message = res.error?.message ?? 'Request failed'
+            const rid = res.error?.requestId ?? res.requestId ?? null
+            setErrorCode(code)
+            setErrorMessage(message)
+            setRequestId(rid)
+            setErrorEndpoint(path)
+            setError(code && code !== 'ERROR' ? `${message} (${code})` : message)
+          }
+        } catch (err) {
+          if (aborted.current) return
+          const message = err instanceof Error ? err.message : 'Request failed'
+          setErrorCode('NETWORK_ERROR')
           setErrorMessage(message)
-          setRequestId(rid)
+          setRequestId(null)
           setErrorEndpoint(path)
-          setError(code && code !== 'ERROR' ? `${message} (${code})` : message)
+          setError(message)
+        } finally {
+          if (!aborted.current) {
+            setLoading(false)
+            setIsValidating(false)
+          }
         }
-      } catch (err) {
-        if (aborted.current) return
-        const message = err instanceof Error ? err.message : 'Request failed'
-        setErrorCode('NETWORK_ERROR')
-        setErrorMessage(message)
-        setRequestId(null)
-        setErrorEndpoint(path)
-        setError(message)
-      } finally {
-        if (!aborted.current) {
-          setLoading(false)
-          setIsValidating(false)
-        }
-      }
-    })()
+      })()
+    }
+    // A first paint never waits; any other trigger inside the window waits for its end, and a
+    // newer trigger (this effect's cleanup clears the timer) replaces it.
+    const byReload = tick !== lastTick.current
+    lastTick.current = tick
+    const minGap = byReload ? MIN_RELOAD_INTERVAL_MS : MIN_FETCH_INTERVAL_MS
+    const since = Date.now() - (lastFetchStart.get(key) ?? Number.NEGATIVE_INFINITY)
+    const firstPaint = !hasLoadedOnce.current && attemptsWithoutData.current < 2
+    let timer: ReturnType<typeof setTimeout> | null = null
+    if (firstPaint || since >= minGap) run()
+    else timer = setTimeout(run, minGap - since)
     return () => {
       aborted.current = true
+      if (timer) clearTimeout(timer)
     }
     // depKey is the JSON-serialised version of `deps`, so we intentionally
     // depend on it instead of `deps` itself to avoid array-identity churn.
