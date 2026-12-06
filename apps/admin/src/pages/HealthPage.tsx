@@ -134,7 +134,8 @@ interface CronHealth {
   byJob: Record<string, CronJobHealth>
   /** Every job in the pg_cron catalog (scheduledJobs.ts); null when the catalog could not be read. */
   jobs?: ScheduledJobRow[] | null
-  recent: Array<{
+  /** The latest runs; sent to the platform operator only (jobs run for every app). */
+  recent?: Array<{
     id: string
     job_name: string
     trigger: string

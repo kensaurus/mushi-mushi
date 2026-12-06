@@ -207,6 +207,42 @@ describe('manual cron run', () => {
   })
 })
 
+// Scheduled jobs run for every app: their run rows and the job catalog are the platform operator's.
+describe('scheduled job list', () => {
+  const OPERATOR = OWNER2
+  const catalog = [
+    { jobname: 'mushi-judge-batch', schedule: '0 2 * * *', target: 'judge-batch', last_cron_at: null, last_cron_status: null, last_cron_message: null },
+  ]
+  const env = () => (globalThis as { Deno: { env: { get: (k: string) => string | undefined } } }).Deno.env
+  let restore: (k: string) => string | undefined
+  beforeEach(() => {
+    restore = env().get
+    env().get = (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OPERATOR : undefined)
+    db.rpc = ((fn: string) => Promise.resolve({ data: fn === 'mushi_scheduled_jobs' ? catalog : null, error: null })) as never
+  })
+  afterEach(() => {
+    env().get = restore
+  })
+
+  it('an app owner gets each job health only; the operator also gets the runs and the catalog', async () => {
+    const at = new Date().toISOString()
+    db.tables.cron_runs_latest = [{ job_name: 'judge-batch', status: 'error', started_at: at }]
+    db.tables.cron_runs = [
+      { id: 'run-1', job_name: 'judge-batch', trigger: 'cron', status: 'error', started_at: at, duration_ms: 900, error_message: 'detail from another app', metadata: { projects: ['other-app'] } },
+    ]
+    const owner = await call(OWNER, 'GET', '/v1/admin/health/cron')
+    expect(owner.status).toBe(200)
+    expect(owner.json.data.byJob['judge-batch']).toMatchObject({ lastStatus: 'error', runs: 1, avgDurationMs: 900 })
+    expect(owner.json.data).not.toHaveProperty('recent')
+    expect(owner.json.data).not.toHaveProperty('jobs')
+    expect(JSON.stringify(owner.json)).not.toMatch(/detail from another app|other-app/)
+    const op = await call(OPERATOR, 'GET', '/v1/admin/health/cron')
+    expect(op.json.data.recent).toHaveLength(1)
+    expect(op.json.data.recent[0]).toMatchObject({ error_message: 'detail from another app' })
+    expect(Array.isArray(op.json.data.jobs)).toBe(true)
+  })
+})
+
 describe('compliance', () => {
   it('a viewer cannot lift a legal hold or shorten retention', async () => {
     const res = await call(VIEWER, 'PUT', `/v1/admin/compliance/retention/${P}`, { legal_hold: false, reports_retention_days: 1 })
