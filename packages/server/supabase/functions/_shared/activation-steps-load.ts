@@ -46,6 +46,16 @@ function toRows(data: unknown, hasDiagnosis: boolean): StepReportRow[] {
   return ((data ?? []) as RawReport[]).map((r) => ({ ...r, has_diagnosis: hasDiagnosis }))
 }
 
+/**
+ * Mushi's own project id (the console's product events live there), or null
+ * when this install does not record them (self-hosted without the secret).
+ * Read lazily so vitest can import this file.
+ */
+function selfProjectId(): string | null {
+  const env = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env
+  return env?.get('MUSHI_SELF_PROJECT_ID')?.trim() || null
+}
+
 function must<T extends { error: { message: string } | null }>(res: T, what: string): T {
   if (res.error) throw new Error(`activation steps: ${what} read failed: ${res.error.message}`)
   return res
@@ -78,7 +88,25 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
   let outsideQ = db.from('reports').select(REPORT_COLS).in('project_id', projectIds).in('source', [...END_USER_REPORT_SOURCES])
   if (outsideFilter) outsideQ = outsideQ.or(outsideFilter)
 
-  const [ownSources, ownLocal, ownMember, outside, merged] = await Promise.all([
+  // A1 by the free check of the account's own site (claimedCheck.ts): the
+  // console's own_check_viewed event, read only from Mushi's own project so a
+  // customer app's SDK cannot stamp it. It is a measurement signal, not proof:
+  // the console's own ingest key is public, so someone who knows a project id
+  // could send it. It changes only that account's First steps line and the
+  // operator's median, never access. Index product_events_project_name_ts.
+  const selfId = selfProjectId()
+  const checkViewed = selfId
+    ? db
+        .from('product_events')
+        .select('ts')
+        .eq('project_id', selfId)
+        .eq('event_name', 'own_check_viewed')
+        .in('properties->>project_id', projectIds)
+        .order('ts', { ascending: true })
+        .limit(1)
+    : Promise.resolve({ data: [] as unknown[], error: null })
+
+  const [ownSources, ownLocal, ownMember, outside, merged, viewed] = await Promise.all([
     diagnosed().in('custom_metadata->>source', [...OWN_REPORT_SOURCES]).order('created_at', { ascending: true }).limit(STEP_ROWS),
     diagnosed()
       .in('source', [...END_USER_REPORT_SOURCES])
@@ -98,6 +126,7 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
       .not('shipped_at', 'is', null)
       .order('shipped_at', { ascending: true })
       .limit(1),
+    checkViewed,
   ])
   must(ownSources, 'own reports')
   must(ownLocal, 'local reports')
@@ -110,6 +139,8 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
     outsideReports: toRows(outside.data, false),
     firstMergedAt: ((merged.data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null,
     memberIds,
+    // Optional signal: a failed read leaves A1 to the reports, never fails Home.
+    ownCheckViewedAt: viewed.error ? null : (((viewed.data ?? []) as Array<{ ts: string | null }>)[0]?.ts ?? null),
   })
 }
 

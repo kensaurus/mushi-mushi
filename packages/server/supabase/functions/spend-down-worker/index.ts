@@ -467,6 +467,11 @@ export async function runSpendDownForKey(
         if (!probe) outcome.stopped = SPEND_DOWN_STOP_AUTOFIX_OFF
         break
       }
+      // The ask cap is full (ask-cap-db.ts): every next report would wait too; say why once.
+      else if (res.code === 'READY_TO_DRAFT' && res.brake === 'ask_cap') {
+        if (!probe) outcome.stopped = res.message ?? 'Ready to draft: fixes Mushi started on its own are waiting for you.'
+        break
+      }
     }
   }
 

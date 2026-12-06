@@ -39,7 +39,7 @@ Cursor credits. Two facts:
   Spend-down sends it to the app's own pooled Cursor key with the key's model, so
   the key never leaves the vault and a better model makes every round better.
 - **Its PR is a fix attempt**: Opus reviews it, follow-ups answer "fix first",
-  and with "merge each round when ready" (default on) an Opus-approved round PR
+  and with "merge each round when ready" (default off in the console since 2026-12-06; the API still defaults on) an Opus-approved round PR
   goes into the merge queue, whose own gates decide (merge verdict on the exact
   head, CI green, never past a hold).
 - **The next round** is filed after a merge and names the merged rounds, so it

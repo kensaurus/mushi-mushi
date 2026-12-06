@@ -45,6 +45,7 @@ import { mintQaLocal, qaAddress, qaMailDomain } from '../../_shared/ai-scan/qa-m
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { parseAiOverrides } from '../../_shared/ai-scan/settings.ts'
 import type { Variables } from '../types.ts'
+import { owaspIds2026 } from '../../_shared/ai-scan/owasp.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
   MAX_PROBE_DAILY_LIMIT,
@@ -253,8 +254,16 @@ async function budget(db: Db, projectId: string, now: Date, runSize: number = PR
   return { perHour: PROBES_PER_HOUR, runSize, sentLastHour, nextAt }
 }
 
+/** A run stored before release 8 cites bare 2025 OWASP ids: read them as 2026 ids (ai-scan/owasp.ts). */
+function withOwasp2026(summary: unknown): unknown {
+  const s = summary as { rules?: unknown } | null
+  if (!s || !Array.isArray(s.rules)) return summary
+  return { ...s, rules: s.rules.map((r) => (r && typeof r === 'object' && Array.isArray((r as { owasp?: unknown }).owasp) ? { ...r, owasp: owaspIds2026((r as { owasp: unknown[] }).owasp) } : r)) }
+}
+
 /** ADR 0107: the last run as it reads now: a finding accepted or closed since the run is no longer "to fix". */
 async function currentSummary(db: Db, projectId: string, summary: unknown, noTools = false): Promise<unknown> {
+  summary = withOwasp2026(summary)
   const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string }>; sentence?: string; waiting?: string[] } | null
   if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
   const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))

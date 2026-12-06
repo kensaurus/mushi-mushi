@@ -12,6 +12,7 @@ const apiFetch = vi.fn()
 vi.mock('../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
 
 import { McpAuthPage } from './McpAuthPage'
+import { comprehensionProblems } from '../lib/comprehension'
 import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
 
 const TXN = '2000000a-0000-4000-8000-000000000000'
@@ -234,6 +235,9 @@ describe('McpAuthPage status line', () => {
     await act(async () => { button('Deny').click() })
     expect(host.querySelector('h1')?.textContent).toContain('Access denied')
     expect(statusText()).toContain('retry')
+    // Consistency pass 2026-12-06: the paragraph repeated the status line word for word.
+    expect(comprehensionProblems(host)).toEqual([])
+    expect(host.textContent).toContain('You can close this tab.')
   })
 
   it('keeps the failure heading and points at a restart when the request cannot load', async () => {

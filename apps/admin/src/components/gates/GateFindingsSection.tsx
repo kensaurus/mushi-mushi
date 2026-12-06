@@ -30,6 +30,8 @@ import { ApplySuggestedCapsButton } from './ApplySuggestedCapsButton'
 import { DismissFindingButton } from './DismissFindingButton'
 import { CopyFixPromptButton, CopyPromptButton, checkFindingsFixPrompt } from './CopyFixPromptButton'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { StatusWord } from '../ui/StatusWord'
+import type { StatusWordState } from '../../lib/statusWords'
 import { usePageData } from '../../lib/usePageData'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
@@ -191,7 +193,7 @@ export function GateFindingsSection({ projectId, gate, neverRunText, limit = 50,
       {quiet.length > 0 && (
         <details className="py-1" data-testid="gate-checks-passing">
           <summary className="cursor-pointer text-xs text-fg-muted hover:text-fg">
-            {quiet.length} check{quiet.length === 1 ? '' : 's'} {allPass ? 'passing' : 'with nothing open'}
+            {quiet.length} check{quiet.length === 1 ? '' : 's'} {allPass ? 'OK' : 'with nothing open'}
           </summary>
           <ul className="mt-2 flex flex-col gap-1">
             {quiet.map((g) => (
@@ -204,11 +206,28 @@ export function GateFindingsSection({ projectId, gate, neverRunText, limit = 50,
   )
 }
 
-const STATUS_TEXT: Record<string, { label: string; tone: string; glyph: SignalTone }> = {
-  fail: { label: 'Failing', tone: 'text-danger-foreground', glyph: 'danger' },
-  error: { label: 'Could not finish', tone: 'text-danger-foreground', glyph: 'off' },
-  warn: { label: 'Needs a look', tone: 'text-warn-foreground', glyph: 'warn' },
-  pass: { label: 'Passing', tone: 'text-ok-foreground', glyph: 'ok' },
+/**
+ * A check's state in the console's one set of status words (lib/statusWords.ts, consistency pass
+ * 2026-12-06). It said "Failing", "Passing", "Needs a look" and "Could not finish", and a check
+ * last run two months ago still read "Passing". Old or unfinished is "Not checked": no proof
+ * either way. @internal Exported for tests.
+ */
+export function checkWord(g: Pick<CheckGroup, 'status' | 'stale' | 'open'>): StatusWordState {
+  if (g.stale || g.status === 'error') return 'not_checked'
+  if (g.status === 'fail') return 'blocks'
+  if (g.status === 'warn' || g.open > 0) return 'needs_you'
+  if (g.status === 'pass') return 'ok'
+  return 'not_checked'
+}
+
+const WORD_GLYPH: Record<StatusWordState, SignalTone> = { ok: 'ok', needs_you: 'warn', blocks: 'danger', not_checked: 'off', running: 'off' }
+
+/** What follows the word: the open counts, or why there are none. An unfinished run says so above. */
+function checkReason(g: CheckGroup): string {
+  if (g.open > 0) return severityParts(g.findings)
+  if (g.status === 'error') return ''
+  if (g.status === 'fail') return 'failed with no finding listed'
+  return 'nothing open'
 }
 
 /**
@@ -230,7 +249,8 @@ function findingsDisclosureLabel(open: number, shown: number): string {
  */
 function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: string; group: CheckGroup; limit: number; onChanged: () => void }) {
   const info = gateInfo(g.gate)
-  const status = STATUS_TEXT[g.status] ?? { label: g.status, tone: 'text-fg-muted', glyph: 'off' as const }
+  const word = checkWord(g)
+  const reason = checkReason(g)
   const days = g.ranAt ? Math.floor((Date.now() - Date.parse(g.ranAt)) / 86_400_000) : null
   const shown = g.findings.slice(0, limit)
   // A link to this check (/fullstack-audit#check-<gate>) opens its findings.
@@ -243,15 +263,15 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-            <StatusGlyph tone={status.glyph} />
+            <StatusGlyph tone={WORD_GLYPH[word]} />
             {gateLabel(g.gate)}
           </h3>
           {info && <p className="text-xs text-fg-secondary">{checksLine(gateLabel(g.gate), info.checks)}</p>}
         </div>
-        <span className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className={`text-xs font-bold ${status.tone}`} data-testid="gate-check-counts">
-            {status.label}
-            {g.open > 0 ? ` · ${severityParts(g.findings)}` : ' · nothing open'}
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs" data-testid="gate-check-counts">
+            <StatusWord state={word} />
+            {reason && <span className="font-semibold text-fg-secondary">{reason}</span>}
           </span>
           {/* The check's action first, before its list (2026-11-19): one prompt for every open finding. */}
           {g.open > 1 && (

@@ -29,13 +29,36 @@ Enter a project name and create it. That is the only input: the create call also
 makes your report key (`report:write`), so there is no separate key step. The
 screen shows **2 of 4 done** under the Set up title, the same count as the sidebar and Home.
 
-### See your first diagnosis
+### See a sample diagnosis
 Click **Send test report**. The report goes through the real ingest path and the
-diagnosis appears on the same screen (**3 of 4 done**). The last step is to
-**Install the SDK** so real bugs arrive the same way.
+diagnosis appears on the same screen (**3 of 4 done**). Then the screen asks for one
+thing: **Put the report button in your app**, so real bugs arrive the same way.
+Connecting GitHub and your editor waits until your first real report arrives; they
+appear on this screen then.
 
 Add `?view=all` to the URL, or click **Show all steps**, to see the full checklist
 instead.
+
+### Signed up from a free check
+
+If you signed up with **Save this report to a free account** on a [free check](/check) report,
+the first run opens on **Your site, checked**: that report's problems, worst first
+(at most five), each with a prompt to copy into your editor or AI builder. The app
+name is filled in from the checked address. The report holds only what any visitor
+of your site can see, and it is deleted 90 days after the check.
+
+### Is it live?
+
+Once your app's key checks in, an **Is it live?** card says where it was seen:
+
+| It says | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The report button was seen on a deployed site or in a store app | Nothing. Bugs your users report now arrive. |
+| **Needs you** | Seen only on your computer (localhost), or only from a server or a script | Deploy the change, then open your live site once. |
+| **Not checked** | Nothing has checked in yet, or the check could not run | Add the report button, deploy, then open your live site. |
+
+The card checks when the page opens, when you come back to the tab, and when you
+press **Check again**. It is also on the **Test it** tab.
 
 ---
 

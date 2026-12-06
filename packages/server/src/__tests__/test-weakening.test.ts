@@ -1,0 +1,106 @@
+/**
+ * FILE: packages/server/src/__tests__/test-weakening.test.ts
+ * PURPOSE: The Tests item of Mushi check (release flag pr_check_test_weakening):
+ *          a Mushi fix's pull request that deletes, skips or thins out tests
+ *          holds; a person's is a note. Fixtures are synthetic.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { isTestPath, testWeakeningHits, testWeakeningItem } from '../../supabase/functions/_shared/test-weakening.ts'
+
+const patchOf = (removed: string[], added: string[]) =>
+  [`@@ -1,${removed.length} +1,${added.length} @@`, ...removed.map((l) => `-${l}`), ...added.map((l) => `+${l}`)].join('\n')
+const changed = (filename: string, removed: string[], added: string[]) => ({ filename, patch: patchOf(removed, added), status: 'modified' })
+const src = changed('src/cart.ts', ['return a'], ['return a + b'])
+
+describe('which files are tests', () => {
+  it('knows test folders and file names in several languages', () => {
+    for (const p of ['src/__tests__/cart.ts', 'src/cart.test.ts', 'web/cart.spec.tsx', 'tests/test_cart.py', 'pkg/cart_test.go', 'spec/cart_spec.rb', 'src/__snapshots__/cart.test.ts.snap']) expect(isTestPath(p)).toBe(true)
+    for (const p of ['src/cart.ts', 'src/testing-utils.ts', 'docs/test-plan.md', 'src/contest.ts']) expect(isTestPath(p)).toBe(false)
+  })
+})
+
+describe('a Mushi fix pull request', () => {
+  it('adding .skip holds', () => {
+    const item = testWeakeningItem([src, changed('src/cart.test.ts', ["it('adds', () => {"], ["it.skip('adds', () => {"])], true)
+    expect(item.status).toBe('fail')
+    expect(item.detail).toContain('src/cart.test.ts:1')
+    expect(item.hits?.map((h) => h.kind)).toEqual(['skip'])
+  })
+
+  it('every skip and focus marker counts', () => {
+    const lines = ['describe.only("x", () => {})', 'xit("x", () => {})', 'test.todo("x")', 'test.fixme("x", () => {})', '@pytest.mark.skip(reason="flaky")', '    t.Skip("later")', 'fdescribe("x", () => {})']
+    for (const l of lines) expect(testWeakeningHits([changed('tests/x.test.ts', [], [l])]).hits.map((h) => h.kind), l).toEqual(['skip'])
+  })
+
+  it('a skip in a comment or a removed line does not count', () => {
+    expect(testWeakeningHits([changed('src/a.test.ts', [], ['// it.skip("old way", () => {})'])]).hits).toEqual([])
+    expect(testWeakeningHits([changed('src/a.test.ts', ['it.skip("x", () => {})'], ['it("x", () => {})'])]).hits).toEqual([])
+  })
+
+  it('deleting a test file holds', () => {
+    const item = testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: patchOf(['it("x", () => { expect(1).toBe(1) })'], []), status: 'removed' }], true)
+    expect(item.status).toBe('fail')
+    expect(item.hits?.map((h) => h.kind)).toEqual(['deleted'])
+  })
+
+  it('swapping one assertion for another passes (net zero)', () => {
+    const item = testWeakeningItem([src, changed('src/cart.test.ts', ['  expect(total).toBe(3)'], ['  expect(total).toBe(5)'])], true)
+    expect(item).toMatchObject({ status: 'pass', label: 'Tests: none weakened' })
+  })
+
+  it('removing assertions, net over all test files, holds', () => {
+    const item = testWeakeningItem([
+      src,
+      changed('src/a.test.ts', ['  expect(a).toBe(1)', '  expect(b).toBe(2)'], ['  expect(a).toBe(1)']),
+      changed('src/b.test.ts', [], []),
+    ], true)
+    expect(item.status).toBe('fail')
+    expect(item.hits?.map((h) => h.kind)).toEqual(['assertions'])
+    expect(item.detail).toContain('1 more assertion line')
+  })
+
+  it('moving an assertion from one test file to another is net zero', () => {
+    const item = testWeakeningItem([
+      src,
+      changed('src/a.test.ts', ['  expect(a).toBe(1)'], []),
+      changed('src/b.test.ts', [], ['  expect(a).toBe(1)']),
+    ], true)
+    expect(item.status).toBe('pass')
+  })
+
+  it('a snapshot changed with no source change holds; with a source change it passes', () => {
+    const snap = changed('src/__snapshots__/cart.test.ts.snap', ['exports[`cart 1`] = `3`;'], ['exports[`cart 1`] = `5`;'])
+    expect(testWeakeningItem([snap], true).status).toBe('fail')
+    expect(testWeakeningItem([snap], true).hits?.map((h) => h.kind)).toEqual(['snapshot'])
+    expect(testWeakeningItem([src, snap], true).status).toBe('pass')
+  })
+})
+
+describe("a person's pull request", () => {
+  it('a skip is a note, never a hold', () => {
+    const item = testWeakeningItem([src, changed('src/cart.test.ts', ["it('adds', () => {"], ["it.skip('adds', () => {"])], false)
+    expect(item.status).toBe('pass')
+    expect(item.label).toBe('Tests: none weakened, 1 note')
+    expect(item.hits).toBeUndefined()
+    expect(item.evidence?.notes.map((h) => h.kind)).toEqual(['skip'])
+  })
+
+  it('a deleted test file is a note', () => {
+    expect(testWeakeningItem([{ filename: 'src/cart.test.ts', patch: null, status: 'removed' }], false).status).toBe('pass')
+  })
+})
+
+describe('the item', () => {
+  it('no test file changed: nothing to check', () => {
+    expect(testWeakeningItem([src], true).status).toBe('not_needed')
+  })
+
+  it('a test file GitHub sent no diff for is not checked, never a pass', () => {
+    expect(testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: null, status: 'modified' }], true).status).toBe('not_checked')
+  })
+
+  it('adding tests passes', () => {
+    expect(testWeakeningItem([src, changed('src/cart.test.ts', [], ["it('adds b', () => {", '  expect(add(1, 2)).toBe(3)', '})'])], true)).toMatchObject({ status: 'pass', label: 'Tests: none weakened' })
+  })
+})

@@ -91,11 +91,11 @@ async function followupRefusal(c: Ctx, db: ReturnType<typeof getServiceClient>, 
   const keyId = c.get('apiKeyId') as string | undefined;
   if (!keyId) return null;
   const named = isHostIdHash(caller.hostId) ? caller.hostId : null;
-  let hostQuery = db.from('work_hosts').select('id, hostname, status').eq('api_key_id', keyId).is('revoked_at', null);
+  let hostQuery = db.from('work_hosts').select('id, hostname, status, unsandboxed_decision').eq('api_key_id', keyId).is('revoked_at', null);
   if (named) hostQuery = hostQuery.eq('host_id', named);
   const hosts = await hostQuery;
   if (hosts.error) return { error: hosts.error.message };
-  const rows = (hosts.data ?? []) as Array<{ id: string; hostname: string | null; status: unknown }>;
+  const rows = (hosts.data ?? []) as Array<{ id: string; hostname: string | null; status: unknown; unsandboxed_decision?: string | null }>;
   if (named && rows.length === 0) return NOT_A_LIVE_MACHINE;
   if (rows.length === 0) return isWorkerOnlyKey(c) ? codeWorkRefusal({}, null) : null;
   const lanes = await db.from('work_lanes').select('id, host_id, min_severity').in('host_id', rows.map((h) => h.id)).eq('project_id', projectId);

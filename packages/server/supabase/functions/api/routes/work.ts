@@ -40,6 +40,9 @@
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
  *     POST   /v1/admin/work/hosts/:id/lanes { paused } pause or resume every lane of one machine
  *                                          (console session, non-viewers of each lane's app; audited)
+ *     POST   /v1/admin/work/hosts/:id/unsandboxed { allow, reason } code work without a sandbox on a
+ *                                          "sandbox": "off" machine (its owner, owner/admin of each of its
+ *                                          apps; audited; release 8)
  *     POST   /v1/admin/work/key            { projectIds, label?, expiresInDays? } mint a worker:run key (mcp:write)
  *     GET    /v1/admin/work/code-audit/backlog, POST …/code-audit/collapse: work-collapse.ts
  *            (`mushi work --collapse-backlog`, ADR 0065)
@@ -121,6 +124,7 @@ import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
 import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
+import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
@@ -408,6 +412,11 @@ const CANDIDATE_COLUMNS =
 export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
+}
+
+/** A candidate as the floor and the ask cap read it (ask-cap-db.ts). */
+function laneAskRow(r: CandidateReport) {
+  return { id: r.id, source: r.source, proactive_trigger: r.proactive_trigger ?? null, custom_metadata: r.custom_metadata ?? null, platform: r.env_platform ?? null }
 }
 
 function candidateDiagnosis(r: CandidateReport) {
@@ -830,6 +839,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
   if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
+  // Owner decision (b), release flag ask_cap_and_source_floor: the lane's own picks (never its queue)
+  // wait while their source rarely ships or enough of Mushi's own fixes wait on a person. Said, not skipped.
+  const asks = await askCapForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map(laneAskRow))
+  if (asks.held.size) candidates = candidates.filter((r) => r.fromQueue || !asks.held.has(r.id))
   const won = await claimFirstFree(candidates, async (r) => {
     // Ask for changes: the claim keeps the person's text, so a machine failure puts it back in the queue with it.
     const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString(), ...(r.personAnswer ? { person_answer: r.personAnswer } : {}) }
@@ -845,6 +858,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   }
   if (!won) {
+    // Nothing else free, and the lane's own picks wait: say why (never a silent "nothing to work on").
+    if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)
@@ -853,6 +868,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
+  else asks.started(laneAskRow(won.candidate))
   const combined = won.candidate.combined?.length
     ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now, madeBy }, won.candidate.combined)
     : []
@@ -1379,6 +1395,10 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         canFixTogether: Array.isArray(h.takes) && h.takes.includes(FIX_TOGETHER_TAKE),
         // Who pays (ADR 0109): the order, caps and stops its owner set; the meters are in status.accounts.
         accountRouting: accountRoutingFrom(accounts.get(h.id)?.account_routing ?? null),
+        // Code work without a sandbox (release 8): the owner's audited decision; null = not decided.
+        unsandboxed: h.unsandboxed_decision === 'allowed' || h.unsandboxed_decision === 'refused'
+          ? { decision: h.unsandboxed_decision, reason: h.unsandboxed_reason ?? null, decidedAt: h.unsandboxed_decided_at ?? null }
+          : null,
       })),
       lanes: lanes
         .map((l) => {
@@ -1472,14 +1492,14 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (got instanceof Refusal) return got.response
   const { lane, role } = got
   const userId = c.get('userId') as string
-  const { data: hostRow, error: hostErr } = await db.from('work_hosts').select('id, owner_user_id, hostname, status, revoked_at').eq('id', lane.host_id).maybeSingle()
+  const { data: hostRow, error: hostErr } = await db.from('work_hosts').select('id, owner_user_id, hostname, status, revoked_at, unsandboxed_decision').eq('id', lane.host_id).maybeSingle()
   if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machine this lane runs on.', 500)
-  const host = hostRow as Pick<HostRow, 'id' | 'owner_user_id' | 'hostname' | 'status' | 'revoked_at'> | null
+  const host = hostRow as Pick<HostRow, 'id' | 'owner_user_id' | 'hostname' | 'status' | 'revoked_at' | 'unsandboxed_decision'> | null
   if (!mayControlLane(userId, host?.owner_user_id, role)) return err(c, 'FORBIDDEN', LANE_CONTROL_REFUSAL, 403)
   // A lane may start taking code work only on a machine that may run code (hostMayRunCode).
   // The safe direction (pause, Captures only) is always allowed.
   const after = { ...lane, ...parsed.value }
-  if (!hostMayRunCode(host?.status) && laneTakesCodeWork(after, now) && !laneTakesCodeWork(lane, now)) {
+  if (!hostMayRunCode(host?.status, host?.unsandboxed_decision) && laneTakesCodeWork(after, now) && !laneTakesCodeWork(lane, now)) {
     return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(host?.hostname, host?.status), 409)
   }
   // Audit first (ADR 0090): no row, no change.
@@ -1683,14 +1703,14 @@ async function moveAllQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (to.project_id !== from.project_id) return err(c, 'VALIDATION_ERROR', 'Move them to a lane of the same app.', 422)
   if (!QUEUE_MODES.includes(to.mode)) return err(c, 'LANE_MODE', `That lane is in ${to.mode} mode and takes no reports from a queue.`, 409)
   if (takesCapturesOnly(to.min_severity)) return err(c, 'LANE_MODE', CAPTURES_ONLY_QUEUE_REFUSAL, 409)
-  const { data: hostRows, error: hostErr } = await db.from('work_hosts').select('id, hostname, revoked_at, status').in('id', [...new Set([from.host_id, to.host_id])])
+  const { data: hostRows, error: hostErr } = await db.from('work_hosts').select('id, hostname, revoked_at, status, unsandboxed_decision').in('id', [...new Set([from.host_id, to.host_id])])
   if (hostErr) return err(c, 'DB_ERROR', 'Could not read the machines. Try again.', 500)
-  const machines = (hostRows ?? []) as Array<{ id: string; hostname: string | null; revoked_at: string | null; status: unknown }>
+  const machines = (hostRows ?? []) as Array<{ id: string; hostname: string | null; revoked_at: string | null; status: unknown; unsandboxed_decision?: string | null }>
   const revoked = new Set(machines.filter((h) => h.revoked_at).map((h) => h.id))
   if (revoked.has(to.host_id)) return err(c, 'HOST_REVOKED', 'That lane is on a revoked machine, so it would never run them. Pick a lane on a working machine.', 409)
   // Fix work only goes to a machine that may run code (hostMayRunCode).
   const toHost = machines.find((h) => h.id === to.host_id)
-  if (!hostMayRunCode(toHost?.status)) return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(toHost?.hostname, toHost?.status), 409)
+  if (!hostMayRunCode(toHost?.status, toHost?.unsandboxed_decision)) return err(c, 'SANDBOX_REQUIRED', sandboxRequiredRefusal(toHost?.hostname, toHost?.status), 409)
   const reason: MovedReason = revoked.has(from.host_id) ? 'machine_revoked' : takesCapturesOnly(from.min_severity) ? 'captures_only' : 'by_hand'
   const moving = await waitingQueue(db, from)
   if ('error' in moving) return err(c, 'DB_ERROR', 'Could not read the queue. Try again.', 500)
@@ -1794,6 +1814,63 @@ async function patchHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   return c.json({ ok: true, data: { id: host.id, guards } })
 }
 
+/** Longest reason kept for an unsandboxed-code decision (the column's check allows 500). */
+const UNSANDBOXED_REASON_MAX = 500
+
+/**
+ * "Allow code work without a sandbox" (release 8, N25): a machine whose worker config says
+ * "sandbox": "off" runs coding agents that can read every file and key on it, so it takes code
+ * work only after its owner allows that here, with a reason. Only the machine's owner decides,
+ * and only while they are an owner or admin of every app its key serves (a member's own machine
+ * still runs other people's apps' code). The audit rows (one per app, ADR 0090) are written first:
+ * no row, no change. Refusing (allow: false) is recorded the same way and ends the console prompt.
+ */
+async function setHostUnsandboxed(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const userId = c.get('userId') as string
+  const body = (await c.req.json().catch(() => null)) as { allow?: unknown; reason?: unknown } | null
+  if (typeof body?.allow !== 'boolean') return err(c, 'VALIDATION_ERROR', 'Send allow: true to allow code work without a sandbox, or false to keep captures only.', 400)
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  if (!reason) return err(c, 'VALIDATION_ERROR', 'Say why, in a few words. The reason goes to the audit log.', 400)
+  if (reason.length > UNSANDBOXED_REASON_MAX) return err(c, 'VALIDATION_ERROR', `Keep the reason under ${UNSANDBOXED_REASON_MAX} characters.`, 400)
+  const host = await ownedHost(c, db, c.req.param('id') ?? '')
+  if (host instanceof Refusal) return host.response
+  if (host.revoked_at) return err(c, 'HOST_REVOKED', `${host.hostname} was revoked, so it takes nothing.`, 409)
+  const { data: keyRow, error: keyErr } = await db.from('project_api_keys').select('allowed_project_ids').eq('id', host.api_key_id).maybeSingle()
+  if (keyErr) return err(c, 'DB_ERROR', "Could not read the machine's key.", 500)
+  const projects = ((keyRow as { allowed_project_ids?: string[] | null } | null)?.allowed_project_ids ?? []).filter((id) => UUID_RE.test(id))
+  if (projects.length === 0) return err(c, 'VALIDATION_ERROR', "This machine's key serves no app, so there is nothing to allow.", 409)
+  const access = await deps.accessMany(c, db, userId, projects)
+  const notAdmin = projects.filter((id) => !['owner', 'admin'].includes(String(access.get(id)?.role ?? '')))
+  if (notAdmin.length > 0) {
+    return err(c, 'FORBIDDEN', `Only an owner or admin of every app this machine serves may decide this. You are not one for ${notAdmin.length} of its ${projects.length} apps.`, 403)
+  }
+  const now = deps.now().toISOString()
+  const decision = body.allow ? 'allowed' : 'refused'
+  const refused = await requireAudit(c as never, db as never, projects.map((projectId) => ({
+    projectId,
+    actorId: userId,
+    action: 'settings.updated' as const,
+    resourceType: 'work_host',
+    resourceId: host.id,
+    metadata: { setting: 'unsandboxed_code_work', decision, reason, host: host.hostname, sandbox: 'off' },
+  })))
+  if (refused) return refused
+  const { error } = await db
+    .from('work_hosts')
+    .update({ unsandboxed_decision: decision, unsandboxed_reason: reason, unsandboxed_decided_by: userId, unsandboxed_decided_at: now, updated_at: now })
+    .eq('id', host.id)
+  if (error) return err(c, 'DB_ERROR', 'The decision could not be saved.', 500)
+  return c.json({
+    ok: true,
+    data: {
+      id: host.id,
+      unsandboxed: { decision, reason, decidedAt: now },
+      mayRunCode: hostMayRunCode(host.status, decision),
+    },
+  })
+}
+
 /** "2026-12-03 22:00 UTC": a stop date in a result line (the console shows it as written). */
 const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 
@@ -1832,7 +1909,7 @@ async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response
   const unchanged: LaneNote[] = []
   const skipped: Array<LaneNote & { reason: string }> = []
   const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
-  const mayRunCode = hostMayRunCode(host.status)
+  const mayRunCode = hostMayRunCode(host.status, host.unsandboxed_decision)
   for (const l of visible) {
     const role = access.get(l.project_id)?.role ?? null
     if (role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
@@ -1987,6 +2064,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.patch('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => patchHost(c as Ctx, deps))
   app.delete('/v1/admin/work/hosts/:id', deps.jwtAuth, (c) => deleteHost(c as Ctx, deps))
   app.post('/v1/admin/work/hosts/:id/lanes', deps.jwtAuth, (c) => setHostLanesPaused(c as Ctx, deps))
+  app.post('/v1/admin/work/hosts/:id/unsandboxed', deps.jwtAuth, (c) => setHostUnsandboxed(c as Ctx, deps))
   app.post('/v1/admin/work/key', deps.adminOrApiKeyWrite, (c) => mintWorkerKey(c as Ctx, deps))
   // ADR 0065: `mushi work --collapse-backlog` (one-shot, reversible by its tag).
   registerCodeAuditCollapseRoutes(app as never, deps)

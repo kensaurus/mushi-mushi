@@ -653,9 +653,14 @@ function StatCardHelp({ tooltip, hint }: { tooltip?: string | MetricTooltipData;
 
 export function StatCard(props: StatCardProps) {
   if (props.to) return <LinkedStatCard {...props} to={props.to} />
+  // Same inset as a linked card's inner link (Card drops horizontal padding, ADR 0099), so a strip
+  // of linked and plain stats lines up (consistency pass 2026-12-06: Tester home's "Accepted" sat
+  // flush beside three inset tiles).
   return (
-    <Card elevated className="px-4 py-4">
-      <StatCardBody {...props} linkTo={null} />
+    <Card elevated className="py-4">
+      <div className="px-4" data-testid="stat-card-inset">
+        <StatCardBody {...props} linkTo={null} />
+      </div>
     </Card>
   )
 }
@@ -700,7 +705,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
             />
           </span>
         ) : (
-          <span className="truncate" title={label}>
+          <span className="min-w-0 flex-1 truncate" title={label}>
             {label}
           </span>
         )}

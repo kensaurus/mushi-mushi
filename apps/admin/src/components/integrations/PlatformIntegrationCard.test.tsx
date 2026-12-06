@@ -145,6 +145,14 @@ describe('PlatformIntegrationCard — Remove key', () => {
     expect(labels).not.toContain('Configure')
   })
 
+  // G4 (2026-12-06, kensaur.us): a model saved without a key read only "Not connected".
+  it('says the saved model and the missing key on a Cursor card with no key', async () => {
+    await render({ config: { cursor_default_model: 'grok-4.7?reasoning_effort=xhigh&context=500k' }, sourceByField: {} })
+    const summary = container.querySelector('[data-testid="platform-card-summary"]')!.textContent ?? ''
+    expect(summary).toContain('Not connected')
+    expect(summary).toContain('Model saved: Grok 4.7 (Extra high, 500K). This app has no Cursor key yet, so no Cursor agent starts.')
+  })
+
   // GitHub read "Via environment" beside "Not connected": Mushi's server held
   // a webhook secret, but the repo was never connected (first-time user test).
   it('does not badge a card that is not connected with a server default', async () => {

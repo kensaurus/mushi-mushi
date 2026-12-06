@@ -62,7 +62,11 @@ import {
 } from '../_shared/mcp-triage-context.ts'
 import { linearSearchIssues } from '../_shared/linear-mcp-client.ts'
 import { isLinearConnected } from '../_shared/linear.ts';
-import { findActiveSkillBySlug } from '../_shared/skill-catalog.ts';
+import {
+  recommendSkills as recommendSkillsForReport,
+  SKILL_REC_EMBEDDING_MODEL,
+  type SkillRecClassification,
+} from '../_shared/skill-recommend.ts';
 import { clipAtWord } from '../_shared/text-clip.ts';
 import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { lookupKnownIssues } from '../_shared/known-issues.ts';
@@ -901,8 +905,8 @@ Deno.serve(
         model: usedModel,
       });
 
-      // Skill recommendation: find top-3 agent_skills matching this report's
-      // symptom signature via pgvector similarity on description embeddings.
+      // Skill recommendation: up to 3 agent_skills whose pgvector match on this
+      // report's symptom signature clears the bar, else none (skill-recommend.ts).
       // Fire-and-forget so a missing embedding index doesn't gate classification.
       recommendSkills(db, reportId, projectId, classification).catch((err) =>
         log.warn('Skill recommendation failed', { err: String(err) }),
@@ -1557,10 +1561,19 @@ async function stampLlmBudgetStop(
 
 // ── Skill recommendation ──────────────────────────────────────────────────────
 /**
- * Post-classification: match the report to the top-3 agent_skills by
- * embedding similarity on a structured symptom query derived from the
- * Stage 2 output. Writes reports.recommended_skills as:
- *   [{ slug, title, rationale }]
+ * Post-classification: recommend agent_skills for this report only when the
+ * vector match clears the bar, otherwise recommend nothing (Mushi is a sieve;
+ * there is no keyword or category default). The rule and its calibrated
+ * constants live in _shared/skill-recommend.ts: the top k (k <= 3) skills
+ * whose k-th clears SKILL_REC_FLOOR and stands SKILL_REC_MARGIN above the next
+ * candidate, from the nearest 5 by cosine similarity of the description
+ * embeddings to a structured symptom query.
+ *
+ * One update writes reports.recommended_skills ([{ slug, title, rationale }],
+ * empty when nothing clears) together with reports.recommended_skills_meta
+ * (path vector | none | embedding_failed | match_failed, top and runner-up
+ * similarity, floor, margin, model, top-5 candidates), so the bar can be
+ * re-tuned and "recommended N, used M" read per skill.
  *
  * Security: uses the already-air-gapped Stage 2 classification output —
  * never the raw user description. Skill descriptions from the catalog
@@ -1570,100 +1583,14 @@ async function recommendSkills(
   db: ReturnType<typeof getServiceClient>,
   reportId: string,
   projectId: string,
-  classification: {
-    category: string;
-    severity: string;
-    summary: string;
-    component?: string;
-    rootCause?: string;
-    suggestedFix?: string;
-  },
+  classification: SkillRecClassification,
 ): Promise<void> {
   const { createEmbedding } = await import('../_shared/embeddings.ts');
-
-  // Build a symptom query from structured Stage 2 output (not raw user text)
-  const query = [
-    `${classification.severity} ${classification.category} bug`,
-    classification.component ? `in ${classification.component}` : '',
-    classification.summary,
-    classification.rootCause ? `Root cause: ${classification.rootCause}` : '',
-    classification.suggestedFix ? `Fix direction: ${classification.suggestedFix}` : '',
-  ].filter(Boolean).join('. ').slice(0, 512);
-
-  let queryEmbedding: number[];
-  try {
-    queryEmbedding = await createEmbedding(query, { projectId, functionName: 'classify-report' });
-  } catch {
-    // No OpenAI key configured — fall back to category-keyword match
-    return recommendByKeyword(db, reportId, classification.category, classification.severity);
-  }
-
-  // Vector similarity search against agent_skills descriptions.
-  // Pass the number[] directly — JSON.stringify relies on implicit string→vector
-  // casting in Postgres which can fail depending on client serialization.
-  const { data: matches } = await db.rpc('match_agent_skills', {
-    query_embedding: queryEmbedding,
-    match_threshold: 0.65,
-    match_count: 5,
-  });
-
-  if (!matches || matches.length === 0) {
-    return recommendByKeyword(db, reportId, classification.category, classification.severity);
-  }
-
-  // Pick top 3, build rationale per skill from its description
-  const top3 = (matches as Array<{ slug: string; title: string; description: string; similarity: number }>)
-    .slice(0, 3)
-    .map((m) => ({
-      slug: m.slug,
-      title: m.title,
-      rationale: buildRationale(m.slug, m.description, classification),
-    }));
-
-  await db.from('reports').update({ recommended_skills: top3 }).eq('id', reportId);
-}
-
-function buildRationale(
-  slug: string,
-  description: string,
-  classification: { category: string; severity: string; summary: string },
-): string {
-  // Derive a one-line rationale from the skill description (no LLM call)
-  const first = description.split('.')[0]?.trim() ?? description.slice(0, 120);
-  const severity = classification.severity === 'critical' ? 'Critical fix needed. ' : '';
-  return `${severity}${first}.`.slice(0, 200);
-}
-
-async function recommendByKeyword(
-  db: ReturnType<typeof getServiceClient>,
-  reportId: string,
-  category: string,
-  severity: string,
-): Promise<void> {
-  // Category → default skill mapping when embeddings aren't available
-  const categorySkillMap: Record<string, string> = {
-    bug: severity === 'critical' ? 'workflow-fix-and-ship' : 'debug-error',
-    slow: 'audit-performance',
-    visual: 'enhance-web-ui',
-    confusing: 'audit-ux',
-    other: 'debug-error',
-  };
-  const slug = categorySkillMap[category] ?? 'debug-error';
-
-  // Several sources can carry the same slug; one row per slug (skill-catalog.ts).
-  const { skill } = await findActiveSkillBySlug<{ slug: string; title?: string; description?: string }>(
+  await recommendSkillsForReport({
     db,
-    slug,
-    'slug, title, description',
-  );
-
-  if (!skill) return;
-
-  const recommended = [{
-    slug: skill.slug,
-    title: skill.title,
-    rationale: `Default recommendation for ${category} bugs.`,
-  }];
-
-  await db.from('reports').update({ recommended_skills: recommended }).eq('id', reportId);
+    reportId,
+    classification,
+    embed: (text) =>
+      createEmbedding(text, { model: SKILL_REC_EMBEDDING_MODEL, projectId, functionName: 'classify-report' }),
+  });
 }

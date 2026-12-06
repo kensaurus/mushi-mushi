@@ -141,7 +141,7 @@ const lane = (id: string, hostId: string, minSeverity: string | null, projectId 
 beforeEach(() => seed([host(HOST, SANDBOXED)], [lane('l1', HOST, null), lane('l2', HOST, 'captures_only', OTHER_APP)]))
 
 describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
-  it('refuses a captures-only lane, then a machine with no known sandbox state; allows bwrap and an explicit off', () => {
+  it('refuses a captures-only lane, then a machine with no known sandbox state; allows bwrap and an explicit off its owner allowed', () => {
     expect(codeWorkRefusal({ min_severity: 'captures_only' }, { status: SANDBOXED })?.kind).toBe('captures_only')
     expect(codeWorkRefusal({ min_severity: 'captures_only' }, { status: SANDBOX_OFF })?.kind).toBe('captures_only')
     // none (no working sandbox under "auto"), missing (an older CLI), and a word this server does not know.
@@ -153,13 +153,16 @@ describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
     expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status: SANDBOX_NONE })?.reason).toMatch(/Install bubblewrap/)
     expect(codeWorkRefusal({ min_severity: 'major' }, { status: SANDBOXED })).toBeNull()
     expect(codeWorkRefusal({ min_severity: 'queue_only' }, { status: SANDBOXED })).toBeNull()
-    // Back-compat (release 5): the owner's explicit "sandbox": "off" keeps working.
-    expect(codeWorkRefusal({ min_severity: null }, { status: SANDBOX_OFF })).toBeNull()
+    // Release 8: an explicit "sandbox": "off" runs code only after its owner allowed it (audited).
+    expect(codeWorkRefusal({ min_severity: null }, { hostname: 'k', status: SANDBOX_OFF })?.reason).toMatch(/allow code work without a sandbox on the Workers page/)
+    expect(codeWorkRefusal({ min_severity: null }, { status: SANDBOX_OFF, unsandboxed_decision: 'refused' })?.kind).toBe('sandbox_required')
+    expect(codeWorkRefusal({ min_severity: null }, { status: SANDBOX_OFF, unsandboxed_decision: 'allowed' })).toBeNull()
   })
 
   it('judges one machine by its lanes for the app (hostFollowupRefusal)', () => {
     expect(hostFollowupRefusal({ status: SANDBOXED, lanes: [{ min_severity: null }] })).toBeNull()
-    expect(hostFollowupRefusal({ status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }, { min_severity: null }] })).toBeNull()
+    expect(hostFollowupRefusal({ status: SANDBOX_OFF, lanes: [{ min_severity: 'captures_only' }, { min_severity: null }] })?.kind).toBe('sandbox_required')
+    expect(hostFollowupRefusal({ status: SANDBOX_OFF, unsandboxed_decision: 'allowed', lanes: [{ min_severity: 'captures_only' }, { min_severity: null }] })).toBeNull()
     expect(hostFollowupRefusal({ status: SANDBOXED, lanes: [] })?.kind).toBe('captures_only')
     expect(hostFollowupRefusal({ status: {}, lanes: [{ min_severity: 'captures_only' }] })?.kind).toBe('captures_only')
     expect(hostFollowupRefusal({ status: {}, lanes: [{ min_severity: null }] })?.kind).toBe('sandbox_required')
@@ -170,7 +173,8 @@ describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [{ min_severity: null }] }])).toBeNull()
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [] }])?.kind).toBe('captures_only')
     expect(workerFollowupRefusal([{ status: SANDBOXED, lanes: [{ min_severity: 'captures_only' }] }])?.kind).toBe('captures_only')
-    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: null }] }])).toBeNull()
+    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
+    expect(workerFollowupRefusal([{ status: SANDBOX_OFF, unsandboxed_decision: 'allowed', lanes: [{ min_severity: null }] }])).toBeNull()
     expect(workerFollowupRefusal([{ status: SANDBOX_NONE, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
     expect(workerFollowupRefusal([{ status: {}, lanes: [{ min_severity: null }] }])?.kind).toBe('sandbox_required')
     // The claim's order: a lane that takes captures only says so before the missing sandbox.
@@ -219,8 +223,11 @@ describe('review follow-ups follow the rule for code work', () => {
     }
   })
 
-  it('a code lane on a machine whose owner set "sandbox": "off" is offered it and may claim it (back-compat)', async () => {
+  it('a code lane on a "sandbox": "off" machine gets none until its owner allowed code work without a sandbox (release 8)', async () => {
     seed([host(HOST, SANDBOX_OFF)], [lane(L1, HOST, null)])
+    expect(await offered()).toBe(0)
+    expect((await claim()).body.error?.code).toBe('SANDBOX_REQUIRED')
+    seed([host(HOST, SANDBOX_OFF, { unsandboxed_decision: 'allowed' })], [lane(L1, HOST, null)])
     expect(await offered()).toBe(1)
     expect(await offered({ hostId: HASH, laneId: L1 })).toBe(1)
     expect(REFUSALS).not.toContain((await claim()).body.error?.code)

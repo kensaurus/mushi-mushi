@@ -236,10 +236,51 @@ describe('scheduled job list', () => {
     expect(owner.json.data).not.toHaveProperty('recent')
     expect(owner.json.data).not.toHaveProperty('jobs')
     expect(JSON.stringify(owner.json)).not.toMatch(/detail from another app|other-app/)
+    expect(owner.json.data.canRunAnyJob).toBe(false)
     const op = await call(OPERATOR, 'GET', '/v1/admin/health/cron')
     expect(op.json.data.recent).toHaveLength(1)
     expect(op.json.data.recent[0]).toMatchObject({ error_message: 'detail from another app' })
     expect(Array.isArray(op.json.data.jobs)).toBe(true)
+  })
+})
+
+// R6-CRON (2026-12-06): Trigger now for any job that calls an edge function. Most jobs run for
+// every app, so the platform operator only: an app's owner gets 403 and nothing runs.
+describe('manual run of any scheduled job', () => {
+  const OPERATOR = OWNER2
+  const catalog = [
+    { jobname: 'mushi-library-modernizer-weekly', schedule: '0 3 * * 1', target: 'library-modernizer', last_cron_at: null, last_cron_status: null, last_cron_message: null },
+    { jobname: 'mushi-pipeline-recovery', schedule: '*/5 * * * *', target: null, last_cron_at: null, last_cron_status: null, last_cron_message: null },
+  ]
+  const env = () => (globalThis as { Deno: { env: { get: (k: string) => string | undefined } } }).Deno.env
+  let restore: (k: string) => string | undefined
+  beforeEach(() => {
+    restore = env().get
+    const e = env()
+    e.get = (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OPERATOR : undefined)
+    db.rpc = ((fn: string) => Promise.resolve({ data: fn === 'mushi_scheduled_jobs' ? catalog : null, error: null })) as never
+  })
+  afterEach(() => {
+    env().get = restore
+  })
+
+  it('an app owner gets 403 and nothing runs; the operator runs it by its short name, audited', async () => {
+    const denied = await call(OWNER, 'POST', '/v1/admin/health/cron/library-modernizer/trigger')
+    expect([denied.status, denied.json.error.code]).toEqual([403, 'FORBIDDEN'])
+    expect(fetchMock).not.toHaveBeenCalled()
+    const ok = await call(OPERATOR, 'POST', '/v1/admin/health/cron/library-modernizer/trigger')
+    expect(ok.status).toBe(200)
+    expect(ok.json.data).toMatchObject({ job: 'mushi-library-modernizer-weekly', target: 'library-modernizer' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/functions\/v1\/library-modernizer$/)
+  })
+
+  it('a job that runs inside the database, or no job at all, is refused for the operator too', async () => {
+    const sql = await call(OPERATOR, 'POST', '/v1/admin/health/cron/mushi-pipeline-recovery/trigger')
+    expect([sql.status, sql.json.error.code]).toEqual([400, 'NOT_AN_HTTP_JOB'])
+    const none = await call(OPERATOR, 'POST', '/v1/admin/health/cron/no-such-job/trigger')
+    expect([none.status, none.json.error.code]).toEqual([400, 'UNKNOWN_JOB'])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

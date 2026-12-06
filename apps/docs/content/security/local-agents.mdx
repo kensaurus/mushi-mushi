@@ -188,9 +188,13 @@ or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
 
-A machine you turned off keeps taking code work. The console warns on its
-card and on its lanes: "Runs its coding agents without the sandbox. Turn it on
-with the worker setting "sandbox": "auto"."
+A machine you turned off takes captures only until you allow code work
+without a sandbox on its card on the Workers page, with a reason (since release
+8). Only the machine's owner can, and only while they are an owner or admin of
+every app it serves; the decision and the reason go to the audit log. The card
+asks once; after that it shows your decision with **Change**. Once allowed, the
+console still warns on its card and on its lanes: "Runs its coding agents
+without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never

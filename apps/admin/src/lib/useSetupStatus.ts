@@ -62,6 +62,8 @@ export interface SetupStepDiagnostic {
   last_sdk_endpoint_host: string | null
   /** Label of the SDK key that checked in (absent before the 2026-10-27 server). */
   last_sdk_key_label?: string | null
+  /** UW-KEY: when the app last sent a revoked SDK key, if that is news (absent before the 2026-12-06 server). */
+  revoked_key_seen_at?: string | null
 }
 
 export interface SetupStep {

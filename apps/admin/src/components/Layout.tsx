@@ -65,7 +65,6 @@ import { useFaviconBadge } from '../lib/favicon'
 import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
-import { RoutePageHelp } from './RoutePageHelp'
 import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass } from '../lib/appChrome'
 import { PAGE_SHELL_CLASS, pageLayoutWidthForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
@@ -1032,7 +1031,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <header className={`md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
             type="button"
-            variant="ghost"
+            variant="invisible"
             size="sm"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation menu"
@@ -1068,62 +1067,38 @@ export function Layout({ children }: { children: ReactNode }) {
             <SearchButton />
           </div>
           <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap">
-            <div
-              // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-              // Words (Activity, Shortcuts, Ask Mushi) show from 1400px. Below that each
-              // control stays 32px: at 1280px a long breadcrumb ("Checks › Mushi Mushi
-              // health") wrapped the header to two rows, and at 768px the open sidebar
-              // leaves about 528px for the team and app names. The unread count sits
-              // after the word once the word shows, so it never covers it.
-              className="flex shrink-0 items-center gap-0.5 rounded-md border border-edge/50 bg-surface-raised/35 p-0.5"
-              aria-label="Toolbar"
-            >
-              <Tooltip content={activityUnread > 0 ? `Live activity — ${activityUnread} new` : 'Live activity'} side="bottom">
-                <Btn
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setActivityOpen(true)}
-                  aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
-                  className="relative h-8 w-8 min-[1400px]:w-auto min-[1400px]:gap-1 min-[1400px]:px-2 whitespace-nowrap p-0 border-0"
-                >
-                  <IconBell className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden min-[1400px]:inline text-xs font-medium">Activity</span>
-                  {activityUnread > 0 && (
-                    <span
-                      aria-hidden
-                      className="absolute -right-0.5 -top-0.5 min-[1400px]:static inline-flex min-w-[0.9rem] h-[0.9rem] items-center justify-center px-1 rounded-full bg-brand text-brand-fg text-3xs font-semibold leading-none motion-safe:animate-pulse"
-                    >
-                      {activityUnread > 9 ? '9+' : activityUnread}
-                    </span>
-                  )}
-                </Btn>
-              </Tooltip>
-              <Tooltip content="Keyboard shortcuts (press ?)" side="bottom">
-                <Btn
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setHotkeysOpen(true)}
-                  aria-label="Shortcuts"
-                  className="h-8 w-8 min-[1400px]:w-auto min-[1400px]:gap-1 min-[1400px]:px-2 whitespace-nowrap p-0 border-0"
-                >
-                  <span aria-hidden className="text-xs font-semibold leading-none">?</span>
-                  <span className="hidden min-[1400px]:inline text-xs font-medium">Shortcuts</span>
-                </Btn>
-              </Tooltip>
-              <AskMushiLauncherButton
-                panelOpen={askPanel.isOpen}
-                onClick={() => askPanel.open()}
-              />
-            </div>
+            {/* Header utilities (owner 2026-12-06: "rounded container outline at the header bar ... looks so
+                clunky ... AI slop"): borderless icon buttons, no box around them, no words. Each keeps its
+                name and shortcut in the tooltip and shows its open state while its panel is open. Shortcuts
+                stays on "?", the command palette and Help; it is not a header item. */}
+            <Tooltip content={activityUnread > 0 ? `Live activity, ${activityUnread} new` : 'Live activity'} side="bottom">
+              <Btn
+                type="button"
+                variant="invisible"
+                size="sm"
+                onClick={() => setActivityOpen(true)}
+                aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
+                aria-expanded={activityOpen}
+                className="relative h-8 w-8 shrink-0 p-0"
+                data-testid="header-activity"
+              >
+                <IconBell className="h-3.5 w-3.5 shrink-0" />
+                {activityUnread > 0 && (
+                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
+                )}
+              </Btn>
+            </Tooltip>
+            <AskMushiLauncherButton
+              panelOpen={askPanel.isOpen}
+              onClick={() => askPanel.open()}
+            />
+            <span className="h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
             <div className="min-w-0 shrink">
               <VersionBadge
                 whatsNew={whatsNew}
                 projectSdk={projectSdkFromSnapshot(activeProjectSnapshot)}
               />
             </div>
-            <span className="hidden xl:block h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
             <div className="flex min-w-0 items-center gap-1">
               {isDesktopHeader && (
                 <>
@@ -1148,14 +1123,8 @@ export function Layout({ children }: { children: ReactNode }) {
               {!focusMode && <ProjectScopeNotice />}
               {children}
               {!focusMode && <DemoProjectHint />}
-              {/* Page help sits under the content: a newcomer reads the page
-                  first, the explanation second (audit 2026-10-20). */}
-              {/* mt-4: right after the content it touched the last cards (/checks, owner 2026-10-30). */}
-              {!focusMode && (
-                <div className="mt-4 empty:hidden">
-                  <RoutePageHelp />
-                </div>
-              )}
+              {/* No page help under the content (owner 2026-12-06): it lives in the header's
+                  "How this page works" panel, with the page's related pages. */}
               {/* Developer details (components/readout/ReadoutPanel) portal here, so they close every page. */}
               <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />
             </div>

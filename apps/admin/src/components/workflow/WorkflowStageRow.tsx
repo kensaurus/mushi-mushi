@@ -3,7 +3,8 @@
  * Used inside FeatureExplainPanel guides instead of nested bordered wells.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
+import { InHelpPanelContext } from '../ui/help-popover'
 import { Link } from 'react-router-dom'
 import { IconChevronDown } from '../icons'
 import { GUIDE_CLEAR_WHEN_LABEL } from '../../lib/guideCopy'
@@ -67,6 +68,7 @@ export function WorkflowStageRow({
   examples,
   defaultExpanded,
 }: WorkflowStageRowProps) {
+  const inHelpPanel = useContext(InHelpPanelContext)
   const hasDetail = Boolean(
     plain ||
     clearsWhen ||
@@ -80,7 +82,8 @@ export function WorkflowStageRow({
 
   return (
     <div
-      className={`rounded-md border px-2.5 py-2 ${POSTURE_ROW[posture]}`}
+      // In the help panel a stage is a plain row (one surface, no box in a box).
+      className={inHelpPanel ? 'py-1.5' : `rounded-md border px-2.5 py-2 ${POSTURE_ROW[posture]}`}
       data-workflow-stage={id}
     >
       <div className="flex items-center gap-2 min-w-0">

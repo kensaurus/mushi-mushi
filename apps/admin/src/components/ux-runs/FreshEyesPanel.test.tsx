@@ -391,7 +391,10 @@ describe('tests in the list', () => {
   it('a failed test says why', () => {
     const failed = { ...QUEUED, status: 'failed', counts: null, detail: 'mushi-ux could not start on this computer: spawn npx ENOENT' }
     render({ ...GLOT, runs: [failed] }, { [`${LIST}/${failed.local_run_id}`]: { run: { ...failed, timeline: null }, shots: {}, reports: [] } })
-    expect(host.querySelector('[data-testid="fresh-eyes-run-state"]')!.textContent).toBe('It failed: mushi-ux could not start on this computer: spawn npx ENOENT')
+    // In words, not Node's "spawn npx ENOENT" (consistency pass 2026-12-06).
+    expect(host.querySelector('[data-testid="fresh-eyes-run-state"]')!.textContent).toBe(
+      'It failed: mushi-ux could not start on this computer: the npx command was not found on that computer (install Node.js 20 or newer there, then try again)',
+    )
   })
 
   it('a finished test leads with time to first value, then each step with its screenshot, the stall and the filed reports', () => {

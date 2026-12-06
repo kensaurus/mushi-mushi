@@ -2013,7 +2013,14 @@ export class MushiWidget {
       if (input) input.value = '';
       void this.sendAssistantMessage(value);
     });
-    panel.addEventListener('keydown', (e) => this.onKeydown(e));
+    // A keystroke in the panel is composed, so it would leave the shadow root retargeted to the
+    // host <div>: the host app's "is the user typing in a field?" check then fails and its own
+    // shortcuts fire (typing "500" switched the page and dropped the "5", 2026-12-06). The panel
+    // is a modal dialog, so its keys stay in it. The widget's handler runs first; capture-phase
+    // listeners (Point at it's Escape) still see every key.
+    panel.addEventListener('keydown', (e) => { this.onKeydown(e); e.stopPropagation(); });
+    panel.addEventListener('keypress', (e) => e.stopPropagation());
+    panel.addEventListener('keyup', (e) => e.stopPropagation());
   }
 
   private onKeydown(e: KeyboardEvent): void {
@@ -2264,8 +2271,10 @@ export class MushiWidget {
       this.submitting = false;
       this.step = 'success';
       this.drafts = {};
+      // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
+      this.lastSubmitFailureKind = settled?.failureKind;
       this.render();
-      this.announce(this.rc.ui.sent);
+      if (!settled?.failureKind) this.announce(this.rc.ui.sent);
       void outcomeP.then((outcome) => {
         if (this.step !== 'success' || !outcome) return;
         // A slow on-device check (e.g. a WASM classifier) can block after the receipt showed.

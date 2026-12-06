@@ -10,6 +10,7 @@ export default {
   'knowledge-graph': 'Knowledge graph',
   'fix-orchestrator': 'Fix drafts & PRs',
   'agent-pr-review': 'Agent PR review',
+  'what-mushi-does-in-your-repo': 'What Mushi Mushi does in your repo',
   'known-holes': 'Known holes in dependencies',
   'multi-repo-fixes': 'Multi-repo coordinated fixes',
   'judge-loop': 'Judge & self-improvement',

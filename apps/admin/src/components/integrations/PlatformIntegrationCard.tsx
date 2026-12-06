@@ -30,7 +30,8 @@ import { IntegrationCredentialChips } from './IntegrationCredentialChips'
 import type { FieldSource, HealthRow, PlatformDef } from './types'
 import { CursorModelPicker } from '../settings/CursorModelPicker'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
-import { connectionFromProbe, isMissingSentrySecret, sentryConnection, type ConnectionView } from '../../lib/integrationConnection'
+import { connectionFromProbe, isMissingSentrySecret, sentryConnection, withSavedCursorModel, type ConnectionView } from '../../lib/integrationConnection'
+import { cursorModelLabel } from '../../lib/cursorModelLabel'
 import { SentrySecretMissingPanel } from './SentrySecretMissingPanel'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { usePageData } from '../../lib/usePageData'
@@ -262,7 +263,10 @@ export function PlatformIntegrationCard({
           lastRunAt: typeof config.sentry_auto_import_last_at === 'string' ? config.sentry_auto_import_last_at : null,
         },
       })
-    : connectionFromProbe({ configured: requiredOk, probe: latestProbe })
+    : withSavedCursorModel(
+        connectionFromProbe({ configured: requiredOk, probe: latestProbe }),
+        def.kind === 'cursor_cloud' && typeof config.cursor_default_model === 'string' ? cursorModelLabel(config.cursor_default_model) : null,
+      )
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
   const connectionAction = (() => {
     if (isEditing) return undefined

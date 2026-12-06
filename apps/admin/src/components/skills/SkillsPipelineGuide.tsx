@@ -37,7 +37,7 @@ export function SkillsPipelineGuide({ topPriority, stats }: Props) {
       category="workflow"
       defaultOpen={false}
     >
-      <div className="rounded-md border border-brand/20 bg-brand/5 px-3 py-2.5 space-y-1">
+      <div className="space-y-1">
         <p className="text-2xs font-semibold text-fg">Example: fix a bug with workflow-fix-and-ship</p>
         <ol className="list-decimal pl-4 space-y-0.5 text-2xs text-fg-secondary">
           <li>Press <strong>Run a skill on a bug</strong> at the top, or open <Link to="/skills?tab=catalog&skill=workflow-fix-and-ship" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Catalog → workflow-fix-and-ship</Link></li>

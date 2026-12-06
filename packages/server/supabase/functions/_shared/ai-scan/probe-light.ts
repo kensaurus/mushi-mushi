@@ -9,7 +9,7 @@
 /** Probes one hour may send to one app (ADR 0107). */
 export const PROBES_PER_HOUR = 30
 /** Probes in one run: the corpus length (probes.ts asserts it). */
-export const PROBE_RUN_SIZE = 13
+export const PROBE_RUN_SIZE = 15
 
 const CANARY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 

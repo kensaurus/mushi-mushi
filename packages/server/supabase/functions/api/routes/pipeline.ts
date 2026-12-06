@@ -69,6 +69,8 @@ import { ciHeadState, FOLLOWUP_REASONS, type CiJobForRepair, type PriorFollowup 
 import { postTeamNote } from '../../_shared/reporter-comms.ts';
 import { RERUN_REFUSED_DEDUPE_PREFIX } from '../../_shared/ci-jobs.ts';
 import { closeFixPullRequest, closePullRequest, commentOnPull } from '../../_shared/fix-close.ts';
+import { findFoldingPr } from '../../_shared/fix-release-ship.ts';
+import { ShipGithub } from '../../_shared/release-ship-github.ts';
 import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   buildDispatchers,
@@ -146,6 +148,11 @@ export interface PipelineRouteDeps {
   now: () => Date;
   /** Live names of the checks that failed on a head. Null when the list cannot be read. */
   failingCheckNames: (token: string, ref: GithubRepoRef, sha: string) => Promise<Set<string> | null>;
+  /**
+   * The PR a closed fix PR was folded into, as GitHub tells it (fix-release-ship.ts findFoldingPr,
+   * the same question the webhook asks). Optional: without it a close never looks.
+   */
+  findFold?: (token: string, attempt: AttemptForAction, now: Date) => Promise<{ number: number; url: string } | null>;
 }
 
 export const defaultPipelineDeps: PipelineRouteDeps = {
@@ -159,6 +166,8 @@ export const defaultPipelineDeps: PipelineRouteDeps = {
   closePull: closePullRequest,
   commentOnPull,
   failingCheckNames: fetchFailingCheckNames,
+  findFold: async (token, attempt, now) =>
+    attempt.report_id ? findFoldingPr(new ShipGithub((u, i) => fetch(u, i), token, 6), { ...attempt, report_id: attempt.report_id }, now) : null,
   runQueue: async (projectId) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -759,6 +768,22 @@ interface ActionResult {
   url?: string | null;
 }
 
+/** Close's "Folded into": the PR number, and its repository when a link named one. */
+type FoldedIntoInput = { n: number; repo: string | null };
+
+/** @internal Exported for tests. A PR number, "#123" or a GitHub PR link; null when absent. */
+export function parseFoldedInto(v: unknown): FoldedIntoInput | 'invalid' | null {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v < 10_000_000 ? { n: v, repo: null } : 'invalid';
+  if (typeof v !== 'string') return 'invalid';
+  const t = v.trim();
+  const num = /^#?(\d{1,7})$/.exec(t);
+  if (num) return { n: Number(num[1]), repo: null };
+  const link = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,7})\/?$/i.exec(t);
+  if (link) return { n: Number(link[3]), repo: `${link[1]}/${link[2]}`.toLowerCase() };
+  return 'invalid';
+}
+
 type AttemptForAction = {
   id: string;
   project_id: string;
@@ -772,6 +797,8 @@ type AttemptForAction = {
   commit_sha: string | null;
   merged_at: string | null;
   repo_id: string | null;
+  /** When the fix opened: a merged batch from before it never counts as its fold (findFoldingPr). */
+  created_at?: string | null;
 };
 
 function prRef(a: Pick<AttemptForAction, 'pr_url' | 'pr_number'>): { ref: GithubRepoRef; n: number } | null {
@@ -949,10 +976,15 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
 
   app.post('/v1/admin/pipeline/actions', jwtAuth, async (c: Ctx) => {
     const userId = c.get('userId') as string;
-    const body = (await c.req.json().catch(() => ({}))) as { action?: unknown; fixIds?: unknown; projectId?: unknown; reason?: unknown; commentOnPr?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { action?: unknown; fixIds?: unknown; projectId?: unknown; reason?: unknown; commentOnPr?: unknown; foldedInto?: unknown };
     const action = PIPELINE_ACTIONS.find((x) => x === body.action);
     // Opt-in (default off): Close also posts the reason on the pull request, where anyone who can see the repo reads it.
     const commentOnPr = action === 'close' && body.commentOnPr === true;
+    // Close's "Folded into" (a PR number, #N or a link to a PR in the same repository).
+    const foldedInto = action === 'close' ? parseFoldedInto(body.foldedInto) : null;
+    if (foldedInto === 'invalid') {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Folded into is a pull request number (#123) or its link.' } }, 400);
+    }
     if (!action) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `action is one of ${PIPELINE_ACTIONS.join(', ')}.` } }, 400);
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 1000) : '';
     if ((action === 'close' || action === 'remove') && reason.length < 3) {
@@ -1012,7 +1044,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     const { data: attempts, error } = await db
       .from('fix_attempts')
-      .select('id, project_id, report_id, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, merged_at, repo_id')
+      .select('id, project_id, report_id, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, merged_at, repo_id, created_at')
       .in('id', fixIds);
     if (error) return dbError(c, error);
     const roles = new Map<string, string | null>();
@@ -1028,7 +1060,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         actorId: userId,
         action: 'settings.updated' as const,
         resourceType: 'pipeline_action',
-        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined, ...(commentOnPr ? { commentOnPr } : {}) },
+        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined, ...(commentOnPr ? { commentOnPr } : {}), ...(foldedInto ? { foldedInto: foldedInto.n } : {}) },
       })));
       if (refused) return refused;
     }
@@ -1053,7 +1085,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         continue;
       }
       try {
-        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache, decider, commentOnPr));
+        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache, decider, commentOnPr, foldedInto));
       } catch (err) {
         plog.warn('pipeline action failed', { action, fixId: id, err: err instanceof Error ? err.message : String(err) });
         results.push({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' });
@@ -1231,6 +1263,7 @@ async function runAction(
   cloudCache: CloudReadyCache = new Map(),
   decider: Decider | null = null,
   commentOnPr = false,
+  foldedInto: FoldedIntoInput | null = null,
 ): Promise<ActionResult> {
   const pr = prRef(a);
   const url = a.pr_url;
@@ -1311,7 +1344,21 @@ async function runAction(
     return { id: a.id, ok: true, message: res.alreadyReady ? 'It was already ready for review.' : 'Ready for review; CI runs now.', url };
   }
   // close (the repo clean-up's close_prs runs the same helper, ADR 0051)
-  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console', decider }, () => deps.closePull(token, pr.ref, pr.n));
+  // Folded into another PR: the person's answer, checked on GitHub first; else GitHub is asked
+  // (as the webhook does), so a fold is recorded as folded, not rejected (ADR 0124).
+  let findFold: (() => Promise<{ number: number; url: string } | null>) | undefined;
+  if (foldedInto) {
+    const repo = `${pr.ref.owner}/${pr.ref.repo}`.toLowerCase();
+    if (foldedInto.repo && foldedInto.repo !== repo) return { id: a.id, ok: false, message: `Folded into: that pull request is not in ${repo}.`, url };
+    if (foldedInto.n === pr.n) return { id: a.id, ok: false, message: 'A pull request cannot be folded into itself.', url };
+    const target = await deps.pullHead(token, pr.ref, foldedInto.n).catch(() => null);
+    if (!target) return { id: a.id, ok: false, message: `GitHub did not find #${foldedInto.n} in ${repo}. Nothing was closed.`, url };
+    const fold = { number: foldedInto.n, url: `https://github.com/${pr.ref.owner}/${pr.ref.repo}/pull/${foldedInto.n}` };
+    findFold = async () => fold;
+  } else if (deps.findFold) {
+    findFold = () => deps.findFold!(token, a, now);
+  }
+  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console', decider, ...(findFold ? { findFold } : {}) }, () => deps.closePull(token, pr.ref, pr.n));
   if (closed.ok && commentOnPr) {
     // Only after the close took; a comment GitHub refuses never undoes the close.
     const posted = await deps.commentOnPull(token, pr.ref, pr.n, closeCommentBody(reason)).catch(() => false);

@@ -66,7 +66,21 @@ export async function reopenPullRequest(token: string, ref: GithubRepoRef, n: nu
  */
 export async function closeFixPullRequest(
   db: Db,
-  input: { fix: ClosableFix; prNumber: number; reason: string; author: string; now: Date; source: 'console'; decider?: Decider | null },
+  input: {
+    fix: ClosableFix
+    prNumber: number
+    reason: string
+    author: string
+    now: Date
+    source: 'console'
+    decider?: Decider | null
+    /**
+     * The PR this one was folded into: the person's "Folded into #N", else GitHub's answer
+     * (fix-release-ship.ts findFoldingPr), as the webhook asks. A fold is recorded as folded
+     * (ADR 0124), not rejected, and the report stays in Fixing behind it.
+     */
+    findFold?: () => Promise<{ number: number; url: string } | null>
+  },
   closePull: () => Promise<boolean>,
 ): Promise<{ ok: boolean; message: string }> {
   const { fix, prNumber, reason, author, now } = input
@@ -77,17 +91,23 @@ export async function closeFixPullRequest(
     .update({ state: 'removed', detail: `Closed from the console: ${reason}`.slice(0, 500), updated_at: now.toISOString(), claimed_until: null })
     .eq('fix_attempt_id', fix.id)
     .in('state', ['queued', 'waiting', 'resolving', 'blocked'])
+  let foldedInto: { number: number; url: string } | null = null
   if (fix.report_id) {
-    await finalizeFixClosedUnmerged(
+    const done = await finalizeFixClosedUnmerged(
       db,
       { id: fix.id, project_id: fix.project_id, report_id: fix.report_id, agent: fix.agent, branch: fix.branch, commit_sha: fix.commit_sha, pr_url: fix.pr_url, pr_number: fix.pr_number },
-      { prNumber, closedAt: now.toISOString(), source: input.source, decider: input.decider ?? null },
-    ).catch((err) => log.child('fix-close').warn('finalize after a console close failed', { fixId: fix.id, err: String(err).slice(0, 200) }))
+      { prNumber, closedAt: now.toISOString(), source: input.source, decider: input.decider ?? null, ...(input.findFold ? { findFold: input.findFold } : {}) },
+    ).catch((err) => {
+      log.child('fix-close').warn('finalize after a console close failed', { fixId: fix.id, err: String(err).slice(0, 200) })
+      return null
+    })
+    foldedInto = done?.foldedInto ?? null
   }
   let noteErr: string | null = 'No report to keep the note on.'
   if (fix.report_id) {
     const res = await postTeamNote(db, { projectId: fix.project_id, reportId: fix.report_id, body: `Pull request #${prNumber} closed without merging: ${reason}`, authorName: author })
     noteErr = res.ok ? null : `The note was not saved: ${res.error}`
   }
-  return { ok: true, message: noteErr ? `Closed. ${noteErr}` : 'Closed; the reason is a note on the report.' }
+  const fold = foldedInto ? ` Folded into #${foldedInto.number}: the bug stays in Fixing until it ships.` : ''
+  return { ok: true, message: noteErr ? `Closed.${fold} ${noteErr}` : `Closed; the reason is a note on the report.${fold}` }
 }

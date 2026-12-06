@@ -34,7 +34,7 @@ export function QueryReadout({ stats }: Props) {
   const rows: DetailRowItem[] = [
     {
       label: 'Schema cache',
-      value: stats.schemaDegraded ? 'Degraded — refresh schema tab' : 'Healthy',
+      value: stats.schemaDegraded ? 'Needs you: refresh the schema tab' : 'OK',
       tone: stats.schemaDegraded ? 'danger' : 'ok',
     },
     {

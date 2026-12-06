@@ -8,6 +8,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'api_key.created' | 'api_key.revoked' | 'api_key.scopes_changed' | 'settings.updated'
   // An MCP OAuth refresh rotated a connection's key value in place (ADR 0090, 0097).
   | 'api_key.refreshed'
+  // The platform operator ran a scheduled job for every app by hand (Health, Trigger now).
+  | 'cron_job.run_now'
   // A person accepted, put off or reopened security findings (Security page, ADR 0095)
   | 'security_check.decided'
   // ADR 0092: automatic safety stops and kill switches.

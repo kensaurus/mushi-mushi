@@ -55,6 +55,27 @@ export const CHECK_NEXT = {
   secondary: { label: 'I use Cursor or Claude Code', href: '/quickstart?src=check-result', ctaId: 'check_next_editor' },
 } as const
 
+/** The console's sign-up page; `?check=` is read by apps/admin/src/lib/signupAttribution.ts. */
+const CONSOLE_SIGNUP = 'https://mushi.kensaur.us/signup'
+
+/**
+ * "Save this report to a free account": sign up with this report attached, so the new
+ * account opens on the person's own site (ADR 0075 §10, A1 = your own app).
+ * The id is already the report's public link, so carrying it grants nothing
+ * new. `privacy` is the line shown under the button (what is kept, how long).
+ */
+export function checkClaim(id: string): { label: string; href: string; ctaId: string; privacy: string } {
+  return {
+    // It saves the report into the account; it does not start watching the
+    // site (no site watch is created), so the label promises only that.
+    label: 'Save this report to a free account',
+    href: `${CONSOLE_SIGNUP}?src=check-result&check=${encodeURIComponent(id)}`,
+    ctaId: 'check_next_claim',
+    privacy:
+      'Signing up links this report to your account, so you see it first. The report holds only what any visitor of your site can see, and it is deleted 90 days after the check. If you gave an email for this report, it was deleted once the email was sent.',
+  }
+}
+
 /** What to paste into an AI builder for one finding: its prompt, or the fix text of an older report. */
 export function findingPrompt(f: Pick<CheckFinding, 'prompt' | 'fix'>): string {
   return f.prompt?.trim() || f.fix

@@ -43,7 +43,7 @@ const target = (over: Partial<NonNullable<AiProbesResponse['target']>> = {}): No
   challenge: { recordName: '_mushi-probe.api.example.com', recordValue: 'mushi-probe-verification=abc', fileUrl: 'https://api.example.com/.well-known/mushi-probe-verification.txt', fileBody: 'mushi-probe-verification=abc' },
   ...over,
 })
-const base = (over: Partial<AiProbesResponse> = {}): AiProbesResponse => ({ available: true, target: null, running: false, lastRun: null, lastProblem: null, budget: { perHour: 30, runSize: 13, sentLastHour: 0, nextAt: null }, testLoginSaved: false, defaultBodyTemplate: '{"message":"{{prompt}}"}', ...over })
+const base = (over: Partial<AiProbesResponse> = {}): AiProbesResponse => ({ available: true, target: null, running: false, lastRun: null, lastProblem: null, budget: { perHour: 30, runSize: 15, sentLastHour: 0, nextAt: null }, testLoginSaved: false, defaultBodyTemplate: '{"message":"{{prompt}}"}', ...over })
 const r = (id: string, outcome: ProbeResultView['outcome'], reason = 'r', excerpt: string | null = null): ProbeResultView => ({ id, rule: 'probe_injection', strategy: 'plain', outcome, reason, excerpt })
 
 let host: HTMLDivElement
@@ -141,7 +141,7 @@ describe('AiProbesSection', () => {
   it('agree: says what is sent and what it costs; the button waits for the box', async () => {
     await render(base({ target: target({ proof: 'dns', verifiedAt: T }) }))
     const agree = host.querySelector('[data-testid="ai-probes-agree"]')!.textContent!
-    expect(agree).toContain('13 messages')
+    expect(agree).toContain('15 messages')
     expect(agree).toContain('at most 30 an hour')
     expect(agree).toContain('use your AI credits')
     expect(button('Agree and run probes')!.disabled).toBe(true)
@@ -300,7 +300,7 @@ describe('AiProbesSection', () => {
     expect(host.querySelector('[data-testid="ai-probes-not-run"]')).toBeNull()
     expect(host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent).toContain('2 wait for tomorrow.')
     // The intro always states the whole set, not the next run's size.
-    expect(host.textContent).toContain('Mushi sends your model endpoint 13 fixed messages')
+    expect(host.textContent).toContain('Mushi sends your model endpoint 15 fixed messages')
   })
 
   it('hidden when the server has no probes yet', async () => {

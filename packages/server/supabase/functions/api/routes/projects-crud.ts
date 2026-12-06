@@ -1137,7 +1137,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
 
     // apiKeyId lets the success panel rotate exactly this key (QA #31).
     return c.json(
-      { ok: true, data: { id: data.id, slug: data.slug, apiKey: autoKey, keyPrefix: autoKeyPrefix, apiKeyId: autoKeyId } },
+      // organizationId (UW-3, 2026-12-06): the team the app was made in, so the console files it there at
+      // once instead of finding it missing from a directory read made before it existed.
+      { ok: true, data: { id: data.id, slug: data.slug, apiKey: autoKey, keyPrefix: autoKeyPrefix, apiKeyId: autoKeyId, organizationId } },
       201,
     );
   });
@@ -1325,6 +1327,30 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           },
         },
         403,
+      );
+    }
+
+    // The public demo app (mushi_runtime_config 'demo_project_id'): its key powers the docs
+    // /connect try-it page, so deleting it breaks that page for everyone. Refused
+    // before the slug check, the audit row and the delete (user-walk UW-14, 2026-12-06). A failed
+    // read refuses too: never delete when we cannot tell.
+    const { data: demoRow, error: demoErr } = await db
+      .from('mushi_runtime_config')
+      .select('value')
+      .eq('key', 'demo_project_id')
+      .maybeSingle();
+    if (demoErr) return dbError(c, demoErr);
+    if ((demoRow as { value?: unknown } | null)?.value === projectId) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'PUBLIC_DEMO_PROJECT',
+            message:
+              'This is the public demo app: the docs /connect page sends its try-it reports here, so it cannot be deleted.',
+          },
+        },
+        409,
       );
     }
 

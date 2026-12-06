@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/AskMushiLauncherButton.tsx
- * PURPOSE: Ask Mushi launcher. Icon at the toolbar's 32px size; the words
- *          "Ask Mushi" show from 1400px, with Activity and Shortcuts, and that phrase
- *          is the accessible name.
+ * PURPOSE: Ask Mushi launcher: a borderless 32 px icon button in the header (owner 2026-12-06,
+ *          no boxes and no words in the header). "Ask Mushi" is its accessible name and its
+ *          tooltip, with the Cmd/Ctrl+J shortcut; it shows its open state while the panel is open.
  */
 
 import { useSyncExternalStore } from 'react'
@@ -41,19 +41,22 @@ export function AskMushiLauncherButton({ onClick, panelOpen = false }: AskMushiL
           onClick()
         }}
         aria-label="Ask Mushi"
+        aria-expanded={panelOpen}
+        data-testid="header-ask-mushi"
         className={[
-          'relative inline-flex items-center justify-center gap-1 h-8 w-8 min-[1400px]:w-auto min-[1400px]:px-2 whitespace-nowrap rounded-sm',
+          // Icon only, no box (owner 2026-12-06); the name and Cmd/Ctrl+J are in the tooltip.
+          'relative inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-sm',
           showPulse ? 'text-brand' : 'text-fg-muted hover:text-fg hover:bg-surface-overlay',
+          'aria-expanded:bg-surface-overlay aria-expanded:text-fg',
           'motion-safe:transition-opacity',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
         ].join(' ')}
       >
         <IconChat className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span className="hidden min-[1400px]:inline text-xs font-medium">Ask Mushi</span>
         {showPulse ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse"
+            className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse"
           />
         ) : null}
       </button>

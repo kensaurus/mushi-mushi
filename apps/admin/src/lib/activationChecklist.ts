@@ -25,7 +25,10 @@ interface StepCopy {
 }
 
 const STEPS: readonly StepCopy[] = [
-  { id: 'a1', label: 'Get your first bug diagnosed', action: { label: 'Send a test report', to: '/onboarding?tab=verify' } },
+  // A1 is a diagnosis of your own app (ADR 0075 §10, amended 2026-12-08): the
+  // canned test report no longer reaches it, so the action is the report
+  // button in your app (a bug you tap from localhost counts).
+  { id: 'a1', label: 'Get a bug in your own app diagnosed', action: { label: 'Add the report button', to: '/onboarding?tab=sdk' } },
   { id: 'a2', label: 'Get a bug report from one of your users', action: { label: 'Check the bug button is live', to: '/connect#connect-sdk-health' } },
   { id: 'a3', label: 'Merge your first fix', action: { label: 'Fix a bug', to: '/reports' } },
 ]

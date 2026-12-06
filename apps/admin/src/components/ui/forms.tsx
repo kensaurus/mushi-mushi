@@ -43,6 +43,14 @@ export function FilterSelect({ label, options, id, className = '', optionLabel, 
 
 /* ── SegmentedControl (brand-pill radio group) ─────────────────────────── */
 
+/**
+ * @internal Exported for tests. The track when a caller asks for neither `wrap` nor `scrollable`:
+ * one row, and on a phone its segments wrap rather than run past the column. Before
+ * (consistency pass 2026-12-06), five tabs on Compliance were cut off at 390 px ("Reside…")
+ * with nothing to scroll them into view.
+ */
+export const SEGMENT_TRACK_DEFAULT = 'inline-flex max-sm:flex-wrap'
+
 export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
@@ -95,7 +103,7 @@ export function SegmentedControl<T extends string>({
       // and background wrap every tab instead of being clipped to the
       // viewport while the tabs overflow it.
       // self-start: in a column stack the track hugs its tabs instead of stretching into a full-width grey bar.
-      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : 'inline-flex'} max-w-full self-start items-center gap-0.5 rounded-lg border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
+      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : SEGMENT_TRACK_DEFAULT} max-w-full self-start items-center gap-0.5 rounded-lg border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
     >
       {options.map((opt) => {
         const active = opt.id === value
@@ -149,7 +157,7 @@ export function SegmentedControl<T extends string>({
     return track
   }
   return (
-    <div className={`inline-flex max-w-full items-center gap-1.5 ${scrollable ? 'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]' : ''}`}>
+    <div className={`inline-flex max-w-full items-center gap-1.5 ${scrollable ? 'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]' : 'max-sm:flex-wrap'}`}>
       <span className="shrink-0 text-3xs text-fg-secondary font-semibold">{label}</span>
       {track}
     </div>
@@ -176,7 +184,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *               not success: use `intent="triage"` (amber).
    *  - `fix` / `triage`: the intent fills; prefer the `intent` prop.
    */
-  variant?: 'primary' | 'accent' | 'ghost' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
+  variant?: 'primary' | 'accent' | 'ghost' | 'invisible' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
   /**
    * What the action does, mapped to one colour console-wide
    * (lib/actionIntent.ts): `fix` red, `triage` amber, `primary` brand,
@@ -241,6 +249,11 @@ const BTN_VARIANTS = {
     'bg-accent bg-(image:--gradient-accent) text-fg-on-accent',
   ghost:
     'border border-edge text-fg-secondary hover:bg-surface-overlay hover:text-fg hover:border-fg-muted',
+  // A toolbar icon button with no box (owner 2026-12-06: the header's bordered pills read as AI slop;
+  // Primer's "invisible" IconButton, Atlassian top-nav items). Its open state is the panel it opens:
+  // aria-expanded or aria-pressed paints the same fill as hover.
+  invisible:
+    'text-fg-muted hover:bg-surface-overlay hover:text-fg aria-expanded:bg-surface-overlay aria-expanded:text-fg aria-pressed:bg-surface-overlay aria-pressed:text-fg',
   // A secondary action as text (ADR 0099: one primary per section, the rest are links).
   link:
     'text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg hover:decoration-fg-muted px-0!',

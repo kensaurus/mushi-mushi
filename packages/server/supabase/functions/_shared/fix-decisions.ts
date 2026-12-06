@@ -161,6 +161,10 @@ export function closeDecision(meta: {
   decider?: Decider | null
 }): DecisionRecord {
   if (meta.foldedInto) {
+    // A console close is someone's choice ("Folded into #N", or a close GitHub then showed was a
+    // fold): the console user decided it (an automated console stays external). fold_agent is for
+    // a fold nobody chose in the console: the webhook, ci-sync or a supersede seeing it later.
+    if (meta.source === 'console' && meta.decider) return { decision: 'folded', decider: meta.decider, source: 'console' }
     return { decision: 'folded', decider: { kind: 'fold_agent', evidence: 'fold_listing' }, source: meta.source === 'superseded' ? 'supersede' : meta.source }
   }
   if (meta.source === 'superseded') return { decision: 'superseded', decider: { kind: 'mushi_policy', evidence: 'mushi_app' }, source: 'supersede' }

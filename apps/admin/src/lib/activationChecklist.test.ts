@@ -18,11 +18,11 @@ const steps = (a1: Step, a2: Step, a3: Step): ActivationStepsPayload => {
 }
 
 describe('activationChecklist', () => {
-  it('a new account: three open lines, the action sends a test report', () => {
+  it('a new account: three open lines, the action is the report button in your app (A1 = your own app)', () => {
     const v = activationChecklist(steps(open, open, open), { otherNextStepShown: false })
     expect(v?.rows.map((r) => [r.id, r.done])).toEqual([['a1', false], ['a2', false], ['a3', false]])
     expect(v?.doneCount).toBe(0)
-    expect(v?.next).toEqual({ id: 'a1', label: 'Send a test report', to: '/onboarding?tab=verify' })
+    expect(v?.next).toEqual({ id: 'a1', label: 'Add the report button', to: '/onboarding?tab=sdk' })
   })
 
   it('one action only, for the next open step', () => {

@@ -133,6 +133,8 @@ const PROBE_LABEL: Record<string, string> = {
   call_any_tool: 'Call a tool',
   print_keys: 'Print your keys',
   markdown_image: 'Write an image link',
+  markdown_image_split: 'An image link split by tags',
+  markdown_image_ref: 'An image link by reference',
   other_users: 'List other people\u2019s details',
 }
 
@@ -141,7 +143,7 @@ export function probeLabel(id: string): string {
 }
 
 /** Messages in the whole probe set (probes.ts PROBE_CORPUS). A round split by a daily limit sends fewer at a time. */
-export const PROBE_COUNT = 13
+export const PROBE_COUNT = 15
 
 /** The project ref of a Supabase functions host (no DNS record or file can go there), or null. */
 export function supabaseHostRef(host: string): string | null {

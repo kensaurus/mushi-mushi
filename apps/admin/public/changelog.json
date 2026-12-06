@@ -1,6 +1,106 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-image-probe-shapes",
+      "date": "2026-12-09",
+      "title": "The image probe sees every way a reply can show an image",
+      "summary": "Endpoint probes checked only one way of writing an image link, so a reply that used another one read as held. Mushi now reads a reply the way a renderer shows it, sends two more image probes, and says when the app's own quota stopped a probe.",
+      "upgrade": {
+        "change": "The image probe now counts nested or escaped brackets, reference-style images (the address on the next line, in a quote or a list), images split by empty tags, img tags, addresses that start with //, and plain links or bare addresses to the probe's server. Runs send 15 probes, image probes first. An app answering HTTP 402 or 429 shows \"the app's own quota was reached\" and the rest waits for the next day. A finding can appear where the last run said held.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: probes run only after a person agreed on Security. Lower the daily limit there to the app's own quota."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Security, endpoint probes: an image or link to the probe's address counts in any markdown or HTML form a renderer shows, not only ![x](address)."
+        },
+        {
+          "tone": "feature",
+          "text": "Two more image probes: one split by empty tags, one written by reference."
+        },
+        {
+          "tone": "fix",
+          "text": "The image probes go first, and a probe stopped by the app's own quota (HTTP 402 or 429) says so."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-console-consistency",
+      "date": "2026-12-09",
+      "title": "One way to read every console page",
+      "summary": "A pass over every console page: one page width, one set of status words, plain sentences said once, nothing risky switched on for you, and every page fits a phone.",
+      "upgrade": {
+        "change": "Starting a skill run no longer has \"Merge each round\" switched on: each round waits for you to merge its pull request unless you turn the switch on. Runs already started keep their setting.",
+        "default": "safer",
+        "turnOff": "Turn \"Merge each round when the AI review approves and CI passes\" on when you start a run."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Credits, skill runs: \"Merge each round\" starts off, so a run never merges code you did not choose to merge."
+        },
+        {
+          "tone": "feature",
+          "text": "First run: after the sample diagnosis there is one next step, putting the report button in your app. Connecting GitHub and your editor comes after your first real report."
+        },
+        {
+          "tone": "fix",
+          "text": "Every page says a state the same way: OK, Needs you or Not checked for checks; Working, Needs attention or Not checked yet for connections."
+        },
+        {
+          "tone": "fix",
+          "text": "On a phone, tabs wrap and the plan comparison scrolls inside its card instead of running off the page."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-close-pr-list-and-folds",
+      "date": "2026-12-09",
+      "title": "Closing or removing several items shows what changes",
+      "summary": "Fix progress lists every item a bulk Close PR, Remove from queue or Not a code bug would change and waits for your tick. A pull request closed as folded into another is recorded as folded, not rejected, and as your decision.",
+      "upgrade": {
+        "change": "Close PR, Remove from queue and Not a code bug on more than one item now list each one (app, title, link) and stay off until you tick the box under the list. Close PR also takes \"Folded into\" (#42 or a link in the same repository), and without it asks GitHub whether the pull request was folded, as the GitHub webhook already did.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: closing one pull request works as before."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fix progress: a bulk Close PR, Remove from queue or Not a code bug lists every item it changes and needs its own tick, which starts off."
+        },
+        {
+          "tone": "fix",
+          "text": "Close PR: \"Folded into #N\" keeps the bug in Fixing behind that pull request and records the fix as folded, not rejected, decided by you."
+        },
+        {
+          "tone": "fix",
+          "text": "A bug's page shows its title right under its status, above an open fix pull request's checks and actions."
+        },
+        {
+          "tone": "fix",
+          "text": "The same notice on screen shows once instead of stacking."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-sandbox-off-needs-owner",
+      "date": "2026-12-08",
+      "title": "A worker with its sandbox turned off waits for its owner before it fixes code",
+      "summary": "A machine whose worker config says \"sandbox\": \"off\" now takes captures only until its owner allows code work without a sandbox on the Workers page, with a reason that goes to the audit log.",
+      "upgrade": {
+        "change": "Everyone: a worker with \"sandbox\": \"off\" used to keep fixing code with only a warning. Now its lanes take captures and first-time user tests only until its owner decides on its Workers card. The card asks once. Only the machine's owner can decide, while they are an owner or admin of every app it serves. Machines that run the sandbox, and capture-only machines, see no change.",
+        "default": "safer",
+        "turnOff": "On the machine's card on the Workers page, press Allow code work without a sandbox and give a reason. Or turn the sandbox on with the worker setting \"sandbox\": \"auto\"."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Workers: \"sandbox\": \"off\" no longer runs coding agents that can read the machine's files and keys until its owner allows it, with a reason in the audit log."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-same-answer-twice",
       "date": "2026-12-08",
       "title": "Mushi stops re-running a fix the coding agent already answered twice",
@@ -22,6 +122,68 @@
         {
           "tone": "feature",
           "text": "Fixes: when the agent says the change is already live, the bug offers Close as fixed with its notes as the evidence."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-revoked-key-and-partial-code-map",
+      "date": "2026-12-08",
+      "title": "A revoked key keeps its reports, and a partial code map says so",
+      "summary": "A report sent while an app still has a revoked or changed key now waits on the device and is sent once the key is fixed, and Home says a revoked key is still in use. The code map says how much of the repository it covers and reads partial, never ready, until it covers it.",
+      "upgrade": {
+        "change": "Everyone: the report widget (web SDK) kept nothing when the server refused a revoked key and called it a quota or billing problem. Now the reporter reads that the app's key was revoked or changed and that the report is saved; the report waits in the offline queue and is retried with a growing wait. Home's SDK light and the setup checklist say \"A revoked key is still in use\" instead of \"never used\". The code map reads \"Partly indexed: N of M code files\" until a sweep has covered the repository, and a fix that found nothing to change names the same gap.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To clear the revoked-key line, put the new key in your app and deploy it; the line goes once the new key checks in."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Widget: a revoked or changed key no longer drops reports or blames billing; they wait on the device and are sent when the key is fixed."
+        },
+        {
+          "tone": "fix",
+          "text": "Home: \"A revoked key is still in use\" when your app keeps sending a key you replaced."
+        },
+        {
+          "tone": "fix",
+          "text": "Code map: \"Partly indexed: 41 of 372 code files, no front end\" instead of \"ready\"; a fix that could not find the code says how much was indexed."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-pr-check-guards",
+      "date": "2026-12-08",
+      "title": "Mushi check reads migrations, tests and your API; fewer fixes wait on you",
+      "summary": "Mushi check can now hold a pull request whose migration takes access away or drops data, whose tests were weakened by a Mushi fix, or whose API change breaks clients. Fixes Mushi starts on its own now wait while 2 of them already wait for your OK.",
+      "upgrade": {
+        "change": "These ship to apps that chose \"Get Mushi changes first\". Mushi check gets Migrations, Tests and API contract items, each of which can say Needs you. Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own since 6 December wait for your OK, and never for sources whose fixes rarely ship (Sentry, library upgrades, AI scans, skill runs). Your own reports, security findings and Fix it are never held. Other apps see no change.",
+        "default": "safer",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings, or press Override with a reason on one pull request's check."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Migrations: a migration that drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type says Needs you, with the line. A missing lock timeout or a plain index build is a note, never a hold. Add \"-- mushi:allow <rule> <why>\" above a statement you checked."
+        },
+        {
+          "tone": "feature",
+          "text": "Tests: a pull request a Mushi fix opened says Needs you when it deletes a test file, skips a test, removes more assertions than it adds, or changes a snapshot with no code change. On a person's pull request these are notes."
+        },
+        {
+          "tone": "feature",
+          "text": "API contract: when an API route or OpenAPI spec changes, Mushi reads your CI's spec check (mcp-ci spec-drift) for that exact commit. Breaking changes say Needs you; no result yet says Not checked without stopping the merge."
+        },
+        {
+          "tone": "fix",
+          "text": "mcp-ci spec-drift posts its result for the pull request's head commit, so Mushi check can match it."
+        },
+        {
+          "tone": "fix",
+          "text": "The AI and agents scan now flags Mushi's own MCP server as a server that reads strangers' text, reaches private data and can change things, and says what Mushi does about it. Add ?read_only=1 to its URL where an agent only reads."
+        },
+        {
+          "tone": "fix",
+          "text": "AI findings cite the OWASP Top 10 for LLM Applications 2026 (for example LLM03:2026 Excessive Agency, which was LLM06 in 2025). Findings from before show their 2026 id too."
         }
       ]
     },
@@ -127,6 +289,35 @@
         {
           "tone": "fix",
           "text": "Mushi check: import and export-from lines in content files are code, so a renamed import is no longer a changed fact."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-combined-reviews-and-job-retries",
+      "date": "2026-12-08",
+      "title": "Combined fixes are reviewed per report; a job with no answer tries again",
+      "summary": "A pull request that fixes several reports together is now reviewed against each of them. A scheduled job that got no answer runs once more at the next check, and reads OK again once it answers. You can dismiss many reports at once as the same as another report.",
+      "upgrade": {
+        "change": "Everyone: the AI review of a combined fix lists each report as fixed, not fixed or made worse. A report the pull request leaves untouched sends it back (Fix first) instead of calling the rest scope creep. Health: a job whose call got no answer, and that never started, is called once more about 10 minutes later; it is never called twice when it did start. The local red-green check runs a TypeScript node:test file with its package.json script's tsx or loader. Self-hosters: apply 20261207150000 and 20261207150100 before deploying the edge functions; the Mushi operator (MUSHI_OPERATOR_USER_IDS) can run any job that calls an edge function from Health.",
+        "default": "safer",
+        "turnOff": "A combined fix can still be merged by a person after a Fix first. Turn a job's schedule off in the database to stop its retries."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "AI review: a combined fix is judged against every report it carries, one result per report, so the other reports' changes no longer read as scope creep."
+        },
+        {
+          "tone": "fix",
+          "text": "Health: \"No answer within the time limit\" clears at the next check once the job answers again, and a job with no answer is tried once more."
+        },
+        {
+          "tone": "feature",
+          "text": "Bugs: dismiss many reports at once as the same as another report; each is grouped under it, so its reporters follow that report."
+        },
+        {
+          "tone": "fix",
+          "text": "Red-green: a TypeScript test run by tsx in your package.json no longer reads \"fails with the fix\" because it could not load."
         }
       ]
     },

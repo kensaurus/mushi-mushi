@@ -70,6 +70,18 @@ describe('pipeline helpers', () => {
     state.respond = () => ({ ok: true })
   })
 
+  it('Close PR sends "Folded into" when it was given, and only for Close', async () => {
+    state.respond = () => ({ ok: true, data: { results: [] } })
+    await runPipelineAction('close', ['f1'], 'Folded into the batch', [], undefined, { foldedInto: ' #1392 ' })
+    await runPipelineAction('close', ['f1'], 'Superseded', [], undefined, { foldedInto: '  ' })
+    await runPipelineAction('remove', ['f1'], 'Not needed', [], undefined, { foldedInto: '#1392' })
+    const bodies = state.posts.map((p) => p.body as Record<string, unknown>)
+    expect(bodies[0]).toMatchObject({ action: 'close', foldedInto: '#1392' })
+    expect(bodies[1]).not.toHaveProperty('foldedInto')
+    expect(bodies[2]).not.toHaveProperty('foldedInto')
+    state.respond = () => ({ ok: true })
+  })
+
   // Live walk 2026-12-05: the close picker had no place to say why; a second team note did.
   it('dismiss sends "Anything to add?" as closed_note with each close', async () => {
     state.respond = () => ({ ok: true, data: {} })

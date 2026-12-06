@@ -127,6 +127,38 @@ describe('DismissReportDialog', () => {
     )
   })
 
+  // G6 (2026-12-06): only the report page offered "Same as another report"; a duplicate seen in the
+  // list had to be opened first. The row's dialog offers it, closing only with the other report named.
+  it('"Same as another report" closes with the other report named, and not before', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await render()
+    expect(reasonValues()).toContain('duplicate')
+    const select = document.body.querySelector('select') as HTMLSelectElement
+    await act(async () => {
+      select.value = 'duplicate'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(button('Dismiss')!.disabled).toBe(true)
+    const field = document.body.querySelector('[data-testid="close-same-as-row"]') as HTMLInputElement
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(field, 'not-a-report')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(document.body.textContent).toContain('That is not a report link or id.')
+    expect(button('Dismiss')!.disabled).toBe(true)
+    await act(async () => {
+      set.call(field, 'https://mushi.example/reports/93702B44-1111-4222-8333-444455556666?project=p')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(button('Dismiss')!.disabled).toBe(false)
+    await act(async () => button('Dismiss')?.click())
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/v1/admin/reports/r1',
+      expect.objectContaining({ body: JSON.stringify({ status: 'dismissed', closed_reason: 'duplicate', duplicate_of: '93702b44-1111-4222-8333-444455556666' }) }),
+    )
+  })
+
   it('Keep / Cancel closes without a change', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     const { onClose } = await render()

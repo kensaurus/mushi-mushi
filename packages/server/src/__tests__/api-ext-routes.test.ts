@@ -123,13 +123,19 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 8 (2026-12-06): api-loop within 4 KB and api within 8 KB of their upload budgets.
   // work.ts (with work-status and work-collapse) under the /v1/worker/* and /v1/admin/work/* forwards,
   // from api-loop (api-ext before 2026-12-02).
-  { file: 'work', register: 'registerWorkRoutes', count: 15 },
+  // Release 8: + POST /v1/admin/work/hosts/:id/unsandboxed (the owner's audited decision on a sandbox-off machine).
+  { file: 'work', register: 'registerWorkRoutes', count: 16 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
   { file: 'migration-progress', register: 'registerMigrationProgressRoutes', count: 3 },
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
+  // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
+  { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
+  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
+  { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
+  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
 ]
 
 describe('route groups that run in api-more', () => {

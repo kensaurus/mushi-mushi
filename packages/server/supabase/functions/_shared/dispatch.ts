@@ -11,6 +11,9 @@
  *                `mushi work --daemon` lane holds is not dispatched
  *              - automatic safety stops and kill switches (ADR 0092,
  *                safety-stops.ts): no new fix while one is on
+ *              - for a fix Mushi starts on its own, the per-source floor
+ *                and the ask cap (ask-cap-db.ts, release flag
+ *                ask_cap_and_source_floor): no job row is written
  *              - inserting the fix_dispatch_jobs row
  *              - fire-and-forget invoke of the fix-worker
  *
@@ -30,6 +33,7 @@ import { reportHasActiveWorkClaim } from './work-claims.ts'
 import { emitFirstFixDispatched } from './funnel-steps.ts'
 import { safetyCheck, safetyStopFromDbError } from './safety-stops.ts'
 import { driftConfirmBlocks } from './security-check/drift-confirm.ts'
+import { askBrakeForReport } from './ask-cap-db.ts'
 
 export interface DispatchResult {
   ok: boolean
@@ -51,7 +55,11 @@ export interface DispatchResult {
     | 'SAFETY_UNAVAILABLE'
     // A drift finding's saved removals wait for a person on Security (drift-confirm.ts).
     | 'DRIFT_CONFIRM_FIRST'
+    // A fix Mushi would start on its own waits: its source rarely ships, or enough of its fixes wait on a person.
+    | 'READY_TO_DRAFT'
   message?: string
+  /** READY_TO_DRAFT only: which brake held it (the cap is app-wide; the floor is this report's source). */
+  brake?: 'ask_cap' | 'source_floor'
 }
 
 interface DispatchInput {
@@ -205,6 +213,13 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   }
   if (held === null) {
     return { ok: false, code: 'DISPATCH_FAILED', message: 'Could not check whether a local worker holds this report. Try again in a minute.' }
+  }
+
+  // Owner decision (b), 2026-12-05: a fix Mushi starts on its own is held back while its source
+  // rarely ships or AI_ASK_CAP of its fixes already wait on a person. A person's dispatch never is.
+  if (input.trigger === 'automatic') {
+    const asks = await askBrakeForReport(db, input.projectId, input.reportId)
+    if (!asks.allowed) return { ok: false, code: 'READY_TO_DRAFT', message: asks.reason, brake: asks.brake === 'source_floor' ? 'source_floor' : 'ask_cap' }
   }
 
   const { data: job, error: insertErr } = await db

@@ -3384,6 +3384,13 @@ function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_R
   )
 }
 
+// Origin (MCP spec 2026-07-28: servers MUST validate Origin, invalid -> 403). Release 8 decision:
+// no Origin allow-list here, on purpose. The check exists against DNS rebinding of LOCAL servers
+// and against cookie-carrying browser requests. This server is remote and every call is
+// authorised by a bearer token or API key in a header, never a cookie, so a foreign page gains
+// nothing it does not already hold. Browser-based MCP clients (inspectors, web playgrounds) send
+// their own Origin, and a strict list would break them. Revisit if any route starts reading a
+// cookie or ambient credential.
 async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS })

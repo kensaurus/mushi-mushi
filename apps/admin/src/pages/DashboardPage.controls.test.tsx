@@ -280,15 +280,14 @@ describe('Home control budget (ADR 0069)', () => {
     state.home = home
     state.setup = setup
     const { DashboardPage } = await import('./DashboardPage')
-    // Layout draws the page's "Related:" row under it (RoutePageHelp); count it as the live page does.
+    // No "Related:" row under the page since 2026-12-06 (it moved into the header's help panel).
     const { PageHelpProvider } = await import('../lib/pageHelpContext')
-    const { RoutePageHelp } = await import('../components/RoutePageHelp')
     await act(async () => {
       root.render(
         createElement(
           MemoryRouter,
           { initialEntries: ['/dashboard'] },
-          createElement(PageHelpProvider, null, createElement(DashboardPage), createElement(RoutePageHelp)),
+          createElement(PageHelpProvider, null, createElement(DashboardPage)),
         ),
       )
     })
@@ -351,15 +350,15 @@ describe('Home control budget (ADR 0069)', () => {
     const m = await mountHome(ESTABLISHED_HOME, setupFor(true, 40))
     console.log('[home-budget] established', JSON.stringify(m))
     expect(m.viewTabs).toBe(0)
-    // 37 on the page plus the three Related links Layout draws under it (counted since 2026-11-25).
+    // 37 on the page (the three Related links under it moved into the help panel, 2026-12-06).
     expect(m.controls).toBeLessThanOrEqual(40)
     const needs = byTestId('home-needs-row')!
     expect(needs.compareDocumentPosition(byTestId('home-health')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(needs.textContent).toContain('1 critical bug is waiting for a fix.')
     // "User visits" still opens User activity, now under Apps.
     expect(container.querySelector('a[href="/portfolio?view=users"]')).toBeTruthy()
-    // An app with data keeps its Related row and Fix history.
-    expect(container.querySelector('[aria-label="Related pages"]')).toBeTruthy()
+    // Related pages moved into the header's help panel (owner 2026-12-06): none under the page.
+    expect(container.querySelector('[aria-label="Related pages"]')).toBeNull()
     expect(container.querySelector('a[href="/fixes"]')).toBeTruthy()
   })
 

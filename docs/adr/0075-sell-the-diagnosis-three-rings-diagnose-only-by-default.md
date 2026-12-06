@@ -1,6 +1,6 @@
 # 0075. Sell the diagnosis: one sentence, three rings, diagnose-only by default
 
-Status: Accepted (owner 2026-11-30, "decide everything for me thoroughly"). Supersedes the category in [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md). Amends [0069](0069-builder-console-is-the-fix-loop.md) (the core ring keeps its sidebar, Screens included) and [0073](0073-native-ux-captures-and-project-personas.md) (how screens are captured).
+Status: Accepted (owner 2026-11-30, "decide everything for me thoroughly"); amended 2026-12-06 (§6) and 2026-12-08 (§10, A1). Supersedes the category in [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md). Amends [0069](0069-builder-console-is-the-fix-loop.md) (the core ring keeps its sidebar, Screens included) and [0073](0073-native-ux-captures-and-project-personas.md) (how screens are captured).
 Date: 2026-11-30
 
 ## Context
@@ -81,6 +81,13 @@ Checked before deciding (2026-11-30, in code):
 - Why: anyone who loads an app holds its public SDK key, and a report's words reach the agent's prompt. A confident diagnosis says the cause is clear, not that the request is the owner's. GitHub's coding agent likewise never presents comments from people without write access to the agent.
 - The console's own test sample counts as public: it is stored as a widget report, and waiting for a click costs its owner nothing. Only the console's server-side test route may mark a report as that sample; the mark is dropped from reports sent with an SDK key.
 - It ships behind the release flag `public_reports_wait` (stage `ring0`, `_shared/rollout-flags.ts`), so it reaches apps in early access first and everyone after at least 24 hours and a reviewed PR. The brake is named `public_report`.
+
+### 2026-12-08 amendment (§10, A1 means your own app; lead, owner delegation)
+
+- **A1 is the first diagnosis of the person's own app**: a finding from the free check of their site, claimed into the account, or a report sent from their app. The console's pre-written sample (`FirstDiagnosisScreen`, "the explanation is pre-written") shows what a diagnosis looks like. It is a separate, labelled step and never counts as A1.
+- Why: measured on 2026-12-06, every outside sign-up reached the sample in under 1.5 minutes. None of the 7 outside projects ever had the SDK seen on a deployed site, and none received a report from a real user. A sample that is the same for everyone says nothing about whether Mushi works on your app, so it cannot predict who stays (activation must be validated against retention; PostHog, "How we found our activation metric").
+- The headline measure stays median minutes from sign-up to A1, target under 10, now counted on own-app diagnoses only. The launch gate (five watched strangers reach A1 in under ten minutes) uses the same definition.
+- Internal sign-ups (Mushi's QA mailbox, an operator's plus-alias) never count toward A1–A3 (`20261208090000_internal_signups_leave_company_counts.sql`).
 
 ## Rejected
 

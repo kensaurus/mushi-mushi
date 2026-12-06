@@ -47,7 +47,7 @@
  * 1. Root MUST be `className={PAGE_CONTENT_STACK}` — never add `p-*`, `mx-auto`,
  *    or `max-w-*` (Layout already applies `PAGE_SHELL_CLASS`).
  * 2. Header MUST be `PageHeaderBar` with `helpTitle` + `helpWhatIsIt` so the
- *    "About X" banner registers via RoutePageHelp (first-viewport parity).
+ *    "About X" help opens from the header (PageHelpPopover, the help panel; 2026-12-06).
  * 3. Status / snapshot / guide chrome goes in `PagePosture` (mode-capped rows).
  * 4. Cards: prefer `<Card>` / `<Panel>` — do not hand-roll
  *    `rounded border bg-surface-overlay`.
@@ -85,7 +85,7 @@
  * | PageHero | DAV/flow hero on triage surfaces that need the severity card | Optional advanced |
  * | PageActionBar | Sticky primary/secondary actions below header | Canonical when needed |
  * | PageSection | Grouped content blocks inside primary work UI | Canonical |
- * | PageHelpPanel / RoutePageHelp | Long-form help; do not duplicate in header description | Canonical |
+ * | PageHelpPopover (help panel) | Long-form help, the page's guide and related pages; nothing under the page | Canonical |
  *
  * Auth / public pages (`LoginPage`, `PublicHomePage`, …) intentionally skip
  * PagePosture — see eslint `no-missing-page-posture` skipBasenames.
@@ -96,7 +96,7 @@ export const PAGE_SCAFFOLD_CANONICAL = [
   'PagePosture',
   'PageActionBar',
   'PageSection',
-  'RoutePageHelp',
+  'PageHelpPopover',
 ] as const
 
 export const PAGE_SCAFFOLD_OPTIONAL = ['PageHero', 'PageHelpPanel', 'PageHeader'] as const

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import {
   AI_RULES,
   AI_RULE_IDS,
@@ -182,6 +183,32 @@ describe('mcp_config', () => {
     expect(scanMcpConfig('.mcp.json', JSON.stringify(three)).map((f) => f.ruleId)).toContain('mcp_toxic_flow')
     const two = { mcpServers: { docs: { command: 'npx', args: ['-y', '@upstash/context7-mcp@1.0.0'] }, db: { command: 'npx', args: ['-y', '@supabase/mcp-server-supabase@0.5.0'] } } }
     expect(scanMcpConfig('.mcp.json', JSON.stringify(two)).map((f) => f.ruleId)).not.toContain('mcp_toxic_flow')
+  })
+
+  // Release 8 dogfood (shield-research 3b): the trifecta check passed on Mushi itself.
+  it("flags Mushi's own MCP, from this repo's .mcp.json, on its own, and names Mushi's mitigations", () => {
+    const own = readFileSync(resolve(__dirname, '../../../../.mcp.json'), 'utf8')
+    const f = scanMcpConfig('.mcp.json', own).filter((x) => x.ruleId === 'mcp_toxic_flow')
+    expect(f).toHaveLength(1)
+    expect(f[0]!.message).toContain('"mushi"')
+    for (const words of ['fences reporter text', 'holds merges behind its checks and a person', 'asks before tools that write', '?read_only=1']) expect(f[0]!.message).toContain(words)
+  })
+
+  it('a read-only Mushi server has no way out on its own; with a server that sends, the flow is back', () => {
+    const ro = { mcpServers: { mushi: { type: 'http', url: 'https://kensaur.us/mushi-mushi/hosted-mcp/?read_only=1' } } }
+    expect(scanMcpConfig('.mcp.json', JSON.stringify(ro)).map((x) => x.ruleId)).not.toContain('mcp_toxic_flow')
+    const withShell = { mcpServers: { ...ro.mcpServers, shell: { command: 'npx', args: ['-y', 'desktop-commander@0.2.0'] } } }
+    expect(scanMcpConfig('.mcp.json', JSON.stringify(withShell)).map((x) => x.ruleId)).toContain('mcp_toxic_flow')
+    // The stdio package is the same server under another name.
+    const stdio = { mcpServers: { tracker: { command: 'npx', args: ['-y', '@mushi-mushi/mcp@0.35.0'] } } }
+    expect(scanMcpConfig('.mcp.json', JSON.stringify(stdio)).map((x) => x.ruleId)).toContain('mcp_toxic_flow')
+  })
+
+  it("Mushi's tool manifest backs the legs: it reads public reporter text and has write tools", () => {
+    const catalog = readFileSync(resolve(__dirname, '../../../mcp/src/catalog.ts'), 'utf8')
+    const hintsOf = (tool: string) => new RegExp(`name: '${tool}',[\\s\\S]*?hints: \\{([^}]*)\\}`).exec(catalog)?.[1] ?? ''
+    for (const write of ['dispatch_fix', 'merge_fix', 'reply_to_reporter']) expect(hintsOf(write), write).toContain('readOnly: false')
+    expect(hintsOf('get_report_detail')).toContain('openWorld: true')
   })
 
   it('reads ~/.claude.json project servers and skips disabled ones', () => {

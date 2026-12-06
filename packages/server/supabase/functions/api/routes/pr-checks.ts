@@ -31,6 +31,7 @@ import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { requiredChecks } from '../../_shared/github-pr-checks.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { BRANCH_CAPTURE_TAKE } from '../../_shared/branch-capture.ts'
+import { SPEC_CHECK_WINDOW_DAYS } from '../../_shared/api-contract-item.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -66,8 +67,11 @@ async function names(db: Db, ids: readonly string[]): Promise<Map<string, string
   return out
 }
 
-/** What Mushi check needs on each connected repo, read live (a few GitHub calls; the console asks once per visit). */
-async function setupFor(db: Db, projectId: string, now: Date) {
+/**
+ * What Mushi check needs on each connected repo, read live (a few GitHub calls; the console asks once per visit).
+ * @internal Exported for unit tests only.
+ */
+export async function setupFor(db: Db, projectId: string, now: Date) {
   const { data: repos } = await db
     .from('project_repos')
     .select('repo_url, default_branch, github_app_installation_id')
@@ -92,6 +96,9 @@ async function setupFor(db: Db, projectId: string, now: Date) {
     }),
   )
   const { data: s } = await db.from('project_settings').select('screens_serve_command').eq('project_id', projectId).maybeSingle()
+  // The API contract item's one-time setup tip (release 8): is a spec check (mcp-ci spec-drift) posting results?
+  const specSince = new Date(now.getTime() - SPEC_CHECK_WINDOW_DAYS * 24 * 3600_000).toISOString()
+  const { data: specRuns, error: specErr } = await db.from('gate_runs').select('id').eq('project_id', projectId).eq('gate', 'spec_drift').gte('started_at', specSince).limit(1)
   const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
   const hostIds = [...new Set(((lanes ?? []) as Array<{ host_id: string }>).map((l) => l.host_id))]
   const since = new Date(now.getTime() - 10 * 60_000).toISOString()
@@ -102,6 +109,8 @@ async function setupFor(db: Db, projectId: string, now: Date) {
     repos: repoLines,
     serveCommand: Boolean((s as { screens_serve_command?: string | null } | null)?.screens_serve_command),
     branchWorker: ((hosts ?? []) as Array<{ takes: string[] | null }>).some((h) => (h.takes ?? []).includes(BRANCH_CAPTURE_TAKE)),
+    // null: not read (never shown as "not set up").
+    apiSpec: specErr ? null : ((specRuns ?? []) as unknown[]).length > 0,
   }
 }
 

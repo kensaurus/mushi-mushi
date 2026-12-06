@@ -164,6 +164,7 @@ export const ja: MushiLocale = {
       rateLimitedHint: '1 分ほどお待ちください。報告は保存済みで、自動的に再送されます。',
       quotaBlocked: 'この報告は受け付けられませんでした',
       quotaBlockedHint: 'このアプリの受付上限に達しています。お手数ですが、アプリの運営者に直接ご連絡ください。',
+      keyRejectedHint: 'アプリのキーが変更されました。レポートは保存済みで、修正後に送信されます。',
       permanentFailed: '報告を送信できませんでした',
       permanentFailedHint: '送信内容を受け付けられませんでした（サイズ超過など）。文章を短くするか、スクリーンショットを外して、もう一度お試しください。',
       retrying: '送信待ち（再試行中）',

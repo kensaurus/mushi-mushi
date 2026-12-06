@@ -50,6 +50,8 @@ export const RULE_GROUP: Readonly<Record<PrRuleId, PrRuleGroup>> = {
 
 export interface PrCheckFile {
   filename: string
+  /** GitHub's file status ('added', 'modified', 'removed', 'renamed'); absent = modified. */
+  status?: string
   /** Unified diff from GitHub; null when it sent none (binary, too large). */
   patch: string | null
   /** The whole file at the PR head; null when it was not read (the patch's new side is used). */

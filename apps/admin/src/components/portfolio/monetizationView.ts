@@ -90,7 +90,7 @@ export function appSummary(app: Pick<MonetizationAppView, 'rules' | 'findings'>,
   }
   if (serious > 0) return { text: `${serious} to fix`, tone: errors > 0 ? 'danger' : 'warn' }
   if (app.rules.some((r) => r.state === 'error')) return { text: 'Could not check', tone: 'danger' }
-  if (app.rules.length === 0 || app.rules.some((r) => r.state === 'unknown')) return { text: app.findings.length ? `${app.findings.length} notes, partly checked` : 'Partly checked', tone: 'neutral' }
+  if (app.rules.length === 0 || app.rules.some((r) => r.state === 'unknown')) return { text: app.findings.length ? `${app.findings.length} notes, not fully checked` : 'Not checked', tone: 'neutral' }
   if (app.findings.length > 0) return { text: `${app.findings.length} notes`, tone: 'info' }
   // A planned rule never ran: "Every check passed" would claim a check nobody made.
   const checked = app.rules.length

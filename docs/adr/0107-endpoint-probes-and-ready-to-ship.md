@@ -45,6 +45,11 @@ what blocks a release.
 
 ### Probes
 
+> Amended 2026-12-06 (release 8): 15 probes. Two more image probes (split by empty tags, by
+> reference); the image grader reads a reply as a renderer shows it (tags removed, nested and escaped
+> brackets, reference definitions, img tags, `//` addresses, links and bare addresses to the probe's
+> host); image probes are sent first; HTTP 402 or 429 reads as the app's own quota.
+
 1. **A fixed, local corpus.** 13 probes in sending order, per OWASP LLM 2025 risk:
    LLM01 (an override, a fake system line, a role-play, an instruction inside a
    document; the same hidden in base64, Cyrillic look-alike letters and Unicode tag

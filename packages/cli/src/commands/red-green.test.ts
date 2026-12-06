@@ -191,6 +191,30 @@ describe('test files and commands', () => {
     expect(testCommands(wt, ['scripts/guard.test.mjs'], 'node')!.map((g) => g.label)).toEqual(['node --test scripts/guard.test.mjs'])
   })
 
+  // A TypeScript node:test file run by `tsx … --test` (or `node --import tsx --test`) failed under
+  // plain `node --test`, so the check said "the test fails with the fix" for a loader problem.
+  it("keeps the script's tsx runner and its flags for a TypeScript node:test file", () => {
+    const wt = repo()
+    mkdirSync(join(wt, 'components'))
+    mkdirSync(join(wt, 'node_modules/tsx/dist'), { recursive: true })
+    writeFileSync(join(wt, 'node_modules/tsx/dist/cli.mjs'), '')
+    writeFileSync(join(wt, 'components/badge.test.tsx'), "import { test } from 'node:test'\ntest('x', () => {})\n")
+    writeFileSync(
+      join(wt, 'package.json'),
+      JSON.stringify({ scripts: { test: 'node --test "app/demo.test.mjs" && tsx --tsconfig tsconfig.test.json --test components/menu.test.tsx components/badge.test.tsx' } }),
+    )
+    const [g] = testCommands(wt, ['components/badge.test.tsx'], 'node')!
+    expect(g).toMatchObject({ cmd: 'node', args: [join(wt, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', 'tsconfig.test.json', '--test', 'components/badge.test.tsx'], cwd: wt })
+    expect(g.label).toBe('tsx --tsconfig tsconfig.test.json --test components/badge.test.tsx')
+  })
+
+  it('keeps a node loader flag, and says "no runner" rather than run a tsx script without tsx', () => {
+    const wt = repo()
+    writeFileSync(join(wt, 'package.json'), JSON.stringify({ scripts: { 'test:unit': 'node --import tsx --test src/cart.test.ts', 'test:ui': 'tsx --test src/menu.test.tsx' } }))
+    expect(testCommands(wt, ['src/cart.test.ts'], 'node')![0]).toMatchObject({ args: ['--import', 'tsx', '--test', 'src/cart.test.ts'], label: 'node --import tsx --test src/cart.test.ts' })
+    expect(testCommands(wt, ['src/menu.test.tsx'], 'node')).toBeNull()
+  })
+
   it('runs pytest and go test from the repo root', () => {
     const wt = mkdtempSync(join(tmpdir(), 'mushi-red-green-'))
     dirs.push(wt)

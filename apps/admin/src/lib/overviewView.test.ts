@@ -50,8 +50,8 @@ describe('splitBySessions (round-3 sweep)', () => {
 describe('Healthy beside the recipe', () => {
   it('is not said when the recipe needs attention or has an error', () => {
     const c = card()
-    expect(healthBadgeLabel(c, 'ok')).toBe('Healthy')
-    expect(healthBadgeLabel(c, 'ok', 'ok')).toBe('Healthy')
+    expect(healthBadgeLabel(c, 'ok')).toBe('OK')
+    expect(healthBadgeLabel(c, 'ok', 'ok')).toBe('OK')
     expect(healthBadgeLabel(c, 'ok', 'drift')).toBeNull()
     expect(healthBadgeLabel(c, 'ok', 'error')).toBeNull()
     // A real problem badge still shows whatever the recipe says.
