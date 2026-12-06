@@ -300,15 +300,9 @@ export function SkillPipelinesPage() {
         title="Agent skills"
 
         helpTitle="About agent skills"
-        helpWhatIsIt="Browse the kenji skills catalog, attach skills to bug reports, and run handoff or cloud pipeline steps with live status."
-        helpUseCases={[
-          'Run audit-uiux-design-system or other skills against a report',
-          'Track pipeline step runs in real time via React Flow',
-          `Sync skill sources from GitHub repos like ${DEFAULT_SKILL_SOURCE}`,
-        ]}
-        helpHowToUse="Pick Catalog to browse skills, Pipelines to watch runs, or Sources to sync repos. Start a handoff run from a skill card with a report ID."
-        // The longer guide sits in the help panel, never under the page (owner 2026-12-06).
-        helpExtra={<SkillsPipelineGuide topPriority={skillsStats.topPriority} stats={skillsStats} />}
+        helpWhatIsIt="Skills are step-by-step workflows (SKILL.md files) a coding agent follows on one bug. Catalog lists them, Pipeline Runs shows each run, Sources syncs them from GitHub."
+        // The "How" is the guide below; no "When to use it" list (it repeated the tabs).
+        helpExtra={<SkillsPipelineGuide />}
       >
         {/* The snapshot strip carries the freshness; only show it here when the strip is hidden (fresh-eyes 2026-11-18: "now" twice). */}
         {projectId && (ux.hideSkillsSnapshot || skillsIdle(skillsStats)) ? (

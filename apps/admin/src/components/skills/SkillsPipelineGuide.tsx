@@ -1,86 +1,34 @@
 /**
- * Skill Pipelines guide — handoff vs cloud, catalog, sources. It sits at the
- * page foot, closed (console journeys 2026-10-27): the page opens on what is
- * running, and a bug is picked by its title, so no step copies an id.
+ * The /skills help panel's "How" (lead 2026-12-06: the help said Catalog/Pipelines/Sources twice
+ * and the modes block was wordy). At most five lines: three steps, the two modes on one line
+ * each, and attaching a skill from a bug. The page's "What it is" is the help title's line.
+ * cursor-skills owns this copy later: keep the shape (one list, one modes list) so it drops in.
  */
 
 import { Link } from 'react-router-dom'
-import { FeatureExplainPanel } from '../FeatureExplainPanel'
-import { WorkflowStageRow } from '../workflow/WorkflowStageRow'
-import {
-  SKILLS_EXPLAINER_SUMMARY,
-  SKILL_MODE_DEFINITIONS,
-} from '../../lib/skillsExplainer'
-import { skillsModeOverlay } from '../../lib/guideLiveOverlay'
-import type { SkillsStats, SkillsTopPriority } from './SkillsStatsTypes'
+import { SKILL_MODE_DEFINITIONS } from '../../lib/skillsExplainer'
 
-interface Props {
-  topPriority?: SkillsTopPriority
-  stats?: Pick<
-    SkillsStats,
-    'activeRuns' | 'failedRuns' | 'awaitingCheckin' | 'topPriority'
-  >
-}
+const LINK = 'text-accent-foreground hover:text-accent underline underline-offset-2'
 
-export function SkillsPipelineGuide({ topPriority, stats }: Props) {
-  const live = stats ?? {
-    activeRuns: 0,
-    failedRuns: 0,
-    awaitingCheckin: 0,
-    topPriority: topPriority ?? 'healthy',
-  }
-
+export function SkillsPipelineGuide() {
   return (
-    <FeatureExplainPanel
-      title="How to run a skill on a bug"
-      summary={SKILLS_EXPLAINER_SUMMARY}
-      category="workflow"
-      defaultOpen={false}
-    >
-      <div className="space-y-1">
-        <p className="text-2xs font-semibold text-fg">Example: fix a bug with workflow-fix-and-ship</p>
-        <ol className="list-decimal pl-4 space-y-0.5 text-2xs text-fg-secondary">
-          <li>Press <strong>Run a skill on a bug</strong> at the top, or open <Link to="/skills?tab=catalog&skill=workflow-fix-and-ship" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Catalog → workflow-fix-and-ship</Link></li>
-          <li>Search for the bug by its title and pick it, choose Handoff, and press <strong>Start pipeline</strong></li>
-          <li>Copy the context packet from Pipeline Runs into your editor's agent: it knows exactly what to fix</li>
-        </ol>
-      </div>
-
-      <div className="space-y-1">
-        {SKILL_MODE_DEFINITIONS.map((mode) => {
-          const overlay = skillsModeOverlay(mode.id, live)
-          return (
-            <WorkflowStageRow
-              key={mode.id}
-              id={mode.id}
-              shortLabel={mode.label}
-              metric={overlay.metric}
-              posture={overlay.posture}
-              plain={mode.plain}
-              actionLine={overlay.actionLine ?? `Best for: ${mode.bestFor}`}
-              examples={[mode.requires]}
-            />
-          )
-        })}
-      </div>
-      <ul className="list-disc pl-4 space-y-0.5 text-2xs text-fg-secondary">
+    <section aria-labelledby="skills-guide-how" className="space-y-2 text-xs text-fg-secondary" data-testid="skills-guide">
+      <h3 id="skills-guide-how" className="text-xs font-semibold text-fg">How to run a skill on a bug</h3>
+      <ol className="list-decimal space-y-0.5 pl-4">
         <li>
-          <span className="font-medium text-fg">Catalog</span> — browse synced SKILL.md workflows by category
+          Press <strong>Run a skill on a bug</strong>, or pick one in{' '}
+          <Link to="/skills?tab=catalog&skill=workflow-fix-and-ship" className={LINK}>Catalog</Link>.
         </li>
-        <li>
-          <span className="font-medium text-fg">Pipelines</span> — watch step-by-step runs with live status
-        </li>
-        <li>
-          <span className="font-medium text-fg">Sources</span> — add GitHub repos and sync the skill catalog
-        </li>
+        <li>Find the bug by its title, choose a mode, and press <strong>Start pipeline</strong>.</li>
+        <li>Follow each step in Pipeline Runs.</li>
+      </ol>
+      <ul className="space-y-0.5" aria-label="Modes">
+        {SKILL_MODE_DEFINITIONS.map((mode) => (
+          <li key={mode.id} title={`Best for: ${mode.bestFor} Needs: ${mode.requires}`}>
+            <span className="font-medium text-fg">{mode.label}:</span> {mode.plain}
+          </li>
+        ))}
       </ul>
-      <p className="text-2xs text-fg-faint">
-        You can also attach a skill directly from a{' '}
-        <Link to="/reports" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          report
-        </Link>{' '}
-        — open any report, scroll to "Attach skill", pick a workflow and hit Start.
-      </p>
-    </FeatureExplainPanel>
+    </section>
   )
 }
