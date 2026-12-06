@@ -26,6 +26,40 @@
       ]
     },
     {
+      "id": "2026-12-08-needs-you-people-first",
+      "date": "2026-12-08",
+      "title": "Needs you puts serious bugs and people's reports first",
+      "summary": "Inside each group of Needs you, the more severe bug comes first, and at the same severity a report a person wrote comes before one a check or an agent filed. Mushi now records who wrote each new report.",
+      "upgrade": {
+        "change": "Needs you kept its groups (a pull request to review, then a failed fix, then a decision) but sorted inside each by newest first. It now sorts by severity, then a person's report before an automated one, then newest. Every row is still listed. New reports record who wrote them (an end user, a team member, an agent or a machine); reports filed by an agent with an API key no longer count as a person's.",
+        "default": "safer",
+        "turnOff": "There is no switch: the change only moves rows within a group, so nothing is hidden or decided differently."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes > Needs you: a critical bug a person reported weeks ago no longer sits under newer drafts from screen scores."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-needs-you-one-row-per-pr",
+      "date": "2026-12-08",
+      "title": "One row for a pull request that fixes several reports",
+      "summary": "For early-access apps, Fixes > Needs you shows a combined pull request once, as \"N fixes in this PR\", and counts it once.",
+      "upgrade": {
+        "change": "Early-access apps only (release flag needs_you_one_row_per_pr, \"Get Mushi changes first\"): the reports one combined pull request fixes are one Needs-you row, listed on it, and the Needs-you count counts the pull request once. The row sorts as its most severe report. Every other app keeps one row per report until the flag reaches everyone.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: Needs you shows one row per report again."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Fixes (early access): a pull request that fixes 5 reports is one Needs-you row, \"5 fixes in this PR\", not 5 rows."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-load-freeze-and-request-bucket",
       "date": "2026-12-08",
       "title": "A load freeze for test suites, and a brake on runaway request loops",

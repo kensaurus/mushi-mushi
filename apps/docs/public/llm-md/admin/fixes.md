@@ -46,6 +46,13 @@ The **Needs you** count is the same number Home and the sidebar badge show. Mach
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
+Inside **Needs you**, pull requests to review come first, then failed fixes, then
+decisions. Within each, the more severe bug comes first, and at the same severity a
+report a person wrote (someone using your app, or your team) comes before one a check
+or an agent filed; then the newest. For apps in early access ("Get Mushi changes
+first"), a pull request that fixes several reports together is one row, "N fixes in
+this PR", and the count counts it once.
+
 ### The other tabs
 
 | Tab | What it shows | Old address (still works) |
