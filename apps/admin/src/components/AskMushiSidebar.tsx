@@ -645,7 +645,7 @@ function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
               type="button"
               onClick={() => onSend(q)}
               data-testid="ask-mushi-suggestion"
-              className="-mx-2 flex w-[calc(100%+1rem)] max-sm:min-h-10 cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="flex w-full max-sm:min-h-10 cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
               <span aria-hidden className="text-accent-foreground">→</span>
               <span className="min-w-0">{q}</span>

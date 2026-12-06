@@ -30,7 +30,7 @@ export const AI_ATTR = { 'data-ai-generated': 'true' } as const
  * lead 2026-12-06: the two sentences said the same thing). It keeps the "AI-generated:" prefix
  * a parser looks for, says the answers are the AI's (50(2)) and that it is not a person (50(1)).
  */
-export const AI_COMPACT_NOTICE = `${AI_MARK_PREFIX} answers from Mushi Mushi's AI, not a person.`
+const AI_COMPACT_NOTICE = `${AI_MARK_PREFIX} answers from Mushi Mushi's AI, not a person.`
 
 /** The interaction line and the visible answer line, once per panel. */
 export function AiPanelNotice({ className, compact = false }: { className?: string; compact?: boolean }) {
