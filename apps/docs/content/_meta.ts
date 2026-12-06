@@ -58,6 +58,7 @@ export default {
   connect: { title: 'Connect your AI code editor', href: '/connect' },
   concepts: 'Concepts',
   sdks: 'SDK reference',
+  reference: 'API reference',
   migrations: 'Migration guides',
   integrations: 'Integrations',
   plugins: 'Plugin marketplace',

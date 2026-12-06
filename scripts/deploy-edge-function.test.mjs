@@ -176,6 +176,17 @@ describe('api upload size', () => {
       )
     })
   }
+
+  // The OpenAPI contract (api/routes/openapi.ts) ships inside api-loop. It grows only by
+  // deliberate promotion; the full route reference is a static docs file instead
+  // (scripts/gen-rest-reference.mjs). Ceiling: its 2026-12-06 size (48,371 compacted bytes)
+  // plus 100,000, which keeps more than 130 KB of api-loop headroom.
+  it('the OpenAPI contract stays under its promotion ceiling', () => {
+    const root = fileURLToPath(new URL('../', import.meta.url))
+    const rel = 'packages/server/supabase/functions/api/routes/openapi.ts'
+    const bytes = compactSource(ts, rel, readFileSync(join(root, rel))).length
+    assert.ok(bytes <= 148_371, `openapi.ts compacts to ${bytes} bytes (ceiling 148,371); publish more in the static reference instead`)
+  })
 })
 
 describe('deployInfoSource (shared with mushi selfhost up)', () => {

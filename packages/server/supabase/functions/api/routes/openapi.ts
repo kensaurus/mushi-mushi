@@ -107,12 +107,13 @@ export function registerOpenApiRoute(app: Hono<{ Variables: Variables }>): void 
   })
 }
 
-function buildSpec(apiBase: string): Record<string, unknown> {
+/** The contract document. Exported so scripts/gen-rest-reference.mjs can publish it as a static file. */
+export function buildSpec(apiBase: string): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
       title: 'Mushi Mushi REST API',
-      version: '2.0.0',
+      version: '2.1.0',
       summary:
         'Public REST surface for the Mushi Mushi autofix platform. Pair with the MCP transport at /functions/v1/mcp for richer agent flows.',
       description:
@@ -152,6 +153,19 @@ function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'QUOTA_EXCEEDED: the plan’s monthly report quota is used up. Retry-After says when to try again.',
           headers: { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } },
           content: { 'application/json': { schema: { $ref: '#/components/schemas/QuotaExceededError' } } },
+        },
+        BadRequest: {
+          description: 'The id or the body is not valid; error.message says which.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+        },
+        NotFound: {
+          description: 'NOT_FOUND: no such record, or the caller cannot see it.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+        },
+        Conflict: {
+          description: 'A run is already in progress for this app. Retry-After, when sent, says when to try again.',
+          headers: { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } },
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
         },
       },
       securitySchemes: {
@@ -945,6 +959,199 @@ function buildSpec(apiBase: string): Record<string, unknown> {
             { name: 'severity', in: 'query', schema: { type: 'string' } },
           ],
           responses: { '200': { description: 'Findings' } },
+        },
+      },
+      // ── Promoted 2026-12 (release r12): fix agent, security scans, Sentry policy, break-even,
+      //    fix verification. Each was already callable with an API key; see the route file
+      //    named in the description. Keep descriptions short: this file ships in api-loop.
+      '/v1/admin/projects/{id}/fix-agent': {
+        get: {
+          summary: 'Who writes this app’s fixes',
+          description: 'The coding agent a fix runs on unless a dispatch names its own (fix-agent.ts). data: { agent, choices, can_change, cursor_key } — cursor_key says whether a Cursor key serves the app.',
+          operationId: 'getFixAgent',
+          tags: ['fixes'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+        put: {
+          summary: 'Choose who writes this app’s fixes',
+          description: 'Owners and admins only (403 FORBIDDEN otherwise). Audited as fix_agent.set (fix-agent.ts).',
+          operationId: 'setFixAgent',
+          tags: ['fixes'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { type: 'object', required: ['agent'], properties: { agent: { type: 'string', enum: ['claude_code', 'cursor_cloud', 'github_cloud_agent'] } } } } },
+          },
+          responses: { '200': { description: '{ ok, data: { agent } }' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { $ref: '#/components/responses/ForbiddenKey' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/projects/{id}/security-check': {
+        get: {
+          summary: 'Supabase security check: findings and last run',
+          description: 'data: { available, lastRun, running, findings[], settings }. Findings are the filed security_check reports, open first, each with its state and live-test evidence; settings never carry a key or a login (security-check.ts, ADR 0095). MCP list_security_findings.',
+          operationId: 'getSecurityCheck',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/projects/{id}/security-check/scan': {
+        post: {
+          summary: 'Start a security check now',
+          description: 'Not for viewers; 6 an hour. 202 when started; 409 RUN_IN_PROGRESS with Retry-After while a run holds the app (security-check.ts). MCP run_security_check.',
+          operationId: 'runSecurityCheck',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '429': { $ref: '#/components/responses/RateLimited' } },
+        },
+      },
+      '/v1/admin/projects/{id}/security-check/verify': {
+        post: {
+          summary: 'Re-test one security finding',
+          description: 'Not for viewers; 6 an hour. The report closes as “Closed, proven” only when the re-test no longer reproduces it (security-check.ts). MCP verify_fix.',
+          operationId: 'verifySecurityFinding',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { type: 'object', required: ['reportId'], properties: { reportId: { type: 'string', format: 'uuid' } } } } },
+          },
+          responses: { '202': { description: 'Re-test started' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '429': { $ref: '#/components/responses/RateLimited' } },
+        },
+      },
+      '/v1/admin/projects/{id}/ai-scan': {
+        get: {
+          summary: 'AI and agents scan: findings and last run',
+          description: 'data: { available, githubConnected, running, lastRun, findings[], settings }. Findings are the filed ai_scan reports, open first; never file text (ai-scan.ts, ADR 0101). MCP list_ai_scan_findings.',
+          operationId: 'getAiScan',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/projects/{id}/ai-scan/scan': {
+        post: {
+          summary: 'Scan the connected repo for AI and agent risks',
+          description: 'Not for viewers; 6 an hour. 202 when started, 409 while one runs. With reportId, re-tests that finding (ai-scan.ts). MCP run_ai_scan.',
+          operationId: 'runAiScan',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            required: false,
+            content: { 'application/json': { schema: { type: 'object', properties: { reportId: { type: 'string', format: 'uuid' } } } } },
+          },
+          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '429': { $ref: '#/components/responses/RateLimited' } },
+        },
+      },
+      '/v1/admin/projects/{id}/ai-scan/tokens': {
+        get: {
+          summary: 'Where the app’s model tokens went, per stage',
+          description: 'Calls, spend, input median and p95, cache read rate, models and failures per stage, with plain suggestions. From llm_invocations; no model runs (ai-scan.ts).',
+          operationId: 'getAiScanTokens',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+            { name: 'days', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 90, default: 30 } },
+          ],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/projects/{id}/ai-probes': {
+        get: {
+          summary: 'Endpoint probes: target, proof and last run',
+          description: 'data: { available, target, running, lastRun, lastProblem, budget, testLoginSaved }. Credential headers are shown by name only (ai-probes.ts, ADR 0107).',
+          operationId: 'getAiProbes',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/projects/{id}/ai-probes/run': {
+        post: {
+          summary: 'Run the endpoint probes',
+          description: 'Not for viewers. The first run needs consent: true from a person in the console; an API key cannot give it. Refused without host proof, past 30 probes an hour, or while a run is running; 202 otherwise (ai-probes.ts).',
+          operationId: 'runAiProbes',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            required: false,
+            content: { 'application/json': { schema: { type: 'object', properties: { consent: { type: 'boolean' } } } } },
+          },
+          responses: { '202': { description: 'Started' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '429': { $ref: '#/components/responses/RateLimited' } },
+        },
+      },
+      '/v1/admin/projects/{id}/sentry/policy': {
+        get: {
+          summary: 'What Mushi does with this app’s Sentry issues',
+          description: 'data: { policy, filtered, filteredTotal, since, days }: the noise policy and verdict handling, and what intake left out in the last 30 days, per reason (sentry-policy.ts, ADR 0076).',
+          operationId: 'getSentryPolicy',
+          tags: ['integrations'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { $ref: '#/components/responses/ForbiddenKey' } },
+        },
+        put: {
+          summary: 'Change the Sentry policy',
+          description: 'Only the keys sent are written; null or "" clears an optional one. Not for viewers. Audited (sentry-policy.ts, _shared/sentry-noise.ts).',
+          operationId: 'setSentryPolicy',
+          tags: ['integrations'],
+          security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    verdictComments: { type: 'boolean' },
+                    archiveNotActionable: { type: 'boolean' },
+                    webVitalsAsSignals: { type: 'boolean' },
+                    assignee: { type: ['string', 'null'], description: 'user:<id>, team:<id>, a Sentry username or an email' },
+                    minLevel: { type: ['string', 'null'], enum: ['debug', 'info', 'warning', 'error', 'fatal', null] },
+                    minEvents: { type: ['integer', 'null'], minimum: 1, maximum: 100000 },
+                    minUsers: { type: ['integer', 'null'], minimum: 1, maximum: 100000 },
+                    titlePatterns: { type: 'array', items: { type: 'string' } },
+                    environments: { type: 'array', items: { type: 'string' } },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: '{ ok, data: { policy } }' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { $ref: '#/components/responses/ForbiddenKey' }, '404': { $ref: '#/components/responses/NotFound' } },
+        },
+      },
+      '/v1/admin/orgs/{orgId}/break-even': {
+        get: {
+          summary: 'How many paying customers each app needs',
+          description: 'Every app’s cost lines, payers and target, for the apps the caller can see. An account-level key or a member session (break-even.ts, ADR 0098).',
+          operationId: 'getBreakEven',
+          tags: ['costs'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { $ref: '#/components/responses/ForbiddenKey' } },
+        },
+      },
+      '/v1/admin/fixes/{id}/verification': {
+        get: {
+          summary: 'Is this fix proven on its current head commit',
+          description: 'data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.',
+          operationId: 'getFixVerification',
+          tags: ['fixes'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
         },
       },
       // ── Voice intake (Plan 017, ADR 0010) ─────────────────────────────────

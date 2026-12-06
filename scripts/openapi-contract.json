@@ -1,0 +1,1342 @@
+{
+  "$comment": "Checked by scripts/check-openapi-coverage.mjs. Every external REST route (an API key or nobody can call it) is in the OpenAPI contract (api/routes/openapi.ts) or listed here with a reason. contract-debt may only shrink: lower maxContractDebt when you promote routes, never raise it. contractOperations is the contract at its current major version: removing or renaming one fails unless info.version gets a new major number; a new one must be added here on purpose.",
+  "reasons": {
+    "contract-debt": "Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time, and this count only goes down.",
+    "no-api-key": "Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler.",
+    "webhook-receiver": "Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange.",
+    "worker": "Called by a Mushi Mushi worker daemon with its worker:run key."
+  },
+  "maxContractDebt": 359,
+  "contractMajor": 2,
+  "contractOperations": [
+    "DELETE /v1/admin/telegram/bindings/{chatId} telegramUnbind",
+    "DELETE /v1/push/subscriptions pushUnsubscribe",
+    "GET /v1/a2a/tasks/{id} a2aGetTask",
+    "GET /v1/a2a/tasks/{id}:subscribe a2aSubscribeTask",
+    "GET /v1/admin/fixes/dispatch/{id} getFixDispatch",
+    "GET /v1/admin/fixes/dispatch/{id}/stream streamFixDispatch",
+    "GET /v1/admin/fixes/{id}/verification getFixVerification",
+    "GET /v1/admin/inventory/{projectId} getInventory",
+    "GET /v1/admin/inventory/{projectId}/findings getInventoryFindings",
+    "GET /v1/admin/orgs/{orgId}/break-even getBreakEven",
+    "GET /v1/admin/projects/{id}/ai-probes getAiProbes",
+    "GET /v1/admin/projects/{id}/ai-scan getAiScan",
+    "GET /v1/admin/projects/{id}/ai-scan/tokens getAiScanTokens",
+    "GET /v1/admin/projects/{id}/fix-agent getFixAgent",
+    "GET /v1/admin/projects/{id}/security-check getSecurityCheck",
+    "GET /v1/admin/projects/{id}/sentry/policy getSentryPolicy",
+    "GET /v1/admin/reports listReports",
+    "GET /v1/admin/reports/{id} getReport",
+    "GET /v1/admin/telegram/status telegramStatus",
+    "GET /v1/health health",
+    "GET /v1/intake/voice/sessions voiceIntakeSessions",
+    "GET /v1/intake/voice/{id} voiceIntakeSession",
+    "GET /v1/push/vapid-public-key pushVapidPublicKey",
+    "GET /v1/reports/by-trace getReportsByTrace",
+    "GET /v1/reports/{id}/status getReportStatus",
+    "GET /v1/sdk/config getSdkConfig",
+    "GET /v1/sync/ingest-setup syncIngestSetup",
+    "GET /v1/sync/lessons syncListLessons",
+    "GET /v1/sync/lessons/{id} syncGetLesson",
+    "GET /v1/sync/reports syncListReports",
+    "GET /v1/sync/reports/{id} syncGetReport",
+    "GET /v1/sync/reports/{id}/timeline syncReportTimeline",
+    "GET /v1/sync/stats syncStats",
+    "GET /v1/sync/two-way-health syncTwoWayHealth",
+    "GET /v1/sync/whoami syncWhoami",
+    "POST /v1/a2a/tasks a2aCreateTask",
+    "POST /v1/a2a/tasks/{id}:cancel a2aCancelTask",
+    "POST /v1/admin/auth/token authToken",
+    "POST /v1/admin/fixes/dispatch dispatchFix",
+    "POST /v1/admin/fixes/dispatches/{id}/cancel cancelFixDispatch",
+    "POST /v1/admin/projects/{id}/ai-probes/run runAiProbes",
+    "POST /v1/admin/projects/{id}/ai-scan/scan runAiScan",
+    "POST /v1/admin/projects/{id}/ops-key mintOpsKey",
+    "POST /v1/admin/projects/{id}/runner-key mintRunnerKey",
+    "POST /v1/admin/projects/{id}/security-check/scan runSecurityCheck",
+    "POST /v1/admin/projects/{id}/security-check/verify verifySecurityFinding",
+    "POST /v1/admin/telegram/bind-code telegramBindCode",
+    "POST /v1/admin/telegram/setup telegramSetup",
+    "POST /v1/ingest/metrics ingestMetrics",
+    "POST /v1/ingest/runner ingestRunner",
+    "POST /v1/ingest/spans ingestSpans",
+    "POST /v1/intake/voice voiceIntake",
+    "POST /v1/intake/voice/upload-url voiceIntakeUploadUrl",
+    "POST /v1/intake/voice/{id}/cancel voiceIntakeCancel",
+    "POST /v1/intake/voice/{id}/confirm voiceIntakeConfirm",
+    "POST /v1/ops/events ingestOpsEvent",
+    "POST /v1/ops/slack/commands opsSlackCommand",
+    "POST /v1/ops/slack/interactions opsSlackInteraction",
+    "POST /v1/push/subscriptions pushSubscribe",
+    "POST /v1/push/test pushTest",
+    "POST /v1/reports createReport",
+    "POST /v1/reports/batch createReportBatch",
+    "POST /v1/sync/reports/{id}/reply syncReplyToReporter",
+    "POST /v1/webhooks/slack/commands slackCommands",
+    "POST /v1/webhooks/slack/events slackEvents",
+    "PUT /v1/admin/projects/{id}/fix-agent setFixAgent",
+    "PUT /v1/admin/projects/{id}/sentry/policy setSentryPolicy"
+  ],
+  "routes": {
+    "DELETE /v1/admin/byok/keys/{keyId}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/linear-oauth/disconnect": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/orgs/{orgId}/accounts/{id}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/orgs/{orgId}/project-groups/{gid}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/orgs/{orgId}/spend/imports/{importId}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/projects/{id}/codebase/chat/threads/{threadId}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/projects/{id}/codebase/diagram/publish": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/projects/{pid}/personas/{id}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/releases/{id}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/skills/pipelines/{id}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/admin/skills/sources/{id}": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/reporter/push-subscriptions": {
+      "reason": "contract-debt"
+    },
+    "DELETE /v1/sdk/me": {
+      "reason": "contract-debt"
+    },
+    "GET /.well-known/agent-card": {
+      "reason": "no-api-key"
+    },
+    "GET /.well-known/agent-card.json": {
+      "reason": "no-api-key"
+    },
+    "GET /.well-known/mcp/server-card.json": {
+      "reason": "no-api-key"
+    },
+    "GET /health": {
+      "reason": "no-api-key"
+    },
+    "GET /health/ready": {
+      "reason": "no-api-key"
+    },
+    "GET /openapi.json": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/admin/activation": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/approvals": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/approvals/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/auth/manifest": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/admin/billing": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/billing/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/byok/credits": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/byok/health": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/byok/keys": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/byok/spend-down": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/bill": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/compare": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/cost-fix-bundles/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/cost-fix-rollout": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/cost-fixes": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/cost-fixes/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/jobs/{id}/debug": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/overview": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/ci/placement": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/code-health": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/code-health/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/dashboard": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/doctor": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/events/funnel": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/events/paths": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/events/summary": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/feature-board": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/feature-board/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/feature-board/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/feature-board/{id}/comments": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/findings/{findingId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/fixes/{id}/timeline": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/fullstack-audit/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/graph/blast-radius/{nodeId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/graph/node/{nodeId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/graph/traverse": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/growth/daily": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/growth/funnel": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/health-checks": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/integrations/health": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/integrations/platform": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/agents.md": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/diff": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/discovery": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/map-runs": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/proposals": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/proposals/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/settings": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/status-history": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/stories/pending-review": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/synthetic/{actionNodeId}/history": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/inventory/{projectId}/user-stories": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/lessons": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/mcp/account-overview": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/mcp/logs/{projectId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/mcp/projects": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/accounts": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/accounts/export": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/break-even/sources": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/connector-actions": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/connectors": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/digest": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/funnel": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/monetization": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/portfolio": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/portfolio/findings": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/portfolio/resources": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/project-groups": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/radar": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/releases": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/orgs/{orgId}/spend": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/privacy-status": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/autofix": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/analyze/{jobId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/chat/threads": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/diagram": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/diagram/overlay": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/diagram/publish-preview": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/digest": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/domains": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/impact": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/knowledge/graph": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/settings": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/summary": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/tour": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/codebase/wiki/sources": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design/deviance": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design/directions": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design/excerpt": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design/settings": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/design/tokens": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/evolution-history": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/ingest-setup": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/journeys": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/local-followups": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/preflight": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/privacy-status": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/radar": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/changes/{jobId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/changes/{jobId}/stream": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/drift": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/elements/{element}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/history": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/recipe/sources": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/releases/{rid}/kit": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/repo-cleanup": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/sdk-config": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/security-proof": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/security-workflow": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/store": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/store/reviews": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/verify-workflow": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/vulnerabilities": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/fresh-eyes": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/fresh-eyes/{runId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/integrations": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/personas": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/pull-requests": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/qa-coverage": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/qa-stories/{sid}/runs": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/safety": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/sdk-upgrade/{id}/stream": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/timeline": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/timeline/run-plan": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/timeline/surfaces/{key}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/ux-runs": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/ux-runs/{runId}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/ux-runs/{runId}/pull-request": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{pid}/ux-scorecard": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/releases": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/releases/auto-release": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/releases/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/releases/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/repo/repos": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reporter-outbox": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reporter-updates-mode": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reports/{id}/blast-radius": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reports/{id}/fix-context": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reports/{id}/replay-url": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/reports/{id}/timeline": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/rewards/leaderboard": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/settings": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/cloud-readiness": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/pipelines": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/pipelines/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/sources": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/skills/{slug}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/two-way-health": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/work/code-audit/backlog": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/work/lanes": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/admin/work/stats": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/agent-card": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/design-assets/{projectId}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/invitations/preview": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/marketplace/plugins": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/mcp-oauth/authorize": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/notifications": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/openapi.json": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/diagrams/{owner}/{repo}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/email/unsubscribe": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/marketplace/apps": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/marketplace/apps/{slug}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/marketplace/leaderboard": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/production-check/{id}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/reporter/email/unsubscribe": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/reporter/email/verify": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/roadmap/{projectSlug}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/scoreboard": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/public/tester-leaderboard": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/region/resolve": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/reporter/feature-board": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reporter/notification-prefs": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reporter/reports": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reporter/reports/{id}": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reporter/reports/{id}/comments": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reporter/updates": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/reputation": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/schemas": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/schemas/{name}": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/sdk/hall-of-fame": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/latest-version": {
+      "reason": "no-api-key"
+    },
+    "GET /v1/sdk/me/credits": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/me/export": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/me/history": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/me/payout/status": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/me/points": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sdk/me/tier": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/sourcemaps": {
+      "reason": "contract-debt"
+    },
+    "GET /v1/webhooks/github/app-authorize": {
+      "reason": "webhook-receiver"
+    },
+    "GET /v1/webhooks/github/app-installation": {
+      "reason": "webhook-receiver"
+    },
+    "GET /v1/webhooks/slack/oauth-callback": {
+      "reason": "webhook-receiver"
+    },
+    "GET /v1/worker/claims/{id}/recheck": {
+      "reason": "worker"
+    },
+    "PATCH /v1/admin/byok/keys/{keyId}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/byok/keys/{keyId}/scope": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/byok/keys/{keyId}/spend-down": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/fixes/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/inventory/{projectId}/proposals/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/inventory/{projectId}/settings": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/inventory/{projectId}/stories/{qaStoryId}/approval": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/orgs/{orgId}/accounts/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/orgs/{orgId}/domains/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/orgs/{orgId}/project-groups/{gid}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{id}/codebase/chat/threads/{threadId}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{id}/codebase/settings": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{pid}/personas/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{pid}/timeline/baselines/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{pid}/timeline/settings": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/projects/{pid}/ux-scorecard": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/releases/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/reporter-outbox/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/admin/reports/{id}": {
+      "reason": "contract-debt"
+    },
+    "PATCH /v1/sync/reports/{id}": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/auth/register": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/bootstrap": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/admin/byok/keys": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/byok/keys/{keyId}/scope": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/byok/keys/{keyId}/test": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/bill": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/cost-fix-rollout": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/cost-fixes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/jobs/{id}/cancel": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/jobs/{id}/explain": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/jobs/{id}/rerun": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/placement/preview": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/placement/requests": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/ci/placement/requests/{id}/revert": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/codebase/upload": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/ci/rerun": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/local-followup": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/local-followup/done": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/merge": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/refresh-ci": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/review": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fixes/{id}/verify": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/fresh-eyes/test-account": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/gates/run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/map-from-live": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/proposals/{id}/accept": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/proposals/{id}/discard": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/propose": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/reconcile": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/stories/{storyNodeId}/generate-test": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/inventory/{projectId}/test-gen/from-report/{reportId}": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/judge/run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/lessons/query": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/accounts": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/break-even/lines": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/connector-actions": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/portfolio/changes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/project-groups": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/orgs/{orgId}/spend/imports": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/audit": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/autofix/toggle": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/analyze": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/chat": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/chat/stream": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/diagram": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/diagram/publish": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/search": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/summary": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/wiki/sources": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/design/changes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/design/deviance/run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/design/dispatch-findings": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/fixes/dry-run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/journeys/scan": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/radar/run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/recipe/changes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/recipe/refresh": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}/finalize": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/releases/{rid}/kit/export": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/releases/{rid}/kit/refresh": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/releases/{rid}/kit/store-upload": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/releases/{rid}/kit/uploads": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/repo-cleanup/requests": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/repo-cleanup/restore": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/reports": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/sentry/import": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/store/review": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/store/reviews/pull": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/vulnerabilities/scan": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/fresh-eyes": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/fresh-eyes/{runId}/findings": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/fresh-eyes/{runId}/uploads": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/integrations/discord/test": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/integrations/probe/{kind}": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/integrations/slack/test": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/integrations/teams/test": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/personas": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/qa-stories/{sid}/run": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/sdk-upgrade": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/sdk-upgrade/{id}/sync": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/timeline/baselines": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-runs/{runId}/surfaces/{key}/report": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-runs/{runId}/uploads": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-scorecard/{runId}/file": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-scorecard/{runId}/group": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-scorecard/{runId}/score": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{pid}/ux-scorecard/{runId}/uploads": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/query": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/releases/draft": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/releases/{id}/publish": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/reporter-outbox/{id}/discard": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/reporter-outbox/{id}/release": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/reports/similarity": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/reports/{id}/reply": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/reports/{id}/request-info": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/rewards/bonus-points": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/rewards/set-tier": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/skills/pipelines": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/skills/pipelines/{runId}/start": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/skills/pipelines/{runId}/steps/{stepIndex}/checkin": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/skills/sources": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/skills/sources/{id}/sync": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/work/code-audit/collapse": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/admin/work/key": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/cli/auth/device/start": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/cli/auth/device/token": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/cli/funnel": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/content-quality": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/content-quality/callback": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/ingest/ai-scan": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/ingest/radar": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/ingest/recipe": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/ingest/recipe/csv": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/ingest/recipe/events": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/mcp-oauth/register": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/mcp-oauth/token": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/notifications/{id}/read": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/public/email/unsubscribe": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/public/page-view": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/public/production-check": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/public/reporter/email/unsubscribe": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/public/reporter/email/verify": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/public/roadmap/{projectSlug}/{id}/vote": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/reporter/feature-board/{id}/vote": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/reporter/notifications/read-all": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/reporter/push-subscriptions": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/reporter/reports/{id}/read": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/reporter/reports/{id}/reopen": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/reporter/reports/{id}/reply": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/activity": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/assistant": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/discovery": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/erase-subject": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/sdk/events": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/experiment/assign": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/experiment/convert": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/export-subject": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/sdk/me/consent": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/me/payout/onboard": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sdk/session": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/security/results": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sourcemaps": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/sync/codebase/upload": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/tester/magic-link": {
+      "reason": "no-api-key"
+    },
+    "POST /v1/ux/captures": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/ux/captures/build-ready": {
+      "reason": "contract-debt"
+    },
+    "POST /v1/webhooks/fine-tuning/openai": {
+      "reason": "webhook-receiver"
+    },
+    "POST /v1/webhooks/github": {
+      "reason": "webhook-receiver"
+    },
+    "POST /v1/webhooks/sentry": {
+      "reason": "webhook-receiver"
+    },
+    "POST /v1/webhooks/sentry/seer": {
+      "reason": "webhook-receiver"
+    },
+    "POST /v1/webhooks/tremendous": {
+      "reason": "webhook-receiver"
+    },
+    "POST /v1/worker/claim": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/claims/{id}/apk": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/claims/{id}/done": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/claims/{id}/findings": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/claims/{id}/recheck": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/claims/{id}/renew": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/heartbeat": {
+      "reason": "worker"
+    },
+    "POST /v1/worker/revoke": {
+      "reason": "worker"
+    },
+    "PUT /v1/admin/billing/alert-email": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/billing/spend-cap": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/byok/keys/{keyId}/expiry": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/byok/keys/{keyId}/usage-meter": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/integrations/platform/{kind}": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/orgs/{orgId}/break-even/apps/{projectId}": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/orgs/{orgId}/break-even/overrides": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/orgs/{orgId}/break-even/team": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/orgs/{orgId}/funnel": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/orgs/{orgId}/project-groups/{gid}/projects": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/design/settings": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/journeys/recording": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/releases/{rid}/commit": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/releases/{rid}/kit": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/sdk-config": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{id}/store/reviews/settings": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{pid}/fresh-eyes/{runId}": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{pid}/ux-runs/{runId}": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/admin/projects/{pid}/ux-scorecard/{runId}": {
+      "reason": "contract-debt"
+    },
+    "PUT /v1/reporter/notification-prefs": {
+      "reason": "contract-debt"
+    }
+  }
+}
