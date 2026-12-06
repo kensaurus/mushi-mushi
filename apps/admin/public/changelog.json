@@ -2,7 +2,7 @@
   "entries": [
     {
       "id": "2026-12-07-pr-check-1411",
-      "date": "2026-12-07",
+      "date": "2026-12-06",
       "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",
       "summary": "Three more of Mushi check's wrong findings, found on a release pull request, are fixed: CSS positions and transforms were read as facts in the copy, a section's screen-reader name was reported lost when the heading it named went too, and two new migrations were left unchecked because GitHub sent no diff for them.",
       "upgrade": {
