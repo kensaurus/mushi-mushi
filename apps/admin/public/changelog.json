@@ -118,6 +118,27 @@
       ]
     },
     {
+      "id": "2026-12-10-failed-not-stuck",
+      "date": "2026-12-10",
+      "title": "A failed fix reads failed, and an app with no live site has no deploy step",
+      "summary": "Release stations on Home and Fixes say \"N failed\" for a fix run that ended without a pull request, instead of counting it as stuck. An app marked as having no live site shows one \"Fixes merged\" station, with no \"not deployed yet\" count.",
+      "upgrade": {
+        "change": "A fix run that ended without a PR (an agent error or verdict) now counts as failed, not stuck, on Home and Fixes; it still shows in Needs you. For an app marked \"No live site\", Release shows Fixes merged (no live site) and Needs you no longer asks about merged fixes that were never deployed.",
+        "default": "unchanged",
+        "turnOff": "Mark the app as having a live site on Home to show the deploy step again."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Release stations say \"N failed\" for failed fix runs, apart from stuck work."
+        },
+        {
+          "tone": "fix",
+          "text": "An app with no live site has no \"Merged, not deployed yet\" count."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-setup-gaps-counted",
       "date": "2026-12-09",
       "title": "Mushi's check says plainly when your app's setup kept it from checking, and counts it",
