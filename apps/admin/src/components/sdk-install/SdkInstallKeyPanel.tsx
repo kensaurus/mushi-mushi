@@ -1,3 +1,4 @@
+import type { ProjectMushiEnvVars } from '../../lib/projectMushiEnv'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../components/ui'
@@ -50,6 +51,7 @@ export function SdkInstallKeyPanel({
   onError,
   onKeyMade,
   flat = false,
+  sdkEnv,
 }: {
   projectId: string
   projectSlug?: string | null
@@ -61,6 +63,8 @@ export function SdkInstallKeyPanel({
   onKeyMade?: () => void
   /** Inside a card already: draw rows, not nested cards. */
   flat?: boolean
+  /** The env names the chosen install method reads; null when its snippet holds the values (UW-6). */
+  sdkEnv?: ProjectMushiEnvVars | null
 }) {
   const Box = flat ? FlatBox : Card
   const [fetchedKeys, setFetchedKeys] = useState<SdkHealthApiKey[]>([])
@@ -401,6 +405,7 @@ export function SdkInstallKeyPanel({
           projectSlug={projectSlug}
           apiKey={rotatedKey}
           scopes={rotatedScopes}
+          sdkEnv={sdkEnv}
           onDismiss={() => setRotatedKey(null)}
         />
       )}

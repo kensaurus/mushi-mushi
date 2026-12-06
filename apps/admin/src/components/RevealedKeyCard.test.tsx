@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 
 import { RevealedKeyCard, defaultModeFor, isMcpCapableKey } from './RevealedKeyCard'
+import { mushiEnvVarsForBundler, type ProjectMushiEnvVars } from '../lib/projectMushiEnv'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -32,7 +33,7 @@ describe('RevealedKeyCard paste targets', () => {
     container.remove()
   })
 
-  function mount(scopes: string[], extra: { repoConnected?: boolean } = {}) {
+  function mount(scopes: string[], extra: { repoConnected?: boolean; sdkEnv?: ProjectMushiEnvVars | null } = {}) {
     act(() => {
       root.render(
         createElement(
@@ -63,6 +64,21 @@ describe('RevealedKeyCard paste targets', () => {
     expect(tabIds()).not.toContain('env')
     const payload = container.querySelector('[data-testid="revealed-key-payload-sdk"]')!.textContent ?? ''
     expect(payload).toContain('NEXT_PUBLIC_MUSHI_API_KEY=mushi_secret')
+  })
+
+  // UW-6 (user-walk 2026-12-06): the SDK env tab said NEXT_PUBLIC_* while the Script tag was chosen.
+  it('with the Script tag chosen there is no env block: the raw key leads', () => {
+    mount(['report:write'], { sdkEnv: null })
+    expect(tabIds()).not.toContain('sdk')
+    expect(container.querySelector('[data-testid="revealed-key-payload-raw"]')?.textContent).toContain('mushi_secret')
+    expect(container.textContent).not.toContain('NEXT_PUBLIC_')
+  })
+
+  it('the env block uses the names the chosen setup reads (Vite)', () => {
+    mount(['report:write'], { sdkEnv: mushiEnvVarsForBundler('vite') })
+    const payload = container.querySelector('[data-testid="revealed-key-payload-sdk"]')!.textContent ?? ''
+    expect(payload).toContain('VITE_MUSHI_API_KEY=mushi_secret')
+    expect(payload).not.toContain('NEXT_PUBLIC_')
   })
 
   it('an MCP key keeps the MCP targets', () => {

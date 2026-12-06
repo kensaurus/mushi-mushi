@@ -60,6 +60,13 @@ interface Props {
   onDismiss: () => void
   /** Renders test-id attrs so Playwright can drive the component. */
   testIdPrefix?: string
+  /**
+   * The env names the install method in use reads (UW-6, user-walk 2026-12-06: the SDK env tab
+   * said NEXT_PUBLIC_* while the Script tag was chosen). `null`: the snippet holds the values
+   * itself (Script tag, or no bundler picked), so there is no env block and the raw key leads.
+   * Left out: the app's default names, as before.
+   */
+  sdkEnv?: ProjectMushiEnvVars | null
 }
 
 /**
@@ -191,9 +198,14 @@ export function RevealedKeyCard({
   repoConnected = false,
   onDismiss,
   testIdPrefix,
+  sdkEnv,
 }: Props) {
-  const env = mushiEnvVarsForProject({ isSelf: isMushiSelfProject(projectId) })
-  const [mode, setMode] = useState<Mode>(() => defaultModeFor(projectId, scopes, env))
+  const env = sdkEnv ?? mushiEnvVarsForProject({ isSelf: isMushiSelfProject(projectId) })
+  const noEnvBlock = sdkEnv === null && !isMushiSelfProject(projectId)
+  const [mode, setMode] = useState<Mode>(() => {
+    const first = defaultModeFor(projectId, scopes, env)
+    return noEnvBlock && first === 'sdk' ? 'raw' : first
+  })
   const mcpCapable = isMcpCapableKey(scopes)
   const toast = useToast()
 
@@ -263,7 +275,7 @@ export function RevealedKeyCard({
           },
         ]
       : []),
-    ...(mcpCapable
+    ...(mcpCapable || noEnvBlock
       ? []
       : [
           {

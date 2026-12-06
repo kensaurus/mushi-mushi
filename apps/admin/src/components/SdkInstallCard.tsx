@@ -30,6 +30,7 @@
  *          dominating it.
  */
 
+import { mushiEnvVarsForBundler } from '../lib/projectMushiEnv'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConnectionStatus } from './ConnectionStatus'
 import { Card, CodeValue, SegmentedControl } from './ui'
@@ -271,6 +272,8 @@ export function SdkInstallCard({
         onRotatedKeyChange={handleRotatedKeyChange}
         onError={handleKeyError}
         onKeyMade={onKeyMade}
+        // UW-6: a fresh key's env block uses the names this method reads; the Script tag has none.
+        sdkEnv={bundler ? mushiEnvVarsForBundler(bundler) : null}
         // Always rows with dividers: this card is already the frame, so a bordered keys card with
         // bordered rows inside it was three levels (round-3 review, 2026-11-19).
         flat
