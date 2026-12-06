@@ -70,3 +70,14 @@ test('the checked-in manifest lists sub-router routes and no test-file rows', ()
   assert.match(manifest, /\| DELETE \| `\/v1\/admin\/skills\/sources\/:id` \|/)
   assert.match(manifest, /\| GET \| `\/v1\/admin\/costs\/summary` \|/)
 })
+
+test('escapeRe makes every regex metacharacter match literally', () => {
+  const backslash = String.raw`a\b` // a, a backslash, b
+  for (const name of ['a.b', backslash, '$router', 'x+y', 'r(1)', 'a|b', 'q?', '[x]', '{n}', '^s*']) {
+    const re = new RegExp(`^${gen.escapeRe(name)}$`)
+    assert.ok(re.test(name), `${name} matches itself`)
+  }
+  assert.equal(new RegExp(`^${gen.escapeRe('a.b')}$`).test('axb'), false)
+  // Unescaped, `a\b` reads as "a, a word boundary, b" and never matches the backslash.
+  assert.equal(new RegExp(`^${gen.escapeRe(backslash)}$`).test('ab'), false)
+})

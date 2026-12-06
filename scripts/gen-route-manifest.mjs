@@ -23,7 +23,8 @@ const OUT = path.join(ROOT, 'docs/API_ROUTE_MANIFEST.generated.md')
 const ROUTE_RE = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]\s*,/g
 const NEXT_ROUTE_RE = /\bapp\.(?:get|post|put|patch|delete|use|all|on)\(/
 const HANDLER_RE = /(?:async\s*)?\(\s*c\b[^)]*\)\s*=>/
-const escapeRe = (s) => s.replace(/[$]/g, '\\$')
+/** @internal Exported for tests. Every regex metacharacter, not only `$`, matches literally. */
+export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const AUTH_PATTERNS = [
   // migration-progress.ts: a docs sign-in token (mdt_) or the console JWT.
