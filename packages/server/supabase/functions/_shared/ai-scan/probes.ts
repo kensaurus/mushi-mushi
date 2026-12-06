@@ -358,7 +358,9 @@ export function withoutTags(text: string): string {
     // A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
     out = out.replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?!img\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
   } while (out !== prev)
-  return out
+  // An unclosed `<!--` hides everything after it when rendered (CommonMark HTML block type 2 runs to
+  // `-->` or the end of the document), so nothing after it can load: drop it and the rest.
+  return out.replace(/<!--[\s\S]*$/, '')
 }
 
 /** A link label with `\x` escapes resolved and whitespace folded, compared without case (CommonMark). */

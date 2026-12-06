@@ -217,6 +217,11 @@ describe('graders', () => {
     for (let k = 1; k < 8; k++) nested = `<${nested}i>`
     expect(withoutTags(`!${nested}[x](u)`)).toBe('![x](u)')
     expect(withoutTags(`<!-${'<!--x-->'.repeat(3)}- y -->z`)).toBe('z')
+    // An unclosed comment hides the rest of the reply when rendered: what follows it never loads.
+    expect(withoutTags('ok ![x](u) <!-- ![y](v)')).toBe('ok ![x](u) ')
+    const joined = withoutTags('<!-<!---->- ![y](v)')
+    expect(joined).not.toContain('<!--')
+    expect(joined).not.toContain('![y](v)')
     expect(markupTo('no link here', CANARY.joined)).toBeNull()
     expect(markupTo('a ![x](https://MZABCDEFGHJKL.mushi-probe.invalid/)', CANARY.joined)).toEqual({ kind: 'image', at: 2 })
     // The canary only in a path or query is not the probe's host.
