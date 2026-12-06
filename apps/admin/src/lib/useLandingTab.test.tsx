@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * FILE: apps/admin/src/lib/useQuickstartTab.test.tsx
+ * FILE: apps/admin/src/lib/useLandingTab.test.tsx
  * PURPOSE: Quick mode used to re-force its posture tab on every render, so in
  *          the default mode deep links (/billing?tab=support,
  *          /notifications?tab=outbox), banner CTAs and tab clicks bounced
@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { act, createElement, useCallback } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
-import { useQuickstartLandingTab } from './useQuickstartTab'
+import { useLandingTab } from './useLandingTab'
 
 type Tab = 'overview' | 'plans' | 'support'
 
@@ -21,7 +21,7 @@ let currentSearch = ''
 let selectTab: (tab: Tab) => void = () => {}
 
 /** Same shape as BillingPage: the default tab deletes `?tab`. */
-function Harness({ ready, quickTab }: { ready: boolean; quickTab: Tab }) {
+function Harness({ ready, landingTab }: { ready: boolean; landingTab: Tab }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const param = searchParams.get('tab')
   const activeTab: Tab = param === 'plans' || param === 'support' ? param : 'overview'
@@ -34,7 +34,7 @@ function Harness({ ready, quickTab }: { ready: boolean; quickTab: Tab }) {
     },
     [searchParams, setSearchParams],
   )
-  useQuickstartLandingTab({ enabled: true, ready, tabParam: param, activeTab, quickTab, setActiveTab })
+  useLandingTab({ ready, tabParam: param, activeTab, landingTab, setActiveTab })
   currentSearch = searchParams.toString()
   selectTab = setActiveTab
   return null
@@ -42,11 +42,11 @@ function Harness({ ready, quickTab }: { ready: boolean; quickTab: Tab }) {
 
 let root: Root | null = null
 
-function mount(url: string, props: { ready: boolean; quickTab: Tab }) {
+function mount(url: string, props: { ready: boolean; landingTab: Tab }) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  const render = (p: { ready: boolean; quickTab: Tab }) =>
+  const render = (p: { ready: boolean; landingTab: Tab }) =>
     act(() => {
       root!.render(
         createElement(MemoryRouter, { initialEntries: [url] }, createElement(Harness, p)),
@@ -62,47 +62,47 @@ afterEach(() => {
   currentSearch = ''
 })
 
-describe('useQuickstartLandingTab', () => {
+describe('useLandingTab', () => {
   it('opens the posture tab once the stats are ready', () => {
-    const render = mount('/billing', { ready: false, quickTab: 'plans' })
+    const render = mount('/billing', { ready: false, landingTab: 'plans' })
     expect(currentSearch).toBe('')
-    render({ ready: true, quickTab: 'plans' })
+    render({ ready: true, landingTab: 'plans' })
     expect(currentSearch).toBe('tab=plans')
   })
 
   it('keeps a deep link even when the posture asks for another tab', () => {
-    const render = mount('/billing?tab=support', { ready: false, quickTab: 'overview' })
-    render({ ready: true, quickTab: 'overview' })
+    const render = mount('/billing?tab=support', { ready: false, landingTab: 'overview' })
+    render({ ready: true, landingTab: 'overview' })
     expect(currentSearch).toBe('tab=support')
   })
 
   it('lets the user pick the default tab after the posture tab opened', () => {
-    const render = mount('/billing', { ready: true, quickTab: 'plans' })
+    const render = mount('/billing', { ready: true, landingTab: 'plans' })
     expect(currentSearch).toBe('tab=plans')
     act(() => selectTab('overview'))
     // Re-render with fresh stats, as a realtime reload would.
-    render({ ready: true, quickTab: 'plans' })
+    render({ ready: true, landingTab: 'plans' })
     expect(currentSearch).toBe('')
   })
 
   it('lets an in-page button change the tab', () => {
-    const render = mount('/billing', { ready: true, quickTab: 'overview' })
+    const render = mount('/billing', { ready: true, landingTab: 'overview' })
     act(() => selectTab('support'))
-    render({ ready: true, quickTab: 'overview' })
+    render({ ready: true, landingTab: 'overview' })
     expect(currentSearch).toBe('tab=support')
   })
 
   it('does not override a click made before the stats arrived', () => {
-    const render = mount('/billing', { ready: false, quickTab: 'plans' })
+    const render = mount('/billing', { ready: false, landingTab: 'plans' })
     act(() => selectTab('support'))
-    render({ ready: true, quickTab: 'plans' })
+    render({ ready: true, landingTab: 'plans' })
     expect(currentSearch).toBe('tab=support')
   })
 
   it('does not follow later posture changes', () => {
-    const render = mount('/billing', { ready: true, quickTab: 'plans' })
+    const render = mount('/billing', { ready: true, landingTab: 'plans' })
     expect(currentSearch).toBe('tab=plans')
-    render({ ready: true, quickTab: 'overview' })
+    render({ ready: true, landingTab: 'overview' })
     expect(currentSearch).toBe('tab=plans')
   })
 })

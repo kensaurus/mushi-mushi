@@ -1,9 +1,9 @@
 /**
- * FILE: apps/admin/src/lib/useQuickstartTab.ts
- * PURPOSE: Quick mode chooses the tab a page opens on, once, and then lets go.
+ * FILE: apps/admin/src/lib/useLandingTab.ts
+ * PURPOSE: A page chooses the tab it opens on, once, and then lets go (Explore).
  *
  * Pages used to run `if (activeTab !== quickTab) setActiveTab(quickTab)` on
- * every render while quick mode was on. Every in-page button, banner CTA and
+ * every render while the old quick mode was on. Every in-page button, banner CTA and
  * `?tab=` deep link was reverted on the next render, so Billing Support, the
  * Notifications Outbox, Health Activity, Releases Draft and more could not be
  * reached in the default mode. Guarding on `?tab` being empty is not enough:
@@ -17,9 +17,7 @@
 
 import { useEffect, useRef } from 'react'
 
-export interface QuickstartTabOptions<T extends string> {
-  /** True while the mode that picks a landing tab is on (usually quick mode). */
-  enabled: boolean
+export interface LandingTabOptions<T extends string> {
   /** True once the stats the posture is derived from have loaded. */
   ready: boolean
   /** The page's `?tab=` value at this render (null when absent). */
@@ -27,18 +25,17 @@ export interface QuickstartTabOptions<T extends string> {
   /** The tab the page currently shows. */
   activeTab: T
   /** The tab the posture asks for. Read only once `ready` is true. */
-  quickTab: T
+  landingTab: T
   setActiveTab: (tab: T) => void
 }
 
-export function useQuickstartLandingTab<T extends string>({
-  enabled,
+export function useLandingTab<T extends string>({
   ready,
   tabParam,
   activeTab,
-  quickTab,
+  landingTab,
   setActiveTab,
-}: QuickstartTabOptions<T>): void {
+}: LandingTabOptions<T>): void {
   // Decided at mount: a deep link means the choice is already made.
   const doneRef = useRef(tabParam !== null)
   const mountTabRef = useRef(activeTab)
@@ -50,8 +47,8 @@ export function useQuickstartLandingTab<T extends string>({
       doneRef.current = true
       return
     }
-    if (!enabled || !ready) return
+    if (!ready) return
     doneRef.current = true
-    if (quickTab !== activeTab) setActiveTab(quickTab)
-  }, [enabled, ready, activeTab, quickTab, setActiveTab])
+    if (landingTab !== activeTab) setActiveTab(landingTab)
+  }, [ready, activeTab, landingTab, setActiveTab])
 }

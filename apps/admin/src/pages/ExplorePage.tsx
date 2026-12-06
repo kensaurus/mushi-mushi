@@ -13,7 +13,7 @@ import '@xyflow/react/dist/style.css'
 
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
+import { useLandingTab } from '../lib/useLandingTab'
 import {
   resolveExploreTab,
   primaryTabOf,
@@ -279,15 +279,14 @@ export function ExplorePage() {
     [setActiveTab],
   )
 
-  // Quick and Beginner modes open a posture tab once. The default tab (graph)
+  // A visit with no `?tab` opens the posture tab once. The default tab (graph)
   // has no `?tab`, so re-checking on every render bounced every "show in
   // graph" action straight back to Ask/Summary/Search.
-  useQuickstartLandingTab({
-    enabled: true,
+  useLandingTab({
     ready: !statsLoading,
     tabParam,
     activeTab,
-    quickTab: resolveExploreLandingTab(stats),
+    landingTab: resolveExploreLandingTab(stats),
     setActiveTab,
   })
 
