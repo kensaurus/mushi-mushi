@@ -603,9 +603,15 @@ interface RunElement {
   role: boolean
   /** Opened and closed inside the same run: the whole element went (or came) at once. */
   whole: boolean
+  /** The ids its aria-labelledby points to. */
+  labelledby: string[]
 }
 
 const OPEN_TAG = /<([A-Za-z][\w.]*)\b/g
+/** `aria-labelledby="overview-needs-attention"` (or `={'…'}`): the id it points to. */
+const LABELLEDBY_TARGET = /^aria-labelledby=\s*\{?\s*["'`]([\w:.-]+)["'`]/
+/** `id="overview-needs-attention"` (or `id={'…'}`) written on a line. */
+const ID_ATTR = /\bid=\s*\{?\s*["'`]([\w:.-]+)["'`]/g
 
 /**
  * Pure: the elements of one run of consecutive removed (or added) lines, with the screen-reader
@@ -624,18 +630,20 @@ function runElements(lines: readonly string[]): { elements: RunElement[]; loose:
     for (const m of line.matchAll(OPEN_TAG)) if (!/[\w)\].]/.test(line[m.index! - 1] ?? '')) events.push({ at: m.index!, kind: 'open', tag: m[1]! })
     for (const m of line.matchAll(/<\/([A-Za-z][\w.]*)\s*>/g)) events.push({ at: m.index!, kind: 'close', tag: m[1]! })
     for (const m of line.matchAll(/\/>/g)) events.push({ at: m.index!, kind: 'self' })
-    for (const m of line.matchAll(A11Y_ATTR)) events.push({ at: m.index!, kind: 'name' })
+    for (const m of line.matchAll(A11Y_ATTR)) events.push({ at: m.index!, kind: 'name', tag: LABELLEDBY_TARGET.exec(line.slice(m.index!))?.[1] })
     for (const m of line.matchAll(/\brole=/g)) events.push({ at: m.index!, kind: 'role' })
     events.sort((a, b) => a.at - b.at)
     for (const e of events) {
       if (e.kind === 'open') {
-        const el: RunElement = { tag: e.tag!, names: 0, role: false, whole: false }
+        const el: RunElement = { tag: e.tag!, names: 0, role: false, whole: false, labelledby: [] }
         elements.push(el)
         stack.push(el)
       } else if (e.kind === 'name') {
         const top = stack[stack.length - 1]
-        if (top) top.names++
-        else loose++
+        if (top) {
+          top.names++
+          if (e.tag) top.labelledby.push(e.tag)
+        } else loose++
       } else if (e.kind === 'role') {
         const top = stack[stack.length - 1]
         if (top) top.role = true
@@ -681,10 +689,16 @@ export function namesNotLost(patch: string): { removedExcused: number; addedMean
   const added = runsOf(patch, '+').map(runElements)
   const addedEls = added.flatMap((r) => r.elements)
   const unnamedAdded = new Set(addedEls.filter((e) => e.names === 0).map((e) => e.tag))
+  // Ids the change takes away and does not put back: an aria-labelledby that pointed at one of
+  // them named the element with text that is gone too, so nothing visible lost its name (#1411).
+  const idsOn = (sign: '+' | '-') => new Set(runsOf(patch, sign).flat().flatMap((l) => [...l.matchAll(ID_ATTR)].map((m) => m[1]!)))
+  const addedIds = idsOn('+')
+  const goneIds = new Set([...idsOn('-')].filter((id) => !addedIds.has(id)))
   let removedExcused = 0
   for (const e of removed.flatMap((r) => r.elements)) {
     if (e.names === 0) continue
     if (ROLELESS(e) || (e.whole && !unnamedAdded.has(e.tag))) removedExcused += e.names
+    else removedExcused += Math.min(e.names, e.labelledby.filter((id) => goneIds.has(id)).length)
   }
   const addedMeaningless = addedEls.filter(ROLELESS).reduce((n, e) => n + e.names, 0)
   return { removedExcused, addedMeaningless }

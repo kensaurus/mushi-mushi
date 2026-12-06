@@ -355,3 +355,30 @@ describe('pr_check_rules_advisory: rules that held wrongly are shown and counted
     expect(evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy }).outcome).toBe('hold')
   })
 })
+
+// #1411 (pr_checks 89e8f1d0): copy inside components the change deletes whole was held as changed facts.
+describe('content facts: copy deleted with its file is noted, not held', () => {
+  const none: PrScreens = { state: 'none', why: 'n/a' }
+  const deleted = (filename: string, lines: string[]): PrCheckFile => ({ filename, status: 'removed', head: null, patch: [`@@ -1,${lines.length} +0,0 @@`, ...lines.map((l) => `-${l}`)].join('\n') })
+  const facts = (files: PrCheckFile[], deletedCopyNote = true) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, deletedCopyNote }).checks.find((c) => c.id === 'facts')!
+
+  it('only copy in deleted files: a pass with the rows shown and why', () => {
+    const item = facts([deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])])
+    expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 removed with deleted file' })
+    expect(item.facts).toHaveLength(1)
+    // Outside the pr_check_deleted_copy_note ring it holds, as before.
+    expect(facts([deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])], false).status).toBe('fail')
+  })
+
+  it('a real change beside it still holds, and says the deleted ones were noted', () => {
+    const kept: PrCheckFile = { filename: 'src/pages/Health.tsx', status: 'modified', head: null, patch: '@@ -1,1 +1,1 @@\n-  <p>Error rate above 5%</p>\n+  <p>Error rate above the limit</p>' }
+    const item = facts([kept, deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])])
+    expect(item.status).toBe('fail')
+    expect(item.detail).toContain('went with files this change deletes')
+  })
+
+  it('a legal or plan file deleted whole still holds', () => {
+    expect(facts([deleted('src/content/legal/terms.md', ['Fees are $9 a month.'])]).status).toBe('fail')
+    expect(facts([deleted('src/plans.ts', ['  reports: 50,'])]).status).toBe('fail')
+  })
+})

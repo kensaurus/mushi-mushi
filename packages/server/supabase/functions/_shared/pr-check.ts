@@ -114,6 +114,8 @@ export interface PrCheckInput {
    * never a hold) until a new sample shows the rules precise (ADR 0116 Block promotion).
    */
   rulesAdvisory?: boolean
+  /** Release flag pr_check_deleted_copy_note: copy in a screen or copy file the change deletes whole is noted, not held (#1411). */
+  deletedCopyNote?: boolean
   now?: Date
 }
 
@@ -214,10 +216,22 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined): PrCheckItem {
-  const all = factChanges(files, { headDate })
-  const changes = all.filter((c) => !c.auto)
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote = false): PrCheckItem {
+  const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || !c.deletedFile ? c : { ...c, deletedFile: undefined }))
+  // Copy deleted with its file (a feature removed whole) is expected: noted, never a hold (#1411).
+  const gone = all.filter((c) => c.deletedFile && !c.auto)
+  const changes = all.filter((c) => !c.auto && !c.deletedFile)
   const bumps = all.filter((c) => c.auto)
+  const goneNote = gone.length > 0 ? ` ${gone.length} more went with files this change deletes (${gone.slice(0, 2).map((c) => c.file).join(', ')}${gone.length > 2 ? ' and others' : ''}): noted, not held.` : ''
+  if (changes.length === 0 && bumps.length === 0 && gone.length > 0) {
+    return {
+      id: 'facts',
+      status: 'pass',
+      label: `Content facts: ${gone.length} removed with deleted ${gone.length === 1 ? 'file' : 'files'}`,
+      detail: `Only copy in files this change deletes whole went (${gone[0]!.file}). A feature removed with its words: noted, not held.`,
+      facts: gone.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
+    }
+  }
   if (changes.length === 0 && bumps.length > 0) {
     return {
       id: 'facts',
@@ -234,7 +248,7 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
     id: 'facts',
     status: 'fail',
     label: `Content facts: ${changes.length} changed`,
-    detail: `It changes ${kind(first)} (${first.file}:${first.line}): "${first.before}" → "${first.after}". The owner checks facts before they ship.${changes.length > 1 ? ` And ${changes.length - 1} more.` : ''}`,
+    detail: `It changes ${kind(first)} (${first.file}:${first.line}): "${first.before}" → "${first.after}". The owner checks facts before they ship.${changes.length > 1 ? ` And ${changes.length - 1} more.` : ''}${goneNote}`,
     facts: changes.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
   }
 }
@@ -349,7 +363,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     ruleItem('comprehension', rules.hits, screenCode, rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files, input.rulesAdvisory === true),
-    factsItem(files, input.headDate),
+    factsItem(files, input.headDate, input.deletedCopyNote === true),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))

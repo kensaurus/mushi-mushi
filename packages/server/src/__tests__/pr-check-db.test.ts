@@ -41,7 +41,7 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string> } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
@@ -50,7 +50,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
       ranges.push(range)
       return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
-    readFile: async () => null,
+    readFile: async (_t: string, _r: string, path: string) => opts.contents?.[path] ?? null,
     readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
     createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
     updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
@@ -222,6 +222,22 @@ describe('startPrCheck', () => {
     const { gh, calls } = fakeGithub()
     await startPrCheck(d.db, deps(gh), ev)
     expect(calls).toEqual([])
+  })
+
+  // #1411: GitHub listed two new migrations of a 294-file change without their diff; they read "not checked".
+  it('a new file GitHub sent no diff for is read whole at the head commit and checked', async () => {
+    const path = 'supabase/migrations/20261209200000_x.sql'
+    const migrations = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; label: string }>).find((c) => c.id === 'migrations')
+    const g = fakeGithub({ files: [{ filename: path, status: 'added', patch: null }], contents: { [path]: 'create table if not exists public.t (id uuid primary key);\n' } })
+    const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(g.gh), ev)
+    expect(migrations(row)).toMatchObject({ status: 'pass' })
+    // A modified file without a diff, or one GitHub will not return, stays not checked.
+    const gone = fakeGithub({ files: [{ filename: path, status: 'added', patch: null }] })
+    const [unread] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gone.gh), ev)
+    expect(migrations(unread)).toMatchObject({ status: 'not_checked' })
+    const modified = fakeGithub({ files: [{ filename: path, status: 'modified', patch: null }], contents: { [path]: 'drop table public.t;\n' } })
+    const [mod] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(modified.gh), ev)
+    expect(migrations(mod)).toMatchObject({ status: 'not_checked' })
   })
 
   it('a screen change queues a capture of base and head for this PR and waits', async () => {

@@ -759,6 +759,11 @@ export interface FactChange {
    * commit, with nothing else on its line changed: a routine bump, shown as information, never a hold.
    */
   auto?: boolean
+  /**
+   * The copy went with its file: a screen or copy file the change deletes whole (a feature removed).
+   * Noted, never a hold (#1411). Legal and plan files deleted whole still hold.
+   */
+  deletedFile?: boolean
 }
 
 /** A line that only sets when something was last changed: `lastUpdated: "2026-12-05",`. */
@@ -858,7 +863,12 @@ function vendoredFile(f: PrCheckFile): boolean {
 function withoutStyling(line: string): string {
   return line
     .replace(/\bstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{\{[^{}]*\}\})/g, ' ')
-    .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
+    // CSS and SVG functions: colours, sizes and transforms (`translate(-50%, calc(-100% - 8px))`).
+    .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
+    // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
+    // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
+    .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
 
 /** Markup is not wording: a link around the same words, bold, or an id on a heading reads the same (twm #506, SBC #1445). */
@@ -935,6 +945,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename) || vendoredFile(f)) continue
+    // Deleted whole: GitHub says so, or every hunk leaves nothing on the new side.
+    const deletedWhole = f.status === 'removed' || (/^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(f.patch) && !/^\+(?!\+\+)/m.test(f.patch))
     // Legal wording lives in content files. A component or module whose name says "legal"
     // (legal-section-nav.tsx) is code: an import or a prop there is not legal text (SBC #1442,
     // 2026-12-05). Such code holds only when a number or fact that was there changes (a tax rate).
@@ -1028,6 +1040,7 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
+          ...(!legal && !legalCode && !plan && deletedWhole ? { deletedFile: true } : {}),
         })
       }
       removed = []

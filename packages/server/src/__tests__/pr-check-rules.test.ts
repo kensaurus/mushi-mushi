@@ -531,6 +531,24 @@ describe('content facts (ADR 0116)', () => {
       expect(factChanges([generated])[0]).toMatchObject({ why: 'plan' })
     })
 
+    // #1411 (pr_checks 89e8f1d0): 4 of 9 facts were CSS values.
+    it('positions, transforms and SVG geometry are styling, not facts (mushi-mushi #1411)', () => {
+      expect(factChanges([edit('src/components/billing/UsageBar.tsx', ["        style={{ left: '80%' }}"], ['        style={{ left: pct }}'])])).toEqual([])
+      expect(factChanges([edit('src/components/flow/Edge.tsx', ['  <stop offset="0%" stopColor={src} />', '  <stop offset="100%" stopColor={dst} />'], ['  <stop stopColor={src} />'])])).toEqual([])
+      expect(factChanges([edit('src/components/flow/Inspector.tsx', ["    transform: 'translate(-50%, calc(-100% - 8px))',", "    left: '42%',"], ['    transform: undefined,'])])).toEqual([])
+      expect(factChanges([edit('src/components/flow/Node.tsx', ['  <g transform="translate(-50% -50%) scale(1.5)">'], ['  <g>'])])).toEqual([])
+      // A percentage in words is still a fact.
+      expect(factChanges([edit('src/pages/Health.tsx', ['  <p>Error rate above 5%</p>'], ['  <p>Error rate above the limit</p>'])])[0]).toBeDefined()
+    })
+
+    it('copy in a screen file the change deletes whole is marked as deleted with it; legal and plan files are not', () => {
+      const gone = (filename: string, line: string) => ({ filename, head: null, status: 'removed', patch: `@@ -1,1 +0,0 @@\n-${line}` })
+      expect(factChanges([gone('src/components/StageDrawer.tsx', '  <p>No health checks in the last 14 days.</p>')])[0]).toMatchObject({ deletedFile: true })
+      expect(factChanges([gone('src/content/legal/terms.md', 'Fees are $9 a month.')])[0]!.deletedFile).toBeUndefined()
+      // Without GitHub's status, a patch that leaves nothing on the new side is a deletion too.
+      expect(factChanges([{ ...gone('src/components/StageDrawer.tsx', '  <p>Wait 14 days.</p>'), status: undefined }])[0]).toMatchObject({ deletedFile: true })
+    })
+
     it('the example shown is the strongest pair, legal before copy', () => {
       const copy = edit('src/locales/en/app.json', ['  "trial": "Free for 14 days"'], ['  "trial": "Free for 7 days"'])
       const legal = edit('src/content/legal/terms.md', ['Fees are $9 a month.'], ['Fees are $12 a month.'])

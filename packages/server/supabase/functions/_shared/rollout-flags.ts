@@ -73,6 +73,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'pr_check_deleted_copy_note',
+    description: "When a pull request deletes a whole screen or copy file (a feature removed), the facts in its words are listed as a note in Mushi check, not held. Legal and plan files deleted whole still hold.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_rules_advisory',
     description: "Mushi check's design rules, destructive actions and easy-to-understand findings, and a CI change that only bumps pinned action versions, are shown and counted but never hold a pull request, until a new sample shows those rules are right far more often than not.",
     stage: 'ring0',
