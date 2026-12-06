@@ -1,6 +1,6 @@
 # 0128. First steps follow the starting point you pick
 
-Status: Proposed (2026-12-07). The owner asked for use-case-led onboarding: "check and confirm
+Status: Accepted (2026-12-07, lead, owner-delegated). The owner asked for use-case-led onboarding: "check and confirm
 with the user their use case and scenario, then guide them step by step on how to use the
 console for their use case and scenario." The lead assigned it for r12. Amends
 [0069](0069-builder-console-is-the-fix-loop.md) and
@@ -49,7 +49,8 @@ Date: 2026-12-07
    `mushi_goal = { id, at, from: 'first_run' | 'home' | 'settings', v: 1 }`. It is written with
    `supabase.auth.updateUser`, as `mushi_labs` is.
    - No migration and no write route.
-   - It is a view preference only and never gates access.
+   - User metadata is client-writable, so `mushi_goal` is a preference only. The server validates
+     it before use, and it is never read for access, roles, plan or billing decisions.
    - The server does not trust the token's copy, because claims lag until the next refresh. The
      client sends `?goal=<id>` on the Home read; the server validates it against `GOAL_IDS`, and
      an unknown or missing goal reads as `web`.
@@ -110,6 +111,13 @@ Date: 2026-12-07
    - A new account has no app, so it has no ring. It sees the question only once the flag
      reaches `everyone`. Before that, operator accounts see it so the first run can be walked.
    - The flag's removeBy is ≤ 30 days.
+   - **Promotion from ring0 to everyone** (lead, 2026-12-07) needs all three:
+     1. An operator walks all six goals end to end, with screenshots. The walk uses a local build
+        and a fresh test account, never production during the load freeze.
+     2. 72 hours at ring0 with no new errors on `/home` and no failed metadata writes.
+     3. The `starting_point_chosen` change rate has been measured.
+
+     Promotion then goes one stage at a time.
 
 ## Rejected
 
