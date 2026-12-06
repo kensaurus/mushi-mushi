@@ -131,7 +131,35 @@ describe('PipelineActionDialog Close PR', () => {
     expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: true })
   })
 
+  const folded = () => document.body.querySelector('[data-testid="pipeline-action-folded-into"]') as HTMLInputElement | null
+  async function typeFolded(text: string) {
+    const field = folded()!
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  // ADR 0124: a PR closed because it was folded into another is recorded as folded, not rejected.
+  it('"Folded into" sends the PR it was folded into, and refuses anything that is not a PR', async () => {
+    const onConfirm = await render('close', vi.fn(), ['f1'])
+    expect(folded()!.value).toBe('')
+    await typeReason('Folded into the batch')
+    await typeFolded('the big batch')
+    expect(closeButton()!.disabled).toBe(true)
+    await typeFolded('#1392')
+    expect(closeButton()!.disabled).toBe(false)
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Folded into the batch', undefined, { commentOnPr: false, foldedInto: '#1392' })
+  })
+
   it('other actions have no such box', async () => {
+    await render('dismiss')
+    expect(folded()).toBeNull()
+  })
+
+  it('other actions have no such box (reason on GitHub)', async () => {
     await render('dismiss')
     expect(box()).toBeUndefined()
   })

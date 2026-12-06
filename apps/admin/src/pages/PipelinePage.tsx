@@ -276,7 +276,7 @@ export function PipelinePage() {
   })
 
   const confirmAction = useCallback(
-    async (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean }) => {
+    async (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean; foldedInto?: string }) => {
       if (!pending) return
       const { action, key } = pending
       setBusyKey(key)

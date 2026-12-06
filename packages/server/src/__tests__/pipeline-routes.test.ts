@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   enqueue: { queued: false, reason: 'followups_off' } as { queued: boolean; reason?: string; error?: string },
   followupsOn: false,
   finalized: [] as string[],
+  folds: [] as Array<{ number: number; url: string } | null>,
   failingNames: null as Set<string> | null,
 }))
 
@@ -45,9 +46,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
-  finalizeFixClosedUnmerged: async (_db: unknown, a: { id: string }) => {
+  finalizeFixClosedUnmerged: async (_db: unknown, a: { id: string }, meta?: { findFold?: () => Promise<{ number: number; url: string } | null> }) => {
     state.finalized.push(a.id)
-    return { justClosed: true, reportStatus: 'classified' }
+    // The real finalize asks findFold and records "folded" (ADR 0124) when it answers.
+    const fold = meta?.findFold ? await meta.findFold() : null
+    state.folds.push(fold)
+    return fold ? { justClosed: true, reportStatus: 'fixing', foldedInto: fold } : { justClosed: true, reportStatus: 'classified' }
   },
 }))
 vi.mock('../../supabase/functions/_shared/review-followup-db.ts', async (orig) => ({
@@ -120,7 +124,7 @@ const attempt = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function setup() {
+function setup(over: Record<string, unknown> = {}) {
   const calls: string[] = []
   const deps = {
     token: async () => 'gh-token',
@@ -144,6 +148,7 @@ function setup() {
     },
     now: () => NOW,
     failingCheckNames: async () => state.failingNames,
+    ...over,
   }
   const db: FakeDb = makeFakeDb({
     projects: [
@@ -199,6 +204,7 @@ function setup() {
   state.roles = {}
   state.query = {}
   state.finalized = []
+  state.folds = []
   state.enqueue = { queued: false, reason: 'followups_off' }
   state.followupsOn = false
   state.failingNames = null
@@ -303,6 +309,64 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const other = setup()
     await other.app.call('POST', '/v1/admin/pipeline/actions', { action: 'update_branch', fixIds: [F1], commentOnPr: true })
     expect(other.calls.some((c) => c.startsWith('comment:'))).toBe(false)
+  })
+
+  // A fix PR closed because it was folded into a batch is not a rejected fix (ADR 0124): the close
+  // records the fold, from the person's "Folded into" (checked on GitHub) or GitHub's own answer.
+  it('close with "Folded into #1392" checks that PR on GitHub, then records the fold', async () => {
+    const pulled: number[] = []
+    const { app, calls } = setup({
+      pullHead: async (_t: string, _r: unknown, n: number) => {
+        pulled.push(n)
+        return { headSha: 'live-head', draft: false, state: 'open', merged: false }
+      },
+    })
+    const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded into the batch', foldedInto: '#1392' })
+    const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
+    expect(r).toMatchObject({ ok: true })
+    expect(r.message).toContain('Folded into #1392')
+    expect(pulled).toEqual([1, 1392])
+    expect(calls).toEqual(['close:1'])
+    expect(state.folds).toEqual([{ number: 1392, url: 'https://github.com/kensaurus/glot.it/pull/1392' }])
+  })
+
+  it('a link to the same repository works; another repository, the PR itself or a PR GitHub lacks closes nothing', async () => {
+    const link = setup()
+    await link.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded', foldedInto: 'https://github.com/kensaurus/glot.it/pull/77' })
+    expect(state.folds).toEqual([{ number: 77, url: 'https://github.com/kensaurus/glot.it/pull/77' }])
+
+    for (const [foldedInto, why] of [['https://github.com/acme/other/pull/77', 'is not in kensaurus/glot.it'], ['#1', 'cannot be folded into itself']] as const) {
+      const s = setup()
+      const res = await s.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded', foldedInto })
+      const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
+      expect(r.ok).toBe(false)
+      expect(r.message).toContain(why)
+      expect(s.calls).toEqual([])
+    }
+
+    const missing = setup({ pullHead: async (_t: string, _r: unknown, n: number) => (n === 1 ? { headSha: 'h', draft: false, state: 'open', merged: false } : null) })
+    const res = await missing.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded', foldedInto: 999 })
+    const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
+    expect(r.message).toContain('GitHub did not find #999')
+    expect(missing.calls).toEqual([])
+
+    const bad = setup()
+    const invalid = await bad.app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Folded', foldedInto: 'the big batch' })
+    expect(invalid.status).toBe(400)
+  })
+
+  it('a close with no "Folded into" asks GitHub whether the PR was folded, as the webhook does', async () => {
+    const asked: string[] = []
+    const { app } = setup({
+      findFold: async (_t: string, a: { id: string }) => {
+        asked.push(a.id)
+        return { number: 1400, url: 'https://github.com/kensaurus/glot.it/pull/1400' }
+      },
+    })
+    const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1], reason: 'Superseded' })
+    expect(asked).toEqual([F1])
+    expect(state.folds).toEqual([{ number: 1400, url: 'https://github.com/kensaurus/glot.it/pull/1400' }])
+    expect((res.body.data as { results: Array<{ message: string }> }).results[0].message).toContain('Folded into #1400')
   })
 
   it('a viewer is refused per item and nothing changes', async () => {

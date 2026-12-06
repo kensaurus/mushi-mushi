@@ -11,7 +11,7 @@
 
 import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Checkbox, Textarea } from '../ui'
+import { Checkbox, Input, Textarea } from '../ui'
 import { CloseReasonSelect } from '../reports/CloseReasonSelect'
 import { FixedHowField } from '../reports/FixedHowField'
 import { ACTION_META, type PipelineAction } from '../../lib/pipeline'
@@ -24,6 +24,9 @@ export interface CloseListItem {
   prUrl: string | null
   prNumber: number | null
 }
+
+/** "#42", "123" or a GitHub pull request link (the server checks it on GitHub). */
+const FOLDED_INTO_RE = /^(#?\d{1,7}|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d{1,7}\/?)$/i
 
 export interface PendingAction {
   action: PipelineAction
@@ -41,9 +44,10 @@ interface Props {
   closeList?: readonly CloseListItem[]
   /**
    * `note`: the close picker's "Anything to add?" (Close only). `opts.commentOnPr`: Close PR only,
-   * off unless ticked: also post the reason on the pull request.
+   * off unless ticked: also post the reason on the pull request. `opts.foldedInto`: Close PR only,
+   * the PR it was folded into (#42 or a link), recorded as folded, not rejected (ADR 0124).
    */
-  onConfirm: (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean }) => void
+  onConfirm: (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean; foldedInto?: string }) => void
   onCancel: () => void
 }
 
@@ -56,6 +60,8 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
   const [note, setNote] = useState('')
   const isClosePr = pending.action === 'close'
   const [commentOnPr, setCommentOnPr] = useState(false)
+  const [foldedInto, setFoldedInto] = useState('')
+  const foldedBad = foldedInto.trim() !== '' && !FOLDED_INTO_RE.test(foldedInto.trim())
   const n = pending.fixIds.length
   const tooShort = meta.needsReason && reason.trim().length < 3
   // Closing several PRs needs its own tick, after the list of what it closes.
@@ -70,8 +76,8 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
       confirmLabel={meta.label}
       tone={meta.variant === 'danger' ? 'danger' : 'default'}
       loading={busy}
-      confirmDisabled={tooShort || (bulkClose && !closeAll)}
-      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined, ...(isClosePr ? [{ commentOnPr }] : []))}
+      confirmDisabled={tooShort || (bulkClose && !closeAll) || foldedBad}
+      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined, ...(isClosePr ? [{ commentOnPr, ...(foldedInto.trim() ? { foldedInto: foldedInto.trim() } : {}) }] : []))}
       onCancel={onCancel}
     >
       {isDismiss && <CloseReasonSelect value={reason} onChange={setReason} count={n} note={note} onNoteChange={setNote} />}
@@ -116,6 +122,17 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
           </ul>
           <Checkbox label={`Close these ${n} pull requests`} checked={closeAll} onChange={setCloseAll} />
         </div>
+      )}
+      {isClosePr && (
+        <Input
+          label="Folded into another pull request? (optional)"
+          id="pipeline-action-folded-into"
+          value={foldedInto}
+          onChange={(e) => setFoldedInto(e.target.value)}
+          placeholder="#42 or its link"
+          error={foldedBad ? 'A pull request number (#42) or its GitHub link.' : undefined}
+          data-testid="pipeline-action-folded-into"
+        />
       )}
       {isClosePr && (
         <Checkbox
