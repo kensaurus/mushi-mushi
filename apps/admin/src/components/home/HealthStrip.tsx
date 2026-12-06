@@ -8,7 +8,7 @@
 
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
-import { Btn, Card, PanelHeader, RelativeTime } from '../ui'
+import { Btn, PanelHeader, RelativeTime } from '../ui'
 import { LIGHT_WORD, type HealthSignal, type HomeSection } from '../../lib/projectHome'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { healthDisplayTone } from '../../lib/homeView'

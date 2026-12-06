@@ -84,7 +84,6 @@
  * | PagePosture | Status banner + snapshot + guide slots | **Canonical** |
  * | PageHero | DAV/flow hero on triage surfaces that need the severity card | Optional advanced |
  * | PageActionBar | Sticky primary/secondary actions below header | Canonical when needed |
- * | PageSection | Grouped content blocks inside primary work UI | Canonical |
  * | PageHelpPopover (help panel) | Long-form help, the page's guide and related pages; nothing under the page | Canonical |
  *
  * Auth / public pages (`LoginPage`, `PublicHomePage`, …) intentionally skip
@@ -95,11 +94,10 @@ export const PAGE_SCAFFOLD_CANONICAL = [
   'PageHeaderBar',
   'PagePosture',
   'PageActionBar',
-  'PageSection',
   'PageHelpPopover',
 ] as const
 
-export const PAGE_SCAFFOLD_OPTIONAL = ['PageHero', 'PageHelpPanel', 'PageHeader'] as const
+export const PAGE_SCAFFOLD_OPTIONAL = ['PageHero', 'PageHeader'] as const
 
 /** Start-here cluster used by audit-page-scaffold --cluster and wave docs. */
 export const PAGE_SCAFFOLD_START_HERE = [
