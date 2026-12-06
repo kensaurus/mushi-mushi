@@ -13,7 +13,8 @@
  *          from api-ext), lessons and clusters and content quality (from api),
  *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
  *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
- *          2026-12-05).
+ *          2026-12-05). Release 8 (2026-12-06): local workers (work.ts) from
+ *          api-loop, the radar and migration progress from api.
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -48,6 +49,9 @@ import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 import { registerFixAttentionRoutes } from '../api/routes/fix-attention.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
+import { registerWorkRoutes } from '../api/routes/work.ts'
+import { registerRadarRoutes } from '../api/routes/radar.ts'
+import { registerMigrationProgressRoutes } from '../api/routes/migration-progress.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
@@ -106,6 +110,11 @@ registerUxScorecardBudgetRoutes(app)
 // An organization's AI keys without an app, and removing another owner's dead key (lead, 2026-12-05).
 // Moved from api-loop when release 7 took it 242 B over its upload budget.
 registerOrgByokKeyRoutes(app)
+// Release 8 (2026-12-06), upload budgets: local workers (work.ts) from api-loop; the radar and
+// migration progress from api.
+registerWorkRoutes(app)
+registerRadarRoutes(app)
+registerMigrationProgressRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
