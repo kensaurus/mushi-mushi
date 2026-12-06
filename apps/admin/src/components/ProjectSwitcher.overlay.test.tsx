@@ -22,7 +22,16 @@ vi.mock('../lib/useProjectSnapshots', () => ({ useProjectSnapshots: () => ({ byI
 vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({ data: null, loading: false, error: null, isValidating: false, reload: () => {} }),
 }))
-vi.mock('../lib/useCreateProject', () => ({ useCreateProject: () => ({ create: vi.fn(), creating: false, error: null }) }))
+vi.mock('../lib/useCreateProject', () => ({
+  PLAN_APP_LIMIT_TITLE: 'Plan limit',
+  PLANS_HREF: '/billing',
+  // Creating calls back with the app and its one-time key, as the server answers (projects-crud).
+  useCreateProject: (opts: { onCreated?: (p: unknown) => void }) => ({
+    create: vi.fn(async (name: string) => opts.onCreated?.({ id: 'new-app', slug: 'new-app', name, apiKey: 'mushi_live_key_abcdef0123456789', keyPrefix: 'mushi_live_k', apiKeyId: 'k1' })),
+    creating: false,
+    error: null,
+  }),
+}))
 vi.mock('../lib/projectGroups', () => ({
   useProjectGroups: () => ({ data: { groups: [] } }),
   readActiveGroup: () => null,
@@ -119,6 +128,22 @@ describe('app switcher overlay', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect([...panel.querySelectorAll('[data-testid="project-switcher-row"]')].map((r) => r.textContent)).toEqual(['app-7'])
+  })
+
+  // UW-6 / J8c (user-walk 2026-12-06): "New app" here dropped the minted key; it read "Never used" forever.
+  it("shows the new app's key in full, once, after New app", async () => {
+    const { panel } = await open(2)
+    const newApp = [...panel.querySelectorAll('button')].find((b) => b.textContent?.includes('New app'))!
+    await act(async () => newApp.click())
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="New app name"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'lazycow')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => input.form!.requestSubmit())
+    const success = document.querySelector('[data-testid="project-created-success"]')
+    expect(success).not.toBeNull()
+    expect(success!.textContent).toContain('mushi_live_key_abcdef0123456789')
   })
 
   it('closes on Esc and gives focus back to the chip', async () => {

@@ -25,7 +25,9 @@ import {
   setActiveProjectIdSnapshot,
 } from '../lib/activeProject'
 import { invalidateApiCache } from '../lib/supabase'
-import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject } from '../lib/useCreateProject'
+import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject, type CreatedProject } from '../lib/useCreateProject'
+import { Modal } from './Modal'
+import { ProjectCreatedSuccessPanel } from './ProjectCreatedSuccessPanel'
 import { ACTIVE_ORG_QUERY_PARAM, getActiveOrgIdSnapshot, setActiveOrgIdSnapshot, useActiveOrgSignal } from '../lib/activeOrg'
 import {
   PROJECT_DIRECTORY_PATH,
@@ -124,11 +126,16 @@ export function ProjectSwitcher() {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const newNameInputRef = useRef<HTMLInputElement | null>(null)
+  // UW-6 / J8c (2026-12-06): the key minted with a new app is shown once, in full, right here.
+  // "New app" in this menu used to drop it, so the app's only key read "Never used" for good and
+  // the install card asked for a second one.
+  const [created, setCreated] = useState<CreatedProject | null>(null)
   const { create: createProject, creating: submitting, error: createError } = useCreateProject({
-    onCreated: () => {
+    onCreated: (project) => {
       setNewName('')
       setCreating(false)
       setOpen(false)
+      setCreated(project)
       void setup.reload()
     },
   })
@@ -573,6 +580,11 @@ export function ProjectSwitcher() {
 
   return (
     <div ref={containerRef} className="relative inline-flex min-w-0 max-w-full items-center gap-1">
+      {created ? (
+        <Modal open onClose={() => setCreated(null)} title="Your new app" size="lg">
+          <ProjectCreatedSuccessPanel project={created} onDismiss={() => setCreated(null)} />
+        </Modal>
+      ) : null}
       <HeaderContextChip
         // The favicon already says "project" — the uppercase PROJECT kicker
         // spent header width that long slugs needed, so it lives in the
