@@ -400,6 +400,44 @@ describe('content facts (ADR 0116)', () => {
     expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
     expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
   })
+
+  // Lead ruling 2026-12-05 (signal audit #3): a routine "last updated" bump is information, an import is code.
+  describe('date stamps and imports in content files', () => {
+    const manifest = 'src/content/public-docs/manifest.ts'
+    const head = '2026-12-05T09:12:00Z'
+
+    it("a lastUpdated key moved to the head commit's day is a routine bump, never a hold", () => {
+      const [c, ...rest] = factChanges([edit(manifest, ['    lastUpdated: "2026-11-10",'], ['    lastUpdated: "2026-12-05",'])], { headDate: head })
+      expect(rest).toEqual([])
+      expect(c).toMatchObject({ auto: true, facts: { removed: ['2026-11-10'], added: ['2026-12-05'] } })
+    })
+
+    it('the same key set 30 days away from the head commit still holds', () => {
+      const [c] = factChanges([edit(manifest, ['    lastUpdated: "2026-10-01",'], ['    lastUpdated: "2026-11-05",'])], { headDate: head })
+      expect(c).toBeDefined()
+      expect(c!.auto).toBeUndefined()
+    })
+
+    it('a date stamp with a price changed on the same line still holds', () => {
+      const [c] = factChanges([edit(manifest, ['    lastUpdated: "2026-11-10", price: "¥900",'], ['    lastUpdated: "2026-12-05", price: "¥980",'])], { headDate: head })
+      expect(c).toBeDefined()
+      expect(c!.auto).toBeUndefined()
+      expect(c!.facts.added).toContain('¥980')
+    })
+
+    it("without the head commit's date, every date change holds as before", () => {
+      const [c] = factChanges([edit(manifest, ['    lastUpdated: "2026-11-10",'], ['    lastUpdated: "2026-12-05",'])])
+      expect(c).toBeDefined()
+      expect(c!.auto).toBeUndefined()
+    })
+
+    it('an import or export-from line is code, never copy', () => {
+      expect(factChanges([edit(manifest, [], ['import { extractToc } from "../utils/extract-toc-2026-12-05"'])], { headDate: head })).toEqual([])
+      expect(factChanges([edit(manifest, [], ['export { toc } from "./toc-30-days"'])])).toEqual([])
+      // A copy key that only starts with "import" is still copy.
+      expect(factChanges([edit('locales/en/common.json', ['  "important": "Free for 14 days"'], ['  "important": "Free for 30 days"'])])).toHaveLength(1)
+    })
+  })
 })
 
 describe('the shared comprehension rules (one module for this check and the console guard)', () => {

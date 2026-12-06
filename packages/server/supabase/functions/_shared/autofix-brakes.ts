@@ -35,6 +35,8 @@ import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } fro
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
 import { personOnly, putOffUntil } from './security-check/later.ts'
 import { contentClaimOf, contentClaimReason } from './content-claim.ts'
+import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
+import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -338,13 +340,14 @@ export interface PriorFixAttemptRow {
   merged_at?: string | null
   /** Its change shipped inside another PR (2026-12-05): its own closed PR was not a failed try. */
   shipped_at?: string | null
+  created_at?: string | null
 }
 
 /**
  * Failures that say nothing about the bug: the provider was busy, or the
  * agent's account ran out of usage. A new run on another key may work.
  */
-const NOT_ABOUT_THE_BUG = /rate.?limit|usage limit|out of usage|quota|\b429\b|overloaded/i
+const NOT_ABOUT_THE_BUG = /rate.?limit|usage limit|weekly (?:usage )?limit|out of usage|quota|\b429\b|overloaded|^Reaped:/i
 
 /**
  * True when Mushi really tried this bug and it did not work: the run failed
@@ -356,7 +359,7 @@ export function isFailedFixTry(a: PriorFixAttemptRow): boolean {
   if (a.pr_url && a.pr_state === 'closed') return true
   if ((a.status ?? '').toLowerCase() !== 'failed' || !a.failure_category) return false
   if (a.failure_category === 'llm_rate_limit') return false
-  return !NOT_ABOUT_THE_BUG.test(a.error ?? '')
+  return !NOT_ABOUT_THE_BUG.test(a.error ?? '') && !isAgentOutOfUsageError(a.error)
 }
 
 /**
@@ -384,6 +387,10 @@ export function decideAutomaticFixGate(input: {
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }
   if (input.publicReportsWait && fromPublicChannel(input.report)) return { allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON }
+  // The coding agent gave the same no-PR answer twice in a row (repeated-verdict.ts).
+  if (repeatedAgentVerdict(input.attempts)) {
+    return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }
+  }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
   const c = diagnosisConfidence(input.report)
   const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`

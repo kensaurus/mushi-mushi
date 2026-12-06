@@ -143,3 +143,48 @@ describe('loadFixQueue: undecided fixes never age out', () => {
     expect(q.counts.needs_you).toBe(1)
   })
 })
+
+describe('loadFixQueue: one row per combined pull request (release flag needs_you_one_row_per_pr)', () => {
+  const LEAD = '40000000-0000-4000-8000-000000000001'
+  const M1 = '40000000-0000-4000-8000-000000000002'
+  const M2 = '40000000-0000-4000-8000-000000000003'
+  const RECENT = '2026-12-01T10:00:00.000Z'
+
+  function combinedTables(ring: 0 | 1): Record<string, Row[]> {
+    const t = tables()
+    const base = t.fix_attempts[0]!
+    const attempt = (n: number, report_id: string, combined_into: string | null) => ({
+      ...base,
+      id: `50000000-0000-4000-8000-00000000000${n}`,
+      report_id,
+      combined_into,
+      created_at: RECENT,
+      started_at: RECENT,
+      updated_at: RECENT,
+    })
+    const leadAttempt = '50000000-0000-4000-8000-000000000001'
+    const report = (id: string, source: string) => ({ ...t.reports[0]!, id, source, created_at: RECENT })
+    return {
+      ...t,
+      fix_attempts: [attempt(1, LEAD, null), attempt(2, M1, leadAttempt), attempt(3, M2, leadAttempt)],
+      reports: [report(LEAD, 'ux_scorecard'), report(M1, 'ux_scorecard'), report(M2, 'widget')],
+      release_flags: [],
+      project_settings: [{ project_id: P, release_ring: ring }],
+    }
+  }
+
+  it('ring 0: the three reports of one PR are one row, and the badge counts it once', async () => {
+    const q = await loadFixQueue(fakeDb(combinedTables(0)), P, { now: NOW })
+    expect(q.needs_you).toHaveLength(1)
+    expect(q.needs_you[0]!.combined?.line).toBe('3 fixes in this PR')
+    expect(q.needs_you[0]!.from_person).toBe(true)
+    const badge = await loadFixQueue(fakeDb(combinedTables(0)), P, { now: NOW, countsOnly: true })
+    expect(badge.counts.needs_you).toBe(1)
+  })
+
+  it('ring 1: one row per report, as before', async () => {
+    const q = await loadFixQueue(fakeDb(combinedTables(1)), P, { now: NOW })
+    expect(q.counts.needs_you).toBe(3)
+    expect(q.needs_you.filter((r) => r.from_person).map((r) => r.report_id)).toEqual([M2])
+  })
+})

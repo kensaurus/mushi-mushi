@@ -138,3 +138,50 @@ export async function checkDbMemory(
   if (notice) await notify(notice)
   return dbMemoryLevel(m)
 }
+
+/** How long a memory reading is reused per isolate (T1 /health, T2 request bucket). */
+export const DB_MEMORY_CACHE_MS = 60_000
+
+let memoryCache: { level: DbMemoryLevel | null; at: number } | null = null
+let memoryInflight: Promise<DbMemoryLevel | null> | null = null
+
+/**
+ * The database memory level, read at most once a minute per isolate (one HTTPS
+ * call to the metrics endpoint, no Postgres query). null = unknown: the read
+ * failed or this host has no endpoint. Callers choose what unknown means:
+ * the e2e production guard refuses on it, the request bucket treats it as ok.
+ *
+ * With `wait: false` a stale or missing reading never delays the caller: the
+ * last level (or null) comes back at once and one refresh runs behind it.
+ */
+export async function cachedDbMemoryLevel(
+  opts: { now?: number; read?: () => Promise<string | null>; wait?: boolean } = {},
+): Promise<DbMemoryLevel | null> {
+  const now = opts.now ?? Date.now()
+  if (memoryCache && now - memoryCache.at < DB_MEMORY_CACHE_MS) return memoryCache.level
+  if (!memoryInflight) {
+    const read = opts.read ?? (() => readProjectMetrics())
+    memoryInflight = (async () => {
+      let level: DbMemoryLevel | null = null
+      try {
+        const text = await read()
+        const m = text ? parseDbMemory(text) : null
+        level = m ? dbMemoryLevel(m) : null
+      } catch {
+        level = null
+      }
+      memoryCache = { level, at: opts.now ?? Date.now() }
+      return level
+    })().finally(() => {
+      memoryInflight = null
+    })
+  }
+  if (opts.wait === false) return memoryCache?.level ?? null
+  return await memoryInflight
+}
+
+/** Tests: forget the cached reading. */
+export function resetDbMemoryCache(): void {
+  memoryCache = null
+  memoryInflight = null
+}

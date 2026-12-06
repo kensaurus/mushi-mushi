@@ -134,6 +134,7 @@ import {
   recipeError,
   recipeFromExcerpt,
   reportEvidenceOf,
+  reportReadRetryProject,
   similarityQueryOf,
   triageRecommendedActions,
   triageSummaryOf,
@@ -377,6 +378,30 @@ function projectHeaders(ctx: { authHeaders: Record<string, string> }, projectId:
     : ctx.authHeaders
 }
 
+/**
+ * GET one report by id. When the request named a project and the report is in
+ * another one this connection can reach, ask once more with that project
+ * (2026-12-06: get_report_detail answered "Report not found" for a real report,
+ * and the review had to be read from GitHub).
+ */
+async function readReportById(
+  ctx: { authHeaders: Record<string, string>; pinnedProjectId?: string },
+  reportId: string,
+  projectId: unknown,
+): Promise<Record<string, unknown>> {
+  const read = (project: unknown) =>
+    apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { headers: projectHeaders(ctx, project) })
+  try {
+    return await read(projectId)
+  } catch (err) {
+    const retry = err instanceof McpError
+      ? reportReadRetryProject(err.data, { askedProjectId: projectId, pinnedProjectId: ctx.pinnedProjectId })
+      : null
+    if (!retry) throw err
+    return await read(retry)
+  }
+}
+
 /** get_mushi_doc returns at most this much Markdown (~2k tokens) and says where the rest is. */
 const MUSHI_DOC_MAX_CHARS = 8000
 
@@ -494,10 +519,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
       requireString(args.reportId, 'reportId')
-      const report = (await apiCall<Record<string, unknown>>(
-        `/v1/admin/reports/${encodeURIComponent(args.reportId as string)}`,
-        { headers: projectHeaders(ctx, args.projectId) },
-      )) as Record<string, unknown>
+      const report = await readReportById(ctx, args.reportId as string, args.projectId)
       // Company funnel: an agent opening a report counts toward habit, the
       // same as the console's report_opened (docs/plan-gtm.md). The stdio
       // transport emits this from the api (_shared/mcp-stdio-usage.ts).
@@ -547,10 +569,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
       requireString(args.reportId, 'reportId')
-      const report = (await apiCall<Record<string, unknown>>(
-        `/v1/admin/reports/${encodeURIComponent(args.reportId as string)}`,
-        { headers: projectHeaders(ctx, args.projectId) },
-      )) as Record<string, unknown>
+      const report = await readReportById(ctx, args.reportId as string, args.projectId)
       // Company funnel (mushi-self): "diagnosis consumed by an agent". Rows
       // belong to the self project; the customer project id rides along in
       // properties. Fire-and-forget, never on the tool-result path.
@@ -2799,14 +2818,21 @@ async function apiCall<T = unknown>(
     }
   }
   if (!res.ok) {
-    const env = body as { error?: { code?: string; message?: string }; data?: { approval?: unknown } } | null
+    const env = body as { error?: { code?: string; message?: string; projectId?: unknown }; data?: { approval?: unknown } } | null
     // 409 APPROVAL_REQUIRED (ADR 0088) carries the approval the agent must
     // point the person at; invokeToolAsResult turns it into a normal result.
     const approval = env?.error?.code === 'APPROVAL_REQUIRED' ? env?.data?.approval : undefined
+    // REPORT_IN_OTHER_PROJECT names the project the report is in (readReportById).
+    const otherProject = typeof env?.error?.projectId === 'string' ? env.error.projectId : undefined
     throw new McpError(
       ERR_UPSTREAM_HTTP,
       env?.error?.message ?? `Upstream ${res.status}`,
-      { http: res.status, code: env?.error?.code ?? `HTTP_${res.status}`, ...(approval ? { approval } : {}) },
+      {
+        http: res.status,
+        code: env?.error?.code ?? `HTTP_${res.status}`,
+        ...(approval ? { approval } : {}),
+        ...(otherProject ? { projectId: otherProject } : {}),
+      },
     )
   }
   const env = body as { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null

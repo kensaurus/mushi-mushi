@@ -4,7 +4,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { dbError, callerProjectIds, resolveOwnedProject } from '../shared.ts';
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, judgeWeekLabel, onlyJudgeable } from '../../_shared/judge-eligibility.ts';
-import { graderPatch, reviewedAfterGrade } from '../../_shared/judge-review.ts';
+import { graderPatch, readSubstantiveDisagreements, reviewedAfterGrade, SUBSTANTIVE_DISAGREEMENT_DAYS } from '../../_shared/judge-review.ts';
 import { isClassifierCategory } from '../../_shared/report-category.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
@@ -158,7 +158,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     const pid = activeProject.id;
 
     const agreementSince = new Date(Date.now() - AGREEMENT_WEEKS * 7 * 86_400_000).toISOString();
-    const [weekRes, evalCountRes, disagreeRes, lastEvalRes, classifiedRes, promptCountRes, activePromptRes, ungradedRes, agreementRes] =
+    const substantiveSince = new Date(Date.now() - SUBSTANTIVE_DISAGREEMENT_DAYS * 86_400_000).toISOString();
+    const [weekRes, evalCountRes, disagreeRes, lastEvalRes, classifiedRes, promptCountRes, activePromptRes, ungradedRes, agreementRes, substantiveRes] =
       await Promise.all([
         db.rpc('weekly_judge_scores', { p_project_id: pid, p_weeks: 2 }),
         db
@@ -205,13 +206,19 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         // Two narrow columns over 12 weeks, read in pages: the agreement
         // trend and the recent window, so "recent" is really recent (64c2b3df).
         readAgreementRows(db, pid, agreementSince),
+        // What the badge, the Checks card and "Review N" count: a wrong category, an overconfident
+        // diagnosis or noise in the last 14 days (a severity move of 2+ ranks too). Nits stay in the grade.
+        readSubstantiveDisagreements(db, [pid], substantiveSince),
       ]);
     const agreement = agreementRes === null ? null : agreementSummary(agreementRes, Date.now());
     // Recent disagreements nobody has reviewed yet (Accept / Keep on /judge set the category):
     // the page's "Review N". Null when the read fails, so the page falls back to the plain count.
     let recentToReview: number | null = null;
-    if (agreement) {
-      const pending = agreement.recentDisagreementRows.slice(0, REVIEW_CHECK_CAP);
+    const toReviewRows = substantiveRes
+      ? substantiveRes.filter((r): r is { reportId: string; gradedAt: string } => Boolean(r.reportId))
+      : agreement?.recentDisagreementRows ?? null;
+    if (toReviewRows) {
+      const pending = toReviewRows.slice(0, REVIEW_CHECK_CAP);
       if (pending.length === 0) recentToReview = 0;
       else {
         // Ids in chunks of 100: 300 UUIDs in one `.in()` is an ~11 KB URL some gateways refuse.
@@ -225,7 +232,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
           const confirmed = reads.flatMap((r) => (r.data ?? []) as Array<{ id: string; category_confirmed_at: string | null }>);
           const at = new Map(confirmed.map((r) => [r.id, r.category_confirmed_at]));
           const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId), p.gradedAt)).length;
-          recentToReview = open + Math.max(0, agreement.recentDisagreementRows.length - pending.length);
+          recentToReview = open + Math.max(0, toReviewRows.length - pending.length);
         }
       }
     }
@@ -240,7 +247,10 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     const previous = weeks[1];
 
     const totalEvaluations = evalCountRes.count ?? 0;
-    const disagreementCount = disagreeRes.count ?? 0;
+    // All-time disagreements of any reason: only the all-time share below reads them.
+    const allDisagreements = disagreeRes.count ?? 0;
+    // The badge and Checks: substantive ones in 14 days (the all-time count when that read failed).
+    const disagreementCount = substantiveRes ? substantiveRes.length : allDisagreements;
     const classifiedReports = classifiedRes.count ?? 0;
     const ungradedReports = ungradedRes.count ?? 0;
     const promptVersionCount = promptCountRes.count ?? 0;
@@ -259,7 +269,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
 
     const disagreementRatePct =
       totalEvaluations > 0
-        ? Math.round((disagreementCount / totalEvaluations) * 100)
+        ? Math.round((allDisagreements / totalEvaluations) * 100)
         : null;
 
     const lastEvalAt = lastEvalRes.data?.created_at ?? null;
@@ -294,7 +304,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       topPriorityTo = scoped('/judge?tab=evaluations&filter=disagreement');
     } else if (
       agreement && agreement.recentEvaluations >= 5
-        ? (agreement.recentDisagreements / agreement.recentEvaluations) * 100 >= 20
+        ? ((substantiveRes ? substantiveRes.length : agreement.recentDisagreements) / agreement.recentEvaluations) * 100 >= 20
         : disagreementRatePct != null && disagreementRatePct >= 20
     ) {
       topPriority = 'disagreements';
@@ -302,7 +312,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       // an all-time count (64c2b3df).
       topPriorityLabel =
         agreement && agreement.recentEvaluations >= 5
-          ? `The grader disagreed with the diagnosis on ${Math.round((agreement.recentDisagreements / agreement.recentEvaluations) * 100)}% of the ${agreement.recentEvaluations} grades in the last ${RECENT_DAYS} days. Review them before merging their fixes.`
+          ? substantiveRes
+            ? `The grader found a wrong category, an overconfident diagnosis or noise on ${Math.round((substantiveRes.length / agreement.recentEvaluations) * 100)}% of the ${agreement.recentEvaluations} grades in the last ${RECENT_DAYS} days. Review them before merging their fixes.`
+            : `The grader disagreed with the diagnosis on ${Math.round((agreement.recentDisagreements / agreement.recentEvaluations) * 100)}% of the ${agreement.recentEvaluations} grades in the last ${RECENT_DAYS} days. Review them before merging their fixes.`
           : `The grader disagreed with the diagnosis on ${disagreementRatePct}% of all ${totalEvaluations} grades so far. Review them before merging their fixes.`;
       topPriorityTo = scoped('/judge?tab=evaluations&filter=disagreement');
     } else if (staleHours != null && staleHours > 72 && ungradedReports > 0) {

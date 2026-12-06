@@ -38,6 +38,11 @@ export type PrScreens =
   | { state: 'waiting'; note: string }
   /** No capture will come: the reason (no serve command, no worker, capture failed). */
   | { state: 'none'; why: string }
+  /**
+   * The app has not set how it is served (release flag setup_gap_off_pr): an app-level setup step,
+   * listed once in its Mushi check settings. The item reads not needed for this PR, with the step.
+   */
+  | { state: 'setup'; why: string }
 
 /** A fix this pull request folds in ("Mushi report: <id>" lines), with its latest AI review. */
 export interface FoldedFix {
@@ -52,6 +57,11 @@ export interface PrCheckInput {
   /** Fixes this pull request folds in; empty for a PR that lists none. */
   folded?: readonly FoldedFix[]
   files: readonly PrCheckFile[]
+  /**
+   * The head commit's date, when GitHub's compare answer gave it. A date-stamp key moved to within a
+   * day of it is a routine bump, not a fact to hold on. Absent, every date change holds.
+   */
+  headDate?: string | null
   /** False when GitHub had more files than Mushi read. */
   filesComplete: boolean
   screens: PrScreens
@@ -127,8 +137,19 @@ function ciConfigItem(files: readonly PrCheckFile[]): PrCheckItem {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[]): PrCheckItem {
-  const changes = factChanges(files)
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined): PrCheckItem {
+  const all = factChanges(files, { headDate })
+  const changes = all.filter((c) => !c.auto)
+  const bumps = all.filter((c) => c.auto)
+  if (changes.length === 0 && bumps.length > 0) {
+    return {
+      id: 'facts',
+      status: 'pass',
+      label: `Content facts: ${bumps.length} date ${bumps.length === 1 ? 'stamp' : 'stamps'} updated`,
+      detail: `Only a "last updated" date moved, to the day of the latest commit (${bumps[0]!.file}:${bumps[0]!.line}). Nothing to check.`,
+      facts: bumps.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
+    }
+  }
   if (changes.length === 0) return { id: 'facts', status: 'not_needed', label: 'Content facts: none changed', detail: 'No price, date, opening hours, legal text or plan limit changed.' }
   const first = changes[0]!
   const kind = (c: typeof first) => (c.why === 'legal' ? 'legal or tax text' : c.why === 'plan' ? 'a plan, price or limit' : 'a fact in the copy')
@@ -190,6 +211,8 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
         detail: `Screens not compared (timed out): the side-by-side look at ${waits.map((n) => n.path).slice(0, 3).join(', ')} did not finish within 3 hours of the capture. This does not hold the change or stop its merge; press Check again to compare.`,
       }
     }
+  } else if (input.screens.state === 'setup') {
+    screens = { id: 'screens', status: 'not_needed', label: 'Screens: not set up for this app', detail: input.screens.why, evidence: { setup: 'serve_command' } }
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
@@ -211,7 +234,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     ruleItem('comprehension', rules.hits, screenCode, rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files),
-    factsItem(files),
+    factsItem(files, input.headDate),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
@@ -238,6 +261,43 @@ export type CheckConclusion = 'success' | 'failure' | 'neutral' | 'action_requir
 export interface PrCheckOverride {
   by: string
   reason: string
+}
+
+/**
+ * An owner's override of an earlier head carries to this head only when every item that holds or
+ * was not checked here is one Mushi can compare line by line (rule hits or content facts) and each
+ * of its flagged lines is byte-identical to a line the override covered (rule, file and line text;
+ * line numbers may move). A screen, CI, folded-fix or policy item has no such lines, so it never
+ * carries: a person looks again. Case: a main refresh that left the flagged lines alone.
+ */
+export function overrideCarries(
+  overridden: ReadonlyArray<Pick<PrCheckItem, 'id' | 'status' | 'label' | 'hits' | 'facts'>>,
+  next: ReadonlyArray<Pick<PrCheckItem, 'id' | 'status' | 'label' | 'hits' | 'facts'>>,
+): boolean {
+  const prints = (items: typeof next): Set<string> | null => {
+    const out = new Set<string>()
+    for (const c of items) {
+      if (c.status !== 'fail' && c.status !== 'not_checked') continue
+      if (!c.hits?.length && !c.facts?.length) return null
+      // The label carries the count ("2 problems"), so a hit beyond the stored 40 still changes it.
+      out.add(`${c.id}\u0000label\u0000${c.label}`)
+      for (const h of c.hits ?? []) out.add(`${c.id}\u0000hit\u0000${h.rule}\u0000${h.file}\u0000${h.text}`)
+      for (const f of c.facts ?? []) out.add(`${c.id}\u0000fact\u0000${f.file}\u0000${f.before}\u0000${f.after}`)
+    }
+    return out
+  }
+  const now = prints(next)
+  const then = prints(overridden)
+  if (!now || !then || now.size === 0) return false
+  for (const p of now) if (!then.has(p)) return false
+  return true
+}
+
+const CARRIED_PREFIX = /^Carried from [0-9a-f]{7}: /
+
+/** The stored reason of a carried override: the head it came from, then the person's own words. */
+export function carriedOverrideReason(fromHeadSha: string, reason: string): string {
+  return `Carried from ${fromHeadSha.slice(0, 7)}: ${reason.replace(CARRIED_PREFIX, '')}`.slice(0, 500)
 }
 
 /** What the outcome means on GitHub in this mode. */
@@ -280,6 +340,7 @@ export function checkRunOutput(
   if (opts.expectation) lines.push(expectationMarkdown(opts.expectation), '', '### What Mushi checked', '')
   if (opts.override) {
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
+    if (CARRIED_PREFIX.test(opts.override.reason)) lines.push('The override was carried from an earlier head: every flagged line is the same as the lines it covered.', '')
   } else if (r.outcome !== 'pass' && opts.mode !== 'block') {
     lines.push(`Report only: this app's Mushi check does not block merges.`, '')
   }

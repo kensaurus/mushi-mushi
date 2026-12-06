@@ -39,14 +39,15 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSenderAddress, sendTransactionalEmail } from '../_shared/email.ts'
 import { signUnsubscribeToken, unsubscribeSecret } from '../_shared/lifecycle-unsubscribe.ts'
-import { NOT_FIRST_REPORT_SOURCES } from '../_shared/first-report.ts'
 import {
   buildLifecycleEmail,
   decideLifecycleEmail,
   isTesterOnlyAccount,
   lifecycleIdempotencyKey,
+  realReportsByOwner,
   shouldReleaseClaim,
   type LifecycleEmailKey,
+  type LifecycleReportRow,
 } from '../_shared/lifecycle-emails.ts'
 
 declare const Deno: {
@@ -64,9 +65,6 @@ const LOOKBACK_DAYS = 14
 const LIST_PAGE_SIZE = 200
 const LIST_MAX_PAGES = 25
 const REPLY_TO = 'kensaurus@gmail.com'
-/** Report sources that never count toward activation: fixtures and hand-filed reports (_shared/first-report.ts). */
-const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = NOT_FIRST_REPORT_SOURCES
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Db = ReturnType<typeof getServiceClient>
@@ -200,13 +198,13 @@ async function loadSignals(db: Db, users: CandidateUser[]): Promise<Signals> {
   const projectIds = Array.from(ownerByProject.keys())
   let reportsUnavailable = false
   if (projectIds.length > 0) {
-    // Real reports only: the same predicate as first_report_received /
-    // company_funnel_weekly. Filtered in TS (rows without a source tag are
-    // real SDK reports). Volume is bounded: only projects of ≤14-day-old
+    // Real reports only: the funnel's activation rule (realReportsByOwner ->
+    // activation.ts), so a localhost test bug or the CLI wizard's test report
+    // is not an activation. Volume is bounded: only projects of ≤14-day-old
     // accounts are in scope.
     const { data: reports, error } = await db
       .from('reports')
-      .select('project_id, custom_metadata')
+      .select('id, project_id, source, custom_metadata, url:environment->>url')
       .in('project_id', projectIds)
       .limit(5000)
     if (error) {
@@ -215,12 +213,8 @@ async function loadSignals(db: Db, users: CandidateUser[]): Promise<Signals> {
       llog.error('reports_select_failed', { err: error.message })
       reportsUnavailable = true
     }
-    for (const r of (reports ?? []) as Array<{ project_id: string; custom_metadata: Record<string, unknown> | null }>) {
-      const source = r.custom_metadata?.source
-      if (typeof source === 'string' && NON_REAL_REPORT_SOURCES.has(source)) continue
-      const owner = ownerByProject.get(r.project_id)
-      if (!owner) continue
-      realReportsByUser.set(owner, (realReportsByUser.get(owner) ?? 0) + 1)
+    for (const [owner, n] of realReportsByOwner((reports ?? []) as LifecycleReportRow[], ownerByProject)) {
+      realReportsByUser.set(owner, n)
     }
   }
 

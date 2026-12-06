@@ -18,6 +18,7 @@ import { isTransientGatewayStatus } from '../../_shared/error-codes.ts';
 import { countFixesForArea, summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { failedFixPreviews, loadRecentFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { JUDGE_ELIGIBLE_STATUSES, isJudgeStale, onlyJudgeable } from '../../_shared/judge-eligibility.ts';
+import { readSubstantiveDisagreements } from '../../_shared/judge-review.ts';
 import { reportWindowStartIso } from '../../_shared/report-list-filters.ts';
 import {
   IntegrationHealthReadError,
@@ -1046,15 +1047,12 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         // Check: what judge-batch would grade now, the same count as the
         // inbox Check flag (ungradedReportCount).
         ungradedReportCount(db, projectIds),
-        exactCount(
-          'judge disagreements 14d',
-          db
-            .from('classification_evaluations')
-            .select('id', { count: 'exact', head: true })
-            .in('project_id', projectIds)
-            .gte('created_at', sinceIso)
-            .eq('classification_agreed', false),
-        ),
+        // Check: substantive judge disagreements (a wrong category, an overconfident diagnosis or
+        // noise; a severity move of 2+ ranks), the same rule as the /judge badge. Nits stay in the grade.
+        readSubstantiveDisagreements(db, projectIds, sinceIso).then((rows) => {
+          if (!rows) throw new DashboardReadError('judge disagreements 14d', null)
+          return rows.length
+        }),
         // Per-day chart buckets, summed in SQL (dashboard_chart_rollup).
         // Headline numbers above are exact counts.
         loadDashboardCharts(db, projectIds, sinceIso, CHART_FALLBACK_ROW_CAP),

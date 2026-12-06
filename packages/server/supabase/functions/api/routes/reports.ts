@@ -10,6 +10,7 @@ import {
   dbError,
   callerProjectIds,
   canAccessReportProject,
+  reportNotFoundResponse,
   resolveOwnedProject,
   scopedOwnedProjectIds,
   parseUuidParam,
@@ -1051,14 +1052,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient();
 
     const { data, error } = await db.from('reports').select('*').eq('id', reportId).single();
-    if (error || !data) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
-    }
+    if (error || !data) return reportNotFoundResponse(c, db, userId, null);
 
     const allowed = await canAccessReportProject(c, db, userId, data.project_id as string);
-    if (!allowed) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
-    }
+    if (!allowed) return reportNotFoundResponse(c, db, userId, data.project_id as string);
 
     // A person opening the report in the console has seen the reporter's
     // latest reply (clears the unread dot). MCP / API-key reads do not count:

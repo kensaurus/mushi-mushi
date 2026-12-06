@@ -18047,6 +18047,13 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_OPS_KEY` | Optional | — | Optional: this deployment's own ops:write key; operator notices (payments, alerts) go to the Ops hub's Slack bot, the webhooks are the fallback |
 | `MUSHI_OPS_API_URL` | Optional | `this project's own api` | Optional: where those notices go (default: this project's own api) |
 
+### Per-caller request bucket (optional, determinism T2)
+
+| Variable | Required | Default | What it does |
+| --- | --- | --- | --- |
+| `PER_USER_REQUEST_BUCKET` | Optional | — | off (default) \| log_only (log who would be slowed) \| enforce (429 + Retry-After); per signed-in user and per API key, halved when database memory is low |
+| `REQUEST_BUCKET_TEST_USER_IDS` | Optional | — | Comma-separated user ids of test and QA accounts: they get the stricter bucket (30 a minute) |
+
 ### Discord triage feed (optional)
 
 | Variable | Required | Default | What it does |
@@ -25215,6 +25222,13 @@ The **Needs you** count is the same number Home and the sidebar badge show. Mach
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
+Inside **Needs you**, pull requests to review come first, then failed fixes, then
+decisions. Within each, the more severe bug comes first, and at the same severity a
+report a person wrote (someone using your app, or your team) comes before one a check
+or an agent filed; then the newest. For apps in early access ("Get Mushi changes
+first"), a pull request that fixes several reports together is one row, "N fixes in
+this PR", and the count counts it once.
+
 ### The other tabs
 
 | Tab | What it shows | Old address (still works) |
@@ -25664,7 +25678,12 @@ The switch has three settings, and a change asks why (audited):
 - **Block:** a held or unchecked commit cannot merge from the console, and on
   GitHub wherever **Mushi check** is a required check. An owner or admin can
   **Override…** one commit with a reason; the reason is kept in the audit log
-  and shown on GitHub. A new commit is checked again.
+  and shown on GitHub. A new commit is checked again. For early-access apps
+  (release flag `override_carry_forward`), the override carries to a new commit
+  only when every line the check flagged is exactly the same as before (a
+  rebase or a refresh from main); the check then says "Carried from" and the
+  earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
+  for a person again.
 - **Report only:** every pull request is checked and shown; nothing waits.
 - **Off** (the default).
 
@@ -25677,7 +25696,11 @@ A pull request that was open before you turned it on shows **Check this pull
 request now**. The panel lists what the check still needs, with the place to
 fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
 **Mushi check** to the repository's required checks, a serve command, a worker
-that serves branches (`mushi work` 0.46.0 or newer, with the sandbox).
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox). For
+early-access apps (release flag `setup_gap_off_pr`), a missing serve command
+is only that one setup step: a pull request's screens item reads **Screens:
+not set up for this app** instead of Not checked, so it no longer waits on
+every pull request for the same reason. Other apps keep Not checked.
 
 ### Prerequisites
 
@@ -26856,6 +26879,11 @@ how often it agrees, so you can tell whether to trust a diagnosis before you mer
 and a **Review 7** button. An older server without the window says "so far", all time.
 Beside it: **Agreed** as a bar against the 80% target, the disagreements still to review,
 and the reports ready to grade.
+
+The count to review, the page's badge and the Triage grading card on Checks count only
+disagreements that ask a person, in the last 14 days: a wrong category, an overconfident
+diagnosis, noise, or a severity off by 2 or more steps (low against high). Nits (a vague
+repro, a wrong or missing component, a severity one step off) stay in the weekly grade only.
 
 Under it, **How often the grader agrees** draws one bar per week for 12 weeks against a
 dashed 80% target line (green at or over it, amber under, red under 60%). **Worst

@@ -14,11 +14,15 @@ import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './b
 import { isAttemptMerged } from './fix-report-truth.ts'
 import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
 import { buildFixQueue, type FixQueue, type FixQueueAttempt, type FixQueueRow } from './fix-queue.ts'
+import { reportedByPerson } from './reporter-kind.ts'
+import { releaseFlagOn } from './rollout.ts'
 
 const ID_CHUNK = 100
 /** A bug in one of these is decided (bug-state.ts: Dismissed, or marked fixed/resolved/verified). */
 const DECIDED_REPORT_STATUSES = ['dismissed', 'fixed', 'resolved', 'verified'] as const
-const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, shipped_at, created_at'
+const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, shipped_at, created_at, combined_into'
+/** Who wrote it (reporter-kind.ts), from columns every row has; reporter_kind itself is not read yet. */
+const REPORTER_COLUMNS = ['filed_via:custom_metadata->>filed_via']
 
 function chunk<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -39,7 +43,7 @@ export async function loadFixQueue(
 ): Promise<FixQueue> {
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
-  const [loaded, diagRes, olderRes] = await Promise.all([
+  const [loaded, diagRes, olderRes, oneRowPerPr] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
     loadRecentFixTruths(db as never, [projectId], now, { reviews: !opts.countsOnly }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
@@ -63,6 +67,8 @@ export async function loadFixQueue(
       .is('merged_at', null)
       .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
       .limit(500),
+    // Release flag (ADR 0122): a combined pull request is one Needs-you row, counted once.
+    releaseFlagOn(db, projectId, 'needs_you_one_row_per_pr').catch(() => false),
   ])
 
   // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
@@ -79,7 +85,7 @@ export async function loadFixQueue(
   }
 
   const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
-  if (ids.length === 0) return buildFixQueue([], { doneSince: since, limit: opts.limit })
+  if (ids.length === 0) return buildFixQueue([], { doneSince: since, limit: opts.limit, oneRowPerPr })
 
   // The latest attempt per report (the merged one when a PR merged), read
   // again with the columns "Proposed fix" needs.
@@ -92,7 +98,11 @@ export async function loadFixQueue(
 
   const reportRows: Record<string, unknown>[] = []
   const attemptRows = new Map<string, FixQueueAttempt>()
-  const reportCols = (opts.countsOnly ? ['id', 'created_at', ...BUG_STATE_LIST_COLUMNS] : ['id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS]).join(', ')
+  const reportCols = (
+    opts.countsOnly
+      ? ['id', 'created_at', ...BUG_STATE_LIST_COLUMNS]
+      : ['id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+  ).join(', ')
   await Promise.all([
     ...chunk(ids, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select(reportCols).in('id', part)
@@ -108,9 +118,14 @@ export async function loadFixQueue(
     const rid = r.id as string
     // Counts only: Done still needs the merge time, which the truth rows carry.
     const truthPick = loaded.attemptsByReport.get(rid)?.find((a) => a.id === pick.get(rid)) ?? null
-    const attempt = attemptRows.get(pick.get(rid) ?? '') ?? (truthPick ? { id: truthPick.id, merged_at: truthPick.merged_at ?? truthPick.shipped_at ?? null, created_at: truthPick.created_at ?? null } : null)
+    const attempt =
+      attemptRows.get(pick.get(rid) ?? '') ??
+      (truthPick
+        ? { id: truthPick.id, merged_at: truthPick.merged_at ?? truthPick.shipped_at ?? null, created_at: truthPick.created_at ?? null, combined_into: truthPick.combined_into ?? null }
+        : null)
+    const report = bugStateReportInput(r)
     const bug_state = deriveBugState({
-      report: bugStateReportInput(r),
+      report,
       truth: loaded.truths.get(rid) ?? null,
       attempts: loaded.attemptsByReport.get(rid) ?? [],
       reviewVerdicts: loaded.reviewVerdicts ?? null,
@@ -122,7 +137,14 @@ export async function loadFixQueue(
       bug_state,
       attempt,
       at: attempt?.created_at ?? (r.created_at as string | null) ?? null,
+      from_person: reportedByPerson({
+        source: report.source,
+        metadata_source: report.metadata_source,
+        platform: report.platform,
+        proactive_trigger: report.proactive_trigger,
+        filed_via: typeof r.filed_via === 'string' ? r.filed_via : null,
+      }),
     }
   })
-  return buildFixQueue(rows, { doneSince: since, limit: opts.limit })
+  return buildFixQueue(rows, { doneSince: since, limit: opts.limit, oneRowPerPr })
 }

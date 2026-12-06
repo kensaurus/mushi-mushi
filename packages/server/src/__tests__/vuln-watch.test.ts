@@ -397,7 +397,7 @@ describe('lockfileAllowance', () => {
   const vulnReport = { source: 'security_advisory', summary: 'Known security hole in lodash 4.17.15: upgrade to 4.17.21', environment: { kind: 'package', package: 'lodash', ecosystem: 'npm' } }
 
   it('allows a lockfile with the manifest it comes from', () => {
-    expect(lockfileAllowance([file('package.json', '-    "axios": "1.6.0"\n+    "axios": "1.7.4"'), file('package-lock.json')], { summary: 'Bump axios to fix CVE-2026-1234' })).toEqual({ allowed: true, reason: null })
+    expect(lockfileAllowance([file('package.json', '-    "axios": "1.6.0"\n+    "axios": "1.7.4"'), file('package-lock.json')], { source: 'library_modernizer', summary: 'Update axios (major)' })).toEqual({ allowed: true, reason: null })
     // A workspace manifest below a root lockfile governs it too.
     expect(lockfileAllowance([file('apps/web/package.json', '+ "lodash": "4.17.21"'), file('pnpm-lock.yaml')], vulnReport).allowed).toBe(true)
   })

@@ -38,14 +38,14 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
     listFiles: async (_t, _r, _n, range) => {
       ranges.push(range)
-      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }
+      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
     readFile: async () => null,
     readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -71,6 +71,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'release_flags') return { data: [] }
     if (q.table === 'security_check_runs') return { data: opts.securityRun ?? null }
     if (q.table === 'pr_checks') {
+      // An earlier head of the same PR that a person overrode (the carry-forward lookup).
+      if (q.op === 'select' && q.filters.some((f) => f.method === 'neq' && f.args[0] === 'head_sha')) return { data: opts.prior ?? null }
       if (q.op === 'upsert') {
         if (!row) row = { id: 'chk-1', check_run_id: null, post_error: null, override_by: null, override_reason: null, overridden_at: null, screens_run_id: null, checks: [], reasons: [], ui_touched: false, completed_at: null, ...(q.payload as Record<string, unknown>) }
         return { data: null }
@@ -144,6 +146,16 @@ describe('startPrCheck', () => {
     expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
   })
 
+  it('a routine date stamp passes Content facts only in the date_stamp_autopass ring; ring 1 holds it as before', async () => {
+    const files = [{ filename: 'src/content/docs/manifest.ts', status: 'modified', patch: ['@@ -603,1 +603,1 @@', '-    lastUpdated: "2026-11-10",', '+    lastUpdated: "2026-12-05",'].join('\n') }]
+    const { gh } = fakeGithub({ files, headDate: '2026-12-05T09:12:00Z' })
+    const facts = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'facts')
+    const [ring0] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gh), ev)
+    expect(facts(ring0)).toMatchObject({ status: 'pass' })
+    const [ring1] = await startPrCheck(fakeDb({ ring: 1 }).db, deps(gh), ev)
+    expect(facts(ring1)).toMatchObject({ status: 'fail' })
+  })
+
   it('a redelivered webhook for a checked head changes nothing', async () => {
     const d = fakeDb({ row: { id: 'chk-1', project_id: 'p1', repo: 'kensaurus/mushi-mushi', pr_number: 1390, head_sha: HEAD, status: 'done', outcome: 'pass' } })
     const { gh, calls } = fakeGithub()
@@ -188,6 +200,19 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'done', outcome: 'not_checked' })
     expect((row!.reasons as string[])[0]).toContain('Set how your app is served locally')
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
+  })
+
+  it('ring 0 (setup_gap_off_pr): no serve command is one app setup step, not a Not checked on the PR', async () => {
+    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
+    const d = fakeDb({ ring: 0 })
+    const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    const screens = (row!.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'screens')
+    expect(screens).toMatchObject({ status: 'not_needed', label: 'Screens: not set up for this app' })
+    expect(screens!.detail).toContain('Fixes, All attempts, Fix screens')
+    expect((row!.reasons as string[]).join(' ')).not.toContain('Set how your app is served')
+    expect(row).toMatchObject({ outcome: 'pass' })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
   })
 
   it('without Checks: write it still stores the outcome and says how to fix it, posting nothing', async () => {
@@ -313,6 +338,69 @@ describe('overridePrCheck', () => {
     const { gh } = fakeGithub()
     expect(await overridePrCheck(fakeDb({ row: held }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'ok' })).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' })
     expect(await overridePrCheck(fakeDb({ row: { ...held, outcome: 'pass' } }).db, deps(gh), { checkId: 'chk-1', userId: 'u1', reason: 'because' })).toMatchObject({ ok: false, code: 'NOTHING_TO_OVERRIDE' })
+  })
+})
+
+describe('an override carries to a new head with the same flagged lines', () => {
+  const OLD = 'b'.repeat(40)
+  const ddl = (pad: number, stmt: string) => [{
+    filename: 'supabase/functions/_shared/drift-fix.ts',
+    status: 'added',
+    patch: [`@@ -0,0 +1,${3 + pad} @@`, ...Array.from({ length: pad }, () => '+// note'), '+export function sql(o: string) {', `+  return \`${stmt}\``, '+}'].join('\n'),
+  }]
+  /** The overridden earlier head: checked as the PR first looked, then a person's override. */
+  async function overriddenHead(stmt: string) {
+    const d = fakeDb()
+    const [row] = await startPrCheck(d.db, deps(fakeGithub({ files: ddl(0, stmt) }).gh), { ...ev, headSha: OLD })
+    expect(row).toMatchObject({ outcome: 'hold' })
+    return { head_sha: OLD, checks: row!.checks, override_by: 'u1', override_reason: 'Scoped to this app, checked by hand', overridden_at: '2026-12-05T07:00:00Z' }
+  }
+
+  it('same rule, file and line text after a main refresh (line moved): carried, with the reason shown', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+    const out = calls.at(-1)!.body!.output as { title: string; summary: string }
+    expect(out.title).toContain('Scoped to this app, checked by hand')
+    expect(out.summary).toContain('carried from an earlier head')
+  })
+
+  it('outside the override_carry_forward ring the same lines are checked afresh, as before', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const [row] = await startPrCheck(fakeDb({ prior, ring: 1 }).db, deps(fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') }).gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
+  })
+
+  it('one changed flagged line: held again', async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(0, 'drop table if exists ${o};') })
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'failure' })
+  })
+
+  // The case the carry is for: a person overrode a hold, then merged the base branch into the PR.
+  // The new head is a merge commit whose own diff (against its stored base sha) also lists the base
+  // branch's files; the check reads base_ref...head, so only the PR's lines are compared.
+  it("a refresh merge from main: main's files never enter, the overridden lines carry", async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls, ranges } = fakeGithub()
+    const prFiles = ddl(4, 'drop policy if exists ${o} on public.t;')
+    const mainFiles = [{ filename: 'supabase/migrations/20261207_main_only.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+drop table if exists public.audit_old;' }]
+    gh.listFiles = async (_t, _r, _n, range) => {
+      ranges.push(range)
+      return { files: range ? prFiles : [...prFiles, ...mainFiles], complete: true }
+    }
+    const [row] = await startPrCheck(d.db, deps(gh), { ...ev, headSha: 'c'.repeat(40) })
+    expect(ranges.at(-1)).toEqual({ baseRef: 'master', headSha: 'c'.repeat(40) })
+    expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
+    expect(JSON.stringify(row!.checks)).not.toContain('main_only')
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
   })
 })
 

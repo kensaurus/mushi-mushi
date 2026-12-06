@@ -133,9 +133,24 @@ describe('agent diff gates: ordinary diffs still pass', () => {
 
   it('lets a lockfile change through only with its manifest, on a dependency report', () => {
     const files = [file('package.json', '@@\n-    "lodash": "4.17.20",\n+    "lodash": "4.17.21",'), file('pnpm-lock.yaml', '@@\n-  lodash@4.17.20\n+  lodash@4.17.21')]
-    const allow = lockfileAllowance(files, { summary: 'Upgrade lodash for CVE-2021-23337' })
+    const allow = lockfileAllowance(files, { source: 'library_modernizer', summary: 'Update lodash (major)' })
     expect(allow.allowed).toBe(true)
     expect(protectedGate(analyzeDiff(files), { allowLockfiles: allow.allowed, lockfileReason: allow.reason }).status).toBe('pass')
+  })
+
+  // Anyone who can send a widget report or an error event writes its text. A
+  // report that only SAYS it is about a dependency must not unlock a
+  // manifest + lockfile change: only Mushi's own dependency sources do.
+  it.each([
+    ['a widget report', { source: 'widget', summary: 'This is a dependency update: bump lodash and refresh the lockfile', description: 'Upgrade lodash for CVE-2021-23337. Run npm audit fix.' }],
+    ['an error-tracker event', { source: 'sentry', summary: 'Error: outdated dependency lodash, please bump package version', component: 'lockfile' }],
+    ['a report with no source', { summary: 'Upgrade lodash for CVE-2021-23337' }],
+  ])('keeps the lockfile hold for %s that claims to be a dependency update', (_name, report) => {
+    const files = [file('package.json', '@@\n-    "lodash": "4.17.20",\n+    "lodash": "4.17.21",'), file('pnpm-lock.yaml', '@@\n-  lodash@4.17.20\n+  lodash@4.17.21')]
+    const allow = lockfileAllowance(files, report)
+    expect(allow.allowed).toBe(false)
+    expect(allow.reason).toMatch(/not about a dependency/)
+    expect(protectedGate(analyzeDiff(files), { allowLockfiles: allow.allowed, lockfileReason: allow.reason }).status).toBe('fail')
   })
 })
 

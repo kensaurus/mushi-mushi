@@ -175,3 +175,41 @@ describe('public reports wait for the team', () => {
     expect(fromPublicChannel({ source: 'api' })).toBe(false)
   })
 })
+
+// r7.2 (2026-12-06): the same "needs a person" answer came back every week, 6 to 9 runs per report.
+describe('the same no-PR answer twice in a row', () => {
+  const said = (category: string, at: string, error = 'Agent needs a person: only the owner can do this.') => ({ status: 'failed', failure_category: category, error, pr_url: null, created_at: at })
+
+  it('stops automatic fixes, even on a sure diagnosis', () => {
+    const attempts = [said('needs_human', '2026-11-20T00:00:00Z'), said('needs_human', '2026-11-27T00:00:00Z')]
+    const v = decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts })
+    expect(v).toMatchObject({ allowed: false, brake: 'needs_you' })
+    expect((v as { reason: string }).reason).toContain('will not run it again on its own')
+  })
+
+  it('one answer, two different answers, or a PR in between leave it running', () => {
+    const ok = (attempts: ReturnType<typeof said>[]) => decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts })
+    expect(ok([said('needs_human', '2026-11-27T00:00:00Z')])).toEqual({ allowed: true })
+    expect(ok([said('needs_human', '2026-11-20T00:00:00Z'), said('not_actionable', '2026-11-27T00:00:00Z')])).toEqual({ allowed: true })
+    expect(ok([said('needs_human', '2026-11-20T00:00:00Z'), { ...said('needs_human', '2026-11-27T00:00:00Z'), pr_url: 'https://github.com/o/r/pull/9' }])).toEqual({ allowed: true })
+  })
+
+  it('a machine or account failure between the two answers is not a try: the streak holds', () => {
+    const attempts = [
+      said('needs_human', '2026-11-20T00:00:00Z'),
+      said('agent_error', '2026-11-24T00:00:00Z', "You've hit your usage limit"),
+      said('needs_human', '2026-11-27T00:00:00Z'),
+    ]
+    expect(decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts })).toMatchObject({ allowed: false, brake: 'needs_you' })
+  })
+})
+
+describe('infra failures are not tries (r7.2)', () => {
+  it('an out-of-usage, weekly-limit or reaped run is not a failed fix', () => {
+    const failed = (error: string) => ({ status: 'failed', failure_category: 'agent_error', error })
+    expect(isFailedFixTry(failed("You've hit your usage limit"))).toBe(false)
+    expect(isFailedFixTry(failed('Weekly limit reached for this account'))).toBe(false)
+    expect(isFailedFixTry(failed('Reaped: the fix worker stopped mid-run (no result after 30 min).'))).toBe(false)
+    expect(isFailedFixTry(failed('The tests failed on the change'))).toBe(true)
+  })
+})

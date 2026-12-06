@@ -36,7 +36,12 @@ import { normalizeMcpEdgeFunctions, normalizeMcpTables, untrustedBlock, unwrapUn
 
 const MCP_URL = 'https://mcp.supabase.com/mcp'
 
-export const SQL_APPLIED_MIGRATIONS = 'select version from supabase_migrations.schema_migrations order by version'
+/**
+ * Applied versions with their names. The name is read through to_jsonb, so a ledger from an old CLI
+ * without the column still answers (name ''). MCP and the Management API stamp their own version on
+ * an applied file, so drift matches a repo file by version OR name (recipe-drift.ts).
+ */
+export const SQL_APPLIED_MIGRATIONS = "select version, coalesce(to_jsonb(m)->>'name', '') as name from supabase_migrations.schema_migrations m order by version"
 
 /**
  * The hosted MCP wraps query output in untrusted-data delimiters; the JSON
@@ -138,7 +143,7 @@ export const supabaseConnector: RecipeConnector = {
     const tables = await tool(ctx, 'list_tables', { schemas: ['public'] })
     if (tables.error) throw new ConnectorError(`Could not read the schema: ${tables.error}`, 'error', tables.status !== 200 ? failureOfStatus(tables.status) : undefined)
     const [applied, secretRpcs, grants, buckets, fnsRes, advisorsRes] = await Promise.all([
-      sql<{ version: string }>(ctx, SQL_APPLIED_MIGRATIONS),
+      sql<{ version: string; name?: string | null }>(ctx, SQL_APPLIED_MIGRATIONS),
       sql<SecretRpcRow>(ctx, SQL_SECRET_RPCS),
       sql<FunctionGrantRow>(ctx, SQL_FUNCTION_GRANTS),
       sql<BucketSizeRow>(ctx, SQL_STORAGE_SIZES),
@@ -158,7 +163,8 @@ export const supabaseConnector: RecipeConnector = {
       resources: [{ kind: 'supabase_project', externalId: String(ctx.config.projectRef), role: 'database' }],
       facts: {
         tables: tableList.map((t) => ({ name: t.name || null, rls: t.rls_enabled })),
-        appliedVersions: applied ? applied.map((a) => String(a.version)) : null,
+        // "<version>_<name>" when the ledger has a name (migrationVersion still reads the version).
+        appliedVersions: applied ? applied.map((a) => (a.name ? `${String(a.version)}_${String(a.name)}` : String(a.version))) : null,
         secretRpcs: secretRpcs,
         functionGrants: grants,
         buckets,

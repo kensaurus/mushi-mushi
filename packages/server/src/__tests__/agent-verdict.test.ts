@@ -420,3 +420,49 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
     expect(await v.confirmAlreadyFixedBySiteCheck(other.db, { reportId: 'r-1', projectId: GLOT })).toBe('no_verdict')
   })
 })
+
+// Signal audit #9 (r7.2, 2026-12-06): eight not_actionable / wrong_repo rows waited in Needs you with nothing to decide.
+describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto_close)', () => {
+  function closeWorld(opts: { ring?: 0 | 1 | null; openAttempts?: number } = {}) {
+    return createFakeDb((q: FakeQuery) => {
+      if (q.table === 'project_settings' && q.op === 'select') {
+        return { data: { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [], release_ring: opts.ring ?? null } }
+      }
+      if (q.table === 'release_flags' && q.op === 'select') return { data: [] }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: opts.openAttempts ?? 0 } as never
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: 'r-1' }] }
+      if (q.table === 'report_external_issues' && q.op === 'select') return { data: [] }
+      return { data: null }
+    })
+  }
+  const closes = (queries: FakeQuery[]) => findQueries(queries, 'reports', 'update').filter((q) => (q.payload as { status?: string }).status === 'dismissed')
+
+  it('not_actionable closes with the notes kept, stamped as the agent, and tells no reporter', async () => {
+    const { db, queries } = closeWorld({ ring: 0 })
+    await v.applyNoPrVerdict(db, TARGET, { category: 'not_actionable', reason: 'The page renders the value the API returns; nothing in the code to change.' }, { credentials: async () => null })
+    expect(closes(queries)).toHaveLength(1)
+    expect(closes(queries)[0].payload).toMatchObject({ status: 'dismissed', closed_reason: 'not_reproducible', closed_via: 'agent' })
+    const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { dedupe_key: string; detail: string })
+    const close = ev.find((e) => e.dedupe_key === 'verdict-auto-close:fa-1')!
+    expect(close.detail).toContain('nothing in the code to change')
+  })
+
+  it('wrong_repo closes with no reason ("No reason"): it says nothing about the finding', async () => {
+    const { db, queries } = closeWorld({ ring: 0 })
+    await v.applyNoPrVerdict(db, TARGET, { category: 'wrong_repo', reason: 'The code is in the other repository.' }, { credentials: async () => null })
+    expect(closes(queries)[0].payload).toMatchObject({ closed_reason: null, closed_via: 'agent' })
+  })
+
+  it('outside ring 0, for needs_human, or with another attempt still open, the bug stays open', async () => {
+    for (const [opts, category] of [
+      [{ ring: 1 }, 'not_actionable'],
+      [{ ring: null }, 'wrong_repo'],
+      [{ ring: 0 }, 'needs_human'],
+      [{ ring: 0, openAttempts: 1 }, 'not_actionable'],
+    ] as const) {
+      const { db, queries } = closeWorld(opts)
+      await v.applyNoPrVerdict(db, TARGET, { category, reason: 'x' }, { credentials: async () => null })
+      expect(closes(queries)).toHaveLength(0)
+    }
+  })
+})

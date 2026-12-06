@@ -258,6 +258,50 @@ function SwitchEditor({
   )
 }
 
+/**
+ * The platform load freeze (Mushi operator only): while it is on, the e2e suite refuses to run
+ * against production (examples/e2e-dogfood/tests/prod-guard.ts reads it from /health).
+ */
+function LoadFreezeEditor({ frozen, canEdit, onSave }: { frozen: boolean; canEdit: boolean; onSave: (next: boolean, reason: string) => Promise<void> }) {
+  const [draft, setDraft] = useState(frozen)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setDraft(frozen), [frozen])
+  return (
+    <div className="space-y-3" data-testid="safety-load-freeze">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={draft} disabled={!canEdit} onChange={(e) => setDraft(e.target.checked)} />
+        <span>
+          <span className="font-medium text-fg">Load freeze: no test suites or bulk runs against production</span>
+          <span className="block text-xs text-fg-secondary">
+            While it is on, the end-to-end suite refuses to start against the live console. Lift it once the database has
+            had a quiet day.
+          </span>
+        </span>
+      </label>
+      {canEdit && draft !== frozen && (
+        <div className="space-y-2">
+          <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
+          <Btn
+            size="sm"
+            variant={draft ? 'danger' : 'primary'}
+            disabled={reason.trim().length < 5}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              await onSave(draft, reason.trim())
+              setBusy(false)
+              setReason('')
+            }}
+          >
+            {draft ? 'Turn the load freeze on' : 'Lift the load freeze'}
+          </Btn>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** ADR 0122: turn the SDK widget off on the app's sites, for every version or the listed ones. */
 function WidgetSwitchEditor({
   title,
@@ -464,6 +508,19 @@ export function SafetyStopsPage() {
                 />
               )}
             </div>
+            {typeof data.loadFreeze === 'boolean' && (data.canManagePlatform || data.loadFreeze) && (
+              <div className="mt-6">
+                <LoadFreezeEditor
+                  frozen={data.loadFreeze}
+                  canEdit={data.canManagePlatform}
+                  onSave={(next, reason) => {
+                    const p = data.switches.platform
+                    const body = { fix: p.fix, dispatch: p.dispatch, merge: p.merge, llm: p.llm, loadFreeze: next, reason }
+                    return send(next ? 'Load freeze is on.' : 'Load freeze lifted.', '/v1/admin/safety/platform', 'PUT', body)
+                  }}
+                />
+              </div>
+            )}
           </Section>
 
           {data.widget && (

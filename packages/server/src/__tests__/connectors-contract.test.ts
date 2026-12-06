@@ -87,7 +87,7 @@ function recorded(url: string, init?: RequestInit): Response {
     const body = JSON.parse(String(init?.body ?? '{}')) as { params?: { name?: string; arguments?: { query?: string } } }
     const name = body.params?.name
     const text = name === 'list_tables' ? JSON.stringify([{ name: 'profiles', rls_enabled: true }])
-      : name === 'execute_sql' ? `<untrusted-data-1a>\n${JSON.stringify(body.params?.arguments?.query?.includes('schema_migrations') ? [{ version: '20261001000000' }] : [])}\n</untrusted-data-1a>`
+      : name === 'execute_sql' ? `<untrusted-data-1a>\n${JSON.stringify(body.params?.arguments?.query?.includes('schema_migrations') ? [{ version: '20261001000000', name: 'add_notes' }, { version: '20261002000000' }] : [])}\n</untrusted-data-1a>`
       : '[]'
     return json(200, { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }] } })
   }
@@ -178,6 +178,11 @@ describe('connector contract', () => {
 })
 
 describe('connector specifics', () => {
+  it('Supabase reads each applied migration with its name, so drift can match a file by name', async () => {
+    const snap = await registry.getConnector('supabase').snapshot(ctx('supabase', async (u, i) => recorded(u, i)) as never, [])
+    expect((snap.facts as { appliedVersions?: unknown }).appliedVersions).toEqual(['20261001000000_add_notes', '20261002000000'])
+  })
+
   it('GitHub reads the login settings declared in supabase/config.toml, without secret values', async () => {
     const snap = await registry.getConnector('github').snapshot(ctx('github', async (u, i) => recorded(u, i)) as never, [])
     const auth = (snap.facts as { supabaseAuth?: unknown }).supabaseAuth

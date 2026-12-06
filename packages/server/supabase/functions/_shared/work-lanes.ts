@@ -552,6 +552,8 @@ export interface AttemptLite {
   merged_at: string | null
   error: string | null
   created_at: string | null
+  /** The agent's no-PR answer (repeated-verdict.ts); absent on an older read. */
+  failure_category?: string | null
 }
 
 /** The fix_attempts.agent value of a local run (`mushi work`, as submit_fix_result). */

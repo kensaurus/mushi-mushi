@@ -13,8 +13,36 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 
 let filesFromCompare: typeof import('../../supabase/functions/_shared/pr-check-github.ts')['filesFromCompare']
+let headCommitDate: typeof import('../../supabase/functions/_shared/pr-check-github.ts')['headCommitDate']
 beforeAll(async () => {
-  filesFromCompare = (await import('../../supabase/functions/_shared/pr-check-github.ts')).filesFromCompare
+  const m = await import('../../supabase/functions/_shared/pr-check-github.ts')
+  filesFromCompare = m.filesFromCompare
+  headCommitDate = m.headCommitDate
+})
+
+describe('headCommitDate', () => {
+  const commit = (date: string) => ({ commit: { committer: { date } } })
+
+  it("is the last listed commit's date when the answer lists every commit", () => {
+    const body = { total_commits: 2, commits: [commit('2026-12-04T10:00:00Z'), commit('2026-12-05T09:12:00Z')], files: [] }
+    expect(headCommitDate(body)).toBe('2026-12-05T09:12:00Z')
+    expect(filesFromCompare(body)).toEqual({ files: [], complete: true, headDate: '2026-12-05T09:12:00Z' })
+  })
+
+  it('skips a refresh merge from the base branch: the date is the last authored commit', () => {
+    const merge = (date: string) => ({ parents: [{ sha: 'a' }, { sha: 'b' }], commit: { committer: { date } } })
+    const authored = (date: string) => ({ parents: [{ sha: 'a' }], commit: { committer: { date } } })
+    const body = { total_commits: 3, commits: [authored('2026-12-04T10:00:00Z'), authored('2026-12-05T09:12:00Z'), merge('2026-12-08T11:00:00Z')], files: [] }
+    expect(headCommitDate(body)).toBe('2026-12-05T09:12:00Z')
+    expect(headCommitDate({ total_commits: 1, commits: [merge('2026-12-08T11:00:00Z')] })).toBeUndefined()
+  })
+
+  it('is unknown when GitHub cut the commit list short, or the answer is odd', () => {
+    expect(headCommitDate({ total_commits: 300, commits: [commit('2026-12-05T09:12:00Z')] })).toBeUndefined()
+    expect(headCommitDate({ total_commits: 1, commits: [commit('not a date')] })).toBeUndefined()
+    expect(headCommitDate({ files: [] })).toBeUndefined()
+    expect(headCommitDate(null)).toBeUndefined()
+  })
 })
 
 describe('filesFromCompare', () => {

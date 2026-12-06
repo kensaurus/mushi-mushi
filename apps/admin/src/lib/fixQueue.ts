@@ -25,6 +25,10 @@ export interface FixQueueRow {
   bug_state: BugState
   attempt: (ProposedFixSource & { id: string; error?: string | null; pr_url?: string | null; pr_number?: number | null; merged_at?: string | null }) | null
   at: string | null
+  /** A person wrote the report (an end user or the team), not a check or an agent. */
+  from_person?: boolean
+  /** On the one row that stands for a combined pull request (release flag needs_you_one_row_per_pr). */
+  combined?: { count: number; report_ids: string[]; line: string } | null
 }
 
 interface FixQueueCounts {

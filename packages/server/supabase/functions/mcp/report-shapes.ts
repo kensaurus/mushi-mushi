@@ -144,6 +144,26 @@ export function projectReportDetail(row: Row, includeRaw: boolean): Row {
 }
 
 /**
+ * The project to read a report from again, after the api answered
+ * REPORT_IN_OTHER_PROJECT (api/shared.ts reportNotFoundResponse): the report
+ * is in another project this connection can reach, and the request named a
+ * different one (usually an agent's guess from list_projects). The api names
+ * that project only when the caller can open it. A connection pinned with
+ * ?project= keeps its pin and gets the api's message instead. Null: do not
+ * ask again.
+ */
+export function reportReadRetryProject(
+  errorData: unknown,
+  opts: { askedProjectId?: unknown; pinnedProjectId?: string },
+): string | null {
+  if (opts.pinnedProjectId) return null
+  const d = errorData as { code?: unknown; projectId?: unknown } | null | undefined
+  if (!d || d.code !== 'REPORT_IN_OTHER_PROJECT' || typeof d.projectId !== 'string') return null
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.projectId)) return null
+  return d.projectId === opts.askedProjectId ? null : d.projectId
+}
+
+/**
  * The evidence packet get_report_evidence returns: what the reporter saw and
  * what the SDK captured (logs, traces, metrics), without classification or
  * fix history and without reporter identifiers.

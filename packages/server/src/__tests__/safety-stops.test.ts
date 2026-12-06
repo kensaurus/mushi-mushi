@@ -392,6 +392,30 @@ describe('console routes', () => {
     expect(op.rpc).toHaveBeenCalledWith('safety_set_switches', expect.objectContaining({ p_project: null, p_llm: true }))
   })
 
+  it('the load freeze is a platform switch: the operator sets it with a reason; left out, it is kept', async () => {
+    const op = app(null, 'jwt', true)
+    expect((await op.call('PUT /v1/admin/safety/platform', { body: { fix: false, dispatch: false, merge: false, llm: false, loadFreeze: 'yes', reason: 'memory outage' } })).status).toBe(400)
+    await op.call('PUT /v1/admin/safety/platform', { body: { fix: false, dispatch: false, merge: false, llm: false, loadFreeze: true, reason: 'memory outage' } })
+    expect(op.rpc).toHaveBeenLastCalledWith('safety_set_switches', expect.objectContaining({ p_project: null, p_load_freeze: true, p_reason: 'memory outage' }))
+    await op.call('PUT /v1/admin/safety/platform', { body: { fix: true, dispatch: false, merge: false, llm: false, reason: 'pause the agents' } })
+    // Not sent: the stored freeze stays as it is (the SQL default null keeps it).
+    expect(op.rpc.mock.calls.at(-1)?.[1]).not.toHaveProperty('p_load_freeze')
+    const owner = app('owner', 'jwt')
+    const r = await owner.call('PUT /v1/admin/projects/:pid/safety/switches', { params: { pid: P }, body: { fix: false, dispatch: false, merge: false, llm: false, loadFreeze: true, reason: 'freeze it' } })
+    expect(r.status).toBe(400)
+    expect(owner.rpc).not.toHaveBeenCalled()
+    expect((await app('admin', 'jwt').call('PUT /v1/admin/safety/platform', { body: { fix: false, dispatch: false, merge: false, llm: false, loadFreeze: true, reason: 'memory outage' } })).status).toBe(403)
+  })
+
+  it('the safety page reads the load freeze on its own: no platform row is "not frozen"', async () => {
+    const owner = app('owner', 'jwt')
+    const r = await owner.call('GET /v1/admin/projects/:pid/safety', { params: { pid: P } })
+    expect(r.body.ok).toBe(true)
+    expect(r.body.data.loadFreeze).toBe(false)
+    owner.db.table('automation_switches').push({ project_id: null, load_frozen: true })
+    expect((await owner.call('GET /v1/admin/projects/:pid/safety', { params: { pid: P } })).body.data.loadFreeze).toBe(true)
+  })
+
   it('the widget switch (ADR 0122): owner or admin with a reason, audited first; the platform row needs the operator', async () => {
     for (const [role, auth] of [['member', 'jwt'], ['owner', 'apiKey']] as const) {
       const a = app(role, auth)

@@ -268,6 +268,15 @@ describe('schemaMigrationDrift', () => {
     expect(found[1].message).toContain('20250101000000')
   })
 
+  it('a file applied under another version (MCP or Management API stamp their own) matches by name', () => {
+    const declared = ['supabase/migrations/20261007120000_orders_note_once_per_version.sql']
+    expect(schemaMigrationDrift({ declared, applied: ['20261007154533_orders_note_once_per_version'] })).toEqual([])
+    const missing = schemaMigrationDrift({ declared, applied: ['20261007154533_some_other_change'] })
+    expect(missing.map((f) => f.ruleId)).toEqual(['migration_unapplied', 'migration_unknown_remote'])
+    expect(missing[0].filePath).toBe(declared[0])
+    expect(missing[1].message).toContain('20261007154533')
+  })
+
   it('is quiet when the two lists agree', () => {
     expect(schemaMigrationDrift({ declared: ['20261001000000_a.sql'], applied: ['20261001000000'] })).toEqual([])
     expect(migrationVersion('x/20261001000000_a.sql')).toBe('20261001000000')

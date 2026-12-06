@@ -20,7 +20,6 @@ import {
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
 import { registerApprovalsRoutes } from './routes/approvals.ts';
-import { registerMigrationProgressRoutes } from './routes/migration-progress.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
@@ -46,7 +45,6 @@ import { registerBackendRoutes } from './routes/backend.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
-import { registerRadarRoutes } from './routes/radar.ts';
 import { registerRecipeChangeRoutes } from './routes/recipe-changes.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
@@ -55,7 +53,6 @@ import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
 import { registerPullRequestRoutes } from './routes/pull-requests.ts';
 import { registerUxCloudRoutes } from './routes/ux-cloud.ts';
-import { registerProjectGroupRoutes } from './routes/project-groups.ts';
 import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
@@ -65,7 +62,6 @@ import { forwardPageView } from './page-view-forward.ts';
 import { registerEventsAdminRoutes } from './routes/events-admin.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
-import { registerTelegramAdminRoutes } from './routes/telegram-admin.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
 import { registerPushRoutes } from './routes/push.ts';
 import { registerReportFileRoutes } from './routes/report-file.ts';
@@ -627,7 +623,8 @@ forwardToApiMore(['/v1/org/:id/byok/keys', '/v1/org/:id/byok/keys/:keyId']);
 
 registerEnterpriseIntegrationsRoutes(app);
 
-registerMigrationProgressRoutes(app);
+// migration-progress.ts: served by api-more (api upload budget, release 8, 2026-12-06).
+forwardToApiMore(['/v1/admin/migrations/docs-token', '/v1/admin/migrations/progress', '/v1/admin/migrations/progress/:guide_slug']);
 
 registerAdminOpsRoutes(app);
 
@@ -890,7 +887,8 @@ forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/
 registerCodeHealthRoutes(app);
 registerRecipeRoutes(app);
 registerPortfolioRoutes(app);
-registerRadarRoutes(app);
+// radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
+forwardToApiMore(['/v1/admin/projects/:id/radar', '/v1/admin/projects/:id/radar/run', '/v1/admin/orgs/:orgId/radar', '/v1/ingest/radar']);
 // The operator digest (_shared/operator-digest.ts): served by api-ext (api size budget, 2026-11-21, ADR 0065).
 forwardToApiExt(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
 // Recipe connectors (connectors.ts, ADR 0017): served by api-loop (api size budget, 2026-11-30).
@@ -1028,7 +1026,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/test-accounts',
 ]);
 registerPullRequestRoutes(app);
-registerProjectGroupRoutes(app);
+// project-groups.ts (an organization's app groups): api-more since 2026-12-06 (api upload budget, release 7.2).
+forwardToApiMore(['/v1/admin/orgs/:orgId/project-groups', '/v1/admin/orgs/:orgId/project-groups/:gid', '/v1/admin/orgs/:orgId/project-groups/:gid/projects']);
 registerBootstrapRoutes(app);
 registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
@@ -1042,7 +1041,8 @@ app.post('/v1/public/page-view', forwardPageView);
 registerEventsAdminRoutes(app);
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
-registerTelegramAdminRoutes(app);
+// telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
+forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
 registerPushRoutes(app);
 // Sentry issue import (sentry-import.ts): served by api-ext (api-loop size budget, 2026-12-04).
@@ -1125,8 +1125,9 @@ forwardToApiExt(['/v1/admin/health-checks']);
 // The heartbeat (once a minute per daemon) is served here and registered
 // before the /v1/worker/* forward, so it costs one edge invocation, not two.
 registerWorkerHeartbeatRoute(app);
-// api-loop since 2026-12-02: work.ts pulls in the native config checks (ADR 0086), past api-ext's upload budget.
-forwardToApiLoop(['/v1/worker/*', '/v1/admin/work/*']);
+// api-loop since 2026-12-02: work.ts pulls in the native config checks (ADR 0086), past api-ext's upload budget;
+// api-more since release 8 (2026-12-06): api-loop was within 4 KB of its upload budget.
+forwardToApiMore(['/v1/worker/*', '/v1/admin/work/*']);
 // repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
 // api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);

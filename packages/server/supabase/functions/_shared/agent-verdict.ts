@@ -55,6 +55,7 @@ import { consolePageUrl } from './console-page-url.ts';
 import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedProof } from './already-fixed-proof.ts';
 import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
+import { releaseFlagOn } from './rollout.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -730,6 +731,71 @@ export async function applyNoPrVerdict(
     return;
   }
   await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
+  if (verdict.category === 'not_actionable' || verdict.category === 'wrong_repo') {
+    await closeOnVerdict(db, target, { category: verdict.category, reason: verdict.reason }, deps);
+  }
+}
+
+/** The close reason each machine-closeable verdict stores (null: "No reason"). */
+const VERDICT_CLOSED_REASON: Record<'not_actionable' | 'wrong_repo', string | null> = {
+  // The agent found nothing in the code to change: the r8 ledger counts it as a false finding.
+  not_actionable: 'not_reproducible',
+  // The code lives elsewhere: no judgement on the finding itself.
+  wrong_repo: null,
+};
+
+/**
+ * Signal audit #9 (2026-12-06), release flag `verdict_auto_close` (ring 0
+ * first): a `not_actionable` or `wrong_repo` verdict closes the report, with
+ * the agent's notes kept as a fix event, instead of waiting in Needs you. On
+ * 2026-12-05 eight such rows sat there with nothing for a person to decide.
+ * `needs_human` never closes, and `already_fixed` keeps ADR 0082 (proof
+ * first, resolveAlreadyFixed). Another attempt or open PR on the report
+ * leaves it open. The write skips report-transition, so no reporter is told;
+ * a person reopens it from the bug page. Never throws.
+ */
+async function closeOnVerdict(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  verdict: { category: 'not_actionable' | 'wrong_repo'; reason: string | null },
+  deps: VerdictDeps = {},
+): Promise<'closed' | 'flag_off' | 'open_work' | 'not_open' | 'error'> {
+  try {
+    if (!(await releaseFlagOn(db, target.projectId, 'verdict_auto_close'))) return 'flag_off';
+    const { count, error: openErr } = await db
+      .from('fix_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_id', target.reportId)
+      .neq('id', target.attemptId)
+      .is('merged_at', null)
+      .or(OPEN_ATTEMPT_FILTER);
+    if (openErr) throw new Error(openErr.message);
+    if ((count ?? 0) > 0) return 'open_work';
+    const now = (deps.now?.() ?? new Date()).toISOString();
+    const patch = { status: 'dismissed', closed_reason: VERDICT_CLOSED_REASON[verdict.category], updated_at: now };
+    const write = (row: Record<string, unknown>) =>
+      db.from('reports').update(row).eq('id', target.reportId).eq('project_id', target.projectId).in('status', RESOLVABLE_REPORT_STATUSES).select('id');
+    let { data: changed, error } = await write({ ...patch, closed_via: 'agent' });
+    // Before migration 20261202110000 there is no closed_via column.
+    if (isMissingColumn(error)) ({ data: changed, error } = await write(patch));
+    if (error) throw new Error(error.message);
+    if (!changed || (changed as unknown[]).length === 0) return 'not_open';
+    const why = verdictReasonText(verdict.reason);
+    await fixEvent(db, {
+      attemptId: target.attemptId,
+      projectId: target.projectId,
+      kind: 'completed',
+      status: 'ok',
+      label: verdict.category === 'wrong_repo' ? 'Closed: the code lives in another repository' : 'Closed: nothing in the code to change',
+      detail: `The coding agent's evidence: ${why || 'it left no notes'}. Reopen the bug to send it again.`.slice(0, 500),
+      dedupeKey: `verdict-auto-close:${target.attemptId}`,
+      payload: { agent: target.agent, verdict: verdict.category, flag: 'verdict_auto_close' },
+    });
+    return 'closed';
+  } catch (err) {
+    log.error('verdict close failed; the report stays open', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    return 'error';
+  }
 }
 
 /**

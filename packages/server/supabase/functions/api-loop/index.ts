@@ -68,7 +68,6 @@ import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
-import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
@@ -127,9 +126,8 @@ registerBugTrailRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
 registerGithubShareRoutes(app)
 registerConnectionsRoutes(app)
-// 2026-12-02: work.ts took api-ext past its upload budget (native config checks); rewards,
-// releases and the OpenAPI document moved from api for the same reason.
-registerWorkRoutes(app)
+// 2026-12-02: rewards, releases and the OpenAPI document moved from api (upload budget). work.ts was
+// here from 2026-12-02 until release 8 (2026-12-06), when it moved to api-more (api-loop's budget).
 registerRewardsRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)

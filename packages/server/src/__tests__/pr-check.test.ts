@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { checkRunOutput, conclusionFor, evaluatePrCheck, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, overrideCarries, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
 import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
@@ -204,5 +204,43 @@ describe('the screens floor on upgrade (migration 20261205300000)', () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS screens_floor smallint NOT NULL DEFAULT 0$/m)
     expect(sql).toContain(`ALTER TABLE public.project_settings ALTER COLUMN screens_floor SET DEFAULT ${DEFAULT_SCREEN_FLOOR};`)
     expect(sql.indexOf('SET DEFAULT')).toBeGreaterThan(sql.indexOf('ADD COLUMN IF NOT EXISTS screens_floor'))
+  })
+})
+
+describe('content facts item: a routine date stamp passes, with the rows shown', () => {
+  const bump = (from: string, to: string): PrCheckFile => ({
+    filename: 'src/content/public-docs/manifest.ts',
+    head: null,
+    patch: `@@ -603,1 +603,1 @@
+-    lastUpdated: "${from}",
++    lastUpdated: "${to}",`,
+  })
+  const facts = (files: PrCheckFile[], headDate?: string) =>
+    evaluatePrCheck({ files, filesComplete: true, headDate, screens: { state: 'none', why: 'n/a' }, policy }).checks.find((c) => c.id === 'facts')
+
+  it("passes a stamp moved to the head commit's day and still lists it", () => {
+    const item = facts([bump('2026-11-10', '2026-12-05')], '2026-12-05T09:12:00Z')
+    expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 date stamp updated' })
+    expect(item?.facts).toHaveLength(1)
+  })
+
+  it("holds the same change when the head commit's date is unknown", () => {
+    expect(facts([bump('2026-11-10', '2026-12-05')])).toMatchObject({ status: 'fail' })
+  })
+})
+
+describe('overrideCarries: only line-level holds with byte-identical lines carry', () => {
+  const fact = (after: string) => ({ id: 'facts' as const, status: 'fail' as const, label: 'Content facts: 1 changed', facts: [{ file: 'src/content/plans.ts', line: 12, before: '$9', after }] })
+  it('the same fact on another line carries; a changed one or a new item does not', () => {
+    expect(overrideCarries([fact('$12')], [{ ...fact('$12'), facts: [{ file: 'src/content/plans.ts', line: 40, before: '$9', after: '$12' }] }])).toBe(true)
+    expect(overrideCarries([fact('$12')], [fact('$15')])).toBe(false)
+    expect(overrideCarries([fact('$12')], [fact('$12'), { id: 'ci_config', status: 'fail', label: 'CI and workflows: 1 file changed' }])).toBe(false)
+  })
+  it('a screen hold has no lines to compare, so it never carries', () => {
+    const screens = { id: 'screens' as const, status: 'fail' as const, label: 'Screens: 7 → 5 on /settings (held)' }
+    expect(overrideCarries([screens], [screens])).toBe(false)
+  })
+  it('the stored reason names the head once, however often it carries', () => {
+    expect(carriedOverrideReason('c'.repeat(40), carriedOverrideReason('b'.repeat(40), 'checked'))).toBe('Carried from ccccccc: checked')
   })
 })

@@ -472,3 +472,28 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(verdictLine('wrong_repo', null)).toMatch(/another repository/)
   })
 })
+
+// r7.2 (2026-12-06): reports answered "already live" or "only the owner can do this" every week.
+describe('the same agent answer twice, and "already done" (r7.2)', () => {
+  const NEEDS = 'Agent says this needs a person: Mushi verdict: needs_human '
+
+  it('says Mushi will not run it again on its own after the same answer twice in a row', () => {
+    const once = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.` })])
+    expect(once.line).not.toContain('will not run it again')
+    const twice = stateOf(PERSON, [
+      attempt({ id: 'a1', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-20T00:00:00Z' }),
+      attempt({ id: 'a2', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-27T00:00:00Z' }),
+    ])
+    expect(twice.state).toBe('needs_you')
+    expect(twice.line).toContain('will not run it again on its own')
+  })
+
+  it('"already live" offers a close with the notes as evidence; it never closes on its own', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}I changed nothing: the new rank rule is already live on main.` })])
+    expect(s.state).toBe('needs_you')
+    expect(s.close_offered).toBe(true)
+    expect(s.line).toBe('The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.')
+    // A real decision offers no close.
+    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}Which tier gets it is a pricing call.` })]).close_offered).toBeUndefined()
+  })
+})

@@ -204,8 +204,8 @@ export function humanizeApiError(
       }
     case 'RATE_LIMITED':
       return {
-        title: 'Too many requests — slow down for a moment.',
-        hint: 'Wait about a minute, then retry. If you are scripting against the API, add backoff.',
+        title: 'Too many requests: slowing down for a moment.',
+        hint: 'Mushi is easing the load. Wait a few seconds, then retry. If you are scripting against the API, add backoff.',
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code,
@@ -640,7 +640,7 @@ const MUTATION_CODE_TEXT: Record<string, string> = {
   MISSING_AUTH: 'Your session expired. Sign in again, then retry.',
   INVALID_TOKEN: 'Your session expired. Sign in again, then retry.',
   NETWORK_ERROR: 'Could not reach Mushi Mushi. Check your connection and retry.',
-  RATE_LIMITED: 'Too many requests. Wait a minute, then retry.',
+  RATE_LIMITED: 'Too many requests: slowing down. Wait a few seconds, then retry.',
   QUOTA_EXCEEDED: 'This needs a plan that includes it. Open Billing to upgrade.',
   FEATURE_NOT_IN_PLAN: 'This needs a plan that includes it. Open Billing to upgrade.',
   PLAN_UPGRADE_REQUIRED: 'This needs a plan that includes it. Open Billing to upgrade.',
