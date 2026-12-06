@@ -410,7 +410,17 @@ export async function readProjectHome(
         keysP,
       ])
       const sdkSeen = keys.ok && !!latestSeen(keys.value.filter((k) => isSdkKey(k.scopes)))
-      return errorsSignal({ today: todayCount, yesterday: yesterdayCount, criticalToday, everConnected: ever > 0 || sdkSeen, latestAt: latest?.created_at ?? null, sdkHref, fromUsersToday, sdkSeen })
+      return errorsSignal({
+        today: todayCount,
+        yesterday: yesterdayCount,
+        criticalToday,
+        everConnected: ever > 0 || sdkSeen,
+        latestAt: latest?.created_at ?? null,
+        sdkHref,
+        fromUsersToday,
+        sdkSeen,
+        historyDays: Number.isFinite(Date.parse(project.created_at)) ? Math.max(0, (now.getTime() - Date.parse(project.created_at)) / DAY) : undefined,
+      })
     })().catch((e) => errorSignal('errors', 'Errors today', '/reports?days=1', e)),
     (async () => {
       const keys = await keysP

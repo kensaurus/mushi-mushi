@@ -96,6 +96,15 @@ describe('siteSignal', () => {
 })
 
 describe('errorsSignal', () => {
+  // J8a (user-walk 2026-12-06): a 5-hour-old app read "8 new, rising" against 0 last week.
+  it('says nothing is rising until the app has a week of history', () => {
+    const young = errorsSignal({ ...base, today: 8, yesterday: 0, criticalToday: 0, everConnected: true, historyDays: 0.2 })
+    expect(young.headline).toBe('8 new')
+    expect(young.light).toBe('good')
+    const settled = errorsSignal({ ...base, today: 8, yesterday: 0, criticalToday: 0, everConnected: true, historyDays: 7 })
+    expect(settled.headline).toBe('8 new, rising')
+  })
+
   const base = { everConnected: true, latestAt: null, sdkHref: SDK_HREF }
   it('is not connected before the first report or check-in', () => {
     const s = errorsSignal({ ...base, today: 0, yesterday: 0, criticalToday: 0, everConnected: false })

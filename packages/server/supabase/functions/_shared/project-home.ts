@@ -167,6 +167,11 @@ export interface ErrorsInput {
   fromUsersToday?: number
   /** The SDK has checked in at least once. */
   sdkSeen?: boolean
+  /**
+   * Days the app has existed (J8a). Under RISING_MIN_HISTORY_DAYS there is no baseline, so
+   * nothing is "rising": a 5-hour-old app read "8 new, rising" against 0 last week.
+   */
+  historyDays?: number
 }
 
 /**
@@ -187,6 +192,9 @@ function sourceNote(input: ErrorsInput): string | null {
   return `${other} from Sentry, alarms or Mushi Mushi checks · ${users}.`
 }
 
+/** A week of history before today's count can be called rising (J8a, user-walk 2026-12-06). */
+export const RISING_MIN_HISTORY_DAYS = 7
+
 export function errorsSignal(input: ErrorsInput): HealthSignal {
   const base = { id: 'errors' as const, label: 'Errors today', href: '/reports?days=1' }
   if (!input.everConnected) {
@@ -197,7 +205,8 @@ export function errorsSignal(input: ErrorsInput): HealthSignal {
   if (input.criticalToday > 0) {
     return { ...base, href: '/reports?days=1&severity=critical', status: 'ok', light: 'bad', headline: `${input.criticalToday} critical`, detail: `${plural(input.today, 'new report')} today; ${before}`, at: input.latestAt, connect: null }
   }
-  if (input.today >= 5 && input.today >= 2 * input.yesterday) {
+  const baseline = input.historyDays === undefined || input.historyDays >= RISING_MIN_HISTORY_DAYS
+  if (baseline && input.today >= 5 && input.today >= 2 * input.yesterday) {
     return { ...base, status: 'ok', light: 'warn', headline: `${input.today} new, rising`, detail: `Up from ${input.yesterday} yesterday.`, at: input.latestAt, connect: null }
   }
   return { ...base, status: 'ok', light: 'good', headline: input.today === 0 ? 'None new' : `${input.today} new`, detail: before, at: input.latestAt, connect: null }
