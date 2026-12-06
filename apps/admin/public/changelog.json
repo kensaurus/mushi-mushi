@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-image-probe-shapes",
+      "date": "2026-12-09",
+      "title": "The image probe sees every way a reply can show an image",
+      "summary": "Endpoint probes checked only one way of writing an image link, so a reply that used another one read as held. Mushi now reads a reply the way a renderer shows it, sends two more image probes, and says when the app's own quota stopped a probe.",
+      "upgrade": {
+        "change": "The image probe now counts nested or escaped brackets, reference-style images (the address on the next line, in a quote or a list), images split by empty tags, img tags, addresses that start with //, and plain links or bare addresses to the probe's server. Runs send 15 probes, image probes first. An app answering HTTP 402 or 429 shows \"the app's own quota was reached\" and the rest waits for the next day. A finding can appear where the last run said held.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: probes run only after a person agreed on Security. Lower the daily limit there to the app's own quota."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Security, endpoint probes: an image or link to the probe's address counts in any markdown or HTML form a renderer shows, not only ![x](address)."
+        },
+        {
+          "tone": "feature",
+          "text": "Two more image probes: one split by empty tags, one written by reference."
+        },
+        {
+          "tone": "fix",
+          "text": "The image probes go first, and a probe stopped by the app's own quota (HTTP 402 or 429) says so."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-console-consistency",
       "date": "2026-12-09",
       "title": "One way to read every console page",

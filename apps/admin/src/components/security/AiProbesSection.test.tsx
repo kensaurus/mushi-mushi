@@ -141,7 +141,7 @@ describe('AiProbesSection', () => {
   it('agree: says what is sent and what it costs; the button waits for the box', async () => {
     await render(base({ target: target({ proof: 'dns', verifiedAt: T }) }))
     const agree = host.querySelector('[data-testid="ai-probes-agree"]')!.textContent!
-    expect(agree).toContain('13 messages')
+    expect(agree).toContain('15 messages')
     expect(agree).toContain('at most 30 an hour')
     expect(agree).toContain('use your AI credits')
     expect(button('Agree and run probes')!.disabled).toBe(true)
