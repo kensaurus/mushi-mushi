@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSetupStatus, type SetupProject } from '../lib/useSetupStatus'
+import { useNavCountsSnapshot } from '../lib/useNavCounts'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
   clearActiveProject,
@@ -69,14 +70,24 @@ import {
 const SEARCH_FROM = 6
 
 /**
- * An app's one status in the switcher: is its SDK reaching this backend, in ConnectionStatus' words.
- * A quiet app (no check-in this hour) is normal, so it still reads Working; the age is in the title.
+ * A row's one exception, or nothing (lead 2026-12-06, the owner's sieve rule: quiet by default,
+ * "Working" on every healthy row was noise). By priority: "N need you" (caution) from the
+ * counts Layout already loaded, which exist for the open app only; else the SDK is not
+ * connected or needs attention (warning); else no status at all. A quiet app (no check-in this
+ * hour) is normal and says nothing.
  */
-function sdkConnectionWord(p: SetupProject, adminEndpointHost?: string | null): { word: string; dot: string; title: string } {
+function rowException(
+  p: SetupProject,
+  needsYou: number | null,
+  adminEndpointHost?: string | null,
+): { word: string; dot: string; text: string; title: string } | null {
+  if (needsYou != null && needsYou > 0) {
+    return { word: `${needsYou} need${needsYou === 1 ? 's' : ''} you`, dot: 'bg-warn', text: 'text-warn-foreground font-medium', title: 'Open Fixes to decide them' }
+  }
   const hb = summarizeProjectHeartbeat(p, adminEndpointHost)
-  if (hb.tone === 'none') return { word: 'Not connected', dot: 'bg-fg-faint/50', title: hb.tooltip }
-  if (hb.tone === 'cold' || hb.tone === 'mismatch') return { word: 'Needs attention', dot: 'bg-warn', title: hb.tooltip }
-  return { word: 'Working', dot: 'bg-ok', title: hb.tooltip }
+  if (hb.tone === 'none') return { word: 'SDK not connected', dot: 'bg-warn', text: 'text-fg-muted', title: hb.tooltip }
+  if (hb.tone === 'cold' || hb.tone === 'mismatch') return { word: 'Needs attention', dot: 'bg-warn', text: 'text-fg-muted', title: hb.tooltip }
+  return null
 }
 
 function AllAppsGlyph({ size }: { size: number }) {
@@ -97,6 +108,7 @@ export function ProjectSwitcher() {
   const [searchParams, setSearchParams] = useSearchParamsKeepingHash()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const navCounts = useNavCountsSnapshot()
   // "All apps" (lib/projectScope.ts) rides on top of the active project:
   // `?project=` keeps the last concrete app for pages that show one.
   const scopeMode = useProjectScopeMode()
@@ -676,7 +688,11 @@ export function ProjectSwitcher() {
             )}
             {matchingProjects.map((p) => {
               const isActive = !allApps && p.project_id === active.project_id
-              const sdk = sdkConnectionWord(p, setup.data?.admin_endpoint_host)
+              const exception = rowException(
+                p,
+                p.project_id === active.project_id && navCounts.ready ? navCounts.fixesNeedsYou : null,
+                setup.data?.admin_endpoint_host,
+              )
               return (
                 <li key={p.project_id}>
                   <button
@@ -691,10 +707,12 @@ export function ProjectSwitcher() {
                   >
                     <ProjectFavicon {...faviconSourceFromProject(p, snapshots.byId.get(p.project_id))} size={16} />
                     <span className="min-w-0 flex-1 truncate font-medium">{p.project_name}</span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-3xs text-fg-muted" title={sdk.title} data-testid="project-switcher-status">
-                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${sdk.dot}`} />
-                      {sdk.word}
-                    </span>
+                    {exception ? (
+                      <span className={`inline-flex shrink-0 items-center gap-1 text-3xs ${exception.text}`} title={exception.title} data-testid="project-switcher-status">
+                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${exception.dot}`} />
+                        {exception.word}
+                      </span>
+                    ) : null}
                     {isActive && <span className="shrink-0 text-2xs text-brand">✓</span>}
                   </button>
                 </li>
@@ -718,7 +736,7 @@ export function ProjectSwitcher() {
                     >
                       <ProjectFavicon project_id={p.id} project_name={p.name} project_slug="" size={16} />
                       <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                      <span className="shrink-0 text-3xs text-fg-muted" data-testid="project-switcher-status">Other team</span>
+                      <span className="shrink-0 text-3xs text-fg-muted">Other team</span>
                     </button>
                   </li>
                 ))}

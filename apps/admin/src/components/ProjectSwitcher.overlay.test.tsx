@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * The app switcher keeps the overlay rules (lib/overlayRules.ts, owner 2026-12-06): one plain
- * surface with no box and no scroll inside it, All apps on top, one row per app with ONE status
- * (its SDK connection, in ConnectionStatus' words), a search once there are more than 6 apps,
+ * surface with no box and no scroll inside it, All apps on top, one row per app with at most one
+ * exception (Needs you, then an SDK problem; a healthy app says nothing), a search once there
+ * are more than 6 apps,
  * and Esc gives focus back to the chip. The old rows stacked reports, setup, bottleneck, trend
  * and an SDK chip under each name, inside an inner scroller.
  */
@@ -14,6 +15,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const setup = vi.hoisted(() => ({ value: null as unknown }))
+const nav = vi.hoisted(() => ({ ready: true, fixesNeedsYou: 0 }))
 
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup.value }))
 vi.mock('../lib/useProjectSnapshots', () => ({ useProjectSnapshots: () => ({ byId: new Map(), projects: [] }) }))
@@ -32,6 +34,7 @@ vi.mock('../lib/supabase', () => ({
   invalidateApiCache: vi.fn(),
 }))
 vi.mock('./ProjectFavicon', () => ({ ProjectFavicon: () => null }))
+vi.mock('../lib/useNavCounts', () => ({ useNavCountsSnapshot: () => nav }))
 
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { overlayProblems } from '../lib/overlayRules'
@@ -39,14 +42,19 @@ import { overlayProblems } from '../lib/overlayRules'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-cf2b-4841-bb38-08141e1ebe77`
-function app(n: number) {
-  return { project_id: uuid(n), project_name: `app-${n}`, project_slug: `app-${n}`, report_count: 3, required_complete: 2, required_total: 4, steps: [] }
+/** An app whose SDK checked in a minute ago (healthy), unless `connected` is false. */
+function app(n: number, connected = true) {
+  const steps = connected
+    ? [{ id: 'sdk_installed', complete: true, diagnostic: { last_sdk_seen_at: new Date(Date.now() - 60_000).toISOString() } }]
+    : []
+  return { project_id: uuid(n), project_name: `app-${n}`, project_slug: `app-${n}`, report_count: 3, required_complete: 2, required_total: 4, steps }
 }
 
 let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
+  nav.fixesNeedsYou = 0
   window.localStorage.clear()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -58,8 +66,8 @@ afterEach(() => {
   host.remove()
 })
 
-async function open(apps: number) {
-  const projects = Array.from({ length: apps }, (_, i) => app(i + 1))
+async function open(apps: number, unconnected: readonly number[] = []) {
+  const projects = Array.from({ length: apps }, (_, i) => app(i + 1, !unconnected.includes(i + 1)))
   setup.value = { loading: false, error: null, reload: vi.fn(), data: { projects, admin_endpoint_host: null } }
   await act(async () => {
     root.render(createElement(MemoryRouter, { initialEntries: [`/reports?project=${uuid(1)}`] }, createElement(ProjectSwitcher)))
@@ -77,17 +85,24 @@ describe('app switcher overlay', () => {
     expect(overlayProblems(panel)).toEqual([])
   })
 
-  it('puts All apps first and gives every app one row with one status', async () => {
+  it('puts All apps first, one row per app, and is quiet for a healthy app', async () => {
     const { panel } = await open(3)
     expect(panel.querySelector('[role="option"]')?.getAttribute('data-testid')).toBe('project-switcher-all-apps')
     const rows = panel.querySelectorAll('[data-testid="project-switcher-row"]')
     expect(rows).toHaveLength(3)
-    for (const row of rows) {
-      const statuses = row.querySelectorAll('[data-testid="project-switcher-status"]')
-      expect(statuses).toHaveLength(1)
-      expect(statuses[0]!.textContent).toBe('Not connected')
-    }
-    expect(panel.textContent).not.toMatch(/reports ·|setup/)
+    // Lead 2026-12-06 (sieve): "Working" on every healthy row was noise; only exceptions show.
+    expect(panel.querySelectorAll('[data-testid="project-switcher-status"]')).toHaveLength(0)
+    expect(panel.textContent).not.toMatch(/Working|reports ·|setup/)
+  })
+
+  it('shows one exception per row: Needs you on the open app first, then an SDK that is not connected', async () => {
+    nav.fixesNeedsYou = 3
+    const { panel } = await open(3, [1, 2])
+    const rows = [...panel.querySelectorAll('[data-testid="project-switcher-row"]')]
+    const status = (r: Element) => [...r.querySelectorAll('[data-testid="project-switcher-status"]')].map((x) => x.textContent)
+    expect(status(rows[0]!)).toEqual(['3 need you'])
+    expect(status(rows[1]!)).toEqual(['SDK not connected'])
+    expect(status(rows[2]!)).toEqual([])
   })
 
   it('offers a search from 7 apps, not at 6, and it filters the rows', async () => {
@@ -103,7 +118,7 @@ describe('app switcher overlay', () => {
       setter.call(search, 'app-7')
       search.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect([...panel.querySelectorAll('[data-testid="project-switcher-row"]')].map((r) => r.textContent)).toEqual(['app-7Not connected'])
+    expect([...panel.querySelectorAll('[data-testid="project-switcher-row"]')].map((r) => r.textContent)).toEqual(['app-7'])
   })
 
   it('closes on Esc and gives focus back to the chip', async () => {
