@@ -61,13 +61,11 @@ export function ClaimedCheckCard({ checkId, apiBase, projectId, fetchImpl }: Cla
   }, [apiBase, checkId, fetchImpl])
 
   useEffect(() => {
-    if (state.phase !== 'ready' || tracked.current) return
-    tracked.current = true
     // A1 own-app: the person saw a diagnosis of their own site (ADR 0075 §10).
-    trackAdHoc('own_check_viewed', {
-      ...(projectId ? { project_id: projectId } : {}),
-      failed: state.check.findings.length,
-    })
+    // Sent once the app exists: activation-steps-load.ts reads it by project.
+    if (state.phase !== 'ready' || state.check.status !== 'done' || tracked.current || !projectId) return
+    tracked.current = true
+    trackAdHoc('own_check_viewed', { project_id: projectId, failed: state.check.findings.length })
   }, [state, projectId])
 
   if (state.phase !== 'ready' || state.check.status !== 'done') return null
