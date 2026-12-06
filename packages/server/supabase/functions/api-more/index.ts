@@ -58,6 +58,7 @@ import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budg
 import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
+import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 import { registerCommunityRoutes } from '../api/routes/community.ts'
@@ -137,6 +138,8 @@ registerBackendRoutes(app)
 
 // Release 8 (2026-12-06), api upload budget: the A2A Tasks surface (external agents only).
 registerA2ATaskRoutes(app)
+// Release 9, api upload budget: the growth funnel (admin, rarely called).
+registerGrowthRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -53,7 +53,6 @@ import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
 import { registerEventRoutes } from './routes/events.ts';
-import { registerGrowthRoutes } from './routes/growth.ts';
 import { forwardPageView } from './page-view-forward.ts';
 import { registerEventsAdminRoutes } from './routes/events-admin.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
@@ -1032,7 +1031,8 @@ registerBootstrapRoutes(app);
 registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
 registerEventRoutes(app);
-registerGrowthRoutes(app);
+// growth.ts (the growth funnel): api-more since release 9 (api upload budget).
+forwardToApiMore(['/v1/admin/growth/funnel']);
 // Daily GTM scorecard and the cookieless landing page-view beacon
 // (landing-visits.ts in api-ext; api only hashes the visitor IP into the
 // beacon's rate-limit bucket, page-view-forward.ts).

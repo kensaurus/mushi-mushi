@@ -130,6 +130,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
+  // Release 9, api upload budget: the growth funnel.
+  { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
   // r9: the app switcher's per-app Needs-you counts (one batch, the sidebar's rule).
   { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
