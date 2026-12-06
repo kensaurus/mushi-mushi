@@ -128,12 +128,15 @@ At `require`, every service merge path holds a fix without a pass or an owner's 
 quality gate holds today. A person merging from the console is unchanged (0083).
 
 ### 4. A recurrence that Mushi can prove reopens the report and flags the guard (flag `guard_recurrence_link`)
-- **Deterministic signals reopen.**
-  - A Sentry or CloudWatch issue that fires again already reopens its report.
-  - A new report whose **error fingerprint** matches one closed as fixed (`fixed`, `resolved` or
-    `verified`) now does too. The fingerprint is a hash of the error type plus the top three in-app
-    frames (file and function, no line numbers), computed in fast-filter when a stack exists.
-  - The new report gets `regression_of_report_id`, and the old one is reopened.
+- **Deterministic signals reopen.** A Sentry or CloudWatch issue that fires again (the same issue or
+  alarm id) already reopens its report; that reopen now also records the recurrence below.
+- **The error fingerprint links, it does not reopen (release 12).** fast-filter stores a widget report's
+  fingerprint: a hash of the error type plus the top three in-app frames (file and function, no line
+  numbers) of its newest console error with a stack. A new report with the fingerprint of one closed as
+  fixed (`fixed`, `resolved` or `verified`) gets `regression_of_report_id` and is a possible regression.
+  The old report stays as it is: a console error in a widget report does not prove the reported bug is the
+  old one (a lingering error shows in many reports). It earns a reopen only after a measured sample shows
+  fingerprint matches precise (the sieve rule, as for person-PR holds in §2).
 - **What a reopen records.** The fix attempt that shipped gets a `fix_regressions` row with the new
   signal `recurred_after_watch` (the 72-hour watch is unchanged). Its active guards become
   `lax_suspect`: the bug came back while its test still existed.
@@ -143,10 +146,12 @@ quality gate holds today. A person merging from the console is unchanged (0083).
   through Fix it, and so through the ask cap (0127 §4).
 
 ### 5. UI bugs get a Playwright guard inside the fix
-- When the repo has Playwright (`readRepoToolchain`) and the report has a `repro_timeline` or a UI
-  category, the fix packet and the cloud-agent prompt get:
-  - a short, scrubbed list of route, click and request events (through `reportForModel`);
-  - the instruction to write the guard as a Playwright spec with the marker and tag.
+- The shared fix contract (every agent kind) asks for the test before the fix, an assertion on what
+  the user sees, the `mushi-report: <id>` marker, and, for a bug that only shows in a browser in a repo
+  that already runs Playwright, a Playwright spec tagged `@mushi-guard`.
+- The fix packet (MCP and `mushi work`) adds the report's `repro_timeline` as short steps inside the
+  untrusted fence: pages opened (paths only, no query values), clicks, failed requests. The cloud-agent
+  prompt keeps fix-worker's own report text for now (a follow-up).
 - That spec is proven in the same pull request like any other test.
 - `test-gen-from-report` reads the timeline, console and network summaries and adds the marker. Its QA
   story is created **disabled**, because the cloud runner skips `local` stories.
@@ -161,9 +166,11 @@ quality gate holds today. A person merging from the console is unchanged (0083).
   - the breakdown: proven by an assertion, proven by exit code only, no test possible (with reasons), none;
   - guards removed, with the override reasons;
   - "came back while guarded" (lax).
-- **Report page, one line:** "Guarded by `<file>` · proven on `<sha>`", or "Not guarded".
-- **MCP `get_bug_guards`** (read, untrusted-wrapped), so a local agent sees the guards a change touches
-  before it edits.
+- **Report page, one line:** "Guarded by `<file>`, proven by an assertion on `<sha>`", or that it looks
+  too lax, with **Feature removed** for an owner or admin. Nothing when the report has no guard.
+- The guard policy (off, warn, require) is set on the tile by an owner or admin, with a reason, audited.
+- **MCP `get_bug_guards`** is a follow-up: the routes exist, and the tool joins the catalog in a later
+  release.
 - The routes live in `api-more`. api keeps at least 20,480 bytes of upload headroom.
 
 ### 7. Rollout
@@ -174,8 +181,9 @@ quality gate holds today. A person merging from the console is unchanged (0083).
   10 held pull requests.
 - Four additive migrations, each with a rollback note:
   1. `bug_guards`;
-  2. `project_settings.guard_policy`, the two new `fix_regressions` signals (`recurred_after_watch`,
-     `guard_removed`) and `fix_attempts.proof`;
+  2. `project_settings.guard_policy` and the new `fix_regressions` signal `recurred_after_watch`
+     (a retired guard keeps its reason on its own row, so no `guard_removed` signal; the local red-green
+     result as data is a follow-up, so no `fix_attempts.proof` yet);
   3. `reports.error_fingerprint` and `regression_of_report_id`, with a `lock_timeout`;
   4. the fingerprint index, built `concurrently` in its own file.
 
