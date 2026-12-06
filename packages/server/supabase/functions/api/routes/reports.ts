@@ -47,6 +47,7 @@ import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
+import { diagnoseAgainOffer, indexedAtDiagnosis, readIndexedFiles } from '../../_shared/diagnose-again.ts';
 import {
   REPORT_KINDS,
   isReportKind,
@@ -1299,10 +1300,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // J3: offer "Diagnose again" when the code index grew a lot since the diagnosis. Read only when
+    // Stage 2 recorded the count (one single-row read).
+    const diagnose_again = indexedAtDiagnosis(data.stage2_analysis) == null
+      ? null
+      : diagnoseAgainOffer(data.stage2_analysis, await readIndexedFiles(db, data.project_id as string));
+
     return c.json({
       ok: true,
       data: {
         ...data,
+        diagnose_again,
         // Re-sign screenshot URL when the original signed URL is stale/missing
         // but the storage path is present (e.g. old reports whose signed URL
         // expired, or reports where upload succeeded but the URL write failed).
