@@ -28,7 +28,7 @@ const A3: StepCopy = { label: 'Merge your first fix', action: { label: 'Fix a bu
 const SDK: StepCopy = { label: 'Add the report button', action: { label: 'Add the report button', to: '/onboarding?tab=sdk' } }
 const GITHUB: StepCopy = { label: 'Connect GitHub', action: { label: 'Connect GitHub', to: '/connect#connect-github' } }
 
-/** Each goal's steps, keyed by the server's row ids. */
+/** @internal Exported for tests too. Each goal's steps, keyed by the server's row ids. */
 export const FIRST_STEPS_COPY: Record<GoalId, Record<string, StepCopy>> = {
   web: { sdk: SDK, a1: A1, github: GITHUB, a2: A2, a3: A3 },
   pr_check: {
@@ -62,7 +62,7 @@ export const FIRST_STEPS_COPY: Record<GoalId, Record<string, StepCopy>> = {
   explore: { a1: { ...A1, action: { label: 'Add the report button', to: '/onboarding?tab=sdk' } }, a2: A2, a3: A3 },
 }
 
-/** Each goal's guide in the docs, one link under its steps. */
+/** @internal Exported for tests too. Each goal's guide in the docs, one link under its steps. */
 export const GOAL_GUIDE: Record<GoalId, { label: string; path: string }> = {
   web: { label: 'Web quickstart', path: '/quickstart/web' },
   pr_check: { label: 'Mushi check guide', path: '/admin/fixes#mushi-check-on-every-pull-request' },

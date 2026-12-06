@@ -16,7 +16,7 @@ interface Hint {
   action: { label: string; to: string }
 }
 
-/** Pure: the sentence for a goal on a page, or null. */
+/** @internal Exported for tests too. Pure: the sentence for a goal on a page, or null. */
 export function startingPointHint(goal: GoalId | null, surface: HintSurface): Hint | null {
   if (!goal) return null
   if (surface === 'bugs') {

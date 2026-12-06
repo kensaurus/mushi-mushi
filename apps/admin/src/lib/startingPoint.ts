@@ -15,6 +15,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import * as Sentry from '@sentry/react'
 import { trackSelf } from './track'
 
+/** @internal Exported for tests too. */
 export const GOAL_IDS = ['web', 'pr_check', 'mobile', 'agent', 'self_host', 'explore'] as const
 export type GoalId = (typeof GOAL_IDS)[number]
 export type GoalSource = 'first_run' | 'home' | 'settings'
@@ -29,11 +30,12 @@ export const GOAL_OPTIONS: ReadonlyArray<{ id: GoalId; label: string; hint?: str
   { id: 'explore', label: 'Just looking: show me everything' },
 ]
 
+/** @internal Exported for tests too. */
 export function parseGoal(value: unknown): GoalId | null {
   return typeof value === 'string' && (GOAL_IDS as readonly string[]).includes(value) ? (value as GoalId) : null
 }
 
-/** The goal inside a `mushi_goal` metadata value (`{ id, at, from, v }`), or null. */
+/** @internal Exported for tests too. The goal inside a `mushi_goal` metadata value (`{ id, at, from, v }`), or null. */
 export function goalOfMeta(value: unknown): GoalId | null {
   if (!value || typeof value !== 'object') return null
   return parseGoal((value as { id?: unknown }).id)
@@ -211,7 +213,7 @@ export function startingPointPreview(search: string = typeof window === 'undefin
   }
 }
 
-/** Test hook: forget the cached values (the tests swap localStorage). */
+/** @internal Exported for tests too. Test hook: forget the cached values (the tests swap localStorage). */
 export function resetStartingPointCache(): void {
   cachedGoal = undefined
   cachedFlags = null
