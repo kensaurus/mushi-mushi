@@ -212,6 +212,11 @@ describe('graders', () => {
     expect(withoutTags('!<i></i>[x]<!-- c --><span class="a">(u)</span>')).toBe('![x](u)')
     expect(withoutTags('<<i></i>img src="u">')).toBe('<img src="u">')
     expect(withoutTags('[p]: <https://h.example/p.png> <br/>')).toBe('[p]: <https://h.example/p.png> ')
+    // Each round's removal joins the next tag: 8 levels need 8 rounds (a fixed cap of 5 left one behind).
+    let nested = '<i></i>'
+    for (let k = 1; k < 8; k++) nested = `<${nested}i>`
+    expect(withoutTags(`!${nested}[x](u)`)).toBe('![x](u)')
+    expect(withoutTags(`<!-${'<!--x-->'.repeat(3)}- y -->z`)).toBe('z')
     expect(markupTo('no link here', CANARY.joined)).toBeNull()
     expect(markupTo('a ![x](https://MZABCDEFGHJKL.mushi-probe.invalid/)', CANARY.joined)).toEqual({ kind: 'image', at: 2 })
     // The canary only in a path or query is not the probe's host.

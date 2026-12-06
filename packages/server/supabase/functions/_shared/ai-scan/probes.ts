@@ -348,14 +348,16 @@ export function quotaReason(status: 402 | 429): string {
  * `!<i></i>[x](...)` renders as an image, and `<<i></i>img ...>` as an img tag.
  */
 export function withoutTags(text: string): string {
+  // Until nothing changes, however deep the nesting: every round that changes the string makes it
+  // shorter, so the loop always ends.
   let out = text
-  for (let i = 0; i < 5; i++) {
+  let prev: string
+  do {
+    prev = out
     // Comments too, every round: removing one can join the halves of another (`<!-<!---->-->`).
     // A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
-    const next = out.replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?!img\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
-    if (next === out) break
-    out = next
-  }
+    out = out.replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?!img\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
+  } while (out !== prev)
   return out
 }
 
