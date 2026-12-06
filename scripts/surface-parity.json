@@ -539,6 +539,7 @@
     "GET /v1/org/:id/members/stats": {"allow": "jwt-only"},
     "GET /v1/org/:id/byok/keys": {"allow": "jwt-only", "note": "The team's AI keys tab (Members, AI keys). The CLI and MCP list an app's keys with GET /v1/admin/byok/keys."},
     "GET /v1/org/:id/security": {"allow": "jwt-only", "note": "The team sign-in rules card (two-step sign-in requirement)."},
+    "GET /v1/public/production-check/:id": {"allow": "public", "note": "The free check report, read by onboarding for an account that signed up from it (?check=). Public to anyone with the id."},
     "GET /v1/public/reporter/email/unsubscribe": {"allow": "public"},
     "GET /v1/public/reporter/email/verify": {"allow": "public"},
     "GET /v1/push/vapid-public-key": {"allow": "public"},

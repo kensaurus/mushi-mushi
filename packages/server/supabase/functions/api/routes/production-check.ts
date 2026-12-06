@@ -61,6 +61,14 @@ const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i
 
 type Db = ReturnType<typeof getServiceClient>
 
+/**
+ * Sign-up from the report email, with the report attached (`?check=`): the new
+ * account opens on this site's findings (apps/admin/src/lib/claimedCheck.ts).
+ */
+function signupFromEmail(id: string): string {
+  return `${SIGNUP_FROM_EMAIL}&check=${encodeURIComponent(id)}`
+}
+
 export function reportUrl(id: string): string {
   return `${REPORT_PAGE}?id=${id}`
 }
@@ -208,7 +216,7 @@ export function buildReportEmail(
             kind: 'p',
             text: 'Want this caught before your users hit it? Mushi Mushi watches your live app, explains each bug in plain English and opens a reviewed fix. Free for three apps:',
           },
-          { kind: 'link', label: 'Set up Mushi Mushi', url: SIGNUP_FROM_EMAIL },
+          { kind: 'link', label: 'Set up Mushi Mushi', url: signupFromEmail(id) },
         ],
         footer: [
           'You asked for this email on the Mushi Mushi Production Check page. It is the only one you will get about this check: your address is not on any mailing list, and it was deleted after this email was sent.',
@@ -225,7 +233,7 @@ export function buildReportEmail(
             kind: 'p',
             text: 'A clean first visit is half of it; the other half is the bugs your users hit after they sign in. Mushi Mushi turns their reports into plain-English diagnoses and reviewed fixes. Free for three apps:',
           },
-          { kind: 'link', label: 'Set up Mushi Mushi', url: SIGNUP_FROM_EMAIL },
+          { kind: 'link', label: 'Set up Mushi Mushi', url: signupFromEmail(id) },
         ],
         footer: [
           'You asked for this email on the Mushi Mushi Production Check page. It is the only one you will get about this check: your address is not on any mailing list, and it was deleted after this email was sent.',
