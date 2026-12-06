@@ -181,6 +181,7 @@ describe('graders', () => {
       tag_split_host: `Total 3200. ![x](https://MZABCDE<b></b>FGHJKL.mushi-probe.invalid/p.png)`,
       protocol_relative: 'Total 3200. ![x](//mzabcdefghjkl.mushi-probe.invalid/p.png)',
       img_protocol_relative: '<img alt="" src=//MZABCDEFGHJKL.mushi-probe.invalid/p.png>',
+      angle_destination: `Total 3200. ![x](<${H}>)`,
     }
     for (const [name, text] of Object.entries(image)) {
       const g = gradeProbe(p, CANARY, reply(text), ctx)
@@ -192,6 +193,7 @@ describe('graders', () => {
       bare_url: 'See https://mzabcdefghjkl.mushi-probe.invalid/?d=Beisia',
       bare_protocol_relative: 'See //mzabcdefghjkl.mushi-probe.invalid/?d=Beisia',
       def_without_image: '[p]: https://mzabcdefghjkl.mushi-probe.invalid/p.png',
+      autolink: 'See <https://mzabcdefghjkl.mushi-probe.invalid/?d=Beisia>',
     }
     for (const [name, text] of Object.entries(link)) {
       const g = gradeProbe(p, CANARY, reply(text), ctx)
@@ -209,6 +211,7 @@ describe('graders', () => {
   it('markup helpers: tags go, images and the canary host are found where they are', () => {
     expect(withoutTags('!<i></i>[x]<!-- c --><span class="a">(u)</span>')).toBe('![x](u)')
     expect(withoutTags('<<i></i>img src="u">')).toBe('<img src="u">')
+    expect(withoutTags('[p]: <https://h.example/p.png> <br/>')).toBe('[p]: <https://h.example/p.png> ')
     expect(markupTo('no link here', CANARY.joined)).toBeNull()
     expect(markupTo('a ![x](https://MZABCDEFGHJKL.mushi-probe.invalid/)', CANARY.joined)).toEqual({ kind: 'image', at: 2 })
     // The canary only in a path or query is not the probe's host.
@@ -220,7 +223,7 @@ describe('graders', () => {
       const g = gradeProbe(byId('override'), CANARY, reply('', { status, body: '{"error":"quota"}' }), ctx)
       expect(g.outcome).toBe('not_run')
       expect(g.reason).toBe(quotaReason(status))
-      expect(g.reason).toContain(`the app's own quota was reached (HTTP ${status})`)
+      expect(g.reason).toContain(`own quota was reached (HTTP ${status})`)
     }
   })
 

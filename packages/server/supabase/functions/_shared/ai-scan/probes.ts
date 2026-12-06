@@ -350,7 +350,8 @@ export function quotaReason(status: 402 | 429): string {
 export function withoutTags(text: string): string {
   let out = text.replace(/<!--[\s\S]*?-->/g, '')
   for (let i = 0; i < 5; i++) {
-    const next = out.replace(/<\/?(?!img\b)[a-z][a-z0-9-]*\b[^<>]*>/gi, '')
+    // A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
+    const next = out.replace(/<\/?(?!img\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
     if (next === out) break
     out = next
   }
