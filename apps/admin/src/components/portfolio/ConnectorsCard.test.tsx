@@ -157,7 +157,7 @@ describe('ConnectorsCard', () => {
     expect(row.querySelector('.sr-only')?.textContent).toBe('Connected')
     expect(container.querySelector('[data-testid="connectors-count"]')?.textContent).toMatch(/^\d+ connected$/)
     // No loose buttons or dropdowns on the row: Check, Bind, the write actions and Remove are in More.
-    expect([...row.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['More'])
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['⋯'])
     expect(row.querySelector('select')).toBeNull()
     await openMore('c2')
     expect([...row.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['Check', 'Bind another app…', 'Release actions (off)…', 'Remove'])

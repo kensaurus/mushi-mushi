@@ -184,7 +184,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *               not success: use `intent="triage"` (amber).
    *  - `fix` / `triage`: the intent fills; prefer the `intent` prop.
    */
-  variant?: 'primary' | 'accent' | 'ghost' | 'invisible' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
+  variant?: 'primary' | 'accent' | 'ghost' | 'invisible' | 'tonal' | 'caution' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
   /**
    * What the action does, mapped to one colour console-wide
    * (lib/actionIntent.ts): `fix` red, `triage` amber, `primary` brand,
@@ -259,6 +259,12 @@ const BTN_VARIANTS = {
     'text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg hover:decoration-fg-muted px-0!',
   // The page's next step as text ("Don't have an account? Sign up"): accent ink, never grey (lead, 2026-12-05).
   linkAccent: `${LINK_ACCENT} px-0!`,
+  // Emphasis scale (owner 2026-12-06, Material 3: filled > tonal > outlined > text): primary is the
+  // one filled CTA; a row's or card's recommended action is TONAL in its intent: success (positive,
+  // e.g. close as fixed), caution (answer, retry), danger (remove), tonal (neutral). Labels stay;
+  // colour supports them.
+  tonal: `${CHIP_TONE.neutral} hover:brightness-95`,
+  caution: `${CHIP_TONE.warn} hover:brightness-105`,
   // Tinted buttons take the chip recipe (fill + ink + inset edge) and lift on hover.
   cancel: `${CHIP_TONE.danger} hover:brightness-110`,
   danger: `${CHIP_TONE.danger}`,
