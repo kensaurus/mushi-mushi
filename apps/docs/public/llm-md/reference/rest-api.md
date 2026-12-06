@@ -21,7 +21,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | Status | Routes | Meaning |
 | --- | ---: | --- |
 | `contract` | 58 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 359 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time, and this count only goes down. |
+| `contract-debt` | 359 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 9 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -119,7 +119,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/auth/manifest` | None | `no-api-key` | api |
+| GET | `/v1/admin/auth/manifest` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/admin/auth/register` | API key or console session | `contract-debt` | api |
 
 ### admin/billing
@@ -135,7 +135,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/admin/bootstrap` | None | `no-api-key` | api |
+| POST | `/v1/admin/bootstrap` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### admin/byok
 
@@ -625,39 +625,39 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/agent-card` | None | `no-api-key` | api |
+| GET | `/v1/agent-card` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### cli
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/cli/auth/device/start` | None | `no-api-key` | api, api-more |
-| POST | `/v1/cli/auth/device/token` | None | `no-api-key` | api, api-more |
-| POST | `/v1/cli/funnel` | None | `no-api-key` | api, api-more |
+| POST | `/v1/cli/auth/device/start` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
+| POST | `/v1/cli/auth/device/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
+| POST | `/v1/cli/funnel` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
 
 ### content-quality
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/content-quality` | Project API key | `contract-debt` | api-more |
-| POST | `/v1/content-quality/callback` | None | `no-api-key` | api-more |
+| POST | `/v1/content-quality/callback` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
 ### design-assets
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/design-assets/{projectId}` | None | `no-api-key` | api, api-ext, api-loop, api-more |
+| GET | `/v1/design-assets/{projectId}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-ext, api-loop, api-more |
 
 ### discovery
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/.well-known/agent-card` | None | `no-api-key` | api |
-| GET | `/.well-known/agent-card.json` | None | `no-api-key` | api |
-| GET | `/.well-known/mcp/server-card.json` | None | `no-api-key` | api |
-| GET | `/health` | None | `no-api-key` | api |
-| GET | `/health/ready` | None | `no-api-key` | api |
-| GET | `/openapi.json` | None | `no-api-key` | api-loop |
+| GET | `/.well-known/agent-card` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/.well-known/agent-card.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/.well-known/mcp/server-card.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/health` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/health/ready` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
 
 ### ingest
 
@@ -673,21 +673,21 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/invitations/preview` | None | `no-api-key` | api |
+| GET | `/v1/invitations/preview` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### marketplace
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/marketplace/plugins` | None | `no-api-key` | api |
+| GET | `/v1/marketplace/plugins` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### mcp-oauth
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/mcp-oauth/authorize` | None | `no-api-key` | api |
-| POST | `/v1/mcp-oauth/register` | None | `no-api-key` | api |
-| POST | `/v1/mcp-oauth/token` | None | `no-api-key` | api |
+| GET | `/v1/mcp-oauth/authorize` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| POST | `/v1/mcp-oauth/register` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| POST | `/v1/mcp-oauth/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### notifications
 
@@ -700,35 +700,35 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/openapi.json` | None | `no-api-key` | api-loop |
+| GET | `/v1/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
 
 ### public
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/public/diagrams/{owner}/{repo}` | None | `no-api-key` | api-more |
-| GET | `/v1/public/email/unsubscribe` | None | `no-api-key` | api |
-| POST | `/v1/public/email/unsubscribe` | Checked inside the route | `no-api-key` | api |
-| GET | `/v1/public/marketplace/apps` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/apps/{slug}` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/leaderboard` | None | `no-api-key` | api-ext |
-| POST | `/v1/public/page-view` | None | `no-api-key` | api-ext |
-| POST | `/v1/public/production-check` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/production-check/{id}` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/reporter/email/unsubscribe` | None | `no-api-key` | api |
-| POST | `/v1/public/reporter/email/unsubscribe` | None | `no-api-key` | api |
-| GET | `/v1/public/reporter/email/verify` | None | `no-api-key` | api |
-| POST | `/v1/public/reporter/email/verify` | None | `no-api-key` | api |
-| GET | `/v1/public/roadmap/{projectSlug}` | None | `no-api-key` | api-ext |
-| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/scoreboard` | None | `no-api-key` | api-ext |
-| GET | `/v1/public/tester-leaderboard` | None | `no-api-key` | api-more |
+| GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
+| GET | `/v1/public/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| POST | `/v1/public/email/unsubscribe` | No API key (checked inside the route) | `no-api-key` | api |
+| GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/marketplace/apps/{slug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/marketplace/leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| POST | `/v1/public/page-view` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| POST | `/v1/public/production-check` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/production-check/{id}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| POST | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| POST | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/v1/public/roadmap/{projectSlug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/scoreboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/tester-leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
 ### region
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/region/resolve` | None | `no-api-key` | api |
+| GET | `/v1/region/resolve` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
 ### reporter
 
@@ -759,8 +759,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/schemas` | None | `no-api-key` | api-more |
-| GET | `/v1/schemas/{name}` | None | `no-api-key` | api-more |
+| GET | `/v1/schemas` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
+| GET | `/v1/schemas/{name}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
 ### sdk
 
@@ -769,13 +769,13 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/sdk/activity` | Project API key | `contract-debt` | api-loop |
 | POST | `/v1/sdk/assistant` | Project API key | `contract-debt` | api-more |
 | POST | `/v1/sdk/discovery` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/erase-subject` | None | `no-api-key` | api, api-loop |
+| POST | `/v1/sdk/erase-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-loop |
 | POST | `/v1/sdk/events` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/experiment/assign` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/experiment/convert` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/export-subject` | None | `no-api-key` | api, api-loop |
+| POST | `/v1/sdk/export-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-loop |
 | GET | `/v1/sdk/hall-of-fame` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/latest-version` | None | `no-api-key` | api |
+| GET | `/v1/sdk/latest-version` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | DELETE | `/v1/sdk/me` | Project API key | `contract-debt` | api-loop |
 | POST | `/v1/sdk/me/consent` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/me/credits` | Project API key | `contract-debt` | api-loop |
@@ -811,7 +811,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/tester/magic-link` | None | `no-api-key` | api-more |
+| POST | `/v1/tester/magic-link` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
 ### ux
 
@@ -824,14 +824,14 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/webhooks/fine-tuning/openai` | None | `webhook-receiver` | api-loop |
-| POST | `/v1/webhooks/github` | None | `webhook-receiver` | api |
-| GET | `/v1/webhooks/github/app-authorize` | None | `webhook-receiver` | api-ext |
-| GET | `/v1/webhooks/github/app-installation` | None | `webhook-receiver` | api |
-| POST | `/v1/webhooks/sentry` | None | `webhook-receiver` | api |
-| POST | `/v1/webhooks/sentry/seer` | None | `webhook-receiver` | api |
-| GET | `/v1/webhooks/slack/oauth-callback` | None | `webhook-receiver` | api, api-more |
-| POST | `/v1/webhooks/tremendous` | None | `webhook-receiver` | api-ext |
+| POST | `/v1/webhooks/fine-tuning/openai` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-loop |
+| POST | `/v1/webhooks/github` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
+| GET | `/v1/webhooks/github/app-authorize` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
+| GET | `/v1/webhooks/github/app-installation` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
+| POST | `/v1/webhooks/sentry` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
+| POST | `/v1/webhooks/sentry/seer` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
+| GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api, api-more |
+| POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
 
 ### worker
 

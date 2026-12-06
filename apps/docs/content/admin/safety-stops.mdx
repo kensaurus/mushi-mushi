@@ -84,9 +84,11 @@ reason:
 The Mushi operator can freeze heavy work when the hosted database is under strain.
 While it is on, **Scan now** (Security), the Supabase data check, **Retry indexing
 now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
-freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`. If the
-switch cannot be read, they run as before. `GET /health` reports `loadFreeze`.
-Self-hosters turn it on and off here, under the `load_frozen` automation switch.
+freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`
+(`_shared/load-freeze-gate.ts`). Single light actions, such as one report's retry,
+and reads are not paused. If the switch cannot be read, the actions run as before.
+`GET /health` reports `loadFreeze`. Only the operator sets it, on this page; on a
+self-hosted install the operator is you.
 
 ## Resetting a stop
 

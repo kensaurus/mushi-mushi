@@ -162,6 +162,18 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'NOT_FOUND: no such record, or the caller cannot see it.',
           content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
         },
+        LoadFrozen: {
+          description: 'LOAD_FROZEN: the Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['error'],
+                properties: { ok: { type: 'boolean', const: false }, error: { type: 'object', required: ['code', 'message'], properties: { code: { type: 'string', const: 'LOAD_FROZEN' }, message: { type: 'string' } } } },
+              },
+            },
+          },
+        },
         Conflict: {
           description: 'A run is already in progress for this app. Retry-After, when sent, says when to try again.',
           headers: { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } },
@@ -1007,7 +1019,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['security'],
           security: [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }],
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '429': { $ref: '#/components/responses/RateLimited' } },
+          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '423': { $ref: '#/components/responses/LoadFrozen' }, '429': { $ref: '#/components/responses/RateLimited' } },
         },
       },
       '/v1/admin/projects/{id}/security-check/verify': {
@@ -1022,7 +1034,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             required: true,
             content: { 'application/json': { schema: { type: 'object', required: ['reportId'], properties: { reportId: { type: 'string', format: 'uuid' } } } } },
           },
-          responses: { '202': { description: 'Re-test started' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '429': { $ref: '#/components/responses/RateLimited' } },
+          responses: { '202': { description: 'Re-test started' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '423': { $ref: '#/components/responses/LoadFrozen' }, '429': { $ref: '#/components/responses/RateLimited' } },
         },
       },
       '/v1/admin/projects/{id}/ai-scan': {
@@ -1048,7 +1060,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             required: false,
             content: { 'application/json': { schema: { type: 'object', properties: { reportId: { type: 'string', format: 'uuid' } } } } },
           },
-          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '429': { $ref: '#/components/responses/RateLimited' } },
+          responses: { '202': { description: 'Started' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '423': { $ref: '#/components/responses/LoadFrozen' }, '429': { $ref: '#/components/responses/RateLimited' } },
         },
       },
       '/v1/admin/projects/{id}/ai-scan/tokens': {

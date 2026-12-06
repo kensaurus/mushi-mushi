@@ -34,8 +34,10 @@ const AUTH_WORDS = {
   adminOrApiKey: 'API key or console session',
   jwtOrApiKey: 'API key or console session',
   requireAuthOrApiKey: 'API key or console session',
-  public: 'None',
-  unknown: 'Checked inside the route',
+  // "public" in the manifest means no auth middleware, not no check: some of these routes
+  // verify a signed token, a webhook signature or the service role inside the handler.
+  public: 'No API key (some check a signed token or a signature inside)',
+  unknown: 'No API key (checked inside the route)',
 }
 
 /** `/v1/admin/projects/:id/x` → `admin/projects`: the group a route is listed under. */

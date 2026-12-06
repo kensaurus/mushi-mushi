@@ -1,7 +1,7 @@
 {
   "$comment": "Checked by scripts/check-openapi-coverage.mjs. Every external REST route (an API key or nobody can call it) is in the OpenAPI contract (api/routes/openapi.ts) or listed here with a reason. contract-debt may only shrink: lower maxContractDebt when you promote routes, never raise it. contractOperations is the contract at its current major version: removing or renaming one fails unless info.version gets a new major number; a new one must be added here on purpose.",
   "reasons": {
-    "contract-debt": "Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time, and this count only goes down.",
+    "contract-debt": "Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum.",
     "no-api-key": "Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler.",
     "webhook-receiver": "Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange.",
     "worker": "Called by a Mushi Mushi worker daemon with its worker:run key."
