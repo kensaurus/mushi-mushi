@@ -293,7 +293,7 @@ export function DefinitionChips({ items, className = '', columns = 2, dense }: D
      status meaning — green file count vs red error vs amber warning.
 */
 
-export type DetailRowTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'muted'
+type DetailRowTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'muted'
 
 export interface DetailRowItem {
   label: string
