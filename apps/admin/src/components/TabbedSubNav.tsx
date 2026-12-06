@@ -51,9 +51,11 @@ export interface TabbedSubNavProps {
   tabs: ReadonlyArray<TabbedSubNavTab>
   /** Optional slot at the right edge of the strip (e.g. filter pill). */
   trailing?: ReactNode
+  /** Inside a spaced stack (PAGE_CONTENT_STACK): no bottom margin of its own, or the gap doubles. */
+  flush?: boolean
 }
 
-export function TabbedSubNav({ ariaLabel, tabs, trailing }: TabbedSubNavProps) {
+export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: TabbedSubNavProps) {
   // A right-edge fade while more tabs sit past the edge (lib/useEdgeFade).
   const fade = useEdgeFade<HTMLUListElement>(tabs.length)
   const location = useLocation()
@@ -61,7 +63,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing }: TabbedSubNavProps) {
     <nav
       aria-label={ariaLabel}
       data-tabbed-sub-nav
-      className="mb-5 flex items-center justify-between gap-3 border-b border-edge"
+      className={`${flush ? '' : 'mb-5 '}flex items-center justify-between gap-3 border-b border-edge`}
     >
       {/* overflow-x-auto alone also lets the strip scroll a pixel vertically (the active tab's -mb-px), which drew a stray scrollbar (2026-11-06). */}
       {/* At 390px "Speed and cost" wrapped to three lines, Settings was cut off and a native

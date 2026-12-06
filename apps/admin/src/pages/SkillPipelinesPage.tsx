@@ -344,6 +344,7 @@ export function SkillPipelinesPage() {
       {/* Plain underline tabs, like the rest of the console (owner 2026-12-06: no bordered box). */}
       {!ux.hideTabs && (
         <TabbedSubNav
+          flush
           ariaLabel="Skill pipelines sections"
           tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
             to: `/skills?${skillsTabSearch(searchParams, t)}`,

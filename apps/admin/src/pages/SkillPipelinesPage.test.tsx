@@ -377,6 +377,17 @@ describe('SkillPipelinesPage tabs and running block', () => {
     expect(host.querySelector('[role="radiogroup"][aria-label="Skill pipelines sections"]')).toBeNull()
   })
 
+  // Lead 2026-12-06: a ~70 px band sat between the tabs and the Sources content. In the page's stack
+  // the tab bar takes no margin of its own, and nothing empty stands between it and the content.
+  it('no empty band under the tabs on Sources', () => {
+    render('/skills?tab=sources')
+    const nav = host.querySelector('nav[aria-label="Skill pipelines sections"]')!
+    expect(nav.className.split(/\s+/)).not.toContain('mb-5')
+    const next = nav.nextElementSibling
+    expect(next, 'something follows the tabs').not.toBeNull()
+    expect((next!.textContent ?? '').trim().length, 'the element after the tabs is not an empty spacer').toBeGreaterThan(0)
+  })
+
   it('a tab link keeps a skill only on Catalog and a run only on Runs', () => {
     const prev = new URLSearchParams('tab=catalog&skill=x&run=r&project=p')
     expect(skillsTabSearch(prev, 'sources')).toBe('tab=sources&project=p')
