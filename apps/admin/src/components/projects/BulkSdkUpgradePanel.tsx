@@ -652,13 +652,19 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
           </Btn>
         </Tooltip>
       )}
+      {nothingToDo && !anyInFlight ? (
+        // Nothing to do is a fact, not a disabled primary button (ADR 0099; consistency pass 2026-12-06:
+        // every app row showed a solid, greyed "Nothing to open").
+        <span className="inline-flex items-center gap-1 text-xs text-fg-muted" data-testid="bulk-sdk-nothing-to-open">
+          <IconCheck className="h-3.5 w-3.5" aria-hidden />
+          Every connected repo has its update PR or needs none.
+        </span>
+      ) : (
       <Tooltip
         content={
           anyInFlight
             ? 'Opening bump PRs on GitHub…'
-            : nothingToDo
-              ? 'Every connected repo already has an open PR or does not need a bump.'
-              : `Open a draft bump PR on ${pendingCount} connected repo${pendingCount === 1 ? '' : 's'}.`
+            : `Open a draft bump PR on ${pendingCount} connected repo${pendingCount === 1 ? '' : 's'}.`
         }
         side="top"
       >
@@ -666,13 +672,14 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
           size="sm"
           variant="primary"
           loading={anyInFlight}
-          disabled={anyInFlight || nothingToDo}
+          disabled={anyInFlight}
           onClick={() => setConfirmBulk('open')}
-          leadingIcon={nothingToDo ? <IconCheck className="h-3.5 w-3.5" aria-hidden /> : <IconBolt className="h-3.5 w-3.5" aria-hidden />}
+          leadingIcon={<IconBolt className="h-3.5 w-3.5" aria-hidden />}
         >
-          {anyInFlight ? 'Opening PRs…' : nothingToDo ? 'Nothing to open' : `Open PRs (${pendingCount})`}
+          {anyInFlight ? 'Opening PRs…' : `Open PRs (${pendingCount})`}
         </Btn>
       </Tooltip>
+      )}
 
       {confirmBulk === 'merge' && (
         <ConfirmDialog

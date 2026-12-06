@@ -245,3 +245,24 @@ describe('up-to-date rows (fresh-eyes review 2026-11-18: "Open PRs (9)" beside 7
     container.remove()
   })
 })
+
+// Consistency pass 2026-12-06: with every repo done, the header showed a solid, greyed
+// "Nothing to open" button: a status dressed as the page's one primary action (ADR 0099).
+describe('nothing left to open', () => {
+  it('says so as a line, with no disabled primary button', () => {
+    hook.state = {}
+    const current = project({ id: 'p-cur', name: 'Kensaurus', slug: 'k', sdk_version: '1.37.0', sdk_latest_version: '1.37.0', sdk_status: 'up-to-date' })
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects: [current] })))
+    })
+    const toolbar = container.querySelector('[data-testid="bulk-upgrade-toolbar"]')!
+    expect(toolbar.querySelector('[data-testid="bulk-sdk-nothing-to-open"]')?.textContent).toBe('Every connected repo has its update PR or needs none.')
+    expect([...toolbar.querySelectorAll('button')].filter((b) => b.disabled).map((b) => b.textContent)).toEqual([])
+    expect(toolbar.textContent).not.toContain('Nothing to open')
+    act(() => root.unmount())
+    container.remove()
+  })
+})
