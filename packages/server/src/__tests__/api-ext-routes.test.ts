@@ -131,6 +131,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
+  // r9: the app switcher's per-app Needs-you counts (one batch, the sidebar's rule).
+  { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.

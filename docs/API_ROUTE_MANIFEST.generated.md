@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-06 · **1008** routes.
+> Generated: 2026-12-06 · **1009** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,7 +11,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 265 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 534 |
+| `jwtAuth` | 535 |
 | `jwtOrApiKey` | 1 |
 | `public` | 74 |
 | `unknown` | 71 |
@@ -316,6 +316,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/modernization` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dispatch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
+| GET | `/v1/admin/needs-you/counts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/needs-you-counts.ts` |
 | GET | `/v1/admin/notifications` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/notifications/:id/read` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/notifications/read-all` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |

@@ -35,41 +35,58 @@ function ts(v: string | null | undefined): number {
   return Number.isFinite(t) ? t : 0
 }
 
+type QueueOpts = { limit?: number; now?: Date; countsOnly?: boolean }
+
 export async function loadFixQueue(
   db: SupabaseClient,
   projectId: string,
   /** `countsOnly`: the sidebar badge and Home need the numbers, not the rows' proposed fixes. */
-  opts: { limit?: number; now?: Date; countsOnly?: boolean } = {},
+  opts: QueueOpts = {},
 ): Promise<FixQueue> {
+  return (await loadFixQueues(db, [projectId], opts)).get(projectId)!
+}
+
+/**
+ * The Fixes queue of several apps in one batch: each table is read once for all of them, and each
+ * app's queue is built by the same rule as loadFixQueue (the app switcher's per-app Needs-you count).
+ */
+export async function loadFixQueues(db: SupabaseClient, projectIds: readonly string[], opts: QueueOpts = {}): Promise<Map<string, FixQueue>> {
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
-  const [loaded, diagRes, olderRes, oneRowPerPr] = await Promise.all([
+  const n = Math.max(1, projectIds.length)
+  const [loaded, diagRes, olderRes, flags] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
-    loadRecentFixTruths(db as never, [projectId], now, { reviews: !opts.countsOnly }),
+    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
     db
       .from('reports')
-      .select('id')
-      .eq('project_id', projectId)
+      .select('id, project_id')
+      .in('project_id', projectIds as string[])
       .not('processing_error', 'is', null)
       .neq('status', 'dismissed')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
-      .limit(200),
+      .limit(Math.min(200 * n, 2000)),
     // An undecided fix never ages out of the queue (lead, 2026-12-05): an unmerged attempt from before
     // the window whose bug is still open is read too. Only decided fixes keep the 30-day window
     // (buildFixQueue's doneSince). About 3 ms on the largest project (447 index rows, 2026-12-05).
     db
       .from('fix_attempts')
       .select('report_id, reports!inner(status)')
-      .eq('project_id', projectId)
+      .in('project_id', projectIds as string[])
       .lt('created_at', since)
       .is('merged_at', null)
       .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
-      .limit(500),
+      .limit(Math.min(500 * n, 3000)),
     // Release flag (ADR 0122): a combined pull request is one Needs-you row, counted once.
-    releaseFlagOn(db, projectId, 'needs_you_one_row_per_pr').catch(() => false),
+    Promise.all(projectIds.map(async (pid) => [pid, await releaseFlagOn(db, pid, 'needs_you_one_row_per_pr').catch(() => false)] as const)),
   ])
+  const oneRowPerPr = new Map<string, boolean>(flags)
+  const out = new Map<string, FixQueue>()
+  const empty = () => {
+    for (const pid of projectIds) out.set(pid, buildFixQueue([], { doneSince: since, limit: opts.limit, oneRowPerPr: oneRowPerPr.get(pid) ?? false }))
+    return out
+  }
 
   // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
   const older = [...new Set(((olderRes.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))].filter((id) => !loaded.attemptsByReport.has(id))
@@ -85,7 +102,7 @@ export async function loadFixQueue(
   }
 
   const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
-  if (ids.length === 0) return buildFixQueue([], { doneSince: since, limit: opts.limit, oneRowPerPr })
+  if (ids.length === 0) return empty()
 
   // The latest attempt per report (the merged one when a PR merged), read
   // again with the columns "Proposed fix" needs.
@@ -100,8 +117,8 @@ export async function loadFixQueue(
   const attemptRows = new Map<string, FixQueueAttempt>()
   const reportCols = (
     opts.countsOnly
-      ? ['id', 'created_at', ...BUG_STATE_LIST_COLUMNS]
-      : ['id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+      ? ['id', 'project_id', 'created_at', ...BUG_STATE_LIST_COLUMNS]
+      : ['id', 'project_id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
   ).join(', ')
   await Promise.all([
     ...chunk(ids, ID_CHUNK).map(async (part) => {
@@ -114,7 +131,8 @@ export async function loadFixQueue(
     }),
   ])
 
-  const rows: FixQueueRow[] = reportRows.map((r) => {
+  const rowsByProject = new Map<string, FixQueueRow[]>()
+  for (const r of reportRows) {
     const rid = r.id as string
     // Counts only: Done still needs the merge time, which the truth rows carry.
     const truthPick = loaded.attemptsByReport.get(rid)?.find((a) => a.id === pick.get(rid)) ?? null
@@ -130,7 +148,7 @@ export async function loadFixQueue(
       attempts: loaded.attemptsByReport.get(rid) ?? [],
       reviewVerdicts: loaded.reviewVerdicts ?? null,
     })
-    return {
+    const row: FixQueueRow = {
       report_id: rid,
       title: reportTitle(r as { summary?: string | null; description?: string | null }),
       severity: (r.severity as string | null) ?? null,
@@ -145,6 +163,13 @@ export async function loadFixQueue(
         filed_via: typeof r.filed_via === 'string' ? r.filed_via : null,
       }),
     }
-  })
-  return buildFixQueue(rows, { doneSince: since, limit: opts.limit, oneRowPerPr })
+    const pid = String(r.project_id ?? '')
+    const list = rowsByProject.get(pid)
+    if (list) list.push(row)
+    else rowsByProject.set(pid, [row])
+  }
+  for (const pid of projectIds) {
+    out.set(pid, buildFixQueue(rowsByProject.get(pid) ?? [], { doneSince: since, limit: opts.limit, oneRowPerPr: oneRowPerPr.get(pid) ?? false }))
+  }
+  return out
 }
