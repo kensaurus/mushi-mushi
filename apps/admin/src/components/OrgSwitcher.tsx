@@ -310,6 +310,7 @@ export function OrgSwitcher() {
         // One plain surface (owner 2026-12-06): the panel is the one scroller, role and plan are
         // ordinary muted text, the footer links are not a tinted band.
         <div
+          // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
           className={`${headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100vh-5rem))] overflow-y-auto`}
           data-testid="org-switcher-panel"
         >
