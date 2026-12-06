@@ -63,6 +63,7 @@ import {
   type GhJob,
 } from '../_shared/ci-jobs.ts';
 import { describeCiInfra, type FixCiInfra } from '../_shared/ci-infra.ts';
+import { applyGuardMergeForPr } from '../_shared/bug-guards-db.ts';
 import { ciCheckEvent } from '../_shared/fix-timeline.ts';
 import { extractImportSpecifiers } from '../_shared/import-resolve.ts';
 import {
@@ -639,6 +640,10 @@ async function handlePullRequestState(
     .maybeSingle();
   // Any merged PR, a Mushi fix too: a lockfile change re-runs the vulnerability watch.
   if (payload.action === 'closed' && payload.pull_request?.merged) runInBackground(rescanDependencyPr(db, payload), 'dep-pr-rescan');
+  // ADR 0129: a merged pull request moves the bug guards it renamed and retires the ones it deleted.
+  if (payload.action === 'closed' && payload.pull_request?.merged && payload.repository?.full_name && payload.pull_request.number && payload.pull_request.head?.sha) {
+    runInBackground(applyGuardMergeForPr(db as never, { repo: payload.repository.full_name, prNumber: payload.pull_request.number, headSha: payload.pull_request.head.sha }), 'bug-guards-merge');
+  }
   if (!attempt && payload.action === 'closed' && payload.pull_request?.merged) {
     // Not a fix, merged: a release PR may have shipped closed fixes.
     runInBackground(scanMergedPrForShippedFixes(db, payload), 'release-ship-scan');

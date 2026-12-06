@@ -18,11 +18,14 @@ import {
   guardProofCheck,
   guardRows,
   guardsItem,
+  isAgentPr,
   provenTests,
   scanGuards,
   sha256Hex,
   type LiveGuard,
 } from '../../supabase/functions/_shared/bug-guards.ts'
+import { evaluatePrCheck } from '../../supabase/functions/_shared/pr-check.ts'
+import { evaluateQuality, QUALITY_POLICY_DEFAULTS } from '../../supabase/functions/_shared/quality-gate.ts'
 
 const R1 = '11111111-2222-4333-8444-555555555555'
 const R2 = '66666666-7777-4888-9999-aaaaaaaaaaaa'
@@ -137,6 +140,26 @@ describe('guardChangesOnMerge', () => {
     expect(guardChangesOnMerge(renamed, 7)).toEqual({ moves: [{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }], retire: [] })
     expect(guardChangesOnMerge(null, 1)).toEqual({ moves: [], retire: [] })
   })
+
+  it('an overridden hold retires every held guard with the reason; notes alone retire only deletions', () => {
+    const held = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays')"]) }], guards, { agentPr: true })
+    expect(guardChangesOnMerge(held, 9, 'checkout flow replaced').retire).toEqual([{ guardId: 'g2', reason: 'override in #9: checkout flow replaced' }])
+    expect(guardChangesOnMerge(held, 9, null).retire).toEqual([])
+    const note = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays')"]) }], guards, { agentPr: false })
+    expect(guardChangesOnMerge(note, 9, 'whatever').retire).toEqual([])
+  })
+})
+
+describe('isAgentPr', () => {
+  it('a Mushi fix, a bot or agent login, or an agent branch is an agent; a person on their own branch is not', () => {
+    expect(isAgentPr({ mushiFix: true })).toBe(true)
+    expect(isAgentPr({ mushiFix: false, author: 'copilot-swe-agent[bot]' })).toBe(true)
+    expect(isAgentPr({ mushiFix: false, author: 'Copilot' })).toBe(true)
+    expect(isAgentPr({ mushiFix: false, author: 'kenji', headRef: 'cursor/fix-draft-1a2b' })).toBe(true)
+    expect(isAgentPr({ mushiFix: false, author: 'kenji', headRef: 'bugfix/MUSHI-1a2b-draft' })).toBe(true)
+    expect(isAgentPr({ mushiFix: false, author: 'kenji', headRef: 'feat/remove-old-checkout' })).toBe(false)
+    expect(isAgentPr({ mushiFix: false, author: null, headRef: null })).toBe(false)
+  })
 })
 
 describe('guardProofCheck: the quality gate', () => {
@@ -201,5 +224,55 @@ describe('guardCoverage', () => {
       ],
     })
     expect(c).toEqual({ shipped: 4, guarded: 2, byAssertion: 1, exitCodeOnly: 1, unguarded: 2, lax: 1, retired: 1 })
+  })
+})
+
+describe('Mushi check carries the guards item (flag pr_check_bug_guards)', () => {
+  const base = { filesComplete: true, screens: { state: 'none' as const, why: 'no capture' }, policy: QUALITY_POLICY_DEFAULTS }
+  const deleted = [{ filename: 'src/draft.test.ts', status: 'removed', patch: null, head: null }]
+
+  it('absent flag: no guards item (today)', () => {
+    expect(evaluatePrCheck({ ...base, files: deleted }).checks.find((c) => c.id === 'guards')).toBeUndefined()
+  })
+
+  it("an agent's deletion holds the pull request; a person's is a note that never holds", () => {
+    const agent = evaluatePrCheck({ ...base, files: deleted, guards: { agentPr: true, live: guards } })
+    expect(agent.outcome).toBe('hold')
+    expect(agent.checks.find((c) => c.id === 'guards')?.status).toBe('fail')
+    const person = evaluatePrCheck({ ...base, files: deleted, guards: { agentPr: false, live: guards } })
+    expect(person.outcome).not.toBe('hold')
+    expect(person.checks.find((c) => c.id === 'guards')).toMatchObject({ status: 'pass', label: 'Bug guards: 1 note' })
+  })
+
+  it('with every flag on, the check has twelve items at most', () => {
+    const all = evaluatePrCheck({
+      ...base,
+      files: deleted,
+      guards: { agentPr: true, live: guards },
+      migrationSafety: true,
+      testWeakening: { agentPr: true },
+      apiContract: { state: 'no_spec' } as never,
+      policyScan: { scan: null },
+    })
+    expect(all.checks.length).toBeLessThanOrEqual(12)
+    expect(all.checks.map((c) => c.id)).toContain('guards')
+  })
+})
+
+describe('the quality gate reads the guard check (flag fix_guard_gate)', () => {
+  const base = { files: [{ filename: 'src/api/save.ts', patch: patchOf(['a'], ['b']) }], filesComplete: true, model: 'claude-opus-5-5', screenPair: null, journeys: [], policy: QUALITY_POLICY_DEFAULTS, title: 'Keep the draft when the sheet closes', aiReview: 'merge' }
+  const failing = { status: 'fail', evidence: { verdict: 'passes_without_fix' } }
+
+  it('warn: a failing guard is shown but never holds', () => {
+    const r = evaluateQuality({ ...base, guard: guardProofCheck(failing, 'warn', { workflowInstalled: true }) })
+    expect(r.checks.find((c) => c.id === 'guard')).toMatchObject({ status: 'fail', advisory: true })
+    expect(r.verdict).toBe(evaluateQuality(base).verdict)
+  })
+
+  it('require: a failing guard holds, and no test asks a person', () => {
+    expect(evaluateQuality({ ...base, guard: guardProofCheck(failing, 'require', { workflowInstalled: true }) }).verdict).toBe('hold')
+    const none = evaluateQuality({ ...base, guard: guardProofCheck({ status: 'fail', evidence: { verdict: 'no_test' } }, 'require', { workflowInstalled: true }) })
+    expect(none.verdict).not.toBe('ship')
+    expect(none.reasons.join(' ')).toContain('nothing will stop this bug coming back')
   })
 })

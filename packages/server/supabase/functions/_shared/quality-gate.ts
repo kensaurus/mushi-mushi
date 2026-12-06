@@ -34,7 +34,7 @@ import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './
 import { isCheckConfigPath } from './check-config-paths.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
-export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey'
+export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey' | 'guard'
 /**
  * off: the gate does not run. warn: it runs and shows its verdict, but nothing
  * waits for it. block: only a ship, or a head a person approved, merges on its
@@ -53,6 +53,8 @@ export interface QualityCheck {
   /** One sentence; when not `pass`, it says what is wrong or what to do. */
   detail: string
   evidence?: Record<string, unknown>
+  /** Shown and counted, never part of the verdict (the guard check in warn, ADR 0129 §3). */
+  advisory?: boolean
 }
 
 export interface QualityPolicy {
@@ -974,6 +976,12 @@ export interface QualityInput {
   pairwise?: boolean
   /** The head's capture ended over PAIRWISE_WAIT_MS ago: a missing look is no longer awaited (still a person). */
   pairwiseTimedOut?: boolean
+  /**
+   * Flag fix_guard_gate (ADR 0129 §3): the guard check, built from the head's fail_to_pass gate
+   * and the app's guard_policy (bug-guards.ts guardProofCheck). Absent or null: no check (off).
+   * An advisory check (warn) is shown and never changes the verdict.
+   */
+  guard?: QualityCheck | null
 }
 
 export interface QualityResult {
@@ -1008,17 +1016,20 @@ export function evaluateQuality(input: QualityInput): QualityResult {
     screens,
     journey,
   ]
+  if (input.guard) checks.push(input.guard)
+  // The verdict reads only checks that count: an advisory one (the guard check in warn) is shown.
+  const counted = checks.filter((c) => !c.advisory)
   const riskTier = changeRisk(input.files, input.filesComplete).tier
-  const notChecked = checks.filter((c) => c.status === 'not_checked').map((c) => c.detail)
+  const notChecked = counted.filter((c) => c.status === 'not_checked').map((c) => c.detail)
   if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi read, so some were not checked.')
   if (policy.mode === 'off') {
     return { verdict: 'ship', reasons: ['The quality gate is off for this app.'], checks, uiTouched: ui, riskTier, notChecked }
   }
-  const failed = checks.filter((c) => c.status === 'fail')
+  const failed = counted.filter((c) => c.status === 'fail')
   if (failed.length > 0) {
     return { verdict: 'hold', reasons: failed.map((c) => c.detail), checks, uiTouched: ui, riskTier, notChecked }
   }
-  const person = checks.filter((c) => c.status === 'needs_person').map((c) => c.detail)
+  const person = counted.filter((c) => c.status === 'needs_person').map((c) => c.detail)
   // A screen change nothing looked at is not a pass: no score and no user test ran on it.
   if (ui && screens.status === 'not_checked' && journey.status === 'not_checked') {
     person.push('It changes screens, and nothing checked them: no screen score and no first-time user test ran on this commit. Run Screens on its branch, or look yourself.')

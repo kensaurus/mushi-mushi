@@ -165,4 +165,32 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'bug_guard_registry',
+    description: "When a fix ships, the tests Mushi verify saw fail without it and pass with it become that bug's guards, and Fixes shows how many fixed bugs a test guards.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'pr_check_bug_guards',
+    description: "Mushi's check holds a pull request an agent or Mushi opened when it deletes, skips or weakens a test that guards a fixed bug. On a person's pull request it is a note that names the guard and the bug it protects.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'fix_guard_gate',
+    description: 'The quality gate shows whether a fix comes with a test proven to fail without it. It holds the fix only when the app chose "Require a guard"; by default it is shown, never a stop.',
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'guard_recurrence_link',
+    description: "When a fixed bug comes back by the same Sentry or CloudWatch issue or the same error, Mushi reopens it, marks its guard test as too lax, and records the recurrence on the fix. A report that only reads alike is shown as a possible regression, never reopened.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
 ]

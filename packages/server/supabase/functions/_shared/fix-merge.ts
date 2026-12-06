@@ -38,6 +38,7 @@ import { invokeSecurityCheck } from './security-check/invoke.ts';
 import { invokeAiScan } from './ai-scan/invoke.ts';
 import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
+import { recordGuardsForShippedFix } from './bug-guards-db.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -498,6 +499,11 @@ export async function finalizeFixMerge(
       }
     }
   }
+
+  // ADR 0129 (flag bug_guard_registry): the tests this fix proved fail-to-pass become the
+  // report's guards. Insert-only and idempotent, so a repeat finalize (webhook after a console
+  // merge) writes nothing twice; it never throws.
+  if (justMerged || meta.shippedVia) await recordGuardsForShippedFix(db as never, attempt);
 
   // A combined fix (ADR 0111): every other report the pull request fixed
   // moves the same way, each on its own.

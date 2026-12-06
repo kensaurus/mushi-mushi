@@ -254,6 +254,21 @@ export function scanGuards(files: readonly GuardPrFile[], guards: readonly LiveG
   return { hits, renamed, unread, touched }
 }
 
+/** Coding agents' GitHub logins and branch prefixes (Copilot, Cursor, Devin, Codex, Claude, Mushi). */
+const AGENT_LOGIN = /\[bot\]$|^(?:copilot|copilot-swe-agent|cursor|cursoragent|devin-ai-integration|codex|claude)$/i
+const AGENT_BRANCH = /^(?:cursor|copilot|mushi|codex|claude|devin)\/|\/MUSHI-/i
+
+/**
+ * ADR 0129 §2: an agent's pull request never gets to weaken a guard. True for a pull request a
+ * Mushi fix opened, a bot or agent login, or an agent's branch name. A person's own login on an
+ * agent-named branch still counts as an agent: the branch says who wrote the change.
+ */
+export function isAgentPr(input: { mushiFix: boolean; author?: string | null; headRef?: string | null }): boolean {
+  if (input.mushiFix) return true
+  if (input.author && AGENT_LOGIN.test(input.author.trim())) return true
+  return !!input.headRef && AGENT_BRANCH.test(input.headRef.trim())
+}
+
 export interface GuardsItem {
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
@@ -316,19 +331,33 @@ export interface GuardMergeChange {
  * What a merged pull request did to guards, from its stored `guards` item. A guard is
  * never left dangling (ADR 0129 §2): a deleted file retires it with "deleted in #N".
  */
-export function guardChangesOnMerge(item: { hits?: unknown; evidence?: unknown } | null | undefined, prNumber: number): GuardMergeChange {
+export function guardChangesOnMerge(
+  item: { hits?: unknown; evidence?: unknown } | null | undefined,
+  prNumber: number,
+  /** The person's override reason when the held check was overridden (ADR 0129 §2); null otherwise. */
+  overrideReason: string | null = null,
+): GuardMergeChange {
   const out: GuardMergeChange = { moves: [], retire: [] }
   if (!item) return out
   const ev = (item.evidence && typeof item.evidence === 'object' ? item.evidence : {}) as { notes?: unknown; renamed?: unknown }
   for (const r of Array.isArray(ev.renamed) ? (ev.renamed as GuardRename[]) : []) {
     if (r && typeof r.guardId === 'string' && typeof r.to === 'string' && cleanPath(r.to)) out.moves.push({ guardId: r.guardId, from: String(r.from ?? ''), to: cleanPath(r.to)! })
   }
-  const hits = [...(Array.isArray(item.hits) ? item.hits : []), ...(Array.isArray(ev.notes) ? ev.notes : [])] as GuardHit[]
+  const held = (Array.isArray(item.hits) ? item.hits : []) as GuardHit[]
+  const noted = (Array.isArray(ev.notes) ? ev.notes : []) as GuardHit[]
   const seen = new Set<string>()
-  for (const h of hits) {
-    if (!h || h.kind !== 'deleted' || typeof h.guardId !== 'string' || seen.has(h.guardId)) continue
-    seen.add(h.guardId)
-    out.retire.push({ guardId: h.guardId, reason: `deleted in #${prNumber}` })
+  const retire = (guardId: string, reason: string) => {
+    if (seen.has(guardId)) return
+    seen.add(guardId)
+    out.retire.push({ guardId, reason: reason.slice(0, 500) })
+  }
+  for (const h of [...held, ...noted]) {
+    if (h && h.kind === 'deleted' && typeof h.guardId === 'string') retire(h.guardId, `deleted in #${prNumber}${overrideReason ? `: ${overrideReason}` : ''}`)
+  }
+  // A held guard that a person let through by overriding the check: it no longer guards what it did.
+  const reason = overrideReason?.trim()
+  if (reason) {
+    for (const h of held) if (h && typeof h.guardId === 'string') retire(h.guardId, `override in #${prNumber}: ${reason}`)
   }
   return out
 }
