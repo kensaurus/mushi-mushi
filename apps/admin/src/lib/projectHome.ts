@@ -6,6 +6,7 @@
  */
 
 import type { ActivationStepsPayload } from './activationChecklist'
+import type { FirstStepsPayload } from './firstStepsCopy'
 
 type SectionStatus = 'ok' | 'not_connected' | 'error'
 
@@ -180,6 +181,10 @@ export interface ProjectHome {
   partial: string[]
   /** The account's A1-A3 first steps (ADR 0075 §10); null or absent when not read. */
   activation?: ActivationStepsPayload | null
+  /** ADR 0128: the `starting_point` release flag is on for this app. Absent on older servers. */
+  startingPoint?: boolean
+  /** ADR 0128: the starting point's steps, sent for `?goal=` while the flag is on; else null. */
+  firstSteps?: FirstStepsPayload | null
 }
 
 

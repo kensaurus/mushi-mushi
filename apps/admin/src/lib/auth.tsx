@@ -8,6 +8,7 @@ import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
 import { syncLabsFromAccount } from './labs'
+import { syncStartingPointFromAccount } from './startingPoint'
 import {
   completeSignupAttribution,
   stashSignupMeta,
@@ -124,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           upsertAccount(session, true)
           syncLabsFromAccount(session.user.user_metadata?.mushi_labs)
+          syncStartingPointFromAccount(session.user.user_metadata?.mushi_goal)
         } else if (event === 'TOKEN_REFRESHED') {
           upsertAccount(session, false)
         }

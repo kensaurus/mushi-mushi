@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-12-starting-point",
+      "date": "2026-12-07",
+      "title": "First steps follow what you want Mushi to do first",
+      "summary": "A new account is asked one question: what do you want Mushi to do first? Web bug fixes, pull request checks, a mobile app, a coding agent, your own server, or just looking. Home's First steps, Connect's order and a few empty pages then follow the answer. Pages and the sidebar stay the same.",
+      "upgrade": {
+        "change": "Behind the ring-0 flag starting_point. For an app in ring 0, Home's First steps show the steps of the starting point you pick (Change on Home, in Settings › Display or ⌘K), Connect opens your goal's step first, and the coach-mark tour is gone. Every other app keeps today's three first steps and the tour. New accounts are asked the question only once the flag reaches everyone.",
+        "default": "opt-in",
+        "turnOff": "Take the app out of ring 0, or pick \"Just looking\" to keep the three first steps."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Pick a starting point and Home's First steps follow it."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-bug-guards",
       "date": "2026-12-07",
       "title": "Each fixed bug keeps the test that proved its fix",

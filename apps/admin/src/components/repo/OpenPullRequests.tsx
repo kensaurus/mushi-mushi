@@ -37,6 +37,7 @@ import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 import { AskForChanges } from '../fixes/AskForChanges'
 import { MushiCheckLine } from './MushiCheckLine'
 import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
+import { StartingPointHint } from '../onboarding/StartingPointHint'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -217,6 +218,7 @@ export function OpenPullRequests({
       )}
       {list.loading && !shown && <p className="text-xs text-fg-muted">Reading pull requests from GitHub…</p>}
       {shown && prs.length === 0 && <p className="text-xs text-fg-muted">No open pull requests.</p>}
+      {shown && prs.length === 0 && <StartingPointHint projectId={projectId} surface="pull_requests" />}
       {prs.length > 0 &&
         GROUPS.map((g) => {
           const mine = prs.filter((pr) => openPrGroup(pr, mushiMode) === g.id)

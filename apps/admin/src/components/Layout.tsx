@@ -30,6 +30,7 @@ import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
 import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
+import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
 import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
@@ -168,8 +169,14 @@ export function Layout({ children }: { children: ReactNode }) {
   const projectSnapshots = useProjectSnapshots()
   const activeProjectId = useActiveProjectId()
   const setupStatus = useSetupStatus(activeProjectId)
+  // A starting point that does not begin with the report button (ADR 0128 decision 5): "Set up"
+  // leaves the sidebar once the goal's own first step is done.
+  const activeGoal = useActiveGoal(activeProjectId)
+  const startingPointOnHere = useStartingPointOn(activeProjectId)
+  const goalFirstDone = useGoalFirstStepDone(activeProjectId)
   const setupOpen =
-    setupStatus.resolved && setupStatus.activeProject != null && !setupStatus.selectors.done
+    setupStatus.resolved && setupStatus.activeProject != null && !setupStatus.selectors.done &&
+    !((activeGoal === 'pr_check' || activeGoal === 'self_host') && goalFirstDone)
       ? setupStatus.selectors
       : null
   const activeProjectSnapshot = activeProjectId
@@ -1129,7 +1136,8 @@ export function Layout({ children }: { children: ReactNode }) {
           </main>
         </PageHelpProvider>
       </div>
-      <FirstRunTour />
+      {/* Retired where the starting point applies (ADR 0128 decision 7): its steps guide instead. */}
+      {!(startingPointOnHere || setupStatus.data?.starting_point_everyone) && <FirstRunTour />}
       <CommandPalette />
       <HotkeysModal open={hotkeysOpen} onClose={() => setHotkeysOpen(false)} />
       <ActivityDrawer

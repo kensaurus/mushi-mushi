@@ -24,6 +24,17 @@ describe('resolveDefaultSdkFramework', () => {
   })
 })
 
+describe('resolveDefaultSdkFramework with a starting point (ADR 0128)', () => {
+  it('starts a mobile goal on Expo when nothing is detected', () => {
+    expect(resolveDefaultSdkFramework(null, null, 'mobile')).toBe('expo')
+    expect(resolveDefaultSdkFramework(null, null, 'web')).toBe('loader')
+  })
+
+  it('lets a detected stack win over the goal', () => {
+    expect(resolveDefaultSdkFramework(null, JSON.stringify({ dependencies: { '@capacitor/core': '^7.0.0' } }), 'mobile')).toBe('capacitor')
+  })
+})
+
 describe('detectWebBundler', () => {
   it('reads Vite and Next from dependencies', () => {
     expect(detectWebBundler(JSON.stringify({ devDependencies: { vite: '7' }, dependencies: { react: '19' } }))).toBe('vite')

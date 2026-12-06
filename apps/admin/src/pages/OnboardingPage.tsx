@@ -58,6 +58,10 @@ import { CliSetupGuide } from '../components/CliSetupGuide'
 import { isCliSetupMode, shouldFocusCreateForm, shouldShowOnboardingCreateForm } from '../lib/onboardingCliSetup'
 import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
 import { useAuth } from '../lib/auth'
+import { useEntitlements } from '../lib/useEntitlements'
+import { setStartingPoint, startingPointPreview, suggestStartingPoint, useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
+import { StartingPointPicker } from '../components/onboarding/StartingPointPicker'
+import { GoalFirstStep } from '../components/onboarding/GoalFirstStep'
 import { signupCheckIdOf } from '../lib/signupAttribution'
 import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
 import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
@@ -287,6 +291,17 @@ export function OnboardingPage() {
   // that follows the first report would swap the diagnosis out from under
   // the user the moment it landed.
   const viewParam = searchParams.get('view')
+  // The starting point (ADR 0128): asked once, as step 0, where it applies. That is an app whose
+  // release flag is on (Home last read it), or a new account once the flag reached everyone.
+  // During ring 0 operators get the first run too, and so does a dev build's preview walk.
+  const ent = useEntitlements()
+  const goal = useStartingPoint()
+  const appStartingPoint = useStartingPointOn(project?.project_id)
+  const startingPointApplies = appStartingPoint || setup.data?.starting_point_everyone === true
+  const startingPointHere = startingPointApplies || ent.isOperator || startingPointPreview()
+  const runGoal = startingPointHere ? goal : null
+  // Checking pull requests needs no report: the wizard lets go once GitHub is connected.
+  const goalDoneWithoutReport = runGoal === 'pr_check' && project != null && !legacySetup.isStepIncomplete('github_connected')
   // Decided on a resolved setup answer only: while the fetch is pending or
   // failed the page used to read "no project" and latch the first-run
   // screen for the whole session, so a project with dozens of reports kept
@@ -294,6 +309,7 @@ export function OnboardingPage() {
   const firstRunEligible =
     !setupCliMode &&
     setup.resolved &&
+    !goalDoneWithoutReport &&
     (!setup.hasAnyProject || (project != null && legacySetup.isStepIncomplete('first_report_received')))
   const [firstRunHeld, setFirstRunHeld] = useState(false)
   useEffect(() => {
@@ -582,7 +598,15 @@ export function OnboardingPage() {
   // said "Step 1 of 2" / "Step 2 of 2" beside a sidebar counting 4 (feedback 2026-11-22).
   const firstRunRail = buildSetupRail({ project: project ?? null, ttfd: null })
   const firstRunProgress = { done: firstRunRail.doneCount, total: firstRunRail.steps.length }
-  const firstRunWizard = (
+  const askGoal = startingPointHere && !goal
+  const firstRunWizard = askGoal ? (
+    <div className="space-y-4" data-testid="onboarding-first-run">
+      <StartingPointPicker
+        initial={suggestStartingPoint(user?.user_metadata as Record<string, unknown> | undefined)}
+        onChoose={(g) => setStartingPoint(g, 'first_run', g === suggestStartingPoint(user?.user_metadata as Record<string, unknown> | undefined)).then(() => undefined)}
+      />
+    </div>
+  ) : (
     <div className="space-y-4" data-testid="onboarding-first-run">
       {signupCheckId ? (
         <ClaimedCheckCard checkId={signupCheckId} apiBase={RESOLVED_API_URL} projectId={project?.project_id} />
@@ -611,8 +635,11 @@ export function OnboardingPage() {
             <div ref={createFormRef}>{createProjectForm}</div>
           )}
         </div>
+      ) : runGoal === 'pr_check' || runGoal === 'self_host' ? (
+        <GoalFirstStep goal={runGoal} projectName={project.project_name} setupProgress={firstRunProgress} />
       ) : (
         <FirstDiagnosisScreen
+          tourRetired={startingPointHere}
           projectId={project.project_id}
           projectName={project.project_name}
           projectSlug={project.project_slug}
@@ -1007,18 +1034,23 @@ export function OnboardingPage() {
       >
         {wiredUp ? 'Go to Home' : 'Skip setup — go to Home'}
       </Btn>
-      <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
-      <Btn
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          restartFirstRunTour()
-          navigate('/dashboard')
-        }}
-        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
-      >
-        {tourFooterLabel()}
-      </Btn>
+      {/* The tour is retired where the starting point applies (ADR 0128 decision 7). */}
+      {!startingPointApplies && (
+        <>
+          <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
+          <Btn
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              restartFirstRunTour()
+              navigate('/dashboard')
+            }}
+            className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+          >
+            {tourFooterLabel()}
+          </Btn>
+        </>
+      )}
     </p>
     </div>
   )
