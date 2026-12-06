@@ -253,7 +253,6 @@ export function DriftPage() {
     setActiveTab('findings')
   }, [reloadAll, setActiveTab])
 
-
   if (statsLoading && !statsData) {
     return (
       <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading drift">
@@ -277,7 +276,6 @@ export function DriftPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Schema changes'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         // No unexplained "C Check" stage chip before the heading (round 3): the section bar names the place.
         helpTitle={copy?.help?.title ?? 'Contract drift detection'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Each scan reads your API routes, your app map and your database tables, and compares them with the scan before.'}
@@ -287,11 +285,7 @@ export function DriftPage() {
           'Promote high-severity findings to candidate lessons',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Run a scan from the Scanner tab, then triage findings. Dismiss false positives to train the sampler.'}
-      >
-        
-      </PageHeaderBar>
-
-      
+      />
 
       <PagePosture
         slots={[
@@ -299,7 +293,7 @@ export function DriftPage() {
             priority: POSTURE_PRIORITY.status,
             // Never scanned: the snapshot below is the page's one first step (P3).
             // The status sentence below says the same thing; the banner stands in only when it is hidden.
-            show: isDriftStatusBannerCritical(stats) && stats.topPriority !== 'never_scanned' && (!stats.hasAnyProject),
+            show: isDriftStatusBannerCritical(stats) && stats.topPriority !== 'never_scanned' && !stats.hasAnyProject,
             children: (
               <DriftStatusBanner
                 stats={stats}

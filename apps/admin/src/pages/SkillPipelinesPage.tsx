@@ -322,17 +322,15 @@ export function SkillPipelinesPage() {
       />
 
       {/* Plain underline tabs, like the rest of the console (owner 2026-12-06: no bordered box). */}
-      {(
-        <TabbedSubNav
-          flush
-          ariaLabel="Skill pipelines sections"
-          tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
-            to: `/skills?${skillsTabSearch(searchParams, t)}`,
-            label: TAB_META[t].label,
-            match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
-          }))}
-        />
-      )}
+      <TabbedSubNav
+        flush
+        ariaLabel="Skill pipelines sections"
+        tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
+          to: `/skills?${skillsTabSearch(searchParams, t)}`,
+          label: TAB_META[t].label,
+          match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
+        }))}
+      />
 
       {/* What is running on this app and the one way to start more: on Catalog and Runs, where
           skills are picked and runs watched; not above Sources (owner 2026-12-06). */}
@@ -1572,7 +1570,7 @@ function SourcesTab({
           }}
         />
       ) : null}
-      
+
       <SurfacePanel className="pt-4 flex flex-col gap-3">
         <p className="text-sm font-semibold text-fg">Add skill source</p>
         <p className="text-xs text-fg-muted">Any GitHub repo containing <code className="font-mono">skills/*/SKILL.md</code> (skills.sh-compatible).</p>

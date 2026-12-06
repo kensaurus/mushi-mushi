@@ -261,7 +261,7 @@ export function OnboardingPage() {
         setActiveTab('steps')
         return
       }
-      
+
     },
   })
 
@@ -423,8 +423,6 @@ export function OnboardingPage() {
       setTestReportId(res.reportId)
       setup.reload()
       reloadStats()
-      // In Quickstart linear flow: pipeline verified → advance to Install SDK.
-      
     } else {
       setError(res.message)
     }
@@ -719,17 +717,15 @@ export function OnboardingPage() {
         </Card>
       )}
 
-      {(
-        <SegmentedControl appearance="tabs"
-          value={effectiveTab}
-          onChange={setActiveTab}
-          options={tabOptions}
-          ariaLabel="Setup sections"
-          size="sm"
-          // Its own width, like the tabs on To-do and Settings, not a full-width bordered strip.
-          className="self-start"
-        />
-      )}
+      <SegmentedControl appearance="tabs"
+        value={effectiveTab}
+        onChange={setActiveTab}
+        options={tabOptions}
+        ariaLabel="Setup sections"
+        size="sm"
+        // Its own width, like the tabs on To-do and Settings, not a full-width bordered strip.
+        className="self-start"
+      />
 
       {/* One field-guide line for the open tab: what this step is for. On a wired-up Overview the
           rail's heading already says "Your app is wired up" (round-3 review, 2026-11-19). */}
@@ -756,12 +752,6 @@ export function OnboardingPage() {
       {/* The "How a bug gets fixed … You are here" stage strip sat here: a
           fourth progress tracker under the rail, setup gaps and the tabs
           (integrator's new-user walk, 2026-10-28). The rail says it once. */}
-
-      {/* Explainer diagram: shows first-run users the four stages of the
-          loop they're about to enter, with outcome copy instead of empty
-          zero-counts. Wrapped in a section so the FirstRunTour's "plan"
-          stop can anchor on the Plan node via `data-tour-id="pdca-flow"`. */}
-      
         </>
       )}
 
@@ -1008,30 +998,28 @@ export function OnboardingPage() {
         <OnboardingSetupReadout stats={stats} />
       ) : null}
 
-      {(
       <p className="text-center flex items-center justify-center gap-3">
-        <Btn
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/dashboard')}
-          className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
-        >
-          {wiredUp ? 'Go to Home' : 'Skip setup — go to Home'}
-        </Btn>
-        <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
-        <Btn
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            restartFirstRunTour()
-            navigate('/dashboard')
-          }}
-          className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
-        >
-          {tourFooterLabel()}
-        </Btn>
-      </p>
-      )}
+      <Btn
+        variant="ghost"
+        size="sm"
+        onClick={() => navigate('/dashboard')}
+        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+      >
+        {wiredUp ? 'Go to Home' : 'Skip setup — go to Home'}
+      </Btn>
+      <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
+      <Btn
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          restartFirstRunTour()
+          navigate('/dashboard')
+        }}
+        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+      >
+        {tourFooterLabel()}
+      </Btn>
+    </p>
     </div>
   )
 }

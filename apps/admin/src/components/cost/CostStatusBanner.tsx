@@ -17,7 +17,6 @@ interface Props {
   onViewFailures?: () => void
 }
 
-
 export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
   const copy = usePageCopy('/cost')
   const actions = copy?.actionLabels ?? {}

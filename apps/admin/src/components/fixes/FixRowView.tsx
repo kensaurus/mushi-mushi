@@ -375,8 +375,7 @@ function FixRowViewInner({
       <td className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 align-middle min-w-0 overflow-hidden`}>
         <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle={false} />
       </td>
-      
-      
+
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
         <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" />
       </td>
@@ -456,7 +455,7 @@ function FixRowCardInner({
             </div>
           </div>
           <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle />
-          
+
         </div>
       </div>
       {isExpanded && children ? <div className="min-w-0">{children}</div> : null}

@@ -180,8 +180,6 @@ export function RewardsPage() {
 
       <RewardsTabNav active={active} onChange={setActive} />
 
-      
-
       {orgId && (
         <div
           role="tabpanel"

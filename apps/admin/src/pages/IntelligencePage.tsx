@@ -370,7 +370,6 @@ export function IntelligencePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Weekly insights'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About Bug Intelligence'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Weekly LLM-authored digest of your bug pipeline — trends, fix velocity, hotspots, and recommendations.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -379,9 +378,7 @@ export function IntelligencePage() {
           'Compare fix velocity against anonymised industry benchmarks (opt-in)',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Reports generate automatically every Monday by cron. Click Generate to run for the current project — Pipeline shows live status.'}
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -417,16 +414,14 @@ export function IntelligencePage() {
         <UpgradePrompt flag="intelligence_reports" currentPlan={entitlements.planName} />
       )}
 
-      {(
       <SegmentedControl<IntelligenceTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Intelligence sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Intelligence sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       {!activeProjectId ? (
         <NextStep
@@ -439,7 +434,6 @@ export function IntelligencePage() {
         <>
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              
 
               <ThisWeekNarrative latest={latestForOverview} projectName={projectName} stats={stats} />
 

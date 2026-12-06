@@ -151,12 +151,10 @@ const WINDOW_OPTIONS = [
 ]
 const RECENT_FILTER_OPTIONS = ['', 'errors', 'fallbacks']
 
-
 function resolveHealthTab(value: string | null): HealthTabId {
   if (value === 'llm' || value === 'cron' || value === 'activity') return value
   return 'overview'
 }
-
 
 /** How often the open Health page re-reads cron health (it polls cron_runs instead of subscribing). */
 const CRON_POLL_MS = 60_000
@@ -559,8 +557,6 @@ function HealthPageContent() {
           },
         ]}
       />
-
-      
 
       {activeTab === 'llm' && (
         <>

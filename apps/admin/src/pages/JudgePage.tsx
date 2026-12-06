@@ -711,17 +711,15 @@ export function JudgePage() {
 
       {/* Tabs sit under the title, above what they switch (2026-11-18 sweep:
           they were below the overview, so they read as part of it). */}
-      {(
       <SegmentedControl<JudgeTabId> appearance="tabs"
-        size="sm"
-        ariaLabel="Judge sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-        // Compact like every other sub-tab strip: the flex-column page stack stretched it.
-        className="self-start"
-      />
-      )}
+      size="sm"
+      ariaLabel="Judge sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+      // Compact like every other sub-tab strip: the flex-column page stack stretched it.
+      className="self-start"
+    />
 
       {/* Once grades exist the page leads with one status sentence and its
           "See disagreements" action; the banner and the pipeline guide are
@@ -783,9 +781,6 @@ export function JudgePage() {
           onChanged={loadAll}
         />
       ) : null}
-
-      {/* The score summary repeats the banner and snapshot, so it stays closed until asked for. */}
-      
 
       {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
       {activeTab === 'overview' && (

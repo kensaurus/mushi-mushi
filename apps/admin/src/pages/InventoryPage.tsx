@@ -468,8 +468,6 @@ export function InventoryPage() {
         helpHowToUse={INVENTORY_HELP.howToUse}
       />
 
-      
-
       {hasInventory ? (
         <PageStatus
           tone={broken > 0 ? 'danger' : total > 0 && verified === total ? 'ok' : 'warn'}

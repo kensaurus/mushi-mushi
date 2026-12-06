@@ -308,22 +308,18 @@ function SettingsPageBody({
         ]}
       />
 
-      {(
-        // On a phone the strip scrolls: no raw scrollbar, and the right edge
-        // fades so a clipped "SDK & co…" reads as more tabs, not a cut word.
-        <div
-          className="[&>div::-webkit-scrollbar]:hidden [&>div]:[scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%_-_1.5rem),transparent)] sm:[mask-image:none]"
-          data-testid="settings-tab-strip"
-        >
-          <SegmentedControl appearance="tabs"
-            value={active}
-            onChange={setActive}
-            options={tabOptions}
-            ariaLabel="Settings sections"
-            scrollable
-          />
-        </div>
-      )}
+      <div
+        className="[&>div::-webkit-scrollbar]:hidden [&>div]:[scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%_-_1.5rem),transparent)] sm:[mask-image:none]"
+        data-testid="settings-tab-strip"
+      >
+        <SegmentedControl appearance="tabs"
+          value={active}
+          onChange={setActive}
+          options={tabOptions}
+          ariaLabel="Settings sections"
+          scrollable
+        />
+      </div>
 
       <div
         role="tabpanel"

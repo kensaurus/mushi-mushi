@@ -650,8 +650,6 @@ export function ProjectsPage() {
         </Btn>
       </PageHeaderBar>
 
-      
-
       <PagePosture
         slots={[
           {

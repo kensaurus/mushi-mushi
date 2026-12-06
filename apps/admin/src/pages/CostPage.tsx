@@ -256,7 +256,6 @@ export function CostPage() {
       <PageHeaderBar
         title={copy?.title ?? 'AI spend'}
         projectScope={stats.projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About AI cost tracking'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -273,9 +272,7 @@ export function CostPage() {
           copy?.help?.howToUse ??
           'Overview shows trend + health. Breakdown groups by operation/model. Raw log lets you search individual calls. Add BYOK in Settings to bill your own AI key.'
         }
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -310,15 +307,13 @@ export function CostPage() {
         ]}
       />
 
-      {(
       <SegmentedControl appearance="tabs"
-        value={active}
-        onChange={setActive}
-        options={tabOptions}
-        ariaLabel="LLM cost sections"
-        size="sm"
-      />
-      )}
+      value={active}
+      onChange={setActive}
+      options={tabOptions}
+      ariaLabel="LLM cost sections"
+      size="sm"
+    />
 
       <div
         role="tabpanel"

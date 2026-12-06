@@ -264,7 +264,6 @@ export function ExperimentsPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Experiments'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'A/B experiments'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Compare two or more versions of a screen and see which one more users finish. The SDK splits your users between the versions, and Mushi Mushi tells you when one is clearly ahead.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -273,22 +272,18 @@ export function ExperimentsPage() {
           'Send more users to the winning version while the test runs, when you have few users',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Create an experiment, add versions, start it. The SDK assigns users via mushi.experiment(). Check the result at any time: looking early does not fake a winner.'}
-      >
-        
-      </PageHeaderBar>
+      />
 
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
-      {(
       <SegmentedControl<ExperimentsTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Experiments sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Experiments sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       <PagePosture
         slots={[
@@ -402,11 +397,9 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
 
   return (
     <div className="space-y-2">
-    {(
-      <div className="flex justify-end">
-        <Btn size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
-      </div>
-    )}
+    <div className="flex justify-end">
+      <Btn size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
+    </div>
     <Card className="min-w-0 overflow-hidden">
       {/* Six columns overflow a 390px card and clip Launch down to "L", plus
           the trailing icon. Below sm the row is a stack: the name wraps

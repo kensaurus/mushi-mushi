@@ -235,7 +235,6 @@ export function AnomaliesPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Unusual spikes'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         // No unexplained "C Check" stage chip before the heading (round 3): the section bar names the place.
         helpTitle={copy?.help?.title ?? 'Anomaly detection'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Send any number your app tracks (error rate, latency, sign-ups) from the Metrics tab or the SDK. Mushi Mushi checks them every hour, draws each one with your releases on it, and opens a bug report when a spike starts right after a release.'}
@@ -245,9 +244,7 @@ export function AnomaliesPage() {
           'Auto-open a bug report when a regression is confirmed',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Send some values from the Metrics tab, then click Check now or wait for the hourly check. Confirm a real spike or dismiss noise under its chart.'}
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -255,7 +252,7 @@ export function AnomaliesPage() {
             priority: POSTURE_PRIORITY.status,
             // No metrics: the snapshot below is the page's one first step (P3).
             // The status sentence below says the same thing; the banner stands in only when it is hidden.
-            show: isAnomaliesStatusBannerCritical(stats) && stats.topPriority !== 'no_metrics' && (!stats.hasAnyProject),
+            show: isAnomaliesStatusBannerCritical(stats) && stats.topPriority !== 'no_metrics' && !stats.hasAnyProject,
             children: (
               <AnomaliesStatusBanner
                 stats={stats}

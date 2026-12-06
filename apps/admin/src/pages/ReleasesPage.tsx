@@ -776,7 +776,7 @@ export function ReleasesPage() {
             show:
               stats.topPriority !== 'no_releases' &&
               stats.topPriority !== 'no_fixes' &&
-              !((stats.topPriority === 'ready_to_draft')),
+              stats.topPriority !== 'ready_to_draft',
             children: (
               <ReleasesStatusBanner
                 stats={stats}
@@ -824,16 +824,14 @@ export function ReleasesPage() {
         />
       )}
 
-      {(
       <SegmentedControl<ReleasesTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Releases sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Releases sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       {emptyFirstStep && releasesListTab(activeTab) && (
         <ReleasesSnapshotStrip

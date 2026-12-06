@@ -28,8 +28,6 @@ export function RewardsTabNav({ active, onChange }: Props) {
   // scrollbar and tabs cut at both edges (2026-11-19: "Setti", "ladder").
   const wide = useMediaQuery('(min-width: 640px)', true)
 
-  
-
   if (!wide) {
     return (
       <SegmentedControl<RewardsTabId> appearance="tabs"

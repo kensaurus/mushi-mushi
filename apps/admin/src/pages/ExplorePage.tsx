@@ -840,7 +840,7 @@ export function ExplorePage() {
   const mapViewToggles =
     loading || exploreQuery.isValidating ? (
       <div className="flex items-center gap-2">
-        
+
         {(loading || exploreQuery.isValidating) && (
           <SignalChip tone="info" className="animate-pulse font-normal">
             Loading…
@@ -1022,7 +1022,7 @@ export function ExplorePage() {
           'Overview for posture. Graph/Layers for the map. Search for plain-English lookup. Index tab when debugging sweeper errors.'
         }
       >
-        
+
         {projectId && <CopyRepoDigestButton projectId={projectId} fill />}
       </PageHeaderBar>
 
@@ -1037,7 +1037,7 @@ export function ExplorePage() {
                 onRefresh={reloadAll}
                 refreshing={statsValidating || loading}
                 plainBanner={true}
-                hideCounts={(activeTab === 'overview')}
+                hideCounts={activeTab === 'overview'}
                 // Phones on a map view: one line, so the canvas starts higher.
                 compact={narrow && isMapView(activeTab)}
               />
@@ -1055,60 +1055,58 @@ export function ExplorePage() {
         ]}
       />
 
-      {(
-        <div className="space-y-2 min-w-0">
-          <SegmentedControl<ExplorePrimaryTabId> appearance="tabs"
+      <div className="space-y-2 min-w-0">
+        <SegmentedControl<ExplorePrimaryTabId> appearance="tabs"
+          size="sm"
+          scrollable
+          ariaLabel="Explore sections"
+          value={primaryTab}
+          options={primaryTabOptions}
+          onChange={setPrimaryTab}
+          className="w-full sm:w-auto"
+        />
+        {primaryTab === 'understand' && isUnderstandView(activeTab) && (
+          <SegmentedControl<ExploreUnderstandView>
             size="sm"
             scrollable
-            ariaLabel="Explore sections"
-            value={primaryTab}
-            options={primaryTabOptions}
-            onChange={setPrimaryTab}
-            className="w-full sm:w-auto"
+            ariaLabel="Understand views"
+            value={activeTab}
+            options={understandViewOptions}
+            onChange={setActiveTab}
+            className={INNER_TABS}
           />
-          {primaryTab === 'understand' && isUnderstandView(activeTab) && (
-            <SegmentedControl<ExploreUnderstandView>
+        )}
+        {primaryTab === 'map' && isMapView(activeTab) && (
+          // Views and Files / Symbols on one row: two levels of control, not three bars (round 3).
+          <div className="flex flex-wrap items-center gap-2" data-testid="explore-map-controls">
+            <SegmentedControl<ExploreMapView>
               size="sm"
               scrollable
-              ariaLabel="Understand views"
+              ariaLabel="Map views"
               value={activeTab}
-              options={understandViewOptions}
+              options={mapViewOptions}
               onChange={setActiveTab}
               className={INNER_TABS}
             />
-          )}
-          {primaryTab === 'map' && isMapView(activeTab) && (
-            // Views and Files / Symbols on one row: two levels of control, not three bars (round 3).
-            <div className="flex flex-wrap items-center gap-2" data-testid="explore-map-controls">
-              <SegmentedControl<ExploreMapView>
+            {(activeTab === 'graph' || activeTab === 'layers') && (
+              <SegmentedControl
                 size="sm"
-                scrollable
-                ariaLabel="Map views"
-                value={activeTab}
-                options={mapViewOptions}
-                onChange={setActiveTab}
-                className={INNER_TABS}
+                ariaLabel="Show files or symbols"
+                value={density}
+                onChange={(v) => setDensity(v as DensityMode)}
+                options={[
+                  { id: 'files', label: 'Files' },
+                  { id: 'symbols', label: 'Symbols' },
+                ]}
               />
-              {(activeTab === 'graph' || activeTab === 'layers') && (
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel="Show files or symbols"
-                  value={density}
-                  onChange={(v) => setDensity(v as DensityMode)}
-                  options={[
-                    { id: 'files', label: 'Files' },
-                    { id: 'symbols', label: 'Symbols' },
-                  ]}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Indexing off or empty: the banner above names the one next step. Four tiles of
           "0 / Not checked / Not checked / 0" under it said nothing more (audit 2026-11-21). */}
-      {(activeTab === 'overview') && !indexOffOrEmpty && (
+      {activeTab === 'overview' && !indexOffOrEmpty && (
       // One level of box: the four tiles under a plain heading, not tiles in a card; no second time
       // beside the status's "indexed 14 hours ago" (round 3).
       <section aria-label="Code map at a glance" data-testid="explore-snapshot">
@@ -1154,7 +1152,7 @@ export function ExplorePage() {
 
       {activeTab === 'overview' && (
         <>
-          
+
         </>
       )}
 

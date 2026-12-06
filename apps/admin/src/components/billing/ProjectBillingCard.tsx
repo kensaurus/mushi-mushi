@@ -142,9 +142,6 @@ export function ProjectBillingCard({
               </SignalChip>
             )}
           </div>
-          {/* The team meters above already say when the quota resets: the
-              period end showed a third time here (review 2026-11-18). */}
-          
           <p className="mt-1 text-2xs text-fg-muted">
             Team plan: it covers every app in this team, and the diagnoses and spend cap are shared.
           </p>

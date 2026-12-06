@@ -270,7 +270,6 @@ export function BillingPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Billing'}
         projectScope={stats.projectName ?? activeProject?.project_name}
-
         helpTitle={copy?.help?.title ?? 'About Billing'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -287,9 +286,7 @@ export function BillingPage() {
           copy?.help?.howToUse ??
           'Overview shows your project card with usage + invoices. Plans compares tiers. Support opens a ticket. Upgrade starts Stripe Checkout; Manage opens the customer portal.'
         }
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -338,24 +335,15 @@ export function BillingPage() {
         />
       )}
 
-      {(
-      // The same tab strip as the Team views above and AI spend.
       <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Billing sections"
-        size="sm"
-        // The page stack is a flex column, which stretched the strip full width (2026-11-19).
-        className="self-start"
-      />
-      )}
-
-      
-
-      
-
-      
+      value={activeTab}
+      onChange={setActiveTab}
+      options={tabOptions}
+      ariaLabel="Billing sections"
+      size="sm"
+      // The page stack is a flex column, which stretched the strip full width (2026-11-19).
+      className="self-start"
+    />
 
       <div
         role="tabpanel"

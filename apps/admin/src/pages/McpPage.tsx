@@ -223,7 +223,6 @@ export function McpPage() {
     }
   }
 
-
   // An account key that reaches this app is a key the editor can use.
   const hasReadKey = stats.mcpReadKeyCount > 0 || Boolean(accountKey)
   const hasWriteKey = stats.mcpWriteKeyCount > 0 || Boolean(accountKey?.scopes.includes('mcp:write'))
@@ -322,7 +321,7 @@ export function McpPage() {
           '1. On Connect, pick your editor and press Connect (it makes the key). 2. Or copy the snippet on Setup. 3. Restart your editor. 4. Ask "list mushi tools".'
         }
       >
-        
+
         <Btn size="sm" variant="ghost" onClick={reloadAll} loading={isValidating}>
           Refresh
         </Btn>
@@ -364,15 +363,13 @@ export function McpPage() {
         ]}
       />
 
-      {(
       <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setTab}
-        options={tabOptions}
-        ariaLabel="MCP sections"
-        size="sm"
-      />
-      )}
+      value={activeTab}
+      onChange={setTab}
+      options={tabOptions}
+      ariaLabel="MCP sections"
+      size="sm"
+    />
 
       {activeTab === 'overview' && (
         <McpOverviewPanel
@@ -386,7 +383,6 @@ export function McpPage() {
 
       {activeTab !== 'overview' && (
       <Section title={activeTab === 'setup' ? 'Agent setup' : activeTab === 'catalog' ? 'Tool catalog' : 'Agent examples'}>
-        
 
         {activeTab === 'setup' && (
           <McpSetupPanel

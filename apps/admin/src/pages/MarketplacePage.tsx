@@ -532,7 +532,6 @@ export function MarketplacePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Plugins'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About plugins'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -549,9 +548,7 @@ export function MarketplacePage() {
           copy?.help?.howToUse ??
           'Pick a plugin on Browse, paste your HTTPS webhook URL, and Mushi Mushi stores the signing secret in Vault. Send a test event from Installed to verify delivery.'
         }
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[

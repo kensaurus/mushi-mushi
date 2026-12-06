@@ -9,7 +9,6 @@ import { Tooltip } from './misc';
 import { Modal } from '../Modal';
 import { CHIP_TONE } from '../../lib/chipTone'
 
-
 /* ── RelativeTime (humanised time + ISO tooltip) ────────────────────────── */
 
 const RTF = typeof Intl !== 'undefined' ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' }) : null
@@ -70,7 +69,6 @@ export function MiniInlineBar({
     </div>
   )
 }
-
 
 /* ── RecommendedAction (status-aware suggestion card) ──────────────────── */
 
@@ -166,7 +164,6 @@ function RecommendedActionCtaEl({ cta, describedBy }: { cta: RecommendedActionCt
     </button>
   )
 }
-
 
 const INLINE_ACTION_TONES: Record<NonNullable<RecommendedActionInlineAction['tone']>, string> = {
   primary: 'bg-brand text-brand-fg hover:bg-brand-hover',

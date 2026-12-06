@@ -41,7 +41,6 @@ export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } 
   // every page load. No new BE work — just a second consumer.
   const dashboardQuery = usePageData<DashboardData>('/v1/admin/dashboard')
 
-  
   // Keep the banner's box while its data loads: inserting it after first
   // paint pushed the filters and the list down (the largest layout shift on
   // /reports, mushi-ux audit 2026-10-24). It still collapses in the rare

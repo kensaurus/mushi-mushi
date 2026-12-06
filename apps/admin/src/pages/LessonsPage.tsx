@@ -895,7 +895,6 @@ export function LessonsPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Lessons'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About Lessons'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Rules learned from bugs that keep coming back: once 3 or more reports share one cause, Mushi Mushi suggests a rule, and a promoted rule guides every new diagnosis and fix.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -904,9 +903,7 @@ export function LessonsPage() {
           'Export active lessons to .mushi/lessons.json for offline CI use',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Promote a recurring pattern to turn its suggested rule into a rule in use. Retire a rule that no longer applies, or run mushi sync-lessons to copy the rules into your repo.'}
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -944,15 +941,13 @@ export function LessonsPage() {
         ]}
       />
 
-      {(
       <SegmentedControl<LessonsTabId> appearance="tabs"
-        size="sm"
-        ariaLabel="Lessons sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      ariaLabel="Lessons sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
       {activeTab === 'clusters' && <ClustersTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}

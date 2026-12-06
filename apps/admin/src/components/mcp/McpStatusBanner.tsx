@@ -140,7 +140,6 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
     )
   }
 
-
   if (priority === 'never_connected') {
     return (
       <StatusBannerShell

@@ -1003,9 +1003,6 @@ export function FixesPage() {
         />
       )}
 
-      {/* Quick mode has no snapshot strip, so the KPI row stands in for it. */}
-      
-
       {/* Ready to merge: actions, so they sit above the list, and only when there are any. */}
       {fixes.length > 0 && (
         <FixesReadyToMerge
@@ -1141,7 +1138,7 @@ export function FixesPage() {
               The tab counts cover the {fixes.length} newest attempts shown here, not all {fixesTotal}.
             </p>
           )}
-          {(statusBucket === 'failed') && (
+          {statusBucket === 'failed' && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
           )}
           {(() => {

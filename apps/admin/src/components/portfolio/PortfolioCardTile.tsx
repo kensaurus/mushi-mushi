@@ -111,8 +111,6 @@ export function PortfolioCardTile({ card, favicon }: Props) {
           </Link>
         )}
 
-        
-
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-edge pt-2 text-2xs text-fg-muted">
           {APP_LINKS.map((l) => (
             <Link key={l.to} to={link(l.to)} onClick={open} className="hover:text-fg hover:underline">

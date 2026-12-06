@@ -148,13 +148,11 @@ export function FixesTable({
   )
   return (
     <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised/30">
-      {(
-        <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
-          <span className="text-2xs text-fg-muted">
-            {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
-          </span>
-        </div>
-      )}
+      <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
+        <span className="text-2xs text-fg-muted">
+          {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
+        </span>
+      </div>
       {phone ? (
         <ul className="divide-y divide-edge-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
           {fixes.slice(0, drawn).map((fix, idx) => (
@@ -177,8 +175,7 @@ export function FixesTable({
               <col className={FIXES_TABLE_COL.stripe} />
               <col className={FIXES_TABLE_COL.status} />
               <col className={FIXES_TABLE_COL.report} />
-              
-              
+
               <col className={FIXES_TABLE_COL.started} />
               <col className={FIXES_TABLE_COL.action} />
             </colgroup>
@@ -187,8 +184,7 @@ export function FixesTable({
                 <th scope="col" className={`${FIXES_TABLE_COL.stripe} p-0`} aria-label="Status stripe" />
                 <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
                 <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
-                
-                
+
                 <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
                 <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
                   {actionLabels?.nextStepHeader ?? 'Actions'}

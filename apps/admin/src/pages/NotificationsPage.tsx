@@ -260,7 +260,7 @@ export function NotificationsPage() {
           'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
         }
       >
-        
+
         {/* Refresh, filters and Mark all read work in every mode: the page
             help tells everyone to filter the Inbox. */}
         <Btn variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
@@ -299,16 +299,14 @@ export function NotificationsPage() {
       />
 
       {/* Tabs above the summary: they sat under the funnel, so the page read as content first, then its own tabs. */}
-      {(
       <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setTab}
-        options={tabOptions}
-        ariaLabel="Notification sections"
-        size="sm"
-        scrollable
-      />
-      )}
+      value={activeTab}
+      onChange={setTab}
+      options={tabOptions}
+      ariaLabel="Notification sections"
+      size="sm"
+      scrollable
+    />
 
       {stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 && activeTab === 'overview' ? (
         <ReporterUpdateFunnel

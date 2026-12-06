@@ -122,7 +122,6 @@ export function ResearchPage() {
 
   const sessions = historyData?.sessions ?? []
 
-
   const reloadAll = useCallback(() => {
     reloadStats()
     loadHistory()
@@ -290,7 +289,6 @@ export function ResearchPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Research'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About web research'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Search the web while reviewing a bug — look up release notes, Stack Overflow threads, or vendor changelogs and pin the result to a specific report.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -299,22 +297,18 @@ export function ResearchPage() {
           'Check if a third-party library shipped a fix in the last 24 hours',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Press Enter to search. Pick a recent report (or paste its id) on any snippet and click Attach evidence.'}
-      >
-        
-      </PageHeaderBar>
+      />
 
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
-      {(
       <SegmentedControl<ResearchTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Research sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Research sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       <PagePosture
         slots={[

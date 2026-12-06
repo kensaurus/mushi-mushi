@@ -676,18 +676,16 @@ export function GraphPage() {
       {/* The clusters as a named list first; the map below is the second view (journeys 2026-10-27). */}
       {activeTab !== 'backend' && <BugClusterList />}
 
-      {(
-        <SegmentedControl<GraphTabId> appearance="tabs"
-          size="sm"
-          scrollable
-          ariaLabel="Graph sections"
-          value={activeTab}
-          options={tabOptions}
-          onChange={setActiveTab}
-        />
-      )}
+      <SegmentedControl<GraphTabId> appearance="tabs"
+        size="sm"
+        scrollable
+        ariaLabel="Graph sections"
+        value={activeTab}
+        options={tabOptions}
+        onChange={setActiveTab}
+      />
 
-      {(activeTab === 'overview') && (
+      {activeTab === 'overview' && (
       <Section title={copy?.sections?.snapshot ?? 'GRAPH SNAPSHOT'} freshness={{ at: statsFetchedAt, isValidating: statsValidating }}>
         <SnapshotSectionHint text={activeTabMeta.description} />
         {snapshotPlan.tiles.length > 0 ? (
@@ -745,7 +743,7 @@ export function GraphPage() {
 
       {activeTab === 'overview' && (
         <>
-          
+
         </>
       )}
 

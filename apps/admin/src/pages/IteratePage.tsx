@@ -285,7 +285,6 @@ export function IteratePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Improvement runs'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About improvement runs'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -302,9 +301,7 @@ export function IteratePage() {
           copy?.help?.howToUse ??
           'Queue a run on New Run. Click Trigger on queued rows in Runs. Open a run for score timeline and critique export.'
         }
-      >
-        
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
