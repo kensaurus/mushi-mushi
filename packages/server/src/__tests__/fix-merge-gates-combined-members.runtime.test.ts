@@ -1,5 +1,5 @@
 /**
- * Runs migration 20261208180000 on PGlite: each "Fix selected together" member
+ * Runs migration 20261209200000 on PGlite: each "Fix selected together" member
  * without a merge row gets its lead's newest merge row (the 72 h watch finds a
  * merge by merge_sha). A member already watched, a lead, a single fix and a
  * lead never merged are left alone. Idempotent, a no-op without the tables, and
@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261208180000_fix_merge_gates_combined_members.sql'), 'utf8')
+const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261209200000_fix_merge_gates_combined_members.sql'), 'utf8')
 const ROLLBACK = /-- Rollback[^\n]*\n((?:--(?! =)[^\n]*\n)+)/.exec(MIGRATION)![1]!.split('\n').map((l) => l.replace(/^--\s?/, '')).join('\n')
 
 const P = '00000000-0000-0000-0000-0000000000a1'
@@ -46,7 +46,7 @@ const rowsOf = async (attempt: string) =>
   (await db.query<{ head_sha: string; merge_sha: string | null; report_id: string; gates: unknown; passed: boolean }>(
     `select head_sha, merge_sha, report_id, gates, passed from public.fix_merge_gates where fix_attempt_id = '${attempt}' order by created_at`)).rows
 
-describe('migration 20261208180000', () => {
+describe('migration 20261209200000', () => {
   it("gives each unwatched member its lead's newest merge row, and nothing else; a second run changes nothing", async () => {
     await db.exec(MIGRATION)
     await db.exec(MIGRATION)

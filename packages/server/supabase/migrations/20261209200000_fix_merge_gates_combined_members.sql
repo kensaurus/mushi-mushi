@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261208180000_fix_merge_gates_combined_members
+-- Migration: 20261209200000_fix_merge_gates_combined_members
 -- Purpose:   S-D fold watch (lead, 2026-12-06). The 72 h regression watch finds
 --            a merge by fix_merge_gates.merge_sha. A "Fix selected together"
 --            member (fix_attempts.combined_into = its lead, ADR 0111) mirrors
@@ -14,12 +14,12 @@
 --
 -- Verify:
 --   select count(*) from public.fix_merge_gates
---    where auto_merge_detail = 'watch row copied from its combined fix lead (20261208180000)';
+--    where auto_merge_detail = 'watch row copied from its combined fix lead (20261209200000)';
 --   -- 56 on 2026-12-06 (fewer if members were recorded by the new code first)
 --
 -- Rollback (removes only the copied rows):
 --   delete from public.fix_merge_gates
---    where auto_merge_detail = 'watch row copied from its combined fix lead (20261208180000)'
+--    where auto_merge_detail = 'watch row copied from its combined fix lead (20261209200000)'
 --      and gates = '[]'::jsonb and passed = false;
 -- =============================================================================
 
@@ -31,7 +31,7 @@ begin
   insert into public.fix_merge_gates
     (fix_attempt_id, project_id, report_id, repo, pr_number, head_sha, gates, passed, merged_at, merge_sha, auto_merge_detail, evaluated_at)
   select m.id, m.project_id, m.report_id, lg.repo, lg.pr_number, lg.head_sha, '[]'::jsonb, false, lg.merged_at, lg.merge_sha,
-         'watch row copied from its combined fix lead (20261208180000)', now()
+         'watch row copied from its combined fix lead (20261209200000)', now()
     from public.fix_attempts m
     join lateral (
       select g.repo, g.pr_number, g.head_sha, g.merged_at, g.merge_sha
