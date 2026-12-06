@@ -72,6 +72,31 @@
       ]
     },
     {
+      "id": "2026-12-08-revoked-key-and-partial-code-map",
+      "date": "2026-12-08",
+      "title": "A revoked key keeps its reports, and a partial code map says so",
+      "summary": "A report sent while an app still has a revoked or changed key now waits on the device and is sent once the key is fixed, and Home says a revoked key is still in use. The code map says how much of the repository it covers and reads partial, never ready, until it covers it.",
+      "upgrade": {
+        "change": "Everyone: the report widget (web SDK) kept nothing when the server refused a revoked key and called it a quota or billing problem. Now the reporter reads that the app's key was revoked or changed and that the report is saved; the report waits in the offline queue and is retried with a growing wait. Home's SDK light and the setup checklist say \"A revoked key is still in use\" instead of \"never used\". The code map reads \"Partly indexed: N of M code files\" until a sweep has covered the repository, and a fix that found nothing to change names the same gap.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To clear the revoked-key line, put the new key in your app and deploy it; the line goes once the new key checks in."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Widget: a revoked or changed key no longer drops reports or blames billing; they wait on the device and are sent when the key is fixed."
+        },
+        {
+          "tone": "fix",
+          "text": "Home: \"A revoked key is still in use\" when your app keeps sending a key you replaced."
+        },
+        {
+          "tone": "fix",
+          "text": "Code map: \"Partly indexed: 41 of 372 code files, no front end\" instead of \"ready\"; a fix that could not find the code says how much was indexed."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-pr-check-guards",
       "date": "2026-12-08",
       "title": "Mushi check reads migrations, tests and your API; fewer fixes wait on you",
