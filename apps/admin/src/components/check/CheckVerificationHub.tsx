@@ -48,7 +48,7 @@ export function CheckVerificationHub() {
     <div className="space-y-4" data-testid="mushi-check-verification-hub">
       <PageHeaderBar
         title="Verification hub"
-        description="Pick a lane — Your app, Builds & tests (CI) or Mushi Mushi itself. Beginner mode shows Scheduled tests and Triage grading in the sidebar; everything else lives here."
+        description="Your app's tests, your builds and CI, and Mushi Mushi's own health, in one place."
         helpTitle="About verification"
         helpWhatIsIt="A grouped index of the 4 · Verify tools, so you can prove a fix works before you ship it without scanning a long flat list."
         helpUseCases={[

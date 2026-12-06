@@ -218,7 +218,7 @@ export function VoicePage() {
       <PageHeaderBar
         title="Voice reports"
         projectScope={projectName ?? undefined}
-        description="Talk a bug or a fix request; confirm the transcript; the draft PR comes back to this phone."
+        description="Say a bug or a fix request, confirm the words, and get the draft PR on this phone."
         helpTitle={HELP.title}
         helpWhatIsIt={HELP.whatIsIt}
         helpUseCases={HELP.useCases}

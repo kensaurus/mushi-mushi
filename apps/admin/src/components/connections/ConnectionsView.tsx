@@ -160,7 +160,7 @@ export function ConnectionsView() {
     <section className={PAGE_CONTENT_STACK} data-testid="connections-view">
       <PageHeaderBar
         title="Connections"
-        purpose="Each app's GitHub, Sentry, fix agent and Screens. Every problem has one button that fixes it."
+        purpose="Each app's GitHub, Sentry, fix agent and Screens, with one button per problem."
         showCopyLink={false}
       >
         <Btn size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
