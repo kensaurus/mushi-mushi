@@ -2,13 +2,13 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-06 · **1009** routes.
+> Generated: 2026-12-06 · **1011** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 265 |
+| `adminOrApiKey` | 267 |
 | `apiKeyAuth` | 60 |
 | `docsTokenOrJwt` | 3 |
 | `jwtAuth` | 535 |
@@ -454,6 +454,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
+| PUT | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | POST | `/v1/admin/projects/:id/fixes/dry-run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | POST | `/v1/admin/projects/:id/fixes/redo` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
 | POST | `/v1/admin/projects/:id/fixes/together` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
