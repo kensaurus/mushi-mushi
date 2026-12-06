@@ -146,6 +146,18 @@ describe('mushi work: branch, prompt and PR', () => {
     expect(prompt).toContain('## Most likely cause')
   })
 
+  it("adds the reporter's full text when an older server's packet carries only the clipped summary", () => {
+    const description = `${'The chart labels overlap on a narrow screen. '.repeat(12)}Done when: every label is readable at 320 px.`
+    const packet = `# Fix this Mushi report: ${R1}\n\nWhat broke: The chart labels overlap on a narrow…`
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 'The chart labels overlap on a narrow…', fixPacket: packet, description, earlier: '', baseRef: 'origin/main' })
+    expect(prompt).toContain('Done when: every label is readable at 320 px.')
+    expect(prompt.split('What the reporter wrote:')).toHaveLength(2)
+    // A packet from a current server already holds it: not added twice.
+    const current = `${packet}\n\nWhat the reporter wrote:\n${description}`
+    const again = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: current, description, earlier: '', baseRef: 'origin/main' })
+    expect(again.split('What the reporter wrote:')).toHaveLength(2)
+  })
+
   it('falls back to the report fields when Mushi has no fix packet', () => {
     const prompt = buildLocalPrompt({ reportId: R1, summary: 'Y axis shows 12.3', fixPacket: null, rootCause: 'linear ticks', reproductionSteps: ['open Home'], earlier: '', baseRef: 'origin/main' })
     expect(prompt).toContain('Summary: Y axis shows 12.3')

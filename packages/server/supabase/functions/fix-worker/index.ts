@@ -2822,7 +2822,7 @@ async function automaticFixGateVerdict(
 
   const { data: attempts, error: attemptsErr } = await db
     .from('fix_attempts')
-    .select('status, failure_category, error, pr_url, pr_state, merged_at, shipped_at')
+    .select('status, failure_category, error, pr_url, pr_state, merged_at, shipped_at, created_at')
     .eq('project_id', projectId)
     .eq('report_id', reportId)
     .order('created_at', { ascending: false })

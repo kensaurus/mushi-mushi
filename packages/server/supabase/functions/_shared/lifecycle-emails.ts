@@ -27,6 +27,7 @@
  * links the other apps. The only images are those apps' own kensaur.us PNG
  * icons; nothing is a tracking pixel.
  */
+import { isActivationCandidate, type ActivationCandidateRow } from './activation.ts'
 import { renderMail, type MailBlock } from './kensaurus-spine/mail.ts'
 
 export const LIFECYCLE_EMAIL_KEYS = ['day0_welcome', 'day2_nudge', 'day7_stalled', 'day7_activated'] as const
@@ -34,11 +35,37 @@ export type LifecycleEmailKey = (typeof LIFECYCLE_EMAIL_KEYS)[number]
 
 const HOUR_MS = 60 * 60 * 1000
 
+/** A report row as the lifecycle tick reads it: the funnel's candidate fields plus its project. */
+export interface LifecycleReportRow extends ActivationCandidateRow {
+  project_id: string
+}
+
+/**
+ * Real reports per project owner, by the funnel's own rule (activation.ts
+ * isActivationCandidate): an end-user source, not a fixture or hand-filed
+ * report, not from a local dev URL or a tool (`cli://wizard`). Before
+ * 2026-12-06 this only dropped fixture sources, so a localhost test bug or
+ * the CLI wizard's test report sent "day7_activated" to people who never
+ * activated.
+ */
+export function realReportsByOwner(
+  rows: readonly LifecycleReportRow[],
+  ownerByProject: ReadonlyMap<string, string>,
+): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const r of rows) {
+    const owner = ownerByProject.get(r.project_id)
+    if (!owner || !isActivationCandidate(r)) continue
+    out.set(owner, (out.get(owner) ?? 0) + 1)
+  }
+  return out
+}
+
 export interface LifecycleCandidate {
   /** auth.users.email_confirmed_at */
   confirmedAt: Date
   now: Date
-  /** Reports on the user's owned projects excluding test/seed sources. */
+  /** Reports on the user's owned projects that count as real (realReportsByOwner). */
   realReports: number
   /** setup_funnel_events mcp_setup_done exists for this user. */
   mcpSetupDone: boolean

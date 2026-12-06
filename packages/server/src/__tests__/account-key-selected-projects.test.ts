@@ -227,3 +227,45 @@ describe('organization-wide routes (portfolioAccess) for narrowed account keys',
     expect((out as { projectIds: string[] }).projectIds.sort()).toEqual([P_MEMBER, P_OWNED, P_TEAM_2].sort())
   })
 })
+
+// 2026-12-06: get_report_detail answered a bare "Report not found" for a real
+// report in another of the caller's projects. The 404 now says what to do,
+// without telling a caller about a project it cannot open.
+describe('the 404 a report read answers (reportNotFoundResponse)', () => {
+  type Out = { status: number; body: { ok: boolean; error: { code: string; message: string; projectId?: string } } }
+  const P_STRANGER = '1000000e-0000-4000-8000-000000000000'
+  const notFound = async (c: ReturnType<typeof ctx>, reportProjectId: string | null, limited = false) => {
+    const run = () => shared.reportNotFoundResponse(c as never, db() as never, OWNER, reportProjectId)
+    return (limited ? await inLimit(run) : await run()) as unknown as Out
+  }
+
+  it('names the other project when the request named a different one the caller can reach', async () => {
+    const out = await notFound(ctx({ vars: accountKey, headers: { 'X-Mushi-Project-Id': P_OWNED } }), P_MEMBER)
+    expect(out.status).toBe(404)
+    expect(out.body.error.code).toBe('REPORT_IN_OTHER_PROJECT')
+    expect(out.body.error.projectId).toBe(P_MEMBER)
+    expect(out.body.error.message).toContain(`projectId ${P_MEMBER}`)
+  })
+
+  it('says nothing about a project the caller cannot reach', async () => {
+    const out = await notFound(ctx({ vars: accountKey, headers: { 'X-Mushi-Project-Id': P_OWNED } }), P_STRANGER)
+    expect(out.body.error).toEqual({ code: 'NOT_FOUND', message: 'Report not found' })
+  })
+
+  it('a limited connection says its search covered only its projects, the same whether the report exists or not', async () => {
+    const limitedPinned = () => ctx({ vars: limitedKey, headers: { 'X-Mushi-Project-Id': P_MEMBER } })
+    const outside = await notFound(limitedPinned(), P_OWNED, true)
+    const missing = await notFound(limitedPinned(), null, true)
+    expect(outside.body.error.code).toBe('NOT_FOUND')
+    expect(outside.body.error.message).toContain('the 1 project this connection was given')
+    expect(outside.body.error.projectId).toBeUndefined()
+    expect(missing.body.error).toEqual(outside.body.error)
+  })
+
+  it('a project key and a console session keep the plain answer', async () => {
+    for (const vars of [{ authMethod: 'apiKey', isOrgScopedKey: false, projectId: P_OWNED }, { authMethod: 'jwt' }]) {
+      const out = await notFound(ctx({ vars, headers: { 'X-Mushi-Project-Id': P_OWNED } }), P_MEMBER)
+      expect(out.body.error).toEqual({ code: 'NOT_FOUND', message: 'Report not found' })
+    }
+  })
+})

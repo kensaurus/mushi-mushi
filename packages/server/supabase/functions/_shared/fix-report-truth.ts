@@ -65,6 +65,8 @@ export interface TruthAttempt {
    * moment ago (bug-state.ts, P-SBC5).
    */
   updated_at?: string | null
+  /** A combined fix (ADR 0111): the lead attempt that owns the pull request; null on the lead. */
+  combined_into?: string | null
 }
 
 export interface TruthReport {

@@ -393,6 +393,33 @@ export async function apiFetchMutate<T>(
 /** Deadline for a console read; the slowest healthy route measured 4.5 s cold. */
 const GET_TIMEOUT_MS = 15_000
 
+/**
+ * Request bucket (server _shared/request-bucket-gate.ts, determinism T2): a 429 says how long
+ * to wait in Retry-After. Every request from this tab then waits that long (capped), and the
+ * refused request is sent once more after the wait. The server refused it in auth, before any
+ * route ran, so sending it again is safe for a write too.
+ */
+const MAX_RETRY_AFTER_MS = 30_000
+let slowDownUntil = 0
+
+function retryAfterMs(res: Response): number {
+  const s = Number(res.headers.get('Retry-After'))
+  return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, MAX_RETRY_AFTER_MS) : 5_000
+}
+
+function waitOutSlowDown(signal: AbortSignal | undefined): Promise<void> {
+  const ms = slowDownUntil - Date.now()
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const t = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t)
+      reject(signal.reason)
+    }, { once: true })
+  })
+}
+
 async function doFetch<T>(
   path: string,
   options: ApiFetchOptions<T> | undefined,
@@ -426,7 +453,9 @@ async function doFetch<T>(
     // its own timeout had even started.
     const deadline = options?.signal ?? (method === 'GET' ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined)
     let res: Response | null = null
+    let retried429 = false
     for (let attempt = 0; attempt < 2; attempt++) {
+      await waitOutSlowDown(deadline)
       const token = await withDeadline(getAccessToken(attempt > 0), deadline)
       res = await fetch(url, {
         ...options,
@@ -445,6 +474,14 @@ async function doFetch<T>(
           ...options?.headers,
         },
       })
+      if (res.status === 429) {
+        slowDownUntil = Math.max(slowDownUntil, Date.now() + retryAfterMs(res))
+        debugWarn('api', `${method} ${path} → 429, waiting before one more try`)
+        if (retried429) break
+        retried429 = true
+        attempt-- // the same attempt again, after the wait at the top of the loop
+        continue
+      }
       if (res.status !== 401 || attempt > 0) break
       const peek = await res.clone().text()
       if (!peek.includes('INVALID_TOKEN') && !peek.includes('MISSING_AUTH')) break

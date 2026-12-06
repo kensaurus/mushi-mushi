@@ -394,24 +394,45 @@ export function migrationVersion(nameOrVersion: string): string | null {
   return m ? m[1] : null
 }
 
-/** `migration_unapplied` (in the repo, not applied) and `migration_unknown_remote` (applied, not in the repo). */
+/** A migration's name without its version and extension ("add_notes" for "20261001000000_add_notes.sql"); null when none. */
+export function migrationNameStem(nameOrVersion: string): string | null {
+  const base = (nameOrVersion.split('/').pop() ?? nameOrVersion).trim().replace(/\.sql$/i, '')
+  const stem = base.replace(/^\d{3,}_?/, '').toLowerCase()
+  return stem.length >= 3 ? stem : null
+}
+
+/**
+ * `migration_unapplied` (in the repo, not applied) and `migration_unknown_remote` (applied, not in the
+ * repo). `applied` entries are "<version>" or "<version>_<name>". A file counts as applied when its
+ * version OR its name is in the ledger: the Supabase MCP and Management API stamp their own version
+ * when they apply a file, so a version-only match called every such file unapplied.
+ */
 export function schemaMigrationDrift(input: { declared: readonly string[]; applied: readonly string[] }): DriftFinding[] {
   const out: DriftFinding[] = []
-  const applied = new Set(input.applied.map(migrationVersion).filter((v): v is string => Boolean(v)))
+  const applied = input.applied
+    .map((a) => ({ v: migrationVersion(a), stem: migrationNameStem(a) }))
+    .filter((a): a is { v: string; stem: string | null } => Boolean(a.v))
+  const appliedVersions = new Set(applied.map((a) => a.v))
+  const appliedStems = new Set(applied.map((a) => a.stem).filter((x): x is string => Boolean(x)))
   const declaredByVersion = new Map<string, string>()
+  const declaredStems = new Set<string>()
   for (const f of input.declared) {
     const v = migrationVersion(f)
-    if (v) declaredByVersion.set(v, f)
+    if (!v) continue
+    declaredByVersion.set(v, f)
+    const stem = migrationNameStem(f)
+    if (stem) declaredStems.add(stem)
   }
   for (const [v, file] of [...declaredByVersion].sort(([a], [b]) => a.localeCompare(b))) {
-    if (applied.has(v)) continue
+    const stem = migrationNameStem(file)
+    if (appliedVersions.has(v) || (stem && appliedStems.has(stem))) continue
     out.push({
       gate: 'schema_drift', ruleId: 'migration_unapplied', severity: 'error', filePath: file,
       message: `The migration ${file.split('/').pop()} is in the repo but was never applied to the database. Code that needs it will fail, often as a 404 that looks like a UI bug.`,
       suggestedFix: { kind: 'command', text: 'supabase db push' },
     })
   }
-  const remoteOnly = [...applied].filter((v) => !declaredByVersion.has(v)).sort()
+  const remoteOnly = [...new Set(applied.filter((a) => !declaredByVersion.has(a.v) && !(a.stem && declaredStems.has(a.stem))).map((a) => a.v))].sort()
   if (remoteOnly.length > 0) {
     out.push({
       gate: 'schema_drift', ruleId: 'migration_unknown_remote', severity: 'warn',

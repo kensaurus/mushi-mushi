@@ -120,6 +120,7 @@ import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, regis
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
+import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
@@ -250,7 +251,7 @@ interface ClaimRow {
 const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail, combined_into'
 const REPORT_DETAIL_COLUMNS =
   'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, screenshot_url, bug_ontology_tags, created_at'
-const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at'
+const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at, failure_category'
 
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
 async function ownLane(db: Db, c: Ctx, laneId: string): Promise<{ lane: LaneRow; host: HostRow } | Refusal> {
@@ -587,8 +588,10 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   queuedReports = queuedReports.filter((r) => free(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []))
   const queuedIds = new Set(queuedReports.map((r) => r.id))
   const busyGroups = await busyReportGroups(db, ranked, queuedReports, (id) => !free(id) || hasLiveAttempt(attempts.get(id) ?? []))
+  // The agent gave the same no-PR answer twice in a row: a person decides now
+  // (repeated-verdict.ts). A person can still queue it; the queue is theirs.
   const rest = onePerGroup(
-    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !looping.has(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now)),
+    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !looping.has(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now) && !repeatedAgentVerdict(attempts.get(r.id) ?? [])),
     busyGroups,
   )
   return [...queuedReports.map((r) => ({ ...r, fromQueue: true })), ...rest.map((r) => ({ ...r, fromQueue: false }))]

@@ -45,10 +45,22 @@ describe('time-to-first-diagnosis skips test and seed reports', () => {
   })
 
   it('lifecycle emails count activation with the same set, so hand-filed reports never mark an account activated', async () => {
+    // Since 2026-12-06 the tick counts with the funnel's activation rule
+    // (realReportsByOwner -> activation.ts), which drops every one of these
+    // sources and also localhost / tool URLs.
     const lifecycle = readFileSync(resolve(functionsDir, 'lifecycle-emails/index.ts'), 'utf-8')
-    expect(lifecycle).toContain("import { NOT_FIRST_REPORT_SOURCES } from '../_shared/first-report.ts'")
-    expect(lifecycle).toMatch(/const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = NOT_FIRST_REPORT_SOURCES/)
+    expect(lifecycle).toContain('realReportsByOwner(')
     const { NOT_FIRST_REPORT_SOURCES } = await import('../../supabase/functions/_shared/first-report.ts')
     expect([...NOT_FIRST_REPORT_SOURCES].sort()).toEqual(['admin_file', 'admin_test_report', 'cli_wizard', 'mushi-marketing-seed', 'mushi_sample'])
+    const { realReportsByOwner } = await import('../../supabase/functions/_shared/lifecycle-emails.ts')
+    const owners = new Map([['p1', 'u1']])
+    const handFiled = [...NOT_FIRST_REPORT_SOURCES].map((source, i) => ({
+      id: `r${i}`,
+      project_id: 'p1',
+      source: 'widget',
+      custom_metadata: { source },
+      url: 'https://app.example.com/',
+    }))
+    expect(realReportsByOwner(handFiled, owners).get('u1') ?? 0).toBe(0)
   })
 })

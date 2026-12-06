@@ -587,8 +587,10 @@ describe('evaluateVerification', () => {
     const files = [file('src/a.ts', '@@\n+x'), file('package-lock.json', '@@\n+x')]
     expect(evaluateVerification(passing({ files })).gates[3].status).toBe('fail')
     expect(evaluateVerification(passing({ files, allowLockfiles: true })).gates[3].status).toBe('pass')
-    expect(isDependencyReport({ summary: 'Bump axios to fix CVE-2026-1234' })).toBe(true)
-    expect(isDependencyReport({ summary: 'Cart total is wrong' })).toBe(false)
+    expect(isDependencyReport({ source: 'library_modernizer' })).toBe(true)
+    expect(isDependencyReport({ source: 'security_advisory' })).toBe(true)
+    expect(isDependencyReport({ source: 'widget' })).toBe(false)
+    expect(isDependencyReport(null)).toBe(false)
   })
 })
 

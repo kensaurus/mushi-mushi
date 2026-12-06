@@ -1,6 +1,136 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-same-answer-twice",
+      "date": "2026-12-08",
+      "title": "Mushi stops re-running a fix the coding agent already answered twice",
+      "summary": "When the coding agent opens no pull request twice in a row with the same answer, Mushi no longer sends the bug to it again on its own. A run that stopped for the machine or the account does not count as a try. For early-access apps, a bug the agent found nothing to change in, or whose code lives in another repository, closes with the agent's notes kept.",
+      "upgrade": {
+        "change": "Every app: after two identical no-PR answers in a row, lanes and automatic cloud fixes skip the bug; it stays in Needs you, and you can still queue it or press Fix. Early-access apps only (release flag verdict_auto_close, \"Get Mushi changes first\"): a not_actionable or wrong_repo answer closes the bug, with the agent's notes as a fix event; other apps keep it in Needs you until the flag reaches everyone. needs_human never closes, and \"already fixed\" still needs proof.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: those answers wait in Needs you again. Reopen a closed bug to send it again."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes: the same \"needs a person\" answer no longer comes back every week. The bug says Mushi will not run it again on its own."
+        },
+        {
+          "tone": "fix",
+          "text": "Fixes: an account out of usage, a weekly limit or a reaped run no longer counts as a failed try."
+        },
+        {
+          "tone": "feature",
+          "text": "Fixes: when the agent says the change is already live, the bug offers Close as fixed with its notes as the evidence."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-needs-you-people-first",
+      "date": "2026-12-08",
+      "title": "Needs you puts serious bugs and people's reports first",
+      "summary": "Inside each group of Needs you, the more severe bug comes first, and at the same severity a report a person wrote comes before one a check or an agent filed. Mushi now records who wrote each new report.",
+      "upgrade": {
+        "change": "Needs you kept its groups (a pull request to review, then a failed fix, then a decision) but sorted inside each by newest first. It now sorts by severity, then a person's report before an automated one, then newest. Every row is still listed. New reports record who wrote them (an end user, a team member, an agent or a machine); reports filed by an agent with an API key no longer count as a person's.",
+        "default": "safer",
+        "turnOff": "There is no switch: the change only moves rows within a group, so nothing is hidden or decided differently."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes > Needs you: a critical bug a person reported weeks ago no longer sits under newer drafts from screen scores."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-needs-you-one-row-per-pr",
+      "date": "2026-12-08",
+      "title": "One row for a pull request that fixes several reports",
+      "summary": "For early-access apps, Fixes > Needs you shows a combined pull request once, as \"N fixes in this PR\", and counts it once.",
+      "upgrade": {
+        "change": "Early-access apps only (release flag needs_you_one_row_per_pr, \"Get Mushi changes first\"): the reports one combined pull request fixes are one Needs-you row, listed on it, and the Needs-you count counts the pull request once. The row sorts as its most severe report. Every other app keeps one row per report until the flag reaches everyone.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: Needs you shows one row per report again."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Fixes (early access): a pull request that fixes 5 reports is one Needs-you row, \"5 fixes in this PR\", not 5 rows."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-load-freeze-and-request-bucket",
+      "date": "2026-12-08",
+      "title": "A load freeze for test suites, and a brake on runaway request loops",
+      "summary": "The Mushi operator can freeze test suites and bulk runs against production from Health > Safety stops. The console now waits and retries once when the server asks it to slow down.",
+      "upgrade": {
+        "change": "Self-hosters: /health now also returns loadFreeze and dbMemory (null when unknown); status is unchanged. A per-caller request bucket ships off: PER_USER_REQUEST_BUCKET=log_only logs who would be slowed, enforce answers 429 with Retry-After. The e2e suite refuses a non-local target unless E2E_ALLOW_PROD=1 and /health says the load freeze is off and database memory is ok.",
+        "default": "unchanged",
+        "turnOff": "Leave PER_USER_REQUEST_BUCKET unset (off). The load freeze is off until the operator turns it on."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Health > Safety stops: the Mushi operator can turn on a load freeze, with a reason, so no test suite runs against production while the database is short of memory."
+        },
+        {
+          "tone": "fix",
+          "text": "The console waits the time the server asks for after \"too many requests\", tries once more, and says \"Too many requests: slowing down for a moment.\" if it still can't."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-fewer-false-alarms",
+      "date": "2026-12-08",
+      "title": "Fewer repeat holds and false alarms",
+      "summary": "Triage grading counts only disagreements that need you. Migrations applied by the Supabase MCP no longer read as never applied. For early-access apps, an override carries to a new commit that leaves the flagged lines alone, and a missing serve command is one setup step instead of a gap on every pull request.",
+      "upgrade": {
+        "change": "Everyone: the Triage grading badge, Review N and the Checks card count the last 14 days of wrong categories, overconfident diagnoses, noise and severities 2+ steps off; other disagreements stay in the weekly grade. Drift matches an applied migration by its name as well as its version. Early-access apps only (release flags override_carry_forward and setup_gap_off_pr, \"Get Mushi changes first\"): an override carries when every flagged line is byte-identical, and a pull request on an app with no serve command reads \"Screens: not set up for this app\" instead of Not checked. Other apps keep both as before.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: overrides stop carrying and the serve-command gap reads Not checked again on the next check."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Triage grading: the badge and Checks count only disagreements that need a person, in the last 14 days."
+        },
+        {
+          "tone": "fix",
+          "text": "Drift: a migration applied through the Supabase MCP or Management API (which stamp their own version) matches its repo file by name."
+        },
+        {
+          "tone": "feature",
+          "text": "Mushi check (early access): an override carries to a new commit whose flagged lines are unchanged, and says where it came from."
+        },
+        {
+          "tone": "feature",
+          "text": "Mushi check (early access): an app without a serve command sees one setup step, not a Not checked on every pull request."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-content-facts-date-stamps",
+      "date": "2026-12-08",
+      "title": "Mushi check lets a routine \"last updated\" date through",
+      "summary": "Import lines in content files are no longer read as copy. For early-access apps, a \"last updated\" date moved to the day of the pull request's latest commit is no longer held as a changed fact.",
+      "upgrade": {
+        "change": "Early-access apps only (release flag date_stamp_autopass, \"Get Mushi changes first\"): Content facts passes, and still lists, a change whose only fact is a lastUpdated, updatedAt or modified date moved to within a day of the latest commit, with nothing else on that line changed. Every other app holds it as before until the flag reaches everyone. Any other date, price or limit change holds everywhere, and so does a stamp when GitHub does not report the latest commit's date.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: the date stamp holds again on the next check."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Mushi check (early access): a \"last updated\" date bumped to the day of the latest commit shows as a passed Content facts item with the change listed, instead of a hold."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check: import and export-from lines in content files are code, so a renamed import is no longer a changed fact."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-close-reason-on-pr",
       "date": "2026-12-07",
       "title": "Closing a fix PR can say why on GitHub",

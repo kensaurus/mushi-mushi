@@ -2,6 +2,16 @@
 
 ## Against the live console (what CI runs)
 
+**Production guard (`prod-guard.ts`).** `playwright.config.ts` refuses to load,
+so no test starts, when any target URL (`SUPABASE_URL`, `VITE_SUPABASE_URL`,
+also from `apps/admin/.env`, `MUSHI_API_URL`, `MUSHI_API_ENDPOINT`,
+`MUSHI_ADMIN_URL`) is not on this machine, unless both hold:
+`E2E_ALLOW_PROD=1`, and the live `GET /health` answers `loadFreeze: false` and
+`dbMemory: "ok"`. The load freeze is set and lifted only by the Mushi operator in
+Health > Safety stops, with a reason. An unreachable `/health` refuses. A
+live run is then paced by `live-guard.ts`: at most 0.7 backend requests a second
+(`E2E_LIVE_RPS` can only go lower), 600 in total (`E2E_LIVE_BUDGET`).
+
 `.github/workflows/nightly-prod-pdca.yml` runs this suite against the live
 console, https://mushi.kensaur.us, after each push to master (once that
 commit's deploys finish), once a day, and on demand, on `ubuntu-latest`.
@@ -119,6 +129,8 @@ message when the variable is unset.
 | `MUSHI_ADMIN_EMAIL`         | falls back to `TEST_USER_EMAIL`              | Login identity for the admin-polish suite (`byok-no-flash`, `dynamic-title`, `favicon-badge`) |
 | `MUSHI_ADMIN_PASSWORD`      | falls back to `TEST_USER_PASSWORD`           | Paired password; both vars are consumed by `admin-polish.helpers.ts` |
 | `E2E_LIVE_GITHUB`           | unset (no GitHub calls)                       | Set `1` to hit real GitHub in the Act stage                        |
+| `E2E_ALLOW_PROD`            | unset (local targets only)                   | `1` allows a non-local target when `/health` says it is safe (`prod-guard.ts`) |
+| `E2E_LIVE_RPS` / `E2E_LIVE_BUDGET` | `0.7` (cap) / `600`                   | Pacing of a live run (`live-guard.ts`)                              |
 
 ## Run it
 

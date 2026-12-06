@@ -79,6 +79,63 @@ describe('buildFixQueue', () => {
     expect(q.counts.done).toBe(2)
   })
 
+  // Signal audit 2026-12-05: critical and high bugs people reported sat under newer screen-score drafts.
+  it("puts a person's report above an automated one of the same severity and age", () => {
+    const at = '2026-11-20T00:00:00Z'
+    const person = { ...row('person', 'ready_to_review', at), severity: 'high', from_person: true }
+    const scored = { ...row('scored', 'ready_to_review', at), severity: 'high', from_person: false }
+    expect(buildFixQueue([scored, person], { doneSince: SINCE }).needs_you.map((r) => r.report_id)).toEqual(['person', 'scored'])
+    expect(buildFixQueue([person, scored], { doneSince: SINCE }).needs_you.map((r) => r.report_id)).toEqual(['person', 'scored'])
+  })
+
+  it('a more severe bug comes first even when it is older; the state order still comes before both', () => {
+    const q = buildFixQueue(
+      [
+        { ...row('newer-low', 'ready_to_review', '2026-11-29T00:00:00Z'), severity: 'low', from_person: false },
+        { ...row('older-critical', 'ready_to_review', '2026-11-02T00:00:00Z'), severity: 'critical', from_person: true },
+        { ...row('failed-critical', 'fix_failed', '2026-11-29T00:00:00Z'), severity: 'critical', from_person: true },
+      ],
+      { doneSince: SINCE },
+    )
+    expect(q.needs_you.map((r) => r.report_id)).toEqual(['older-critical', 'newer-low', 'failed-critical'])
+  })
+
+  describe('one row per combined pull request (needs_you_one_row_per_pr)', () => {
+    const at = '2026-11-20T00:00:00Z'
+    const lead = { ...row('lead', 'ready_to_review', at), severity: 'medium', attempt: { id: 'a-lead', created_at: at, combined_into: null } }
+    const members = ['m1', 'm2', 'm3', 'm4'].map((id, i) => ({
+      ...row(id, 'ready_to_review', at),
+      severity: i === 2 ? 'high' : 'low',
+      from_person: i === 3,
+      attempt: { id: `a-${id}`, created_at: at, combined_into: 'a-lead' },
+    }))
+    const single = { ...row('single', 'ready_to_review', '2026-11-25T00:00:00Z'), severity: 'medium' }
+
+    it('5 reports in one PR are 1 Needs-you row with "5 fixes in this PR", counted once', () => {
+      const q = buildFixQueue([lead, ...members, single], { doneSince: SINCE, oneRowPerPr: true })
+      expect(q.needs_you.map((r) => r.report_id)).toEqual(['lead', 'single'])
+      expect(q.counts.needs_you).toBe(2)
+      const pr = q.needs_you[0]!
+      expect(pr.combined).toEqual({ count: 5, report_ids: ['lead', 'm1', 'm2', 'm3', 'm4'], line: '5 fixes in this PR' })
+      // The row sorts as its most important bug: the high member, and a person's report.
+      expect(pr.severity).toBe('high')
+      expect(pr.from_person).toBe(true)
+      expect(q.needs_you[1]!.combined ?? null).toBeNull()
+    })
+
+    it('stands for the PR even when the lead report is not in the queue', () => {
+      const q = buildFixQueue(members, { doneSince: SINCE, oneRowPerPr: true })
+      expect(q.counts.needs_you).toBe(1)
+      expect(q.needs_you[0]!.combined?.count).toBe(4)
+    })
+
+    it('flag off: one row per report, as before', () => {
+      const q = buildFixQueue([lead, ...members, single], { doneSince: SINCE })
+      expect(q.counts.needs_you).toBe(6)
+      expect(q.needs_you.every((r) => !r.combined)).toBe(true)
+    })
+  })
+
   it('caps each list but never its count', () => {
     const rows = Array.from({ length: 5 }, (_, i) => row(`w${i}`, 'drafting', `2026-11-2${i}T00:00:00Z`))
     const q = buildFixQueue(rows, { doneSince: SINCE, limit: 2 })
