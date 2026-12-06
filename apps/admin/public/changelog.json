@@ -6,7 +6,7 @@
       "title": "Choose who writes an app's fixes",
       "summary": "Settings and Spend credits now choose the coding agent that writes an app's fixes: Mushi Mushi's fixer, Cursor or GitHub's agent. Fixers also search the code for the requests that failed in a report.",
       "upgrade": {
-        "change": "Settings > General > Fixes and Spend credits have \"Who writes the fixes\" (owners and admins; audited). Start a fix and Answer and try again use it; a Retry can still pick its own agent. A stop where the agent said it needs a person can now be retried with another agent. The Cursor card on Integrations reads connected when a Cursor key in AI keys serves the app. Home no longer says an app has no Cursor key when its key fixes when asked. Fixers search the code for the paths of a report's failed requests, the AI review sees them, and Before and After shows when a merged PR merged.",
+        "change": "Settings > General > Fixes (once fixes are on) and Spend credits have \"Who writes the fixes\" (owners and admins; audited). Start a fix and Answer and try again use it; a Retry can still pick its own agent. A stop where the agent said it needs a person can now be retried with another agent. The Cursor card on Integrations reads connected when a Cursor key in AI keys serves the app. Home no longer says an app has no Cursor key when its key fixes when asked. Fixers search the code for the paths of a report's failed requests, the AI review sees them, and Before and After shows when a merged PR merged.",
         "default": "unchanged",
         "turnOff": "Pick Mushi Mushi's fixer again in Settings > General > Fixes; nothing else changes until you choose."
       },

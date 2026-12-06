@@ -120,6 +120,19 @@ describe('AutofixModePanel', () => {
     expect(container.textContent).not.toContain('Not chosen yet')
   })
 
+  // user-walk 2026-12-06: who writes the fixes is chosen here once fixes are on; Diagnose only writes none.
+  it('asks who writes the fixes only once fixes are on', async () => {
+    await render()
+    expect(container.querySelector('[data-testid="fix-agent-choice"]')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(container)
+    state.get = { autofix_enabled: true, autofix_mode: 'on_request', can_toggle: true, agent: 'cursor_cloud', can_change: true, cursor_key: true }
+    await render()
+    const choice = container.querySelector('[data-testid="fix-agent-choice"]')!
+    expect(choice.querySelectorAll('[role="radio"]')).toHaveLength(3)
+    expect(choice.querySelector('[aria-checked="true"]')?.textContent).toBe('Cursor')
+  })
+
   it('a refused first save goes back to "Not chosen yet"', async () => {
     state.get = { autofix_enabled: false, autofix_mode: null, can_toggle: true }
     state.postOk = false
