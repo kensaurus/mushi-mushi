@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-sandbox-off-needs-owner",
+      "date": "2026-12-08",
+      "title": "A worker with its sandbox turned off waits for its owner before it fixes code",
+      "summary": "A machine whose worker config says \"sandbox\": \"off\" now takes captures only until its owner allows code work without a sandbox on the Workers page, with a reason that goes to the audit log.",
+      "upgrade": {
+        "change": "Everyone: a worker with \"sandbox\": \"off\" used to keep fixing code with only a warning. Now its lanes take captures and first-time user tests only until its owner decides on its Workers card. The card asks once. Only the machine's owner can decide, while they are an owner or admin of every app it serves. Machines that run the sandbox, and capture-only machines, see no change.",
+        "default": "safer",
+        "turnOff": "On the machine's card on the Workers page, press Allow code work without a sandbox and give a reason. Or turn the sandbox on with the worker setting \"sandbox\": \"auto\"."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Workers: \"sandbox\": \"off\" no longer runs coding agents that can read the machine's files and keys until its owner allows it, with a reason in the audit log."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-same-answer-twice",
       "date": "2026-12-08",
       "title": "Mushi stops re-running a fix the coding agent already answered twice",
