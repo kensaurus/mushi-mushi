@@ -116,6 +116,21 @@ function resolveTabParam(value: string | null): string | null {
   return value === 'copilot' ? 'diagnose' : value
 }
 
+/**
+ * @internal Exported for tests. What a failed read does to the page (UW-5, 2026-12-06): with nothing
+ * loaded yet it is the page (an error with Retry); with data on screen it is one stale-data line.
+ */
+export function onboardingLoadOutcome(r: { setupError: string | null; hasSetup: boolean; statsError: string | null; hasStats: boolean }):
+  | { kind: 'ok' }
+  | { kind: 'setup-error' }
+  | { kind: 'stats-error' }
+  | { kind: 'stale'; error: string } {
+  if (r.setupError && !r.hasSetup) return { kind: 'setup-error' }
+  if (r.statsError && !r.hasStats) return { kind: 'stats-error' }
+  const stale = r.setupError ?? r.statsError
+  return stale ? { kind: 'stale', error: stale } : { kind: 'ok' }
+}
+
 export function OnboardingPage() {
   const navigate = useNavigate()
   const toast = useToast()
@@ -478,7 +493,12 @@ export function OnboardingPage() {
   }, [ux.hideOverviewTab, copy?.tabLabels, stats])
 
   if (setup.loading || legacySetup.loading || (statsLoading && !statsData)) return <OnboardingSkeleton />
-  if (setup.error) {
+  // UW-5 (user walk, 2026-12-06): a background refresh that failed replaced the loaded page (the
+  // sample diagnosis and the install card) with "The server took too long to answer". With data
+  // on screen, a failed refresh is one line with Retry; the page stays.
+  const load = onboardingLoadOutcome({ setupError: setup.error, hasSetup: setup.data != null, statsError, hasStats: statsData != null })
+  const refreshFailed = load.kind === 'stale' ? load.error : null
+  if (load.kind === 'setup-error' && setup.error) {
     const isNetwork =
       setup.error.includes('Failed to fetch') ||
       setup.error.includes('NETWORK_ERROR') ||
@@ -503,7 +523,7 @@ export function OnboardingPage() {
       </ErrorAlert>
     )
   }
-  if (statsError) return <PageLoadError error={statsError} resource="setup stats" onRetry={reloadAll} />
+  if (load.kind === 'stats-error' && statsError) return <PageLoadError error={statsError} resource="setup stats" onRetry={reloadAll} />
 
   // Shared by the Steps tab and first-run S1 — one form, two homes.
   const createProjectForm = (
@@ -644,6 +664,14 @@ export function OnboardingPage() {
         helpHowToUse={copy?.help?.howToUse ?? 'Complete the required steps in order. The API key is only shown once — copy it before continuing. You can rerun the test report any time from Settings.'}
       />
 
+      {refreshFailed ? (
+        <p className="text-xs text-warn-foreground" role="status" data-testid="onboarding-refresh-failed">
+          Couldn&apos;t refresh this page just now; what you see is from a moment ago.{' '}
+          <Btn size="sm" variant="linkAccent" onClick={reloadAll}>
+            Try again
+          </Btn>
+        </p>
+      ) : null}
       {firstRun ? firstRunWizard : (
       <>
       {firstRunEligible && (
