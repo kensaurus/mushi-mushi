@@ -55,6 +55,35 @@
       ]
     },
     {
+      "id": "2026-12-09-close-pr-list-and-folds",
+      "date": "2026-12-09",
+      "title": "Closing several pull requests shows what closes",
+      "summary": "Fix progress lists every pull request a bulk Close PR would close and waits for your tick. A pull request closed as folded into another is recorded as folded, not rejected.",
+      "upgrade": {
+        "change": "Close PR on more than one pull request now lists each one (app, title, link) and stays off until you tick \"Close these N pull requests\". Close PR also takes \"Folded into\" (#42 or a link in the same repository), and without it asks GitHub whether the pull request was folded, as the GitHub webhook already did.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: closing one pull request works as before."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fix progress: a bulk Close PR lists every pull request it closes and needs its own tick, which starts off."
+        },
+        {
+          "tone": "fix",
+          "text": "Close PR: \"Folded into #N\" keeps the bug in Fixing behind that pull request and records the fix as folded, not rejected."
+        },
+        {
+          "tone": "fix",
+          "text": "A bug's page shows its title right under its status, above an open fix pull request's checks and actions."
+        },
+        {
+          "tone": "fix",
+          "text": "The same notice on screen shows once instead of stacking."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-sandbox-off-needs-owner",
       "date": "2026-12-08",
       "title": "A worker with its sandbox turned off waits for its owner before it fixes code",
