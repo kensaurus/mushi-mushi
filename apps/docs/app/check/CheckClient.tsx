@@ -10,6 +10,7 @@ import Link from 'next/link'
 import {
   CHECK_NEXT,
   CHECK_PAGE_URL,
+  checkClaim,
   allFindingsPrompt,
   cachedFromSearch,
   cachedNotice,
@@ -294,6 +295,8 @@ function Report({ report }: { report: CheckApiReport }) {
   const rows = checkRows(report.summary, findings)
   const read = pagesRead(report.summary)
   const unreadCount = read.pages.filter((p) => p.state === 'not_read').length
+  // Only a finished report can open a new account (failed and unreachable ones return above).
+  const claim = report.status === 'done' ? checkClaim(report.id) : null
 
   async function share() {
     try {
@@ -417,12 +420,29 @@ function Report({ report }: { report: CheckApiReport }) {
       <section className="space-y-3 rounded-md border border-mushi-rule p-5">
         <h2 className="text-lg font-semibold text-mushi-ink">{CHECK_NEXT.heading}</h2>
         <p className="text-sm text-mushi-ink-muted">{CHECK_NEXT.body}</p>
+        {claim ? (
+          <div className="space-y-2">
+            <a
+              href={claim.href}
+              data-mushi-cta={claim.ctaId}
+              data-mushi-location="check_report"
+              className="inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            >
+              {claim.label}
+            </a>
+            <p className="text-xs text-mushi-ink-muted">{claim.privacy}</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <Link
             href={CHECK_NEXT.primary.href}
             data-mushi-cta={CHECK_NEXT.primary.ctaId}
             data-mushi-location="check_report"
-            className="inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className={
+              claim
+                ? 'text-sm font-medium text-mushi-vermillion underline underline-offset-2'
+                : 'inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90'
+            }
           >
             {CHECK_NEXT.primary.label}
           </Link>

@@ -58,7 +58,11 @@ import {
 } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
 import { isCliSetupMode, shouldFocusCreateForm, shouldShowOnboardingCreateForm } from '../lib/onboardingCliSetup'
-import { clearStoredInstanceConfig } from '../lib/env'
+import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
+import { useAuth } from '../lib/auth'
+import { signupCheckIdOf } from '../lib/signupAttribution'
+import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
+import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
 import { IconChat, IconBolt } from '../components/icons'
 import { askMushiPanel } from '../lib/useAskMushiPanel'
 import { PageLoadError } from '../components/PageLoadError'
@@ -202,6 +206,22 @@ export function OnboardingPage() {
   const [error, setError] = useState('')
   const [createdProject, setCreatedProject] = useState<CreatedProjectInfo | null>(null)
   const createFormRef = useRef<HTMLDivElement | null>(null)
+  // The free check this account signed up from (`/signup?check=<id>`): its
+  // findings open the first run, and its address names the app (ADR 0075 §10).
+  const { user } = useAuth()
+  const signupCheckId = signupCheckIdOf(user)
+  useEffect(() => {
+    if (!signupCheckId) return
+    let alive = true
+    void loadClaimedCheck(RESOLVED_API_URL, signupCheckId).then((s) => {
+      if (!alive || s.phase !== 'ready') return
+      const name = suggestedAppName(s.check.url)
+      if (name) setProjectName((current) => current || name)
+    })
+    return () => {
+      alive = false
+    }
+  }, [signupCheckId])
 
   useEffect(() => {
     if (!setupCliMode) return
@@ -552,6 +572,9 @@ export function OnboardingPage() {
   const firstRunProgress = { done: firstRunRail.doneCount, total: firstRunRail.steps.length }
   const firstRunWizard = (
     <div className="space-y-4" data-testid="onboarding-first-run">
+      {signupCheckId ? (
+        <ClaimedCheckCard checkId={signupCheckId} apiBase={RESOLVED_API_URL} projectId={project?.project_id} />
+      ) : null}
       {!project ? (
         <div className="space-y-4">
           <div>
