@@ -68,6 +68,8 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive } from '../lib/pagePostureHelpers'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DangerConfirm } from '../components/DangerConfirm'
+import { PublicDemoDeleteNotice } from '../components/projects/PublicDemoDeleteNotice'
+import { isPublicDemo } from '../lib/publicDemo'
 import { ProjectNextStepsPanel } from '../components/projects/ProjectNextStepsPanel'
 import { rankProjectNeeds, stuckAppsSummary } from '../components/projects/projectNextSteps'
 import { StatusBannerShell } from '../components/StatusBannerShell'
@@ -819,7 +821,11 @@ export function ProjectsPage() {
         />
       ) : null}
 
-      {pendingDelete && (
+      {/* The public demo app's delete is refused by the server (409 PUBLIC_DEMO_PROJECT); say why up front (UW-14). */}
+      {pendingDelete && isPublicDemo(pendingDelete) && (
+        <PublicDemoDeleteNotice name={pendingDelete.name} onClose={() => setPendingDelete(null)} />
+      )}
+      {pendingDelete && !isPublicDemo(pendingDelete) && (
         <DangerConfirm
           open={true}
           title={`Delete ${pendingDelete.name}?`}
