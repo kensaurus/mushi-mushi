@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-only-listed-reports-close",
+      "date": "2026-12-10",
+      "title": "A batch closes only the reports it lists",
+      "summary": "A pull request that lists its reports with \"Mushi report: <id>\" lines now closes only those. You can say why when you reopen a bug, and mark a bug as waiting on the owner so Mushi stops retrying it.",
+      "upgrade": {
+        "change": "A merged pull request with \"Mushi report: <id>\" lines closes only the reports on those lines: carrying a combined fix's commits, naming its number, or mentioning a short report id in a sentence no longer closes a report it leaves out. Every report closed when a fix ships now records how it closed and which pull request shipped it. Reopen asks for an optional reason, kept as a team note. A new \"Waiting on the owner\" control on a report stops automatic fixes and lane pickups for that one bug until you clear it.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: a pull request without \"Mushi report:\" lines is read as before, and \"Waiting on the owner\" is only set by a person."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A batch pull request closes only the reports it lists on \"Mushi report:\" lines."
+        },
+        {
+          "tone": "feature",
+          "text": "Reopen takes an optional reason; a bug can wait on the owner without retries."
+        }
+      ]
+    },
+    {
       "id": "2026-12-10-outside-fix-prs",
       "date": "2026-12-10",
       "title": "Your own pull request can be a report's fix",
