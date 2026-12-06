@@ -347,7 +347,7 @@ const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup
  * "already live", "already in place"): a close for a person to confirm, with
  * the agent's notes as the evidence (ADR 0104). Never a close on its own.
  */
-const ALREADY_DONE = /already (?:live|done|shipped|deployed|in place|implemented|present|handled|merged|on (?:main|master|the default branch))|(?:is|was|were|are) already (?:fixed|resolved)/i
+const ALREADY_DONE = /\balready (?:live|done|shipped|deployed|in place|implemented|present|handled|merged|on (?:main|master|the default branch))\b|\b(?:is|was|were|are) already (?:fixed|resolved)\b/i
 /** Agent notes that say it was not given the files the fix needs (a cloud agent reads part of the repo). */
 const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t) (?:contain|include)\b|\bnot (?:in|among) the (?:supplied|provided|given) files\b/i
 /** Openers that say only "I changed nothing". */
