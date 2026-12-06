@@ -26,6 +26,35 @@
       ]
     },
     {
+      "id": "2026-12-08-pr-check-guards",
+      "date": "2026-12-08",
+      "title": "Mushi check reads migrations, tests and your API; fewer fixes wait on you",
+      "summary": "Mushi check can now hold a pull request whose migration takes access away or drops data, whose tests were weakened by a Mushi fix, or whose API change breaks clients. Mushi can also hold back fixes it would start on its own while enough of them already wait for you.",
+      "upgrade": {
+        "change": "Four changes ship to apps that chose \"Get Mushi changes first\": Mushi check gets Migrations, Tests and API contract items, each of which can say Needs you. The limit on fixes Mushi starts on its own (at most 2 waiting for you, none for sources whose fixes rarely ship) ships switched off. Other apps see no change.",
+        "default": "safer",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings, or press Override with a reason on one pull request's check."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Migrations: a migration that drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type says Needs you, with the line. A missing lock timeout or a plain index build is a note, never a hold. Add \"-- mushi:allow <rule> <why>\" above a statement you checked."
+        },
+        {
+          "tone": "feature",
+          "text": "Tests: a pull request a Mushi fix opened says Needs you when it deletes a test file, skips a test, removes more assertions than it adds, or changes a snapshot with no code change. On a person's pull request these are notes."
+        },
+        {
+          "tone": "feature",
+          "text": "API contract: when an API route or OpenAPI spec changes, Mushi reads your CI's spec check (mcp-ci spec-drift) for that exact commit. Breaking changes say Needs you; no result yet says Not checked without stopping the merge."
+        },
+        {
+          "tone": "fix",
+          "text": "mcp-ci spec-drift posts its result for the pull request's head commit, so Mushi check can match it."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-needs-you-people-first",
       "date": "2026-12-08",
       "title": "Needs you puts serious bugs and people's reports first",
