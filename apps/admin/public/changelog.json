@@ -35,7 +35,7 @@
       "title": "The 72-hour regression watch now covers every report a combined fix shipped",
       "summary": "When several findings are fixed together in one pull request, Mushi watched only the first finding's report after the merge. Every report that pull request fixed is now watched for 72 hours, and fixes shipped together on 2026-12-05 were added.",
       "upgrade": {
-        "change": "Everyone using \"Fix selected together\": after the merge, each report in the combined fix is watched for a failing check, a reopened report or a new report in a changed file. A fix shipped with others is never reverted on its own; a person decides.",
+        "change": "Everyone using \"Fix selected together\": after the merge, each report in the combined fix is watched for 72 hours for a reopened report, and the merge itself once for a failing check or a new report in a changed file. A combined fix, or any part of one, is never reverted on its own, whether it merged through its own pull request or inside a batch: a person decides.",
         "default": "safer",
         "turnOff": "Nothing to turn off: the watch only reads and tells you; it never reverts a combined fix by itself."
       },
