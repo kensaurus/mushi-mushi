@@ -31,6 +31,7 @@ import {
   type TruthAttempt,
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
+import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
@@ -341,6 +342,12 @@ const THIN_EVIDENCE =
   /\bno concrete defect\b|\bnothing (?:in|from) the (?:evidence|report)\b|\b(?:couldn['’]t|could not|can['’]t|cannot) find (?:a|any) (?:code path|root cause|cause)\b|\bnothing (?:i could check|in the repo) (?:shows|ties|points)\b|\b(?:gives|has) an error (?:string|message) and nothing else\b|\bdoesn['’]t name (?:the|which)\b/i
 /** Agent notes that say this is a larger piece of work (a backlog item), not a bug a patch closes. */
 const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup|clean-up|job|task)\b|\btracker for\b|\bnot a bug\b|\bcan['’]t be patched\b|\bcannot be patched\b/i
+/**
+ * Agent notes that say the change is already live or done (needs_human with
+ * "already live", "already in place"): a close for a person to confirm, with
+ * the agent's notes as the evidence (ADR 0104). Never a close on its own.
+ */
+const ALREADY_DONE = /already (?:live|done|shipped|deployed|in place|implemented|present|handled|merged|on (?:main|master|the default branch))|(?:is|was|were|are) already (?:fixed|resolved)/i
 /** Agent notes that say it was not given the files the fix needs (a cloud agent reads part of the repo). */
 const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t) (?:contain|include)\b|\bnot (?:in|among) the (?:supplied|provided|given) files\b/i
 /** Openers that say only "I changed nothing". */
@@ -410,6 +417,7 @@ export function verdictLine(category: string, error?: string | null): string {
     default: {
       const head = agentReasonHead(error)
       const body = error ?? ''
+      if (ALREADY_DONE.test(body)) return 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
@@ -539,7 +547,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       fixOffered,
     )
   }
-  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now())
+  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now(), attempts)
 
   // A person set 'fixing' by hand, with no attempt behind it.
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
@@ -572,7 +580,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   return make('diagnosed', line, COPY_PROMPT, true)
 }
 
-function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean, now: number): BugState {
+function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean, now: number, attempts: readonly TruthAttempt[]): BugState {
   // A refused key is cleared by a working key, not by running again.
   if (truth.credential && truth.credential.keyHealthy !== true) {
     const name = PROVIDER_NAME[truth.credential.provider]
@@ -585,7 +593,16 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   }
   const category = (latest.failure_category ?? '').toLowerCase()
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
-    return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category, agent_reason: agentReasonHead(latest.error) }
+    // The same answer twice in a row: Mushi stops retrying it (repeated-verdict.ts), and says so.
+    const repeated = repeatedAgentVerdict(attempts) === category
+    const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
+    const alreadyDone = category === 'needs_human' && ALREADY_DONE.test(latest.error ?? '')
+    return {
+      ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
+      agent_verdict: category,
+      agent_reason: agentReasonHead(latest.error),
+      ...(alreadyDone ? { close_offered: true } : {}),
+    }
   }
   // Folded into a batch PR (F8): the report stays in Fixing until the batch
   // ships, so the chip says Fixing too, never Diagnosed beside a Status of
