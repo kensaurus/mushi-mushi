@@ -87,7 +87,7 @@ export interface SignupMeta {
   /** Console (builder) or tester signup — see {@link SignupTrack}. */
   signup_track?: SignupTrack
   /**
-   * `?check=<id>` from a free check's "Keep watching this site" link: the id
+   * `?check=<id>` from a free check's "Save this report to a free account" link: the id
    * of that public report, so onboarding opens on the person's own site
    * (ADR 0075 §10 A1). The report is public to anyone with the id; carrying
    * it grants nothing new.
