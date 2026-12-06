@@ -5,14 +5,18 @@
  *          connector snapshots, the App Store icon wins over Play, only store
  *          hosts are trusted, an outage is never stored as "no icon", and the
  *          portfolio read refreshes stale icons without blocking the page.
+ *          The same lookups keep each store's title (ADR 0126): a project
+ *          that follows its store is renamed when a title changes, through
+ *          the audited write path; a first sighting is only recorded.
  */
 
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, audit: () => {}, child: () => noop }
   return { log: noop }
 })
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 
 import {
   ICON_FORCE_MIN_MS,
@@ -20,13 +24,13 @@ import {
   iconsDue,
   isStoreIconUrl,
   refreshAppIcons,
-  resolveStoreIcon,
+  resolveStoreListings,
   storeIdsFromSnapshots,
 } from '../../supabase/functions/_shared/app-icon.ts'
 
-const ITUNES = (icon: string) => JSON.stringify({ results: [{ trackName: 'glot.it', sellerName: 'K', artworkUrl512: icon }] })
-const PLAY = (icon: string) =>
-  `<html><script type="application/ld+json">${JSON.stringify({ '@type': 'SoftwareApplication', name: 'glot.it', image: icon })}</script></html>`
+const ITUNES = (icon: string, name = 'glot.it') => JSON.stringify({ results: [{ trackName: name, sellerName: 'K', artworkUrl512: icon }] })
+const PLAY = (icon: string, name = 'glot.it') =>
+  `<html><script type="application/ld+json">${JSON.stringify({ '@type': 'SoftwareApplication', name, image: icon })}</script></html>`
 const res = (status: number, text = '') => ({ status, text, headers: new Headers(), finalUrl: '' })
 
 const APPLE_ICON = 'https://is1-ssl.mzstatic.com/image/thumb/Purple/AppIcon/512x512bb.jpg'
@@ -44,14 +48,28 @@ describe('storeIdsFromSnapshots', () => {
   })
 })
 
-describe('resolveStoreIcon', () => {
-  it('prefers the App Store icon', async () => {
-    const fetcher = vi.fn(async (url: string) => (url.includes('itunes') ? res(200, ITUNES(APPLE_ICON)) : res(200, PLAY(PLAY_ICON))))
-    await expect(resolveStoreIcon({ appleIds: ['1'], packages: ['p.q'] }, fetcher)).resolves.toEqual({
+describe('resolveStoreListings', () => {
+  it('prefers the App Store icon, and still reads the Play title (the canonical name, ADR 0126)', async () => {
+    const fetcher = vi.fn(async (url: string) => (url.includes('itunes') ? res(200, ITUNES(APPLE_ICON, 'help her take photo')) : res(200, PLAY(PLAY_ICON, 'Cheezu – Disposable Camera'))))
+    await expect(resolveStoreListings({ appleIds: ['1'], packages: ['p.q'] }, fetcher)).resolves.toEqual({
       icon: { url: APPLE_ICON, source: 'app_store' },
       complete: true,
+      names: {
+        app_store: { id: '1', storefront: 'us', title: 'help her take photo' },
+        google_play: { id: 'p.q', title: 'Cheezu – Disposable Camera' },
+      },
     })
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    // One iTunes read and one Play read: Play used to be skipped once the App Store gave an icon.
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('a Play outage never makes an App Store icon incomplete, and leaves the Play title unread', async () => {
+    const fetcher = async (url: string) => (url.includes('itunes') ? res(200, ITUNES(APPLE_ICON)) : res(503))
+    await expect(resolveStoreListings({ appleIds: ['1'], packages: ['p.q'] }, fetcher)).resolves.toEqual({
+      icon: { url: APPLE_ICON, source: 'app_store' },
+      complete: true,
+      names: { app_store: { id: '1', storefront: 'us', title: 'glot.it' } },
+    })
   })
 
   it('asks a storefront first: the bare lookup is a stale cache (lets-talk 1.3.2 vs 1.4.0, 2026-11-18)', async () => {
@@ -60,7 +78,7 @@ describe('resolveStoreIcon', () => {
       urls.push(url)
       return url.includes('country=') ? res(200, ITUNES(APPLE_ICON)) : res(200, ITUNES('https://is1-ssl.mzstatic.com/old.png'))
     }
-    await expect(resolveStoreIcon({ appleIds: ['6799392790'], packages: [] }, fetcher)).resolves.toEqual({ icon: { url: APPLE_ICON, source: 'app_store' }, complete: true })
+    await expect(resolveStoreListings({ appleIds: ['6799392790'], packages: [] }, fetcher)).resolves.toMatchObject({ icon: { url: APPLE_ICON, source: 'app_store' }, complete: true })
     expect(urls).toEqual(['https://itunes.apple.com/lookup?id=6799392790&country=us'])
   })
 
@@ -70,13 +88,14 @@ describe('resolveStoreIcon', () => {
       urls.push(url)
       return url.endsWith('country=us') || url.endsWith('country=jp') ? res(200, '{"resultCount":0,"results":[]}') : res(200, ITUNES(APPLE_ICON))
     }
-    await expect(resolveStoreIcon({ appleIds: ['1'], packages: [] }, fetcher)).resolves.toMatchObject({ icon: { url: APPLE_ICON } })
+    // The title keeps the storefront that answered: a different one later is another listing, not a rename.
+    await expect(resolveStoreListings({ appleIds: ['1'], packages: [] }, fetcher)).resolves.toMatchObject({ icon: { url: APPLE_ICON }, names: { app_store: { id: '1', storefront: '' } } })
     expect(urls).toEqual(['https://itunes.apple.com/lookup?id=1&country=us', 'https://itunes.apple.com/lookup?id=1&country=jp', 'https://itunes.apple.com/lookup?id=1'])
   })
 
   it('falls back to the Play icon, and never trusts a non-store host', async () => {
     const fetcher = async (url: string) => (url.includes('itunes') ? res(200, ITUNES('https://evil.example/x.png')) : res(200, PLAY(PLAY_ICON)))
-    await expect(resolveStoreIcon({ appleIds: ['1'], packages: ['p.q'] }, fetcher)).resolves.toEqual({
+    await expect(resolveStoreListings({ appleIds: ['1'], packages: ['p.q'] }, fetcher)).resolves.toMatchObject({
       icon: { url: PLAY_ICON, source: 'google_play' },
       complete: true,
     })
@@ -84,13 +103,13 @@ describe('resolveStoreIcon', () => {
   })
 
   it('marks a store outage incomplete, so "no icon" is not stored', async () => {
-    await expect(resolveStoreIcon({ appleIds: ['1'], packages: [] }, async () => res(503))).resolves.toEqual({ icon: null, complete: false })
+    await expect(resolveStoreListings({ appleIds: ['1'], packages: [] }, async () => res(503))).resolves.toEqual({ icon: null, complete: false, names: {} })
     await expect(
-      resolveStoreIcon({ appleIds: ['1'], packages: [] }, async () => {
+      resolveStoreListings({ appleIds: ['1'], packages: [] }, async () => {
         throw new Error('timeout')
       }),
-    ).resolves.toEqual({ icon: null, complete: false })
-    await expect(resolveStoreIcon({ appleIds: [], packages: [] }, async () => res(200))).resolves.toEqual({ icon: null, complete: true })
+    ).resolves.toEqual({ icon: null, complete: false, names: {} })
+    await expect(resolveStoreListings({ appleIds: [], packages: [] }, async () => res(200))).resolves.toEqual({ icon: null, complete: true, names: {} })
   })
 })
 
@@ -117,25 +136,38 @@ describe('iconsDue', () => {
 })
 
 describe('refreshAppIcons', () => {
-  function fakeDb(snapshots: Array<{ project_id: string; kind: string; snapshot: unknown }>) {
+  type ProjectRow = { id: string; name: string | null; store_names: unknown; name_follows_store: boolean }
+  function fakeDb(snapshots: Array<{ project_id: string; kind: string; snapshot: unknown }>, projects: ProjectRow[] = []) {
     const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const audits: Array<Record<string, unknown>> = []
+    const rows = new Map(projects.map((p) => [p.id, { ...p, slug: p.id }]))
     const db = {
       from(table: string) {
         if (table === 'connector_snapshots') {
           const q = { select: () => q, in: () => q, eq: () => q, then: (r: (v: unknown) => void) => r({ data: snapshots, error: null }) }
           return q
         }
+        if (table === 'audit_logs') {
+          return { insert: async (row: Record<string, unknown>) => (audits.push(row), { error: null }) }
+        }
         return {
+          select: () => ({ in: async () => ({ data: [...rows.values()], error: null }) }),
           update: (patch: Record<string, unknown>) => ({
-            eq: async (_c: string, id: string) => {
+            eq: (_c: string, id: string) => {
               updates.push({ id, patch })
-              return { error: null }
+              const row = rows.get(id)
+              if (row) Object.assign(row, patch)
+              const done = { error: null }
+              // updateProjectNaming reads the row back; the icon write awaits the eq() directly.
+              return Object.assign(Promise.resolve(done), {
+                select: () => ({ single: async () => ({ data: row ? { id, name: row.name, slug: row.slug, name_follows_store: row.name_follows_store } : null, error: row ? null : { message: 'no row' } }) }),
+              })
             },
           }),
         }
       },
     }
-    return { db, updates }
+    return { db, updates, audits, rows }
   }
 
   it('stores the icon, stamps a project with no store as checked, and skips one whose store was down', async () => {
@@ -152,5 +184,75 @@ describe('refreshAppIcons', () => {
       { id: 'p1', patch: { icon_url: APPLE_ICON, icon_source: 'app_store', icon_checked_at: now.toISOString() } },
       { id: 'p2', patch: { icon_url: null, icon_source: null, icon_checked_at: now.toISOString() } },
     ])
+  })
+
+  const HHTP = [
+    { project_id: 'hh', kind: 'app_store_connect', snapshot: { facts: { apps: [{ appleId: '222222' }] } } },
+    { project_id: 'hh', kind: 'play_console', snapshot: { facts: { apps: [{ package: 'com.hhtp.app' }] } } },
+  ]
+  const stores = (apple: string, play: string) => async (url: string) =>
+    url.includes('itunes') ? res(200, ITUNES(APPLE_ICON, apple)) : res(200, PLAY(PLAY_ICON, play))
+  const now = new Date('2026-12-06T00:00:00Z')
+  const seen = (apple: string, play: string) => ({
+    app_store: { id: '222222', storefront: 'us', title: apple },
+    google_play: { id: 'com.hhtp.app', title: play },
+  })
+
+  it('a first sighting only records the store titles, even when the project follows its store', async () => {
+    const { db, rows, audits } = fakeDb(HHTP, [{ id: 'hh', name: 'help her take photo', store_names: null, name_follows_store: true }])
+    await refreshAppIcons(db as never, ['hh'], stores('help her take photo', 'Cheezu – Disposable Camera'), now)
+    expect(rows.get('hh')!.name).toBe('help her take photo')
+    expect(rows.get('hh')!.store_names).toEqual(seen('help her take photo', 'Cheezu – Disposable Camera'))
+    expect(audits).toEqual([])
+  })
+
+  it('unchanged titles write nothing new', async () => {
+    const { db, updates } = fakeDb(HHTP, [{ id: 'hh', name: 'help her take photo', store_names: seen('help her take photo', 'Cheezu'), name_follows_store: true }])
+    await refreshAppIcons(db as never, ['hh'], stores('help her take photo', 'Cheezu'), now)
+    expect(updates).toEqual([{ id: 'hh', patch: { icon_url: APPLE_ICON, icon_source: 'app_store', icon_checked_at: now.toISOString() } }])
+  })
+
+  it('a changed title renames a project that follows its store, audited as the system with source store', async () => {
+    const { db, rows, audits } = fakeDb(HHTP, [{ id: 'hh', name: 'help her take photo', store_names: seen('help her take photo', 'Cheezu – Disposable Camera'), name_follows_store: true }])
+    await refreshAppIcons(db as never, ['hh'], stores('Cheezu – Disposable Camera', 'Cheezu – Disposable Camera'), now)
+    expect(rows.get('hh')!.name).toBe('Cheezu')
+    expect(rows.get('hh')!.store_names).toEqual(seen('Cheezu – Disposable Camera', 'Cheezu – Disposable Camera'))
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toMatchObject({
+      project_id: 'hh',
+      actor_id: '00000000-0000-0000-0000-000000000000',
+      actor_type: 'system',
+      action: 'settings.updated',
+      resource_type: 'project',
+      resource_id: 'hh',
+      metadata: { previousName: 'help her take photo', name: 'Cheezu', source: 'store', store: 'app_store', storeTitle: 'Cheezu – Disposable Camera' },
+    })
+  })
+
+  it('with following off, a changed title is recorded and nothing is renamed', async () => {
+    const { db, rows, audits } = fakeDb(HHTP, [{ id: 'hh', name: 'help her take photo', store_names: seen('help her take photo', 'Cheezu'), name_follows_store: false }])
+    await refreshAppIcons(db as never, ['hh'], stores('Cheezu – Disposable Camera', 'Cheezu'), now)
+    expect(rows.get('hh')!.name).toBe('help her take photo')
+    expect((rows.get('hh')!.store_names as { app_store: { title: string } }).app_store.title).toBe('Cheezu – Disposable Camera')
+    expect(audits).toEqual([])
+  })
+
+  it('another storefront answering is a first sighting, not a rename', async () => {
+    const before = { app_store: { id: '222222', storefront: 'us', title: 'help her take photo' } }
+    const { db, rows, audits } = fakeDb([HHTP[0]!], [{ id: 'hh', name: 'help her take photo', store_names: before, name_follows_store: true }])
+    // us is down today; jp answers with its own title.
+    const fetcher = async (url: string) => (url.endsWith('country=us') ? res(503) : res(200, ITUNES(APPLE_ICON, '写真を撮って')))
+    await refreshAppIcons(db as never, ['hh'], fetcher, now)
+    expect(rows.get('hh')!.name).toBe('help her take photo')
+    expect(rows.get('hh')!.store_names).toEqual({ app_store: { id: '222222', storefront: 'jp', title: '写真を撮って' } })
+    expect(audits).toEqual([])
+  })
+
+  it('a store that did not answer keeps its last title', async () => {
+    const { db, rows } = fakeDb(HHTP, [{ id: 'hh', name: 'help her take photo', store_names: seen('help her take photo', 'Cheezu'), name_follows_store: true }])
+    const fetcher = async (url: string) => (url.includes('itunes') ? res(200, ITUNES(APPLE_ICON, 'help her take photo')) : res(503))
+    await refreshAppIcons(db as never, ['hh'], fetcher, now)
+    expect(rows.get('hh')!.store_names).toEqual(seen('help her take photo', 'Cheezu'))
+    expect(rows.get('hh')!.name).toBe('help her take photo')
   })
 })
