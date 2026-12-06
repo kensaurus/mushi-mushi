@@ -57,21 +57,21 @@
     {
       "id": "2026-12-09-close-pr-list-and-folds",
       "date": "2026-12-09",
-      "title": "Closing several pull requests shows what closes",
-      "summary": "Fix progress lists every pull request a bulk Close PR would close and waits for your tick. A pull request closed as folded into another is recorded as folded, not rejected.",
+      "title": "Closing or removing several items shows what changes",
+      "summary": "Fix progress lists every item a bulk Close PR, Remove from queue or Not a code bug would change and waits for your tick. A pull request closed as folded into another is recorded as folded, not rejected, and as your decision.",
       "upgrade": {
-        "change": "Close PR on more than one pull request now lists each one (app, title, link) and stays off until you tick \"Close these N pull requests\". Close PR also takes \"Folded into\" (#42 or a link in the same repository), and without it asks GitHub whether the pull request was folded, as the GitHub webhook already did.",
+        "change": "Close PR, Remove from queue and Not a code bug on more than one item now list each one (app, title, link) and stay off until you tick the box under the list. Close PR also takes \"Folded into\" (#42 or a link in the same repository), and without it asks GitHub whether the pull request was folded, as the GitHub webhook already did.",
         "default": "safer",
         "turnOff": "Nothing to turn off: closing one pull request works as before."
       },
       "highlights": [
         {
           "tone": "fix",
-          "text": "Fix progress: a bulk Close PR lists every pull request it closes and needs its own tick, which starts off."
+          "text": "Fix progress: a bulk Close PR, Remove from queue or Not a code bug lists every item it changes and needs its own tick, which starts off."
         },
         {
           "tone": "fix",
-          "text": "Close PR: \"Folded into #N\" keeps the bug in Fixing behind that pull request and records the fix as folded, not rejected."
+          "text": "Close PR: \"Folded into #N\" keeps the bug in Fixing behind that pull request and records the fix as folded, not rejected, decided by you."
         },
         {
           "tone": "fix",

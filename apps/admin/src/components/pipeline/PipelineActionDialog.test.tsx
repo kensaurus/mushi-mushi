@@ -35,7 +35,7 @@ const CLOSE_LIST = [
   { id: 'f2', app: 'Blog', title: 'Fix the footer link', prUrl: 'https://github.com/acme/blog/pull/7', prNumber: 7 },
 ]
 
-async function render(action: 'dismiss' | 'mark_fixed' | 'close', onConfirm = vi.fn(), fixIds: string[] = ['f1', 'f2']) {
+async function render(action: 'dismiss' | 'mark_fixed' | 'close' | 'remove', onConfirm = vi.fn(), fixIds: string[] = ['f1', 'f2']) {
   await act(async () => {
     root.render(createElement(PipelineActionDialog, { pending: { action, fixIds, reportIds: fixIds.map((_, i) => `r${i + 1}`), target: `${fixIds.length} reports` }, busy: false, closeList: CLOSE_LIST, onConfirm, onCancel: vi.fn() }))
   })
@@ -43,6 +43,8 @@ async function render(action: 'dismiss' | 'mark_fixed' | 'close', onConfirm = vi
 }
 
 const confirmButton = () => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Not a code bug')
+/** The bulk tick (starts off), found by the start of its label. */
+const tick = (start: string) => Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.trim().startsWith(start))?.querySelector('input') as HTMLInputElement | undefined
 
 describe('PipelineActionDialog close', () => {
   it('sends the reason and the note together', async () => {
@@ -55,16 +57,62 @@ describe('PipelineActionDialog close', () => {
       set.call(field, ' handled by the payment provider ')
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    await act(async () => tick('Close these 2 reports')!.click())
     await act(async () => confirmButton()!.click())
     expect(onConfirm).toHaveBeenCalledWith('wont_fix', 'handled by the payment provider')
   })
 
   it('a blank note sends none, and "It is fixed" has no note field', async () => {
     const onConfirm = await render('dismiss')
+    await act(async () => tick('Close these 2 reports')!.click())
     await act(async () => confirmButton()!.click())
     expect(onConfirm).toHaveBeenCalledWith('wont_fix', undefined)
     await render('mark_fixed')
     expect(document.body.querySelector('[data-testid="close-note"]')).toBeNull()
+  })
+})
+
+// Owner rule: no one-click bulk destructive action. "Not a code bug" (closes reports and tells
+// their reporters) and "Remove from queue" on several items list each one and wait for a tick
+// that starts off, as Close PR does.
+describe('PipelineActionDialog bulk Not a code bug and Remove from queue', () => {
+  it('Not a code bug on several reports lists each one and stays off until "Close these 2 reports" is ticked', async () => {
+    const onConfirm = await render('dismiss')
+    const list = document.body.querySelector('[data-testid="pipeline-close-list"]')!
+    expect(list.querySelectorAll('li')).toHaveLength(2)
+    expect(list.textContent).toContain('Fix the cart total')
+    expect(list.textContent).toContain('Blog')
+    expect(document.body.textContent).toContain('These 2 reports close as not a code bug, and their reporters are told:')
+    expect(tick('Close these 2 reports')!.checked).toBe(false)
+    expect(confirmButton()!.disabled).toBe(true)
+    await act(async () => confirmButton()!.click())
+    expect(onConfirm).not.toHaveBeenCalled()
+    await act(async () => tick('Close these 2 reports')!.click())
+    expect(confirmButton()!.disabled).toBe(false)
+  })
+
+  it('Remove from queue on several PRs lists each one and stays off until ticked', async () => {
+    const onConfirm = await render('remove')
+    const removeButton = () => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove from queue')
+    const field = document.body.querySelector('[data-testid="pipeline-action-reason"]') as HTMLTextAreaElement
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(field, 'Waiting for the release')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(document.body.querySelector('[data-testid="pipeline-close-list"]')!.querySelectorAll('li')).toHaveLength(2)
+    expect(tick('Take these 2 out of the queue')!.checked).toBe(false)
+    expect(removeButton()!.disabled).toBe(true)
+    await act(async () => tick('Take these 2 out of the queue')!.click())
+    await act(async () => removeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Waiting for the release', undefined)
+  })
+
+  it('one report needs no list and no tick', async () => {
+    const onConfirm = await render('dismiss', vi.fn(), ['f1'])
+    expect(document.body.querySelector('[data-testid="pipeline-close-list"]')).toBeNull()
+    await act(async () => confirmButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('wont_fix', undefined)
   })
 })
 

@@ -4,9 +4,9 @@
  *          many PRs, and (for Close and Remove) the reason, which is kept as
  *          a team note on each report. "Not a code bug" closes the reports
  *          with a close reason the reporter is told.
- *          Close PR on more than one pull request lists every one it closes
- *          (app, title, link) and asks for an explicit "Close these N" tick,
- *          which starts off (owner rule: no one-click bulk destructive action).
+ *          Close PR, Remove from queue and Not a code bug on more than one item
+ *          list every one they change (app, title, link) and ask for an explicit
+ *          tick, which starts off (owner rule: no one-click bulk destructive action).
  */
 
 import { useState } from 'react'
@@ -16,7 +16,7 @@ import { CloseReasonSelect } from '../reports/CloseReasonSelect'
 import { FixedHowField } from '../reports/FixedHowField'
 import { ACTION_META, type PipelineAction } from '../../lib/pipeline'
 
-/** One pull request a bulk Close PR would close, as the dialog lists it. */
+/** One item a bulk Close PR, Remove from queue or Not a code bug would change, as the dialog lists it. */
 export interface CloseListItem {
   id: string
   app: string | null
@@ -27,6 +27,13 @@ export interface CloseListItem {
 
 /** "#42", "123" or a GitHub pull request link (the server checks it on GitHub). */
 const FOLDED_INTO_RE = /^(#?\d{1,7}|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d{1,7}\/?)$/i
+
+/** The bulk actions that change several items at once: what the list says and what the tick says. */
+const BULK_WORDS: Partial<Record<PipelineAction, { list: (n: number) => string; tick: (n: number) => string }>> = {
+  close: { list: (n) => `These ${n} pull requests close:`, tick: (n) => `Close these ${n} pull requests` },
+  remove: { list: (n) => `These ${n} pull requests leave the merge queue:`, tick: (n) => `Take these ${n} out of the queue` },
+  dismiss: { list: (n) => `These ${n} reports close as not a code bug, and their reporters are told:`, tick: (n) => `Close these ${n} reports` },
+}
 
 export interface PendingAction {
   action: PipelineAction
@@ -40,7 +47,7 @@ export interface PendingAction {
 interface Props {
   pending: PendingAction
   busy: boolean
-  /** Close PR on several: what each fix id is (the page looks it up from its groups). */
+  /** A bulk Close PR, Remove or Not a code bug: what each fix id is (the page looks it up from its groups). */
   closeList?: readonly CloseListItem[]
   /**
    * `note`: the close picker's "Anything to add?" (Close only). `opts.commentOnPr`: Close PR only,
@@ -64,8 +71,10 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
   const foldedBad = foldedInto.trim() !== '' && !FOLDED_INTO_RE.test(foldedInto.trim())
   const n = pending.fixIds.length
   const tooShort = meta.needsReason && reason.trim().length < 3
-  // Closing several PRs needs its own tick, after the list of what it closes.
-  const bulkClose = isClosePr && n > 1
+  // Closing several PRs, taking several out of the queue or closing several reports needs its own
+  // tick, after the list of what it changes.
+  const bulkWords = n > 1 ? BULK_WORDS[pending.action] : undefined
+  const bulkClose = bulkWords != null
   const [closeAll, setCloseAll] = useState(false)
   const listed = bulkClose ? pending.fixIds.map((id) => closeList?.find((c) => c.id === id) ?? null) : []
   return (
@@ -96,7 +105,7 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
       )}
       {bulkClose && (
         <div className="space-y-1">
-          <p className="text-2xs font-semibold text-fg-secondary">These {n} pull requests close:</p>
+          <p className="text-2xs font-semibold text-fg-secondary">{bulkWords.list(n)}</p>
           <ul className="max-h-48 space-y-1 overflow-y-auto text-2xs" data-testid="pipeline-close-list">
             {listed.map((c, i) => (
               <li key={pending.fixIds[i]} className="wrap-break-word">
@@ -115,12 +124,12 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
                     )}
                   </>
                 ) : (
-                  <span className="text-fg-muted">A pull request this page no longer lists (fix {pending.fixIds[i]!.slice(0, 8)})</span>
+                  <span className="text-fg-muted">An item this page no longer lists (fix {pending.fixIds[i]!.slice(0, 8)})</span>
                 )}
               </li>
             ))}
           </ul>
-          <Checkbox label={`Close these ${n} pull requests`} checked={closeAll} onChange={setCloseAll} />
+          <Checkbox label={bulkWords.tick(n)} checked={closeAll} onChange={setCloseAll} />
         </div>
       )}
       {isClosePr && (
