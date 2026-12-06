@@ -54,6 +54,12 @@ export interface OperatorModels {
   map: ReadonlyMap<string, string>
   chat?: string
   embedding?: string
+  /**
+   * `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL=true`: the operator's OPENAI_BASE_URL may
+   * be their own model server (Ollama, vLLM, LM Studio), so a call the operator
+   * renamed ran on that server and costs no provider money.
+   */
+  privateServer?: boolean
 }
 
 /** OpenAI's embedding ids (`text-embedding-3-small`, `text-embedding-ada-002`). */
@@ -70,9 +76,56 @@ function operatorModels(): OperatorModels {
       map: parseOpenAiModelMap(get('MUSHI_OPENAI_MODEL_MAP')),
       chat: get('MUSHI_OPENAI_MODEL'),
       embedding: get('MUSHI_OPENAI_EMBEDDING_MODEL'),
+      privateServer: get('MUSHI_ALLOW_PRIVATE_LLM_BASE_URL')?.toLowerCase() === 'true',
     }
   }
   return envModels
+}
+
+/**
+ * Forget the cached operator choices so the next read sees `next` (or the
+ * environment again when null).
+ * @internal Exported for tests only.
+ */
+export function resetOperatorModels(next: OperatorModels | null = null): void {
+  envModels = next ?? undefined
+}
+
+/** An id that goes through the OpenAI pool by name: OpenAI's own chat and embedding ids. */
+function isOpenAiPoolId(modelId: string): boolean {
+  return /^(gpt-|o1|o3|o4|text-embedding-)/i.test(modelId)
+}
+
+/**
+ * The model an OpenAI-pool call really ran on, when the operator renamed it
+ * (`MUSHI_OPENAI_MODEL`, `MUSHI_OPENAI_EMBEDDING_MODEL`, `MUSHI_OPENAI_MODEL_MAP`),
+ * else null. Callers record the id they asked for (`gpt-6-luna`); without
+ * this the row named a model that never ran and was priced at its rate.
+ * Claude ids never go through the OpenAI pool, so they are never renamed.
+ */
+export function operatorServedModel(
+  modelId: string | null | undefined,
+  models: OperatorModels = operatorModels(),
+): string | null {
+  const id = (modelId ?? '').trim()
+  if (!id || !isOpenAiPoolId(id)) return null
+  const sent = openAiCompatibleModelId(id, null, models)
+  return sent !== id ? sent : null
+}
+
+/**
+ * True when `modelId` is one the operator chose for their own private model
+ * server: a call that ran on it costs no provider money (provider `local`).
+ */
+export function isOperatorLocalModel(
+  modelId: string | null | undefined,
+  models: OperatorModels = operatorModels(),
+): boolean {
+  const id = (modelId ?? '').trim()
+  if (!id || models.privateServer !== true) return false
+  if (id === models.chat || id === models.embedding) return true
+  for (const to of models.map.values()) if (to === id) return true
+  return false
 }
 
 /**

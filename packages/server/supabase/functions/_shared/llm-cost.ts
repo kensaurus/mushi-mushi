@@ -32,6 +32,7 @@ import {
   type PriceSource,
   type PriceUsage,
 } from './kensaurus-spine/price.ts'
+import { isOperatorLocalModel } from './openai-model-id.ts'
 
 export interface LlmCostInput {
   model: string | null | undefined
@@ -64,8 +65,19 @@ export interface LlmCost {
   model: string
 }
 
+/**
+ * A model that ran on the caller's own hardware: an operator's private model
+ * server (self-host) or a local worker's model server. No provider is paid,
+ * so its calls cost $0 with price source `local` (electricity is not counted;
+ * the console says so). Never sent to the budget estimate.
+ */
+export const LOCAL_PROVIDER = 'local'
+
 /** The provider a model id belongs to, or 'unknown'. */
 export function providerForModel(model: string | null | undefined): string {
+  // Before the id rules: an operator's local model may look like an OpenRouter
+  // id (`qwen/qwen3.6-35b-a3b` on LM Studio) or like nothing Mushi knows (`qwen3:8b`).
+  if (isOperatorLocalModel(model)) return LOCAL_PROVIDER
   const id = (model ?? '').trim().toLowerCase()
   if (id.includes('/')) return 'openrouter'
   if (id.startsWith('claude-')) return 'anthropic'
@@ -182,6 +194,10 @@ export function setLlmPriceSource(next: PriceSource | null): void {
 export async function priceLlmCall(input: LlmCostInput): Promise<LlmCost> {
   const raw = (input.model ?? '').trim()
   const provider = input.provider ?? providerForModel(raw)
+  if (provider === LOCAL_PROVIDER) {
+    // Ran on the caller's own hardware: no provider bill, so no price book lookup.
+    return { costUsd: 0, source: LOCAL_PROVIDER, version: null, tier: null, unpricedReason: null, provider, model: raw }
+  }
   const model = raw.includes('/') ? raw : raw.toLowerCase()
   const usage = priceUsageFor(provider, input)
   if (!hasUsage(usage)) {
@@ -285,6 +301,7 @@ export async function budgetEstimateUsd(input: LlmCostInput): Promise<number | n
 
 /** True when `model` (with or without a vendor prefix) is a model Mushi knows. */
 export function isKnownModel(model: string): boolean {
+  if (isOperatorLocalModel(model)) return true
   const key = model.toLowerCase()
   const bare = key.includes('/') ? key.split('/').slice(-1)[0] : key
   return KNOWN_MODEL_IDS.has(bare)
