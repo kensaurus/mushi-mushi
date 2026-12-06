@@ -11,7 +11,6 @@
   "components/FixGitGraph.tsx": 11,
   "components/FixProgressStream.tsx": 2,
   "components/FunnelBuilder.tsx": 2,
-  "components/HotkeysModal.tsx": 1,
   "components/OperationChip.tsx": 1,
   "components/OrgSwitcher.tsx": 1,
   "components/PageHero.tsx": 1,
