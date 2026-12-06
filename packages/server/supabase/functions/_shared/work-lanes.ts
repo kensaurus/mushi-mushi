@@ -202,9 +202,6 @@ export function hostRunsSandboxed(status: unknown): boolean {
   return hostSandboxState(status) === 'bwrap'
 }
 
-/** The owner's recorded decision on code work without a sandbox (work_hosts.unsandboxed_decision). */
-export type UnsandboxedDecision = 'allowed' | 'refused' | null
-
 /**
  * THE rule for whether a machine may run coding agents: its heartbeat reports a known sandbox
  * state that runs agents. "bwrap" runs them in the sandbox. "off" is the worker config's explicit
@@ -217,14 +214,6 @@ export type UnsandboxedDecision = 'allowed' | 'refused' | null
 export function hostMayRunCode(status: unknown, unsandboxedDecision?: string | null): boolean {
   const state = hostSandboxState(status)
   return state === 'bwrap' || (state === 'off' && unsandboxedDecision === 'allowed')
-}
-
-/**
- * True when the machine reports "sandbox": "off" and its owner has not decided yet: the console
- * shows its one-time "Allow code work without a sandbox?" prompt.
- */
-export function hostNeedsUnsandboxedDecision(status: unknown, unsandboxedDecision?: string | null): boolean {
-  return hostSandboxState(status) === 'off' && unsandboxedDecision !== 'allowed' && unsandboxedDecision !== 'refused'
 }
 
 /**
