@@ -30,7 +30,7 @@ import { IntegrationCredentialChips } from './IntegrationCredentialChips'
 import type { FieldSource, HealthRow, PlatformDef } from './types'
 import { CursorModelPicker } from '../settings/CursorModelPicker'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
-import { connectionFromProbe, isMissingSentrySecret, sentryConnection, withSavedCursorModel, type ConnectionView } from '../../lib/integrationConnection'
+import { connectionFromProbe, isMissingSentrySecret, sentryConnection, withAiKeysCursorKey, withSavedCursorModel, type ConnectionView } from '../../lib/integrationConnection'
 import { cursorModelLabel } from '../../lib/cursorModelLabel'
 import { SentrySecretMissingPanel } from './SentrySecretMissingPanel'
 import { CHIP_TONE } from '../../lib/chipTone'
@@ -251,6 +251,11 @@ export function PlatformIntegrationCard({
   // Set when the secret-missing panel turned automatic import on, so the
   // toggle below agrees without a page reload.
   const [autoImportTurnedOn, setAutoImportTurnedOn] = useState(false)
+  // Cursor: a key in Settings > AI keys serves the app too (user-walk 2026-12-06); the card reads it.
+  const cardProjectId = useActiveProjectId()
+  const fixAgent = usePageData<{ cursor_key?: boolean }>(
+    def.kind === 'cursor_cloud' && !requiredOk && cardProjectId ? `/v1/admin/projects/${cardProjectId}/fix-agent` : null,
+  )
   const connection: ConnectionView = def.webhookPath
     ? sentryConnection({
         configured: requiredOk,
@@ -263,9 +268,12 @@ export function PlatformIntegrationCard({
           lastRunAt: typeof config.sentry_auto_import_last_at === 'string' ? config.sentry_auto_import_last_at : null,
         },
       })
-    : withSavedCursorModel(
-        connectionFromProbe({ configured: requiredOk, probe: latestProbe }),
-        def.kind === 'cursor_cloud' && typeof config.cursor_default_model === 'string' ? cursorModelLabel(config.cursor_default_model) : null,
+    : withAiKeysCursorKey(
+        withSavedCursorModel(
+          connectionFromProbe({ configured: requiredOk, probe: latestProbe }),
+          def.kind === 'cursor_cloud' && typeof config.cursor_default_model === 'string' ? cursorModelLabel(config.cursor_default_model) : null,
+        ),
+        def.kind === 'cursor_cloud' && fixAgent.data?.cursor_key === true,
       )
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
   const connectionAction = (() => {

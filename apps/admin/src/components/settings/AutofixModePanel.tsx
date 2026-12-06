@@ -19,6 +19,7 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { SegmentedControl } from '../ui'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
+import { FixAgentChoice } from './FixAgentChoice'
 
 interface AutofixState {
   autofix_enabled: boolean
@@ -98,6 +99,9 @@ export function AutofixModePanel() {
           </p>
         )}
         {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
+      </SettingsRow>
+      <SettingsRow title="Who writes the fixes" purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another.">
+        <FixAgentChoice projectId={projectId} />
       </SettingsRow>
     </SettingsList>
   )

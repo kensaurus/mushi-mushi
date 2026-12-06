@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectionFromProbe, humanizeProbeMessage, sentryConnection, isMissingSentrySecret, withSavedCursorModel } from './integrationConnection'
+import { connectionFromProbe, humanizeProbeMessage, sentryConnection, isMissingSentrySecret, withAiKeysCursorKey, withSavedCursorModel } from './integrationConnection'
 
 const NOW = Date.parse('2026-10-04T01:00:00Z')
 const RECENT = '2026-10-04T00:49:06Z'
@@ -186,5 +186,16 @@ describe('withSavedCursorModel (G4)', () => {
     expect(withSavedCursorModel({ state: 'not_connected' }, 'Grok 4.7')).toEqual({ state: 'not_connected', detail: 'Model saved: Grok 4.7. This app has no Cursor key yet, so no Cursor agent starts.' })
     expect(withSavedCursorModel({ state: 'not_connected' }, null)).toEqual({ state: 'not_connected' })
     expect(withSavedCursorModel({ state: 'working', detail: 'Verified 2h ago' }, 'Grok 4.7')).toEqual({ state: 'working', detail: 'Verified 2h ago' })
+  })
+})
+
+// user-walk 2026-12-06: "Cursor: Not connected" and a form asking for the key again, while
+// Settings > AI keys held a verified Cursor key that reaches the repo.
+describe('withAiKeysCursorKey', () => {
+  it('reads connected on a Cursor key in AI keys, and leaves every other case alone', () => {
+    const saved = withSavedCursorModel({ state: 'not_connected' }, 'Grok 4.7')
+    expect(withAiKeysCursorKey(saved, true)).toEqual({ state: 'working', label: 'Connected', detail: 'Uses the Cursor key in Settings > AI keys. No key is needed here.' })
+    expect(withAiKeysCursorKey(saved, false)).toEqual(saved)
+    expect(withAiKeysCursorKey({ state: 'attention', detail: 'the credentials were rejected' }, true)).toEqual({ state: 'attention', detail: 'the credentials were rejected' })
   })
 })
