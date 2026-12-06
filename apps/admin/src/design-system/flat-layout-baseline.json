@@ -70,7 +70,6 @@
   "components/NextStep.tsx": 2,
   "components/ops/OpsFeed.tsx": 1,
   "components/ops/SlackBotCard.tsx": 1,
-  "components/PageHelpPanel.tsx": 1,
   "components/PageHero.tsx": 2,
   "components/pdca-flow/EdgeInspector.tsx": 1,
   "components/pdca-flow/PdcaStepNode.tsx": 1,
