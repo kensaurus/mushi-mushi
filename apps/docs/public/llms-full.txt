@@ -9457,6 +9457,37 @@ each account stops. They can also stop one account, or all of them. Each
 change is written to the audit log first. Use either `cursorAccount` (one
 signed-in account) or `cursorAccounts` (one key per account), not both.
 
+#### A local model on the worker
+
+A worker can try a local model on your own small AI tasks before you trust it.
+Run a model server on the machine (Ollama, vLLM, LM Studio or llama.cpp) and
+list it in `worker.json`:
+
+```json
+{
+  "version": 1,
+  "localModels": { "baseUrl": "http://127.0.0.1:11434/v1", "models": ["qwen3:8b"] },
+  "lanes": []
+}
+```
+
+- Then, on the console's **Costs > AI stages**, an owner or admin picks which
+  of the four small tasks a local model shadows: the quick check, classify,
+  the cluster check or the weekly digest. Fixes, PR reviews and the judge
+  always stay on the cloud model.
+- After the cloud model has decided, the worker runs the same prompt on the
+  local model and sends the answer back. Mushi only compares the two on
+  category and severity. The local answer is never used.
+- Reports from security sources, and reports the cloud model rated critical or
+  high, are never sent.
+- The server never sends an address, a path or a command. The worker answers
+  only for apps it has a lane for: the same report text its fix lanes already
+  receive. It stays on your machine and your model server.
+- The address must be this machine unless you add `"allowNetwork": true`. For a
+  server with a key (vLLM `--api-key`), set `"apiKeyEnv": "LOCAL_LLM_KEY"`, the
+  name of the variable that holds it, never the key.
+- Local calls show as $0 on the Costs page: electricity is not counted.
+
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
 ### `mushi verify`
@@ -18301,7 +18332,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `OPENAI_BASE_URL` | Optional | — | — |
 | `OPENAI_WEBHOOK_SECRET` | Optional | — | — |
 | `MUSHI_OPENAI_BASE_URL_ALLOWLIST` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. `http://ollama:11434/v1`. |
+| `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL` | Optional | — | Self-host: true lets OPENAI_BASE_URL (this server-wide setting only, never a per-key base URL) be your own http model server, e.g. `http://ollama:11434/v1`. A call renamed below is then recorded as the model that ran, provider local, $0 (electricity not counted), and never counts against the monthly AI budget. |
 | `MUSHI_OPENAI_MODEL` | Optional | — | The model that server serves, for every chat call (any name, e.g. qwen3.8:27b). |
 | `MUSHI_OPENAI_EMBEDDING_MODEL` | Optional | — | Its embedding model; must return 1536-dimension vectors. Unset = OpenAI's id. |
 | `MUSHI_OPENAI_MODEL_MAP` | Optional | — | Per-tier renames, which win over MUSHI_OPENAI_MODEL: gpt-6-luna=small,gpt-6.1-terra=large |
@@ -19633,6 +19664,16 @@ on the same key. An older CLI names none: then its key gets follow-ups when any
 of its live machines may take code work. Update the CLI so each machine is
 judged on its own.
 
+## Local model shadow runs
+
+With `localModels` in `worker.json`, the worker also answers shadow runs on
+your own model server (see the CLI guide). These run no code and need no
+sandbox. Mushi sends the prompt of a quick check or a classification for an
+app the worker has a lane for, and the worker sends back only the model's JSON
+answer and its timing. The model server's address stays in `worker.json`:
+Mushi never sends one, so it cannot point the worker anywhere else. The answer
+is checked against the task's schema on the server and decides nothing.
+
 ## What it does not cover
 
 - An allowed host that accepts someone's own credential (GitHub, a registry,
@@ -20255,7 +20296,7 @@ cannot reach them, email us and we will forward the request.
 | **Cloud coding agents**: Cursor (and the model it runs, such as xAI's Grok), GitHub Copilot coding agent | The report you hand to the agent and the repository it works in | US | Only when you send a fix to a coding agent. On your own Cursor key or GitHub installation, the agent runs under your contract with that vendor and its retention follows your account's settings there. If you send a fix to Cursor without a Cursor key of your own and Mushi Mushi has one set up, it runs on Mushi Mushi's Cursor account |
 | **Tremendous** | Gift-card delivery for Bounties testers: email, amount, and KYC data past the threshold | US | Bounties only |
 
-**Services you connect yourself.** When you connect your own account, the data goes there under your contract with that service, not as our sub-processor: your own AI keys (above), cloud coding agents on your own key, Slack, Linear and other integrations, and [your own storage bucket](/security/byo-storage) for screenshots (S3, Google Cloud Storage, Cloudflare R2 or MinIO).
+**Services you connect yourself.** When you connect your own account, the data goes there under your contract with that service, not as our sub-processor: your own AI keys (above), cloud coding agents on your own key, Slack, Linear and other integrations, and [your own storage bucket](/security/byo-storage) for screenshots (S3, Google Cloud Storage, Cloudflare R2 or MinIO). If you turn on local model shadow runs, the report text of a quick check or classification goes to your own Mushi worker and the model server you run beside it, for apps that worker works on; it stays on your infrastructure, and the answer that comes back is derived from data we already hold.
 
 **Our own notices (Mushi Mushi is the controller).**
 
