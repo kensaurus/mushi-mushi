@@ -1,0 +1,205 @@
+/**
+ * FILE: packages/server/src/__tests__/bug-guards.test.ts
+ * PURPOSE: Bug guards (ADR 0129), the pure rules: which tests a shipped fix
+ *          earns as guards, what Mushi check's `guards` item does on an agent's
+ *          and on a person's pull request, what a merge changes, the quality
+ *          gate's `guard` check, the error fingerprint and the coverage count.
+ *          Fixtures are synthetic.
+ */
+
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import {
+  errorFingerprint,
+  fingerprintText,
+  framesFromStack,
+  guardChangesOnMerge,
+  guardCoverage,
+  guardProofCheck,
+  guardRows,
+  guardsItem,
+  provenTests,
+  scanGuards,
+  sha256Hex,
+  type LiveGuard,
+} from '../../supabase/functions/_shared/bug-guards.ts'
+
+const R1 = '11111111-2222-4333-8444-555555555555'
+const R2 = '66666666-7777-4888-9999-aaaaaaaaaaaa'
+const patchOf = (removed: string[], added: string[]) =>
+  [`@@ -1,${removed.length} +1,${added.length} @@`, ...removed.map((l) => `-${l}`), ...added.map((l) => `+${l}`)].join('\n')
+
+const proofGate = (tests: string[], reasonChecked?: boolean) => ({
+  id: 'fail_to_pass',
+  status: 'pass',
+  evidence: { verdict: 'fail_to_pass', tests, ...(reasonChecked === undefined ? {} : { reasonChecked }) },
+})
+
+describe('provenTests: a guard is never inferred', () => {
+  it('reads the merged head that proved its tests', () => {
+    const p = provenTests([
+      { head_sha: 'aaaaaaa1', gates: [proofGate(['old.test.ts'], true)], evaluated_at: '2026-12-07T02:00:00Z' },
+      { head_sha: 'bbbbbbb2', base_sha: 'ccccccc3', gates: [{ id: 'review', status: 'pass' }, proofGate(['src/a.test.ts', './src/a.test.ts', 'e2e/b.spec.ts'], true)], merged_at: '2026-12-07T01:00:00Z' },
+    ])
+    expect(p).toEqual({ headSha: 'bbbbbbb2', baseSha: 'ccccccc3', tests: ['src/a.test.ts', 'e2e/b.spec.ts'], reasonChecked: true })
+  })
+
+  it('is null without a passing fail_to_pass gate, or with no test named', () => {
+    expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [{ id: 'fail_to_pass', status: 'fail', evidence: { verdict: 'no_test', tests: [] } }] }])).toBeNull()
+    expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [proofGate([])] }])).toBeNull()
+    expect(provenTests([{ head_sha: 'aaaaaaa1', gates: 'not an array' }])).toBeNull()
+    expect(provenTests([])).toBeNull()
+  })
+
+  it('marks an older action result (no reasonChecked) as exit-code proof, and drops unsafe paths', () => {
+    const p = provenTests([{ head_sha: 'aaaaaaa1', gates: [proofGate(['../etc/passwd', '/abs.test.ts', 'ok.test.ts'])] }])
+    expect(p).toMatchObject({ tests: ['ok.test.ts'], reasonChecked: false })
+  })
+
+  it('guardRows writes one row per proven file with a lowercased repo, and none for a bad repo', () => {
+    const proof = { headSha: 'bbbbbbb2', baseSha: null, tests: ['a.test.ts', 'b.test.ts'], reasonChecked: true }
+    const rows = guardRows({ projectId: 'p', reportId: R1, fixAttemptId: 'f', repo: 'Acme/Web', proof })
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ repo: 'acme/web', test_path: 'a.test.ts', test_name: '', source: 'ci_verify', reason_checked: true, proof_head_sha: 'bbbbbbb2' })
+    expect(guardRows({ projectId: 'p', reportId: R1, fixAttemptId: null, repo: 'not a repo', proof })).toEqual([])
+  })
+})
+
+const guards: LiveGuard[] = [
+  { id: 'g1', reportId: R1, testPath: 'src/draft.test.ts', reportTitle: 'Draft lost when the sheet closes' },
+  { id: 'g2', reportId: R2, testPath: 'e2e/checkout.spec.ts', reportTitle: null },
+]
+
+describe('guardsItem: Mushi check on a guard', () => {
+  it('an agent PR that deletes a guard holds, naming the bug', () => {
+    const item = guardsItem([{ filename: 'src/draft.test.ts', patch: null, status: 'removed' }], guards, { agentPr: true })
+    expect(item.status).toBe('fail')
+    expect(item.detail).toContain('Draft lost when the sheet closes')
+    expect(item.hits?.[0]).toMatchObject({ kind: 'deleted', guardId: 'g1', reportId: R1 })
+  })
+
+  it("a person's PR that deletes a guard is a note, not a hold, and offers Feature removed", () => {
+    const item = guardsItem([{ filename: 'src/draft.test.ts', patch: null, status: 'removed' }], guards, { agentPr: false })
+    expect(item.status).toBe('pass')
+    expect(item.hits).toBeUndefined()
+    expect(item.evidence?.notes?.[0]).toMatchObject({ kind: 'deleted', guardId: 'g1' })
+    expect(item.detail).toContain('Feature removed')
+  })
+
+  it('an added skip marker on a guard is found', () => {
+    const item = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays', async () => {"]) }], guards, { agentPr: true })
+    expect(item.status).toBe('fail')
+    expect(item.hits?.[0]).toMatchObject({ kind: 'skipped', guardId: 'g2', line: 1 })
+    expect(item.detail).toContain(`report ${R2.slice(0, 8)}`)
+  })
+
+  it('an agent changing an expected value (net zero assertions) holds; a person doing it passes', () => {
+    const f = [{ filename: 'src/draft.test.ts', status: 'modified', patch: patchOf(['  expect(draft).toBe("kept")'], ['  expect(draft).toBe("")']) }]
+    expect(guardsItem(f, guards, { agentPr: true })).toMatchObject({ status: 'fail', hits: [{ kind: 'assertions_changed' }] })
+    expect(guardsItem(f, guards, { agentPr: false })).toMatchObject({ status: 'pass', label: 'Bug guards: kept' })
+  })
+
+  it('a net loss of assertions is found for a person too (as a note)', () => {
+    const f = [{ filename: 'src/draft.test.ts', status: 'modified', patch: patchOf(['  expect(a).toBe(1)', '  expect(b).toBe(2)'], ['  expect(a).toBe(1)']) }]
+    const item = guardsItem(f, guards, { agentPr: false })
+    expect(item.evidence?.notes?.[0]).toMatchObject({ kind: 'assertions_removed' })
+  })
+
+  it('removing the marker while the test stays is found', () => {
+    const f = [{ filename: 'src/draft.test.ts', status: 'modified', patch: patchOf([`// mushi-report: ${R1}`], ['// keeps the draft']) }]
+    expect(guardsItem(f, guards, { agentPr: true }).hits?.[0]).toMatchObject({ kind: 'marker_removed', guardId: 'g1' })
+  })
+
+  it('a rename is followed, not held', () => {
+    const item = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: null }], guards, { agentPr: true })
+    expect(item.status).toBe('not_checked')
+    const clean = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: '' }], guards, { agentPr: true })
+    expect(clean.status).toBe('pass')
+    expect(clean.evidence?.renamed).toEqual([{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }])
+  })
+
+  it('untouched guards and a repo with none are not needed', () => {
+    expect(guardsItem([{ filename: 'src/app.ts', status: 'modified', patch: patchOf(['a'], ['b']) }], guards, { agentPr: true }).status).toBe('not_needed')
+    expect(guardsItem([{ filename: 'src/draft.test.ts', status: 'removed', patch: null }], [], { agentPr: true }).status).toBe('not_needed')
+  })
+
+  it('a commented-out skip is not a skip', () => {
+    const scan = scanGuards([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["// test.skip('pays')"]) }], guards, { agentPr: true })
+    expect(scan.hits).toEqual([])
+  })
+})
+
+describe('guardChangesOnMerge', () => {
+  it('follows renames and retires deleted guards with "deleted in #N", from hits or notes', () => {
+    const asNote = guardsItem([{ filename: 'src/draft.test.ts', patch: null, status: 'removed' }], guards, { agentPr: false })
+    expect(guardChangesOnMerge(asNote, 42).retire).toEqual([{ guardId: 'g1', reason: 'deleted in #42' }])
+    const renamed = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: '' }], guards, { agentPr: false })
+    expect(guardChangesOnMerge(renamed, 7)).toEqual({ moves: [{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }], retire: [] })
+    expect(guardChangesOnMerge(null, 1)).toEqual({ moves: [], retire: [] })
+  })
+})
+
+describe('guardProofCheck: the quality gate', () => {
+  const pass = { status: 'pass', evidence: { verdict: 'fail_to_pass', tests: ['a.test.ts'], reasonChecked: true } }
+  it('off adds no check; warn is advisory; require counts', () => {
+    expect(guardProofCheck(pass, 'off', { workflowInstalled: true })).toBeNull()
+    expect(guardProofCheck(pass, 'warn', { workflowInstalled: true })).toMatchObject({ status: 'pass', label: 'Guard: proven', advisory: true })
+    expect(guardProofCheck(pass, 'require', { workflowInstalled: true })?.advisory).toBeUndefined()
+  })
+  it('maps every verdict; a setup gap is never a pass', () => {
+    expect(guardProofCheck({ status: 'pass', evidence: { verdict: 'fail_to_pass', tests: ['a'] } }, 'require', { workflowInstalled: true })?.label).toBe('Guard: proven by exit code only')
+    expect(guardProofCheck({ status: 'fail', evidence: { verdict: 'no_test' } }, 'require', { workflowInstalled: true })?.status).toBe('needs_person')
+    expect(guardProofCheck({ status: 'fail', evidence: { verdict: 'passes_without_fix' } }, 'require', { workflowInstalled: true })?.status).toBe('fail')
+    expect(guardProofCheck({ status: 'fail', detail: 'stopped before an assertion', evidence: { verdict: 'error' } }, 'require', { workflowInstalled: true })?.status).toBe('fail')
+    expect(guardProofCheck(null, 'require', { workflowInstalled: false })).toMatchObject({ status: 'not_checked', advisory: true })
+    expect(guardProofCheck({ status: 'pending' }, 'require', { workflowInstalled: true })?.status).toBe('not_checked')
+  })
+})
+
+describe('error fingerprint', () => {
+  const stack = [
+    'TypeError: Cannot read properties of undefined (reading "id")',
+    '    at saveDraft (https://app.example.com/assets/index-3f9a1c2b7d.js:10:20)',
+    '    at onClose (https://app.example.com/assets/index-3f9a1c2b7d.js:30:5)',
+    '    at callCallback (https://app.example.com/node_modules/react-dom/cjs/react-dom.js:1:1)',
+    '    at Sheet.close (https://app.example.com/src/sheet.tsx:4:1)',
+  ].join('\n')
+
+  it('keeps app frames only, without lines, origins or bundle hashes', () => {
+    const text = fingerprintText({ type: 'TypeError', frames: framesFromStack(stack) })
+    expect(text).toBe(['TypeError', '/assets/index.js|saveDraft', '/assets/index.js|onClose', '/src/sheet.tsx|Sheet.close'].join('\n'))
+  })
+
+  it('is the same across builds and line moves, and differs by error type', async () => {
+    const moved = stack.replace(/3f9a1c2b7d/g, '00aa11bb22').replace(':10:20', ':99:1')
+    const a = await errorFingerprint({ type: 'TypeError', frames: framesFromStack(stack) }, sha256Hex)
+    const b = await errorFingerprint({ type: 'TypeError', frames: framesFromStack(moved) }, sha256Hex)
+    const c = await errorFingerprint({ type: 'RangeError', frames: framesFromStack(stack) }, sha256Hex)
+    expect(a).toMatch(/^[0-9a-f]{64}$/)
+    expect(a).toBe(b)
+    expect(c).not.toBe(a)
+    expect(a).toBe(createHash('sha256').update(fingerprintText({ type: 'TypeError', frames: framesFromStack(stack) })!).digest('hex'))
+  })
+
+  it('is null with no type or no app frame', async () => {
+    expect(await errorFingerprint({ type: null, frames: framesFromStack(stack) }, sha256Hex)).toBeNull()
+    expect(await errorFingerprint({ type: 'TypeError', frames: [{ file: 'node_modules/x/y.js', function: 'f' }] }, sha256Hex)).toBeNull()
+    expect(framesFromStack('fn@https://a.b/c.js:1:2')).toEqual([{ function: 'fn', file: 'https://a.b/c.js:1:2' }])
+  })
+})
+
+describe('guardCoverage', () => {
+  it('counts a report once by its best live guard; retired and lax are counted apart', () => {
+    const c = guardCoverage({
+      shipped: [{ reportId: 'a' }, { reportId: 'b' }, { reportId: 'c' }, { reportId: 'd' }],
+      guards: [
+        { reportId: 'a', state: 'active', reasonChecked: false },
+        { reportId: 'a', state: 'active', reasonChecked: true },
+        { reportId: 'b', state: 'lax_suspect', reasonChecked: false },
+        { reportId: 'c', state: 'retired', reasonChecked: true, retiredReason: 'Feature removed' },
+        { reportId: 'z', state: 'active', reasonChecked: true },
+      ],
+    })
+    expect(c).toEqual({ shipped: 4, guarded: 2, byAssertion: 1, exitCodeOnly: 1, unguarded: 2, lax: 1, retired: 1 })
+  })
+})
