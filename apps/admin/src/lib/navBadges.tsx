@@ -468,12 +468,10 @@ export function renderNavBadge(
   navCounts: NavCounts,
   extras: NavBadgeExtras,
 ): ReactNode {
-  // Before the first load a slice-backed badge holds its place with a quiet
-  // skeleton, so it does not pop in a moment later (owner's walkthrough,
-  // 2026-11-17: Settings' "1 key failing" appeared and vanished on load).
-  if (!navCounts.ready && PATH_SLICES[path.split('?')[0] ?? path]) {
-    return <span aria-hidden="true" data-testid="nav-badge-skeleton" className="inline-block h-2 w-3 shrink-0 rounded-full bg-surface-overlay" />
-  }
+  // Nothing until a count exists (lead 2026-12-06, owner's header review): grey skeleton pills
+  // beside nav labels read as slop, and stayed for good when the counts read failed. A badge
+  // appears once its count is known.
+  if (!navCounts.ready) return null
   const spec = resolveNavBadge(path, navCounts, extras)
   if (!spec) return null
   switch (spec.kind) {
