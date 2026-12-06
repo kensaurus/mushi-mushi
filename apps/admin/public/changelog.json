@@ -14,6 +14,18 @@
         {
           "tone": "fix",
           "text": "Credits, skill runs: \"Merge each round\" starts off, so a run never merges code you did not choose to merge."
+        },
+        {
+          "tone": "feature",
+          "text": "First run: after the sample diagnosis there is one next step, putting the report button in your app. Connecting GitHub and your editor comes after your first real report."
+        },
+        {
+          "tone": "fix",
+          "text": "Every page says a state the same way: OK, Needs you or Not checked for checks; Working, Needs attention or Not checked yet for connections."
+        },
+        {
+          "tone": "fix",
+          "text": "On a phone, tabs wrap and the plan comparison scrolls inside its card instead of running off the page."
         }
       ]
     },

@@ -584,6 +584,7 @@ export function OnboardingPage() {
           apiKey={createdProject?.apiKey ?? apiKey?.key ?? null}
           onDiagnosed={reloadAll}
           setupProgress={firstRunProgress}
+          hasRealReport={project.steps.some((s) => s.id === 'first_report_received' && s.complete)}
         />
       )}
       <p className="text-2xs text-fg-faint">
