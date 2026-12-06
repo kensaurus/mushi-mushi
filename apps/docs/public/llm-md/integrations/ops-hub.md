@@ -179,7 +179,7 @@ one problem is one Slack message:
 | Rule | Default | What it does |
 |---|---|---|
 | Repeats | always | A repeat of an open alert edits its message. The status line counts it ("Still open · seen 5 times"). Nothing new posts |
-| Flapping | 6 h window | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts |
+| Flapping | 6 h window for new teams; teams set up before it keep "new message" | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts. Change it with **When a resolved alert happens again**: a new message, or reopen within 1 hour, 6 hours or 1 day |
 | Failed deploys | always | The app's next successful deploy turns the failed-deploy message ✅ and names what fixed it |
 | Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
 | Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
