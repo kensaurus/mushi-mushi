@@ -242,7 +242,7 @@ export function AnalyticsPage() {
 
       {summary.data && !noEvents && (
         <>
-          <SegmentedControl value={tab} onChange={setTab} options={TABS} ariaLabel="Users & funnels sections" size="sm" wrap />
+          <SegmentedControl appearance="tabs" value={tab} onChange={setTab} options={TABS} ariaLabel="Users & funnels sections" size="sm" wrap />
           {tab === 'overview' && <OverviewTab data={summary.data} />}
           {tab === 'funnels' && <FunnelsTab projectKey={projectKey} availableEvents={topEventNames} />}
           {tab === 'paths' && <PathsTab availableEvents={topEventNames} />}

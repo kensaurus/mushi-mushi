@@ -1085,7 +1085,7 @@ export function ExplorePage() {
 
       {!ux.hideTabs && (
         <div className="space-y-2 min-w-0">
-          <SegmentedControl<ExplorePrimaryTabId>
+          <SegmentedControl<ExplorePrimaryTabId> appearance="tabs"
             size="sm"
             scrollable
             ariaLabel="Explore sections"

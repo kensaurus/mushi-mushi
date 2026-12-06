@@ -768,7 +768,7 @@ export function JudgePage() {
       {/* Tabs sit under the title, above what they switch (2026-11-18 sweep:
           they were below the overview, so they read as part of it). */}
       {!ux.hideTabs && (
-      <SegmentedControl<JudgeTabId>
+      <SegmentedControl<JudgeTabId> appearance="tabs"
         size="sm"
         ariaLabel="Judge sections"
         value={activeTab}

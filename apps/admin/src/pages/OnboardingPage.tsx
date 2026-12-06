@@ -728,7 +728,7 @@ export function OnboardingPage() {
       )}
 
       {!ux.hideOverviewTab || tabOptions.length > 1 ? (
-        <SegmentedControl
+        <SegmentedControl appearance="tabs"
           value={effectiveTab}
           onChange={setActiveTab}
           options={tabOptions}

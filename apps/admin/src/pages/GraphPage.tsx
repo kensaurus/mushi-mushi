@@ -696,7 +696,7 @@ export function GraphPage() {
       {activeTab !== 'backend' && <BugClusterList />}
 
       {!ux.hideTabs && (
-        <SegmentedControl<GraphTabId>
+        <SegmentedControl<GraphTabId> appearance="tabs"
           size="sm"
           scrollable
           ariaLabel="Graph sections"

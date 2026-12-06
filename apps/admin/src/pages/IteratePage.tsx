@@ -369,7 +369,7 @@ export function IteratePage() {
       />
 
       {!ux.hideTabs && !noRunsFirstStep && (
-      <SegmentedControl<IterateTabId>
+      <SegmentedControl<IterateTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Improvement run sections"

@@ -31,6 +31,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useEdgeFade } from '../lib/useEdgeFade'
+import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS } from '../lib/appChrome'
 
 interface TabbedSubNavTab {
   to: string
@@ -84,14 +85,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
                 aria-current={isActive ? 'page' : undefined}
                 data-tabbed-sub-nav-tab={tab.to}
                 data-active={isActive || undefined}
-                className={[
-                  'inline-flex items-center gap-2 whitespace-nowrap px-3 py-2 -mb-px text-xs font-medium',
-                  'motion-safe:transition-[transform,opacity] motion-safe:duration-[var(--duration-fast,200ms)]',
-                  'border-b-2 rounded-t-sm',
-                  isActive
-                    ? 'border-brand text-fg shadow-brand-glow-sm'
-                    : 'border-transparent text-fg-muted hover:text-fg hover:bg-surface-overlay/50',
-                ].join(' ')}
+                className={`${TAB_CLASS} ${isActive ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS}`}
               >
                 {tab.label}
                 {tab.badge !== undefined && (

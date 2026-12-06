@@ -612,7 +612,7 @@ export function RepoPage() {
       />
 
       {!ux.hideTabs && (
-      <SegmentedControl<RepoTabId>
+      <SegmentedControl<RepoTabId> appearance="tabs"
         ariaLabel="Repo sections"
         value={activeTab}
         options={tabOptions}

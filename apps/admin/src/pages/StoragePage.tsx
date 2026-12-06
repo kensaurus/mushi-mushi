@@ -848,7 +848,7 @@ export function StoragePage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

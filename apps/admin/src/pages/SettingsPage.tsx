@@ -351,7 +351,7 @@ function SettingsPageBody({
           className="[&>div::-webkit-scrollbar]:hidden [&>div]:[scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%_-_1.5rem),transparent)] sm:[mask-image:none]"
           data-testid="settings-tab-strip"
         >
-          <SegmentedControl
+          <SegmentedControl appearance="tabs"
             value={active}
             onChange={setActive}
             options={tabOptions}

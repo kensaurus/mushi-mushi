@@ -826,7 +826,7 @@ export function ReleasesPage() {
       )}
 
       {!ux.hideTabs && (
-      <SegmentedControl<ReleasesTabId>
+      <SegmentedControl<ReleasesTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Releases sections"

@@ -335,7 +335,7 @@ export function CostPage() {
       />
 
       {!ux.hideTabs && (
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={active}
         onChange={setActive}
         options={tabOptions}

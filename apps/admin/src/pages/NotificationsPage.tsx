@@ -359,7 +359,7 @@ export function NotificationsPage() {
 
       {/* Tabs above the summary: they sat under the funnel, so the page read as content first, then its own tabs. */}
       {!ux.hideTabs && (
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}
         options={tabOptions}

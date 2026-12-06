@@ -378,7 +378,7 @@ export function BillingPage() {
 
       {!ux.hideTabs && (
       // The same tab strip as the Team views above and AI spend.
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

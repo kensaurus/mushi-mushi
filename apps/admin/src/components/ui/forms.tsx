@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
 import { CHIP_TONE, DOT_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
+import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 
 
 /* ── FilterSelect ───────────────────────────────────────────────────────── */
@@ -72,6 +73,12 @@ interface SegmentedControlProps<T extends string> {
   /** Segments cannot be chosen. Assistive tech and keyboard users hear the control as unavailable. */
   disabled?: boolean
   className?: string
+  /**
+   * `tabs`: a page's section tabs, drawn as underline tabs like TabbedSubNav (owner 2026-12-06:
+   * the boxed track is for picking an option, not for moving between a page's sections). One
+   * row that swipes on a phone; `wrap` and `scrollable` do not apply.
+   */
+  appearance?: 'segments' | 'tabs'
 }
 
 // Hit-area floor (WCAG 2.5.8): 24px on mouse layouts, 32px where the
@@ -93,7 +100,33 @@ export function SegmentedControl<T extends string>({
   scrollable = false,
   disabled = false,
   className = '',
+  appearance = 'segments',
 }: SegmentedControlProps<T>) {
+  if (appearance === 'tabs') {
+    return (
+      <div role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${disabled ? 'opacity-40 ' : ''}${className}`}>
+        {options.map((opt) => {
+          const active = opt.id === value
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              disabled={disabled}
+              onClick={() => {
+                if (!disabled) onChange(opt.id)
+              }}
+              className={`${TAB_CLASS} ${active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS}`}
+            >
+              {opt.label}
+              {opt.count !== undefined && <span className="tabular-nums text-fg-muted">{opt.count}</span>}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
   const track = (
     <div
       role="radiogroup"

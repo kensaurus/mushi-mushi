@@ -643,7 +643,7 @@ export function MarketplacePage() {
       />
 
       {!ux.hideTabs && !isEmpty && (
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}
         options={tabOptions}
