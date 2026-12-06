@@ -34,8 +34,7 @@ import { useCreateProject } from '../lib/useCreateProject'
 import { useUpdateProject } from '../lib/useUpdateProject'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useActiveOrgId, type OrganizationSummary } from '../components/OrgSwitcher'
-import { useAdminMode } from '../lib/mode'
-import { ProjectsPageHero } from '../components/projects/ProjectsPageHero'
+import { RevokeKeyReasonField, revokeKeyInit } from '../components/projects/RevokeKeyReason'
 import { type CreatedProjectInfo } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
 import { ProjectsStatusBanner } from '../components/projects/ProjectsStatusBanner'
@@ -113,7 +112,6 @@ export function ProjectsPage() {
   const copy = usePageCopy('/projects')
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
-  const { isAdvanced } = useAdminMode()
 
   const tabParam = searchParams.get('tab')
   const activeTab: ProjectsTabId = resolveProjectsTab(tabParam)
@@ -203,6 +201,8 @@ export function ProjectsPage() {
     | { projectId: string; keyId: string; keyPrefix: string }
     | null
   >(null)
+  // The Revoke dialog's optional "Why?", kept in the audit row (RevokeKeyReason.tsx).
+  const [revokeReason, setRevokeReason] = useState('')
 
   const { data, loading, error, reload, lastFetchedAt, isValidating } = usePageData<{ projects: Project[]; admin_host: string | null }>(
     '/v1/admin/projects',
@@ -404,6 +404,7 @@ export function ProjectsPage() {
   // Open the themed revoke modal. Kept as a thin wrapper so the row's
   // Revoke button doesn't need to know about modal state.
   function requestRevokeKey(projectId: string, keyId: string, keyPrefix: string) {
+    setRevokeReason('')
     setPendingRevoke({ projectId, keyId, keyPrefix })
   }
 
@@ -424,6 +425,8 @@ export function ProjectsPage() {
     if (!pendingRevoke) return
     const { projectId, keyId, keyPrefix } = pendingRevoke
     const composite = `${projectId}:${keyId}`
+    // Read now: the dialog's state is cleared before the DELETE goes out.
+    const revokeInit = revokeKeyInit(revokeReason)
 
     // Optimistically hide the key. The toast becomes the user's only
     // affordance for the next 8 s.
@@ -437,9 +440,7 @@ export function ProjectsPage() {
       if (settled) return
       settled = true
       revokeTimers.current.delete(composite)
-      const res = await apiFetch(`/v1/admin/projects/${projectId}/keys/${keyId}`, {
-        method: 'DELETE',
-      })
+      const res = await apiFetch(`/v1/admin/projects/${projectId}/keys/${keyId}`, revokeInit)
       if (!mountedRef.current) return
       if (!res.ok) {
         // Restore the row so the user can retry. Surface the server's
@@ -649,8 +650,6 @@ export function ProjectsPage() {
         </Btn>
       </PageHeaderBar>
 
-      {isAdvanced && <ProjectsPageHero stats={stats} />}
-
       <PagePosture
         slots={[
           {
@@ -745,7 +744,7 @@ export function ProjectsPage() {
               }
             />
             </div>
-          ) : stats.topPriority === 'healthy' && !isAdvanced ? (
+          ) : stats.topPriority === 'healthy' ? (
             <RecommendedAction
               tone="success"
               title={projectsAllClearCopy(stats).title}
@@ -856,7 +855,9 @@ export function ProjectsPage() {
           tone="danger"
           onConfirm={scheduleRevokeKey}
           onCancel={() => setPendingRevoke(null)}
-        />
+        >
+          <RevokeKeyReasonField value={revokeReason} onChange={setRevokeReason} />
+        </ConfirmDialog>
       )}
     </div>
   )

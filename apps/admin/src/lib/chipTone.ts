@@ -266,29 +266,6 @@ export function runStatusChipTone(status: string | null | undefined): string {
 }
 
 /**
- * Surface severity tokens for hero / insight cards (ring + muted bg + fg + dot).
- * Consolidates ad-hoc SEVERITY_STYLE / insightTone maps — prefer this helper.
- */
-export type SurfaceSeverity = 'ok' | 'info' | 'warn' | 'crit' | 'danger' | 'neutral'
-
-export const SEVERITY_SURFACE: Record<
-  SurfaceSeverity,
-  { ring: string; bg: string; text: string; dot: string }
-> = {
-  ok: { ring: 'border-ok-edge', bg: 'bg-ok-muted', text: 'text-ok-foreground', dot: 'bg-ok' },
-  info: { ring: 'border-info-edge', bg: 'bg-info-muted', text: 'text-info-foreground', dot: 'bg-info' },
-  warn: { ring: 'border-warn-edge', bg: 'bg-warn-muted', text: 'text-warn-foreground', dot: 'bg-warn' },
-  crit: { ring: 'border-danger-edge', bg: 'bg-danger-muted', text: 'text-danger-foreground', dot: 'bg-danger' },
-  danger: { ring: 'border-danger-edge', bg: 'bg-danger-muted', text: 'text-danger-foreground', dot: 'bg-danger' },
-  neutral: {
-    ring: 'border-neutral-edge',
-    bg: 'bg-surface-raised',
-    text: 'text-fg',
-    dot: 'bg-fg-muted',
-  },
-}
-
-/**
  * Bug severity as a chip tone and a shape (WCAG 1.4.1: never colour alone).
  * The same hues as the intent-coloured actions: Crit = Fix red, High =
  * Triage amber (lib/actionIntent.ts). Rendered by `SeverityPill`.

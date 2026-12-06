@@ -19,6 +19,7 @@ import {
   rewardsPaused,
   tierHoldersLabel,
   topTesters,
+  shouldHideEconomyGuide,
 } from './rewardsView'
 
 const cohort = (count: number, median: number) => ({ count, median_retention_days: median })
@@ -146,5 +147,13 @@ describe('one source for Overview and Contributors (2026-11-19)', () => {
     expect(mine.map((q) => q.id)).toEqual(['mine', 'team'])
     expect(otherApps).toBe(1)
     expect(questsForApp(quests, null).mine).toHaveLength(3)
+  })
+})
+
+describe('shouldHideEconomyGuide', () => {
+  it('hides the economy guide when the status banner already covers the priority', () => {
+    expect(shouldHideEconomyGuide('webhooks_failing')).toBe(true)
+    expect(shouldHideEconomyGuide('healthy')).toBe(false)
+    expect(shouldHideEconomyGuide(undefined)).toBe(false)
   })
 })

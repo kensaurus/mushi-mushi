@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildUsageForecast,
-  daysUntilPeriodReset,
   estimateDiagnosisBill,
   fmtBillingLimit,
-  formatPeriodResetLabel,
-  formatPlanQuotaChip,
   monthlyQuotaWindowEnd,
 } from './billingUsageForecast'
 
@@ -96,31 +93,6 @@ describe('buildUsageForecast', () => {
     expect(forecast!.tone).toBe('muted')
     expect(forecast!.label).toBe("You won't hit your limit this period at the current rate")
     expect(forecast!.label).not.toMatch(/\d+d away/)
-  })
-})
-
-describe('formatPlanQuotaChip', () => {
-  it('shows the plan name and its diagnoses quota', () => {
-    expect(formatPlanQuotaChip('Pro', 2000, 1000)).toBe('Pro: 2,000 diagnoses / mo')
-  })
-
-  it('falls back to the reports quota, then unlimited', () => {
-    expect(formatPlanQuotaChip('Hobby', null, 1000)).toBe('Hobby: 1,000 reports / mo')
-    expect(formatPlanQuotaChip('Enterprise', null, null)).toBe('Enterprise: unlimited')
-    expect(formatPlanQuotaChip('', null, null)).toBe('Plan: unlimited')
-  })
-})
-
-describe('daysUntilPeriodReset', () => {
-  it('returns days until period end', () => {
-    const end = new Date(Date.now() + 5 * 86_400_000).toISOString()
-    expect(daysUntilPeriodReset(end)).toBe(5)
-    expect(formatPeriodResetLabel(5)).toBe('Quota resets in 5 days')
-  })
-
-  it('returns null for invalid input', () => {
-    expect(daysUntilPeriodReset(null)).toBeNull()
-    expect(daysUntilPeriodReset('not-a-date')).toBeNull()
   })
 })
 

@@ -50,7 +50,7 @@ import { sendBotMessage } from '../../_shared/slack.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
-import { parsePersonAnswer } from '../../_shared/person-answer.ts';
+import { parsePersonAnswer, PERSON_NOTE_MAX } from '../../_shared/person-answer.ts';
 import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   canManageProjectSdkConfig,
@@ -101,6 +101,8 @@ export interface FixDispatchBody {
   // the agent's question, kept in dispatch_metadata.person_answer and put in
   // the retry's prompt (person-answer.ts). Console sessions only.
   answer?: string | null;
+  // "Start a fix" instructions: a person's note for the agent (person-answer.ts kind 'note').
+  instructions?: string | null;
 }
 
 export interface FixDispatchRequest {
@@ -163,7 +165,9 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // A key only asks for a fix (ADR 0088); it never answers for a person.
   const answer = parsePersonAnswer(body.answer);
   if (!answer.ok) return c.json({ ok: false, error: { code: 'INVALID_ANSWER', message: answer.message } }, 400);
-  if (answer.text && c.get('authMethod') !== 'jwt') {
+  const note = parsePersonAnswer(body.instructions, PERSON_NOTE_MAX);
+  if (!note.ok) return c.json({ ok: false, error: { code: 'INVALID_INSTRUCTIONS', message: note.message } }, 400);
+  if ((answer.text || note.text) && c.get('authMethod') !== 'jwt') {
     return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi console. A key cannot answer for a person.' } }, 403);
   }
   const targetRepoId = body.targetRepoId ?? null;
@@ -489,7 +493,9 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         ...(targetRepo
           ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
           : {}),
-        ...(answer.text ? { person_answer: { text: answer.text, at: new Date().toISOString(), by: userId } } : {}),
+        ...(answer.text
+          ? { person_answer: { text: answer.text, at: new Date().toISOString(), by: userId } }
+          : note.text ? { person_answer: { text: note.text, at: new Date().toISOString(), by: userId, kind: 'note' } } : {}),
         // r9: a Fix it from an automated console is never recorded as a person's.
         ...(req.consoleDecider && req.consoleDecider.kind !== 'person' ? { decided_by: { kind: req.consoleDecider.kind, evidence: req.consoleDecider.evidence } } : {}),
       },

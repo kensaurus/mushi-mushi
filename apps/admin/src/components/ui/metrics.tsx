@@ -9,7 +9,6 @@ import { Tooltip } from './misc';
 import { Modal } from '../Modal';
 import { CHIP_TONE } from '../../lib/chipTone'
 
-
 /* ── RelativeTime (humanised time + ISO tooltip) ────────────────────────── */
 
 const RTF = typeof Intl !== 'undefined' ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' }) : null
@@ -67,65 +66,6 @@ export function MiniInlineBar({
       {...a11y}
     >
       <div className={`h-full rounded-full ${barClassName}`} style={{ width: `${pct}%` }} />
-    </div>
-  )
-}
-
-
-export type PipelineStageState = 'pending' | 'active' | 'done' | 'failed'
-
-export interface PipelineStripProps {
-  stages: Array<{ label: string; state: PipelineStageState }>
-  /** Tighter layout for fix cards and table rows. */
-  compact?: boolean
-  className?: string
-}
-
-const PIPELINE_DOT: Record<PipelineStageState, string> = {
-  pending: 'bg-surface-overlay border border-edge-subtle',
-  active: 'bg-info border-info ring-2 ring-info/30 motion-safe:animate-pulse',
-  done: 'bg-ok border-ok',
-  failed: 'bg-danger border-danger',
-}
-
-/**
- * Lightweight 5-stage pipeline strip (Report → Dispatch → PR → Judge → Ship).
- * Prefer this over per-card React Flow when rendering long fix lists.
- */
-export function PipelineStrip({ stages, compact = false, className = '' }: PipelineStripProps) {
-  if (stages.length === 0) return null
-  const dot = compact ? 'h-2 w-2' : 'h-2.5 w-2.5'
-  const gap = compact ? 'gap-0.5' : 'gap-1'
-  return (
-    <div
-      role="list"
-      aria-label="Fix pipeline stages"
-      className={`flex items-center ${gap} ${className}`.trim()}
-    >
-      {stages.map((stage, i) => (
-        <div key={`${stage.label}-${i}`} role="listitem" className="flex items-center gap-0.5 min-w-0">
-          {i > 0 && (
-            <span
-              aria-hidden
-              className={`shrink-0 ${compact ? 'w-2' : 'w-3'} h-px ${
-                stage.state === 'failed' || stages[i - 1]?.state === 'failed'
-                  ? 'bg-danger/40'
-                  : stages[i - 1]?.state === 'done'
-                    ? 'bg-ok/50'
-                    : 'bg-edge-subtle'
-              }`}
-            />
-          )}
-          <Tooltip content={`${stage.label}: ${stage.state}`}>
-            <span className="inline-flex flex-col items-center gap-0.5 min-w-0">
-              <span className={`rounded-full border shrink-0 ${dot} ${PIPELINE_DOT[stage.state]}`} />
-              {!compact && (
-                <span className="text-3xs text-fg-faint truncate max-w-[3.5rem]">{stage.label}</span>
-              )}
-            </span>
-          </Tooltip>
-        </div>
-      ))}
     </div>
   )
 }
@@ -224,7 +164,6 @@ function RecommendedActionCtaEl({ cta, describedBy }: { cta: RecommendedActionCt
     </button>
   )
 }
-
 
 const INLINE_ACTION_TONES: Record<NonNullable<RecommendedActionInlineAction['tone']>, string> = {
   primary: 'bg-brand text-brand-fg hover:bg-brand-hover',

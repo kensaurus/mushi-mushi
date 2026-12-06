@@ -31,11 +31,6 @@ import {
   IconSettings,
   IconSignOut,
 } from '../icons'
-import type { AdminMode } from '../../lib/mode'
-
-// mushi-mushi-allowlist: tester shell hides mode switcher — prop required by shared component
-function noopSelectMode(_mode: AdminMode) {}
-
 // mushi-mushi-allowlist: focus mode hidden in compact tester sidebar
 function noopToggleFocus() {}
 
@@ -187,7 +182,7 @@ function renderSidebarContent(compact: boolean, user: ReturnType<typeof useAuth>
           )}
         </div>
         <div className={`${compact ? 'px-2 pb-2' : 'px-4 pb-2'}`}>
-          <SidebarBrandToggles compact={compact} showMode={false} mode="advanced" onSelectMode={noopSelectMode} />
+          <SidebarBrandToggles />
         </div>
       </div>
 

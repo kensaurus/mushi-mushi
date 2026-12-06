@@ -24,13 +24,12 @@ import type { ProjectFaviconSource } from '@mushi-mushi/core'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { useLinked } from '../signal/linkedHighlight'
 import { appKey } from '../../lib/appSignals'
-import { appUrgency, budgetText, cardStatusChips, kindLabel, spendText, type CardStatusChip } from './portfolioView'
+import { appUrgency, cardStatusChips, kindLabel, type CardStatusChip } from './portfolioView'
 
 interface Props {
   card: PortfolioCard
   /** Icon source (SDK origin, repo) from the team's project list. */
   favicon: ProjectFaviconSource
-  showSpend: boolean
 }
 
 /** The app's own pages, in cycle order. */
@@ -55,7 +54,7 @@ function StatusChip({ chip, projectId }: { chip: CardStatusChip; projectId: stri
   )
 }
 
-export function PortfolioCardTile({ card, favicon, showSpend }: Props) {
+export function PortfolioCardTile({ card, favicon }: Props) {
   const open = () => openApp(card.projectId)
   const link = (to: string) => appLink(to, card.projectId)
   const chips = cardStatusChips(card)
@@ -112,15 +111,6 @@ export function PortfolioCardTile({ card, favicon, showSpend }: Props) {
           </Link>
         )}
 
-        {showSpend && (
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-2xs text-fg-muted">
-            <dt>Mushi Mushi AI spend (30 days)</dt>
-            <dd className="text-right text-fg">{spendText(card)}</dd>
-            <dt>Monthly AI budget</dt>
-            <dd className="text-right text-fg">{budgetText(card)}</dd>
-          </dl>
-        )}
-
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-edge pt-2 text-2xs text-fg-muted">
           {APP_LINKS.map((l) => (
             <Link key={l.to} to={link(l.to)} onClick={open} className="hover:text-fg hover:underline">
@@ -143,7 +133,7 @@ export function PortfolioCardTile({ card, favicon, showSpend }: Props) {
 }
 
 /** An app that does not need its owner: one line with its icon, name, chore and chips. */
-export function PortfolioCompactRow({ card, favicon }: Omit<Props, 'showSpend'>) {
+export function PortfolioCompactRow({ card, favicon }: Props) {
   const open = () => openApp(card.projectId)
   const urgency = appUrgency(card)
   const key = appKey(card.projectId)

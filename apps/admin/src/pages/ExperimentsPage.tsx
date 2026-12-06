@@ -22,7 +22,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
 import { useMarkPageEmpty } from '../lib/pageHelpContext'
-import { useExperimentsUx, resolveQuickExperimentsRedirect, parseVariantWeight } from '../lib/experimentsModeUx'
+import { resolveExperimentsLandingTab, parseVariantWeight } from '../lib/experimentsView'
 import { describeApiError } from '../lib/humanizeApiError'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -130,7 +130,6 @@ function explicitExperimentsTab(value: string | null): ExperimentsTabId | null {
 
 export function ExperimentsPage() {
   const copy = usePageCopy('/experiments')
-  const ux = useExperimentsUx()
   const toast = useToast()
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
@@ -152,7 +151,7 @@ export function ExperimentsPage() {
   const stats = { ...EMPTY_EXPERIMENTS_STATS, ...statsData }
   // Every mode lands on the work tab that matches the posture (list, or New when empty); the URL wins.
   const rawTab = searchParams.get('tab')
-  const activeTab: ExperimentsTabId = explicitExperimentsTab(rawTab) ?? resolveQuickExperimentsRedirect(stats, null) ?? 'experiments'
+  const activeTab: ExperimentsTabId = explicitExperimentsTab(rawTab) ?? resolveExperimentsLandingTab(stats)
 
   const {
     data: expData,
@@ -160,7 +159,6 @@ export function ExperimentsPage() {
     error,
     errorCode,
     reload: reloadExperiments,
-    isValidating: experimentsValidating,
   } = usePageData<{ data: Experiment[]; total: number }>(
     projectId && activeTab === 'experiments' ? `/v1/admin/experiments?project_id=${projectId}` : null,
     { deps: [projectId, activeTab] },
@@ -266,7 +264,6 @@ export function ExperimentsPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Experiments'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'A/B experiments'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Compare two or more versions of a screen and see which one more users finish. The SDK splits your users between the versions, and Mushi Mushi tells you when one is clearly ahead.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -275,29 +272,18 @@ export function ExperimentsPage() {
           'Send more users to the winning version while the test runs, when you have few users',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Create an experiment, add versions, start it. The SDK assigns users via mushi.experiment(). Check the result at any time: looking early does not fake a winner.'}
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || experimentsValidating}>
-          Refresh
-        </Btn>
-        <Btn size="sm" variant="primary" onClick={() => setActiveTab('new')}>+ New</Btn>
-          </>
-        )}
-      </PageHeaderBar>
+      />
 
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
-      {!ux.hideTabs && (
       <SegmentedControl<ExperimentsTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Experiments sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Experiments sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       <PagePosture
         slots={[
@@ -311,7 +297,6 @@ export function ExperimentsPage() {
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
@@ -319,7 +304,7 @@ export function ExperimentsPage() {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             // With the New form already open on an empty project, the form is the first
             // step: a second "Create experiment" card above it would be the same action twice.
-            show: !ux.hideExperimentsSnapshot && !(stats.totalExperiments === 0 && activeTab === 'new'),
+            show: !(stats.totalExperiments === 0 && activeTab === 'new'),
             children: (
               <ExperimentsSnapshotStrip
                 stats={stats}
@@ -345,8 +330,7 @@ export function ExperimentsPage() {
           onStop={stop}
           projectId={projectId ?? ''}
           onCreate={() => setActiveTab('new')}
-          showNewButton={ux.hideOverviewChrome}
-          firstStepShown={!ux.hideExperimentsSnapshot && stats.totalExperiments === 0}
+          firstStepShown={(stats.totalExperiments === 0)}
         />
       )}
 
@@ -355,7 +339,7 @@ export function ExperimentsPage() {
           projectId={projectId ?? ''}
           firstStep={stats.totalExperiments === 0}
           onCreated={() => { setActiveTab('experiments'); reloadAll() }}
-          onCancel={ux.hideTabs && stats.totalExperiments > 0 ? () => setActiveTab('experiments') : undefined}
+          onCancel={undefined}
         />
       )}
 
@@ -381,7 +365,7 @@ export function ExperimentsPage() {
   )
 }
 
-function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpen, onLaunch, onStop, projectId, onCreate, showNewButton, firstStepShown = false }: {
+function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpen, onLaunch, onStop, projectId, onCreate, firstStepShown = false }: {
   experiments: Experiment[]
   loading: boolean
   error: string | null
@@ -392,8 +376,6 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
   onStop: (id: string) => Promise<unknown>
   projectId: string
   onCreate: () => void
-  /** Quickstart / beginner hide the header "+ New", so the list carries it. */
-  showNewButton: boolean
   /** The page's first-step card already says "No experiments yet" with its one button. */
   firstStepShown?: boolean
 }) {
@@ -415,11 +397,9 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
 
   return (
     <div className="space-y-2">
-    {showNewButton && (
-      <div className="flex justify-end">
-        <Btn size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
-      </div>
-    )}
+    <div className="flex justify-end">
+      <Btn size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
+    </div>
     <Card className="min-w-0 overflow-hidden">
       {/* Six columns overflow a 390px card and clip Launch down to "L", plus
           the trailing icon. Below sm the row is a stack: the name wraps

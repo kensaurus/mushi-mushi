@@ -23,7 +23,6 @@ export function mintMcpKeyHref(projectId?: string | null): string {
 interface Props {
   stats: McpStats
   onTab?: (tab: McpTabId) => void
-  plainBanner?: boolean
   /** An account key that already reaches this app (lib/mcpSetupView.ts accountKeyForProject). */
   accountKey?: { label: string | null } | null
 }
@@ -35,10 +34,9 @@ function tabFromPath(path: string | null): McpTabId | null {
   return null
 }
 
-export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey = null }: Props) {
+export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
   const copy = usePageCopy('/mcp')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'active project'
   const priority = stats.topPriority
   const label = stats.topPriorityLabel
   const actionTab = tabFromPath(stats.topPriorityTo)
@@ -122,7 +120,7 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No editor key yet' : `No editor key for ${projectLabel}`}
+        title={'No editor key yet'}
         subtitle={label}
         action={
           <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="primary">{actions.generate ?? 'Make a key'}</Btn>
@@ -141,7 +139,6 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
       />
     )
   }
-
 
   if (priority === 'never_connected') {
     return (
@@ -163,7 +160,7 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Your editor can talk to Mushi Mushi' : `Your editor can talk to Mushi Mushi about ${projectLabel}`}
+      title={'Your editor can talk to Mushi Mushi'}
       subtitle={label}
       action={
         onTab ? (

@@ -591,13 +591,17 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       .maybeSingle();
     if (keyErr) return dbError(c, keyErr);
     if (keyRow) {
+      // The Revoke dialog's optional reason, kept in the audit row only.
+      const said = ((await c.req.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
+      // deno-lint-ignore no-control-regex
+      const reason = typeof said === 'string' ? said.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, 500) : '';
       const refused = await requireAudit(c, db, {
         projectId,
         actorId: userId,
         action: 'api_key.revoked',
         resourceType: 'project_api_key',
         resourceId: keyId,
-        metadata: { key_prefix: keyRow.key_prefix ?? null, label: keyRow.label ?? null },
+        metadata: { key_prefix: keyRow.key_prefix ?? null, label: keyRow.label ?? null, ...(reason ? { reason } : {}) },
         email: (c.get('userEmail') as string | undefined) ?? null,
       });
       if (refused) return refused;

@@ -198,11 +198,16 @@ export async function buildReportGraph(
   }
 }
 
+// A bug that comes back after any of these was fixed before. Only 'fixed' used to count, so a
+// recurrence of a resolved or verified report went unnoticed.
+const CLOSED_AS_FIXED = ['fixed', 'resolved', 'verified']
+
 export async function detectRegression(
   db: SupabaseClient,
   projectId: string,
   reportId: string,
   embeddingText: string,
+  groupId?: string,
 ): Promise<{ isRegression: boolean; originalGroupId?: string; originalReportId?: string }> {
   const { createEmbedding } = await import('./embeddings.ts')
   const embedding = await createEmbedding(embeddingText, { projectId, functionName: 'knowledge-graph' })
@@ -233,8 +238,15 @@ export async function detectRegression(
       .eq('id', match.report_id)
       .single()
 
-    if (report?.status === 'fixed' && report.report_group_id) {
+    if (report && CLOSED_AS_FIXED.includes(report.status) && report.report_group_id) {
       await db.from('reports').update({ regressed_at: new Date().toISOString() }).eq('id', reportId)
+      // The declared edge: this report's group is a regression of the fixed one (createEdge
+      // updates an existing edge, so a repeat detection writes no second row).
+      if (groupId && groupId !== report.report_group_id) {
+        const from = await findOrCreateNode(db, projectId, 'report_group', groupId, { reportId })
+        const to = await findOrCreateNode(db, projectId, 'report_group', report.report_group_id, { reportId: report.id })
+        await createEdge(db, projectId, from, to, 'regression_of', 1.0, { reportId, originalReportId: report.id })
+      }
 
       return {
         isRegression: true,

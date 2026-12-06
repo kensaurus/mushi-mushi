@@ -13,7 +13,6 @@ interface Props {
   onTab?: (tab: GraphTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function GraphStatusBanner({
@@ -21,7 +20,6 @@ export function GraphStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/graph')
   const actions = copy?.actionLabels ?? {}
@@ -31,11 +29,9 @@ export function GraphStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project before the bug map can load' : 'No projects — graph empty'}
+        title={'Create a project before the bug map can load'}
         subtitle={
-          plainBanner
-            ? 'The map fills in automatically once bugs start arriving.'
-            : 'Create a project and ingest reports before the map can populate.'
+          'The map fills in automatically once bugs start arriving.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -49,13 +45,11 @@ export function GraphStatusBanner({
       <StatusBannerShell
         tone="brand"
         title={
-          plainBanner ? `Waiting for the first bug on ${projectLabel}` : `Waiting for first report on ${projectLabel}`
+          `Waiting for the first bug on ${projectLabel}`
         }
         subtitle={
           stats.topPriorityLabel ??
-          (plainBanner
-            ? 'Send a test bug — the map links it to screens and components.'
-            : 'The graph seeds automatically as the classifier links reports to components and pages.')
+          ('Send a test bug — the map links it to screens and components.')
         }
         action={
           <Btn to={stats.topPriorityTo ?? '/onboarding?tab=verify'} size="sm" variant="ghost">{actions.verify ?? 'Send test report'}</Btn>
@@ -68,7 +62,7 @@ export function GraphStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Bugs arrived but the map is still empty' : 'Graph empty despite ingest'}
+        title={'Bugs arrived but the map is still empty'}
         // One message, not two: the server's own label ("classifier may still be
         // indexing") repeated the title in other words (audit 2026-11-11).
         subtitle="Mushi Mushi links each bug to the screens and parts of your app as it explains it. The map fills in after a few explained bugs."
@@ -86,9 +80,7 @@ export function GraphStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.fragileComponents} hotspot${stats.fragileComponents === 1 ? '' : 's'} — many bugs land here`
-            : `${stats.fragileComponents} fragile component${stats.fragileComponents === 1 ? '' : 's'}`
+          `${stats.fragileComponents} hotspot${stats.fragileComponents === 1 ? '' : 's'} — many bugs land here`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -109,9 +101,7 @@ export function GraphStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${stats.regressionEdges} bug${stats.regressionEdges === 1 ? '' : 's'} came back after a fix`
-            : `${stats.regressionEdges} regression edge${stats.regressionEdges === 1 ? '' : 's'}`
+          `${stats.regressionEdges} bug${stats.regressionEdges === 1 ? '' : 's'} came back after a fix`
         }
         subtitle={stats.topPriorityLabel}
         action={

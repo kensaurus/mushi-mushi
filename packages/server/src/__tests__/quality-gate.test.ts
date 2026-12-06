@@ -147,6 +147,62 @@ describe('design rules', () => {
     expect(designRuleHits([{ filename: 'src/Icon.tsx', patch: iconOnly }], P).map((h) => h.rule)).toEqual(['a11y-name-removed'])
   })
 
+  // ADR 0116 Block promotion (lead 2026-12-06): each case below is the shape of a hold an independent
+  // sample of 40 found wrong. Design rules held wrongly 8 times out of 8.
+  describe('false holds from the hold sample', () => {
+    it('hex: an issue reference or a hex inside a comment is not a colour (mushi-mushi #1400, yen-yen #705)', () => {
+      const hits = designRuleHits([
+        file('src/components/SharedCatalog.tsx', ' * PURPOSE: the Sources tab section (issue #1399). The skill', '// the old palette (since #207)', 'const x = 1 /* was #abc */'),
+        { filename: 'src/Cards.tsx', patch: '@@ -1,2 +1,3 @@\n /**\n+ * Colours #fff and #E8387F are named in this comment only.\n  */' },
+      ], P)
+      expect(hits).toEqual([])
+      // A colour in code is still one.
+      expect(designRuleHits([file('src/Card.tsx', 'const c = "#E8387F" // brand')], P).map((h) => h.rule)).toEqual(['hex-colour'])
+    })
+
+    it('hex: a colour already on the line before an edit for another reason is not new (help-her-take-photo #438)', () => {
+      const edit = '@@ -1,1 +1,1 @@\n-<link rel="mask-icon" href={`${BASE}/old.svg`} color="#FB5C4D" />\n+<link rel="mask-icon" href={`${BASE}/new.png`} color="#FB5C4D" />'
+      expect(designRuleHits([{ filename: 'app/+html.tsx', patch: edit }], P)).toEqual([])
+      const changed = '@@ -1,1 +1,1 @@\n-<link rel="mask-icon" color="#FB5C4D" />\n+<link rel="mask-icon" color="#123456" />'
+      expect(designRuleHits([{ filename: 'app/+html.tsx', patch: changed }], P).map((h) => h.rule)).toEqual(['hex-colour'])
+    })
+
+    it('a11y: an element deleted outright takes its name with it (mushi-mushi #1405, yen-yen #696)', () => {
+      const toolbar = [
+        '@@ -10,9 +10,3 @@ export function Header() {',
+        '   <div className="bar">',
+        '-    <div',
+        '-      role="toolbar"',
+        '-      aria-label="Toolbar"',
+        '-    >',
+        "-      <button aria-label=\"Shortcuts\" onClick={open}><Keyboard /></button>",
+        '-    </div>',
+        '     <Bell />',
+        '   </div>',
+      ].join('\n')
+      expect(designRuleHits([{ filename: 'src/components/Layout.tsx', patch: toolbar }], P)).toEqual([])
+      const deleted = '@@ -1,3 +0,0 @@\n-export function Card() {\n-  return <section aria-labelledby="card-title"><h2 id="card-title">Add</h2></section>\n-}'
+      expect(designRuleHits([{ filename: 'src/components/AddCard.tsx', patch: deleted }], P)).toEqual([])
+    })
+
+    it('a11y: a name moved into a child component this change adds a name in is kept (yen-yen #692)', () => {
+      const page = '@@ -5,4 +5,3 @@\n   <Section>\n-    <nav aria-label="Buckets" className="flex">\n-      {links}\n-    </nav>\n+    <BucketNav lang="en" counts={counts} />\n   </Section>'
+      const child = '@@ -0,0 +1,3 @@\n+export function BucketNav({ lang }: Props) {\n+  return <nav aria-label={lang === \'ja\' ? \'4つの分類\' : \'Buckets\'}>{links}</nav>\n+}'
+      expect(designRuleHits([{ filename: 'app/kakeibo/page.tsx', patch: page }, { filename: 'components/marketing/bucket-nav.tsx', patch: child }], P)).toEqual([])
+    })
+
+    it('focus outline: only on something a keyboard can focus, never in print (tsumagoi #1509)', () => {
+      const css = (...lines: string[]) => ({ filename: 'src/styles/rules.css', patch: `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}` })
+      expect(designRuleHits([css('@media print {', '  .rule.card {', '    outline: none;', '  }', '}')], P)).toEqual([])
+      expect(designRuleHits([css('.rule__item {', '  outline: none;', '}')], P)).toEqual([])
+      expect(designRuleHits([css('@media print {', '  button {', '    outline: none;', '  }', '}')], P)).toEqual([])
+      expect(designRuleHits([css('.rule a:focus {', '  outline: none;', '}')], P).map((h) => h.rule)).toEqual(['focus-outline-removed'])
+      expect(designRuleHits([css('button {', '  outline: 0;', '}')], P).map((h) => h.rule)).toEqual(['focus-outline-removed'])
+      expect(designRuleHits([file('src/List.tsx', '<li className="outline-none">x</li>')], P)).toEqual([])
+      expect(designRuleHits([file('src/Row.tsx', '<div tabIndex={0} className="outline-none">x</div>')], P).map((h) => h.rule)).toEqual(['focus-outline-removed'])
+    })
+  })
+
   it('applies the app\'s banned words to screen files only', () => {
     const policy = qualityPolicyFromRow({ quality_banned_patterns: ['Lorem ipsum'] })
     const hits = designRuleHits([file('src/Empty.tsx', '<p>lorem ipsum dolor</p>'), file('src/lib/seed.ts', '"lorem ipsum"')], policy)

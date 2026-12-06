@@ -14,7 +14,6 @@ interface Props {
   onTab?: (tab: ReleasesTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function ReleasesStatusBanner({
@@ -22,21 +21,17 @@ export function ReleasesStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/releases')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project first' : 'No project selected'}
+        title={'Create a project first'}
         subtitle={
-          plainBanner
-            ? 'Pick an app before drafting changelogs or crediting reporters.'
-            : 'Pick a project to draft changelogs and credit reporters.'
+          'Pick an app before drafting changelogs or crediting reporters.'
         }
         action={
           <Link to="/onboarding">
@@ -52,9 +47,7 @@ export function ReleasesStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${stats.draftCount} release draft${stats.draftCount === 1 ? '' : 's'} ready to publish`
-            : `${stats.draftCount} draft release${stats.draftCount === 1 ? '' : 's'} waiting to publish`
+          `${stats.draftCount} release draft${stats.draftCount === 1 ? '' : 's'} ready to publish`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -77,9 +70,7 @@ export function ReleasesStatusBanner({
       <StatusBannerShell
         tone="info"
         title={
-          plainBanner
-            ? `${stats.fixedReportsCount} fixed bug${stats.fixedReportsCount === 1 ? '' : 's'} ready to ship`
-            : `${stats.fixedReportsCount} fixed report${stats.fixedReportsCount === 1 ? '' : 's'} ready to ship`
+          `${stats.fixedReportsCount} fixed bug${stats.fixedReportsCount === 1 ? '' : 's'} ready to ship`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -101,7 +92,7 @@ export function ReleasesStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No releases yet' : `No releases on ${projectLabel} yet`}
+        title={'No releases yet'}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
@@ -122,7 +113,7 @@ export function ReleasesStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No fixed bugs to draft from' : 'No fixed reports to draft from'}
+        title={'No fixed bugs to draft from'}
         subtitle={stats.topPriorityLabel}
         action={
           <Link to="/reports?status=fixed">
@@ -137,9 +128,7 @@ export function ReleasesStatusBanner({
     <StatusBannerShell
       tone="ok"
       title={
-        plainBanner
-          ? `${stats.publishedCount} release${stats.publishedCount === 1 ? '' : 's'} shipped`
-          : `${stats.publishedCount} published release${stats.publishedCount === 1 ? '' : 's'} on ${projectLabel}`
+        `${stats.publishedCount} release${stats.publishedCount === 1 ? '' : 's'} shipped`
       }
       subtitle={stats.topPriorityLabel}
       action={

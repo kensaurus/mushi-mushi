@@ -21,7 +21,7 @@ import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
-import { CLOSE_REASONS, closeNoteField, closeReasonSentryNotice, duplicateOfId } from '../../lib/closeReasons'
+import { closeReasonsFor, closeNoteField, closeReasonSentryNotice, duplicateOfId } from '../../lib/closeReasons'
 import { CloseNoteField } from '../reports/CloseReasonSelect'
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
@@ -30,6 +30,7 @@ import { closeLabel, runningFixLine } from '../../lib/closeResult'
 import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
+import { isSampleReport } from '../../lib/diagnosisViewed'
 
 // One option per label: 'resolved' is the legacy spelling of 'fixed' (both
 // read "Fixed"), so listing both showed "Fixed" twice. A legacy row selects
@@ -226,7 +227,7 @@ export function ReportTriageBar({
             className="!w-auto"
           >
             <option value="">No reason</option>
-            {CLOSE_REASONS.map((r) => (
+            {closeReasonsFor(isSampleReport(report.custom_metadata)).map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>

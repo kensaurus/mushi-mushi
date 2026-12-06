@@ -15,24 +15,19 @@ interface Props {
   onTab?: (tab: CostTabId) => void
   /** Opens the raw log filtered to the failed calls the banner counts. */
   onViewFailures?: () => void
-  plainBanner?: boolean
 }
 
-
-export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = false }: Props) {
+export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
   const copy = usePageCopy('/cost')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'this project'
 
   if (!stats.projectId) {
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'AI spend is tracked per app — choose one in the header.'
-            : 'LLM cost is per-project — pick an app from the header project switcher before auditing spend.'
+          'AI spend is tracked per app — choose one in the header.'
         }
       />
     )
@@ -42,11 +37,9 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'No AI calls logged yet' : `No LLM calls logged yet for ${projectLabel}`}
+        title={'No AI calls logged yet'}
         subtitle={
-          plainBanner
-            ? 'Send a test bug or run classify — each step logs tokens and cost here.'
-            : 'Ingest a report or run classify/fix — each edge function writes to llm_invocations with token counts and cost_usd.'
+          'Send a test bug or run classify — each step logs tokens and cost here.'
         }
         action={
           <Btn to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
@@ -60,9 +53,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `Spend jumped to ${fmtUsd(stats.spend24hUsd)} in 24h`
-            : `Spend spike — ${fmtUsd(stats.spend24hUsd)} in 24h vs ${fmtUsd(stats.prior24hSpendUsd)} prior day`
+          `Spend jumped to ${fmtUsd(stats.spend24hUsd)} in 24h`
         }
         subtitle={
           <>
@@ -70,7 +61,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
             {stats.topOperation ? (
               <> · top driver: <OperationChip operation={stats.topOperation} maxWidthClass="max-w-32" /></>
             ) : null}
-            {plainBanner ? ' — check the raw log.' : ' — check Raw log for runaway crons.'}
+            {' — check the raw log.'}
           </>
         }
         action={
@@ -89,14 +80,10 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.failedCalls24h} AI call${stats.failedCalls24h === 1 ? '' : 's'} failed in 24h`
-            : `${stats.failedCalls24h} failed LLM call${stats.failedCalls24h === 1 ? '' : 's'} in 24h`
+          `${stats.failedCalls24h} AI call${stats.failedCalls24h === 1 ? '' : 's'} failed in 24h`
         }
         subtitle={
-          plainBanner
-            ? 'Failed calls may still cost tokens — open the raw log to investigate.'
-            : 'Failed invocations may still incur partial token cost — filter Raw log by operation and check Langfuse traces.'
+          'Failed calls may still cost tokens — open the raw log to investigate.'
         }
         action={
           onViewFailures || onTab ? (
@@ -116,9 +103,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? 'Using Mushi Mushi platform keys'
-            : `Using platform keys — ${stats.platformKeyCalls24h} call${stats.platformKeyCalls24h === 1 ? '' : 's'} in 24h`
+          'Using Mushi Mushi platform keys'
         }
         subtitle={`${fmtUsd(stats.spend24hUsd)} in 24h on platform keys — add your own AI key in Settings to control billing.`}
         action={
@@ -132,7 +117,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Legacy cost rows only' : `Legacy ledger only — ${stats.ledgerCount} llm_cost_usd rows`}
+        title={'Legacy cost rows only'}
         subtitle="New telemetry writes to llm_invocations. Legacy rows are merged into totals until fully migrated."
       />
     )
@@ -142,7 +127,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures, plainBanner = f
     <StatusBannerShell
       tone="ok"
       // A state, not a sentence: the green mark says "on", the words say what (2026-11-19).
-      title={plainBanner ? 'Tracking' : `Tracking ${projectLabel}`}
+      title={'Tracking'}
       // The spend, call and key counts are the tiles right below: the banner
       // only adds what they don't say (review 2026-11-18).
       subtitle={

@@ -20,7 +20,11 @@ interface MushiCheckItem {
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
   detail: string
-  /** A Not checked that never stops a merge: the side-by-side look timed out (ADR 0122). */
+  /**
+   * Never stops a merge. On a Not checked: the side-by-side look timed out (ADR 0122). On a fail:
+   * a finding of a rule still being measured (release flag pr_check_rules_advisory): a Note,
+   * shown and counted, never a hold.
+   */
   advisory?: boolean
   hits?: Array<{ rule: string; file: string; line: number; message: string }>
   /** Changed content facts, before and after (ADR 0116). */
@@ -110,6 +114,27 @@ export function screensCoverageLine(c: MushiCheckList['screensCoverage']): { tex
   return { text: `${parts.join('; ')}.`, unconfigured: c.unconfigured > 0 }
 }
 
+/** A fail that never holds (pr_check_rules_advisory): the console shows it as a Note. */
+export function isMushiCheckNote(c: Pick<MushiCheckItem, 'status' | 'advisory'>): boolean {
+  return c.status === 'fail' && c.advisory === true
+}
+
+/** The items that really hold: a fail that is not a Note. */
+function holdingItems(checks: readonly MushiCheckItem[] | undefined): MushiCheckItem[] {
+  return (checks ?? []).filter((c) => c.status === 'fail' && c.advisory !== true)
+}
+
+/**
+ * Pure: the outcome the console acts on. The server already leaves Notes out of a hold; a hold
+ * whose every fail is a Note (an older or mixed server) is a pass here too, so a Note never
+ * stops a merge or turns red.
+ */
+function effectiveOutcome(v: Pick<MushiCheckView, 'outcome' | 'checks'>): MushiCheckOutcome {
+  const fails = (v.checks ?? []).filter((c) => c.status === 'fail')
+  if (v.outcome === 'hold' && fails.length > 0 && holdingItems(v.checks).length === 0) return 'pass'
+  return v.outcome
+}
+
 /** The console's status words (docs/DESIGN-SYSTEM.md "One status language"). */
 type MushiCheckWord = 'OK' | 'Needs you' | 'Not checked' | 'Running'
 
@@ -120,18 +145,26 @@ export function mushiCheckState(
 ): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
   if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi checks it when GitHub says so, or press Check again.' }
   if (v.override) return { word: 'OK', tone: 'ok', line: `Let through: ${v.override.reason}` }
+  const outcome = effectiveOutcome(v)
   if (v.status !== 'done') {
     const screens = v.checks.find((c) => c.id === 'screens')
     return { word: 'Running', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
   }
   // GitHub never saw a pass Mushi could not post: on GitHub this commit is not checked (never a silent OK).
-  if (v.outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
+  if (outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
   // Screens or policies not checked (no serve command, no Security scan: advisory setup gaps) is
   // never an OK, even when every other item passed (ADR 0116 promotion, 2026-12-06): neutral, with its reason.
   const setupGap = v.checks.find((c) => (c.id === 'screens' || c.id === 'policies') && c.status === 'not_checked')
-  if (v.outcome === 'pass' && setupGap) return { word: 'Not checked', tone: 'neutral', line: setupGap.detail || 'Not everything was checked.' }
-  if (v.outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
-  if (v.outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
+  if (outcome === 'pass' && setupGap) return { word: 'Not checked', tone: 'neutral', line: setupGap.detail || 'Not everything was checked.' }
+  // Notes (rules still being measured) never hold, but a head with one is not a plain green OK:
+  // neutral, "OK, 2 notes", like GitHub's neutral conclusion.
+  const notes = v.checks.filter(isMushiCheckNote)
+  if (outcome === 'pass' && notes.length > 0) {
+    const n = notes.length === 1 ? '1 note' : `${notes.length} notes`
+    return { word: 'OK', tone: 'neutral', line: `${n}, never a hold: ${notes.map((c) => c.label).join('; ')}.` }
+  }
+  if (outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
+  if (outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
   return { word: 'Not checked', tone: mode === 'block' && !onlyAdvisoryGaps(v.checks) ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
 }
 
@@ -145,7 +178,7 @@ function onlyAdvisoryGaps(checks: readonly MushiCheckItem[] | undefined): boolea
 export function mushiCheckBlocker(v: MushiCheckView | undefined, mode: MushiCheckMode | null): string | null {
   if (mode !== 'block' || !v || v.stale || v.override) return null
   if (v.status !== 'done') return 'Mushi check is still running on this commit.'
-  if (v.outcome === 'hold') return 'Mushi check holds this commit: fix it, or an owner overrides it with a reason.'
+  if (effectiveOutcome(v) === 'hold') return 'Mushi check holds this commit: fix it, or an owner overrides it with a reason.'
   if (v.outcome === 'not_checked' && onlyAdvisoryGaps(v.checks)) return null
   if (v.outcome === 'not_checked') return 'Mushi check could not check this commit: look yourself, then an owner overrides it with a reason.'
   return null

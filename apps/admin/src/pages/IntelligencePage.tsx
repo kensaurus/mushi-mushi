@@ -13,20 +13,10 @@ import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { useIntelligenceUx, resolveQuickIntelligenceTab } from '../lib/intelligenceModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { NextStep } from '../components/NextStep'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card,
-  Btn,
-  Badge,
-  EmptyState,
-  SegmentedControl,
-  FreshnessPill,
-  RecommendedAction,
-  ProseBlock,
-} from '../components/ui'
+import { Card, Btn, EmptyState, SegmentedControl, ProseBlock } from '../components/ui'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { describeApiError } from '../lib/humanizeApiError'
@@ -55,14 +45,12 @@ import { IntelligenceReportCard } from '../components/intelligence/IntelligenceR
 import { usePublishPageContext } from '../lib/pageContext'
 import { useEntitlements } from '../lib/useEntitlements'
 import { UpgradePrompt } from '../components/billing/UpgradePrompt'
-import { IconIntelligence } from '../components/icons'
 import type {
   BenchmarkSettings,
   IntelligenceJob,
   IntelligenceReport,
   ModernizationFinding,
 } from '../components/intelligence/types'
-import { CHIP_TONE } from '../lib/chipTone'
 
 const TABS: Array<{ id: IntelligenceTabId; label: string; description: string }> = [
   {
@@ -89,7 +77,6 @@ function resolveIntelligenceTab(value: string | null): IntelligenceTabId {
 
 export function IntelligencePage() {
   const copy = usePageCopy('/intelligence')
-  const ux = useIntelligenceUx()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveIntelligenceTab(searchParams.get('tab'))
 
@@ -126,7 +113,6 @@ export function IntelligencePage() {
     error: reportsError,
     errorCode: reportsErrorCode,
     reload: reloadReports,
-    isValidating: reportsValidating,
   } = usePageData<{ reports: IntelligenceReport[] }>(reportsPath, { deps: [activeProjectId, activeTab] })
 
   const {
@@ -135,7 +121,6 @@ export function IntelligencePage() {
     error: jobsError,
     errorCode: jobsErrorCode,
     reload: reloadJobs,
-    isValidating: jobsValidating,
   } = usePageData<{ jobs: IntelligenceJob[] }>(jobsPath, { deps: [activeProjectId, activeTab] })
 
   const {
@@ -191,16 +176,6 @@ export function IntelligencePage() {
     },
     [setSearchParams],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: searchParams.get('tab'),
-    activeTab: activeTab,
-    quickTab: resolveQuickIntelligenceTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   useEffect(() => {
     if (!activeJob) return
@@ -388,19 +363,6 @@ export function IntelligencePage() {
     return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
   }
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    !stats.hasAnyProject
-      ? 'neutral'
-      : stats.topPriority === 'job_failed'
-        ? 'danger'
-        : stats.topPriority === 'job_running'
-          ? 'brand'
-          : stats.topPriority === 'feature_locked' || stats.topPriority === 'stale_digest' || stats.topPriority === 'pending_findings'
-            ? 'warn'
-            : stats.topPriority === 'no_reports'
-              ? 'brand'
-              : 'ok'
-
   const latestForOverview = reports[0] ?? null
 
   return (
@@ -408,7 +370,6 @@ export function IntelligencePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Weekly insights'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About Bug Intelligence'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Weekly LLM-authored digest of your bug pipeline — trends, fix velocity, hotspots, and recommendations.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -417,61 +378,7 @@ export function IntelligencePage() {
           'Compare fix velocity against anonymised industry benchmarks (opt-in)',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Reports generate automatically every Monday by cron. Click Generate to run for the current project — Pipeline shows live status.'}
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-            <Badge
-              className={
-                bannerSeverity === 'ok'
-                  ? CHIP_TONE.ok
-                  : bannerSeverity === 'danger'
-                    ? CHIP_TONE.danger
-                    : bannerSeverity === 'warn'
-                      ? CHIP_TONE.warn
-                      : bannerSeverity === 'brand'
-                        ? CHIP_TONE.neutral
-                        : CHIP_TONE.neutral
-              }
-            >
-              {!stats.hasAnyProject
-                ? 'NO PROJECT'
-                : stats.activeJobCount > 0
-                  ? 'RUNNING'
-                  : stats.topPriority === 'job_failed'
-                    ? 'FAILED'
-                    : stats.reportCount === 0
-                      ? 'EMPTY'
-                      : `${stats.reportCount} DIGEST${stats.reportCount === 1 ? '' : 'S'}`}
-            </Badge>
-            <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} />
-            <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || reportsValidating || jobsValidating}>
-              Refresh
-            </Btn>
-            <Btn
-              size="sm"
-              variant="primary"
-              onClick={() => void generateNow()}
-              disabled={
-                !activeProjectId ||
-                generating ||
-                stats.activeJobCount > 0 ||
-                (!intelligenceUnlocked && !entitlements.loading)
-              }
-              loading={generating || stats.activeJobCount > 0}
-              leadingIcon={<IconIntelligence className="h-3.5 w-3.5" aria-hidden="true" />}
-              title={
-                !activeProjectId
-                  ? 'Select a project first'
-                  : !intelligenceUnlocked && !entitlements.loading
-                    ? 'Locked on your current plan'
-                    : undefined
-              }
-            >
-              {stats.activeJobCount > 0 ? 'Generating…' : 'Generate this week'}
-            </Btn>
-          </>
-        )}
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -485,13 +392,12 @@ export function IntelligencePage() {
                 refreshing={statsValidating}
                 onGenerate={() => void generateNow()}
                 generating={generating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideIntelligenceSnapshot && showInsightsSnapshot(stats),
+            show: showInsightsSnapshot(stats),
             children: (
               <IntelligenceSnapshotStrip
                 stats={stats}
@@ -508,16 +414,14 @@ export function IntelligencePage() {
         <UpgradePrompt flag="intelligence_reports" currentPlan={entitlements.planName} />
       )}
 
-      {!ux.hideTabs && (
       <SegmentedControl<IntelligenceTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Intelligence sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Intelligence sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       {!activeProjectId ? (
         <NextStep
@@ -530,46 +434,6 @@ export function IntelligencePage() {
         <>
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              {!ux.hideOverviewChrome && (
-              <>
-              {stats.topPriority === 'healthy' && (
-                <RecommendedAction
-                  tone="success"
-                  title="Intelligence pipeline healthy"
-                  description={stats.topPriorityLabel ?? `${stats.reportCount} digests archived with reporter trend analysis.`}
-                />
-              )}
-              {stats.topPriority === 'job_failed' && (
-                <RecommendedAction
-                  tone="urgent"
-                  title="Fix generation before retrying"
-                  description={stats.lastJobError ?? 'Check your AI keys in Settings, then try again.'}
-                  cta={{ label: 'Open Pipeline', to: '/intelligence?tab=pipeline' }}
-                />
-              )}
-              {(stats.topPriority === 'no_reports' || stats.topPriority === 'stale_digest') && (
-                <RecommendedAction
-                  tone="info"
-                  title="Generate a weekly digest"
-                  description={stats.topPriorityLabel ?? 'AI summarizes report volume, fix velocity, and severity drift.'}
-                  cta={{
-                    label: 'Generate this week',
-                    // Starts the job; it used to link back to this tab.
-                    onClick: () => void generateNow(),
-                    disabled: generating || stats.activeJobCount > 0 || !intelligenceUnlocked,
-                  }}
-                />
-              )}
-              {stats.topPriority === 'pending_findings' && (
-                <RecommendedAction
-                  tone="info"
-                  title="Triage modernization findings"
-                  description={stats.topPriorityLabel ?? 'Start dependency upgrades or dismiss false positives.'}
-                  cta={{ label: 'Open Pipeline', to: '/intelligence?tab=pipeline' }}
-                />
-              )}
-              </>
-              )}
 
               <ThisWeekNarrative latest={latestForOverview} projectName={projectName} stats={stats} />
 

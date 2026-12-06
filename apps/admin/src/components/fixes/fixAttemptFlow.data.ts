@@ -18,7 +18,7 @@ import { STAGE_HEX } from '../flow-primitives/flowTokens'
 import { readFixCi } from '../../lib/ciInfra'
 import { agentFlaggedFix } from '../../lib/pdcaAct'
 
-export type FixStageStatus = 'pending' | 'active' | 'done' | 'failed' | 'skipped'
+type FixStageStatus = 'pending' | 'active' | 'done' | 'failed' | 'skipped'
 
 export interface FixStageNodeData extends Record<string, unknown> {
   stageKey: string
@@ -104,6 +104,7 @@ export function buildFixAttemptEdges(fix: FixAttempt): Edge<FixEdgeData>[] {
   })
 }
 
+/** @internal Exported for tests only (ADR 0033 coverage in lib/ciInfra.test.ts). */
 export function deriveStatuses(fix: FixAttempt): Record<string, FixStageStatus> {
   const status = fix.status?.toLowerCase()
   const ci = fix.check_run_conclusion?.toLowerCase()

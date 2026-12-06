@@ -8,7 +8,6 @@
  * property — it is not a second copy of the chart colours.
  */
 
-import { useTheme } from './useTheme'
 
 /** Used when there is no document, or the custom property was not emitted. */
 const UNSET_VIZ = 'oklch(0.55 0.01 285)'
@@ -86,12 +85,3 @@ export function graphMutedColor(): string {
   return readVizToken('viz-graph-muted')
 }
 
-export function useVizColors() {
-  const { resolved } = useTheme()
-  return {
-    arrowHalo: readVizToken(resolved === 'dark' ? 'viz-edge-dark' : 'viz-edge-light'),
-    flowInfo: readVizToken('viz-flow-info'),
-    flowBrand: readVizToken('viz-flow-brand'),
-    flowDanger: readVizToken('viz-flow-danger'),
-  }
-}

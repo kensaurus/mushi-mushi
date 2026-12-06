@@ -101,6 +101,24 @@ describe('the Merge button', () => {
     expect(mushiCheckBlocker(view({ outcome: 'not_checked', checks: [timedOut, other] }), 'block')).toContain('could not check this commit')
   })
 
+  // 9cc0544c1 (pr_check_rules_advisory): a rule still being measured fails as a Note. Never a
+  // hold, never red, never "Needs you"; the check is not a plain green OK either.
+  it('a Note never holds: OK in neutral with the count, no merge stop, even if the server said hold', () => {
+    const note = { id: 'design_rules' as const, status: 'fail' as const, advisory: true, label: 'Design rules: 1 problem', detail: 'x Advisory: shown and counted, never a hold.', hits: [{ rule: 'hex', file: 'src/A.tsx', line: 3, message: 'raw colour' }] }
+    const pass = view({ outcome: 'pass', reasons: [note.detail], checks: [note] })
+    expect(mushiCheckState(pass, 'block')).toEqual({ word: 'OK', tone: 'neutral', line: '1 note, never a hold: Design rules: 1 problem.' })
+    expect(mushiCheckBlocker(pass, 'block')).toBeNull()
+    // An older or mixed server that still sends hold for Notes only: the console does not hold.
+    const heldOnNotes = view({ outcome: 'hold', reasons: [note.detail], checks: [note, { ...note, id: 'ci_config' as const, label: 'CI config: pinned action bumps' }] })
+    expect(mushiCheckState(heldOnNotes, 'block')).toMatchObject({ word: 'OK', tone: 'neutral' })
+    expect(mushiCheckState(heldOnNotes, 'block').line.startsWith('2 notes, never a hold')).toBe(true)
+    expect(mushiCheckBlocker(heldOnNotes, 'block')).toBeNull()
+    // A real fail beside a Note still holds.
+    const mixed = view({ checks: [note, ...view().checks] })
+    expect(mushiCheckState(mixed, 'block')).toMatchObject({ word: 'Needs you', tone: 'danger' })
+    expect(mushiCheckBlocker(mixed, 'block')).toContain('holds this commit')
+  })
+
   it('a held commit is not counted ready to merge in block mode, and is in report-only mode', () => {
     const prs = [pr(view()), pr(view({ outcome: 'pass' })), pr(undefined)] as never
     expect(countMergeable(prs, 'block')).toBe(2)
@@ -142,6 +160,18 @@ describe('MushiCheckLine', () => {
     await act(async () => button('Let this commit through')!.click())
     expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/pr-checks/c1/override', { method: 'POST', body: JSON.stringify({ reason: 'I looked at the screens myself' }) })
     expect(host.querySelector('[data-testid="mushi-check-error"]')!.textContent).toBe('Only an owner or admin can override Mushi check.')
+  })
+
+  it("lists a Note's findings apart, under Note, with no override", async () => {
+    const note = { id: 'destructive' as const, status: 'fail' as const, advisory: true, label: 'Destructive actions: 1 problem', detail: 'x', hits: [{ rule: 'destructive-preselected', file: 'src/N.tsx', line: 9, message: 'starts ticked' }] }
+    render(view({ outcome: 'pass', reasons: [], checks: [note] }))
+    expect(host.textContent).toContain('Mushi check: OK')
+    expect(button('Override…')).toBeUndefined()
+    await act(async () => button('Show the notes (1)')!.click())
+    const notes = host.querySelector('[data-testid="mushi-check-notes"]')!
+    expect(notes.textContent).toContain('Note')
+    expect(notes.textContent).toContain('src/N.tsx:9')
+    expect(host.querySelector('[data-testid="mushi-check-hits"]')).toBeNull()
   })
 
   it('says when GitHub does not show the check, and has no override on a pass', () => {

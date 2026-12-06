@@ -31,25 +31,6 @@ interface FixSummary {
   openPrs: number
 }
 
-export interface IntegrationStatus {
-  kind: string
-  /** Worst latest probe status across the projects in scope. */
-  lastStatus: string | null
-  lastAt: string | null
-  /** ok / total probes over the window; null when not counted. */
-  uptime: number | null
-  /** Server classification (_shared/integration-health-rollup.ts): down = red, anything not ok = amber. */
-  severity?: 'ok' | 'red' | 'amber'
-}
-
-export interface ActivityItem {
-  kind: 'report' | 'fix'
-  id: string
-  label: string
-  meta: string | null
-  at: string
-}
-
 interface TriageItem {
   id: string
   summary: string
@@ -72,24 +53,6 @@ interface DashboardCounts {
 }
 
 import type { PdcaStageId } from '../../lib/pdca'
-export type PdcaStageTone = 'ok' | 'warn' | 'urgent'
-
-export interface PdcaStage {
-  id: PdcaStageId
-  label: string
-  icon: string
-  description: string
-  count: number
-  countLabel: string
-  bottleneck: string | null
-  tone: PdcaStageTone
-  cta: { to: string; label: string }
-  /** Optional 7-day momentum series (oldest → newest) for the stage. Renders
-   *  as a micro-spark in the cockpit header so each tile shows whether it's
-   *  trending up or settling. Backend may omit it for stages where a daily
-   *  count doesn't make sense. */
-  series?: number[]
-}
 
 export interface DashboardData {
   empty: boolean
@@ -102,9 +65,6 @@ export interface DashboardData {
   /** `draftedFixes` / `mergedFixes` are open and merged PRs in that component. */
   topComponents?: Array<{ component: string; count: number; draftedFixes?: number; mergedFixes?: number }>
   triageQueue?: TriageItem[]
-  activity?: ActivityItem[]
-  integrations?: IntegrationStatus[]
-  pdcaStages?: PdcaStage[]
   focusStage?: PdcaStageId | null
   /** True when a 14-day chart had more rows than the server reads; KPI counts stay exact. */
   chartsSampled?: boolean

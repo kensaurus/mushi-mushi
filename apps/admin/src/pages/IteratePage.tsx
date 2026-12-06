@@ -14,16 +14,11 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { useIterateUx, resolveQuickIterateTab } from '../lib/iterateModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Section,
-  Btn,
-  SegmentedControl,
-  FreshnessPill, } from '../components/ui'
+import { Section, SegmentedControl } from '../components/ui'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { IterateStatusBanner } from '../components/iterate/IterateStatusBanner'
 import { IterateSnapshotStrip } from '../components/iterate/IterateSnapshotStrip'
@@ -64,7 +59,6 @@ function resolveIterateTab(value: string | null): IterateTabId {
 
 export function IteratePage() {
   const copy = usePageCopy('/iterate')
-  const ux = useIterateUx()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveIterateTab(searchParams.get('tab'))
 
@@ -123,7 +117,7 @@ export function IteratePage() {
   const runsTotal = runsEnvelope.total ?? runList.length
   // No runs yet: the status block's "Start a run" is the one way in, so the header button and
   // the Runs | New Run tab bar would repeat it; both come back once a run exists or New Run is open.
-  const noRunsFirstStep = runsTotal === 0 && activeTab === 'runs' && !ux.hideIterateSnapshot && !runsLoading
+  const noRunsFirstStep = (runsTotal === 0 && activeTab === 'runs') && !runsLoading
 
   useEffect(() => {
     setRunsPage(1)
@@ -194,16 +188,6 @@ export function IteratePage() {
       })),
     [copy?.tabLabels, stats.total, stats.queued, stats.running],
   )
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: searchParams.get('tab'),
-    activeTab: activeTab,
-    quickTab: resolveQuickIterateTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const openDetail = useCallback(
     async (run: PdcaRun) => {
@@ -301,7 +285,6 @@ export function IteratePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Improvement runs'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About improvement runs'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -318,25 +301,7 @@ export function IteratePage() {
           copy?.help?.howToUse ??
           'Queue a run on New Run. Click Trigger on queued rows in Runs. Open a run for score timeline and critique export.'
         }
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-            <FreshnessPill at={statsFetchedAt} isValidating={statsValidating || runsValidating} />
-            {!noRunsFirstStep && (
-              <Btn
-                size="sm"
-                variant="primary"
-                className="whitespace-nowrap"
-                onClick={() => setActiveTab('new')}
-                disabled={!activeProjectId}
-                title={!activeProjectId ? 'Select a project first' : undefined}
-              >
-                + New Run
-              </Btn>
-            )}
-          </>
-        )}
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -350,13 +315,11 @@ export function IteratePage() {
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideIterateSnapshot,
             children: (
               <IterateSnapshotStrip
                 stats={stats}
@@ -369,7 +332,7 @@ export function IteratePage() {
         ]}
       />
 
-      {!ux.hideTabs && !noRunsFirstStep && (
+      {!noRunsFirstStep && (
       <SegmentedControl<IterateTabId> appearance="tabs"
         size="sm"
         scrollable
@@ -400,7 +363,7 @@ export function IteratePage() {
               {/* No runs at all: the status block above is the first step
                   ("No improvement runs yet · Start a run"); an empty Run
                   history said it a second time (2026-10-28). */}
-              {!runsLoading && !runsError && !(runsTotal === 0 && !ux.hideIterateSnapshot) && (
+              {!runsLoading && !runsError && !((runsTotal === 0)) && (
                 <Section title="Run history" freshness={{ at: runsFetchedAt, isValidating: runsValidating }}>
                   <PdcaRunTable
                     runs={runList}

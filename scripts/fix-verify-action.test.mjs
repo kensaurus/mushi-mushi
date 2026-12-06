@@ -20,6 +20,7 @@ import {
   isRunnableTest,
   isTestHarnessPath,
   isTestPath,
+  judgeBaseRun,
   parseArgs,
   parseGlobs,
   parseNameStatusZ,
@@ -178,6 +179,60 @@ test('computeVerdict covers every pair of runs', () => {
   assert.equal(computeVerdict({ tests: t, head: 'pass', base: 'skipped' }), 'error')
   assert.equal(conclusionFor('fail_to_pass'), 'success')
   for (const v of ['no_test', 'passes_without_fix', 'fails_with_fix', 'error']) assert.equal(conclusionFor(v), 'failure')
+})
+
+// Base-run logs as each runner prints them. Only an assertion failure without the fix is proof.
+const t1 = ['a.test.ts']
+const verdictFor = (outcome, log) => computeVerdict({ tests: t1, head: 'pass', base: judgeBaseRun(outcome, log).base })
+
+const ASSERTION_LOGS = {
+  vitest: ' FAIL  src/date.test.ts > parses ISO dates\nAssertionError: expected 1 to be 2 // Object.is equality\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+  jest: '  ● parses › ISO dates\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: 2\n    Received: 1\nTests:       1 failed, 1 total\n',
+  'node --test': "✖ parses ISO dates (1.2ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2\n\n  code: 'ERR_ASSERTION'\nℹ fail 1\n",
+  pytest: 'tests/test_date.py F\n    def test_iso():\n>       assert parse("2026-01-02") == 2\nE       assert 1 == 2\n=== 1 failed in 0.03s ===\n',
+  go: '--- FAIL: TestParseISO (0.00s)\n    date_test.go:12: got 1, want 2\nFAIL\nFAIL\texample.com/date\t0.004s\nFAIL\n',
+}
+
+const LOAD_ERROR_LOGS = {
+  'vitest, a file the fix added is gone': ' FAIL  src/date.test.ts [ src/date.test.ts ]\nError: Failed to load url ../src/iso (resolved id: ../src/iso) in /repo/src/date.test.ts. Does the file exist?\n Test Files  1 failed (1)\n      Tests  no tests\n',
+  'vitest, cannot find module': " FAIL  src/date.test.ts [ src/date.test.ts ]\nError: Cannot find module '../src/iso' imported from '/repo/src/date.test.ts'\n",
+  'vitest, a syntax error in the old source': ' FAIL  src/date.test.ts [ src/date.test.ts ]\nError: Transform failed with 1 error:\n/repo/src/date.ts:3:9: ERROR: Expected ";" but found "x"\n',
+  'jest, the suite did not load': "  ● Test suite failed to run\n\n    Cannot find module '../src/iso' from 'src/date.test.js'\n",
+  'node --test, module not found': "✖ test/date.test.mjs (40ms)\n  'test failed'\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/repo/src/iso.mjs' imported from /repo/test/date.test.mjs\n",
+  'node --test, a missing export': "file:///repo/test/date.test.mjs:2\nimport { parseIso } from '../src/date.mjs'\n         ^^^^^^^^\nSyntaxError: The requested module '../src/date.mjs' does not provide an export named 'parseIso'\n",
+  'pytest exit 2, a collection error': '==== ERRORS ====\n___ ERROR collecting tests/test_date.py ___\nImportError while importing test module \'/repo/tests/test_date.py\'.\nE   ModuleNotFoundError: No module named \'app.iso\'\n!!!! Interrupted: 1 error during collection !!!!\n',
+  'pytest, cannot import a name': "tests/test_date.py:1: in <module>\n    from app.date import parse_iso\nE   ImportError: cannot import name 'parse_iso' from 'app.date'\n",
+  'pytest exit 5, nothing collected': '=== no tests ran in 0.01s ===\n',
+  'go, the test package did not build': '# example.com/date [example.com/date.test]\n./date_test.go:9:7: undefined: ParseISO\nFAIL\texample.com/date [build failed]\nFAIL\n',
+  'tsc-checked runner, a compile error': "src/date.test.ts(2,10): error TS2305: Module '\"./date\"' has no exported member 'parseIso'.\n",
+}
+
+test('judgeBaseRun: an assertion failure without the fix is proof, for every runner', () => {
+  for (const [runner, log] of Object.entries(ASSERTION_LOGS)) {
+    assert.deepEqual(judgeBaseRun('fail', log), { base: 'fail', reason: null }, runner)
+    assert.equal(verdictFor('fail', log), 'fail_to_pass', runner)
+  }
+})
+
+test('judgeBaseRun: a load, collection, build or syntax error without the fix is not proof', () => {
+  for (const [what, log] of Object.entries(LOAD_ERROR_LOGS)) {
+    const judged = judgeBaseRun('fail', log)
+    assert.equal(judged.base, 'error', what)
+    assert.equal(typeof judged.reason, 'string', what)
+    assert.equal(verdictFor('fail', log), 'error', what)
+  }
+  assert.equal(judgeBaseRun('fail', LOAD_ERROR_LOGS['pytest exit 2, a collection error']).reason, 'a file or name the test imports is missing without the fix')
+  assert.equal(judgeBaseRun('fail', LOAD_ERROR_LOGS['pytest exit 5, nothing collected']).reason, 'no test was collected')
+  assert.equal(judgeBaseRun('fail', LOAD_ERROR_LOGS['go, the test package did not build']).reason, 'the test package did not build')
+})
+
+test('judgeBaseRun: a timeout says why it is not proof; a pass stays a pass', () => {
+  const timedOut = judgeBaseRun(classifyRun({ code: null, timedOut: true }), ASSERTION_LOGS.vitest)
+  assert.equal(timedOut.base, 'error')
+  assert.match(timedOut.reason, /did not finish/)
+  assert.equal(verdictFor(classifyRun({ code: null, timedOut: true }), ''), 'error')
+  assert.deepEqual(judgeBaseRun('pass', ' Test Files  1 passed (1)\n'), { base: 'pass', reason: null })
+  assert.equal(verdictFor('pass', ''), 'passes_without_fix')
 })
 
 test('redactSecrets masks token shapes; tailText keeps the last 4000 characters', () => {

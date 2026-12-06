@@ -6,8 +6,6 @@ export const FIXES_TABLE_COL = {
   stripe: 'w-1',
   status: 'w-[6.75rem]',
   report: 'w-[28rem]',
-  pipeline: 'w-[6.5rem]',
-  ci: 'w-[7rem]',
   started: 'w-[4.25rem]',
   action: 'w-[6.5rem]',
 } as const

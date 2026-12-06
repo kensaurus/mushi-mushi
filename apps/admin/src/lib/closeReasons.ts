@@ -56,6 +56,19 @@ export function duplicateOfId(text: string, selfId?: string): string | null {
   return id && id !== selfId?.toLowerCase() ? id : null
 }
 
+/**
+ * "Sample data": for a sample report only (the new project's sample bug, "Send a
+ * test report", the demo seed), which says "dismiss it when you're done" and had no
+ * fitting reason (user-walk 2026-12-06). Silent. The server refuses it on any other
+ * report (`closedReasonAllowed`), so lists and the bulk bar never offer it.
+ */
+const SAMPLE_DATA_REASON: CloseReason = { value: 'sample_data', label: 'Sample data (nobody is told)' }
+
+/** The report page's reasons: a sample report gets "Sample data" first. */
+export function closeReasonsFor(isSample: boolean): readonly CloseReason[] {
+  return isSample ? [SAMPLE_DATA_REASON, ...CLOSE_REASONS] : CLOSE_REASONS
+}
+
 /** Reasons a list or bulk close can offer without looking at each report. */
 export const QUICK_CLOSE_REASONS: readonly CloseReason[] = CLOSE_REASONS.filter((r) => !r.needsGroup)
 
@@ -91,6 +104,7 @@ export function closeReasonSentryNotice(reason: string): string {
 /** What closing tells the reporter(s), for the confirm dialog. */
 export function closeReasonNotice(reason: string, count = 1): string {
   if (reason === 'spam') return count === 1 ? 'Closed as spam: the reporter is not told.' : 'Closed as spam: reporters are not told.'
+  if (reason === 'sample_data') return 'Closed as sample data: nobody is told.'
   if (reason === 'false_alarm') return count === 1 ? 'Closed as a test or false alarm: nobody is told.' : 'Closed as tests or false alarms: nobody is told.'
   const who = count === 1 ? 'The reporter sees' : 'Each reporter sees'
   return `${who} “${REPORTER_SEES[reason] ?? 'Closed.'}”`

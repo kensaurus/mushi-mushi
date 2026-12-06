@@ -101,17 +101,6 @@ export function releaseText(card: CardCells): string {
   return card.unreadable.includes('releases') ? COULD_NOT_READ : 'None yet'
 }
 
-/** Mushi's AI spend over 30 days: unknown when unread, a lower bound when cut short. */
-export function spendText(card: CardCells): string {
-  if (card.spend.llmUsd30d === null) return COULD_NOT_READ
-  return card.spend.partial ? `at least ${formatUsd(card.spend.llmUsd30d)}` : formatUsd(card.spend.llmUsd30d)
-}
-
-export function budgetText(card: CardCells): string {
-  if (!card.spend.capsKnown) return COULD_NOT_READ
-  return card.spend.monthlyLlmBudgetUsd == null ? 'Not set' : formatUsd(card.spend.monthlyLlmBudgetUsd)
-}
-
 const STATE_META: Record<DetectorState, { label: string; tone: BadgeTone }> = {
   ok: { label: 'Nothing found', tone: 'ok' },
   finding: { label: 'Found', tone: 'warn' },

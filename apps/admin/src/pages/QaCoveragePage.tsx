@@ -1039,7 +1039,6 @@ export function QaCoveragePage() {
         title="Scheduled tests"
         icon={<IconQaCoverage />}
         projectScope={appName}
-        withPageHero={false}
         helpTitle="About Scheduled tests"
         helpWhatIsIt="Automated user-story tests that run on a schedule via Playwright (local), Browserbase (cloud), or Firecrawl. Each story is a natural-language prompt or a full Playwright script. Results appear in the run history with screenshots and console logs."
         helpUseCases={[

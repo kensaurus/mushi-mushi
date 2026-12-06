@@ -108,6 +108,12 @@ export interface PrCheckInput {
    * ("Screens not compared (timed out)"): neutral on GitHub, never a merge stop.
    */
   pairwiseTimedOut?: boolean
+  /**
+   * Release flag pr_check_rules_advisory: design rules, destructive actions and easy-to-understand
+   * findings, and a CI change that only bumps pinned action versions, are advisory (shown, counted,
+   * never a hold) until a new sample shows the rules precise (ADR 0116 Block promotion).
+   */
+  rulesAdvisory?: boolean
   now?: Date
 }
 
@@ -153,15 +159,58 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
 }
 
 /** CI and workflow files always wait for a person, whoever opened the PR (ADR 0116). */
-function ciConfigItem(files: readonly PrCheckFile[]): PrCheckItem {
+function ciConfigItem(files: readonly PrCheckFile[], rulesAdvisory = false): PrCheckItem {
   const ci = files.map((f) => f.filename).filter(isCiConfigPath)
   if (ci.length === 0) return { id: 'ci_config', status: 'not_needed', label: 'CI and workflows: not changed', detail: 'No CI or workflow file changed.' }
+  if (rulesAdvisory && onlyPinnedActionBumps(files)) {
+    return {
+      id: 'ci_config',
+      status: 'fail',
+      advisory: true,
+      label: `CI and workflows: pinned action ${ci.length === 1 ? 'version' : 'versions'} bumped`,
+      detail: `It only moves pinned action versions in ${ci.slice(0, 3).join(', ')}${ci.length > 3 ? ` and ${ci.length - 3} more` : ''}, the same actions at a new commit. Shown, not held.`,
+      evidence: { pinnedBumpOnly: true },
+    }
+  }
   return {
     id: 'ci_config',
     status: 'fail',
     label: `CI and workflows: ${ci.length} ${ci.length === 1 ? 'file' : 'files'} changed`,
     detail: `It changes ${ci.slice(0, 3).join(', ')}${ci.length > 3 ? ` and ${ci.length - 3} more` : ''}: CI and workflow changes always wait for a person, whoever opened the pull request.`,
   }
+}
+
+/** The items whose findings are advisory under release flag pr_check_rules_advisory. */
+const ADVISORY_RULE_ITEMS = new Set(['design_rules', 'destructive', 'comprehension'])
+const ADVISORY_RULE_NOTE = 'Advisory: shown and counted, never a hold, while this rule is measured (it held wrongly too often).'
+
+/** `uses: owner/action@<40-hex sha>` (an optional `# v1.2.3` after it). */
+const PINNED_USES = /^\s*-?\s*uses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\s*(?:#.*)?$/
+
+/**
+ * Pure: every changed file is CI config and only moves pinned action SHAs (`uses: x@<sha> # v1` to
+ * `@<sha2> # v2`, the same actions), nothing else. A Dependabot action bump: shown, never a hold
+ * (lead 2026-12-06).
+ */
+export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
+  if (files.length === 0 || !files.every((f) => isCiConfigPath(f.filename))) return false
+  for (const f of files) {
+    if (!f.patch) return false
+    const removed: string[] = []
+    const added: string[] = []
+    for (const raw of f.patch.split('\n')) {
+      if (raw.startsWith('+++') || raw.startsWith('---') || raw.startsWith('@@') || raw.startsWith('\\')) continue
+      if (raw.startsWith('-')) removed.push(raw.slice(1))
+      else if (raw.startsWith('+')) added.push(raw.slice(1))
+    }
+    if (removed.length === 0 || removed.length !== added.length) return false
+    const actions = (lines: string[]) => lines.map((l) => PINNED_USES.exec(l)?.[1] ?? null)
+    const before = actions(removed)
+    const after = actions(added)
+    if (before.some((a) => a === null) || after.some((a) => a === null)) return false
+    if ([...before].sort().join('\n') !== [...after].sort().join('\n')) return false
+  }
+  return true
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
@@ -299,7 +348,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     designItem,
     ruleItem('comprehension', rules.hits, screenCode, rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
-    ciConfigItem(files),
+    ciConfigItem(files, input.rulesAdvisory === true),
     factsItem(files, input.headDate),
     foldedItem(input.folded ?? []),
   ]
@@ -308,12 +357,26 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
   if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })
 
+  // Release flag pr_check_rules_advisory (ADR 0116 Block promotion, lead 2026-12-06): an agent
+  // sample of 40 holds found these rules wrong more often than right (design rules 0 of 8, destructive
+  // 0 of 2, easy to understand 0 of 1). Until a new sample shows them precise, what they find is
+  // shown and counted but never holds.
+  if (input.rulesAdvisory) {
+    for (const c of checks) {
+      if (c.status === 'fail' && ADVISORY_RULE_ITEMS.has(c.id)) {
+        c.advisory = true
+        c.detail = `${c.detail} ${ADVISORY_RULE_NOTE}`
+      }
+    }
+  }
+
   const reasons: string[] = []
-  for (const c of checks) if (c.status === 'fail') reasons.push(c.detail)
+  for (const c of checks) if (c.status === 'fail' && !c.advisory) reasons.push(c.detail)
   if (!input.filesComplete) reasons.push('GitHub listed more changed files than Mushi reads (3,000), so the rest were not checked.')
   for (const c of checks) if (c.status === 'not_checked') reasons.push(c.detail)
+  for (const c of checks) if (c.status === 'fail' && c.advisory) reasons.push(c.detail)
 
-  const outcome: PrCheckOutcome = checks.some((c) => c.status === 'fail')
+  const outcome: PrCheckOutcome = checks.some((c) => c.status === 'fail' && !c.advisory)
     ? 'hold'
     : !input.filesComplete || checks.some((c) => c.status === 'not_checked')
       ? 'not_checked'
@@ -399,7 +462,9 @@ export function checkRunOutput(
     expectation?: Expectation | null
   },
 ): { conclusion: CheckConclusion; title: string; summary: string; text: string } {
-  const conclusion = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks))
+  const base = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks))
+  // An advisory finding never holds, but a head with one is not a plain OK on GitHub either.
+  const conclusion: CheckConclusion = base === 'success' && !opts.override && r.checks.some((c) => c.status === 'fail' && c.advisory) ? 'neutral' : base
   const screensNotNeeded = r.checks.find((c) => c.id === 'screens')?.status === 'not_needed'
   const lead = r.reasons[0] ?? (screensNotNeeded ? 'No screen changed, and nothing Mushi checked got worse.' : 'Nothing Mushi checked got worse.')
   const title = opts.override
@@ -414,7 +479,7 @@ export function checkRunOutput(
     lines.push(`Report only: this app's Mushi check does not block merges.`, '')
   }
   lines.push('| Check | Result | Why |', '| --- | --- | --- |')
-  for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
+  for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${c.status === 'fail' && c.advisory ? 'Note' : STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
   lines.push('', `See it, check again or override with a reason in Mushi: ${opts.detailsUrl}`)
   const hits = r.checks.flatMap((c) => c.hits ?? [])
   const facts = r.checks.flatMap((c) => c.facts ?? [])

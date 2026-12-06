@@ -20,15 +20,13 @@
  *          Fix first on Bugs (ADR 0081, 2026-12-02: it was a card of its own
  *          between Fix first and the list).
  *
- *          Hidden in advanced mode (power users get the dense /reports
- *          table without preamble) and on first-load while data hydrates.
+ *          Hidden on first load while data hydrates.
  */
 
 import { Link } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from './ProjectSwitcher'
-import { useAdminMode } from '../lib/mode'
 import type { DashboardData } from './dashboard/types'
 import { renderDogfoodNarrative } from '../lib/copy'
 import { CHIP_TONE } from '../lib/chipTone'
@@ -37,14 +35,12 @@ import { CHIP_TONE } from '../lib/chipTone'
 const MIN_REPORTS_FOR_CLAIM = 2
 
 export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } = {}) {
-  const { isAdvanced } = useAdminMode()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
   // Reuses /v1/admin/dashboard which is already cached by /. and refreshes
   // every page load. No new BE work — just a second consumer.
   const dashboardQuery = usePageData<DashboardData>('/v1/admin/dashboard')
 
-  if (isAdvanced) return null
   // Keep the banner's box while its data loads: inserting it after first
   // paint pushed the filters and the list down (the largest layout shift on
   // /reports, mushi-ux audit 2026-10-24). It still collapses in the rare

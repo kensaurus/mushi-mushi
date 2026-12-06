@@ -8,8 +8,6 @@
  *          is saved, or when the shared Integrations verdict is Working
  *          (auth token + org slug, issues coming in) — a DSN-only flag left
  *          the banner on "connect Sentry" while that row said Working.
- *          Quick mode lands on the tab this banner's button opens
- *          (settingsModeUx.resolveQuickSettingsTab).
  */
 
 import { Btn } from '../ui'
@@ -33,7 +31,6 @@ interface Props {
    */
   sentry?: ConnectionView | null
   onTab?: (tab: SettingsTabId) => void
-  plainBanner?: boolean
   /**
    * The saved fix-branch pattern breaks the current rule (fixes fall back to
    * the default). It sat halfway down General; it now leads with the keys.
@@ -60,7 +57,7 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-/** Pure: which banner to show. Exported for tests. */
+/** @internal Exported for tests only. Pure: which banner to show. */
 export function settingsBannerPriority(
   stats: SettingsStats,
   keySummary: KeySummary | null | undefined,

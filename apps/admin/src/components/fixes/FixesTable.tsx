@@ -89,8 +89,6 @@ interface Props {
   onSelectFix?: (fixId: string, selected: boolean) => void
   /** True while a bulk merge/retry runs: selection is frozen until it ends. */
   selectionDisabled?: boolean
-  compactTable?: boolean
-  hideTableChrome?: boolean
   actionLabels?: {
     openPr?: string
     retry?: string
@@ -114,15 +112,13 @@ export function FixesTable({
   selectedIds,
   onSelectFix,
   selectionDisabled = false,
-  compactTable = false,
-  hideTableChrome = false,
   actionLabels,
 }: Props) {
   // Phones: stacked rows, no table. The 2026-11-22 pass narrowed the table instead, but the
   // Report header kept its 28rem width, so at 390 px the table was 664 px in a 348 px scroll box
   // and an opened row's detail scrolled sideways with it (2026-12-04).
   const phone = useMediaQuery('(max-width: 639.98px)')
-  const columnCount = compactTable ? 5 : 7
+  const columnCount = 5
   const [requested, setRequested] = useState(FIXES_FIRST_ROWS)
   const drawn = fixRowsToDraw(fixes.length, requested, expandedId ? fixes.findIndex((f) => f.id === expandedId) : -1)
   const notShown = fixes.length - drawn
@@ -136,7 +132,6 @@ export function FixesTable({
     selected: selectedIds?.has(fix.id) ?? false,
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
-    compactTable,
     actionLabels,
   })
   const detail = (fix: FixAttempt) => (
@@ -153,19 +148,11 @@ export function FixesTable({
   )
   return (
     <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised/30">
-      {!hideTableChrome ? (
-        <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
-          <span className="text-2xs text-fg-muted">
-            {fixes.length} attempt{fixes.length === 1 ? '' : 's'} — open a row for its steps and errors
-          </span>
-        </div>
-      ) : (
-        <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
-          <span className="text-2xs text-fg-muted">
-            {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
-          </span>
-        </div>
-      )}
+      <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
+        <span className="text-2xs text-fg-muted">
+          {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
+        </span>
+      </div>
       {phone ? (
         <ul className="divide-y divide-edge-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
           {fixes.slice(0, drawn).map((fix, idx) => (
@@ -181,15 +168,14 @@ export function FixesTable({
           stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
-            className={`w-full table-fixed border-collapse text-sm ${compactTable ? 'min-w-[44rem]' : 'min-w-[56rem]'}`}
+            className={`w-full table-fixed border-collapse text-sm ${'min-w-[44rem]'}`}
             aria-label="Fix attempts"
           >
             <colgroup>
               <col className={FIXES_TABLE_COL.stripe} />
               <col className={FIXES_TABLE_COL.status} />
               <col className={FIXES_TABLE_COL.report} />
-              {!compactTable ? <col className={FIXES_TABLE_COL.pipeline} /> : null}
-              {!compactTable ? <col className={FIXES_TABLE_COL.ci} /> : null}
+
               <col className={FIXES_TABLE_COL.started} />
               <col className={FIXES_TABLE_COL.action} />
             </colgroup>
@@ -198,12 +184,7 @@ export function FixesTable({
                 <th scope="col" className={`${FIXES_TABLE_COL.stripe} p-0`} aria-label="Status stripe" />
                 <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
                 <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
-                {!compactTable ? (
-                  <th scope="col" className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Steps</th>
-                ) : null}
-                {!compactTable ? (
-                  <th scope="col" className={`${FIXES_TABLE_COL.ci} ${TABLE_CELL.pxMeta} py-2 text-left font-medium hidden md:table-cell`}>CI / Agent</th>
-                ) : null}
+
                 <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
                 <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
                   {actionLabels?.nextStepHeader ?? 'Actions'}

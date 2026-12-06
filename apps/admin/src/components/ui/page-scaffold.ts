@@ -76,14 +76,12 @@
  * Codemod: `node scripts/codemod-page-root-stack.mjs [--dry-run]`
  *
  * Canonical order on operator list pages:
- *   PageHeaderBar → PagePosture (≤2 Beginner / ≤3 Advanced) → SegmentedControl → primary work UI
+ *   PageHeaderBar → PagePosture (≤2 rows) → SegmentedControl → primary work UI
  *
  * | Primitive | When to use | Status |
  * |-----------|-------------|--------|
  * | PageHeaderBar | Every operator list/detail worklist page title row | **Canonical** |
  * | PagePosture | Status banner + snapshot + guide slots | **Canonical** |
- * | PageHero | DAV/flow hero on triage surfaces that need the severity card | Optional advanced |
- * | PageActionBar | Sticky primary/secondary actions below header | Canonical when needed |
  * | PageHelpPopover (help panel) | Long-form help, the page's guide and related pages; nothing under the page | Canonical |
  *
  * Auth / public pages (`LoginPage`, `PublicHomePage`, …) intentionally skip
@@ -93,11 +91,10 @@
 export const PAGE_SCAFFOLD_CANONICAL = [
   'PageHeaderBar',
   'PagePosture',
-  'PageActionBar',
   'PageHelpPopover',
 ] as const
 
-export const PAGE_SCAFFOLD_OPTIONAL = ['PageHero', 'PageHeader'] as const
+export const PAGE_SCAFFOLD_OPTIONAL = ['PageHeader'] as const
 
 /** Start-here cluster used by audit-page-scaffold --cluster and wave docs. */
 export const PAGE_SCAFFOLD_START_HERE = [

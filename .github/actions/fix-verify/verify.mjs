@@ -232,13 +232,49 @@ export function buildTestCommand(template, files) {
  * a spawn error, "command not found" (127), "not executable" (126) or a
  * shell-reported signal (≥ 128, e.g. 137 for an OOM kill) is an error:
  * the run says nothing about the fix. Any other non-zero exit is a test failure
- * (vitest/jest 1, pytest 1 or 2 for a collection error, go test 1).
+ * (vitest/jest 1, pytest 1 or 2, go test 1); on the base run, judgeBaseRun then
+ * checks that it failed on an assertion and not on a load or collection error.
  */
 export function classifyRun({ code, signal, timedOut, spawnError }) {
   if (timedOut || spawnError || signal) return 'error'
   if (code === 0) return 'pass'
   if (typeof code !== 'number' || code === 126 || code === 127 || code >= 128 || code < 0) return 'error'
   return 'fail'
+}
+
+/**
+ * Log lines that show a run stopped before any test reached an assertion. Without the fix,
+ * a test that cannot load, collect or build proves nothing about the bug, so the base run
+ * must fail for the right reason (an assertion) to count. One entry per runner family.
+ */
+const BASE_LOAD_ERRORS = [
+  // node ESM, vitest, jest; Python imports
+  {
+    re: /\bERR_MODULE_NOT_FOUND\b|Cannot find (?:module|package) ['"]|Failed to load url |Failed to resolve import |does not provide an export named|ModuleNotFoundError: |ImportError while importing test module|^\s*(?:E\s+)?ImportError: /m,
+    reason: 'a file or name the test imports is missing without the fix',
+  },
+  { re: /Test suite failed to run/, reason: 'the test file did not load' },
+  // pytest exit 2 or 5; vitest and jest when nothing was collected
+  {
+    re: /ERROR collecting |\d+ errors? during collection|\bno tests ran\b|No test files found|No tests found/,
+    reason: 'no test was collected',
+  },
+  // go test: a compile error in the package or its test files
+  { re: /\[(?:build|setup) failed\]/, reason: 'the test package did not build' },
+  { re: /^\s*SyntaxError: |Transform failed with \d+ error|\berror TS\d{4}: /m, reason: 'a syntax or compile error' },
+]
+
+/**
+ * The base run as the verdict reads it. A failure counts only when it reached an assertion:
+ * a load, collection, build or syntax error, a timeout or a missing command reads `error`,
+ * with the reason the check run shows. `outcome` is classifyRun's answer, `log` the run's output.
+ */
+export function judgeBaseRun(outcome, log) {
+  if (outcome === 'error') return { base: 'error', reason: 'the run did not finish (a timeout, a signal or a missing command)' }
+  if (outcome !== 'fail') return { base: outcome, reason: null }
+  const text = String(log ?? '')
+  const hit = BASE_LOAD_ERRORS.find((e) => e.re.test(text))
+  return hit ? { base: 'error', reason: hit.reason } : { base: 'fail', reason: null }
 }
 
 /**
@@ -602,8 +638,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
           say(`::group::Without the fix (${short(baseSha)}): ${command}`)
           const b = await runTests(command, timeoutMs, env, out)
           say('::endgroup::')
-          base = b.outcome
+          const judged = judgeBaseRun(b.outcome, b.log)
+          base = judged.base
           log += `== without the fix (${short(baseSha)}): ${base} ==\n${b.log}\n`
+          if (judged.reason) {
+            note = `Not proven: without the fix the tests stopped before an assertion (${judged.reason}). A test proves a fix only when it fails on an assertion against the code before the fix.`
+            log += `[mushi verify] ${note}\n`
+          }
         } finally {
           restoreHead(plan)
         }

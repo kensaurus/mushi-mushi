@@ -20,8 +20,6 @@ export interface BillingOverviewPanelProps {
   onReload: () => void
   activeProject: BillingProject | null
   setup: ReturnType<typeof useSetupStatus>
-  /** The team meters are on the page: cards skip their quota meter. */
-  quotaInStrip?: boolean
   /** The Seats meter's limit (members stats), for each card's entitlements. */
   seatLimit?: number | null
   seatLimitKnown?: boolean
@@ -38,7 +36,6 @@ export function BillingOverviewPanel({
   onReload,
   activeProject,
   setup,
-  quotaInStrip = false,
   seatLimit = null,
   seatLimitKnown = false,
 }: BillingOverviewPanelProps) {
@@ -67,7 +64,6 @@ export function BillingOverviewPanel({
               }
               onManage={() => onManage(p.project_id)}
               onReload={onReload}
-              quotaInStrip={quotaInStrip}
               seatLimit={seatLimit}
               seatLimitKnown={seatLimitKnown}
             />

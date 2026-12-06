@@ -51,8 +51,6 @@ import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Drawer } from '../components/Drawer'
-import { useSkillsUx, resolveQuickSkillsTab } from '../lib/skillsModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { useRealtime } from '../lib/realtime'
 import { SkillStepNode } from '../components/skill-pipeline/SkillStepNode'
 import { PdcaGradientEdge } from '../components/pdca-flow/PdcaGradientEdge'
@@ -72,7 +70,6 @@ import { SkillsPipelineGuide } from '../components/skills/SkillsPipelineGuide'
 import { SkillsSnapshotStrip } from '../components/skills/SkillsSnapshotStrip'
 import { SkillsRunningNow } from '../components/skills/SkillsRunningNow'
 import { ReportPicker, type PickableReport } from '../components/reports/ReportPicker'
-import { SkillsEndpointReadout } from '../components/skills/SkillsEndpointReadout'
 import { SkillSharedCatalog } from '../components/skills/SkillSharedCatalog'
 import { isSharedSource, syncStatsLine, type SharedSkillSource, type SkillSyncStats } from '../lib/skillSharedSource'
 import {
@@ -217,7 +214,6 @@ export function SkillPipelinesPage() {
   // TAB_META with `undefined` and crashing the page.
   const tab = resolveSkillsTab(searchParams.get('tab'))
   const projectId = useActiveProjectId()
-  const ux = useSkillsUx()
   const { push } = useToast()
   const addToast = (t: { type: string; message: string }) =>
     push({ tone: t.type as 'success' | 'error' | 'info' | 'warn', message: t.message })
@@ -247,16 +243,6 @@ export function SkillPipelinesPage() {
   // Setup" on Catalog and Sources over an app the header already shows.
   // A resolved payload, including a real empty account, wins.
   const bannerStats = skillsStatsData ?? (projectId ? null : EMPTY_SKILLS_STATS)
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart && Boolean(projectId),
-    ready: !statsValidating,
-    tabParam: searchParams.get('tab'),
-    activeTab: tab,
-    quickTab: resolveQuickSkillsTab(skillsStats),
-    setActiveTab: setTab,
-  })
 
   usePublishPageContext({
     route: '/skills',
@@ -305,7 +291,7 @@ export function SkillPipelinesPage() {
         helpExtra={<SkillsPipelineGuide />}
       >
         {/* The snapshot strip carries the freshness; only show it here when the strip is hidden (fresh-eyes 2026-11-18: "now" twice). */}
-        {projectId && (ux.hideSkillsSnapshot || skillsIdle(skillsStats)) ? (
+        {projectId && (skillsIdle(skillsStats)) ? (
           <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} />
         ) : null}
       </PageHeaderBar>
@@ -316,14 +302,14 @@ export function SkillPipelinesPage() {
             priority: POSTURE_PRIORITY.status,
             show: bannerStats != null && isSkillsBannerVisible(bannerStats),
             children: bannerStats ? (
-              <SkillsStatusBanner stats={bannerStats} onTab={setTab} plainBanner={ux.plainBanner} />
+              <SkillsStatusBanner stats={bannerStats} onTab={setTab} />
             ) : null,
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             // Idle it said only "173 skills to choose from", a count the All chip
             // already gives (round-3 review 2026-11-19): shown once work is going.
-            show: Boolean(projectId) && !ux.hideSkillsSnapshot && !skillsIdle(skillsStats),
+            show: Boolean(projectId) && !skillsIdle(skillsStats),
             children: (
               <SkillsSnapshotStrip
                 stats={skillsStats}
@@ -336,17 +322,15 @@ export function SkillPipelinesPage() {
       />
 
       {/* Plain underline tabs, like the rest of the console (owner 2026-12-06: no bordered box). */}
-      {!ux.hideTabs && (
-        <TabbedSubNav
-          flush
-          ariaLabel="Skill pipelines sections"
-          tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
-            to: `/skills?${skillsTabSearch(searchParams, t)}`,
-            label: TAB_META[t].label,
-            match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
-          }))}
-        />
-      )}
+      <TabbedSubNav
+        flush
+        ariaLabel="Skill pipelines sections"
+        tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
+          to: `/skills?${skillsTabSearch(searchParams, t)}`,
+          label: TAB_META[t].label,
+          match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
+        }))}
+      />
 
       {/* What is running on this app and the one way to start more: on Catalog and Runs, where
           skills are picked and runs watched; not above Sources (owner 2026-12-06). */}
@@ -397,9 +381,6 @@ export function SkillPipelinesPage() {
               addToast={addToast}
               stats={skillsStats}
               statsKnown={skillsStatsData != null}
-              statsFetchedAt={statsFetchedAt}
-              statsValidating={statsValidating}
-              showEndpointReadout={!ux.hideEndpointReadout}
             />
           )}
         </>
@@ -1462,18 +1443,12 @@ function SourcesTab({
   addToast,
   stats,
   statsKnown,
-  statsFetchedAt,
-  statsValidating,
-  showEndpointReadout,
 }: {
   projectId: string | null
   addToast: (t: { type: string; message: string }) => void
   stats: SkillsStats
   /** False while stats are still the empty placeholder (catalogTotal 0). */
   statsKnown: boolean
-  statsFetchedAt: string | null
-  statsValidating: boolean
-  showEndpointReadout: boolean
 }) {
   const [repoSlug, setRepoSlug] = useState('')
   const [ref, setRef] = useState('main')
@@ -1595,13 +1570,7 @@ function SourcesTab({
           }}
         />
       ) : null}
-      {showEndpointReadout ? (
-        <SkillsEndpointReadout
-          stats={stats}
-          fetchedAt={statsFetchedAt}
-          isValidating={statsValidating}
-        />
-      ) : null}
+
       <SurfacePanel className="pt-4 flex flex-col gap-3">
         <p className="text-sm font-semibold text-fg">Add skill source</p>
         <p className="text-xs text-fg-muted">Any GitHub repo containing <code className="font-mono">skills/*/SKILL.md</code> (skills.sh-compatible).</p>

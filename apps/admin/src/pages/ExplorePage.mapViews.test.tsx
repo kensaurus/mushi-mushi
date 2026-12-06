@@ -180,7 +180,7 @@ describe('Explore map controls on a phone', () => {
 })
 
 /**
- * Index is not in the section switcher until it is open (one console mode, lib/mode.ts). The live
+ * Index is not in the section switcher until it is open (one console mode). The live
  * e2e run (2026-12-05) found `?tab=index` and the "Open Index tab" button showing the Index panel
  * with no section selected, so the user could not tell where they were.
  */

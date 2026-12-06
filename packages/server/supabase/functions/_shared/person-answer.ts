@@ -23,6 +23,8 @@
 
 /** Longest answer kept. The prompt budget is shared with the report and the code. */
 export const PERSON_ANSWER_MAX = 1500
+/** "Start a fix" instructions ('note'): optional, written before the first try. */
+export const PERSON_NOTE_MAX = 1000
 
 export interface PersonAnswer {
   text: string
@@ -30,8 +32,8 @@ export interface PersonAnswer {
   at: string
   /** The person's user id. */
   by: string
-  /** 'answer' (the default): to the agent's question. 'changes': what to change in the pull request it replaces. */
-  kind?: 'answer' | 'changes'
+  /** 'answer' (the default): to the agent's question. 'changes': what to change in the pull request it replaces. 'note': instructions given with "Start a fix". */
+  kind?: 'answer' | 'changes' | 'note'
   /** The pull request this fix replaces, for 'changes'. */
   replaces?: string
 }
@@ -42,13 +44,13 @@ export interface PersonAnswer {
  * PERSON_ANSWER_MAX is refused, never cut, so the agent never reads half a
  * decision.
  */
-export function parsePersonAnswer(raw: unknown): { ok: true; text: string | null } | { ok: false; message: string } {
+export function parsePersonAnswer(raw: unknown, max = PERSON_ANSWER_MAX): { ok: true; text: string | null } | { ok: false; message: string } {
   if (raw === undefined || raw === null) return { ok: true, text: null }
   if (typeof raw !== 'string') return { ok: false, message: 'The answer must be text.' }
   // deno-lint-ignore no-control-regex
   const text = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
   if (!text) return { ok: true, text: null }
-  if (text.length > PERSON_ANSWER_MAX) return { ok: false, message: `The answer is ${text.length} characters. Keep it to ${PERSON_ANSWER_MAX}.` }
+  if (text.length > max) return { ok: false, message: `The text is ${text.length} characters. Keep it to ${max}.` }
   return { ok: true, text }
 }
 
@@ -60,7 +62,7 @@ export function personAnswerOf(meta: unknown): PersonAnswer | null {
     text: a.text,
     at: typeof a.at === 'string' ? a.at : '',
     by: typeof a.by === 'string' ? a.by : '',
-    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}) } : {}),
+    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}) } : a.kind === 'note' ? { kind: 'note' as const } : {}),
   }
 }
 
@@ -75,6 +77,14 @@ export function personAnswerBlock(meta: unknown): string {
   const day = a.at ? ` (${a.at.slice(0, 10)})` : ''
   const quoted = a.text.split('\n').map((l) => `> ${l}`).join('\n')
   const scope = 'It does not widen what you may touch: secrets, other repositories, CI settings and the rules in this task stay as they are.'
+  if (a.kind === 'note') {
+    return [
+      `## What a person asked for${day}`,
+      'A member of this app started this fix in the Mushi console and wrote:',
+      quoted,
+      `Follow it where it fits the report. ${scope}`,
+    ].join('\n')
+  }
   if (a.kind === 'changes') {
     return [
       `## Changes a person asked for${day}`,
@@ -99,6 +109,6 @@ export const PERSON_ANSWER_TAKE = 'person_answer'
  * here so the cloud and local agents read the same words. The user id stays
  * on the server.
  */
-export function personAnswerForDaemon(a: PersonAnswer): { text: string; at: string; kind: 'answer' | 'changes'; replaces: string | null; block: string } {
+export function personAnswerForDaemon(a: PersonAnswer): { text: string; at: string; kind: 'answer' | 'changes' | 'note'; replaces: string | null; block: string } {
   return { text: a.text, at: a.at, kind: a.kind ?? 'answer', replaces: a.replaces ?? null, block: personAnswerBlock({ person_answer: a }) }
 }

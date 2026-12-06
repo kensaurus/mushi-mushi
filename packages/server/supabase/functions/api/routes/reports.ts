@@ -1810,13 +1810,16 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
       // The reasons Mushi sets itself (the backlog cap, an expiry) are not set by hand.
       // "Test or false alarm" fits any report since 2026-12-04 (ADR 0104).
-      if (!closedReasonAllowed(updates.closed_reason, (report as { source?: string | null } | null)?.source)) {
+      const metadataSource = (report as { custom_metadata?: { source?: unknown } | null } | null)?.custom_metadata?.source
+      if (!closedReasonAllowed(updates.closed_reason, (report as { source?: string | null } | null)?.source, typeof metadataSource === 'string' ? metadataSource : null)) {
         return c.json(
           {
             ok: false,
             error: {
               code: 'VALIDATION_ERROR',
-              message: `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
+              message: updates.closed_reason === 'sample_data'
+                ? 'closed_reason "sample_data" is only for a sample report (the sample bug, a test report, the demo seed)'
+                : `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
             },
           },
           400,

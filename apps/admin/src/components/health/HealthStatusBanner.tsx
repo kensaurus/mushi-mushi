@@ -26,7 +26,6 @@ interface Props {
   onTab?: (tab: HealthTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function HealthStatusBanner({
@@ -34,7 +33,6 @@ export function HealthStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/health')
   const actions = copy?.actionLabels ?? {}
@@ -45,11 +43,9 @@ export function HealthStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project before vitals appear' : 'No projects — health idle'}
+        title={'Create a project before vitals appear'}
         subtitle={
-          plainBanner
-            ? 'LLM latency and cron job status show up once the pipeline runs.'
-            : 'Create a project before LLM and cron telemetry appear.'
+          'LLM latency and cron job status show up once the pipeline runs.'
         }
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -63,9 +59,7 @@ export function HealthStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.errorRatePct}% of AI calls failed on ${projectLabel}`
-            : `${stats.errorRatePct}% of AI calls failed recently`
+          `${stats.errorRatePct}% of AI calls failed on ${projectLabel}`
         }
         subtitle={stats.topPriorityLabel ?? llmErrorsHint(stats.errorRatePct)}
         action={
@@ -98,9 +92,7 @@ export function HealthStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.cronErrorCount} scheduled job${stats.cronErrorCount === 1 ? '' : 's'} failing`
-            : `${stats.cronErrorCount} background job${stats.cronErrorCount === 1 ? '' : 's'} failing`
+          `${stats.cronErrorCount} scheduled job${stats.cronErrorCount === 1 ? '' : 's'} failing`
         }
         subtitle={stats.topPriorityLabel ?? cronErrorsHint(stats.cronErrorCount)}
         action={
@@ -133,9 +125,7 @@ export function HealthStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${stats.fallbackRatePct}% of calls fell back to backup model`
-            : `${stats.fallbackRatePct}% of AI calls used the backup model`
+          `${stats.fallbackRatePct}% of calls fell back to backup model`
         }
         subtitle={
           stats.topPriorityLabel ??
@@ -172,13 +162,9 @@ export function HealthStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? late
+          (late
               ? 'Scheduled jobs have not run on time'
-              : 'Scheduled jobs running late'
-            : late
-              ? `${stats.cronStaleCount} job${stats.cronStaleCount === 1 ? '' : 's'} overdue`
-              : `${stats.cronWarnCount} job${stats.cronWarnCount === 1 ? '' : 's'} running late`
+              : 'Scheduled jobs running late')
         }
         subtitle={
           stats.topPriorityLabel ??
@@ -215,7 +201,7 @@ export function HealthStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? `No AI activity on ${projectLabel} yet` : `No LLM activity on ${projectLabel}`}
+        title={`No AI activity on ${projectLabel} yet`}
         subtitle={
           stats.topPriorityLabel ??
           'Send a test bug report from Setup — AI routing shows up here once triage runs.'
@@ -234,7 +220,7 @@ export function HealthStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? `AI pipeline healthy on ${projectLabel}` : `All systems nominal on ${projectLabel}`}
+      title={`AI pipeline healthy on ${projectLabel}`}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

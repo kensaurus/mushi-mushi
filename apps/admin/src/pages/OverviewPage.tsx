@@ -32,8 +32,7 @@ import { BarSparkline } from '../components/charts'
 import { relTime } from '../components/dashboard/types'
 import { IconGauge } from '../components/icons'
 import { HEARTBEAT_HINT } from '../lib/heartbeat'
-import { HEALTH_BADGE_TONE, HEALTH_RANK, healthBadgeLabel, healthToneFor, isCalmTone, splitBySessions, type HealthTone } from '../lib/overviewView'
-import { useAdminMode } from '../lib/mode'
+import { HEALTH_BADGE_TONE, HEALTH_RANK, healthBadgeLabel, healthToneFor, splitBySessions, type HealthTone } from '../lib/overviewView'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
@@ -216,7 +215,6 @@ export function OverviewPage() {
 // ─── Portfolio grid ───────────────────────────────────────────────────────────
 
 function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWorst: ReadonlyMap<string, ElementState> }) {
-  const { isAdvanced } = useAdminMode()
 
   const sorted = useMemo(
     () =>
@@ -229,56 +227,19 @@ function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWor
   )
 
   const { active, idle } = splitBySessions(sorted)
-  const attention = active.filter((c) => !isCalmTone(healthToneFor(c)))
-  const healthy = active.filter((c) => isCalmTone(healthToneFor(c)))
-  const showGroups = isAdvanced && attention.length > 0 && healthy.length > 0
   const idleList = idle.length > 0 ? <NoSessionsList cards={idle} recipeWorst={recipeWorst} /> : null
 
   // No per-card entrance stagger: the tenth card was still fading in when the
   // page settled and read as "dimmed" with no reason (round-2 sweep 2026-11-18).
-  if (!showGroups) {
-    return (
-      <div className="flex flex-col gap-4">
-        {active.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {active.map((card) => (
-              <ProjectHealthCard key={card.project_id} card={card} recipeWorst={recipeWorst.get(card.project_id) ?? null} />
-            ))}
-          </div>
-        )}
-        {idleList}
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-6">
-      <section aria-labelledby="overview-needs-attention">
-        <h3
-          id="overview-needs-attention"
-          className="mb-3 text-2xs font-semibold text-fg-secondary"
-        >
-          Needs attention ({attention.length})
-        </h3>
+    <div className="flex flex-col gap-4">
+      {active.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {attention.map((card) => (
+          {active.map((card) => (
             <ProjectHealthCard key={card.project_id} card={card} recipeWorst={recipeWorst.get(card.project_id) ?? null} />
           ))}
         </div>
-      </section>
-      <section aria-labelledby="overview-healthy">
-        <h3
-          id="overview-healthy"
-          className="mb-3 text-2xs font-semibold text-fg-secondary"
-        >
-          Nothing needed ({healthy.length})
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {healthy.map((card) => (
-            <ProjectHealthCard key={card.project_id} card={card} recipeWorst={recipeWorst.get(card.project_id) ?? null} />
-          ))}
-        </div>
-      </section>
+      )}
       {idleList}
     </div>
   )

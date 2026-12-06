@@ -14,24 +14,13 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
-import { useDriftUx, resolveQuickDriftTab } from '../lib/driftModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { useToast } from '../lib/toast'
 import { describeApiError } from '../lib/humanizeApiError'
 import { parseBoundedInt } from '../lib/format'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import {
-  Card,
-  Badge,
-  Btn,
-  EmptyState,
-  RelativeTime,
-  SegmentedControl,
-  FreshnessPill,
-  Tooltip,
-} from '../components/ui'
+import { Card, Badge, Btn, EmptyState, RelativeTime, SegmentedControl, Tooltip } from '../components/ui'
 import { IconClose, IconEye } from '../components/icons'
 import {
   ContainedBlock,
@@ -51,9 +40,7 @@ import {
 } from '../components/drift/DriftStatsTypes'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { PageHero } from '../components/PageHero'
-import type { PageAction } from '../components/PageActionBar'
-import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
+import { runStatusChipTone } from '../lib/chipTone'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -127,7 +114,6 @@ function resolveDriftTab(value: string | null): DriftTabId {
 
 export function DriftPage() {
   const copy = usePageCopy('/drift')
-  const ux = useDriftUx()
   const toast = useToast()
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
@@ -156,7 +142,6 @@ export function DriftPage() {
     error: findingsError,
     errorCode: findingsErrorCode,
     reload: reloadFindings,
-    isValidating: findingsValidating,
   } = usePageData<{ data: DriftFinding[]; total: number }>(
     projectId && activeTab === 'findings' ? `/v1/admin/drift?project_id=${projectId}&limit=100` : null,
     { deps: [projectId, activeTab] },
@@ -168,7 +153,6 @@ export function DriftPage() {
     error: snapshotsError,
     errorCode: snapshotsErrorCode,
     reload: reloadSnapshots,
-    isValidating: snapshotsValidating,
   } = usePageData<{ data: ContractSnapshot[] }>(
     projectId && activeTab === 'snapshots' ? `/v1/admin/drift/snapshots?project_id=${projectId}` : null,
     { deps: [projectId, activeTab] },
@@ -203,16 +187,6 @@ export function DriftPage() {
     reloadFindings()
     reloadSnapshots()
   }, [reloadStats, reloadFindings, reloadSnapshots])
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: tabParam,
-    activeTab: activeTab,
-    quickTab: resolveQuickDriftTab(stats),
-    setActiveTab: setActiveTab,
-  })
 
   const tabOptions = useMemo(
     () =>
@@ -279,40 +253,6 @@ export function DriftPage() {
     setActiveTab('findings')
   }, [reloadAll, setActiveTab])
 
-  const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    !stats.hasAnyProject
-      ? 'neutral'
-      : stats.topPriority === 'critical_findings'
-        ? 'danger'
-        : stats.topPriority === 'warn_findings' || stats.topPriority === 'stale_scan'
-          ? 'warn'
-          : stats.topPriority === 'never_scanned'
-            ? 'brand'
-            : stats.topPriority === 'healthy'
-              ? 'ok'
-              : 'info'
-
-  const driftHeroSeverity =
-    bannerSeverity === 'danger' ? 'crit' : bannerSeverity === 'brand' ? 'info' : bannerSeverity
-
-  const driftAct = useMemo((): PageAction | null => {
-    if (stats.topPriority === 'healthy') return null
-    if (stats.topPriorityTo && stats.topPriorityLabel) {
-      const tone =
-        stats.topPriority === 'critical_findings'
-          ? 'act'
-          : stats.topPriority === 'never_scanned'
-            ? 'do'
-            : 'check'
-      return {
-        tone,
-        title: stats.topPriorityLabel,
-        primary: { kind: 'link', to: stats.topPriorityTo, label: 'Take action →' },
-      }
-    }
-    return null
-  }, [stats.topPriority, stats.topPriorityTo, stats.topPriorityLabel])
-
   if (statsLoading && !statsData) {
     return (
       <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading drift">
@@ -336,8 +276,6 @@ export function DriftPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Schema changes'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-        withPageHero={!ux.hideOverviewChrome}
-
         // No unexplained "C Check" stage chip before the heading (round 3): the section bar names the place.
         helpTitle={copy?.help?.title ?? 'Contract drift detection'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Each scan reads your API routes, your app map and your database tables, and compares them with the scan before.'}
@@ -347,106 +285,7 @@ export function DriftPage() {
           'Promote high-severity findings to candidate lessons',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Run a scan from the Scanner tab, then triage findings. Dismiss false positives to train the sampler.'}
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-        <Badge
-          className={
-            bannerSeverity === 'ok'
-              ? CHIP_TONE.ok
-              : bannerSeverity === 'danger'
-                ? CHIP_TONE.danger
-                : bannerSeverity === 'warn'
-                  ? CHIP_TONE.warn
-                  : bannerSeverity === 'brand'
-                    ? CHIP_TONE.neutral
-                    : CHIP_TONE.neutral
-          }
-        >
-          {!stats.hasAnyProject
-            ? 'NO PROJECT'
-            : stats.criticalOpen > 0
-              ? `${stats.criticalOpen} CRIT`
-              : stats.openFindings > 0
-                ? `${stats.openFindings} OPEN`
-                : stats.snapshotCount === 0
-                  ? 'NO SCAN'
-                  : 'IN SYNC'}
-        </Badge>
-        <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} />
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || findingsValidating || snapshotsValidating}>
-          Refresh
-        </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => setActiveTab('scanner')}>
-          Run scan
-        </Btn>
-          </>
-        )}
-      </PageHeaderBar>
-
-      {!ux.hideOverviewChrome ? (
-        <PageHero
-          scope="drift"
-          title={copy?.title ?? 'Schema changes'}
-          kicker="Contract sync"
-          decide={{
-            label:
-              stats.topPriority === 'healthy'
-                ? 'Contracts in sync'
-                : stats.topPriorityLabel ?? 'Contract drift',
-            metric: `${stats.openFindings} open · ${stats.criticalOpen} crit`,
-            summary:
-              stats.topPriority === 'healthy'
-                ? `${stats.snapshotCount} snapshot${stats.snapshotCount === 1 ? '' : 's'} · ${stats.lastSnapshotEdges} edges tracked.`
-                : stats.topPriorityLabel ?? 'OpenAPI, inventory nodes, and DB schema gaps surface here before users hit them.',
-            severity: driftHeroSeverity,
-            anchor: 'drift:decide',
-            evidence: {
-              kind: 'metric-breakdown',
-              whyNow:
-                stats.criticalOpen > 0
-                  ? `${stats.criticalOpen} critical finding${stats.criticalOpen === 1 ? '' : 's'} need triage before the next release.`
-                  : stats.openFindings > 0
-                    ? `${stats.openFindings} open finding${stats.openFindings === 1 ? '' : 's'} — dismiss false positives or promote gaps to lessons.`
-                    : stats.snapshotCount === 0
-                      ? 'No contract snapshot yet — run the drift-walker to capture a baseline.'
-                      : 'Contract surfaces are in sync — keep scanning after API or schema changes.',
-              items: [
-                { label: 'Open', value: stats.openFindings, tone: stats.openFindings > 0 ? 'warn' : 'ok' },
-                { label: 'Critical', value: stats.criticalOpen, tone: stats.criticalOpen > 0 ? 'crit' : 'ok' },
-                { label: 'Warnings', value: stats.warnOpen, tone: stats.warnOpen > 0 ? 'warn' : 'neutral' },
-                { label: 'Snapshots', value: stats.snapshotCount, tone: stats.snapshotCount > 0 ? 'ok' : 'warn' },
-              ],
-            },
-          }}
-          act={driftAct}
-          actAnchor="drift:act"
-          actEvidence={
-            driftAct
-              ? { kind: 'rule-trace', why: driftAct.title, threshold: stats.topPriority ?? undefined }
-              : undefined
-          }
-          verify={{
-            label: stats.lastSnapshotAt ? 'Latest snapshot' : 'No snapshot yet',
-            detail: stats.lastSnapshotAt
-              ? `${stats.lastSnapshotEdges} edges · ${new Date(stats.lastSnapshotAt).toISOString().slice(0, 10)}`
-              : '—',
-            to: '/drift?tab=snapshots',
-            secondaryTo: '/drift?tab=findings',
-            secondaryLabel: 'Open findings',
-            anchor: 'drift:verify',
-            evidence: stats.lastSnapshotAt
-              ? {
-                  kind: 'last-event',
-                  at: stats.lastSnapshotAt,
-                  by: 'drift-walker',
-                  payloadSummary: `${stats.lastSnapshotEdges} contract edges`,
-                  status: stats.criticalOpen > 0 ? 'warn' : 'ok',
-                }
-              : undefined,
-          }}
-        />
-      ) : null}
+      />
 
       <PagePosture
         slots={[
@@ -454,20 +293,18 @@ export function DriftPage() {
             priority: POSTURE_PRIORITY.status,
             // Never scanned: the snapshot below is the page's one first step (P3).
             // The status sentence below says the same thing; the banner stands in only when it is hidden.
-            show: isDriftStatusBannerCritical(stats) && stats.topPriority !== 'never_scanned' && (ux.hideDriftSnapshot || !stats.hasAnyProject),
+            show: isDriftStatusBannerCritical(stats) && stats.topPriority !== 'never_scanned' && !stats.hasAnyProject,
             children: (
               <DriftStatusBanner
                 stats={stats}
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideDriftSnapshot,
             children: (
               <DriftSnapshotStrip
                 stats={stats}
@@ -496,7 +333,7 @@ export function DriftPage() {
         ]}
       />
 
-      {!ux.hideTabs && showDriftTabs(stats.snapshotCount, activeTab) && (
+      {showDriftTabs(stats.snapshotCount, activeTab) && (
       <SegmentedControl<DriftTabId> appearance="tabs"
         size="sm"
         ariaLabel="Drift sections"

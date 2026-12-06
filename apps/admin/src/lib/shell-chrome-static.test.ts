@@ -58,9 +58,9 @@ describe('shell chrome static contract', () => {
     expect(css).toMatch(/@layer components\s*\{[^}]*\.chrome-top-row\s*\{/)
   })
 
-  it('sidebar micro labels use text-2xs floor', () => {
+  // The word-label class went with the sidebar's mode row (DC2, 2026-12-06); the floor still holds.
+  it('sidebar micro chrome stays above the text-3xs floor', () => {
     const micro = readFileSync(resolve(root, 'components/sidebar/SidebarMicroChrome.ts'), 'utf8')
-    expect(micro).toContain('text-2xs')
     expect(micro).not.toContain('text-3xs')
   })
 
@@ -73,7 +73,7 @@ describe('shell chrome static contract', () => {
   // QA item 228: a <button> inside an <a> is invalid HTML and two tab stops.
   // Btn takes `to=` and renders a single styled link instead.
   it('chrome CTAs never nest a Btn inside a Link', () => {
-    for (const file of ['components/FeedbackModal.tsx', 'components/hero-flow/HeroDetailPanel.tsx']) {
+    for (const file of ['components/FeedbackModal.tsx']) {
       const text = readFileSync(resolve(root, file), 'utf8')
       expect(text, file).not.toMatch(/<Link\b[^>]*>\s*<Btn\b/)
     }
@@ -85,11 +85,5 @@ describe('shell chrome static contract', () => {
     expect(css).toMatch(
       /@media \(max-width: 639\.98px\)\s*\{\s*\.responsive-table\[data-sticky-lead="3"\] table thead th:nth-child\(-n\+3\),\s*\.responsive-table\[data-sticky-lead="3"\] table tbody td:nth-child\(-n\+3\)\s*\{\s*position: static;/,
     )
-  })
-
-  // QA item 227: the DAV evidence note linked a repo and section that do not exist.
-  it('hero detail panel links no unknown GitHub org', () => {
-    const panel = readFileSync(resolve(root, 'components/hero-flow/HeroDetailPanel.tsx'), 'utf8')
-    expect(panel).not.toContain('github.com/kensa-dev')
   })
 })

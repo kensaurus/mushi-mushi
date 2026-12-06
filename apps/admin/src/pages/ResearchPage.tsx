@@ -14,7 +14,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { useMarkPageEmpty } from '../lib/pageHelpContext'
-import { useResearchUx, resolveQuickResearchTab } from '../lib/researchModeUx'
+import { resolveResearchLandingTab } from '../lib/researchView'
 import { NextStep } from '../components/NextStep'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -74,7 +74,6 @@ function explicitResearchTab(value: string | null): ResearchTabId | null {
 
 export function ResearchPage() {
   const copy = usePageCopy('/research')
-  const ux = useResearchUx()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const activeProjectId = useActiveProjectId()
@@ -99,7 +98,7 @@ export function ResearchPage() {
   } = usePageData<ResearchStats>('/v1/admin/research/stats')
   const stats = { ...EMPTY_RESEARCH_STATS, ...statsData }
   // Every mode lands on the work tab that matches the posture; the URL wins.
-  const postureTab = resolveQuickResearchTab(stats)
+  const postureTab = resolveResearchLandingTab(stats)
   const activeTab: ResearchTabId = explicitResearchTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'search' : postureTab)
 
   // No searches yet and the Search form is open: the form is the first step, so the
@@ -109,7 +108,7 @@ export function ResearchPage() {
   // The snapshot turns into its "No searches yet" first-step card when Firecrawl
   // is ready and every number is 0; the History list then stays quiet.
   const researchFirstStepShown =
-    !ux.hideResearchSnapshot && !searchIsFirstStep && stats.firecrawlReady && stats.sessions === 0 && stats.attached === 0 && stats.unattachedSnippets === 0
+    !searchIsFirstStep && stats.firecrawlReady && stats.sessions === 0 && stats.attached === 0 && stats.unattachedSnippets === 0
 
   const sessionsPath = activeProjectId && activeTab === 'history' ? '/v1/admin/research/sessions?limit=50' : null
 
@@ -119,11 +118,9 @@ export function ResearchPage() {
     error: historyError,
     errorCode: historyErrorCode,
     reload: loadHistory,
-    isValidating: historyValidating,
   } = usePageData<{ sessions: SessionRow[] }>(sessionsPath, { deps: [activeProjectId, activeTab] })
 
   const sessions = historyData?.sessions ?? []
-
 
   const reloadAll = useCallback(() => {
     reloadStats()
@@ -292,7 +289,6 @@ export function ResearchPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Research'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About web research'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Search the web while reviewing a bug — look up release notes, Stack Overflow threads, or vendor changelogs and pin the result to a specific report.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -301,46 +297,18 @@ export function ResearchPage() {
           'Check if a third-party library shipped a fix in the last 24 hours',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Press Enter to search. Pick a recent report (or paste its id) on any snippet and click Attach evidence.'}
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || historyValidating}>
-          Refresh
-        </Btn>
-        {activeTab === 'search' && (
-          <Btn
-            size="sm"
-            variant="primary"
-            disabled={!activeProjectId || searching || !stats.firecrawlReady}
-            loading={searching}
-            onClick={() => void runSearch(query)}
-            title={
-              !activeProjectId
-                ? 'Select a project first'
-                : !stats.firecrawlReady
-                  ? 'Configure and test Firecrawl first'
-                  : undefined
-            }
-          >
-            Search web
-          </Btn>
-        )}
-          </>
-        )}
-      </PageHeaderBar>
+      />
 
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
-      {!ux.hideTabs && (
       <SegmentedControl<ResearchTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Research sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
+      size="sm"
+      scrollable
+      ariaLabel="Research sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+    />
 
       <PagePosture
         slots={[
@@ -355,13 +323,12 @@ export function ResearchPage() {
                 onAttach={openUnattached}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideResearchSnapshot && !searchIsFirstStep,
+            show: !searchIsFirstStep,
             children: (
               <ResearchSnapshotStrip
                 stats={stats}

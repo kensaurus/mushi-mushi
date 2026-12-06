@@ -118,6 +118,9 @@ import { routeGithubDeployOps } from '../_shared/ops-sources.ts';
 import { pgSafeSlice, pgSafeText } from '../_shared/pg-text.ts';
 import { dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure } from '../_shared/error-codes.ts';
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
+import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge } from '../_shared/dep-pr-rescan.ts';
+import { cachedLoadFreeze } from '../_shared/health-signals.ts';
+import { RADAR_VULN_GATE } from '../_shared/radar/run.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 
 ensureSentry('webhooks-github-indexer');
@@ -468,6 +471,51 @@ async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload
 }
 
 /**
+ * A merged pull request that changed a lockfile or a dependency manifest on the
+ * default branch runs the vulnerability watch again for the repo's apps, once
+ * per PR (_shared/dep-pr-rescan.ts). Background, never throws.
+ */
+async function rescanDependencyPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+  const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
+  const pr = payload.pull_request;
+  if (!repo || typeof pr?.number !== 'number') return;
+  const n = pr.number;
+  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  await rescanAfterDependencyMerge(
+    {
+      repo,
+      number: n,
+      merged: pr.merged === true || !!pr.merged_at,
+      baseRef: pr.base?.ref ?? null,
+      defaultBranch: payload.repository?.default_branch ?? null,
+      projectIds,
+    },
+    {
+      listFiles: async () => {
+        const token = await resolveCiGithubToken(db, projectIds[0], payload.installation?.id ?? null).catch(() => null);
+        return token ? listPrFileNames((u, i) => fetch(u, i), token, repo, n) : null;
+      },
+      loadFrozen: () => cachedLoadFreeze(),
+      alreadyScanned: async (projectId, trigger) => {
+        const { data } = await db
+          .from('gate_runs')
+          .select('id')
+          .eq('project_id', projectId)
+          .eq('gate', RADAR_VULN_GATE)
+          .eq('triggered_by', trigger)
+          .limit(1);
+        return (data ?? []).length > 0;
+      },
+      invoke: (projectId, trigger) => {
+        const sent = invokeVulnWatchWithTrigger(projectId, trigger);
+        if (sent) runInBackground(sent, 'dep-pr vuln-watch');
+      },
+      log: (message, fields) => log.info(message, fields),
+    },
+  );
+}
+
+/**
  * A pull request that is not a Mushi fix opened, or its body changed: it may
  * be a batch that lists reports whose fix PRs were closed before it existed
  * (_shared/fix-merge.ts holdReportsFoldedLate). Only a branch of the same
@@ -589,6 +637,8 @@ async function handlePullRequestState(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  // Any merged PR, a Mushi fix too: a lockfile change re-runs the vulnerability watch.
+  if (payload.action === 'closed' && payload.pull_request?.merged) runInBackground(rescanDependencyPr(db, payload), 'dep-pr-rescan');
   if (!attempt && payload.action === 'closed' && payload.pull_request?.merged) {
     // Not a fix, merged: a release PR may have shipped closed fixes.
     runInBackground(scanMergedPrForShippedFixes(db, payload), 'release-ship-scan');

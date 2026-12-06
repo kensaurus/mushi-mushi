@@ -35,14 +35,6 @@ export function appsWithReportsHint(
   return `${stats.neverIngestedCount} never received a report`
 }
 
-/** Hero metric. Counts apps that have received a report, not apps ingesting now. */
-export function appsWithReportsMetric(
-  stats: Pick<ProjectsStats, 'projectCount' | 'projectsWithReports' | 'activeKeyCount'>,
-): string {
-  if (stats.projectCount === 0) return '0 projects'
-  return `${stats.projectsWithReports}/${stats.projectCount} with reports · ${stats.activeKeyCount} keys`
-}
-
 /**
  * Overview card when every app has received a report and nothing is stuck.
  * The 24h clause cites reportsLast24h. It never says every app has recent reports.
