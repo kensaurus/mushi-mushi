@@ -20,8 +20,7 @@
 
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { apiFetch, invalidateApiCache } from './supabase'
-import { PROJECT_DIRECTORY_PATH, rememberTeamProject } from './crossTeamProject'
+import { apiFetch } from './supabase'
 import { ACTIVE_PROJECT_QUERY_PARAM, setActiveProjectIdSnapshot } from './activeProject'
 import { useToast } from './toast'
 
@@ -29,8 +28,6 @@ export interface CreatedProject {
   id: string
   slug: string
   name: string
-  /** The team the app was made in (servers from 2026-12-06; older ones omit it). */
-  organizationId?: string | null
   /** Raw SDK ingest key (report:write scope) — returned exactly once at project creation. */
   apiKey: string | null
   /** 12-char key prefix for display (e.g. mushi_a1b2c3). */
@@ -113,15 +110,10 @@ export function useCreateProject({ onCreated, autoSelect = true }: Options = {})
           // but make the message specific so it's useful at the toast layer
           // too — the previous "Failed to create project — Create failed"
           // string was actively unhelpful.
-          toast.error('Couldn\u2019t create the app', structured.message)
+          toast.error('Couldn\u2019t create project', structured.message)
           return null
         }
-        toast.success('App created', name)
-        // File the new app under its team now and drop the cached directory: a directory read from
-        // before the app existed made its ?project= look unreachable, and the switcher "recovered"
-        // to the previous team's last app while the team gate switched back (UW-3, 2026-12-06).
-        if (res.data.organizationId) rememberTeamProject(res.data.organizationId, res.data.id)
-        invalidateApiCache(PROJECT_DIRECTORY_PATH)
+        toast.success('Project created', name)
         if (autoSelect) {
           setActiveProjectIdSnapshot(res.data.id)
           const next = new URLSearchParams(searchParams)
