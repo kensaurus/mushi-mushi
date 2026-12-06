@@ -72,6 +72,20 @@ describe('PrCheckSettings', () => {
     expect(host.querySelector('[data-testid="pr-check-notice"]')!.textContent).toContain('Mushi check: Block.')
   })
 
+  // ADR 0116 promotion condition (lead 2026-12-06): the screens gap is on the panel, per app, never as OK.
+  it('says how many screen-changing pull requests were compared, and links the serve command', async () => {
+    await render(list({ screensCoverage: { touched: 20, compared: 12, unconfigured: 6, notCompared: 2 } }))
+    const line = host.querySelector('[data-testid="pr-check-screens-coverage"]')!
+    expect(line.textContent).toContain('Screens compared on 12 of 20 pull requests that changed a screen; 6 not compared because no serve command is set')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/fixes?view=attempts#quality-gate')
+    expect(line.className).not.toMatch(/text-ok|bg-ok/)
+  })
+
+  it('shows no coverage line for an older server or when no pull request changed a screen', async () => {
+    await render(list())
+    expect(host.querySelector('[data-testid="pr-check-screens-coverage"]')).toBeNull()
+  })
+
   it('says what the check still needs, with the place to fix each', async () => {
     await render(list({
       setup: {

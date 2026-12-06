@@ -64,6 +64,8 @@ export interface MushiCheckList {
   floor: number
   scoreDrop: number
   checkName: string
+  /** Of the recent checks that touched a screen: compared, no serve command, not compared (release 9). */
+  screensCoverage?: { touched: number; compared: number; unconfigured: number; notCompared: number }
   checks: MushiCheckRecent[]
   setup: MushiCheckSetup | null
   /**
@@ -73,6 +75,24 @@ export interface MushiCheckList {
    */
   screensCoverage?: { touched: number; compared: number; unconfigured: number; notCompared: number }
   policiesCoverage?: { touched: number; compared: number; unconfigured: number; notCompared: number }
+}
+
+/** Where an app's serve command is set (Fixes → All attempts → Merge queue → Quality gate). */
+export const SERVE_COMMAND_HREF = '/fixes?view=attempts#quality-gate'
+
+/**
+ * The screens gap, per app, so it cannot hide (ADR 0116 Block promotion, lead 2026-12-06):
+ * "Screens compared on 12 of 20 pull requests that changed a screen; 6 not compared because no
+ * serve command is set; 2 not compared for other reasons." Null when the server does not send
+ * it (older servers) or no pull request changed a screen: never "0 of 0". Never an OK.
+ */
+export function screensCoverageLine(c: MushiCheckList['screensCoverage']): { text: string; unconfigured: boolean } | null {
+  if (!c || c.touched <= 0) return null
+  const prs = (n: number) => `${n} pull request${n === 1 ? '' : 's'}`
+  const parts = [`Screens compared on ${c.compared} of ${prs(c.touched)} that changed a screen`]
+  if (c.unconfigured > 0) parts.push(`${c.unconfigured} not compared because no serve command is set`)
+  if (c.notCompared > 0) parts.push(`${c.notCompared} not compared for other reasons`)
+  return { text: `${parts.join('; ')}.`, unconfigured: c.unconfigured > 0 }
 }
 
 /** The console's status words (docs/DESIGN-SYSTEM.md "One status language"). */
@@ -91,6 +111,10 @@ export function mushiCheckState(
   }
   // GitHub never saw a pass Mushi could not post: on GitHub this commit is not checked (never a silent OK).
   if (v.outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
+  // Screens not compared (no serve command, an advisory gap) is never an OK, even when every
+  // other item passed (ADR 0116 promotion condition, 2026-12-06): neutral, with its reason.
+  const screensGap = v.checks.find((c) => c.id === 'screens' && c.status === 'not_checked')
+  if (v.outcome === 'pass' && screensGap) return { word: 'Not checked', tone: 'neutral', line: screensGap.detail || 'Screens were not compared.' }
   if (v.outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
   if (v.outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
   return { word: 'Not checked', tone: mode === 'block' && !onlyAdvisoryGaps(v.checks) ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
