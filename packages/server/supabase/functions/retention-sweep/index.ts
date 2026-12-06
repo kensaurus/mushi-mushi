@@ -1037,7 +1037,7 @@ export async function rollUpFixAttention(
 }
 
 /** Shadow answers are kept 90 days (ADR draft, local models P0). */
-export const LOCAL_SHADOW_RETENTION_DAYS = 90
+const LOCAL_SHADOW_RETENTION_DAYS = 90
 /** A shadow job no worker answered within a day is dropped. */
 const LOCAL_SHADOW_JOB_TTL_DAYS = 1
 
@@ -1046,7 +1046,7 @@ const LOCAL_SHADOW_JOB_TTL_DAYS = 1
  * worker took within a day. Both tables are small and indexed on created_at;
  * a failure is logged and counted as nothing deleted.
  */
-export async function sweepLocalShadow(db: ReturnType<typeof getServiceClient>, now: Date): Promise<{ results: number; jobs: number }> {
+async function sweepLocalShadow(db: ReturnType<typeof getServiceClient>, now: Date): Promise<{ results: number; jobs: number }> {
   const day = 24 * 60 * 60 * 1000
   const out = { results: 0, jobs: 0 }
   const resultsCutoff = new Date(now.getTime() - LOCAL_SHADOW_RETENTION_DAYS * day).toISOString()

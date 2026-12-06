@@ -33,7 +33,10 @@ import { stage2Schema } from './classify-stage2-schema.ts'
 export const LOCAL_INFER_FLAG = 'local_model_shadow'
 /** The `takes` a daemon reports when its worker.json names a local model server. */
 export const LOCAL_INFER_TAKE = 'local_infer'
-/** Shadow jobs waiting per app; past it new ones are skipped, never queued without bound. */
+/**
+ * Shadow jobs waiting per app; past it new ones are skipped, never queued without bound.
+ * @internal Exported for tests.
+ */
 export const MAX_QUEUED_PER_PROJECT = 50
 /** A job no worker answered within a day is dropped (and swept nightly). */
 const JOB_TTL_MS = 24 * 3600_000
@@ -55,7 +58,7 @@ const FUNCTION_STAGE = (task: LocalTask): { functionName: string; stage: string 
   return { functionName, stage }
 }
 
-export interface ShadowRunInput {
+interface ShadowRunInput {
   projectId: string
   reportId: string | null
   task: LocalTask
@@ -69,7 +72,7 @@ export interface ShadowRunInput {
   outputSchema: Record<string, unknown>
 }
 
-export type EnqueueOutcome = 'queued' | 'flag_off' | 'no_policy' | 'not_allowed' | 'too_long' | 'queue_full' | 'error'
+type EnqueueOutcome = 'queued' | 'flag_off' | 'no_policy' | 'not_allowed' | 'too_long' | 'queue_full' | 'error'
 
 /** Queue one shadow run, or say why not. Never throws. */
 export async function enqueueShadowRun(db: SupabaseClient, input: ShadowRunInput, deps: { flagOn?: typeof releaseFlagOn } = {}): Promise<EnqueueOutcome> {
@@ -105,7 +108,7 @@ export async function enqueueShadowRun(db: SupabaseClient, input: ShadowRunInput
 }
 
 /** What a claim answer carries for a shadow run (the worker parses it closed). */
-export interface InferClaim {
+interface InferClaim {
   id: string
   kind: 'infer'
   laneId: string
@@ -168,7 +171,7 @@ const inferResultSchema = z
   })
   .strict()
 
-export type InferResultOutcome =
+type InferResultOutcome =
   | { ok: true; agrees: boolean | null; valid: boolean }
   | { ok: false; status: 400 | 404 | 409 | 500; code: string; message: string }
 

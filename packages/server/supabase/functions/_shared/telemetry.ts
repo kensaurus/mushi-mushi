@@ -176,9 +176,9 @@ export interface LlmInvocationRecord {
  * the renamed id; it is `local` ($0) when the operator's own private server
  * served it (MUSHI_ALLOW_PRIVATE_LLM_BASE_URL), and the caller's own key was
  * not a BYOK key that points elsewhere. Pure apart from the operator's
- * environment; exported for tests.
+ * environment.
  */
-export function resolveServedRecord(rec: LlmInvocationRecord): LlmInvocationRecord {
+function resolveServedRecord(rec: LlmInvocationRecord): LlmInvocationRecord {
   if (rec.provider) return rec
   const served = operatorServedModel(rec.usedModel)
   if (!served) return rec

@@ -7,6 +7,7 @@
  *          model writes these words. Tests: aiStagesView.test.ts.
  */
 
+/** @internal Exported for tests. */
 export interface StageRow {
   function_name: string
   stage: string
@@ -20,6 +21,7 @@ export interface StageRow {
   local_calls: number
 }
 
+/** @internal Exported for tests. */
 export interface ShadowRow {
   task: string
   model: string
@@ -66,7 +68,7 @@ const TASK_NAMES: Record<string, string> = {
 }
 
 /** The task key the server uses: `function:stage`. */
-export function taskKey(row: Pick<StageRow, 'function_name' | 'stage'>): string {
+function taskKey(row: Pick<StageRow, 'function_name' | 'stage'>): string {
   return `${row.function_name}:${row.stage}`
 }
 

@@ -32,7 +32,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 interface ShadowRow { task: string; model: string; runs: number; valid_runs: number; compared: number; agreed: number; p50_ms: number | null; p95_ms: number | null; last_at: string | null }
 
 /** Agreement evidence as the console shows it: k of n, the p10 lower bound, and whether n is enough yet. Pure. */
-export function shadowEvidence(row: ShadowRow): ShadowRow & { lowerBound: number | null; enough: boolean; floor: number | null } {
+function shadowEvidence(row: ShadowRow): ShadowRow & { lowerBound: number | null; enough: boolean; floor: number | null } {
   const floors = LOCAL_FLOORS[row.task as keyof typeof LOCAL_FLOORS] ?? null
   return {
     ...row,

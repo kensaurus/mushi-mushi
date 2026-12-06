@@ -17,6 +17,7 @@
  */
 
 export const LITELLM_MODEL_MAP_URL = 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json'
+/** @internal Exported for tests. */
 export const LITELLM_LICENCE = 'MIT (BerriAI/litellm, outside litellm/enterprise/)'
 
 /** Providers whose rows Mushi keeps: what BYOK and self-host can call, plus local servers. */
@@ -27,10 +28,13 @@ const KEPT_PROVIDERS: ReadonlySet<string> = new Set([
 /** Providers that serve a model on the caller's own hardware. */
 const LOCAL_PROVIDERS: ReadonlySet<string> = new Set(['ollama', 'ollama_chat', 'lm_studio', 'vllm', 'hosted_vllm', 'llamafile'])
 const KEPT_MODES: ReadonlySet<string> = new Set(['chat', 'completion', 'embedding', 'responses'])
-/** At most this many rows a day, whatever the file holds. */
+/**
+ * At most this many rows a day, whatever the file holds.
+ * @internal Exported for tests.
+ */
 export const MAX_REGISTRY_ROWS = 4000
 
-export interface RegistryRow {
+interface RegistryRow {
   key: string
   provider: string
   model_id: string

@@ -37,8 +37,7 @@ export type LocalTask = (typeof LOCAL_TASKS)[number]
 export const NEVER_LOCAL_TASKS = ['agent-pr-review:pr_review', 'fix-worker:fix', 'judge-batch:judge'] as const
 
 /** Release 9 modes. `local` (the answer decides) is P1 and quick check only. */
-export const TASK_MODES = ['cloud', 'shadow'] as const
-export type TaskMode = (typeof TASK_MODES)[number]
+const TASK_MODES = ['cloud', 'shadow'] as const
 
 /** A local model server's tag: `qwen3:8b`, `qwen/qwen3.6-35b-a3b`, `hf.co/org/repo:Q4_K_M`. */
 export const LOCAL_MODEL_TAG_RE = /^(?!.*\.\.)(?!.*:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/
@@ -50,8 +49,8 @@ const taskPolicySchema = z
   })
   .strict()
 
-export type TaskPolicy = z.infer<typeof taskPolicySchema>
-export type AiTaskPolicies = Partial<Record<LocalTask, TaskPolicy>>
+type TaskPolicy = z.infer<typeof taskPolicySchema>
+type AiTaskPolicies = Partial<Record<LocalTask, TaskPolicy>>
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
 
@@ -108,7 +107,7 @@ export function mayRunLocally(report: { source?: string | null }, incumbent: { s
 }
 
 /** The fields that decide each task's outcome: agreement means every one is equal. */
-export const DECISION_FIELDS: Readonly<Record<LocalTask, readonly string[]>> = {
+const DECISION_FIELDS: Readonly<Record<LocalTask, readonly string[]>> = {
   'fast-filter:stage1': ['category', 'severity'],
   'classify-report:stage2': ['category', 'severity'],
   'mistake-clusterer:cluster-coherence': ['coherent'],

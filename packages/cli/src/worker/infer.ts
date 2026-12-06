@@ -20,8 +20,7 @@
 import { MushiCliError } from '../errors.js'
 
 /** A local model server's tag: `qwen3:8b`, `qwen/qwen3.6-35b-a3b`. Mirrors the server's LOCAL_MODEL_TAG_RE. */
-export const LOCAL_MODEL_TAG_RE = /^(?!.*\.\.)(?!.*:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOCAL_MODEL_TAG_RE = /^(?!.*\.\.)(?!.*:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/
 const TASKS = ['fast-filter:stage1', 'classify-report:stage2', 'mistake-clusterer:cluster-coherence', 'intelligence-report:digest'] as const
 const ENV_NAME_RE = /^[A-Z_][A-Z0-9_]{0,63}$/
 /** A local answer that takes longer than this is dropped (the job goes back after its lease). */
@@ -96,11 +95,6 @@ export function parseInferTarget(raw: unknown): Parsed<InferTarget> {
   return { ok: true, value: { task: t.task as InferTarget['task'], model: t.model, system: t.system, user: t.user, schema: t.schema as Record<string, unknown>, maxTokens } }
 }
 
-/** Is this an infer claim id? (A claim id is a job id for infer claims.) */
-export function isInferJobId(id: unknown): id is string {
-  return typeof id === 'string' && UUID_RE.test(id)
-}
-
 export interface InferResult {
   model: string
   output: Record<string, unknown> | null
@@ -116,7 +110,10 @@ function requiredKeys(schema: Record<string, unknown>): string[] {
   return Array.isArray(schema.required) ? (schema.required as unknown[]).filter((k): k is string => typeof k === 'string') : []
 }
 
-/** The first JSON object in a model's text (some servers wrap it in a code fence). */
+/**
+ * The first JSON object in a model's text (some servers wrap it in a code fence).
+ * @internal Exported for tests.
+ */
 export function firstJsonObject(text: string): Record<string, unknown> | null {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
