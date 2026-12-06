@@ -491,10 +491,16 @@ function FixRow({
   return (
     <li className="group relative min-w-0 py-2 text-xs" data-testid="activity-fix-row">
       <div className="flex min-w-0 items-baseline gap-2">
-        <Link to={fixDeepLinkPath(group.fixId)} className="min-w-0 flex-1 truncate font-medium text-fg hover:underline" title={fixTitle(latest)}>
+        {/* New since you last looked: the title is bold, not a second dot beside the state's (shots 2026-12-06). */}
+        <Link
+          to={fixDeepLinkPath(group.fixId)}
+          className={`min-w-0 flex-1 truncate text-fg hover:underline ${isNew ? 'font-semibold' : 'font-medium'}`}
+          title={fixTitle(latest)}
+          data-new={isNew || undefined}
+        >
           {fixTitle(latest)}
+          {isNew && <span className="sr-only"> (new)</span>}
         </Link>
-        {isNew && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-label="New" />}
         <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-fg-secondary" data-testid="activity-fix-state">
           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${state.dot}`} />
           {state.word}

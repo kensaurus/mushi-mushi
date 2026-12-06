@@ -77,8 +77,10 @@ describe('Activity drawer', () => {
     const body = await openDrawer()
     const rows = [...body.querySelectorAll('[data-testid="activity-fix-row"]')]
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.querySelector('a')?.textContent).toBe('Checkout button does nothing on Safari')
-    expect(rows[1]!.querySelector('a')?.textContent).toBe('Untitled report')
+    expect(rows[0]!.querySelector('a')?.textContent).toBe('Checkout button does nothing on Safari (new)')
+    expect(rows[1]!.querySelector('a')?.textContent).toBe('Untitled report (new)')
+    // One dot per row, the state's; "new" is a bold title, not a second dot.
+    for (const r of rows) expect(r.querySelectorAll('.rounded-full')).toHaveLength(1)
     expect(body.textContent).not.toContain('bugfix/MUSHI-')
   })
 
