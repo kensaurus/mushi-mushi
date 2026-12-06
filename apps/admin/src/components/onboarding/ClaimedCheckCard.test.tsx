@@ -87,6 +87,18 @@ describe('ClaimedCheckCard', () => {
     expect(trackAdHoc).toHaveBeenCalledWith('own_check_viewed', { project_id: 'p1', failed: 6 })
   })
 
+  it('counts A1 only once the app exists, so the view can be tied to it', async () => {
+    root = createRoot(host)
+    await act(async () => {
+      root!.render(createElement(ClaimedCheckCard, { checkId: ID, apiBase: 'https://api.test', fetchImpl: respond(200, { ok: true, data: report() }) }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(host.querySelector('[data-testid="claimed-check"]')).not.toBeNull()
+    expect(trackAdHoc).not.toHaveBeenCalled()
+  })
+
   it('says what was looked at when nothing failed, and never claims the site is secure', async () => {
     await render(respond(200, { ok: true, data: report({ findings: [] }) }))
     expect(host.querySelector('[data-testid="claimed-check-clean"]')).not.toBeNull()
