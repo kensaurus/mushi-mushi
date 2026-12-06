@@ -48,6 +48,7 @@ import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
 import { diagnoseAgainOffer, indexedAtDiagnosis, readIndexedFiles } from '../../_shared/diagnose-again.ts';
+import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
 import {
   REPORT_KINDS,
   isReportKind,
@@ -1749,7 +1750,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       updates.closed_reason = null;
     }
     // How it was closed: one at a time by a person, or a bulk button or an agent looping here.
-    if (updates.status === 'dismissed') updates.closed_via = closeVia(body.via);
+    if (updates.status === 'dismissed') {
+      updates.closed_via = closeVia(body.via, c.get('authMethod') === 'jwt' ? consoleSignalsOf(body, c.req.header('User-Agent')) : null);
+    }
     // Reopening by hand records when, as an alert or a reporter reply does;
     // the console's regression chain reads it.
     if (updates.status === 'reopened') {
