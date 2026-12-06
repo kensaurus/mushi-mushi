@@ -6,9 +6,9 @@
       "title": "Mushi's check: fewer wrong holds on copy and folded fixes, and a new major action version is held",
       "summary": "A second independent look at Mushi check's holds found content facts right 11 of 15 times and folded fixes 4 of 9. The wrong shapes are fixed, and an action bumped to a new major version is held for a person.",
       "upgrade": {
-        "change": "Every app: a plural form's own number (\"1件\", \"1 time\"), a digit inside a name (FSRS-6), a unit word put on the same number, a style value given as an expression and a local variable in a plan-named file are no longer content facts. Folded fixes: the AI review counted is the one on the fix this pull request ships, not an older attempt; a resolution named by the member's pull request number counts; a draft fold this one points to is read for its resolutions. Apps that chose \"Get Mushi changes first\": a pinned action bumped to a new major version is held, not shown as a note.",
+        "change": "Every app: a plural form's own number (\"1件\", \"1 time\"), a digit inside a name (FSRS-6), a unit word put on the same number, a style value given as an expression and a local variable in a plan-named file are no longer content facts. Folded fixes: the AI review counted is the one on the fix this pull request ships, not an older attempt; a resolution named by the member's pull request number counts; a draft fold this one points to is read for its resolutions. Apps that chose \"Get Mushi changes first\": a pinned action bumped to a new major version is held, not shown as a note; copy inside a panel or component removed whole from a screen file the pull request keeps is listed as a note, like copy in a file deleted whole, and a fact edited in a panel that stays still holds.",
         "default": "safer",
-        "turnOff": "Nothing to turn off: these fix wrong findings, and the major-version hold only applies to apps on early changes."
+        "turnOff": "Nothing to turn off for the fixes. The major-version hold and the panel note only apply to apps on early changes: set the app back from \"Get Mushi changes first\" in Settings to hold copy in a removed panel as before."
       },
       "highlights": [
         {
@@ -22,6 +22,10 @@
         {
           "tone": "fix",
           "text": "CI and workflows (ci_config): a pinned action bumped to a new major version is held, not a note."
+        },
+        {
+          "tone": "feature",
+          "text": "Content facts: copy in a panel removed whole from a kept screen file is noted, not held (early changes)."
         }
       ]
     },

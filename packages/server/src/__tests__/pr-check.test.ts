@@ -386,4 +386,18 @@ describe('content facts: copy deleted with its file is noted, not held', () => {
     expect(facts([deleted('src/content/legal/terms.md', ['Fees are $9 a month.'])]).status).toBe('fail')
     expect(facts([deleted('src/plans.ts', ['  reports: 50,'])]).status).toBe('fail')
   })
+
+  // #1411's three remaining holds: a panel removed whole from a file the change keeps.
+  it('copy in a panel removed whole from a kept file is noted the same way', () => {
+    const panel = ['        {showSpend && (', '          <dl>', '            <dt>Mushi Mushi AI spend (30 days)</dt>', '            <dd>{spendText(card)}</dd>', '          </dl>', '        )}']
+    const cut: PrCheckFile = { filename: 'apps/admin/src/components/portfolio/PortfolioCardTile.tsx', status: 'modified', head: null, patch: [`@@ -112,${panel.length + 2} +111,2 @@`, '         )}', ...panel.map((l) => `-${l}`), '         <div className="mt-auto">'].join('\n') }
+    const item = facts([cut])
+    expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 removed with deleted panel' })
+    expect(facts([cut, deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])]).label).toBe('Content facts: 2 removed with deleted files and panels')
+    // Outside the pr_check_deleted_copy_note ring it holds, as before.
+    expect(facts([cut], false).status).toBe('fail')
+    // Beside a real change, the note names panels too.
+    const kept: PrCheckFile = { filename: 'src/pages/Health.tsx', status: 'modified', head: null, patch: '@@ -1,1 +1,1 @@\n-  <p>Error rate above 5%</p>\n+  <p>Error rate above the limit</p>' }
+    expect(facts([kept, cut]).detail).toContain('went with panels this change removes whole')
+  })
 })

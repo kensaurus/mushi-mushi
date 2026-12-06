@@ -781,6 +781,44 @@ export interface FactChange {
    * Noted, never a hold (#1411). Legal and plan files deleted whole still hold.
    */
   deletedFile?: boolean
+  /**
+   * The copy went with its panel: a JSX block or component the change removes whole from a screen
+   * file it keeps, nothing written in its place. Noted like deletedFile; a fact edited in a block
+   * that stays still holds (#1411).
+   */
+  deletedBlock?: boolean
+}
+
+/** A JSX tag that opens (`<dl`, `<>`), closes (`</dl>`, `</>`), or closes itself (`/>`); `Record<string` is a type. */
+const JSX_TAG = /<\/[\w.:-]*>|\/>|(?<![\w$.\])])<(?:[A-Za-z][\w.:-]*|>)/g
+/** A quoted string; an apostrophe inside a word (`don't`) does not open one. */
+const QUOTED = /(?<!\w)(['"`])(?:\\.|(?!\1)[^\\])*\1/g
+
+/**
+ * Pure: removed lines that are whole JSX, one or more elements or a component, each bracket and
+ * tag that opens in them closed in them, none closing what they did not open (#1411: a panel
+ * removed whole). At least three lines and one element: a single line taken out of a list that
+ * stays, or rows of data, are not a panel. Strings and comments do not count.
+ */
+function wholeJsxBlock(lines: readonly string[]): boolean {
+  if (lines.filter((l) => l.trim() !== '').length < 3) return false
+  let brackets = 0
+  let tags = 0
+  let elements = 0
+  for (const raw of withoutBlockComments(lines)) {
+    const line = raw.replace(QUOTED, '""').replace(/\/\/.*$/, '')
+    for (const ch of line) {
+      if (ch === '{' || ch === '(' || ch === '[') brackets++
+      else if (ch === '}' || ch === ')' || ch === ']') brackets--
+      if (brackets < 0) return false
+    }
+    for (const m of line.matchAll(JSX_TAG)) {
+      if (m[0].startsWith('</') || m[0] === '/>') tags--
+      else { tags++; elements++ }
+      if (tags < 0) return false
+    }
+  }
+  return brackets === 0 && tags === 0 && elements > 0
 }
 
 /** A line that only sets when something was last changed: `lastUpdated: "2026-12-05",`. */
@@ -1074,6 +1112,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
           ...(!legal && !legalCode && !plan && deletedWhole ? { deletedFile: true } : {}),
+          // A panel removed whole from a screen file the change keeps, nothing written in its place (#1411).
+          ...(screen && codeFile && !deletedWhole && added.every((a) => a.text.trim() === '') && wholeJsxBlock(removed.map((r) => r.text)) ? { deletedBlock: true } : {}),
         })
       }
       removed = []
