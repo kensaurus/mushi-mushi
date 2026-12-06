@@ -4,6 +4,9 @@
  *          many PRs, and (for Close and Remove) the reason, which is kept as
  *          a team note on each report. "Not a code bug" closes the reports
  *          with a close reason the reporter is told.
+ *          Close PR on more than one pull request lists every one it closes
+ *          (app, title, link) and asks for an explicit "Close these N" tick,
+ *          which starts off (owner rule: no one-click bulk destructive action).
  */
 
 import { useState } from 'react'
@@ -12,6 +15,15 @@ import { Checkbox, Textarea } from '../ui'
 import { CloseReasonSelect } from '../reports/CloseReasonSelect'
 import { FixedHowField } from '../reports/FixedHowField'
 import { ACTION_META, type PipelineAction } from '../../lib/pipeline'
+
+/** One pull request a bulk Close PR would close, as the dialog lists it. */
+export interface CloseListItem {
+  id: string
+  app: string | null
+  title: string
+  prUrl: string | null
+  prNumber: number | null
+}
 
 export interface PendingAction {
   action: PipelineAction
@@ -25,6 +37,8 @@ export interface PendingAction {
 interface Props {
   pending: PendingAction
   busy: boolean
+  /** Close PR on several: what each fix id is (the page looks it up from its groups). */
+  closeList?: readonly CloseListItem[]
   /**
    * `note`: the close picker's "Anything to add?" (Close only). `opts.commentOnPr`: Close PR only,
    * off unless ticked: also post the reason on the pull request.
@@ -33,7 +47,7 @@ interface Props {
   onCancel: () => void
 }
 
-export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Props) {
+export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCancel }: Props) {
   const meta = ACTION_META[pending.action]
   const isDismiss = pending.action === 'dismiss'
   // "It is fixed: close" asks how it was fixed, kept as a team note on each report (ADR 0104).
@@ -44,6 +58,10 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
   const [commentOnPr, setCommentOnPr] = useState(false)
   const n = pending.fixIds.length
   const tooShort = meta.needsReason && reason.trim().length < 3
+  // Closing several PRs needs its own tick, after the list of what it closes.
+  const bulkClose = isClosePr && n > 1
+  const [closeAll, setCloseAll] = useState(false)
+  const listed = bulkClose ? pending.fixIds.map((id) => closeList?.find((c) => c.id === id) ?? null) : []
   return (
     <ConfirmDialog
       title={`${meta.label}${n > 1 ? ` · ${n} ${isDismiss || pending.action === 'mark_fixed' || pending.action === 'requeue' ? 'reports' : 'PRs'}` : ''}`}
@@ -52,7 +70,7 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
       confirmLabel={meta.label}
       tone={meta.variant === 'danger' ? 'danger' : 'default'}
       loading={busy}
-      confirmDisabled={tooShort}
+      confirmDisabled={tooShort || (bulkClose && !closeAll)}
       onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined, ...(isClosePr ? [{ commentOnPr }] : []))}
       onCancel={onCancel}
     >
@@ -69,6 +87,35 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
           placeholder="For example: fixed by hand in #44"
           data-testid="pipeline-action-reason"
         />
+      )}
+      {bulkClose && (
+        <div className="space-y-1">
+          <p className="text-2xs font-semibold text-fg-secondary">These {n} pull requests close:</p>
+          <ul className="max-h-48 space-y-1 overflow-y-auto text-2xs" data-testid="pipeline-close-list">
+            {listed.map((c, i) => (
+              <li key={pending.fixIds[i]} className="wrap-break-word">
+                {c ? (
+                  <>
+                    <span className="text-fg-muted">{c.app ?? 'an app'}</span>
+                    {' · '}
+                    <span className="text-fg">{c.title}</span>
+                    {c.prUrl && (
+                      <>
+                        {' · '}
+                        <a href={c.prUrl} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline">
+                          {c.prNumber != null ? `#${c.prNumber}` : 'pull request'}
+                        </a>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-fg-muted">A pull request this page no longer lists (fix {pending.fixIds[i]!.slice(0, 8)})</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Checkbox label={`Close these ${n} pull requests`} checked={closeAll} onChange={setCloseAll} />
+        </div>
       )}
       {isClosePr && (
         <Checkbox

@@ -30,9 +30,14 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(action: 'dismiss' | 'mark_fixed' | 'close', onConfirm = vi.fn()) {
+const CLOSE_LIST = [
+  { id: 'f1', app: 'Shop', title: 'Fix the cart total', prUrl: 'https://github.com/acme/shop/pull/41', prNumber: 41 },
+  { id: 'f2', app: 'Blog', title: 'Fix the footer link', prUrl: 'https://github.com/acme/blog/pull/7', prNumber: 7 },
+]
+
+async function render(action: 'dismiss' | 'mark_fixed' | 'close', onConfirm = vi.fn(), fixIds: string[] = ['f1', 'f2']) {
   await act(async () => {
-    root.render(createElement(PipelineActionDialog, { pending: { action, fixIds: ['f1', 'f2'], reportIds: ['r1', 'r2'], target: '2 reports' }, busy: false, onConfirm, onCancel: vi.fn() }))
+    root.render(createElement(PipelineActionDialog, { pending: { action, fixIds, reportIds: fixIds.map((_, i) => `r${i + 1}`), target: `${fixIds.length} reports` }, busy: false, closeList: CLOSE_LIST, onConfirm, onCancel: vi.fn() }))
   })
   return onConfirm
 }
@@ -74,6 +79,37 @@ describe('PipelineActionDialog Close PR', () => {
     })
   }
   const box = () => Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Also post the reason'))?.querySelector('input') as HTMLInputElement | undefined
+  const closeAll = () => Array.from(document.body.querySelectorAll('label')).find((l) => l.textContent?.includes('Close these'))?.querySelector('input') as HTMLInputElement | undefined
+
+  // Owner rule: no one-click bulk destructive action. Closing several PRs lists each one and asks
+  // for its own tick, which starts off.
+  it('on several PRs it lists each one (app, title, link) and stays off until "Close these 2" is ticked', async () => {
+    const onConfirm = await render('close')
+    const list = document.body.querySelector('[data-testid="pipeline-close-list"]')!
+    expect(list.querySelectorAll('li')).toHaveLength(2)
+    expect(list.textContent).toContain('Shop')
+    expect(list.textContent).toContain('Fix the cart total')
+    expect((list.querySelector('a[href="https://github.com/acme/shop/pull/41"]') as HTMLAnchorElement).textContent).toBe('#41')
+    expect(list.textContent).toContain('Blog')
+    expect(closeAll()!.checked).toBe(false)
+    await typeReason('Superseded by the new branch')
+    expect(closeButton()!.disabled).toBe(true)
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).not.toHaveBeenCalled()
+    await act(async () => closeAll()!.click())
+    expect(closeButton()!.disabled).toBe(false)
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Superseded by the new branch', undefined, { commentOnPr: false })
+  })
+
+  it('one PR needs no extra tick and shows no list', async () => {
+    const onConfirm = await render('close', vi.fn(), ['f1'])
+    expect(document.body.querySelector('[data-testid="pipeline-close-list"]')).toBeNull()
+    expect(closeAll()).toBeUndefined()
+    await typeReason('Folded into #1392')
+    await act(async () => closeButton()!.click())
+    expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: false })
+  })
 
   it('posting the reason on GitHub is off unless ticked, and says who reads it', async () => {
     const onConfirm = await render('close')
@@ -81,6 +117,7 @@ describe('PipelineActionDialog Close PR', () => {
     expect(box()!.checked).toBe(false)
     expect(document.body.textContent).toContain('anyone who can see the repo reads it')
     await typeReason('Folded into #1392')
+    await act(async () => closeAll()!.click())
     await act(async () => closeButton()!.click())
     expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: false })
   })
@@ -89,6 +126,7 @@ describe('PipelineActionDialog Close PR', () => {
     const onConfirm = await render('close')
     await typeReason('Folded into #1392')
     await act(async () => box()!.click())
+    await act(async () => closeAll()!.click())
     await act(async () => closeButton()!.click())
     expect(onConfirm).toHaveBeenCalledWith('Folded into #1392', undefined, { commentOnPr: true })
   })
