@@ -1,8 +1,9 @@
 /**
  * Runs migration 20261208150100 (clear the pre-sieve skill picks) on PGlite:
- * each old keyword pick is kept in recommended_skills_meta as legacy_keyword and
- * cleared from recommended_skills; a row the sieve decided, an empty pick and a
- * report with no pick are untouched; updated_at is never stamped; a second run
+ * each keyword-map default ("Default recommendation for …") is kept in
+ * recommended_skills_meta as legacy_keyword and cleared from recommended_skills; a pick
+ * with its own rationale (alone or beside a default), a row the sieve decided, an empty
+ * pick and a report with no pick are untouched; updated_at is never stamped; a second run
  * changes nothing; and the rollback in the file's header restores every pick.
  */
 import { readFileSync } from 'node:fs'
@@ -21,6 +22,14 @@ const LEGACY = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000
 const SIEVE = '00000000-0000-4000-8000-000000000004'
 const EMPTY = '00000000-0000-4000-8000-000000000005'
 const NONE = '00000000-0000-4000-8000-000000000006'
+const OWN = '00000000-0000-4000-8000-000000000007'
+const MIXED = '00000000-0000-4000-8000-000000000008'
+const BARE = '00000000-0000-4000-8000-000000000009'
+const DEFAULT_BUG = { slug: 'debug-error', rationale: 'Default recommendation for bug bugs.' }
+const DEFAULT_VISUAL = { slug: 'enhance-web-ui', rationale: 'Default recommendation for visual bugs.' }
+const DEFAULT_UX = { slug: 'audit-ux', rationale: 'Default recommendation for confusing bugs.' }
+const OWN_PICK = { slug: 'plan-dead-code', rationale: 'Plan-only dead-code audit: unused files, exports and deps.' }
+const j = (v: unknown) => JSON.stringify(v)
 const STAMP = '2026-11-01T00:00:00+00:00'
 
 let db: PGlite
@@ -44,9 +53,12 @@ beforeAll(async () => {
     create trigger reports_updated_at before update on public.reports
       for each row execute function public.set_updated_at();
     insert into public.reports (id, recommended_skills, recommended_skills_meta, updated_at) values
-      ('${LEGACY[0]}', '[{"slug":"debug-error"}]', null, '${STAMP}'),
-      ('${LEGACY[1]}', '[{"slug":"debug-error"},{"slug":"perf"}]', null, '${STAMP}'),
-      ('${LEGACY[2]}', '["debug-error"]', null, '${STAMP}'),
+      ('${LEGACY[0]}', '${j([DEFAULT_BUG])}', null, '${STAMP}'),
+      ('${LEGACY[1]}', '${j([DEFAULT_BUG, DEFAULT_VISUAL])}', null, '${STAMP}'),
+      ('${LEGACY[2]}', '${j([DEFAULT_UX])}', null, '${STAMP}'),
+      ('${OWN}', '${j([OWN_PICK])}', null, '${STAMP}'),
+      ('${MIXED}', '${j([DEFAULT_BUG, OWN_PICK])}', null, '${STAMP}'),
+      ('${BARE}', '["debug-error"]', null, '${STAMP}'),
       ('${SIEVE}', '[{"slug":"perf"}]', '{"path":"vector","decided_at":"2026-12-08T00:00:00Z"}', '${STAMP}'),
       ('${EMPTY}', '[]', null, '${STAMP}'),
       ('${NONE}', null, null, '${STAMP}');
@@ -55,17 +67,23 @@ beforeAll(async () => {
 afterAll(async () => db.close())
 
 describe('migration 20261208150100', () => {
-  it('keeps each old pick as legacy_keyword and clears it', async () => {
+  it('keeps each keyword-map default as legacy_keyword and clears it', async () => {
     await db.exec(MIGRATION)
     for (const [id, old] of [
-      [LEGACY[0], [{ slug: 'debug-error' }]],
-      [LEGACY[1], [{ slug: 'debug-error' }, { slug: 'perf' }]],
-      [LEGACY[2], ['debug-error']],
+      [LEGACY[0], [DEFAULT_BUG]],
+      [LEGACY[1], [DEFAULT_BUG, DEFAULT_VISUAL]],
+      [LEGACY[2], [DEFAULT_UX]],
     ] as const) {
       const r = await byId(id!)
       expect(r.skills).toEqual([])
       expect(r.meta).toEqual({ path: 'legacy_keyword', skills: old })
     }
+  })
+
+  it('a pick with its own rationale stays shown, alone or beside a default (lead, 2026-12-06)', async () => {
+    expect(await byId(OWN)).toMatchObject({ skills: [OWN_PICK], meta: null })
+    expect(await byId(MIXED)).toMatchObject({ skills: [DEFAULT_BUG, OWN_PICK], meta: null })
+    expect(await byId(BARE)).toMatchObject({ skills: ['debug-error'], meta: null })
   })
 
   it('leaves the sieve-decided row, an empty pick and a report with no pick alone', async () => {
@@ -91,8 +109,9 @@ describe('migration 20261208150100', () => {
   it('the rollback in its header restores every pick and drops the marker', async () => {
     expect(ROLLBACK).toContain('legacy_keyword')
     await db.exec(ROLLBACK)
-    expect(await byId(LEGACY[1]!)).toMatchObject({ skills: [{ slug: 'debug-error' }, { slug: 'perf' }], meta: null })
-    expect(await byId(LEGACY[2]!)).toMatchObject({ skills: ['debug-error'], meta: null })
+    expect(await byId(LEGACY[1]!)).toMatchObject({ skills: [DEFAULT_BUG, DEFAULT_VISUAL], meta: null })
+    expect(await byId(LEGACY[2]!)).toMatchObject({ skills: [DEFAULT_UX], meta: null })
+    expect(await byId(OWN)).toMatchObject({ skills: [OWN_PICK], meta: null })
     expect(await byId(SIEVE)).toMatchObject({ meta: { path: 'vector' } })
     for (const r of await rows()) expect(new Date(r.updated_at).toISOString()).toBe(new Date(STAMP).toISOString())
   })
