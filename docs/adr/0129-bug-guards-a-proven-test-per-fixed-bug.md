@@ -1,16 +1,18 @@
-# 0128. Bug guards: a proven test per fixed bug, protected on later pull requests
+# 0129. Bug guards: a proven test per fixed bug, protected on later pull requests
 
-Status: Proposed (2026-12-07). A dev tester asked, through the owner, that "bugs found in Mushi and
+Status: Accepted (2026-12-07). A dev tester asked, through the owner, that "bugs found in Mushi and
 fixed could be added to the coverage tests, so the app doesn't regress again". The lead assigned it
-for release 12 under the owner's delegation. Design and research: `status/regression-from-bugs-research.md`
+for release 12 and approved this record on 2026-12-07 under the owner's delegation, deciding the
+person's-PR rule (§2) and the back-fill (§1). Design and research: `status/regression-from-bugs-research.md`
 (2026-12-06).
 Date: 2026-12-07
 
 Amends [0083](0083-proof-for-every-agent-kind.md): an app may require a proven guard on its fixes
 (`guard_policy = require`). The default stays 0083's: proof is shown, not required.
-Narrows [0127](0127-mushi-check-reads-migrations-tests-and-the-api-and-caps-waiting-asks.md) §2: on a
-person's pull request, deleting, skipping or weakening a **registered guard** holds. Every other test
-change on a person's pull request stays a note.
+Extends [0127](0127-mushi-check-reads-migrations-tests-and-the-api-and-caps-waiting-asks.md) §2 with
+the same split for a **registered guard**: a pull request an agent or Mushi opened that deletes, skips
+or weakens one holds; on a person's pull request it is a note that names the guard and the bug it
+protects, until measured precision earns it a hold.
 Follows [0122](0122-hosted-changes-ship-in-rings-with-a-widget-switch-and-one-step-rollback.md) (four
 ring-0 flags) and [0124](0124-promise-measure-adjust-record-decisions-and-show-what-a-fix-asks.md)
 (nothing loosens on its own). Keeps [0035](0035-verified-fixes-merge-on-proof-not-on-a-verdict.md)'s
@@ -66,8 +68,13 @@ Rules:
   Playwright the `@mushi-guard` tag plus an annotation of type `mushi-report`. It lets a person see why
   the test exists, and lets Mushi follow the test through a move. It never counts as proof. Test names
   describe the behaviour, never "regression for 1a2b" (the rustc test guidance).
-- **Back-fill is a data step, not a migration.** Copying guards from past verified merges waits for the
-  owner's OK after the load freeze.
+- **Back-fill is a data step, not a migration** (lead, 2026-12-07). After release 12 deploys and the
+  load freeze lifts:
+  - one insert-only step into `bug_guards`, from merged attempts with a recorded passing `fail_to_pass`
+    gate;
+  - a pre-count first, and it aborts if the count it inserts differs;
+  - a rollback note (delete the rows it marked).
+  An exit-code-only proof gets `reason_checked = false` and shows as such. A guard is never inferred.
 
 ### 2. Mushi check holds a pull request that drops a guard (flag `pr_check_bug_guards`)
 A new item, `guards`, intersects the pull request's files with the repo's active guards. It is static:
@@ -75,7 +82,7 @@ A new item, `guards`, intersects the pull request's files with the repo's active
 - it costs no Actions minutes;
 - it runs on fork pull requests too.
 
-It holds when:
+It finds:
 - **a guard's file is deleted.** A rename (`status: renamed`, `previous_filename`) is followed, not held,
   and the registry path moves when the pull request merges;
 - **a skip, focus, `fixme` or `todo` marker is added** in a guard's file;
@@ -84,13 +91,23 @@ It holds when:
   holds, because changing an expected value nets zero;
 - **the marker is removed** while the test stays.
 
-This narrows 0127 §2. A person's pull request that touches a registered guard holds, because the guard
-is a decision the team already made about a real bug. Other test changes stay notes.
+Who opened the pull request decides what a finding does (lead, 2026-12-07; the 0127 §2 split):
+- **An agent or Mushi:** it holds. An agent never gets to weaken a guard.
+- **A person:** an advisory note that names the guard and the report it protects. It never stops a merge.
+  It becomes a hold for people only when measured precision reaches 90% or better over at least 10 cases
+  (the sieve rule), by a later reviewed change.
+  - People delete tests for good reasons: DC2 deleted 7 tests along with their dead features, all
+    legitimate.
 
-An owner's override (the existing override flow, with a reason) retires the guard:
-- it sets `retired_at`, `retired_reason` and `retired_by_pr`;
-- the console lists it under "Guards removed";
-- a guard is never left dangling.
+A person can retire a guard instead of being held or noted: **"Feature removed"**, or an owner's override
+of a hold (the existing override flow). Either one:
+- needs a reason;
+- sets `retired_at`, `retired_reason` and `retired_by_pr`;
+- shows the guard under "Guards removed" in the console.
+
+A guard is never left dangling. When a person's pull request that deleted a guard merges with no
+retirement, the guard is retired with the reason "deleted in #N" and counted, so the console still
+shows it.
 
 The item is the twelfth, the most a check stores (0127 Consequences). Test paths come from one shared
 rule (`_shared/test-paths.ts`), mirrored in `verify.mjs` with a parity test, and Dart (`_test.dart`)
@@ -181,8 +198,10 @@ quality gate holds today. A person merging from the console is unchanged (0083).
 ## Consequences
 - New table `bug_guards` (members read, service role writes) and three column additions; one new
   `pr_checks` item id, `guards`; one new quality check id, `guard`.
-- A person's pull request that deletes or skips a registered guard says Needs you. In Report only it
-  posts `neutral`, so it blocks nothing until an app is in Block (0116).
+- An agent's or Mushi's pull request that deletes, skips or weakens a registered guard says Needs you.
+  In Report only it posts `neutral`, so it blocks nothing until an app is in Block (0116).
+- A person's pull request that does the same gets a note naming the guard and its report. The note's
+  precision is counted (overridden or "Feature removed" vs kept) toward the 90% / 10-case bar.
 - The verify action's result gains an optional `reason_checked`. Older Mushi deployments ignore it.
 - Rollback:
   - set the flags to `off` (a `release_flags` row; no deploy);
