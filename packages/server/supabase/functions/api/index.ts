@@ -25,7 +25,6 @@ import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
 import { registerSettingsResearchRoutes } from './routes/settings-research.ts';
-import { registerA2ATaskRoutes } from './routes/a2a-tasks.ts';
 import { registerSchemaRoutes } from './routes/schemas.ts';
 import { registerEraseSubjectRoutes } from './routes/erase-subject.ts';
 import { registerCliAuthRoutes } from './routes/cli-auth.ts';
@@ -1134,7 +1133,9 @@ forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id
 // slack-link.ts (ADR 0093): link a Slack user to your Mushi account; api-loop (api size budget).
 forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/slack/links/:id']);
 
-registerA2ATaskRoutes(app);
+// a2a-tasks.ts (the A2A Tasks surface, its SSE subscribe included; external agents only): api-more
+// since 2026-12-06 (api upload budget, release 8). The proxy streams the body, so SSE still flows.
+forwardToApiMore(['/v1/a2a/tasks', '/v1/a2a/tasks/*']);
 
 // openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
