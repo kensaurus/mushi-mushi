@@ -91,6 +91,22 @@ export async function findProjectTeam(projectId: string, activeOrgId: string | n
   return team ? { id: team.id, name: team.name } : null
 }
 
+/**
+ * Whether to show the "Switched to team ..." toast for this switch: once per team and app
+ * within ANNOUNCE_WINDOW_MS. Two console tabs on two teams used to hand the shared team back
+ * and forth, and each hand-back stacked another identical toast (UW-3: five on /pipeline).
+ */
+const ANNOUNCE_WINDOW_MS = 30_000
+const announcedSwitches = new Map<string, number>()
+
+export function claimSwitchAnnouncement(detail: Pick<TeamAutoSwitchDetail, 'teamId' | 'projectId'>, now = Date.now()): boolean {
+  const key = `${detail.teamId}:${detail.projectId}`
+  const last = announcedSwitches.get(key)
+  if (last !== undefined && now - last < ANNOUNCE_WINDOW_MS) return false
+  announcedSwitches.set(key, now)
+  return true
+}
+
 /** Fired after the console moved to another team on the user's behalf. */
 export const TEAM_AUTO_SWITCH_EVENT = 'mushi:team-auto-switch'
 
