@@ -573,7 +573,7 @@ Async UX & reliability:
 | Mount fade, toast slide, row flash, drawer slide | CSS `animate-mushi-*` keyframes | `motion-safe:` |
 | List entrance (>7 rows) | `useStaggeredAppear` + `animate-mushi-fade-in` | cap index (default 12) |
 | KPI tile stagger (≤7 tiles) | Framer stagger on `MetricStrip` | `useMotionTransition` |
-| Sliding pill / layoutId indicator | `MicroSegmentedTrack` or `MotionSegmentedControl` | `MotionProvider` + hook |
+| Sliding pill / layoutId indicator | `MicroSegmentedTrack` | `MotionProvider` + hook |
 | Accordion / disclosure height | `AnimatedDisclosure` (grid `0fr→1fr`, not `height:auto` spring) | `useDisclosureVariants()` |
 | Modal / palette / drawer exit | `AnimatePresence` + `useOverlayVariants()` / `useDrawerVariants()` | `useMotionTransition(overlayTween)` |
 | Banner / posture row enter | `SpringChromeEnter` | `useMotionTransition(bannerEnterSpring)` |
@@ -588,8 +588,8 @@ Async UX & reliability:
 
 Global preferences that affect every page are surfaced in the sidebar footer so they're one click away without hiding in a Settings subtree:
 
-- **`MicroSegmentedTrack`** (`src/components/sidebar/MicroSegmentedTrack.tsx`) + **`MotionSegmentedControl`** (`src/components/motion/MotionSegmentedControl.tsx`) + **`SidebarMicroChrome`** (`src/components/sidebar/SidebarMicroChrome.ts`) + **`motion-tokens.ts`** — shared sliding-pill segmented control used across the sidebar brand row, footer, table density toolbar, and high-traffic page tab strips (e.g. Billing). Framer Motion `layoutId` drives the active indicator; `MotionProvider` (`src/components/providers/MotionProvider.tsx`) wraps the app with `reducedMotion="user"`. CSS tokens live under `.sidebar-micro-*` in `index.css`. Press feedback uses Framer `whileTap` on motion-capable devices and falls back to CSS `:active` scale only when `prefers-reduced-motion: reduce`.
-- **`AnimatedDisclosure`**, **`SpringChromeEnter`**, **`NavSectionStagger`**, **`MotionOverlay`** (`src/components/motion/`) — layout-shared Framer primitives; all presets live in `motion-tokens.ts` and must go through `useMotionTransition` / variant helpers.
+- **`MicroSegmentedTrack`** (`src/components/sidebar/MicroSegmentedTrack.tsx`) + **`SidebarMicroChrome`** (`src/components/sidebar/SidebarMicroChrome.ts`) + **`motion-tokens.ts`** — shared sliding-pill segmented control used across the sidebar brand row, footer, table density toolbar, and high-traffic page tab strips (e.g. Billing). Framer Motion `layoutId` drives the active indicator; `MotionProvider` (`src/components/providers/MotionProvider.tsx`) wraps the app with `reducedMotion="user"`. CSS tokens live under `.sidebar-micro-*` in `index.css`. Press feedback uses Framer `whileTap` on motion-capable devices and falls back to CSS `:active` scale only when `prefers-reduced-motion: reduce`.
+- **`AnimatedDisclosure`**, **`SpringChromeEnter`**, **`NavSectionStagger`** (`src/components/motion/`) — layout-shared Framer primitives; all presets live in `motion-tokens.ts` and must go through `useMotionTransition` / variant helpers.
 - **`<SidebarBrandToggles>`** — portal switch (Admin / Tester icons) under the wordmark. Always rendered with `showMode={false}` since the mode switch was removed.
 - **`<SidebarFooterControls>`** — density row (stacked-row glyphs) + theme row (moon / sun) + focus toggle. Props: `showDensity` / `showFocus` trim rows for the tester portal footer.
 - **`useTheme()`** (`src/lib/useTheme.ts`) — binary dark / light theme (Auto option removed; stored `system` still resolves via `useTheme().resolved`). Persisted in `localStorage:'mushi:theme:v1'`, applied as `data-theme="<resolved>"` on `<html>` (`hydrateTheme()` in `main.tsx`).

@@ -171,7 +171,6 @@ const FRAMER_MOTION_ALLOWLIST = new Set([
   'lib/motion-tokens.ts',
   'lib/useMotionTransition.ts',
   'components/motion/AnimatedDisclosure.tsx',
-  'components/motion/MotionOverlay.tsx',
   'components/motion/NavSectionStagger.tsx',
   'components/motion/SpringChromeEnter.tsx',
 ])
