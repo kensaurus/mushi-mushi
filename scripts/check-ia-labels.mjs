@@ -37,11 +37,8 @@ const FORBIDDEN = [
 const ALLOWLIST = [
   '/mcp', // route keys may reference the path
   'Agent help', // approved alias
-  // Help text that names the MCP page's own tab and log filter. It was live before this check
-  // read the live copy (it only read the unrendered Quickstart block until 2026-12).
-  'MCP tool calls',
+  // Names the Activity log's "MCP calls" tab verbatim (AuditPage); renaming the tab is its own decision.
   'MCP calls lists tool calls',
-  'Banner + MCP SNAPSHOT first',
 ]
 
 const hits = []

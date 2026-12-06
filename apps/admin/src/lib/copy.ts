@@ -281,7 +281,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     description: 'Who changed what: people, agents and scheduled jobs. Entries cannot be edited or deleted, and each one is sealed to the one before it.',
     help: {
       title: 'About the activity log',
-      whatIsIt: 'A record of every important action: key changes, settings, merges, member changes, local agent runs and MCP tool calls. Nobody can edit or delete an entry, and the chain check shows when the log is intact.',
+      whatIsIt: 'A record of every important action: key changes, settings, merges, member changes, local agent runs and tool calls from editor agents. Nobody can edit or delete an entry, and the chain check shows when the log is intact.',
       useCases: [
         'Answer "who changed this setting" or "when was this key revoked"',
         'Filter failures (fix.failed) before a SOC 2 review',
@@ -413,7 +413,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/mcp': {
     title: 'Editor agents',
     description:
-      'Banner + MCP SNAPSHOT first — Summary for posture, Setup for snippet, Catalog for tools and resources.',
+      'The status line first, then Summary for how your editors connect, Setup for the snippet, Catalog for tools and resources.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       activeKeys: 'Active keys',
