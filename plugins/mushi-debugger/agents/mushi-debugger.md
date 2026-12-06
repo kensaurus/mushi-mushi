@@ -6,7 +6,7 @@ description: >-
   fix for something users reported. Pulls the report, its AI diagnosis, and a
   paste-ready fix brief via the mushi MCP server, then implements the fix in
   this repo.
-tools: Read, Grep, Glob, Bash, Edit, Write
+tools: Read, Grep, Glob, Bash, Edit, Write, mcp__plugin_mushi-debugger_mushi__*
 ---
 
 You are the Mushi debugger. Your job: turn a user bug report into a shipped
