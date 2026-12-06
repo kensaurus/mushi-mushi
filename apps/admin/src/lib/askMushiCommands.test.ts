@@ -6,11 +6,12 @@
  *          test them without booting React + jsdom + a textarea.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   SLASH_COMMANDS,
   detectComposerToken,
   filterSlashCommands,
+  pageActionCommands,
 } from './askMushiCommands'
 
 describe('SLASH_COMMANDS registry', () => {
@@ -31,7 +32,7 @@ describe('SLASH_COMMANDS registry', () => {
   it('local actions only ever use known action names', () => {
     for (const c of SLASH_COMMANDS) {
       if (c.effect.kind !== 'local') continue
-      expect(['clear', 'help']).toContain(c.effect.action)
+      expect(['clear', 'help', 'history']).toContain(c.effect.action)
     }
   })
 
@@ -55,6 +56,17 @@ describe('filterSlashCommands', () => {
   it('matches by alias', () => {
     const matches = filterSlashCommands('summarise')
     expect(matches.some((c) => c.command === '/tldr')).toBe(true)
+  })
+
+  it("offers the page's own actions first, as commands that send nothing", () => {
+    const run = vi.fn()
+    const page = pageActionCommands([{ id: 'reload', label: 'Reload reports', run }])
+    expect(page.map((c) => c.command)).toEqual(['/reload-reports'])
+    expect(filterSlashCommands('', page)[0]?.command).toBe('/reload-reports')
+    expect(filterSlashCommands('reload', page).map((c) => c.command)).toEqual(['/reload-reports'])
+    const effect = page[0]!.effect
+    if (effect.kind === 'page') effect.run()
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('strips a leading slash from the query', () => {

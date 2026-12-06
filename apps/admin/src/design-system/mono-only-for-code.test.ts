@@ -47,7 +47,7 @@ function findMonoOutsideCode(source: string): number[] {
 const SRC = join(__dirname, '..')
 const BASELINE = JSON.parse(readFileSync(join(__dirname, 'mono-baseline.json'), 'utf8')) as Record<string, number>
 /** Sum of the baseline on 2026-12-04 (830 before the sweep). Lower it, never raise it. */
-const MAX_MONO_OUTSIDE_CODE = 640
+const MAX_MONO_OUTSIDE_CODE = 633
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

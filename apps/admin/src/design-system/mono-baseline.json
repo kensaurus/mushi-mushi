@@ -1,7 +1,6 @@
 {
   "components/ActivityDrawer.tsx": 3,
   "components/AskMushiComposer.tsx": 2,
-  "components/AskMushiSidebar.tsx": 7,
   "components/CliSetupGuide.tsx": 1,
   "components/CodePanel.tsx": 2,
   "components/ConfigHelp.tsx": 1,
