@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { postureBudgetForMode, POSTURE_PRIORITY } from '../components/PagePosture'
+import { POSTURE_ROW_BUDGET, POSTURE_PRIORITY } from '../components/PagePosture'
 
 describe('PagePosture', () => {
-  it('caps rows by admin mode', () => {
-    expect(postureBudgetForMode('quickstart')).toBe(2)
-    expect(postureBudgetForMode('beginner')).toBe(2)
-    expect(postureBudgetForMode('advanced')).toBe(3)
+  it('caps the posture at two rows', () => {
+    expect(POSTURE_ROW_BUDGET).toBe(2)
   })
 
   it('orders posture priorities for stable slot sorting', () => {

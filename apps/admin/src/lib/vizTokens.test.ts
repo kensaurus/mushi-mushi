@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { HERO_SEVERITY_HEX } from '../components/hero-flow/heroFlow.data'
 import { STAGE_HEX } from '../components/flow-primitives/flowTokens'
 import { extBadgeColor, readVizToken } from './vizTokens'
 
@@ -29,9 +28,7 @@ describe('vizTokens', () => {
   it('re-reads chart colours on access so a theme change is not frozen at import', () => {
     document.documentElement.style.setProperty('--color-viz-flow-info', 'oklch(0.2 0 0)')
     expect(STAGE_HEX.plan).toBe('oklch(0.2 0 0)')
-    expect(HERO_SEVERITY_HEX.info).toBe('oklch(0.2 0 0)')
     document.documentElement.style.setProperty('--color-viz-flow-info', 'oklch(0.8 0 0)')
     expect(STAGE_HEX.plan).toBe('oklch(0.8 0 0)')
-    expect(HERO_SEVERITY_HEX.info).toBe('oklch(0.8 0 0)')
   })
 })

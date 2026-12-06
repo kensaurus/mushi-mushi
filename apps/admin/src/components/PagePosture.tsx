@@ -1,12 +1,11 @@
 /**
  * FILE: PagePosture.tsx
- * PURPOSE: Enforce per-mode chrome budget above primary work UI — prevents
+ * PURPOSE: Enforce the chrome budget above primary work UI — prevents
  *          stacked status banners, heroes, snapshot grids, and guides from
  *          consuming the first viewport (Design System v2 chrome budget).
  */
 
 import type { ReactNode } from 'react'
-import { useAdminMode, type AdminMode } from '../lib/mode'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePublishPostureHasStatusBanner } from '../lib/postureChromeStore'
 import { SpringChromeEnter } from './motion/SpringChromeEnter'
@@ -27,7 +26,7 @@ interface PagePostureSlot {
 
 export interface PagePostureProps {
   slots: PagePostureSlot[]
-  /** Override mode-derived row cap (Quickstart/Beginner: 2, Advanced: 3). */
+  /** Override the row cap (POSTURE_ROW_BUDGET). */
   maxRows?: number
   className?: string
 }
@@ -36,17 +35,7 @@ export interface PagePostureProps {
  * Max summary rows above primary work UI — documented in apps/admin/README.md.
  * @internal Exported for tests only.
  */
-export function postureBudgetForMode(mode: AdminMode): number {
-  switch (mode) {
-    case 'quickstart':
-    case 'beginner':
-      return 2
-    case 'advanced':
-      return 3
-    default:
-      return 2
-  }
-}
+export const POSTURE_ROW_BUDGET = 2
 
 /** Shared priority constants for posture slots across pages. */
 export const POSTURE_PRIORITY = {
@@ -58,8 +47,7 @@ export const POSTURE_PRIORITY = {
 } as const
 
 export function PagePosture({ slots, maxRows, className }: PagePostureProps) {
-  const { mode } = useAdminMode()
-  const cap = maxRows ?? postureBudgetForMode(mode)
+  const cap = maxRows ?? POSTURE_ROW_BUDGET
 
   const visible = slots
     .filter((slot) => slot.show !== false && slot.children != null)

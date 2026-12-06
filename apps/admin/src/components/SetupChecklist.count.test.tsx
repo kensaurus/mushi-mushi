@@ -19,7 +19,6 @@ vi.mock('../lib/useSetupStatus', () => ({
   useSetupStatus: () => ({ data: null, loading: false, error: null, reload: () => {}, hasAnyProject: true, activeProject: null, selectors: {}, isStepIncomplete: () => false, getStep: () => null }),
 }))
 vi.mock('../lib/useNavCounts', () => ({ useNavCounts: () => ({ ready: true }) }))
-vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isQuickstart: true, isBeginner: false, isAdvanced: false }) }))
 vi.mock('./ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSendTestReport', () => ({ useSendTestReport: () => vi.fn() }))
 
