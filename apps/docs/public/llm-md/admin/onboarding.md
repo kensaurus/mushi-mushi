@@ -39,6 +39,27 @@ appear on this screen then.
 Add `?view=all` to the URL, or click **Show all steps**, to see the full checklist
 instead.
 
+### Signed up from a free check
+
+If you signed up with **Keep watching this site** on a [free check](/check) report,
+the first run opens on **Your site, checked**: that report's problems, worst first
+(at most five), each with a prompt to copy into your editor or AI builder. The app
+name is filled in from the checked address. The report holds only what any visitor
+of your site can see, and it is deleted 90 days after the check.
+
+### Is it live?
+
+Once your app's key checks in, an **Is it live?** card says where it was seen:
+
+| It says | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The report button was seen on a deployed site or in a store app | Nothing. Bugs your users report now arrive. |
+| **Needs you** | Seen only on your computer (localhost), or only from a server or a script | Deploy the change, then open your live site once. |
+| **Not checked** | Nothing has checked in yet, or the check could not run | Add the report button, deploy, then open your live site. |
+
+The card checks when the page opens, when you come back to the tab, and when you
+press **Check again**. It is also on the **Test it** tab.
+
 ---
 
 ## Full checklist

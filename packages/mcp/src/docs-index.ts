@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 260 pages, generated from llms.txt. @internal Exported for tests. */
+/** 261 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -426,7 +426,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/onboarding",
     markdown: "admin/onboarding.md",
     keywords: ["admin", "onboarding"],
-    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Full checklist", "After you create a project", "Make an app key", "Test the connection", "Install the SDK"],
+    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Signed up from a free check", "Is it live?", "Full checklist", "After you create a project", "Make an app key"],
     excerpt: "Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.",
   },
   {
@@ -1085,6 +1085,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["concepts", "trigger-modes", "trigger", "modes", "where", "report", "button", "lives"],
     headings: ["Choosing a Mode", "Bring Your Own Button", "Staying out of the way", "Smart Hide", "Native SDKs"],
     excerpt: "Choose where the Mushi Mushi bug-report button lives: corner stamp, edge tab, banner, your own button via attach, or fully manual, on web and mobile.",
+  },
+  {
+    title: "What Mushi Mushi does in your repo",
+    url: docUrl("/concepts/what-mushi-does-in-your-repo"),
+    route: "/concepts/what-mushi-does-in-your-repo",
+    markdown: "concepts/what-mushi-does-in-your-repo.md",
+    keywords: ["concepts", "what-mushi-does-in-your-repo", "does", "repo"],
+    headings: ["A new app starts on \"Diagnose only\"", "What it can push", "Merging is a person's decision", "Brakes on automatic fixes", "What leaves your machine", "Undo", "Report a problem"],
+    excerpt: "What Mushi Mushi can and cannot do to your code, the defaults for a new app, the brakes on automatic fixes, and how to undo a change.",
   },
   {
     title: "Samples you can read without signing up",
