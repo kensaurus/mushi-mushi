@@ -131,6 +131,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
+  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
+  { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
+  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
 ]
 
 describe('route groups that run in api-more', () => {

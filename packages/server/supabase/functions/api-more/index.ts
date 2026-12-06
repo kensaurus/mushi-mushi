@@ -58,6 +58,8 @@ import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budg
 import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
+import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
+import { registerBackendRoutes } from '../api/routes/backend.ts'
 
 ensureSentry('api-more')
 
@@ -121,6 +123,10 @@ registerMigrationProgressRoutes(app)
 // groups (both rarely called).
 registerTelegramAdminRoutes(app)
 registerProjectGroupRoutes(app)
+// Release 8 (2026-12-06), api upload budget: open pull requests and merging one; an app's
+// backend spans, functions, logs and schema.
+registerPullRequestRoutes(app)
+registerBackendRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
