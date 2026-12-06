@@ -336,25 +336,29 @@ export function ProjectSwitcher() {
   // Keep `?apps=all` and the stored choice in step, like `?project=`: a
   // shared link's `?apps=all` is remembered, and in-app links (which drop the
   // query string) get it back from storage. Any other value is removed.
+  // A page that shows one app never carries it (owner 2026-12-06): the choice
+  // is remembered, the URL says what the page shows, and no banner has to
+  // explain the difference. The header chip names the app.
   useEffect(() => {
     const fromUrl = searchParams.get(PROJECT_SCOPE_QUERY_PARAM)
+    const oneAppPage = pageSupport === 'single'
     if (fromUrl === ALL_APPS_VALUE) {
       setStoredProjectScopeMode('all')
-      return
+      if (!oneAppPage) return
     }
-    if (fromUrl === null && getStoredProjectScopeMode() !== 'all') return
+    if (fromUrl === null && (oneAppPage || getStoredProjectScopeMode() !== 'all')) return
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        if (getStoredProjectScopeMode() === 'all') next.set(PROJECT_SCOPE_QUERY_PARAM, ALL_APPS_VALUE)
+        if (!oneAppPage && getStoredProjectScopeMode() === 'all') next.set(PROJECT_SCOPE_QUERY_PARAM, ALL_APPS_VALUE)
         else next.delete(PROJECT_SCOPE_QUERY_PARAM)
         return next
       },
       { replace: true },
     )
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, pageSupport])
 
-  // The one-app notice's "Switch app" opens this dropdown.
+  // Other surfaces (Timeline's "Switch app") open this dropdown.
   useEffect(() => {
     const onOpen = () => setOpen(true)
     window.addEventListener(OPEN_PROJECT_SWITCHER_EVENT, onOpen)

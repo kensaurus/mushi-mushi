@@ -232,8 +232,8 @@ describe('ProjectSwitcher — All apps', () => {
     expect(chip().textContent).not.toContain('All apps')
     expect(chip().getAttribute('aria-label')).toBe('App: yen-yen — switch app')
     expect(chip().getAttribute('title')).toContain('This page shows one app at a time: yen-yen')
-    // The choice itself is untouched — it still applies on pages that combine.
-    expect(params().get('apps')).toBe('all')
+    // The URL says what the page shows; the choice is remembered for pages that combine.
+    expect(params().get('apps')).toBeNull()
     expect(getStoredProjectScopeMode()).toBe('all')
   })
 
@@ -249,7 +249,7 @@ describe('ProjectSwitcher — All apps', () => {
     expect(chip().getAttribute('title')).not.toContain('one app at a time')
   })
 
-  it('opens when the one-app notice asks it to', async () => {
+  it('opens when another surface asks it to', async () => {
     await render(`/reports?project=${PROJECT_A}&apps=all`)
     expect(allRow()).toBeNull()
     await act(async () => requestOpenProjectSwitcher())

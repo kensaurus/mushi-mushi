@@ -19,9 +19,10 @@
  * ProjectSwitcher writes the param back). Picking an app clears both.
  *
  * Pages opt in through ALL_APPS_ROUTES and read `useProjectScope()`. On a
- * one-app page Layout shows ProjectScopeNotice: "This page shows one app at
- * a time", never an error. A mixed page (/checks) shows neither that notice
- * nor an All apps chip: some of its cards are one app, some are not.
+ * one-app page the header chip names the app and `?apps=all` leaves the URL
+ * (the choice stays stored); there is no banner (owner 2026-12-06). A mixed
+ * page (/checks) shows no All apps chip: some of its cards are one app, some
+ * are not.
  */
 
 import { useCallback, useSyncExternalStore } from 'react'
