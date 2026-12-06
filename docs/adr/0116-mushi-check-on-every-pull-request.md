@@ -373,7 +373,10 @@ screen file the change keeps (#1411: a spend list, a page hero, a setup
 funnel) is a note under `pr_check_deleted_copy_note`, the same as copy in a
 file deleted whole. A fact edited in a panel that stays still holds, and so
 does a cut that is not whole JSX: half a block, one line, data rows, a locale
-or MDX block. On the same 78 heads, release 12 clears every wrong facts and
+or MDX block. A panel or file whose line comes back elsewhere in the change in
+the same words with another number (a panel extracted into a component, 30
+days made 7 on the way) was edited, not removed: it holds, for deleted files
+as well as panels. On the same 78 heads, release 12 clears every wrong facts and
 folded-fixes item and keeps every right one; only #1411 changed with the
 panel rule, its facts item went from 3 held to a note. The two agent samples disagree on glot.it #1710's facts
 item (the 12-06 one said right, this one wrong); release 12 follows this one.
