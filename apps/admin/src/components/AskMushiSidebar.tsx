@@ -492,8 +492,6 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     void hydrateThread(seedThreadId)
   }, [open, seedThreadId, hydrateThread])
 
-  const title = activeCtx?.title ?? route
-
   return (
     <Drawer
       open={open}
