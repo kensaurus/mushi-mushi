@@ -264,6 +264,8 @@ function HomeToday() {
                 section={health ?? data.health}
                 hideSetupConnect={sdkStepOpen}
                 reportsDaily={data.week?.status === 'ok' ? (data.week.data ?? []).find((r) => r.id === 'reports')?.daily ?? null : null}
+                projectId={activeProjectId}
+                onChanged={reload}
               />
             </div>
           </div>

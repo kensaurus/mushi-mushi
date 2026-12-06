@@ -395,6 +395,38 @@ describe('Home control budget (ADR 0069)', () => {
     expect([...needs.querySelectorAll('a')].some((a) => a.getAttribute('href')?.startsWith('/approvals'))).toBe(true)
   })
 
+  // J7 (user-walk 2026-12-06): a local app was told to turn on the live-site watch.
+  it('an app marked as having no live site shows the site light as not applicable, no watch nag', async () => {
+    const health = ESTABLISHED_HOME.health.data.map((h) =>
+      h.id === 'site'
+        ? { ...h, status: 'ok', light: 'off', headline: 'Not applicable', detail: 'This app has no live site (your choice).', at: null, connect: null, liveSite: 'none' }
+        : h,
+    )
+    await mountHome({ ...ESTABLISHED_HOME, health: section(health) }, setupFor(true, 40))
+    const site = byTestId('home-health-site')!
+    expect(site.textContent).toContain('Not applicable')
+    expect(site.textContent).not.toContain('Turn on the live-site watch')
+    expect(byTestId('home-health-site-choice')?.textContent).toBe('It has a live site')
+  })
+
+  it('only suggests "No live site" for a local-looking app, and saves the choice on a click', async () => {
+    const { apiFetchMutate } = await import('../lib/supabase')
+    vi.mocked(apiFetchMutate).mockResolvedValue({ ok: true, data: { noLiveSite: true } } as never)
+    const health = ESTABLISHED_HOME.health.data.map((h) =>
+      h.id === 'site'
+        ? { ...h, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Looks like a local app. Mark it as having no live site?', at: null, connect: { label: 'Turn on the live-site watch', to: '/inventory?tab=discovery#site-watch' }, liveSite: 'suggest' }
+        : h,
+    )
+    await mountHome({ ...ESTABLISHED_HOME, health: section(health) }, setupFor(true, 40))
+    const choice = byTestId('home-health-site-choice') as HTMLButtonElement
+    expect(choice.textContent).toBe('No live site')
+    await act(async () => choice.click())
+    expect(vi.mocked(apiFetchMutate).mock.calls.at(-1)).toEqual([
+      `/v1/admin/projects/${PROJECT}/home/live-site`,
+      { method: 'POST', body: JSON.stringify({ noLiveSite: true }) },
+    ])
+  })
+
   it('opens an old Home view link under Apps', async () => {
     state.home = ESTABLISHED_HOME
     state.setup = setupFor(true, 40)

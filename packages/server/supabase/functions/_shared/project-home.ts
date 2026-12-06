@@ -71,6 +71,11 @@ export interface HealthSignal {
   /** Where the number came from. */
   href: string
   connect: ConnectHint | null
+  /**
+   * The site light only (J7): `suggest` offers "No live site" (every SDK check-in was local);
+   * `none` means the owner said there is no live site, and offers to undo it.
+   */
+  liveSite?: 'suggest' | 'none'
 }
 
 const HOUR = 3600_000
@@ -101,11 +106,21 @@ export interface SiteInput {
   /** Median synthetic check latency over the last 24 h; null when none ran. */
   medianLatencyMs: number | null
   now: Date
+  /** The owner marked the app as having no live site (projects.no_live_site, J7). */
+  noLiveSite?: boolean
+  /** Every SDK check-in so far came from a local address: suggest the choice, never assume it. */
+  looksLocal?: boolean
 }
 
 export function siteSignal(input: SiteInput): HealthSignal {
   const base = { id: 'site' as const, label: 'Site up', href: SITE_WATCH_HREF }
   const w = input.watch
+  if (input.noLiveSite && !w) {
+    return { ...base, status: 'ok', light: 'off', headline: 'Not applicable', detail: 'This app has no live site (your choice).', at: null, connect: null, liveSite: 'none' }
+  }
+  if (!w && input.looksLocal) {
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Looks like a local app. Mark it as having no live site?', at: null, connect: SITE_WATCH_CONNECT, liveSite: 'suggest' }
+  }
   if (!w) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
   }

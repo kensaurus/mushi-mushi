@@ -46,6 +46,19 @@ const H = 3600_000
 const SDK_HREF = '/connect?project=p#connect-sdk-health'
 
 describe('siteSignal', () => {
+  // J7 (user-walk 2026-12-06): a local app was told to turn on the live-site watch.
+  it('an app marked as having no live site: not applicable, no nag, and an undo', () => {
+    const s = siteSignal({ watch: null, brokenPages: 0, medianLatencyMs: null, now: NOW, noLiveSite: true })
+    expect(s).toMatchObject({ headline: 'Not applicable', status: 'ok', connect: null, liveSite: 'none' })
+  })
+
+  it('suggests the choice when every check-in was local, and never decides it', () => {
+    const s = siteSignal({ watch: null, brokenPages: 0, medianLatencyMs: null, now: NOW, looksLocal: true })
+    expect(s).toMatchObject({ headline: 'Not watched', liveSite: 'suggest' })
+    expect(s.detail).toBe('Looks like a local app. Mark it as having no live site?')
+    expect(siteSignal({ watch: null, brokenPages: 0, medianLatencyMs: null, now: NOW }).liveSite).toBeUndefined()
+  })
+
   const watch = { base_url: 'https://glot.it', status: 'active', last_checked_at: ago(2 * H), last_error: null }
 
   it('is not connected without a watch, with how to connect', () => {

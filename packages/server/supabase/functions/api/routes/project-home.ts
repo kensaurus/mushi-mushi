@@ -86,6 +86,7 @@ import {
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
 import { canApprove } from '../../_shared/approvals.ts'
+import { isLocalDevUrl } from '../../_shared/report-origin.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
 import { PLACEMENT_ACTIONS } from '../../_shared/ci-placement.ts'
 import type { FixQueue } from '../../_shared/fix-queue.ts'
@@ -274,6 +275,11 @@ export async function readProjectHome(
   // uses, so no section waits behind another section's slow read.
 
   // Reads several sections share.
+  // J7: its own read, so Home still loads if the column is not there yet (code before migration).
+  const noLiveSiteP = db.from('projects').select('no_live_site').eq('id', id).maybeSingle().then(
+    (r) => !r.error && (r.data as { no_live_site?: boolean } | null)?.no_live_site === true,
+    () => false,
+  )
   const keysP = timed('keys', settle(
     rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
   ))
@@ -371,7 +377,7 @@ export async function readProjectHome(
   // ── Health ──
   const healthSignalsP = timed('health', Promise.all<HealthSignal>([
     (async () => {
-      const [watch, broken, latencies] = await Promise.all([watchP, brokenP, latenciesP])
+      const [watch, broken, latencies, keyRows, noLiveSite] = await Promise.all([watchP, brokenP, latenciesP, keysP, noLiveSiteP])
       if (!watch.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, watch.error)
       if (!broken.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, broken.error)
       return siteSignal({
@@ -379,6 +385,8 @@ export async function readProjectHome(
         brokenPages: broken.value.length,
         medianLatencyMs: median(latencies.map((r) => r.latency_ms).filter((x): x is number => typeof x === 'number')),
         now,
+        noLiveSite,
+        looksLocal: keyRows.ok && looksLocalApp(keyRows.value.map((k) => k.last_seen_origin)),
       })
     })().catch((e) => errorSignal('site', 'Site up', SITE_WATCH_HREF, e)),
     (async () => {
@@ -647,7 +655,9 @@ export async function readProjectHome(
     canRefresh: thumb.ok && ownKey && !!liveUrl,
     reason: !thumb.ok
       ? 'Screenshots are not set up on this server yet.'
-      : !liveUrl
+      : !liveUrl && (await noLiveSiteP)
+        ? 'No live site, so no screenshot.'
+        : !liveUrl
         ? 'Add your live site address to take a screenshot.'
         : !ownKey
           ? 'Add a Firecrawl key in Settings to take a screenshot.'
@@ -776,6 +786,12 @@ export async function readProjectHome(
   }
 }
 
+/** Every SDK check-in that has an origin came from a local address (J7's suggestion, never a decision). */
+function looksLocalApp(origins: ReadonlyArray<string | null | undefined>): boolean {
+  const seen = origins.filter((o): o is string => typeof o === 'string' && o.length > 0)
+  return seen.length > 0 && seen.every((o) => isLocalDevUrl(o))
+}
+
 async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: string } | { response: Response }> {
   const parsed = parseUuidParam(c)
   if (!parsed.ok) return { response: parsed.error }
@@ -807,6 +823,20 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
       hlog.warn('home: slow', { projectId: p.project.id, totalMs: total, slowest: slowest?.[0] ?? null, sections: timings })
     }
     return c.json({ ok: true, data })
+  })
+
+  // J7: the owner says this app has (or has not) a live site. Members who can change the app may.
+  app.post('/v1/admin/projects/:id/home/live-site', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const p = await projectFor(c, db)
+    if ('response' in p) return p.response
+    if (p.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot change the app.' } }, 403)
+    const body = (await c.req.json().catch(() => null)) as { noLiveSite?: unknown } | null
+    if (typeof body?.noLiveSite !== 'boolean') return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'noLiveSite must be true or false.' } }, 400)
+    const { error } = await db.from('projects').update({ no_live_site: body.noLiveSite }).eq('id', p.project.id)
+    if (error) return dbError(c, error)
+    await logAudit(db, p.project.id, c.get('userId') as string, 'settings.updated', 'project_live_site', p.project.id, { noLiveSite: body.noLiveSite }).catch(() => {})
+    return c.json({ ok: true, data: { noLiveSite: body.noLiveSite } })
   })
 
   app.post('/v1/admin/projects/:id/home/thumbnail', jwtAuth, async (c: Ctx) => {
