@@ -166,7 +166,8 @@ export const defaultPipelineDeps: PipelineRouteDeps = {
   closePull: closePullRequest,
   commentOnPull,
   failingCheckNames: fetchFailingCheckNames,
-  findFold: (token, attempt, now) => findFoldingPr(new ShipGithub((u, i) => fetch(u, i), token, 6), attempt, now),
+  findFold: async (token, attempt, now) =>
+    attempt.report_id ? findFoldingPr(new ShipGithub((u, i) => fetch(u, i), token, 6), { ...attempt, report_id: attempt.report_id }, now) : null,
   runQueue: async (projectId) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -796,6 +797,8 @@ type AttemptForAction = {
   commit_sha: string | null;
   merged_at: string | null;
   repo_id: string | null;
+  /** When the fix opened: a merged batch from before it never counts as its fold (findFoldingPr). */
+  created_at?: string | null;
 };
 
 function prRef(a: Pick<AttemptForAction, 'pr_url' | 'pr_number'>): { ref: GithubRepoRef; n: number } | null {
@@ -1041,7 +1044,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     const { data: attempts, error } = await db
       .from('fix_attempts')
-      .select('id, project_id, report_id, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, merged_at, repo_id')
+      .select('id, project_id, report_id, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, merged_at, repo_id, created_at')
       .in('id', fixIds);
     if (error) return dbError(c, error);
     const roles = new Map<string, string | null>();
