@@ -19,11 +19,6 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { SegmentedControl } from '../ui'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
-import { docsUrl } from '../../lib/docsUrl'
-import { LINK_ACCENT } from '../../lib/chipTone'
-
-/** The public page on what an agent may do in a repo, and its brakes (docs, test-pinned to the server). */
-const REPO_SAFETY_DOC = '/concepts/what-mushi-does-in-your-repo'
 
 interface AutofixState {
   autofix_enabled: boolean
@@ -85,9 +80,6 @@ export function AutofixModePanel() {
           wrap
         />
         {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
-        <a href={docsUrl(REPO_SAFETY_DOC)} target="_blank" rel="noreferrer" className={`text-xs ${LINK_ACCENT}`}>
-          What Mushi Mushi may do in your repo
-        </a>
       </SettingsRow>
     </SettingsList>
   )
