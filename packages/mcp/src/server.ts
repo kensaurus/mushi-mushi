@@ -90,6 +90,7 @@ import {
   REPO_DIGEST_PAGE_LIMIT_CHARS,
   REPO_DIGEST_TOOL_META,
   repoDigestPageChars,
+  reportReadRetryProject,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -242,7 +243,8 @@ function withTimeoutSignal(
 interface ApiEnvelope<T> {
   ok: boolean;
   data?: T;
-  error?: { code?: string; message?: string };
+  /** projectId: REPORT_IN_OTHER_PROJECT names the project the report is in. */
+  error?: { code?: string; message?: string; projectId?: unknown };
 }
 
 export class MushiApiError extends Error {
@@ -639,7 +641,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const message =
         envelope?.error?.message ?? text.slice(0, 500) ?? `Request failed with ${res.status}`;
       apiLog.warn('api.failed', { path, requestId, status: res.status, durationMs, code });
-      throw new MushiApiError(res.status, code, message, envelope?.data);
+      const otherProject = typeof envelope?.error?.projectId === 'string' ? { projectId: envelope.error.projectId } : undefined;
+      throw new MushiApiError(res.status, code, message, envelope?.data ?? otherProject);
     }
 
     const envelope = body as ApiEnvelope<T>;
@@ -830,6 +833,35 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     const pid = await resolveProjectId(explicitId ?? undefined);
     const headers: Record<string, string> = { 'X-Mushi-Project-Id': pid };
     return { projectId: pid, headers };
+  }
+
+  /**
+   * GET one report by id. When the project this call resolved to (a guess, or
+   * this folder's git remote) is not the report's, and the api names another
+   * project the key can open (REPORT_IN_OTHER_PROJECT), ask once more with it.
+   * An entry bound by MUSHI_PROJECT_ID keeps its binding.
+   */
+  async function readReportById(
+    reportId: string,
+    explicitId?: string | null,
+  ): Promise<{ projectId: string; headers: Record<string, string>; report: Record<string, unknown> }> {
+    const scoped = await projectScopeHeaders(explicitId);
+    const read = (headers: Record<string, string>) =>
+      apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { headers });
+    try {
+      return { ...scoped, report: await read(scoped.headers) };
+    } catch (err) {
+      const retry =
+        err instanceof MushiApiError
+          ? reportReadRetryProject(
+              { code: err.code, projectId: (err.details as { projectId?: unknown } | undefined)?.projectId },
+              { askedProjectId: scoped.projectId, pinnedProjectId: projectId ?? undefined },
+            )
+          : null;
+      if (!retry) throw err;
+      const headers = { 'X-Mushi-Project-Id': retry };
+      return { projectId: retry, headers, report: await read(headers) };
+    }
   }
 
   /** Format any value as an MCP text block containing pretty-printed JSON. */
@@ -1093,8 +1125,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       outputSchema: z.object({ report: REPORT_DETAIL_OUTPUT }),
     },
     async (args) => {
-      const { headers } = await projectScopeHeaders(args.projectId);
-      const data = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${args.reportId}`, { headers });
+      const { report: data } = await readReportById(args.reportId, args.projectId);
       // Report bodies contain user-authored text — wrap with anti-injection delimiters.
       const result = wrappedJsonResult({ report: projectReportDetail(data, args.includeRaw === true) }, 'report body');
       if (args.includeScreenshot !== true) return result;
@@ -1209,10 +1240,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }),
     },
     async (args) => {
-      const { projectId: scopedProjectId, headers } = await projectScopeHeaders(args.projectId);
-      const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${args.reportId}`, {
-        headers,
-      });
+      const { projectId: scopedProjectId, headers, report } = await readReportById(args.reportId, args.projectId);
       const recipe = await designRecipeFor(report, scopedProjectId, headers);
       // fix_packet, report body, and rootCause are user-authored or LLM-generated
       // free text — wrap with anti-injection delimiters.
