@@ -38,7 +38,6 @@ import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
-import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
@@ -841,7 +840,9 @@ forwardToApiExt([
   '/v1/admin/tester-redemptions/*',
   '/v1/webhooks/tremendous',
 ]);
-registerCommunityRoutes(app);
+// community.ts (the tester program: leaderboard, reports across apps, links, reputation): api-more
+// since 2026-12-06 (api upload budget, release 9).
+forwardToApiMore(['/v1/public/tester-leaderboard', '/v1/tester/cross-app-reports', '/v1/tester/link-reporter', '/v1/tester/magic-link', '/v1/tester/reputation']);
 // published-apps.ts (marketplace listing, admin only): served by api-ext (api size budget, 2026-11-17).
 forwardToApiExt([
   '/v1/admin/published-apps/:projectId',

@@ -60,6 +60,7 @@ import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
+import { registerCommunityRoutes } from '../api/routes/community.ts'
 import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerBackendRoutes } from '../api/routes/backend.ts'
 
@@ -127,6 +128,8 @@ registerTelegramAdminRoutes(app)
 registerProjectGroupRoutes(app)
 // The app switcher's per-app Needs-you counts (r9): one batch over every app, the sidebar's rule.
 registerNeedsYouCountsRoutes(app)
+// The tester program (community.ts), moved from api at its upload budget (release 9).
+registerCommunityRoutes(app)
 // Release 8 (2026-12-06), api upload budget: open pull requests and merging one; an app's
 // backend spans, functions, logs and schema.
 registerPullRequestRoutes(app)
