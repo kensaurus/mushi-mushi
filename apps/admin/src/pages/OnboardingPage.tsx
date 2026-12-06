@@ -131,6 +131,20 @@ export function onboardingLoadOutcome(r: { setupError: string | null; hasSetup: 
   return stale ? { kind: 'stale', error: stale } : { kind: 'ok' }
 }
 
+/**
+ * @internal Exported for tests. Where the starting point is asked (ADR 0128): an app whose release
+ * flag is on, a new account once the flag reached everyone, an operator during ring 0, or a dev
+ * build's preview walk. Wherever it can be asked the coach-mark tour is retired (decision 7), so
+ * the walk shows operators what users will see: no "Start tour" beside the question.
+ */
+export function startingPointGate(g: { appFlag: boolean; everyone: boolean; operator: boolean; preview: boolean }): {
+  asks: boolean
+  tourRetired: boolean
+} {
+  const asks = g.appFlag || g.everyone || g.operator || g.preview
+  return { asks, tourRetired: asks }
+}
+
 export function OnboardingPage() {
   const navigate = useNavigate()
   const toast = useToast()
@@ -297,8 +311,13 @@ export function OnboardingPage() {
   const ent = useEntitlements()
   const goal = useStartingPoint()
   const appStartingPoint = useStartingPointOn(project?.project_id)
-  const startingPointApplies = appStartingPoint || setup.data?.starting_point_everyone === true
-  const startingPointHere = startingPointApplies || ent.isOperator || startingPointPreview()
+  const gate = startingPointGate({
+    appFlag: appStartingPoint,
+    everyone: setup.data?.starting_point_everyone === true,
+    operator: ent.isOperator,
+    preview: startingPointPreview(),
+  })
+  const startingPointHere = gate.asks
   const runGoal = startingPointHere ? goal : null
   // Checking pull requests needs no report: the wizard lets go once GitHub is connected.
   const goalDoneWithoutReport = runGoal === 'pr_check' && project != null && !legacySetup.isStepIncomplete('github_connected')
@@ -639,7 +658,7 @@ export function OnboardingPage() {
         <GoalFirstStep goal={runGoal} projectName={project.project_name} setupProgress={firstRunProgress} />
       ) : (
         <FirstDiagnosisScreen
-          tourRetired={startingPointHere}
+          tourRetired={gate.tourRetired}
           projectId={project.project_id}
           projectName={project.project_name}
           projectSlug={project.project_slug}
@@ -1035,7 +1054,7 @@ export function OnboardingPage() {
         {wiredUp ? 'Go to Home' : 'Skip setup — go to Home'}
       </Btn>
       {/* The tour is retired where the starting point applies (ADR 0128 decision 7). */}
-      {!startingPointApplies && (
+      {!gate.tourRetired && (
         <>
           <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
           <Btn
