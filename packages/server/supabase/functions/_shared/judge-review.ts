@@ -99,13 +99,13 @@ export function isSubstantiveDisagreement(row: GradedDisagreement, reportSeverit
 }
 
 type Read<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
-/** The few query methods the reader uses (structural, so this file keeps no database import). */
+/**
+ * The database client, loosely typed so this file keeps no database import. A structural query
+ * type here made Deno's check of the api function instantiate the client type too deeply (TS2589).
+ */
 interface DisagreementDb {
-  from(table: string): {
-    select(cols: string): {
-      in(col: string, vals: readonly string[]): any
-    }
-  }
+  // deno-lint-ignore no-explicit-any
+  from(table: string): any
 }
 
 /**
