@@ -89,6 +89,39 @@ export interface UsePageDataOptions<T> {
   timeoutMs?: number
 }
 
+/**
+ * Reads per (scope, path) are bounded across every hook instance in the tab.
+ *
+ * 2026-12-06 05:39Z: one console tab read /security's two routes ~5 times a second for four
+ * minutes while the database was near its memory limit. Every team or project signal flip
+ * (another tab of the same browser switching the shared team) refetched every hook on the page.
+ *
+ * - A read set off only by the team, project or project-data signal: at most one per second per
+ *   (scope, path) across the tab. A trigger inside the second waits for its end, a later one
+ *   replaces it, so one trailing read always lands with the newest context.
+ * - A read a page asked for (reload(), a deps or path change): straight away, up to
+ *   MAX_READS_PER_SECOND in any one second for that hook; past that, it waits the same way.
+ *   Per hook, because several hooks reading one path at once is normal (apiFetch folds their
+ *   identical GETs into one request).
+ * - A first paint is never held back.
+ */
+const WINDOW_MS = 1_000
+const MAX_READS_PER_SECOND = 4
+const readStarts = new Map<string, number[]>()
+
+/** @internal Exported for tests only. */
+export function resetPageDataThrottle(): void {
+  readStarts.clear()
+}
+
+/** How long a read must wait (0 = now), given the reads started in the last second. */
+function readDelay(starts: readonly number[], now: number, allowed: number): number {
+  const recent = starts.filter((t) => now - t < WINDOW_MS)
+  if (recent.length < allowed) return 0
+  // Wait until enough of the recent reads leave the window.
+  return WINDOW_MS - (now - recent[recent.length - allowed]!)
+}
+
 export function usePageData<T>(
   path: string | null,
   opts: UsePageDataOptions<T> = {},
@@ -136,6 +169,14 @@ export function usePageData<T>(
   const lastContext = useRef(`${activeOrgSignal}|${activeProjectSignal}`)
   // Bumping `tick` forces a refetch from `reload()` without changing path.
   const [tick, setTick] = useState(0)
+  // Reads started for the current path before any answer arrived: the first two (StrictMode runs
+  // an effect twice) never wait, so a first paint is never held by the throttle below.
+  const attemptsWithoutData = useRef(0)
+  // What the effect last ran with: when only the team/project signals moved since, the read was
+  // set off by context churn, not asked for by the page (reload(), deps, path).
+  const lastAsked = useRef<string | null>(null)
+  // This hook's own read starts in the last second (the limit for reads the page asked for).
+  const ownStarts = useRef<number[]>([])
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
@@ -168,6 +209,7 @@ export function usePageData<T>(
     // the consumer's `if (loading) return <Skeleton />` guard fires
     // instead of rendering the prior path's rows against the new URL.
     const pathChanged = lastPath.current !== path
+    if (pathChanged) attemptsWithoutData.current = 0
     const context = `${activeOrgSignal}|${activeProjectSignal}`
     const contextChanged = lastContext.current !== context
     lastContext.current = context
@@ -196,50 +238,73 @@ export function usePageData<T>(
     setErrorMessage(null)
     setRequestId(null)
     setErrorEndpoint(null)
-    void (async () => {
-      try {
-        // `tick > 0` means the user hit "Retry" or "Refresh" — bypass the
-        // micro-cache so we never serve a stale value to a user who explicitly
-        // asked for fresh data. The first mount (`tick === 0`) still uses
-        // dedup so concurrent component mounts share one request.
-        const res = await apiFetch<T>(path, {
-          ...(tick > 0 ? { cache: 'no-store' } : {}),
-          ...(schema ? { schema } : {}),
-          ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
-          scope,
-        })
-        if (aborted.current) return
-        if (res.ok && res.data !== undefined) {
-          setData(res.data as T)
-          setLastFetchedAt(new Date().toISOString())
-          hasLoadedOnce.current = true
-        } else {
-          const code = res.error?.code ?? null
-          const message = res.error?.message ?? 'Request failed'
-          const rid = res.error?.requestId ?? res.requestId ?? null
-          setErrorCode(code)
+    const key = `${scope}|${path}`
+    const run = () => {
+      const at = Date.now()
+      readStarts.set(key, [...(readStarts.get(key) ?? []).filter((t) => at - t < WINDOW_MS), at])
+      ownStarts.current = [...ownStarts.current.filter((t) => at - t < WINDOW_MS), at]
+      if (!hasLoadedOnce.current) attemptsWithoutData.current += 1
+      void (async () => {
+        try {
+          // `tick > 0` means the user hit "Retry" or "Refresh" — bypass the
+          // micro-cache so we never serve a stale value to a user who explicitly
+          // asked for fresh data. The first mount (`tick === 0`) still uses
+          // dedup so concurrent component mounts share one request.
+          const res = await apiFetch<T>(path, {
+            ...(tick > 0 ? { cache: 'no-store' } : {}),
+            ...(schema ? { schema } : {}),
+            ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+            scope,
+          })
+          if (aborted.current) return
+          if (res.ok && res.data !== undefined) {
+            setData(res.data as T)
+            setLastFetchedAt(new Date().toISOString())
+            hasLoadedOnce.current = true
+          } else {
+            const code = res.error?.code ?? null
+            const message = res.error?.message ?? 'Request failed'
+            const rid = res.error?.requestId ?? res.requestId ?? null
+            setErrorCode(code)
+            setErrorMessage(message)
+            setRequestId(rid)
+            setErrorEndpoint(path)
+            setError(code && code !== 'ERROR' ? `${message} (${code})` : message)
+          }
+        } catch (err) {
+          if (aborted.current) return
+          const message = err instanceof Error ? err.message : 'Request failed'
+          setErrorCode('NETWORK_ERROR')
           setErrorMessage(message)
-          setRequestId(rid)
+          setRequestId(null)
           setErrorEndpoint(path)
-          setError(code && code !== 'ERROR' ? `${message} (${code})` : message)
+          setError(message)
+        } finally {
+          if (!aborted.current) {
+            setLoading(false)
+            setIsValidating(false)
+          }
         }
-      } catch (err) {
-        if (aborted.current) return
-        const message = err instanceof Error ? err.message : 'Request failed'
-        setErrorCode('NETWORK_ERROR')
-        setErrorMessage(message)
-        setRequestId(null)
-        setErrorEndpoint(path)
-        setError(message)
-      } finally {
-        if (!aborted.current) {
-          setLoading(false)
-          setIsValidating(false)
-        }
-      }
-    })()
+      })()
+    }
+    // A first paint never waits; a read past the limit waits for the window, and a newer trigger
+    // (this effect's cleanup clears the timer) replaces it.
+    const asked = `${key}|${tick}|${depKey}`
+    const signalOnly = lastAsked.current === asked
+    lastAsked.current = asked
+    const firstPaint = !hasLoadedOnce.current && attemptsWithoutData.current < 2
+    const now = Date.now()
+    const wait = firstPaint
+      ? 0
+      : signalOnly
+        ? readDelay(readStarts.get(key) ?? [], now, 1)
+        : readDelay(ownStarts.current, now, MAX_READS_PER_SECOND)
+    let timer: ReturnType<typeof setTimeout> | null = null
+    if (wait <= 0) run()
+    else timer = setTimeout(run, wait)
     return () => {
       aborted.current = true
+      if (timer) clearTimeout(timer)
     }
     // depKey is the JSON-serialised version of `deps`, so we intentionally
     // depend on it instead of `deps` itself to avoid array-identity churn.
