@@ -15,7 +15,6 @@ interface Props {
   causeSummary?: string
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function FixesStatusBanner({
@@ -23,7 +22,6 @@ export function FixesStatusBanner({
   causeSummary,
   onRefresh,
   refreshing,
-  plainBanner: _plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/fixes')
   const actions = copy?.actionLabels ?? {}

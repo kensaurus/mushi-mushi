@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFixCi, rerunErrorText } from './ciInfra'
 import type { CiInfraVerdict } from './ciTypes'
 import { buildFixAttemptNodes, deriveStatuses } from '../components/fixes/fixAttemptFlow.data'
-import { ciBadge, type FixAttempt } from '../components/fixes/types'
+import { type FixAttempt } from '../components/fixes/types'
 
 const verdict = (over: Partial<CiInfraVerdict>): CiInfraVerdict => ({
   kind: 'runner_lost',
@@ -84,11 +84,5 @@ describe('fix-loop surfaces with an infra verdict', () => {
     expect(deriveStatuses(fix).act).toBe('pending')
     expect(buildFixAttemptNodes(fix).find((n) => n.data.stageKey === 'act')!.data.sublabel).toBe('not tested')
     expect(deriveStatuses({ ...fix, ci_infra: null }).act).toBe('failed')
-  })
-
-  it('the fix row badge is a warning', () => {
-    const badge = ciBadge({ ...FIX, ci_infra: verdict({}) })!
-    expect(badge.label).toBe('Not tested')
-    expect(badge.className).toContain('warn')
   })
 })

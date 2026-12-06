@@ -14,7 +14,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import type * as ExperimentsModeUx from '../lib/experimentsModeUx'
 import { EMPTY_EXPERIMENTS_STATS } from '../components/experiments/ExperimentsStatsTypes'
 
 vi.mock('../lib/usePageData', () => ({
@@ -77,21 +76,6 @@ vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
-vi.mock('../lib/experimentsModeUx', async (importOriginal) => {
-  const actual = await importOriginal<typeof ExperimentsModeUx>()
-  return {
-    ...actual,
-    useExperimentsUx: () => ({
-      isQuickstart: false,
-      isBeginner: false,
-      isAdvanced: true,
-      hideTabs: false,
-      plainBanner: false,
-      hideOverviewChrome: false,
-      hideExperimentsSnapshot: true,
-    }),
-  }
-})
 vi.mock('../components/PagePosture', () => ({ PagePosture: () => null, POSTURE_PRIORITY: { status: 0, heroOrSnapshot: 1 } }))
 vi.mock('../components/PageHeaderBar', () => ({
   PageHeaderBar: ({ children }: { children?: unknown }) => createElement('div', null, children as never),

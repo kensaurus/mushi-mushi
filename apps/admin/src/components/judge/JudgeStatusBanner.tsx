@@ -22,7 +22,6 @@ interface Props {
   refreshing?: boolean
   onRunJudge?: () => void
   running?: boolean
-  plainBanner?: boolean
 }
 
 export function JudgeStatusBanner({
@@ -32,7 +31,6 @@ export function JudgeStatusBanner({
   refreshing,
   onRunJudge,
   running,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/judge')
   const actions = copy?.actionLabels ?? {}
@@ -43,11 +41,9 @@ export function JudgeStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project before the judge can run' : 'No projects — judge idle'}
+        title={'Create a project before the judge can run'}
         subtitle={
-          plainBanner
-            ? 'Classify a few bugs first — then the judge grades whether triage was right.'
-            : 'Create a project and classify reports before running judge.'
+          'Classify a few bugs first — then the judge grades whether triage was right.'
         }
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -60,7 +56,7 @@ export function JudgeStatusBanner({
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? `No grades yet on ${projectLabel}` : `No judge evaluations on ${projectLabel}`}
+        title={`No grades yet on ${projectLabel}`}
         subtitle={
           stats.topPriorityLabel ??
           (stats.classifiedReports > 0
@@ -100,13 +96,9 @@ export function JudgeStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? drifting
+          (drifting
               ? 'Classifier scores dropped week-over-week'
-              : 'Classifier scores below 60% — triage may be wrong'
-            : drifting
-              ? 'Score drifting week-over-week'
-              : 'Classifier score below 60%'
+              : 'Classifier scores below 60% — triage may be wrong')
         }
         subtitle={
           stats.topPriorityLabel ??
@@ -145,9 +137,7 @@ export function JudgeStatusBanner({
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${rate}% of grades disagree with the classifier`
-            : `${rate}% disagreement rate`
+          `${rate}% of grades disagree with the classifier`
         }
         subtitle={stats.topPriorityLabel ?? judgeDisagreementHint(rate)}
         action={
@@ -179,7 +169,7 @@ export function JudgeStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Judge grades are out of date' : 'Judge scores stale'}
+        title={'Judge grades are out of date'}
         subtitle={
           stats.topPriorityLabel ??
           'Run the judge again so you know whether triage quality still holds.'
@@ -208,7 +198,7 @@ export function JudgeStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? `Classifier grades look healthy on ${projectLabel}` : `Judge healthy on ${projectLabel}`}
+      title={`Classifier grades look healthy on ${projectLabel}`}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

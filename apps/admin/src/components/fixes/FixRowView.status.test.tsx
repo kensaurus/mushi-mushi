@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FixRowCard, FixRowView } from './FixRowView'
-import { ciRunStatus, fixRunStatus } from './fixRunStatus'
+import { fixRunStatus } from './fixRunStatus'
 import type { FixAttempt } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -58,20 +58,11 @@ describe('fix states as marks', () => {
     expect(fixRunStatus(null)).toBe('idle')
   })
 
-  it('maps CI, and an untested run is waiting', () => {
-    expect(ciRunStatus(fix({ check_run_conclusion: 'success' }))?.status).toBe('passed')
-    expect(ciRunStatus(fix({ check_run_conclusion: 'failure' }))?.status).toBe('failed')
-    expect(ciRunStatus(fix({ check_run_status: 'in_progress' }))?.status).toBe('running')
-    expect(ciRunStatus(fix({}))).toBeNull()
-    const untested = fix({ check_run_conclusion: 'failure', ci_infra: { infra: true } as FixAttempt['ci_infra'] })
-    expect(ciRunStatus(untested)?.status).toBe('waiting')
-  })
-
-  it('a row draws its state and CI as pills', () => {
+  it('a row draws its state as a pill', () => {
     render(fix({ status: 'failed', check_run_conclusion: 'failure' }))
-    expect(pills()).toEqual(expect.arrayContaining([['failed', 'Failed'], ['failed', 'CI: failure']]))
+    expect(pills()).toEqual(expect.arrayContaining([['failed', 'Failed']]))
     render(fix({ status: 'running', check_run_status: 'in_progress' }))
-    expect(pills()).toEqual(expect.arrayContaining([['running', 'Running'], ['running', 'CI: in progress']]))
+    expect(pills()).toEqual(expect.arrayContaining([['running', 'Running']]))
   })
 
   it('grades a vital in the summary', () => {
@@ -137,7 +128,7 @@ describe('row layout (2026-11-22 design pass)', () => {
 
   it('on a phone is one stacked row with no table cells, and the time beside the agent', () => {
     renderRow({})
-    expect(host.querySelectorAll('td')).toHaveLength(7)
+    expect(host.querySelectorAll('td')).toHaveLength(5)
     expect(host.querySelector('[data-testid="fix-row-started-phone"]')).toBeNull()
     renderRow({ phone: true })
     expect(host.querySelectorAll('td')).toHaveLength(0)

@@ -459,6 +459,17 @@ if (typeof window !== 'undefined') {
 /** The context the `live` caller last asked for; `refreshNavCounts` reuses it. */
 let liveCtx: LoadContext | null = null
 
+/**
+ * A context change (team or app) starts at most one nav-meta load per this interval; the newest
+ * context still loads once it has passed. Another tab of the same browser that keeps switching
+ * the shared team flips the context back and forth (A, B, A, …): each flip is a key that is
+ * neither loaded nor in flight, so before this every flip started a full nav-meta fan-out
+ * (2026-12-06, the same churn that drove the Security page's read storm).
+ */
+const CONTEXT_CHANGE_MIN_INTERVAL_MS = 1_000
+let lastContextLoadAt = 0
+let contextTimer: ReturnType<typeof setTimeout> | null = null
+
 /** Load for `ctx` unless that exact context is already loaded or loading. */
 function requestLoad(ctx: LoadContext, fresh: boolean): void {
   liveCtx = ctx
@@ -467,6 +478,20 @@ function requestLoad(ctx: LoadContext, fresh: boolean): void {
     // A load for this context is running; refresh once it lands.
     rerun = { ctx, fresh: true }
     return
+  }
+  if (!fresh) {
+    const wait = lastContextLoadAt + CONTEXT_CHANGE_MIN_INTERVAL_MS - Date.now()
+    if (wait > 0) {
+      // Too soon after the last context load: load the newest context once the interval passes.
+      if (!contextTimer) {
+        contextTimer = setTimeout(() => {
+          contextTimer = null
+          if (liveCtx) requestLoad(liveCtx, false)
+        }, wait)
+      }
+      return
+    }
+    lastContextLoadAt = Date.now()
   }
   void runLoad(ctx, fresh)
 }

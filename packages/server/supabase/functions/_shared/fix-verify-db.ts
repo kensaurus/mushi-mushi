@@ -166,8 +166,38 @@ export interface MergedHeadTarget {
  * every merge it makes (a person's from any merge route, or the worker's).
  * Updates the row for that head; a head merged before it was ever verified
  * gets a row with no gates. Never throws: the merge already happened.
+ *
+ * A "Fix selected together" lead (ADR 0111) carries the fixes of its members
+ * (fix_attempts.combined_into = the lead): each member gets the same merge row,
+ * so the 72 h watch sees every report the merge fixed, not only the lead's
+ * (56 members on 2026-12-05 had none). The lead's result is what is returned.
  */
 export async function recordMergedHead(
+  db: SupabaseClient,
+  attempt: MergedHeadTarget,
+  merge: { headSha: string; mergeSha: string; mergedAt: string },
+): Promise<{ recorded: boolean; error?: string }> {
+  const res = await recordOneMergedHead(db, attempt, merge)
+  try {
+    const { data: members } = await db
+      .from('fix_attempts')
+      .select('id, report_id, project_id, pr_url, pr_number')
+      .eq('combined_into', attempt.id)
+      .limit(MEMBER_CAP)
+    for (const m of (members ?? []) as MergedHeadTarget[]) {
+      if (m.id === attempt.id) continue
+      await recordOneMergedHead(db, m, merge)
+    }
+  } catch {
+    // A member row is best effort: the lead's row is written and the merge already happened.
+  }
+  return res
+}
+
+/** Members of one combined fix that get the lead's merge row (a combined fix holds far fewer). */
+const MEMBER_CAP = 50
+
+async function recordOneMergedHead(
   db: SupabaseClient,
   attempt: MergedHeadTarget,
   merge: { headSha: string; mergeSha: string; mergedAt: string },

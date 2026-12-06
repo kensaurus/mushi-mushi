@@ -1,8 +1,134 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-revoke-key-reason",
+      "date": "2026-12-06",
+      "title": "Say why you revoked an API key",
+      "summary": "The Revoke dialog for an app's API key has an optional Why? field. The reason is kept in the audit log with the key it names.",
+      "upgrade": {
+        "change": "Revoke on an API key takes an optional reason, up to 500 characters. It is saved in the api_key.revoked audit row and nowhere else. Revoking without one works as before.",
+        "default": "unchanged",
+        "turnOff": "Leave Why? empty."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Revoking an API key can say why, in the audit log."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-11-start-a-fix-instructions",
+      "date": "2026-12-06",
+      "title": "Tell the agent what you want when you start a fix",
+      "summary": "The Start a fix confirm on a report has an optional box for instructions, up to 1,000 characters. The agent reads them with the report as what a person asked for.",
+      "upgrade": {
+        "change": "Start a fix on the report page takes optional instructions. They are kept with the fix run and put in the agent's prompt under \"What a person asked for\". They cannot widen what the agent may touch: secrets, other repositories and CI settings stay as before. Only a signed-in person can send them, never an API key.",
+        "default": "unchanged",
+        "turnOff": "Leave the box empty: the fix starts exactly as before."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Start a fix takes optional instructions for the agent."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-11-dependency-pr-rescan",
+      "date": "2026-12-06",
+      "title": "A merged dependency update checks for known holes again",
+      "summary": "When a pull request that changed a lockfile or a dependency manifest is merged into your default branch, such as a Dependabot bump, Mushi checks the repo for known vulnerabilities again right away, instead of at the next daily check.",
+      "upgrade": {
+        "change": "A merged pull request into the default branch that changed package-lock.json, pnpm-lock.yaml, yarn.lock, composer.lock, poetry.lock, uv.lock, go.sum, a requirements file or their manifests starts one vulnerability check for each app on that repo. It reads only package names and versions, as the daily check does. While Mushi is under a load freeze it waits for the daily check.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off: it is the same read-only check that runs every day, run once more after the merge."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "A merged Dependabot or dependency PR re-checks for known vulnerabilities at once."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-11-sample-data-close",
+      "date": "2026-12-06",
+      "title": "Close a sample report as \"Sample data\"",
+      "summary": "The sample bug a new app starts with, a \"Send a test report\" report and the demo reports can be closed as Sample data from the report page. Nobody is told.",
+      "upgrade": {
+        "change": "Why close it? on a sample report now offers Sample data (nobody is told). It is only offered, and only accepted, on a report Mushi marked as a sample; lists and the bulk bar don't offer it.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off: the other reasons are unchanged."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Sample reports close as Sample data, without telling anyone."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-pr-check-precision",
+      "date": "2026-12-06",
+      "title": "Mushi's check holds far less often for things that are not problems",
+      "summary": "An independent look at 40 of Mushi check's holds found many were wrong: design rules, destructive actions and easy-to-understand were wrong more often than right, and content facts about half the time. Those rules are fixed, and until a new sample shows them precise, their findings are shown and counted but never hold a pull request.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\". Design rules, destructive actions and easy-to-understand findings, and a CI change that only bumps pinned action versions, now read as a Note: shown in the check and counted, never a hold, and the check reads Neutral instead of Needs you. Content facts, CI and workflow changes, folded fixes, screens and policies still hold. The rules themselves are fixed for every app: comments, class and style strings, issue numbers, moved or vendored code, a link or bold around the same words, a colour already on the line, a deleted element and a name moved into a child component are no longer findings, and a focus outline counts only on something a keyboard can focus.",
+        "default": "opt-in",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to keep these rules as holds."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Content facts (facts): comments, including comments over several lines, class and style strings, colour functions and arithmetic are not facts; a link or bold around the same words is not a legal change; a sentence or a key-value pair moved elsewhere in the change, or a byte-for-byte vendored copy, is not a change; a price swapped between tiers still is; the example shown is the strongest one."
+        },
+        {
+          "tone": "fix",
+          "text": "Hex colour (hex-colour): an issue number such as #1399, a hex inside a comment, and a colour that was already on the line before the edit are not new colours."
+        },
+        {
+          "tone": "fix",
+          "text": "Screen-reader name removed (a11y-name-removed): an element deleted outright takes its name with it, and a name moved into a child component the change adds is kept."
+        },
+        {
+          "tone": "fix",
+          "text": "Focus outline removed (focus-outline-removed): only on something a keyboard can focus (a link, a button, a field, tabindex, :focus), never in print styles."
+        },
+        {
+          "tone": "fix",
+          "text": "Destructive SQL in code (cross-app-ddl): a pattern that recognises DROP or TRUNCATE in SQL it reads is not code that runs it."
+        },
+        {
+          "tone": "feature",
+          "text": "CI and workflows (ci_config): a change that only moves pinned action versions (Dependabot) is shown as a note, not held, for apps on early changes."
+        },
+        {
+          "tone": "feature",
+          "text": "Design rules, destructive actions and easy to understand are shown as notes, never holds, for apps on early changes, until a new sample shows them precise."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-watch-combined-fixes",
+      "date": "2026-12-06",
+      "title": "The 72-hour regression watch now covers every report a combined fix shipped",
+      "summary": "When several findings are fixed together in one pull request, Mushi watched only the first finding's report after the merge. Every report that pull request fixed is now watched for 72 hours, and fixes shipped together on 2026-12-05 were added.",
+      "upgrade": {
+        "change": "Everyone using \"Fix selected together\": after the merge, each report in the combined fix is watched for 72 hours for a reopened report, and the merge itself once for a failing check or a new report in a changed file. A combined fix, or any part of one, is never reverted on its own, whether it merged through its own pull request or inside a batch: a person decides.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: the watch only reads and tells you; it never reverts a combined fix by itself."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Combined fixes: every report the pull request fixed is watched after the merge, not only the first."
+        }
+      ]
+    },
+    {
       "id": "2026-12-10-reads-stay-bounded",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "The Security page no longer refreshes in a loop",
       "summary": "A console page reads each of its sources at most once a second when the team or app changes under it, so a busy page can no longer flood the server.",
       "upgrade": {
@@ -19,7 +145,7 @@
     },
     {
       "id": "2026-12-10-who-writes-fixes",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "Choose who writes an app's fixes",
       "summary": "Settings and Spend credits now choose the coding agent that writes an app's fixes: Mushi Mushi's fixer, Cursor or GitHub's agent. Fixers also search the code for the requests that failed in a report.",
       "upgrade": {
@@ -52,7 +178,7 @@
     },
     {
       "id": "2026-12-10-only-listed-reports-close",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "A batch closes only the reports it lists",
       "summary": "A pull request that lists its reports with \"Mushi report: <id>\" lines now closes only those. You can say why when you reopen a bug, and mark a bug as waiting on the owner so Mushi stops retrying it.",
       "upgrade": {
@@ -73,7 +199,7 @@
     },
     {
       "id": "2026-12-10-outside-fix-prs",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "Your own pull request can be a report's fix",
       "summary": "A pull request you open yourself, from Copy fix prompt or by hand, now links to its report when its description has the line \"Mushi report: <id>\". Fix agents also see the whole function around a hit in a long file.",
       "upgrade": {
@@ -98,7 +224,7 @@
     },
     {
       "id": "2026-12-10-load-freeze-heavy-actions",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "Heavy actions pause during a load freeze",
       "summary": "While the Mushi operator's load freeze is on, Scan now, the Supabase data check, Retry indexing now and the bulk re-runs of diagnosis say \"Paused while Mushi is under a load freeze\" and start nothing. The repo scan also reads your files in small batches instead of all at once.",
       "upgrade": {
@@ -119,7 +245,7 @@
     },
     {
       "id": "2026-12-10-failed-not-stuck",
-      "date": "2026-12-10",
+      "date": "2026-12-06",
       "title": "A failed fix reads failed, and an app with no live site has no deploy step",
       "summary": "Release stations on Home and Fixes say \"N failed\" for a fix run that ended without a pull request, instead of counting it as stuck. An app marked as having no live site shows one \"Fixes merged\" station, with no \"not deployed yet\" count.",
       "upgrade": {
@@ -140,7 +266,7 @@
     },
     {
       "id": "2026-12-09-setup-gaps-counted",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "Mushi's check says plainly when your app's setup kept it from checking, and counts it",
       "summary": "When a pull request changes screens and no serve command is set, or changes database permissions and there is no recent Security scan, Mushi's check now says \"Not checked\", why, and links to the setup step. Mushi also counts, per app, how often screens and policies were really checked, so a setup gap stays visible.",
       "upgrade": {
@@ -156,12 +282,16 @@
         {
           "tone": "feature",
           "text": "Screens and policies coverage: Mushi counts per app how many pull requests had their screens and permission changes really checked."
+        },
+        {
+          "tone": "fix",
+          "text": "Screens: a worker whose lane is stopped, paused or draining no longer counts as capturing, so Mushi check says it is waiting for a worker instead of promising a capture that never comes."
         }
       ]
     },
     {
       "id": "2026-12-09-mushi-check-false-alarms",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "Fewer false holds from the Mushi check",
       "summary": "Five holds the Mushi check gave on a release that were not real problems no longer fire, and each still fires on the real thing.",
       "upgrade": {
@@ -186,7 +316,7 @@
     },
     {
       "id": "2026-12-09-image-probe-shapes",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "The image probe sees every way a reply can show an image",
       "summary": "Endpoint probes checked only one way of writing an image link, so a reply that used another one read as held. Mushi now reads a reply the way a renderer shows it, sends two more image probes, and says when the app's own quota stopped a probe.",
       "upgrade": {
@@ -211,7 +341,7 @@
     },
     {
       "id": "2026-12-09-fold-quality",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "A pull request that folds in Mushi fixes gets their quality check",
       "summary": "When a pull request carries several Mushi fixes (its description lists them as \"Mushi report\" lines), Mushi's check now holds it while any of those fixes failed Mushi's quality check and no owner approved it, the same check each fix gets when it merges on its own.",
       "upgrade": {
@@ -232,7 +362,7 @@
     },
     {
       "id": "2026-12-09-console-consistency",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "One way to read every console page",
       "summary": "A pass over every console page: one page width, one set of status words, plain sentences said once, nothing risky switched on for you, and every page fits a phone.",
       "upgrade": {
@@ -261,7 +391,7 @@
     },
     {
       "id": "2026-12-09-close-pr-list-and-folds",
-      "date": "2026-12-09",
+      "date": "2026-12-06",
       "title": "Closing or removing several items shows what changes",
       "summary": "Fix progress lists every item a bulk Close PR, Remove from queue or Not a code bug would change and waits for your tick. A pull request closed as folded into another is recorded as folded, not rejected, and as your decision.",
       "upgrade": {
@@ -290,7 +420,7 @@
     },
     {
       "id": "2026-12-08-sandbox-off-needs-owner",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "A worker with its sandbox turned off waits for its owner before it fixes code",
       "summary": "A machine whose worker config says \"sandbox\": \"off\" now takes captures only until its owner allows code work without a sandbox on the Workers page, with a reason that goes to the audit log.",
       "upgrade": {
@@ -307,7 +437,7 @@
     },
     {
       "id": "2026-12-08-same-answer-twice",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Mushi stops re-running a fix the coding agent already answered twice",
       "summary": "When the coding agent opens no pull request twice in a row with the same answer, Mushi no longer sends the bug to it again on its own. A run that stopped for the machine or the account does not count as a try. For early-access apps, a bug the agent found nothing to change in, or whose code lives in another repository, closes with the agent's notes kept.",
       "upgrade": {
@@ -332,7 +462,7 @@
     },
     {
       "id": "2026-12-08-revoked-key-and-partial-code-map",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "A revoked key keeps its reports, and a partial code map says so",
       "summary": "A report sent while an app still has a revoked or changed key now waits on the device and is sent once the key is fixed, and Home says a revoked key is still in use. The code map says how much of the repository it covers and reads partial, never ready, until it covers it.",
       "upgrade": {
@@ -357,7 +487,7 @@
     },
     {
       "id": "2026-12-08-pr-check-guards",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Mushi check reads migrations, tests and your API; fewer fixes wait on you",
       "summary": "Mushi check can now hold a pull request whose migration takes access away or drops data, whose tests were weakened by a Mushi fix, or whose API change breaks clients. Fixes Mushi starts on its own now wait while 2 of them already wait for your OK.",
       "upgrade": {
@@ -394,7 +524,7 @@
     },
     {
       "id": "2026-12-08-needs-you-people-first",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Needs you puts serious bugs and people's reports first",
       "summary": "Inside each group of Needs you, the more severe bug comes first, and at the same severity a report a person wrote comes before one a check or an agent filed. Mushi now records who wrote each new report.",
       "upgrade": {
@@ -411,7 +541,7 @@
     },
     {
       "id": "2026-12-08-needs-you-one-row-per-pr",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "One row for a pull request that fixes several reports",
       "summary": "For early-access apps, Fixes > Needs you shows a combined pull request once, as \"N fixes in this PR\", and counts it once.",
       "upgrade": {
@@ -428,7 +558,7 @@
     },
     {
       "id": "2026-12-08-load-freeze-and-request-bucket",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "A load freeze for test suites, and a brake on runaway request loops",
       "summary": "The Mushi operator can freeze test suites and bulk runs against production from Health > Safety stops. The console now waits and retries once when the server asks it to slow down.",
       "upgrade": {
@@ -449,7 +579,7 @@
     },
     {
       "id": "2026-12-08-fewer-false-alarms",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Fewer repeat holds and false alarms",
       "summary": "Triage grading counts only disagreements that need you. Migrations applied by the Supabase MCP no longer read as never applied. For early-access apps, an override carries to a new commit that leaves the flagged lines alone, and a missing serve command is one setup step instead of a gap on every pull request.",
       "upgrade": {
@@ -478,7 +608,7 @@
     },
     {
       "id": "2026-12-08-content-facts-date-stamps",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Mushi check lets a routine \"last updated\" date through",
       "summary": "Import lines in content files are no longer read as copy. For early-access apps, a \"last updated\" date moved to the day of the pull request's latest commit is no longer held as a changed fact.",
       "upgrade": {
@@ -499,7 +629,7 @@
     },
     {
       "id": "2026-12-08-combined-reviews-and-job-retries",
-      "date": "2026-12-08",
+      "date": "2026-12-06",
       "title": "Combined fixes are reviewed per report; a job with no answer tries again",
       "summary": "A pull request that fixes several reports together is now reviewed against each of them. A scheduled job that got no answer runs once more at the next check, and reads OK again once it answers. You can dismiss many reports at once as the same as another report.",
       "upgrade": {
@@ -528,7 +658,7 @@
     },
     {
       "id": "2026-12-07-close-reason-on-pr",
-      "date": "2026-12-07",
+      "date": "2026-12-06",
       "title": "Closing a fix PR can say why on GitHub",
       "summary": "When you close a fix pull request from Mushi, you can also post your reason on the pull request, so people reading the repository see why it closed.",
       "upgrade": {
@@ -553,7 +683,7 @@
     },
     {
       "id": "2026-12-07-org-ai-keys",
-      "date": "2026-12-07",
+      "date": "2026-12-06",
       "title": "A team's AI keys have their own page, and a dead key can be removed",
       "summary": "Members now has an AI keys tab: the keys shared by every app in the team and its owners' keys for all their apps, also for a team with no apps. An owner or admin can remove another owner's key once it stops working.",
       "upgrade": {
@@ -578,7 +708,7 @@
     },
     {
       "id": "2026-12-07-what-a-fix-asks",
-      "date": "2026-12-07",
+      "date": "2026-12-06",
       "title": "Each Mushi fix says how long it takes to review, and what nobody checked",
       "summary": "Mushi's own fix pull requests now say what they ask of you: the kind of change, its size and risk, about how long a review takes, and what Mushi did not check. You see it in the fix's detail in the console now; on GitHub it comes first to apps that chose \"Get Mushi changes first\". Mushi also starts recording who decided each fix. Nothing Mushi does changes yet.",
       "upgrade": {
@@ -599,7 +729,7 @@
     },
     {
       "id": "2026-12-06-ask-for-changes",
-      "date": "2026-12-06",
+      "date": "2026-12-05",
       "title": "Ask for changes on a fix, and test results you can trust",
       "summary": "When a fix is close but not right, tell Mushi what to change instead of fixing it by hand. Worker test checks and screen captures now say what really happened.",
       "upgrade": {
@@ -628,7 +758,7 @@
     },
     {
       "id": "2026-12-06-release-safety",
-      "date": "2026-12-06",
+      "date": "2026-12-05",
       "title": "Turn the widget off yourself, and choose to get Mushi changes first",
       "summary": "If a Mushi Mushi release ever misbehaves on your site, you can now switch the widget off yourself, for every SDK version or only the one at fault. Mushi's own releases now fail their deploy when the API does not answer, and roll back in one step.",
       "upgrade": {
@@ -920,38 +1050,6 @@
       ]
     },
     {
-      "id": "2026-05-05-mushi-v2-inventory",
-      "date": "2026-05-05",
-      "title": "Mushi v2 — bidirectional inventory + agentic-failure gates",
-      "summary": "A declarative inventory.yaml of stories, pages, and actions, five composite gates, a synthetic monitor, and a new Surface mode in the graph that overlays the positive inventory on the live bug map.",
-      "highlights": [
-        {
-          "tone": "feature",
-          "text": "User stories · Inventory page (sidebar → User stories) — per-story cards with verified / unwired / regressed counts and a one-click Run gates / Run crawler from the row."
-        },
-        {
-          "tone": "feature",
-          "text": "Discovery tab — the SDK proposes the inventory. Turn on capture.discoverInventory and Claude drafts an inventory.yaml from the production stream every 24 h."
-        },
-        {
-          "tone": "feature",
-          "text": "Five composite gates rolled into one GitHub check: no-dead-handler, no-mock-leak, inventory drift, agentic-failure detection, and synthetic walk health."
-        },
-        {
-          "tone": "feature",
-          "text": "Synthetic monitor re-walks expected_outcome against staging on a cron — fail-closed by default, with explicit synthetic_monitor_allow_mutations opt-in for write paths."
-        },
-        {
-          "tone": "feature",
-          "text": "Knowledge graph gains a Surface mode — overlay every Page / Element / Action from inventory.yaml on the live bug graph so the dead corners light up."
-        },
-        {
-          "tone": "feature",
-          "text": "@mushi-mushi/mcp-ci ships gates / propose / discover-api / discovery-status / auth-bootstrap commands; the same surface is exposed as MCP tools so Cursor / Claude Code / Copilot can run them on your behalf."
-        }
-      ]
-    },
-    {
       "id": "2026-05-07-billing-and-support-polish",
       "date": "2026-05-07",
       "title": "Billing clarity + support tickets you can talk to",
@@ -992,6 +1090,38 @@
         {
           "tone": "fix",
           "text": "Stripe 'No such customer' invoice errors no longer surface for complimentary orgs — invoices route returns an empty list with a helpful note instead of throwing."
+        }
+      ]
+    },
+    {
+      "id": "2026-05-05-mushi-v2-inventory",
+      "date": "2026-05-05",
+      "title": "Mushi v2 — bidirectional inventory + agentic-failure gates",
+      "summary": "A declarative inventory.yaml of stories, pages, and actions, five composite gates, a synthetic monitor, and a new Surface mode in the graph that overlays the positive inventory on the live bug map.",
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "User stories · Inventory page (sidebar → User stories) — per-story cards with verified / unwired / regressed counts and a one-click Run gates / Run crawler from the row."
+        },
+        {
+          "tone": "feature",
+          "text": "Discovery tab — the SDK proposes the inventory. Turn on capture.discoverInventory and Claude drafts an inventory.yaml from the production stream every 24 h."
+        },
+        {
+          "tone": "feature",
+          "text": "Five composite gates rolled into one GitHub check: no-dead-handler, no-mock-leak, inventory drift, agentic-failure detection, and synthetic walk health."
+        },
+        {
+          "tone": "feature",
+          "text": "Synthetic monitor re-walks expected_outcome against staging on a cron — fail-closed by default, with explicit synthetic_monitor_allow_mutations opt-in for write paths."
+        },
+        {
+          "tone": "feature",
+          "text": "Knowledge graph gains a Surface mode — overlay every Page / Element / Action from inventory.yaml on the live bug graph so the dead corners light up."
+        },
+        {
+          "tone": "feature",
+          "text": "@mushi-mushi/mcp-ci ships gates / propose / discover-api / discovery-status / auth-bootstrap commands; the same surface is exposed as MCP tools so Cursor / Claude Code / Copilot can run them on your behalf."
         }
       ]
     },

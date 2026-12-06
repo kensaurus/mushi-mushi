@@ -42,11 +42,6 @@ export function healthToneFor(card: OverviewCardCounts): HealthTone {
   return 'ok'
 }
 
-/** Tones that need nothing from the user right now. */
-export function isCalmTone(tone: HealthTone): boolean {
-  return tone === 'ok' || tone === 'quiet'
-}
-
 export const HEALTH_RANK: Record<HealthTone, number> = {
   critical: 0,
   'not-connected': 1,

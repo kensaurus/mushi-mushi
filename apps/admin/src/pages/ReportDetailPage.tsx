@@ -542,7 +542,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
   const dispatch = useCallback(
-    () => dispatchFix(dispatchTargetRepoId ? { targetRepoId: dispatchTargetRepoId } : undefined),
+    (instructions?: string) =>
+      dispatchFix({
+        ...(dispatchTargetRepoId ? { targetRepoId: dispatchTargetRepoId } : {}),
+        ...(instructions ? { instructions } : {}),
+      }),
     [dispatchFix, dispatchTargetRepoId],
   )
   // One comment subscription for the page: the recommendation's count and the

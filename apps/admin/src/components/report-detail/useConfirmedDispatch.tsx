@@ -8,10 +8,16 @@
  *          used to call dispatch directly: one click started a paid agent run
  *          and a PR with no confirm, even with preflight red (2026-10-04
  *          console audit, group B #19).
+ *
+ *          The confirm takes optional instructions for the agent (at most
+ *          FIX_INSTRUCTIONS_MAX characters). The server keeps them on the job as
+ *          a person's note, "What a person asked for" in the agent's prompt
+ *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
@@ -30,6 +36,9 @@ export interface DispatchGate {
   setup?: DispatchSetupSteps | null
 }
 
+/** The server's limit for a note (person-answer.ts PERSON_NOTE_MAX). */
+const FIX_INSTRUCTIONS_MAX = 1000
+
 export interface ConfirmedDispatch {
   /** Open the confirm, or explain why a fix cannot be dispatched. */
   request: () => void
@@ -46,11 +55,13 @@ export function useConfirmedDispatch(input: {
   busy: boolean
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
-  dispatch: () => void | Promise<void>
+  /** Starts the fix; `instructions` is the person's note, or undefined. */
+  dispatch: (instructions?: string) => void | Promise<void>
 }): ConfirmedDispatch {
   const { report, preflight, repoChoice, busy, openPr, dispatch } = input
   const toast = useToast()
   const [open, setOpen] = useState(false)
+  const [instructions, setInstructions] = useState('')
   const { blocked, reason } = dispatchBlock({ report, preflight, busy, openPr })
   // Setup only: the same gate without the preflight would let the fix go.
   const setupOnly = blocked && Boolean(preflight) && !dispatchBlock({ report, preflight: null, busy, openPr }).blocked
@@ -65,6 +76,7 @@ export function useConfirmedDispatch(input: {
       if (reason) toast.info('Fix not started', reason)
       return
     }
+    setInstructions('')
     setOpen(true)
   }, [blocked, reason, toast])
 
@@ -81,9 +93,20 @@ export function useConfirmedDispatch(input: {
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
-        void dispatch()
+        void dispatch(instructions.trim() || undefined)
       }}
-    />
+    >
+      <Textarea
+        label="Anything the agent should know? (optional)"
+        value={instructions}
+        maxLength={FIX_INSTRUCTIONS_MAX}
+        rows={3}
+        onChange={(e) => setInstructions(e.currentTarget.value)}
+        placeholder="For example: keep the public API, add a test"
+        data-testid="dispatch-instructions"
+      />
+      <p className="text-xs text-fg-muted">The agent reads it with the report. It cannot change what the agent may touch.</p>
+    </ConfirmDialog>
   ) : null
 
   return { request, block, dialog }

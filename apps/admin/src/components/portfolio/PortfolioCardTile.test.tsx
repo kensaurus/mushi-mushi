@@ -66,7 +66,7 @@ const favicon = { project_id: 'p1', project_name: 'yen-yen', project_slug: 'yen-
 
 describe('PortfolioCardTile', () => {
   it('leads with the open bugs, not the Mushi setup chore', () => {
-    render(createElement(PortfolioCardTile, { card: card({}), favicon, showSpend: false }))
+    render(createElement(PortfolioCardTile, { card: card({}), favicon }))
     expect(host.textContent).toContain('Bugs to fix')
     expect(host.textContent).not.toContain('Needs attention')
     const next = host.querySelector('[data-testid="portfolio-next-step"]') as HTMLAnchorElement
@@ -79,7 +79,6 @@ describe('PortfolioCardTile', () => {
       createElement(PortfolioCardTile, {
         card: card({ openReports: 0, needsLook: [{ element: 'ci', label: 'CI', state: 'error', reason: 'Mushi could not read your CI builds.' }] }),
         favicon,
-        showSpend: false,
       }),
     )
     expect(host.textContent).toContain('CI failing')
@@ -137,7 +136,7 @@ describe("links open the card's own app", () => {
     ['the Blueprint footer link', () => [...host.querySelectorAll('a')].find((a) => a.textContent === 'Blueprint') ?? null],
     ['the app name', () => host.querySelector('h3 a')],
   ])("%s navigates with that card's project and leaves All apps", (_label, find) => {
-    renderAt(createElement(PortfolioCardTile, { card: mine(), favicon, showSpend: false }))
+    renderAt(createElement(PortfolioCardTile, { card: mine(), favicon }))
     click(find())
     expect(where().get('project')).toBe(MINE)
     expect(where().has('apps')).toBe(false)

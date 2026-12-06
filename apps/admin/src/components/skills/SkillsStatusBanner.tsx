@@ -13,10 +13,9 @@ import type { SkillsStats } from './SkillsStatsTypes'
 interface Props {
   stats: SkillsStats
   onTab?: (tab: 'catalog' | 'pipelines' | 'sources') => void
-  plainBanner?: boolean
 }
 
-export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props) {
+export function SkillsStatusBanner({ stats, onTab }: Props) {
   const copy = usePageCopy('/skills')
   const actions = copy?.actionLabels ?? {}
   const pid = stats.projectId
@@ -25,7 +24,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle="Skill pipelines run per app — choose one in the header."
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -38,7 +37,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'Skill catalog is empty' : 'No skills synced yet'}
+        title={'Skill catalog is empty'}
         subtitle={
           stats.topPriorityLabel ??
           `Add a GitHub source (e.g. ${DEFAULT_SKILL_SOURCE}) and sync it to fill the catalog.`
@@ -59,9 +58,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.failedRuns} pipeline run${stats.failedRuns === 1 ? '' : 's'} failed`
-            : `${stats.failedRuns} failed pipeline run${stats.failedRuns === 1 ? '' : 's'}`
+          `${stats.failedRuns} pipeline run${stats.failedRuns === 1 ? '' : 's'} failed`
         }
         subtitle={stats.topPriorityLabel ?? 'Open the run to read the step error, then retry or check in manually.'}
         action={
@@ -80,9 +77,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
       <StatusBannerShell
         tone="warn"
         title={
-          plainBanner
-            ? `${stats.awaitingCheckin} step${stats.awaitingCheckin === 1 ? '' : 's'} waiting for you`
-            : `${stats.awaitingCheckin} pipeline step${stats.awaitingCheckin === 1 ? '' : 's'} awaiting check-in`
+          `${stats.awaitingCheckin} step${stats.awaitingCheckin === 1 ? '' : 's'} waiting for you`
         }
         subtitle={[
           stats.topPriorityLabel ??
@@ -106,9 +101,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
         tone="brand"
         pulseDot
         title={
-          plainBanner
-            ? `${stats.activeRuns} pipeline${stats.activeRuns === 1 ? '' : 's'} running`
-            : `${stats.activeRuns} active pipeline run${stats.activeRuns === 1 ? '' : 's'}`
+          `${stats.activeRuns} pipeline${stats.activeRuns === 1 ? '' : 's'} running`
         }
         subtitle={stats.topPriorityLabel ?? 'Steps update live — open Pipelines to watch progress.'}
         action={
@@ -125,7 +118,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Skills ready' : `${stats.catalogTotal} skills in catalog`}
+      title={'Skills ready'}
       subtitle={
         stats.topPriorityLabel ??
         `Attach a skill to a report or start a workflow from the catalog.`

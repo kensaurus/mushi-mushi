@@ -21,6 +21,7 @@ import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { logAudit } from '../_shared/audit.ts'
+import { reportQaStoryRow } from './story-row.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { tagLangfuseTrace } from '../_shared/sentry.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
@@ -500,21 +501,14 @@ async function handler(req: Request): Promise<Response> {
     // QA Coverage suite. This is fire-and-forget — a failure here does not
     // roll back the PR that was already opened.
     try {
-      const storyName = (report as { summary?: string }).summary
-        ? `Regression: ${(report as { summary?: string }).summary!.slice(0, 100)}`
-        : `Regression test from report ${reportId.slice(0, 8)}`
-      await db.from('qa_stories').insert({
-        project_id: projectId,
-        name: storyName,
-        prompt: buildUserPrompt(report as unknown as Record<string, unknown>, repo).slice(0, 2000),
+      await db.from('qa_stories').insert(reportQaStoryRow({
+        projectId,
+        reportId,
+        summary: (report as { summary?: string | null }).summary,
+        prompt: buildUserPrompt(report as unknown as Record<string, unknown>, repo),
         script: generated.contents,
-        script_lang: 'playwright-ts',
-        browser_provider: 'local',
-        schedule_cron: '0 6 * * 1',   // weekly Monday 06:00 — regression guards are low-frequency
-        byok_provider: null,
-        enabled: true,
-        user_story_node_id: null,
-      })
+        prUrl: pr.url,
+      }))
       log.info('qa_stories row created for generated test', { projectId, reportId })
     } catch (qaErr) {
       log.warn('Failed to create qa_stories row (non-fatal)', { projectId, reportId, err: String(qaErr) })

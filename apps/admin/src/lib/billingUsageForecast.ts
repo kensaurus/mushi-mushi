@@ -6,7 +6,6 @@
  * OVERVIEW:
  * - buildUsageForecast — pace-to-quota ETA (diagnoses or reports)
  * - projectPeriodEndCost — dollar projection at current ingest rate
- * - daysUntilPeriodReset — days until Stripe period_end
  * - fmtBillingLimit — diagnoses/reports limit string with optional %
  *
  * USAGE:
@@ -132,26 +131,6 @@ export function buildUsageForecast(
 }
 
 /**
- * Header chip on the Billing page: the active plan and its monthly quota —
- * "Studio: 3,000 diagnoses / mo", "Free: 300 diagnoses / mo", "Enterprise:
- * unlimited". Diagnoses win over reports when the plan meters both.
- */
-export function formatPlanQuotaChip(
-  planDisplayName: string | null | undefined,
-  diagnosesLimit: number | null | undefined,
-  reportsLimit: number | null | undefined,
-): string {
-  const plan = planDisplayName?.trim() || 'Plan'
-  if (diagnosesLimit != null) {
-    return `${plan}: ${diagnosesLimit.toLocaleString()} diagnoses / mo`
-  }
-  if (reportsLimit != null) {
-    return `${plan}: ${reportsLimit.toLocaleString()} reports / mo`
-  }
-  return `${plan}: unlimited`
-}
-
-/**
  * End of the calendar-month quota window that starts at `periodStart` (UTC).
  * Annual plans renew yearly, but their included diagnoses reset monthly, so
  * the usage bar counts down to this instead of the subscription period end.
@@ -161,22 +140,6 @@ export function monthlyQuotaWindowEnd(periodStart: string | null | undefined): s
   const start = new Date(periodStart)
   if (Number.isNaN(start.getTime())) return null
   return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)).toISOString()
-}
-
-export function daysUntilPeriodReset(periodEnd: string | null): number | null {
-  if (!periodEnd) return null
-  const endMs = new Date(periodEnd).getTime()
-  if (Number.isNaN(endMs)) return null
-  const diff = endMs - Date.now()
-  if (diff <= 0) return 0
-  return Math.ceil(diff / 86_400_000)
-}
-
-export function formatPeriodResetLabel(days: number | null): string | null {
-  if (days == null) return null
-  if (days === 0) return 'Quota resets today'
-  if (days === 1) return 'Quota resets in 1 day'
-  return `Quota resets in ${days} days`
 }
 
 export function fmtBillingLimit(

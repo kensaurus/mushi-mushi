@@ -15,23 +15,19 @@ interface Props {
   onAttach?: () => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
-export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refreshing, plainBanner = false }: Props) {
+export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refreshing }: Props) {
   const copy = usePageCopy('/research')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Web lookup is per app — choose one in the header.'
-            : 'Pick a project to run Firecrawl web research during triage.'
+          'Web lookup is per app — choose one in the header.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -44,7 +40,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Web search not set up' : `Firecrawl not configured on ${projectLabel}`}
+        title={'Web search not set up'}
         subtitle={stats.topPriorityLabel}
         action={
           <Btn to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">{actions.configure ?? 'Configure Firecrawl'}</Btn>
@@ -85,7 +81,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Ready for your first search' : `Firecrawl ready on ${projectLabel}`}
+        title={'Ready for your first search'}
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
@@ -120,7 +116,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Research pipeline healthy' : `Research pipeline healthy on ${projectLabel}`}
+      title={'Research pipeline healthy'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

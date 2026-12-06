@@ -483,7 +483,6 @@ export function FeatureBoardPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-feature-board">
       <PageHeaderBar
         title="Feature requests"
-        withPageHero={false}
         helpTitle="About feature requests"
         helpWhatIsIt="Community feature requests from the Feedback form, ranked by votes. Owners, admins and members can mark items shipped; the requester then sees it on their Support page."
         helpUseCases={[

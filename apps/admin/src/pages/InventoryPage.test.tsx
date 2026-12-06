@@ -37,9 +37,7 @@ vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1'
 vi.mock('../lib/useEntitlements', () => ({
   useEntitlements: () => ({ has: () => true, loading: false, planName: 'pro', isSuperAdmin: false }),
 }))
-vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isAdvanced: false }) }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => undefined }))
-vi.mock('../lib/useNextBestAction', () => ({ useNextBestAction: () => null }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/PagePosture', () => ({ PagePosture: () => null, POSTURE_PRIORITY: { guide: 1 } }))
 vi.mock('../components/inventory/DiscoveryTab', () => ({

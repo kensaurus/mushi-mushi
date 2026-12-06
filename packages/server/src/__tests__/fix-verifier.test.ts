@@ -483,6 +483,35 @@ describe('the regression watch', () => {
     expect((await worker.runFixVerifier(db as never, {}, deps({ listChecks: redOnMerge }).d)).watched).toBe(0)
   })
 
+  // S-D (lead 2026-12-06): members of a combined fix now get the lead's merge row. One merge must give
+  // one CI signal, and no part of a combined fix is reverted on its own.
+  describe('a combined fix (ADR 0111) merged through its own pull request', () => {
+    it("a member watches only its own report: CI on the shared merge is the lead's row; a reopened report waits for a person", async () => {
+      merged({
+        fix_attempts: [attempt({ pr_state: 'merged', merged_at: MERGED_AT, combined_into: 'lead-1' })],
+        reports: [{ id: REPORT, project_id: P, status: 'reopened', reopened_at: '2026-10-21T11:00:00.000Z', created_at: '2026-10-20T00:00:00.000Z' }],
+      })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(db.table('fix_regressions').map((r) => r.signal)).toEqual(['report_reopened'])
+      expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person', revert_pr_url: null })
+      expect(db.table('fix_regressions')[0].detail).toMatch(/Not reverted: This fix was made together with other findings/)
+      expect(db.table('fix_events').map((e) => e.label)).toContain('Revert held: fixed together with others, needs a person')
+    })
+
+    it('the lead that carries members is regressed by red CI but never reverted on its own', async () => {
+      merged({
+        fix_attempts: [attempt({ pr_state: 'merged', merged_at: MERGED_AT }), { id: 'member-1', project_id: P, report_id: 'rep-m', combined_into: FIX, status: 'completed' }],
+      })
+      const { d, calls } = deps({ listChecks: redOnMerge })
+      const summary = await worker.runFixVerifier(db as never, {}, d)
+      expect(calls.openRevert).not.toHaveBeenCalled()
+      expect(summary).toMatchObject({ regressions: 1, revertsOpened: 0 })
+      expect(db.table('fix_regressions')[0]).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person' })
+    })
+  })
+
   describe('a fix that shipped inside a batch PR (its own PR closed)', () => {
     const BATCH_URL = 'https://github.com/acme/app/pull/512'
     function shippedInBatch(tables: Record<string, Row[]> = {}) {

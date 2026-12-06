@@ -1,14 +1,13 @@
 /**
  * FILE: apps/admin/src/components/SidebarBrandToggles.tsx
- * PURPOSE: Minimal toggles — portal row (icons) + mode row (word labels), sliding pill.
+ * PURPOSE: The Admin / Tester portal toggle (icons, sliding pill).
  */
 
 import { Link, useLocation } from 'react-router-dom'
 import { checkEnv } from '../lib/env'
-import type { AdminMode } from '../lib/mode'
 import { IconEye, IconShield } from './icons'
 import { MicroSegmentCell, MicroSegmentedTrack } from './sidebar/MicroSegmentedTrack'
-import { MICRO_SEG, MICRO_SEG_LABEL, microSegActive } from './sidebar/SidebarMicroChrome'
+import { MICRO_SEG, microSegActive } from './sidebar/SidebarMicroChrome'
 import { Tooltip } from './ui'
 
 const PORTALS = [
@@ -16,28 +15,11 @@ const PORTALS = [
   { id: 'tester' as const, to: '/tester', label: 'Tester', hint: 'Tester portal', Icon: IconEye },
 ] as const
 
-const MODES: Array<{ id: AdminMode; label: string; hint: string }> = [
-  { id: 'quickstart', label: 'Quick', hint: 'Quickstart — fastest path to a draft PR' },
-  { id: 'beginner', label: 'Beginner', hint: 'Beginner — guided actions' },
-  { id: 'advanced', label: 'Advanced', hint: 'Advanced — full console' },
-]
-
 function isTesterPath(pathname: string) {
   return pathname === '/tester' || pathname.startsWith('/tester/')
 }
 
-export function SidebarBrandToggles({
-  compact,
-  showMode = true,
-  mode,
-  onSelectMode,
-}: {
-  compact?: boolean
-  /** Hide Quick/Beginner/Advanced row (tester portal). */
-  showMode?: boolean
-  mode: AdminMode
-  onSelectMode: (m: AdminMode) => void
-}) {
+export function SidebarBrandToggles() {
   const { pathname } = useLocation()
   const onTester = isTesterPath(pathname)
   const env = checkEnv()
@@ -79,36 +61,6 @@ export function SidebarBrandToggles({
           )
         })}
       </MicroSegmentedTrack>
-
-      {!compact && showMode ? (
-        <MicroSegmentedTrack
-          trackId="sidebar-mode"
-          role="radiogroup"
-          aria-label="Admin mode"
-          data-active-mode={mode}
-        >
-          {MODES.map((m) => {
-            const active = mode === m.id
-            return (
-              <MicroSegmentCell key={m.id} active={active}>
-              {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-              <Tooltip content={m.hint} side="auto" nowrap={false} className="flex h-full w-full min-h-[1.375rem] self-stretch">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={`${m.label} mode`}
-                  onClick={() => onSelectMode(m.id)}
-                  className={`${MICRO_SEG} ${microSegActive(active)} h-full w-full`}
-                >
-                    <span className={MICRO_SEG_LABEL}>{m.label}</span>
-                  </button>
-                </Tooltip>
-              </MicroSegmentCell>
-            )
-          })}
-        </MicroSegmentedTrack>
-      ) : null}
     </div>
   )
 }

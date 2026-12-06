@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonSentryNotice, duplicateOfId } from './closeReasons'
+import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonsFor, closeReasonSentryNotice, duplicateOfId } from './closeReasons'
 
 describe('close reasons', () => {
   it('quick closes leave out only grouping', () => {
@@ -12,6 +12,14 @@ describe('close reasons', () => {
     const reason = CLOSE_REASONS.find((r) => r.value === 'false_alarm')
     expect(reason?.label).toBe('Test or false alarm (nobody is told)')
     expect(QUICK_CLOSE_REASONS).toContain(reason)
+  })
+
+  // User-walk 2026-12-06: the sample bug and "Send a test report" say "dismiss it" and no reason fitted.
+  it('offers "Sample data" first on a sample report only, never in lists or bulk', () => {
+    expect(closeReasonsFor(true)[0]).toEqual({ value: 'sample_data', label: 'Sample data (nobody is told)' })
+    expect(closeReasonsFor(false).map((r) => r.value)).not.toContain('sample_data')
+    expect(QUICK_CLOSE_REASONS.map((r) => r.value)).not.toContain('sample_data')
+    expect(closeReasonNotice('sample_data')).toBe('Closed as sample data: nobody is told.')
   })
 
   it('quotes the message the reporter gets', () => {

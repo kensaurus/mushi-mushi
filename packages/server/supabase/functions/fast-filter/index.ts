@@ -403,7 +403,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         // labelled with bug categories like "visual" or "confusing".
         await buildReportGraph(db, projectId, reportId, undefined, env.url, group.groupId)
         // Regression detection
-        const regression = await detectRegression(db, projectId, reportId, embeddingText)
+        const regression = await detectRegression(db, projectId, reportId, embeddingText, group.groupId)
         if (regression.isRegression) {
           log.warn('REGRESSION detected', { originalGroupId: regression.originalGroupId })
         }

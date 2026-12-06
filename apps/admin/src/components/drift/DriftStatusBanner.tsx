@@ -27,24 +27,20 @@ interface Props {
   onTab?: (tab: DriftTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
-export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false }: Props) {
+export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing }: Props) {
   const copy = usePageCopy('/drift')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
   const pid = stats.projectId
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Contract checks are per app — choose one in the header.'
-            : 'Pick a project to compare your API docs, routes, and database schema.'
+          'Contract checks are per app — choose one in the header.'
         }
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -59,9 +55,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing, plainBa
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${n} API mismatch${n === 1 ? '' : 'es'} need review`
-            : `${n} API mismatch${n === 1 ? '' : 'es'} on ${projectLabel}`
+          `${n} API mismatch${n === 1 ? '' : 'es'} need review`
         }
         subtitle={stats.topPriorityLabel ?? driftCriticalHint(n)}
         action={
@@ -125,7 +119,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing, plainBa
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No baseline scan yet' : `No baseline scan on ${projectLabel}`}
+        title={'No baseline scan yet'}
         subtitle={stats.topPriorityLabel ?? driftNeverScannedHint()}
         action={
           stats.topPriorityTo ? (
@@ -159,7 +153,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing, plainBa
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Baseline scan is stale' : `Baseline scan is stale on ${projectLabel}`}
+        title={'Baseline scan is stale'}
         subtitle={stats.topPriorityLabel ?? driftStaleHint()}
         action={
           stats.topPriorityTo ? (
@@ -189,7 +183,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing, plainBa
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'API contracts in sync' : `API contracts in sync on ${projectLabel}`}
+      title={'API contracts in sync'}
       subtitle={stats.topPriorityLabel ?? driftHealthyHint()}
       action={
         onRefresh ? (

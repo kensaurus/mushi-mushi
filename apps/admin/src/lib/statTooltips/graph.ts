@@ -70,8 +70,8 @@ export function fragileTooltip(stats: GraphStats): MetricTooltipData {
   )
 }
 
-export function fragileDetail(plainBanner?: boolean): string {
-  return plainBanner ? 'Many bugs land here' : 'Components with ≥3 affects'
+export function fragileDetail(): string {
+  return 'Many bugs land here'
 }
 
 export function inventoryTooltip(stats: GraphStats): MetricTooltipData {

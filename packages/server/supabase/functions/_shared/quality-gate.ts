@@ -695,20 +695,112 @@ function cut(line: string): string {
   return t.length > 160 ? `${t.slice(0, 159)}…` : t
 }
 
+/**
+ * The added lines of a patch with their comments taken out (`//`, `/* … *\/` across lines,
+ * `{/* … *\/}`, `<!-- … -->`), plus what surrounds each one on the new side: the nearest element
+ * tag above it and, in a stylesheet, the selector it sits in and whether it is inside `@media print`.
+ */
+interface AddedLine { raw: string; code: string; tag: string | null; selector: string | null; print: boolean }
+
+function addedLinesOf(patch: string, filename: string): AddedLine[] {
+  const css = /\.(css|scss|sass|less)$/i.test(filename)
+  const out: AddedLine[] = []
+  let block: '' | '*/' | '-->' = ''
+  let tag: string | null = null
+  let selectors: string[] = []
+  let printDepth = -1
+  const strip = (line: string): string => {
+    let o = ''
+    let rest = line
+    while (rest.length > 0) {
+      if (block) {
+        const end = rest.indexOf(block)
+        if (end < 0) return o
+        rest = rest.slice(end + block.length).replace(/^\s*\}/, '')
+        block = ''
+        continue
+      }
+      const open = /\{?\/\*|<!--/.exec(rest)
+      const slash = /(^|\s)\/\//.exec(rest)
+      if (slash && (!open || slash.index < open.index)) return o + rest.slice(0, slash.index)
+      if (!open) return o + rest
+      o += rest.slice(0, open.index)
+      block = open[0] === '<!--' ? '-->' : '*/'
+      rest = rest.slice(open.index + open[0].length)
+    }
+    return o
+  }
+  for (const raw of patch.split('\n')) {
+    if (raw.startsWith('+++') || raw.startsWith('---') || raw.startsWith('\\')) continue
+    if (raw.startsWith('@@')) { block = ''; tag = null; selectors = []; printDepth = -1; continue }
+    if (raw.startsWith('-')) continue
+    const text = raw.slice(1)
+    const code = strip(text)
+    const opened = [...code.matchAll(/<([A-Za-z][\w.]*)\b/g)].map((m) => m[1]!)
+    const here: string | null = opened.length > 0 ? opened[opened.length - 1]! : tag
+    if (raw.startsWith('+')) out.push({ raw: text, code, tag: opened[0] ?? tag, selector: css ? (selectors[selectors.length - 1] ?? null) : null, print: printDepth >= 0 })
+    tag = here
+    if (css) {
+      for (const ch of code.matchAll(/[{}]/g)) {
+        if (ch[0] === '{') {
+          const sel = code.slice(0, ch.index).trim()
+          if (/^@media\b[^{]*\bprint\b/i.test(sel) && printDepth < 0) printDepth = selectors.length
+          selectors.push(sel)
+        } else {
+          selectors.pop()
+          if (printDepth >= 0 && selectors.length <= printDepth) printDepth = -1
+        }
+      }
+    }
+  }
+  return out
+}
+
+/** `issue #1399`, `since #207`, `(#1405)`: a reference, not a colour (mushi-mushi #1400, yen-yen #705). */
+const ISSUE_REF = /(?:\b(?:issues?|prs?|pull|since|fix(?:es|ed)?|close[sd]?|see|refs?|bugs?|tickets?|tasks?|in)\s+|\()#\d+\b/gi
+const HEX_ALL = /(?:^|[^&\w])#((?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))(?![\w-])/g
+
+/** Elements a keyboard can focus, and attributes that make one focusable. */
+const FOCUSABLE_TAG = /^(a|button|input|select|textarea|summary|iframe|Link|NavLink|Button)$/
+const FOCUSABLE_SELECTOR = /:focus(?!-visible|-within)|(^|[\s,>+~(])(a|button|input|select|textarea|summary|iframe)\b|\[(?:tabindex|contenteditable|href)\b|\[role=["']?(?:button|link|tab|menuitem|checkbox|radio|switch|option|textbox)/i
+
+/** Does this added line take the focus outline off something a keyboard can focus (tsumagoi #1509)? */
+function removesFocusOutline(l: AddedLine): boolean {
+  const code = l.code
+  if (!/outline:\s*(?:none|0)\b|\boutline-none\b/.test(code) || /focus-visible/.test(code)) return false
+  if (l.print) return false
+  if (/\bfocus:outline-none\b/.test(code)) return true
+  if (l.selector !== null) return FOCUSABLE_SELECTOR.test(l.selector)
+  if (/\b(?:tabIndex|tabindex)\s*=|\bhref\s*=|\brole=["'{](?:button|link|tab)/.test(code)) return true
+  return l.tag !== null && FOCUSABLE_TAG.test(l.tag)
+}
+
 /** Design rules broken by the added lines of a change's screen files. */
 export function designRuleHits(files: readonly ChangedFile[], policy: Pick<QualityPolicy, 'bannedPatterns'>): RuleHit[] {
   const hits: RuleHit[] = []
   for (const f of files) {
     if (!f.patch || !isUiPath(f.filename)) continue
     const { added, removed } = patchLines(f.patch)
-    for (const line of added) {
+    const hexesBefore = new Set(removed.flatMap((l) => [...l.matchAll(HEX_ALL)].map((m) => m[1]!.toLowerCase())))
+    for (const l of addedLinesOf(f.patch, f.filename)) {
       for (const r of LINE_RULES) {
         if (r.files && !r.files.test(f.filename)) continue
-        if (r.test(line, f.filename)) hits.push({ rule: r.rule, severity: r.severity, file: f.filename, line: cut(line), message: r.message })
+        if (r.rule === 'focus-outline-removed') {
+          if (removesFocusOutline(l)) hits.push({ rule: r.rule, severity: r.severity, file: f.filename, line: cut(l.raw), message: r.message })
+          continue
+        }
+        if (r.rule === 'hex-colour') {
+          // Comments and issue references are not colours, and a colour already on the line before is not new (help-her-take-photo #438).
+          const code = l.code.replace(ISSUE_REF, ' ')
+          const fresh = [...code.matchAll(HEX_ALL)].some((m) => !hexesBefore.has(m[1]!.toLowerCase()))
+          if (fresh && r.test(code, f.filename)) hits.push({ rule: r.rule, severity: r.severity, file: f.filename, line: cut(l.raw), message: r.message })
+          continue
+        }
+        if (r.test(l.code, f.filename)) hits.push({ rule: r.rule, severity: r.severity, file: f.filename, line: cut(l.raw), message: r.message })
       }
       for (const p of policy.bannedPatterns) {
-        if (line.toLowerCase().includes(p.toLowerCase())) {
-          hits.push({ rule: 'banned-text', severity: 'error', file: f.filename, line: cut(line), message: `Uses "${p}", which this app bans.` })
+        if (l.raw.toLowerCase().includes(p.toLowerCase())) {
+          hits.push({ rule: 'banned-text', severity: 'error', file: f.filename, line: cut(l.raw), message: `Uses "${p}", which this app bans.` })
         }
       }
     }

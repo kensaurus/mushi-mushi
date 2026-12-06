@@ -170,7 +170,7 @@ export const JUDGE_MAX_TOKENS = 8_000
 /** New reports read per watched merge for the changed-file signal. */
 const NEW_REPORTS_SCAN = 50
 
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, commit_sha, branch, repo_id, ci_infra, summary, merged_via_pr_number, merged_via_pr_url'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, commit_sha, branch, repo_id, ci_infra, summary, merged_via_pr_number, merged_via_pr_url, combined_into'
 const REVIEW_COLUMNS = 'fix_attempt_id, status, verdict, head_sha, reviewed_at, skip_reason, error'
 const REPORT_COLUMNS = 'id, status, source, summary, description, category, severity, component, reproduction_steps, stage2_analysis, environment'
 
@@ -192,6 +192,8 @@ interface AttemptRow {
   /** Set when its own PR closed and the change shipped inside this batch PR (fix-release-ship.ts). */
   merged_via_pr_number?: number | null
   merged_via_pr_url?: string | null
+  /** A member of a combined fix (ADR 0111): the lead that owns the pull request and its merge. */
+  combined_into?: string | null
 }
 
 interface ReviewRow {
@@ -880,7 +882,10 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
   if (!token) return
 
   const found: Array<{ signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null; notCaused?: CiAttribution }> = []
-  if (!has('ci_failed_on_merge')) {
+  // A member of a combined fix shares its lead's merge: CI on that merge and the files it changed are
+  // watched once, on the lead's row. A member watches only its own report (one merge, one signal).
+  const member = Boolean(attempt.combined_into)
+  if (!member && !has('ci_failed_on_merge')) {
     const checks = await (deps.listChecks ?? listCheckRunsWithOutput)(token, ref, merge.merge_sha)
     const ci = ciFailedOnMerge(checks ?? [], { now })
     if (ci.failed) {
@@ -913,7 +918,7 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
     return prFiles
   }
 
-  if (!has('new_report_in_changed_file')) {
+  if (!member && !has('new_report_in_changed_file')) {
     let q = db
       .from('reports')
       .select('id, custom_metadata, console_logs')
@@ -998,6 +1003,11 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
       await holdBatchRevert(ctx, { attempt, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence })
       continue
     }
+    // A combined fix (ADR 0111): its merge carries other findings' fixes, so a revert undoes them too.
+    if (member || (await hasMembers(db, attempt.id))) {
+      await holdTogetherRevert(ctx, { attempt, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence })
+      continue
+    }
     revertState = 'pr_opened'
     revertUrl = await tryRevert(ctx, { attempt, token, ref, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence, loadPrFiles })
   }
@@ -1058,6 +1068,33 @@ async function holdBatchRevert(
     detail: why,
     dedupe: `revert_held:${r.attempt.id}:${r.merge.merge_sha}`,
     payload: { signal: r.signal, shippedIn: n },
+  })
+}
+
+/** Does this fix carry other findings' fixes (it is the lead of a combined fix)? A failed read says yes: never revert blind. */
+async function hasMembers(db: SupabaseClient, attemptId: string): Promise<boolean> {
+  const { count, error } = await db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('combined_into', attemptId)
+  return error ? true : (count ?? 0) > 0
+}
+
+/** A regression on a combined fix: no revert PR, a person decides (needs_person). */
+async function holdTogetherRevert(
+  ctx: RunContext,
+  r: { attempt: AttemptRow; merge: MergedRow; regressionId: string; signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null },
+): Promise<void> {
+  const why = 'This fix was made together with other findings in one pull request, so reverting it would undo them too. Check it and revert by hand, or keep it.'
+  await setRevertState(ctx.db, r.regressionId, 'needs_person', null, {
+    detail: why,
+    evidence: { ...(r.evidence ?? {}), together: { lead: r.attempt.combined_into ?? r.attempt.id } },
+    rowDetail: `${r.detail ? `${r.detail.replace(/\.$/, '')}. ` : ''}Not reverted: ${why}`,
+  })
+  await insertVerifyEvent(ctx.db, { fixAttemptId: r.attempt.id, projectId: r.attempt.project_id }, {
+    kind: 'regressed',
+    status: 'pending',
+    label: 'Revert held: fixed together with others, needs a person',
+    detail: why,
+    dedupe: `revert_held:${r.attempt.id}:${r.merge.merge_sha}`,
+    payload: { signal: r.signal, together: r.attempt.combined_into ?? r.attempt.id },
   })
 }
 

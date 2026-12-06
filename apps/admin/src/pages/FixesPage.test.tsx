@@ -56,8 +56,6 @@ const mocks = vi.hoisted(() => ({
   dispatches: [] as unknown[],
   summary: null as Record<string, unknown> | null,
   pageSummary: null as string | null,
-  hideTableChrome: false,
-  hideFixesSnapshot: true,
   renderPosture: false,
   stats: null as Record<string, unknown> | null,
   pipeline: null as unknown,
@@ -91,19 +89,6 @@ vi.mock('../lib/track', () => ({ trackSelf: vi.fn() }))
 // The "How a fix starts" card (0 fixes) reads the dispatch preflight.
 vi.mock('../lib/useDispatchPreflight', () => ({
   useDispatchPreflight: () => ({ loading: false, ready: false, error: null, checks: [{ key: 'github', ready: false }], failing: [], reload: vi.fn(), repoUrl: null }),
-}))
-vi.mock('../lib/fixesModeUx', () => ({
-  useFixesUx: () => ({
-    isQuickstart: false,
-    isBeginner: false,
-    isAdvanced: !mocks.hideTableChrome,
-    compactTable: mocks.hideTableChrome,
-    plainBanner: mocks.hideTableChrome,
-    hideTableChrome: mocks.hideTableChrome,
-    hideFailureCategories: false,
-    hideSnapshotLinks: mocks.hideTableChrome,
-    hideFixesSnapshot: mocks.hideFixesSnapshot,
-  }),
 }))
 vi.mock('../components/PagePosture', () => ({
   PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children?: unknown }> }) => {
@@ -139,8 +124,6 @@ beforeEach(() => {
   mocks.dispatches = []
   mocks.summary = null
   mocks.pageSummary = null
-  mocks.hideTableChrome = false
-  mocks.hideFixesSnapshot = true
   mocks.renderPosture = false
   mocks.stats = null
   mocks.pipeline = null
@@ -197,14 +180,6 @@ async function render(url: string) {
     )
   })
   await flush()
-}
-
-/** The numeral on the quick-mode "In flight" card. */
-function inFlightCardValue(): string | undefined {
-  const label = [...document.querySelectorAll('div')].find(
-    (el) => el.children.length === 0 && el.textContent === 'In flight',
-  )
-  return label?.parentElement?.parentElement?.parentElement?.querySelector('.tabular-nums')?.textContent?.trim()
 }
 
 const EMPTY_SUMMARY = {
@@ -318,14 +293,12 @@ describe('FixesPage', () => {
     expect(mocks.pageSummary).toMatch(/^639 attempts · 1 in flight · \d+ stopped$/)
   })
 
-  it('a pending attempt is in flight in the tab title, the card and the filter', async () => {
+  it('a pending attempt is in flight in the tab title and the filter', async () => {
     mocks.fixes = [fix({ id: 'a', status: 'pending', report_fix_state: 'in_flight', retryable: false })]
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 1 }
     await render('/fixes')
     expect(mocks.pageSummary).toContain('1 in flight')
-    expect(inFlightCardValue()).toBe('1')
-    expect(document.body.textContent).toContain('queued or running')
     const segments = [...document.querySelectorAll('[aria-label="Filter fix attempts by status"] [role="radio"]')]
     expect(segments.find((b) => b.textContent?.startsWith('Running'))?.textContent).toBe('Running1')
     click(segments.find((b) => b.textContent?.startsWith('Running')))
@@ -347,11 +320,10 @@ describe('FixesPage', () => {
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
     await render('/fixes?status=inflight')
     expect(mocks.pageSummary).toContain('1 in flight')
-    expect(inFlightCardValue()).toBe('1')
     expect(document.body.textContent).toContain('Still running')
   })
 
-  it('a queued dispatch with no attempt yet counts in the title and the card', async () => {
+  it('a queued dispatch with no attempt yet counts in the title', async () => {
     mocks.fixes = [fix({ id: 'a', status: 'failed' })]
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
@@ -364,13 +336,10 @@ describe('FixesPage', () => {
     }]
     await render('/fixes')
     expect(mocks.pageSummary).toContain('1 in flight')
-    expect(inFlightCardValue()).toBe('1')
-    expect(document.body.textContent).toContain('queued or running')
   })
 
   it('the status line uses the same in-flight number as the tab title', async () => {
     mocks.renderPosture = true
-    mocks.hideFixesSnapshot = false
     mocks.fixes = [fix({ id: 'a', status: 'pending', report_fix_state: 'in_flight', retryable: false })]
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
@@ -380,7 +349,6 @@ describe('FixesPage', () => {
   })
 
   it('the All list does not call shipped or failed rows drafts', async () => {
-    mocks.hideTableChrome = true
     mocks.fixes = [
       fix({
         id: 'a',
@@ -659,7 +627,6 @@ describe('FixesPage', () => {
 
     it('a new app with no fixes shows how a fix starts and none of the machinery', async () => {
       mocks.renderPosture = true
-      mocks.hideFixesSnapshot = false
       mocks.fixes = []
       mocks.total = 0
       mocks.stats = { topPriority: 'no_github' }

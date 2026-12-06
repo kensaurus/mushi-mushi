@@ -4,7 +4,7 @@
  * URL params stay backward-compatible (`?tab=ask` still works).
  */
 
-import type { ExploreTabId } from '../components/explore/ExploreStatsTypes'
+import type { ExploreStats, ExploreTabId } from '../components/explore/ExploreStatsTypes'
 
 export type ExplorePrimaryTabId = 'overview' | 'understand' | 'map' | 'search' | 'index'
 
@@ -144,3 +144,9 @@ export const EXPLORE_MAP_VIEWS: Array<{ id: ExploreMapView; label: string }> = [
   { id: 'diagram', label: 'Diagram' },
   { id: 'heat', label: 'Heat' },
 ]
+
+/** A visit with no `?tab=`: Ask once the index can answer, else Summary — not the implicit Graph. */
+export function resolveExploreLandingTab(stats: ExploreStats): ExploreTabId {
+  if (stats.topPriority === 'ready' && stats.withEmbeddings > 0 && stats.indexedFiles > 0) return 'ask'
+  return 'overview'
+}

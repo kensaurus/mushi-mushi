@@ -113,9 +113,6 @@ export interface PageHeaderBarProps {
   helpExtra?: ReactNode
   /** Force-override help panel open state. Leave undefined for collapsed by default. */
   helpDefaultOpen?: boolean
-  /** When true, suppresses the subtitle line — use when the page renders its
-   *  own PageHero DAV strip below to avoid double-chrome stacking. */
-  withPageHero?: boolean
 }
 
 /**
@@ -140,7 +137,6 @@ export function PageHeaderBar({
   helpRelatedLinks,
   helpExtra,
   helpDefaultOpen,
-  withPageHero = false,
 }: PageHeaderBarProps) {
   const { pathname } = useLocation()
   const registerPageHelp = usePageHelpRegister()
@@ -188,7 +184,7 @@ export function PageHeaderBar({
   // told the eye where the page began.
   const subtitle = purpose?.trim()
     ? purpose
-    : description && !withPageHero && !hasHelp && !isDevFacingHint(description)
+    : description && !hasHelp && !isDevFacingHint(description)
       ? description
       : null
   return (

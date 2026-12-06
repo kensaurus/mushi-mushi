@@ -12,12 +12,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  advanced: false,
   loading: true,
   data: null as unknown,
 }))
 
-vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isAdvanced: state.advanced }) }))
 vi.mock('./ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSetupStatus', () => ({
   useSetupStatus: () => ({
@@ -34,7 +32,6 @@ import { DogfoodNarrativeBanner } from './DogfoodNarrativeBanner'
 const html = () => renderToStaticMarkup(<MemoryRouter><DogfoodNarrativeBanner /></MemoryRouter>)
 
 beforeEach(() => {
-  state.advanced = false
   state.loading = true
   state.data = null
 })
@@ -67,11 +64,6 @@ describe('DogfoodNarrativeBanner', () => {
   it('makes no "most bugs" claim from a single report', () => {
     state.loading = false
     state.data = { topComponents: [{ component: 'minimatch', count: 1, draftedFixes: 0, mergedFixes: 0 }] }
-    expect(html()).toBe('')
-  })
-
-  it('renders nothing in advanced mode, loading or not', () => {
-    state.advanced = true
     expect(html()).toBe('')
   })
 

@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/lib/navLabelContract.test.ts
  * PURPOSE: One page, one name. The sidebar label in NAV_REGISTRY is the
  *          contract; the page heading (`<PageHeaderBar title=…>` fallback)
- *          and every per-mode `title:` override in lib/copy.ts must match it.
+ *          and every `title:` override in lib/copy.ts must match it.
  *
  *          Console audit 2026-10-20 found the same page carrying three or
  *          four names (sidebar "Bugs", heading "Bugs to fix", tab "Reports").
@@ -171,38 +171,32 @@ function readPageHeadings(pageFile: string): PageHeadings | { skip: string } {
   return { file: pageFile, headings: headings as Heading[] }
 }
 
-// ── lib/copy.ts: per-mode `title:` overrides ────────────────────────────────
+// ── lib/copy.ts: `title:` overrides ─────────────────────────────────────────
 
 const copySource = read('lib/copy.ts')
 
 interface CopyTitle {
-  mode: string
   line: number
   title: string
 }
 
 /**
- * Every route-level `title:` under `'<path>': {` in each mode block of COPY.
- * Route keys sit at 4-space indent, their fields at 6 — `help.title` (8) is
- * ignored on purpose; it is the help heading, not the page heading.
+ * The route-level `title:` under `'<path>': {` in PAGE_COPY. Route keys sit
+ * at 2-space indent, their fields at 4 — `help.title` (6) is ignored on
+ * purpose; it is the help heading, not the page heading.
  */
 function copyTitlesFor(path: string): CopyTitle[] {
   const out: CopyTitle[] = []
-  const modeStarts = [...copySource.matchAll(/^  (quickstart|beginner|advanced): \{/gm)].map((m) => ({
-    mode: m[1],
-    index: m.index ?? 0,
-  }))
-  const key = `\n    '${path}': {`
+  const key = `\n  '${path}': {`
   let from = 0
   for (;;) {
     const start = copySource.indexOf(key, from)
     if (start === -1) break
-    const mode = [...modeStarts].reverse().find((m) => m.index < start)?.mode ?? '?'
     const block = blockAt(copySource, start + key.length - 1)
-    const title = block.match(/\n {6}title:\s*(?:'([^']*)'|"([^"]*)")/)
+    const title = block.match(/\n {4}title:\s*(?:'([^']*)'|"([^"]*)")/)
     if (title) {
       const line = copySource.slice(0, start + 1 + (title.index ?? 0)).split('\n').length + 1
-      out.push({ mode, line, title: title[1] ?? title[2] })
+      out.push({ line, title: title[1] ?? title[2] })
     }
     from = start + key.length
   }
@@ -254,6 +248,8 @@ describe('nav label contract: sidebar label = page heading = copy title', () => 
   it('reads at least the known sidebar routes', () => {
     expect(ROUTES.size).toBeGreaterThan(20)
     expect(CHECKABLE.length).toBeGreaterThan(20)
+    // The copy parser still finds route titles (a layout change would make it read none).
+    expect(copyTitlesFor('/inbox')).toHaveLength(1)
   })
 
   it.each(CHECKABLE.map((r) => [r.path, r] as const))('%s', (_path, r) => {
@@ -267,7 +263,7 @@ describe('nav label contract: sidebar label = page heading = copy title', () => 
     }
     for (const c of copyTitlesFor(r.path)) {
       if (c.title !== r.label) {
-        problems.push(`lib/copy.ts:${c.line} (${c.mode} '${r.path}'): title "${c.title}" but NAV_REGISTRY label is "${r.label}"`)
+        problems.push(`lib/copy.ts:${c.line} ('${r.path}'): title "${c.title}" but NAV_REGISTRY label is "${r.label}"`)
       }
     }
     expect(problems, problems.join('\n')).toEqual([])

@@ -45,18 +45,6 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../components/skills/SkillsRunningNow', () => ({ SkillsRunningNow: () => createElement('div', { 'data-testid': 'skills-running-now' }) }))
-vi.mock('../lib/skillsModeUx', () => ({
-  useSkillsUx: () => ({
-    isQuickstart: false,
-    isBeginner: false,
-    isAdvanced: true,
-    hideTabs: false,
-    plainBanner: false,
-    hideSkillsSnapshot: true,
-    hideEndpointReadout: true,
-  }),
-  resolveQuickSkillsTab: () => 'catalog',
-}))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))

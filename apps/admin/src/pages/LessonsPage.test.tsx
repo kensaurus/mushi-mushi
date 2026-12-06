@@ -37,7 +37,6 @@ vi.mock('../lib/usePageData', () => ({
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true, projectRole: mocks.role }) }))
-vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isQuickstart: false, isBeginner: false, isAdvanced: false }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: vi.fn() }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))

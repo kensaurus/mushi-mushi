@@ -97,7 +97,7 @@ describe('McpOverviewPanel', () => {
     host.remove()
   })
 
-  const render = (keys: McpKeyRow[] | null, extra: { hideEmptyEditors?: boolean; keyMixShown?: boolean } = {}) =>
+  const render = (keys: McpKeyRow[] | null, extra: { keyMixShown?: boolean } = {}) =>
     act(() => {
       root.render(
         createElement(
@@ -188,14 +188,8 @@ describe('McpOverviewPanel', () => {
     expect(host.querySelector('[data-testid="mcp-key-health"]')!.textContent).toContain('5 keys: 3 for editors')
   })
 
-  it('says no editor has called, leaving the one Connect button to the page header', () => {
-    render([key({ id: 'x' })])
-    expect(host.textContent).toContain('No editor has called Mushi Mushi from this app yet.')
-    expect(Array.from(host.querySelectorAll('a')).some((a) => a.textContent === 'Connect an editor')).toBe(false)
-  })
-
   it('drops the empty editors card when the page status already says it', () => {
-    render([key({ id: 'x' })], { hideEmptyEditors: true })
+    render([key({ id: 'x' })])
     expect(host.querySelector('[data-testid="mcp-connected-editors"]')).toBeNull()
     expect(host.textContent).not.toContain('No editor has called')
   })

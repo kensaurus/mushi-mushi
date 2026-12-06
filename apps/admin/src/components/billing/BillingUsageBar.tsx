@@ -3,19 +3,12 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Badge, Sparkline } from '../ui'
-import { SignalChip } from '../report-detail/ReportSurface'
+import { Sparkline } from '../ui'
 import { formatLlmCost, consoleDate } from '../../lib/format'
-import { CHIP_TONE, chipToneKeyOf } from '../../lib/chipTone'
 import { appUsageFacts } from '../../lib/billingView'
 import { formatSpendUsd } from '../../lib/costView'
 import { sdkHealthHref } from '../../lib/sdkHealth'
-import {
-  buildUsageForecast,
-  daysUntilPeriodReset,
-  formatPeriodResetLabel,
-  type PeriodCostInputs,
-} from '../../lib/billingUsageForecast'
+import { buildUsageForecast, type PeriodCostInputs } from '../../lib/billingUsageForecast'
 import type { BillingProject } from './types'
 
 export interface BillingUsageBarProps {
@@ -52,12 +45,6 @@ export interface BillingUsageBarProps {
    * but never a projected dollar bill.
    */
   complimentary?: boolean
-  /**
-   * The team meters at the top of Billing already draw the quota count, its
-   * bar, "% used" and the reset: skip them here, keep the forecast and any
-   * warning (review 2026-11-18: 24 / 3,000 and "1% used" each shown twice).
-   */
-  quotaInStrip?: boolean
   /** The app this card is for: its own counts say so. */
   appName?: string
   /** For the "check SDK health" link when the app sent nothing. */
@@ -74,27 +61,6 @@ interface UsageHeadline {
   chipLabel: string
   /** Long-form sentence under the bar. Plan-aware. `null` => suppress (no signal yet). */
   narrative: string | null
-}
-
-const USAGE_CHIP_TONE: Record<UsageTone, string> = {
-  ok: CHIP_TONE.ok,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-  muted: 'bg-surface-overlay text-fg-muted',
-}
-
-const USAGE_BAR_TONE: Record<UsageTone, string> = {
-  ok: 'bg-ok',
-  warn: 'bg-warn',
-  danger: 'bg-danger',
-  muted: 'bg-fg-faint/40',
-}
-
-const USAGE_NUMBER_TONE: Record<UsageTone, string> = {
-  ok: 'text-fg',
-  warn: 'text-warn',
-  danger: 'text-danger',
-  muted: 'text-fg',
 }
 
 /** ADR 0063: the project's own AI key runs its diagnoses, so the free cap never pauses them. */
@@ -267,7 +233,6 @@ export function BillingUsageBar({
   diagnosesUsed,
   diagnosesLimit,
   complimentary = false,
-  quotaInStrip = false,
   appName = 'This app',
   projectId,
 }: BillingUsageBarProps) {
@@ -276,15 +241,10 @@ export function BillingUsageBar({
   const reportWord = complimentary ? { title: 'Counted reports', noun: 'counted' } : { title: 'Billed reports', noun: 'billed' }
   const displayCount = usingDiagnoses ? (diagnosesUsed ?? 0) : usage.reports
   const displayLimit = usingDiagnoses ? diagnosesLimit : limitReports
-  const displayLabel = usingDiagnoses ? 'diagnoses this period' : 'reports this period'
 
   const headline = byokUncapped && usingDiagnoses
     ? BYOK_UNCAPPED_HEADLINE
     : buildUsageHeadline(displayCount, displayLimit, pct, overQuota, overageRate, tierId, usingDiagnoses)
-  const barTone = USAGE_BAR_TONE[headline.tone]
-  // Bar fill: clamp at 100% so the visual length stays sane, but the chip +
-  // narrative still report the *real* overage above the bar.
-  const barWidthPct = pct == null ? 0 : Math.min(100, Math.max(2, pct))
 
   const costInputs: PeriodCostInputs | null =
     !complimentary && usingDiagnoses && overageRateDiagnoses != null && overageRateDiagnoses > 0
@@ -303,13 +263,10 @@ export function BillingUsageBar({
     periodEnd,
     costInputs,
   )
-  const resetLabel = formatPeriodResetLabel(daysUntilPeriodReset(periodEnd))
   const seriesSummary = summariseUsageSeries(usageSeries)
-  const showQuota = !quotaInStrip
-  // With the meter above, a calm narrative ("Plenty of headroom") restates
-  // the 1% bar; only a warning stays.
-  const narrative =
-    showQuota || headline.tone === 'warn' || headline.tone === 'danger' ? headline.narrative : null
+  // The team meters draw the quota above this card, so a calm narrative ("Plenty of
+  // headroom") would restate them; only a warning stays.
+  const narrative = headline.tone === 'warn' || headline.tone === 'danger' ? headline.narrative : null
   const worstTone =
     headline.tone === 'danger' || forecast?.tone === 'danger'
       ? 'danger'
@@ -317,7 +274,7 @@ export function BillingUsageBar({
         ? 'warn'
         : 'muted'
   const forecastLine = [narrative, forecast?.label, forecast?.projectedCostLabel].filter(Boolean).join(' · ')
-  const appFacts = appUsageFacts(usage, llmCostUsd, formatSpendUsd, { includeFixes: !quotaInStrip })
+  const appFacts = appUsageFacts(usage, llmCostUsd, formatSpendUsd, { includeFixes: false })
 
   return (
     <section
@@ -325,68 +282,6 @@ export function BillingUsageBar({
       aria-label={`Quota usage: ${headline.chipLabel}${pct != null ? ` (${pct}%)` : ''}`}
       data-quota-tone={headline.tone}
     >
-      {/* Headline row — the count + severity chip are now the focal point of
-          the card. Tabular-nums keeps the digits aligned across re-renders.
-          Skipped when the team meters above already draw it. */}
-      {showQuota && (
-      <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className={`text-base font-semibold tabular-nums ${USAGE_NUMBER_TONE[headline.tone]}`}>
-              {displayCount.toLocaleString()}
-            </span>
-            {displayLimit != null ? (
-              <span className="text-xs text-fg-muted tabular-nums">
-                / {displayLimit.toLocaleString()}
-              </span>
-            ) : (
-              <span className="text-xs text-fg-faint">unlimited</span>
-            )}
-            <SignalChip tone="neutral" className="tabular-nums">
-              {displayLabel}
-            </SignalChip>
-          </div>
-        </div>
-        <Badge tone={chipToneKeyOf(USAGE_CHIP_TONE[headline.tone])} title={headline.narrative ?? undefined}>
-          {/* Tone glyph — small visual anchor so the chip reads at a squint
-              even when colour is missing (high-contrast mode, colour-blind). */}
-          <span aria-hidden="true" className="mr-1 leading-none">
-            {headline.tone === 'danger' ? '●' : headline.tone === 'warn' ? '▲' : headline.tone === 'muted' ? '∞' : '○'}
-          </span>
-          {headline.chipLabel}
-          {pct != null && headline.chipLabel !== `${pct}% used` && (
-            <span className="ml-1 opacity-80 tabular-nums">{pct}%</span>
-          )}
-        </Badge>
-      </div>
-      )}
-
-      {showQuota && displayLimit != null && (
-        <div
-          className="relative h-2.5 bg-surface-overlay rounded-sm overflow-hidden"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.min(100, pct ?? 0)}
-          aria-valuetext={`${pct ?? 0}% of monthly quota used`}
-        >
-          <div
-            className={`h-full ${barTone} motion-safe:transition-[width] duration-500`}
-            style={{ width: `${barWidthPct}%` }}
-          />
-          {/* 80% milestone tick — gives the eye something to land on between
-              "comfortable" and "you should look at this". Hidden when over quota
-              so the danger bar reads as a single saturated block. */}
-          {headline.tone !== 'danger' && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0 bottom-0 w-px bg-edge-subtle/80"
-              style={{ left: '80%' }}
-            />
-          )}
-        </div>
-      )}
-
       {/* One sans line that wraps: the forecast used to be a monospace chip
           in a grey box, cut to "at th…" at 390 (review 2026-11-18). */}
       {forecastLine && (
@@ -398,10 +293,6 @@ export function BillingUsageBar({
         >
           {forecastLine}
         </p>
-      )}
-
-      {showQuota && resetLabel && (
-        <p className="text-2xs text-fg-muted tabular-nums">{resetLabel}</p>
       )}
 
       {/* 30-day reports trend — sits between the period headline and the

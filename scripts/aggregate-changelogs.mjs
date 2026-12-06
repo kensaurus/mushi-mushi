@@ -36,6 +36,7 @@
 import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { latestToday, whatsNewDateProblems } from './whats-new-dates.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -43,6 +44,8 @@ const PACKAGES_DIR = join(ROOT, 'packages')
 const CHANGESETS_DIR = join(ROOT, '.changeset')
 const OUT_MD = join(ROOT, 'docs/CHANGELOG.md')
 const OUT_JSON = join(ROOT, 'apps', 'docs', 'data', 'changelog.json')
+// The console's What's new feed: --check also fails on a date after today or out of order.
+const WHATS_NEW = join(ROOT, 'apps', 'admin', 'public', 'changelog.json')
 
 const checkMode = process.argv.includes('--check')
 
@@ -359,6 +362,12 @@ async function main() {
     ])
     if (existingMd !== md || existingJson !== json) {
       console.error('::error::CHANGELOG drift detected. Run `pnpm changelog:aggregate` and commit the result.')
+      process.exit(1)
+    }
+    const whatsNew = JSON.parse(await readFile(WHATS_NEW, 'utf8'))
+    const dateProblems = whatsNewDateProblems(whatsNew.entries ?? [], latestToday())
+    if (dateProblems.length > 0) {
+      for (const p of dateProblems) console.error(`::error file=apps/admin/public/changelog.json::What's new ${p}`)
       process.exit(1)
     }
     console.log(`changelog: ${releases.length} release(s) in sync`)

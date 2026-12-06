@@ -43,7 +43,6 @@ vi.mock('../lib/useSetupStatus', () => ({
   },
 }))
 vi.mock('../lib/useNavCounts', () => ({ useNavCounts: () => state.work }))
-vi.mock('../lib/mode', () => ({ useAdminMode: () => ({ isQuickstart: true, isBeginner: false, isAdvanced: false }) }))
 vi.mock('./ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSendTestReport', () => ({ useSendTestReport: () => vi.fn() }))
 

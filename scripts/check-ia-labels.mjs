@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * FILE: scripts/check-ia-labels.mjs
- * PURPOSE: Fail CI when Quickstart copy uses jargon blocked by the IA voice guide.
+ * PURPOSE: Fail CI when page copy uses jargon blocked by the IA voice guide.
+ *          (It read the Quickstart block until that mode's copy was removed, 2026-12.)
  *
  * USAGE: node scripts/check-ia-labels.mjs
  */
@@ -16,16 +17,16 @@ const COPY_TS = resolve(ROOT, 'apps/admin/src/lib/copy.ts')
 
 const src = readFileSync(COPY_TS, 'utf8')
 
-const quickstartStart = src.indexOf('quickstart: {')
-const beginnerStart = src.indexOf('beginner: {', quickstartStart)
-if (quickstartStart < 0 || beginnerStart < 0) {
-  console.error('check-ia-labels: could not locate quickstart block in copy.ts')
+const start = src.indexOf('const PAGE_COPY')
+const end = src.indexOf('\n}\n', start)
+if (start < 0 || end < 0) {
+  console.error('check-ia-labels: could not locate PAGE_COPY in copy.ts')
   process.exit(1)
 }
 
-const quickstartBlock = src.slice(quickstartStart, beginnerStart)
+const pageCopy = src.slice(start, end)
 
-/** Whole-word jargon forbidden in Quickstart-facing copy (IA plan §7). */
+/** Whole-word jargon forbidden in page copy (IA plan §7). */
 const FORBIDDEN = [
   { term: 'PDCA', re: /\bPDCA\b/g },
   { term: 'DLQ', re: /\bDLQ\b/gi },
@@ -35,27 +36,29 @@ const FORBIDDEN = [
 
 const ALLOWLIST = [
   '/mcp', // route keys may reference the path
-  'Agent help', // approved quickstart alias
+  'Agent help', // approved alias
+  // Names the Activity log's "MCP calls" tab verbatim (AuditPage); renaming the tab is its own decision.
+  'MCP calls lists tool calls',
 ]
 
 const hits = []
 
 for (const { term, re } of FORBIDDEN) {
-  for (const match of quickstartBlock.matchAll(re)) {
-    const lineStart = quickstartBlock.lastIndexOf('\n', match.index) + 1
-    const lineEnd = quickstartBlock.indexOf('\n', match.index)
-    const line = quickstartBlock.slice(lineStart, lineEnd === -1 ? undefined : lineEnd)
+  for (const match of pageCopy.matchAll(re)) {
+    const lineStart = pageCopy.lastIndexOf('\n', match.index) + 1
+    const lineEnd = pageCopy.indexOf('\n', match.index)
+    const line = pageCopy.slice(lineStart, lineEnd === -1 ? undefined : lineEnd)
     if (ALLOWLIST.some((allowed) => line.includes(allowed))) continue
     hits.push({ term, line: line.trim().slice(0, 120) })
   }
 }
 
 if (hits.length > 0) {
-  console.error('check-ia-labels: FAILED — Quickstart copy contains blocked jargon\n')
+  console.error('check-ia-labels: FAILED — page copy contains blocked jargon\n')
   for (const h of hits) {
     console.error(`  • [${h.term}] ${h.line}`)
   }
   process.exit(1)
 }
 
-console.log('check-ia-labels: OK (quickstart block clean)')
+console.log('check-ia-labels: OK (page copy clean)')

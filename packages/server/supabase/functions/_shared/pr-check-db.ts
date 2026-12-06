@@ -260,9 +260,13 @@ async function fixOfPr(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 
 }
 
 /** Is a worker of this app online that serves branches in its sandbox? */
-async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
-  const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
-  const hostIds = [...new Set(((lanes ?? []) as Array<{ host_id: string }>).map((l) => l.host_id))]
+export async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
+  const { data: lanes } = await db.from('work_lanes').select('host_id, paused, drain, stop_at').eq('project_id', projectId).limit(50)
+  // A lane that is paused, draining or past its stop time takes no capture, even while its
+  // computer still says hello (yen-yen 2026-12-06: stop_at 04:00, three captures timed out).
+  const runnable = ((lanes ?? []) as Array<{ host_id: string; paused?: boolean | null; drain?: boolean | null; stop_at?: string | null }>)
+    .filter((l) => !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))
+  const hostIds = [...new Set(runnable.map((l) => l.host_id))]
   if (hostIds.length === 0) return false
   const since = new Date(now.getTime() - 10 * 60_000).toISOString()
   const { data: hosts } = await db.from('work_hosts').select('id, takes').in('id', hostIds).is('revoked_at', null).gte('last_heartbeat_at', since)
@@ -359,13 +363,14 @@ async function ruleItemsFor(
   db: SupabaseClient,
   row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'>,
   files: readonly PrCheckFile[],
-): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'>> {
-  const [migrationSafety, tests, api] = await Promise.all([
+): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'>> {
+  const [migrationSafety, tests, api, rulesAdvisory] = await Promise.all([
     releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_rules_advisory').catch(() => false),
   ])
-  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'> = { migrationSafety }
+  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'> = { migrationSafety, rulesAdvisory }
   if (tests) out.testWeakening = { agentPr: (await fixOfPr(db, row).catch(() => null)) !== null }
   if (api) out.apiContract = await apiContractFor(db, row, files)
   return out

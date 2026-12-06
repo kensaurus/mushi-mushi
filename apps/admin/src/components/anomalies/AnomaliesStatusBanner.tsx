@@ -25,24 +25,20 @@ interface Props {
   onTab?: (tab: AnomaliesTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
-export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false }: Props) {
+export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing }: Props) {
   const copy = usePageCopy('/anomalies')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
   const pid = stats.projectId
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Metric alerts are per app — choose one in the header.'
-            : 'Pick a project to ingest metrics and run spike detection.'
+          'Metric alerts are per app — choose one in the header.'
         }
         action={
           <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
@@ -57,9 +53,7 @@ export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing, pla
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${n} metric spike${n === 1 ? '' : 's'} need review`
-            : `${n} metric spike${n === 1 ? '' : 's'} on ${projectLabel}${stats.releaseRegressionOpen > 0 ? ' · possible release regression' : ''}`
+          `${n} metric spike${n === 1 ? '' : 's'} need review`
         }
         subtitle={stats.topPriorityLabel ?? anomaliesCriticalHint(n)}
         action={
@@ -123,7 +117,7 @@ export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing, pla
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No metric data yet' : `No metric data on ${projectLabel}`}
+        title={'No metric data yet'}
         subtitle={stats.topPriorityLabel ?? anomaliesNoMetricsHint()}
         action={
           stats.topPriorityTo ? (
@@ -156,7 +150,7 @@ export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing, pla
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Metrics look normal' : `Metrics look normal on ${projectLabel}`}
+      title={'Metrics look normal'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

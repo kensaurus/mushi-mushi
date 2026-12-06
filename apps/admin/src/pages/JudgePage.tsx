@@ -5,16 +5,7 @@ import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { usePublishPageContext } from '../lib/pageContext'
-import {
-  EmptyState,
-  Btn,
-  Section,
-  RelativeTime,
-  Tooltip,
-  ResultChip,
-  type ResultChipTone,
-  DisclosurePanel,
-  SegmentedControl, } from '../components/ui'
+import { EmptyState, Btn, Section, RelativeTime, Tooltip, ResultChip, type ResultChipTone, SegmentedControl } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { JudgeStatusBanner, isJudgeStatusBannerCritical } from '../components/judge/JudgeStatusBanner'
@@ -47,11 +38,7 @@ import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
-import { useJudgeUx, resolveQuickJudgeTab } from '../lib/judgeModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { HeroJudgeScale } from '../components/illustrations/HeroIllustrations'
-import { PageHero } from '../components/PageHero'
-import { useNextBestAction } from '../lib/useNextBestAction'
 import { ChartActionsMenu } from '../components/ChartActionsMenu'
 import { ChartAnnotations } from '../components/charts/ChartAnnotations'
 import type { ChartEvent } from '../lib/apiSchemas'
@@ -325,17 +312,6 @@ export function JudgePage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/judge')
-  const ux = useJudgeUx()
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart,
-    ready: !statsLoading,
-    tabParam: tabParam,
-    activeTab: activeTab,
-    quickTab: resolveQuickJudgeTab(stats),
-    setActiveTab: setActiveTab,
-  })
   const setSort = useCallback(
     (next: 'recent' | 'score_asc') => {
       setSearchParams((prev) => {
@@ -491,19 +467,6 @@ export function JudgePage() {
         ],
   })
 
-  // From the stats route, over every evaluation: the list below is filtered
-  // and paged, so it is not a sample of anything.
-  const disagreementRate = stats.disagreementRatePct != null ? stats.disagreementRatePct / 100 : null
-  // Age only matters while something is waiting to be graded; otherwise the
-  // "re-check" nudge asks for a run that evaluates nothing.
-  const staleHoursAgo = stats.ungradedReports > 0 ? stats.staleHours : null
-  const heroAction = useNextBestAction({
-    scope: 'judge',
-    disagreementRate,
-    sampledCount: stats.totalEvaluations,
-    staleHoursAgo,
-  })
-
   const tabOptions = useMemo(
     () =>
       JUDGE_TABS.map((t) => ({
@@ -541,30 +504,12 @@ export function JudgePage() {
   if (error) return <PageLoadError error={error} resource={merged.failedLabel ?? 'judge data'} onRetry={loadAll} />
 
   const latest = weeks[0]
-  const previous = weeks[1]
-  const drift =
-    latest && previous && previous.avg_score > 0
-      ? (previous.avg_score - latest.avg_score) / previous.avg_score
-      : 0
-
-  const totalEvals = weeks.reduce((s, w) => s + w.eval_count, 0)
   const drawTrend = canDrawTrend(weeks.length)
   const trendValues = [...weeks].reverse().map((w) => w.avg_score)
   // Wave T.4.7b: each weekly bucket's `week_start`, aligned with `trendValues`, so brushing the
   // sparkline emits concrete fromIso/toIso bounds and the annotations get their window. (This
   // read a `week` field the API never sends, so the annotations never drew; found by e2e.)
   const trendTimestamps = [...weeks].reverse().map((w) => w.week_start ?? '')
-
-  const overallScore = latest?.avg_score
-  const heroSeverity: 'ok' | 'warn' | 'crit' | 'neutral' =
-    overallScore == null
-      ? 'neutral'
-      : overallScore >= 0.8
-        ? 'ok'
-        : overallScore >= 0.6
-          ? 'warn'
-          : 'crit'
-  const lastEval = evals[0]
 
   const trendPanel = (
     <>
@@ -731,7 +676,6 @@ export function JudgePage() {
       <PageHeaderBar
         title={copy?.title ?? 'Triage grading'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-        withPageHero={!ux.hideOverviewChrome}
 
         helpTitle={copy?.help?.title ?? 'About triage grading'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? "A second LLM that grades the classifier's output on every report — accuracy, severity, component, and reproduction quality. Scores feed both the weekly aggregate and the per-prompt leaderboard."}
@@ -767,17 +711,15 @@ export function JudgePage() {
 
       {/* Tabs sit under the title, above what they switch (2026-11-18 sweep:
           they were below the overview, so they read as part of it). */}
-      {!ux.hideTabs && (
       <SegmentedControl<JudgeTabId> appearance="tabs"
-        size="sm"
-        ariaLabel="Judge sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-        // Compact like every other sub-tab strip: the flex-column page stack stretched it.
-        className="self-start"
-      />
-      )}
+      size="sm"
+      ariaLabel="Judge sections"
+      value={activeTab}
+      options={tabOptions}
+      onChange={setActiveTab}
+      // Compact like every other sub-tab strip: the flex-column page stack stretched it.
+      className="self-start"
+    />
 
       {/* Once grades exist the page leads with one status sentence and its
           "See disagreements" action; the banner and the pipeline guide are
@@ -795,7 +737,6 @@ export function JudgePage() {
                   refreshing={statsValidating || evalsQuery.isValidating || weeksQuery.isValidating}
                   onRunJudge={() => setRunConfirmOpen(true)}
                   running={running}
-                  plainBanner={ux.plainBanner}
                 />
               ),
             },
@@ -805,7 +746,6 @@ export function JudgePage() {
             },
             {
               priority: POSTURE_PRIORITY.heroOrSnapshot,
-              show: !ux.hideJudgeSnapshot,
               children: (
                 <JudgeSnapshotStrip
                   stats={stats}
@@ -818,7 +758,7 @@ export function JudgePage() {
           ]}
         />
       ) : (
-        !ux.hideJudgeSnapshot && (
+        (
           <JudgeSnapshotStrip
             stats={stats}
             statsFetchedAt={statsFetchedAt}
@@ -840,57 +780,6 @@ export function JudgePage() {
           onChanged={loadAll}
         />
       ) : null}
-
-      {/* The score summary repeats the banner and snapshot, so it stays closed until asked for. */}
-      {activeTab === 'overview' && !ux.hideOverviewChrome && (
-        <DisclosurePanel title="Score summary: decide, act, verify">
-      <PageHero
-        scope="judge"
-        title={copy?.title ?? 'Triage grading'}
-        kicker="Independent grading"
-        decide={{
-          label: overallScore == null ? 'No evaluations yet' : `Overall score ${Math.round(overallScore * 100)}%`,
-          metric: overallScore == null ? '—' : `${Math.round(overallScore * 100)}%`,
-          summary: overallScore == null
-            ? 'Run a judge batch to populate scores. Fresh runs every Mon/Thu are recommended.'
-            : drift >= 0.05
-              ? `Down ${(drift * 100).toFixed(1)}% week-over-week — investigate before shipping prompt changes.`
-              : `Stable across ${totalEvals} evaluations over ${weeks.length} weeks.`,
-          severity: heroSeverity,
-          anchor: 'judge:decide',
-          evidence: overallScore != null ? {
-            kind: 'metric-breakdown',
-            items: [
-              { label: 'Avg score', value: `${Math.round(overallScore * 100)}%`, tone: overallScore >= 0.8 ? 'ok' : overallScore >= 0.6 ? 'warn' : 'crit' },
-              { label: 'Evaluations', value: totalEvals, tone: 'neutral' },
-              { label: 'Weeks tracked', value: weeks.length, tone: 'neutral' },
-              ...(disagreementRate != null ? [{ label: 'Disagreement', value: `${(disagreementRate * 100).toFixed(1)}%`, tone: disagreementRate > 0.2 ? 'warn' as const : 'ok' as const }] : []),
-            ],
-          } : undefined,
-        }}
-        act={heroAction}
-        actAnchor="judge:act"
-        actEvidence={heroAction ? { kind: 'rule-trace', why: heroAction.reason ?? heroAction.title, threshold: drift >= 0.05 ? `drift ${(drift * 100).toFixed(1)}%` : undefined } : undefined}
-        verify={{
-          label: lastEval ? `Last eval · ${lastEval.judge_model ?? 'model'}` : 'Awaiting first eval',
-          detail: lastEval
-            ? `${lastEval.id.slice(0, 8)} · ${new Date(lastEval.created_at).toISOString().slice(0, 16).replace('T', ' ')}`
-            : '—',
-          to: lastEval ? `/reports/${lastEval.report_id}` : '/reports',
-          secondaryTo: '/prompt-lab',
-          secondaryLabel: 'Open AI prompts',
-          anchor: 'judge:verify',
-          evidence: lastEval ? {
-            kind: 'last-event',
-            at: lastEval.created_at,
-            by: lastEval.judge_model ?? 'judge',
-            payloadSummary: `eval ${lastEval.id.slice(0, 8)} · ${lastEval.classification_agreed === false ? 'disagreement' : 'agreement'}`,
-            status: lastEval.classification_agreed === false ? 'warn' : 'ok',
-          } : undefined,
-        }}
-      />
-        </DisclosurePanel>
-      )}
 
       {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
       {activeTab === 'overview' && (

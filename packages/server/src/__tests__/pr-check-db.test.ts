@@ -34,6 +34,9 @@ vi.mock('../../supabase/functions/_shared/screen-pair-db.ts', async (importOrigi
 const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, recheckPrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
 type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
 
+const { resetRolloutCache } = await import('../../supabase/functions/_shared/rollout.ts')
+/** Release flag stages for one test: the DDL rule a real hold, so an override has something to carry. */
+const RULES_HOLD = { pr_check_rules_advisory: 'off' }
 const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
@@ -56,7 +59,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -68,7 +71,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
       return { data: [{ project_id: 'p1', created_at: '2026-01-01' }] }
     }
     if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', pr_check_mode: opts.mode ?? 'block', screens_floor: 6, quality_score_drop: 2, screens_serve_command: opts.serve ?? null, release_ring: opts.ring ?? 1 } }
-    if (q.table === 'release_flags') return { data: [] }
+    if (q.table === 'release_flags') return { data: Object.entries(opts.stages ?? {}).map(([name, stage]) => ({ name, stage })) }
     if (q.table === 'security_check_runs') return opts.securityError ? { data: null, error: { message: 'read failed' } } : { data: opts.securityRun ?? null }
     if (q.table === 'gate_runs') return { data: opts.gateRuns ?? [] }
     if (q.table === 'gate_findings') return { data: opts.gateFindings?.[String(q.filters.find((f) => f.args[0] === 'gate_run_id')?.args[1])] ?? [] }
@@ -90,8 +93,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
-    if (q.table === 'work_lanes') return { data: [] }
-    if (q.table === 'work_hosts') return { data: [] }
+    if (q.table === 'work_lanes') return { data: opts.lanes ?? [] }
+    if (q.table === 'work_hosts') return { data: opts.hosts ?? [] }
     if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
     if (q.table === 'ux_runs') return { data: [] }
     return { data: null }
@@ -102,6 +105,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
 const deps = (gh: Github) => ({ gh, detailsUrl: (p: string, c: string) => `https://mushi.example/fixes?view=prs&project=${p}#mushi-check-${c}`, now: NOW })
 
 beforeEach(() => {
+  resetRolloutCache()
   pairStub.pair = null
   queued.result = { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true }
   queued.calls = []
@@ -228,6 +232,22 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'waiting', outcome: 'not_checked', screens_run_id: 'run-1', ui_touched: true })
     expect(calls.at(-1)!.body).toMatchObject({ status: 'in_progress' })
     expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Waiting for a worker of this app that serves branches')
+  })
+
+  // yen-yen 2026-12-06: the lane's stop time passed, its computer still said hello, and three
+  // captures waited 3 hours for a worker that would never take them.
+  it('a computer that still says hello but whose lane is stopped, paused or draining is not a worker capturing', async () => {
+    const files = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
+    const hosts = [{ id: 'h1', takes: ['screens_branch'] }]
+    const title = (calls: Array<{ body?: Record<string, unknown> }>) => String((calls.at(-1)!.body!.output as { title: string }).title)
+    for (const lane of [{ stop_at: '2026-12-01T00:00:00Z' }, { paused: true }, { drain: true }]) {
+      const g = fakeGithub({ files })
+      await startPrCheck(fakeDb({ serve: 'npm run dev', lanes: [{ host_id: 'h1', paused: false, drain: false, stop_at: null, ...lane }], hosts }).db, deps(g.gh), ev)
+      expect(title(g.calls)).toContain('Waiting for a worker of this app that serves branches')
+    }
+    const live = fakeGithub({ files })
+    await startPrCheck(fakeDb({ serve: 'npm run dev', lanes: [{ host_id: 'h1', paused: false, drain: false, stop_at: '2099-01-01T00:00:00Z' }], hosts }).db, deps(live.gh), ev)
+    expect(title(live.calls)).toContain('A worker of this app is capturing')
   })
 
   it("a Mushi fix's PR shares its fix's capture: one worker run per head, never two", async () => {
@@ -438,7 +458,7 @@ describe('an override carries to a new head with the same flagged lines', () => 
   }]
   /** The overridden earlier head: checked as the PR first looked, then a person's override. */
   async function overriddenHead(stmt: string) {
-    const d = fakeDb()
+    const d = fakeDb({ stages: RULES_HOLD })
     const [row] = await startPrCheck(d.db, deps(fakeGithub({ files: ddl(0, stmt) }).gh), { ...ev, headSha: OLD })
     expect(row).toMatchObject({ outcome: 'hold' })
     return { head_sha: OLD, checks: row!.checks, override_by: 'u1', override_reason: 'Scoped to this app, checked by hand', overridden_at: '2026-12-05T07:00:00Z' }
@@ -446,7 +466,7 @@ describe('an override carries to a new head with the same flagged lines', () => 
 
   it('same rule, file and line text after a main refresh (line moved): carried, with the reason shown', async () => {
     const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0 })
+    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
     const { gh, calls } = fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
@@ -464,7 +484,7 @@ describe('an override carries to a new head with the same flagged lines', () => 
 
   it('one changed flagged line: held again', async () => {
     const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0 })
+    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
     const { gh, calls } = fakeGithub({ files: ddl(0, 'drop table if exists ${o};') })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
@@ -476,7 +496,7 @@ describe('an override carries to a new head with the same flagged lines', () => 
   // branch's files; the check reads base_ref...head, so only the PR's lines are compared.
   it("a refresh merge from main: main's files never enter, the overridden lines carry", async () => {
     const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0 })
+    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
     const { gh, calls, ranges } = fakeGithub()
     const prFiles = ddl(4, 'drop policy if exists ${o} on public.t;')
     const mainFiles = [{ filename: 'supabase/migrations/20261207_main_only.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+drop table if exists public.audit_old;' }]

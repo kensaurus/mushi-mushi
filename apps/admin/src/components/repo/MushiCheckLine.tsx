@@ -12,6 +12,7 @@
 import { useState } from 'react'
 import { Badge, Btn, Input } from '../ui'
 import {
+  isMushiCheckNote,
   mushiCheckState,
   overrideMushiCheck,
   recheckMushiCheck,
@@ -65,17 +66,22 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
   }
 
   const s = mushiCheckState(check, mode)
-  const hits = check.checks.flatMap((c) => c.hits ?? [])
+  // A Note (a rule still being measured) lists its findings apart, under its own word: never a hold.
+  const hits = check.checks.filter((c) => !isMushiCheckNote(c)).flatMap((c) => c.hits ?? [])
+  const noteHits = check.checks.filter(isMushiCheckNote).flatMap((c) => c.hits ?? [])
   const facts = check.checks.flatMap((c) => c.facts ?? [])
-  const canOverride = !check.override && !check.stale && check.outcome !== 'pass'
+  const shown = hits.length + facts.length + noteHits.length
+  const canOverride = !check.override && !check.stale && check.outcome !== 'pass' && s.word !== 'OK'
   return (
     <div id={`mushi-check-${check.id}`} className="flex flex-col gap-1 text-2xs" data-testid="mushi-check">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={s.tone}>Mushi check: {s.word}</Badge>
         <span className="min-w-0 flex-1 text-fg-secondary wrap-break-word" data-testid="mushi-check-line">{s.line}</span>
-        {hits.length + facts.length > 0 && (
+        {shown > 0 && (
           <Btn size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
-            {showHits ? 'Hide the problems' : `Show the problems (${hits.length + facts.length})`}
+            {hits.length + facts.length === 0
+              ? showHits ? 'Hide the notes' : `Show the notes (${noteHits.length})`
+              : showHits ? 'Hide the problems' : `Show the problems (${shown})`}
           </Btn>
         )}
         <Btn size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
@@ -112,6 +118,20 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
             </li>
           ))}
         </ul>
+      )}
+      {showHits && noteHits.length > 0 && (
+        <div className="text-fg-secondary" data-testid="mushi-check-notes">
+          <p>
+            <Badge tone="neutral">Note</Badge> Shown and counted, never a hold, while these rules are measured.
+          </p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {noteHits.slice(0, 40).map((h, i) => (
+              <li key={`${h.file}:${h.line}:${i}`}>
+                <code className="text-fg">{h.file}:{h.line}</code> {h.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {check.postError && (
         <p className="text-warn" data-testid="mushi-check-post-error">

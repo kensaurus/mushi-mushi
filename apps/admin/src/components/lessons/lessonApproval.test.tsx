@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LessonRuleRows, lessonWaitsForApproval } from './LessonRuleRows'
 import { lessonsWaitingTitle } from './LessonsStatusBanner'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from './LessonsStatsTypes'
-import { resolveQuickLessonsTab } from '../../lib/lessonsModeUx'
+import { resolveLessonsLandingTab } from '../../lib/lessonsView'
 import { LessonApproveBar } from './LessonApproveBar'
 import { approveManyResultLines } from './lessonApproveMany'
 
@@ -92,9 +92,9 @@ describe('a lesson waiting for approval', () => {
     expect(lessonsWaitingTitle(3, false)).toBe('3 lessons are waiting for an owner or admin to approve them before agents can use them.')
   })
 
-  it('quick mode opens the lessons tab when lessons wait', () => {
+  it('a visit opens the lessons tab when lessons wait', () => {
     const stats: LessonsStats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, waitingApproval: 2, topPriority: 'lessons_waiting' }
-    expect(resolveQuickLessonsTab(stats)).toBe('lessons')
+    expect(resolveLessonsLandingTab(stats)).toBe('lessons')
   })
 })
 

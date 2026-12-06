@@ -86,6 +86,22 @@ const TONE_LABEL: Record<ChangelogHighlight['tone'], string> = {
   note: 'Note',
 }
 
+/** @internal Exported for unit tests. Unread entries for a feed sorted newest first. */
+export function unreadOf(entries: ReadonlyArray<{ date: string }>, lastSeen: string | null): { hasUnread: boolean; unreadCount: number } {
+  const newest = entries[0]?.date ?? null
+  const hasUnread = Boolean(newest && (!lastSeen || newest > lastSeen))
+  return { hasUnread, unreadCount: hasUnread ? entries.filter((e) => !lastSeen || e.date > lastSeen).length : 0 }
+}
+
+/**
+ * @internal Exported for unit tests. The last-seen date to keep once the feed has loaded. One
+ * later than the newest entry was stored while the feed carried future dates (fixed 2026-12-06);
+ * it is brought back to the newest entry, or the next releases would never show as unread.
+ */
+export function settledLastSeen(lastSeen: string | null, newest: string | null): string | null {
+  return lastSeen && newest && lastSeen > newest ? newest : lastSeen
+}
+
 export function useWhatsNew() {
   const [entries, setEntries] = useState<ChangelogEntry[]>([])
   const [lastSeen, setLastSeen] = useState<string | null>(() => readLastSeen())
@@ -110,6 +126,13 @@ export function useWhatsNew() {
         // appended to in publish order instead of prepended.
         const sorted = [...j.entries].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
         setEntries(sorted)
+        const newest = sorted[0]?.date ?? null
+        const stored = readLastSeen()
+        const settled = settledLastSeen(stored, newest)
+        if (settled && settled !== stored) {
+          writeLastSeen(settled)
+          setLastSeen(settled)
+        }
       })
       .catch(() => {
         // Changelog is purely informational — a failed fetch shouldn't
@@ -119,9 +142,8 @@ export function useWhatsNew() {
   }, [])
 
   const newest = entries[0]?.date ?? null
-  const hasUnread = Boolean(newest && (!lastSeen || newest > lastSeen))
   // Entries newer than the last one seen: the version popover says "What's new · 3 unread".
-  const unreadCount = hasUnread ? entries.filter((e) => !lastSeen || e.date > lastSeen).length : 0
+  const { hasUnread, unreadCount } = unreadOf(entries, lastSeen)
 
   const openPanel = useCallback(() => {
     setOpen(true)

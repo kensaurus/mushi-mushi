@@ -24,13 +24,12 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadQualityPolicy } from '../../_shared/quality-gate-db.ts'
-import { checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
+import { branchWorkerOnline, checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
 import { mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
 import { PR_CHECK_NAME, policiesCoverage, screensCoverage } from '../../_shared/pr-check.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { requiredChecks } from '../../_shared/github-pr-checks.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
-import { BRANCH_CAPTURE_TAKE } from '../../_shared/branch-capture.ts'
 import { SPEC_CHECK_WINDOW_DAYS } from '../../_shared/api-contract-item.ts'
 
 type Ctx = Context<{ Variables: Variables }>
@@ -99,16 +98,11 @@ export async function setupFor(db: Db, projectId: string, now: Date) {
   // The API contract item's one-time setup tip (release 8): is a spec check (mcp-ci spec-drift) posting results?
   const specSince = new Date(now.getTime() - SPEC_CHECK_WINDOW_DAYS * 24 * 3600_000).toISOString()
   const { data: specRuns, error: specErr } = await db.from('gate_runs').select('id').eq('project_id', projectId).eq('gate', 'spec_drift').gte('started_at', specSince).limit(1)
-  const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
-  const hostIds = [...new Set(((lanes ?? []) as Array<{ host_id: string }>).map((l) => l.host_id))]
-  const since = new Date(now.getTime() - 10 * 60_000).toISOString()
-  const { data: hosts } = hostIds.length
-    ? await db.from('work_hosts').select('takes').in('id', hostIds).is('revoked_at', null).gte('last_heartbeat_at', since)
-    : { data: [] }
   return {
     repos: repoLines,
     serveCommand: Boolean((s as { screens_serve_command?: string | null } | null)?.screens_serve_command),
-    branchWorker: ((hosts ?? []) as Array<{ takes: string[] | null }>).some((h) => (h.takes ?? []).includes(BRANCH_CAPTURE_TAKE)),
+    // A worker that takes branch captures on a lane that is running now (not paused, draining or stopped).
+    branchWorker: await branchWorkerOnline(db as never, projectId, now).catch(() => false),
     // null: not read (never shown as "not set up").
     apiSpec: specErr ? null : ((specRuns ?? []) as unknown[]).length > 0,
   }

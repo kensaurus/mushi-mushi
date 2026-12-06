@@ -48,9 +48,6 @@ vi.mock('../lib/realtime', () => ({
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'web' } }) }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
-vi.mock('../lib/repoModeUx', () => ({
-  useRepoUx: () => ({ isQuickstart: false, isBeginner: false, isAdvanced: true, hideTabs: false, plainBanner: false, hideOverviewChrome: false, hideRepoSnapshot: true }),
-}))
 vi.mock('../components/repo/RepoCleanup', async () => {
   const { useEffect } = await import('react')
   return {

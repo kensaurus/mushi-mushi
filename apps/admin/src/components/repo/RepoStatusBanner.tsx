@@ -14,7 +14,6 @@ interface Props {
   onTab?: (tab: RepoTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
-  plainBanner?: boolean
 }
 
 export function RepoStatusBanner({
@@ -22,21 +21,17 @@ export function RepoStatusBanner({
   onTab,
   onRefresh,
   refreshing,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/repo')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'workspace'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Create a project first' : 'No projects — repo graph idle'}
+        title={'Create a project first'}
         subtitle={
-          plainBanner
-            ? 'Connect GitHub after setup so auto-fix branches appear here.'
-            : 'Create a project and connect GitHub before branches appear here.'
+          'Connect GitHub after setup so auto-fix branches appear here.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
@@ -49,7 +44,7 @@ export function RepoStatusBanner({
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'Connect your GitHub repo' : `No GitHub repo on ${projectLabel}`}
+        title={'Connect your GitHub repo'}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
@@ -64,7 +59,7 @@ export function RepoStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Connect GitHub' : 'GitHub App not installed'}
+        title={'Connect GitHub'}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
@@ -80,9 +75,7 @@ export function RepoStatusBanner({
       <StatusBannerShell
         tone="danger"
         title={
-          plainBanner
-            ? `${stats.failedToOpen} fix${stats.failedToOpen === 1 ? '' : 'es'} stuck without a PR`
-            : `${stats.failedToOpen} stuck fix${stats.failedToOpen === 1 ? '' : 'es'} on ${projectLabel}`
+          `${stats.failedToOpen} fix${stats.failedToOpen === 1 ? '' : 'es'} stuck without a PR`
         }
         subtitle={stats.topPriorityLabel}
         action={
@@ -139,7 +132,7 @@ export function RepoStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Repo looks healthy' : `Repo healthy on ${projectLabel}`}
+      title={'Repo looks healthy'}
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (

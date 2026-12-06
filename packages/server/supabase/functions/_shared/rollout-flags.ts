@@ -73,6 +73,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'pr_check_rules_advisory',
+    description: "Mushi check's design rules, destructive actions and easy-to-understand findings, and a CI change that only bumps pinned action versions, are shown and counted but never hold a pull request, until a new sample shows those rules are right far more often than not.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
     name: 'fix_pr_expectation_contract',
     description: "Pull requests a Mushi fix opened say what they ask of you (the kind of change, its size and risk, about how long a review takes, and what Mushi did not check), at the end of their description and at the top of the Mushi check.",
     stage: 'ring0',

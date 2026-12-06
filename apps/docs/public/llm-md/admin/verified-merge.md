@@ -146,7 +146,9 @@ the GitHub access it already has.
    alone does not count.
 2. It runs them with your test command on the PR's commit. They must **pass**.
 3. It puts every other file the PR changed back the way it was on your base
-   branch, keeps the PR's tests, and runs them again. They must **fail**.
+   branch, keeps the PR's tests, and runs them again. They must **fail on an
+   assertion**: a test that cannot load, import, collect or build without the fix
+   proves nothing about the bug.
 4. It puts the PR's files back and posts the **Mushi Mushi verify** check.
 
 | Verdict | Meaning | Check |
@@ -155,7 +157,7 @@ the GitHub access it already has.
 | `no_test` | The PR adds or changes no test. | red |
 | `passes_without_fix` | The tests pass even on the old code, so they do not reproduce the bug. | red |
 | `fails_with_fix` | The fix does not make its own tests pass. | red |
-| `error` | A run timed out, crashed or the command was not found. It says nothing about the fix. | red |
+| `error` | A run timed out, crashed or the command was not found, or without the fix the tests stopped before an assertion (a missing import, a collection, build or syntax error). It says nothing about the fix; the check's details say which. | red |
 
 The check's details show the tests it ran, both results, the runner and the
 end of the log. Token-shaped strings in the log are masked, and the job's

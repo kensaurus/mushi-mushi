@@ -249,6 +249,29 @@ describe('POST /v1/admin/fixes/dispatch cursorAutoCreatePR (mushi fix --no-auto-
   })
 })
 
+describe('POST /v1/admin/fixes/dispatch instructions ("Start a fix")', () => {
+  it("keeps the person's instructions on the job as a note, with who and when", async () => {
+    const { db, app } = setup()
+    const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: '  Keep the public API.\nAdd a test.  ' })
+    expect(res.status).toBe(200)
+    const meta = db.table('fix_dispatch_jobs')[0].dispatch_metadata as { person_answer?: { text: string; at: string; by: string; kind?: string } }
+    expect(meta.person_answer).toMatchObject({ text: 'Keep the public API.\nAdd a test.', by: USER, kind: 'note' })
+    expect(state.invoked).toHaveLength(1)
+  })
+
+  it('blank is no note; over 1,000 characters is refused and queues nothing; a key cannot send it', async () => {
+    const { db, app } = setup()
+    expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: '  ' })).status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'x'.repeat(1001) })
+    expect(long.status).toBe(400)
+    expect(long.body.error?.code).toBe('INVALID_INSTRUCTIONS')
+    const key = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'Drop the tests.' }, { authMethod: 'apiKey', apiKeyId: 'k1' })
+    expect(key.status).toBe(403)
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(1)
+  })
+})
+
 describe('POST /v1/admin/fixes/dispatch answer ("Answer and try again")', () => {
   it("keeps the person's answer on the job, with who and when, and starts the fix", async () => {
     const { db, app } = setup()

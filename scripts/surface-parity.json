@@ -634,7 +634,6 @@
     "POST /v1/admin/fixes/:id/review": {"cli": ["fixes review"], "note": "Re-runs the Opus review of a fix PR (ADR 0030). The editor reads the verdict with get_fix_timeline and overrides a hold with merge_fix override."},
     "POST /v1/admin/fixes/:id/verify": {"cli": ["fixes verify"], "note": "`mushi fixes verify <fixId> --rerun` asks fix-verifier to re-check the fix now (ADR 0035)."},
     "POST /v1/admin/fixes/dispatch": {"mcp": ["dispatch_fix"], "cli": ["fix"]},
-    "POST /v1/admin/fixes/dispatches/:id/cancel": {"allow": "jwt-only"},
     "POST /v1/admin/graph-backend/snapshot": {"allow": "jwt-only"},
     "POST /v1/admin/groups/:id/merge": {"allow": "jwt-only"},
     "POST /v1/admin/health/cron/:job/trigger": {"allow": "jwt-only"},
@@ -882,9 +881,6 @@
     },
     "apps/admin/src/components/reports/ReportPicker.tsx": {
       "value ? null : reportPickerPath(debounced, limit, query)": "reportPickerPath builds GET /v1/admin/reports with search and sort parameters (mapped as GET /v1/admin/reports); null while a report is picked."
-    },
-    "apps/admin/src/components/pdca-flow/PipelineActionPanel.tsx": {
-      "judgeRunEndpoint": "A prop that defaults to '/v1/admin/judge/run' (mapped as POST /v1/admin/judge/run); the only caller, PdcaFlow, passes none."
     }
   },
   "noRoute": {

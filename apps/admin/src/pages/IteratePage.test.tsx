@@ -46,7 +46,6 @@ const mocks = vi.hoisted(() => ({
   paths: [] as string[],
   listTotal: 1,
   listRuns: [] as unknown[],
-  hideSnapshot: true,
 }))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
@@ -66,18 +65,6 @@ vi.mock('../lib/usePageData', () => ({
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
-vi.mock('../lib/iterateModeUx', () => ({
-  useIterateUx: () => ({
-    isQuickstart: false,
-    isBeginner: false,
-    isAdvanced: true,
-    hideTabs: false,
-    plainBanner: false,
-    hideOverviewChrome: true,
-    hideIterateSnapshot: mocks.hideSnapshot,
-  }),
-  resolveQuickIterateTab: () => 'runs',
-}))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
@@ -93,7 +80,6 @@ beforeEach(() => {
   mocks.apiFetch.mockReset()
   mocks.paths = []
   mocks.listTotal = 1
-  mocks.hideSnapshot = true
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -197,18 +183,9 @@ describe('IteratePage with no runs', () => {
   it('leaves out the empty run history while the status block shows the first step', () => {
     mocks.listTotal = 0
     mocks.listRuns = []
-    mocks.hideSnapshot = false
     render()
     expect(document.body.textContent).not.toContain('Run history')
     // "Start a run" is the one way in; the Runs | New Run tab bar would repeat it.
     expect(document.querySelector('[aria-label="Improvement run sections"]')).toBeNull()
-  })
-
-  it('keeps the run history when the status block is hidden', () => {
-    mocks.listTotal = 0
-    mocks.listRuns = []
-    render()
-    expect(document.body.textContent).toContain('Run history')
-    expect(document.querySelector('[aria-label="Improvement run sections"]')).not.toBeNull()
   })
 })

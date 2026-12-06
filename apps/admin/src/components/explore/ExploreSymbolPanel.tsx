@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
-import { useExploreUx } from '../../lib/exploreModeUx'
 import { Btn, Card, Badge } from '../ui'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import { readVizToken } from '../../lib/vizTokens'
@@ -103,7 +102,6 @@ export function ExploreSymbolPanel({
   onAskAboutFile,
   repoUrl,
 }: Props) {
-  const ux = useExploreUx()
   const [summary, setSummary] = useState<string | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [summaryError, setSummaryError] = useState<CodebaseUnderstandError | null>(null)
@@ -322,7 +320,7 @@ export function ExploreSymbolPanel({
             <p className="text-xs text-fg-muted animate-pulse">Generating summary…</p>
           )}
           {summary && !summaryLoading && (
-            <p className={`text-xs text-fg-secondary leading-relaxed ${ux.isAdvanced ? '' : 'line-clamp-6'}`}>
+            <p className={`text-xs text-fg-secondary leading-relaxed ${'line-clamp-6'}`}>
               {summary}
             </p>
           )}

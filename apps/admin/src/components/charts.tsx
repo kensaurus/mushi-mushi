@@ -6,7 +6,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import { Card, Tooltip } from './ui'
 import { SignalChip } from './report-detail/ReportSurface'
 import { useBrushSelection } from '../lib/useBrushSelection'
@@ -842,28 +842,6 @@ export function Histogram({
       {bars}
     </ChartFrame>
   )
-}
-
-/* ── KpiRow (responsive grid wrapper) ───────────────────────────────────── */
-
-export function KpiRow({
-  children,
-  cols = 4,
-}: {
-  children: ReactNode
-  cols?: 3 | 4 | 5 | 6 | 7
-}) {
-  const colsCls =
-    cols === 7
-      ? 'grid-cols-2 md:grid-cols-4 lg:grid-cols-7'
-      : cols === 6
-        ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
-        : cols === 5
-          ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
-          : cols === 3
-            ? 'grid-cols-2 md:grid-cols-3'
-            : 'grid-cols-2 sm:grid-cols-4'
-  return <div className={`grid ${colsCls} gap-2 [&>*]:min-w-0`}>{children}</div>
 }
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */

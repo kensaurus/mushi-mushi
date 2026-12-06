@@ -11,7 +11,6 @@ import type { NotificationStats, NotificationTabId } from './types'
 interface Props {
   stats: NotificationStats
   onTab?: (tab: NotificationTabId) => void
-  plainBanner?: boolean
 }
 
 function tabFromPath(path: string | null): NotificationTabId | null {
@@ -24,21 +23,17 @@ function tabFromPath(path: string | null): NotificationTabId | null {
 export function NotificationsStatusBanner({
   stats,
   onTab,
-  plainBanner = false,
 }: Props) {
   const copy = usePageCopy('/notifications')
   const actions = copy?.actionLabels ?? {}
-  const projectLabel = stats.projectName ?? 'active project'
 
   if (!stats.hasAnyProject) {
     return (
       <StatusBannerShell
         tone="info"
-        title={plainBanner ? 'Pick a project first' : 'No project selected'}
+        title={'Pick a project first'}
         subtitle={
-          plainBanner
-            ? 'Reporter updates are per app — choose one in the header.'
-            : 'Reporter notifications are scoped to the active project in the header.'
+          'Reporter updates are per app — choose one in the header.'
         }
       />
     )
@@ -52,7 +47,7 @@ export function NotificationsStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Reporter updates are turned off' : 'Reporter notifications disabled'}
+        title={'Reporter updates are turned off'}
         subtitle={label}
         action={
           // The switch is on the Setup tab; Settings has no such control.
@@ -89,7 +84,7 @@ export function NotificationsStatusBanner({
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No reporter messages yet' : `No messages on ${projectLabel} yet`}
+        title={'No reporter messages yet'}
         subtitle={label}
         action={
           onTab ? (
@@ -105,7 +100,7 @@ export function NotificationsStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Reporter updates are working' : `Reporter loop active on ${projectLabel}`}
+      title={'Reporter updates are working'}
       subtitle={label}
       action={
         onTab ? (

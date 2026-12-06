@@ -8,8 +8,6 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { usePageCopy } from '../lib/copy'
-import { useCostUx, resolveQuickCostTab } from '../lib/costModeUx'
-import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -18,13 +16,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ResponsiveTable } from '../components/ResponsiveTable'
-import {
-  Card,
-  Section,
-  SegmentedControl,
-  Badge,
-  Btn,
-} from '../components/ui'
+import { Card, Section, SegmentedControl, Btn } from '../components/ui'
 import {
   ActionPill,
   ActionPillRow,
@@ -88,7 +80,6 @@ const fmtSpend = formatSpendUsd
 
 export function CostPage() {
   const copy = usePageCopy('/cost')
-  const ux = useCostUx()
   const activeProjectId = useActiveProjectId()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -152,16 +143,6 @@ export function CostPage() {
     next.delete('log_page')
     setSearchParams(next, { replace: true, preventScrollReset: true })
   }, [searchParams, setSearchParams])
-
-  // Quick mode opens the posture tab once; links and clicks then win.
-  useQuickstartLandingTab({
-    enabled: ux.isQuickstart && Boolean(activeProjectId),
-    ready: !statsLoading,
-    tabParam: param,
-    activeTab: active,
-    quickTab: resolveQuickCostTab(stats),
-    setActiveTab: setActive,
-  })
 
   const { byOp, byModel, dailySeries } = useMemo(() => {
     const op: Record<string, number> = {}
@@ -275,7 +256,6 @@ export function CostPage() {
       <PageHeaderBar
         title={copy?.title ?? 'AI spend'}
         projectScope={stats.projectName ?? undefined}
-
         helpTitle={copy?.help?.title ?? 'About AI cost tracking'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -292,17 +272,7 @@ export function CostPage() {
           copy?.help?.howToUse ??
           'Overview shows trend + health. Breakdown groups by operation/model. Raw log lets you search individual calls. Add BYOK in Settings to bill your own AI key.'
         }
-      >
-        {!ux.hideOverviewChrome && (
-          <>
-            {stats.totalCalls > 0 ? (
-              <Badge tone="ok">Telemetry on</Badge>
-            ) : (
-              <Badge tone="warn">No calls yet</Badge>
-            )}
-          </>
-        )}
-      </PageHeaderBar>
+      />
 
       <PagePosture
         slots={[
@@ -313,13 +283,11 @@ export function CostPage() {
                 stats={stats}
                 onTab={setActive}
                 onViewFailures={viewFailures}
-                plainBanner={ux.plainBanner}
               />
             ),
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !ux.hideCostSnapshot,
             children: (
               <CostSnapshotStrip
                 stats={stats}
@@ -338,15 +306,13 @@ export function CostPage() {
         ]}
       />
 
-      {!ux.hideTabs && (
       <SegmentedControl appearance="tabs"
-        value={active}
-        onChange={setActive}
-        options={tabOptions}
-        ariaLabel="LLM cost sections"
-        size="sm"
-      />
-      )}
+      value={active}
+      onChange={setActive}
+      options={tabOptions}
+      ariaLabel="LLM cost sections"
+      size="sm"
+    />
 
       <div
         role="tabpanel"

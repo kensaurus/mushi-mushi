@@ -40,7 +40,6 @@ import { TabbedSubNav } from '../components/TabbedSubNav'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
-import { useAdminMode } from '../lib/mode'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import type { PortfolioCard, PortfolioFindingsResponse, PortfolioResponse } from '../lib/portfolioTypes'
 import { appProblemList, needsALook, sortPortfolioCards, splitPublicDemo, type PortfolioSort } from '../components/portfolio/portfolioView'
@@ -170,7 +169,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   // (about 8 s on a big team): Spend's, Payments' and Digest's cards mount at
   // once and start beside it (2026-11-18). Fix once belongs to the Apps tab.
   const findings = usePageData<PortfolioFindingsResponse>(waitForGroups || tab !== 'apps' ? null : `${base}/findings${query}`)
-  const { isAdvanced } = useAdminMode()
   // Refresh also looks up the app icons again (a new store icon shows now,
   // not after the daily check). The flagged request answers the whole
   // portfolio, so the page shows that answer: ONE read per Refresh. It used
@@ -445,7 +443,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                   {view === 'cards' && attention.length > 0 && (
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                       {attention.map((card) => (
-                        <PortfolioCardTile key={card.projectId} card={card} favicon={faviconFor(card)} showSpend={isAdvanced} />
+                        <PortfolioCardTile key={card.projectId} card={card} favicon={faviconFor(card)} />
                       ))}
                     </div>
                   )}

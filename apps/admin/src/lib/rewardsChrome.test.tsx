@@ -17,13 +17,6 @@ describe('Rewards responsive chrome', () => {
     expect(html).toContain('Settings')
   })
 
-  it('RewardsTabNav hidden in quickstart mode flag', () => {
-    const html = renderToStaticMarkup(
-      <RewardsTabNav active="overview" onChange={() => {}} hideTabs />,
-    )
-    expect(html).toBe('')
-  })
-
   // Page status (P1, console journeys 2026-10-27): a sentence and at most
   // three numbers; a program with nothing to count shows no wall of zeros.
   it('RewardsSnapshotStrip says the program is off instead of six zero tiles', () => {

@@ -10,7 +10,7 @@ import { act } from 'react'
 import {
   PagePosture,
   POSTURE_PRIORITY,
-  postureBudgetForMode,
+  POSTURE_ROW_BUDGET,
 } from '../components/PagePosture'
 import { PAGE_POSTURE_RECIPES } from './page-posture-recipes'
 
@@ -25,11 +25,11 @@ describe('page-posture-recipes', () => {
     }
   })
 
-  it('beginner budget caps full-stack recipe at two visible rows', () => {
+  it('the budget caps the full-stack recipe at two visible rows', () => {
     const full = PAGE_POSTURE_RECIPES.find((r) => r.id === 'status-snapshot-guide')!
     expect(full.slots.length).toBe(3)
-    expect(postureBudgetForMode('beginner')).toBe(2)
-    expect(full.maxRowsBeginner).toBeLessThanOrEqual(postureBudgetForMode('beginner'))
+    expect(POSTURE_ROW_BUDGET).toBe(2)
+    expect(full.maxRowsBeginner).toBeLessThanOrEqual(POSTURE_ROW_BUDGET)
   })
 
   it('renders status-snapshot recipe with data-page-posture and row cap', async () => {
@@ -60,7 +60,7 @@ describe('page-posture-recipes', () => {
     const posture = host.querySelector('[data-page-posture]')
     expect(posture).not.toBeNull()
     const visibleRows = posture?.querySelectorAll(':scope > *').length ?? 0
-    expect(visibleRows).toBeLessThanOrEqual(postureBudgetForMode('quickstart'))
+    expect(visibleRows).toBeLessThanOrEqual(POSTURE_ROW_BUDGET)
 
     root.unmount()
     host.remove()

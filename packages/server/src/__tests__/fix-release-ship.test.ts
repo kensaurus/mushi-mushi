@@ -135,9 +135,10 @@ const MATCH = {
   overlap: null,
 }
 
-function scripted(opts: { siblingMerged?: number; report?: Record<string, unknown> | null; closed?: unknown[] } = {}) {
+function scripted(opts: { siblingMerged?: number; report?: Record<string, unknown> | null; closed?: unknown[]; members?: unknown[] } = {}) {
   return createFakeDb((q: FakeQuery) => {
     if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: opts.closed ?? [ATTEMPT] }
+    if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, report_id')) return { data: opts.members ?? [] }
     if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: opts.siblingMerged ?? 0 } as never
     if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
     if (q.table === 'reports' && q.op === 'select') return { data: opts.report === undefined ? { id: 'rep-1', status: 'classified', reporter_token_hash: null, custom_metadata: { fix_rejected: { count: 1 }, keep: true } } : opts.report }
@@ -183,6 +184,21 @@ describe('promoteShippedFix', () => {
     await promoteShippedFix(db as never, ATTEMPT, { ...MATCH, release: { ...MATCH.release, mergeSha: merge } }, REPO)
     const [row] = findQueries(queries, 'fix_merge_gates', 'upsert')
     expect(row!.payload).toMatchObject({ fix_attempt_id: 'fa-1214', project_id: 'proj-1', report_id: 'rep-1', head_sha: FIX_SHA, merge_sha: merge, merged_at: '2026-11-22T10:00:00Z' })
+  })
+
+  // S-D (lead 2026-12-06): 56 members of combined fixes shipped on 12-05 had no watch row.
+  it('a combined fix also writes the watch row for each member it carries, at the same merge', async () => {
+    const members = [
+      { id: 'fa-m1', report_id: 'rep-m1', project_id: 'proj-1', pr_url: ATTEMPT.pr_url, pr_number: 1214 },
+      { id: 'fa-m2', report_id: 'rep-m2', project_id: 'proj-1', pr_url: ATTEMPT.pr_url, pr_number: 1214 },
+    ]
+    const { db, queries } = scripted({ members })
+    const merge = 'f'.repeat(40)
+    await promoteShippedFix(db as never, ATTEMPT, { ...MATCH, release: { ...MATCH.release, mergeSha: merge } }, REPO)
+    const rows = findQueries(queries, 'fix_merge_gates', 'upsert').map((q) => q.payload as Record<string, unknown>)
+    expect(rows.map((r) => r.fix_attempt_id)).toEqual(['fa-1214', 'fa-m1', 'fa-m2'])
+    for (const r of rows.slice(1)) expect(r).toMatchObject({ head_sha: FIX_SHA, merge_sha: merge, merged_at: '2026-11-22T10:00:00Z', gates: [], passed: false })
+    expect(rows[2]).toMatchObject({ report_id: 'rep-m2' })
   })
 
   it('writes no watch row when the release merge commit is unknown (never a made-up sha)', async () => {

@@ -132,7 +132,7 @@ describe('FixesTable on a phone', () => {
     setPhone(false)
     render(3, 'f2')
     expect(host.querySelector('ul[data-testid="fixes-card-list"]')).toBeNull()
-    expect(host.querySelectorAll('table thead th')).toHaveLength(7)
+    expect(host.querySelectorAll('table thead th')).toHaveLength(5)
     expect(host.querySelector('[data-testid="fix-detail-panel"]')!.closest('td')).not.toBeNull()
   })
 })

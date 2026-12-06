@@ -116,7 +116,6 @@ The v2 sweep fixed four systemic patterns across all ~50 routes:
 **Rules:**
 - Every admin page starts with exactly one `<PageHeaderBar>`. Never use bare `<PageHeader>` or `<PageHelp>` on new pages.
 - `helpTitle` / `helpWhatIsIt` are optional — if omitted, no `(?)` icon is rendered.
-- Advanced-mode users see the help collapsed by default (via `useAdminMode`); Beginner users get it auto-expanded on first visit.
 - Keep `description` to one sentence — it renders at `text-xs` below the title row.
 
 ### PagePosture guardrails (P4)
@@ -387,7 +386,7 @@ The full editorial-card variant **`<UpgradePrompt>`** (same file family, pre-exi
 
 ### One mode
 
-The Quick / Beginner / Advanced switch was removed on 2026-10-20 (console audit: it was a large part of why users found the console hard to grasp). `useAdminMode()` in `src/lib/mode.ts` still exists so the per-page copy modules compile; it always answers `beginner` (the plain-language copy) and its setters are no-ops. Page copy variants for the other two modes in `lib/copy.ts` and `lib/*ModeUx.ts` are dead branches awaiting removal.
+The Quick / Beginner / Advanced switch was removed on 2026-10-20 (console audit: it was a large part of why users found the console hard to grasp). The frozen `useAdminMode()` hook, the per-page `lib/*ModeUx.ts` flag modules and the Quick and Advanced copy in `lib/copy.ts` were folded away on 2026-12-06 (DC2); `design-system/one-console-mode.test.ts` keeps them from coming back.
 
 ### First-run interactive tour
 
@@ -414,8 +413,7 @@ State is a Zustand-free singleton: `useCommandPalette()` (`src/lib/useCommandPal
 
 Three primitives back the mode split:
 
-- **`lib/copy.ts`** — `COPY: { beginner, advanced }` keyed by route → `{ title, description, sections, help }`. `usePageCopy(path)` returns the active block; pages do `<PageHeader title={copy?.title ?? 'Reports'} />` with the hard-coded fallback. Adding outcome copy for a new route is one entry, not a sweep across 24 pages.
-- **`lib/mode.ts`** — `useAdminMode()` returns `{ mode, setMode, toggle, isBeginner, isAdvanced }`. Cross-tab via `storage` event, in-tab via custom event, both wrapped in try/catch for private-browsing safety.
+- **`lib/copy.ts`** — `PAGE_COPY` keyed by route → `{ title, description, sections, help }`. `usePageCopy(path)` returns that route's block; pages do `<PageHeader title={copy?.title ?? 'Reports'} />` with the hard-coded fallback. Adding outcome copy for a new route is one entry, not a sweep across 24 pages.
 - **`components/Jargon.tsx`** — `<Jargon term="dispatch">Dispatch fix</Jargon>` renders an `<abbr>` with a dotted underline + plain-language tooltip in beginner mode and the bare word in advanced. Definitions live in `JARGON` in `lib/copy.ts` so renaming a term updates every surface.
 
 ## First-Run Experience
@@ -514,7 +512,6 @@ Every analytical page reuses the same visual vocabulary from `src/components/cha
 - `LineSparkline`, `BarSparkline`, `Histogram`, `SeverityStackedBars` — minimal SVG/HTML charts that respect the design tokens. **`SeverityStackedBars`** (Report Intake card): renders 14-day stacked bar chart with smart x-axis ticks (5 evenly-spaced date labels via `pickTicks`), y-axis with max + midpoint + 0, value labels suppressed when bar height < 20 % of max to prevent overlap, and ghost dashed bars for zero-report days so the grid stays visually consistent. Each severity segment has `minHeight: 2px` so thin slices always appear. Bars brighten on hover via CSS `brightness-110`
 - `StatusPill`, `HealthPill`, `LegendDot` — semantic status rendering shared between Dashboard, Judge, Queue, Fixes, and Prompt Lab
 - `FixGitGraph` (`src/components/FixGitGraph.tsx`) — inline SVG branch graph for a single fix attempt's PDCA timeline (dispatch → branch → commit → PR → CI → merge). Reused verbatim on `/fixes` (inside expanded `FixCard`), on `/reports/:id` (inside `ReportBranchGraph` below `PdcaReceiptStrip`), and on `/repo` (narrow variant inside each `BranchRow`)
-- **`PageActionBar`** (`src/components/PageActionBar.tsx`) — slim contextual action strip mounted at the top of data-heavy Advanced-mode pages (Audit, Compliance, DLQ, Graph, Health, Intelligence, Judge, Prompt Lab, Query, Storage, Anti-Gaming). Feeds off **`useNextBestAction`** (`src/lib/useNextBestAction.ts`), which reads page state + counters and returns the one or two CTAs that actually move the needle (e.g. "Dispatch next fix", "Clear DLQ", "Export filter to Query"). Renders nothing on pages with no actionable next step, so it never adds noise
 - **`ChartActionsMenu`** (`src/components/ChartActionsMenu.tsx`) — overflow menu attached to the top-right of charts / data grids. Stock actions: **Export CSV**, **Copy filter**, **Open in Query**, **Copy deep-link**. Each chart passes the data slice + filter state it currently shows, so downloads and deep-links are WYSIWYG. Keyboard-accessible (Escape closes, arrow keys navigate)
 - **`NextStep`** (`src/components/NextStep.tsx`, rules in `src/lib/nextBestAction.ts`) — the one "do this next" line under the header, in every mode (the Advanced-only Plan/Do/Check/Act `PipelineStatusRibbon` and the "Two strips, two jobs" coachmark were removed on 2026-10-16: they named stages, not the next thing to do). Order: unfixed critical/high reports, new reports waiting for a look (Sentry imports land here), stopped fixes, fix PRs to review, setup gaps, judge disagreements, then all clear. It reads the shared `useNavCounts` snapshot, never `/v1/admin/dashboard`, so it does not wait on the slowest read; `useClaimNextStep` keeps it to one per screen.
 
@@ -522,7 +519,6 @@ Every analytical page reuses the same visual vocabulary from `src/components/cha
 
 `DashboardPage` is built from focused sub-components in `src/components/dashboard/`:
 
-- **`PdcaFlow`** (`src/components/pdca-flow/`) — the primary loop visualisation at `sm+` viewports: a live React Flow canvas with a **horizontal row topology** (Plan → Do → Check → Act), a hand-crafted cubic-bezier loop-back arc (Act→Plan) that sweeps 120 px below the node row, and `fitView` auto-zoom on `onInit` so the entire canvas — including the loop arc — is centred after the first paint. Custom `PdcaStepNode` cards carry hover-lift (`scale-[1.016]`, shadow) and click-press (`mushi-node-press`) microinteractions; the focus stage emits a slow focus-blink ring (`mushi-focus-blink`); the running stage pulses a dual-layer glow. `PdcaGradientEdge` bezier edges gradient-blend from source to target tone; each edge has a 16 px invisible SVG hit-area so hover is easy to trigger — on hover the track, glow, and stroke all brighten (180 ms ease) and the stroke-width expands. All main-stroke paths have `opacity: 1` (previously 88% inactive) so arrows are never transparent. The focus stage's outgoing edge gets dashed marching-ants animation so the bottleneck reads at a glance. Pan/zoom/drag are off by default — the diagram is narrative, not an editor — but flipping `interactive` on in props wakes them up. A second `variant="onboarding"` ships an outcome-copy explainer on `/onboarding`
 - **`PdcaCockpit`** — narrow-viewport fallback for `PdcaFlow`. Renders the same 4 stages as stacked tiles under the heading **"Loop status — Plan, Do, Check, Act"**. Each tile shows one big living number, a stage tone (`ok` / `warn` / `urgent`), a one-line bottleneck caption, a deep-link CTA, and a 7-day momentum spark. Backed by the same `pdcaStages` + `focusStage` block on `GET /v1/admin/dashboard`. The `FirstRunTour` Plan stop anchors to either layout
 - **`LivePdcaPipeline`**— clickable Plan→Do→Check→Act storyboard rendered above the flow. Each node shows the plain-language outcome (from `lib/pdca.ts > PDCA_STAGE_OUTCOMES`) and deep-links to the page that owns the stage. The header CTA *"Watch a bug travel through Mushi"* fires a real `POST /v1/admin/projects/:id/test-report`, animates the four stages in sequence (~1.1 s/stage), and toasts a `View report` action when the synthetic report lands
 - **`FirstReportHero`** — promoted CTA shown when the SDK is installed but no reports have arrived (driven by `useSetupStatus`). One big "Send a test report" button so the user can close the loop without leaving the dashboard
