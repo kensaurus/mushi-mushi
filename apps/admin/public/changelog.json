@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-reads-stay-bounded",
+      "date": "2026-12-10",
+      "title": "The Security page no longer refreshes in a loop",
+      "summary": "A console page reads each of its sources at most once a second when the team or app changes under it, so a busy page can no longer flood the server.",
+      "upgrade": {
+        "change": "When another tab of the same browser switches team or app, the console reads each source at most once a second and then once more with the newest choice. Refresh, Retry and a page's own refreshes still go out at once, up to four a second. Before, one Security tab could read its sources about five times a second.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: the newest data still arrives, at most a second later."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "The Security page no longer refreshes in a loop."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-image-probe-shapes",
       "date": "2026-12-09",
       "title": "The image probe sees every way a reply can show an image",
