@@ -90,22 +90,36 @@ export interface UsePageDataOptions<T> {
 }
 
 /**
- * At most one network read per (scope, path) per this many ms, across every hook instance in the
- * tab. A trigger inside the window waits for its end instead of fetching, and later triggers in
- * the same window replace it, so one trailing read always lands with the newest context.
+ * Reads per (scope, path) are bounded across every hook instance in the tab.
  *
  * 2026-12-06 05:39Z: one console tab read /security's two routes ~5 times a second for four
  * minutes while the database was near its memory limit. Every team or project signal flip
  * (another tab of the same browser switching the shared team) refetched every hook on the page.
+ *
+ * - A read set off only by the team, project or project-data signal: at most one per second. A
+ *   trigger inside the second waits for its end, a later one replaces it, so one trailing read
+ *   always lands with the newest context.
+ * - A read a page asked for (reload(), a deps or path change): straight away, up to
+ *   MAX_READS_PER_SECOND in any one second; past that, it waits the same way.
+ * - A first paint is never held back.
  */
-const MIN_FETCH_INTERVAL_MS = 1_000
-/** The same, for a person's Refresh or Retry (`reload()`): still bounded, barely noticeable. */
-const MIN_RELOAD_INTERVAL_MS = 250
-const lastFetchStart = new Map<string, number>()
+const WINDOW_MS = 1_000
+const MAX_READS_PER_SECOND = 4
+const readStarts = new Map<string, number[]>()
 
 /** @internal Exported for tests only. */
 export function resetPageDataThrottle(): void {
-  lastFetchStart.clear()
+  readStarts.clear()
+}
+
+/** How long this read must wait (0 = now), given the reads that key started in the last second. */
+function readDelay(key: string, now: number, signalOnly: boolean): number {
+  const recent = (readStarts.get(key) ?? []).filter((t) => now - t < WINDOW_MS)
+  readStarts.set(key, recent)
+  const allowed = signalOnly ? 1 : MAX_READS_PER_SECOND
+  if (recent.length < allowed) return 0
+  // Wait until enough of the recent reads leave the window.
+  return WINDOW_MS - (now - recent[recent.length - allowed]!)
 }
 
 export function usePageData<T>(
@@ -158,8 +172,9 @@ export function usePageData<T>(
   // Reads started for the current path before any answer arrived: the first two (StrictMode runs
   // an effect twice) never wait, so a first paint is never held by the throttle below.
   const attemptsWithoutData = useRef(0)
-  // The tick the effect last ran with: a changed tick means `reload()` asked for this read.
-  const lastTick = useRef(0)
+  // What the effect last ran with: when only the team/project signals moved since, the read was
+  // set off by context churn, not asked for by the page (reload(), deps, path).
+  const lastAsked = useRef<string | null>(null)
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
@@ -223,7 +238,7 @@ export function usePageData<T>(
     setErrorEndpoint(null)
     const key = `${scope}|${path}`
     const run = () => {
-      lastFetchStart.set(key, Date.now())
+      readStarts.set(key, [...(readStarts.get(key) ?? []), Date.now()])
       if (!hasLoadedOnce.current) attemptsWithoutData.current += 1
       void (async () => {
         try {
@@ -268,16 +283,16 @@ export function usePageData<T>(
         }
       })()
     }
-    // A first paint never waits; any other trigger inside the window waits for its end, and a
-    // newer trigger (this effect's cleanup clears the timer) replaces it.
-    const byReload = tick !== lastTick.current
-    lastTick.current = tick
-    const minGap = byReload ? MIN_RELOAD_INTERVAL_MS : MIN_FETCH_INTERVAL_MS
-    const since = Date.now() - (lastFetchStart.get(key) ?? Number.NEGATIVE_INFINITY)
+    // A first paint never waits; a read past the limit waits for the window, and a newer trigger
+    // (this effect's cleanup clears the timer) replaces it.
+    const asked = `${key}|${tick}|${depKey}`
+    const signalOnly = lastAsked.current === asked
+    lastAsked.current = asked
     const firstPaint = !hasLoadedOnce.current && attemptsWithoutData.current < 2
+    const wait = firstPaint ? 0 : readDelay(key, Date.now(), signalOnly)
     let timer: ReturnType<typeof setTimeout> | null = null
-    if (firstPaint || since >= minGap) run()
-    else timer = setTimeout(run, minGap - since)
+    if (wait <= 0) run()
+    else timer = setTimeout(run, wait)
     return () => {
       aborted.current = true
       if (timer) clearTimeout(timer)

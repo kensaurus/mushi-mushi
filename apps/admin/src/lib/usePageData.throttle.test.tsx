@@ -10,7 +10,8 @@
  * four minutes while the database was near its memory limit. Every team signal flip (another tab
  * of the same browser switching the shared team in localStorage) refetched every hook on the page.
  * usePageData now starts at most one read per (scope, path) per second from such triggers, with
- * one trailing read so the newest context still lands; a person's reload() waits at most 250 ms.
+ * one trailing read so the newest context still lands. A read the page asks for (reload(), deps)
+ * goes out straight away, up to four a second.
  */
 
 import { act, createElement, useSyncExternalStore } from 'react'
@@ -112,8 +113,8 @@ describe('usePageData read throttle', () => {
       await act(async () => latest?.reload())
       await advance(50)
     }
-    // 2 s of reloads every 50 ms: at most one read per 250 ms, + the first and the trailing one.
-    expect(calls('/v1/c')).toBeLessThanOrEqual(10)
+    // 2 s of reloads every 50 ms (40 of them): about four reads a second, not 40.
+    expect(calls('/v1/c')).toBeLessThanOrEqual(12)
     const before = calls('/v1/c')
     await advance(1_000)
     await act(async () => latest?.reload())
