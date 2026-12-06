@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/members/types.ts
  */
 
-export type MembersTabId = 'roster' | 'invites' | 'setup'
+export type MembersTabId = 'roster' | 'invites' | 'setup' | 'keys'
 
 export interface MembersStats {
   memberCount: number

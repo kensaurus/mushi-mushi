@@ -20,6 +20,7 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
+import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -49,6 +50,18 @@ export interface FixMergeRequest {
   mode: 'act' | 'ask'
   /** For 'ask': the key that asked. */
   key?: { id: string | null; prefix: string | null; via: string | null }
+  /** The console said it runs under browser automation (navigator.webdriver). ADR 0124. */
+  automated?: boolean
+}
+
+/**
+ * Who decided this merge (ADR 0124): a console user (an automated console is
+ * not a person), or an automated client when an API key asked for it.
+ */
+export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId' | 'automated'>): Decider {
+  return req.authMethod === 'jwt'
+    ? deciderFromConsole(req.userId, req.automated === true)
+    : { kind: 'external', evidence: 'console_automation', userId: req.userId }
 }
 
 export interface RouteAnswer {
@@ -83,6 +96,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       prUrl: attempt.pr_url!,
       prNumber: attempt.pr_number,
       actorUserId: req.userId,
+      decider: mergeDeciderOf(req),
     })
     return { status: 200, body: { ok: true, data: { alreadyMerged: true, reportId: attempt.report_id, reportStatus } } }
   }
@@ -226,6 +240,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     prNumber: attempt.pr_number,
     repository: `${ref.owner}/${ref.repo}`,
     actorUserId: req.userId,
+    decider: mergeDeciderOf(req),
     // A fresh merge happened just now; an already-merged PR keeps GitHub's time.
     mergedAt: mergeResult.alreadyMerged ? mergeResult.mergedAt ?? null : null,
   })

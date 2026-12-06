@@ -1,0 +1,187 @@
+/**
+ * FILE: packages/server/src/__tests__/fix-decisions.test.ts
+ * PURPOSE: Who decided a fix PR (ADR 0124, phase 0).
+ *          - A GitHub account is Mushi's App, another bot, or a person; an
+ *            automated console is never a person.
+ *          - A fix that shipped inside another PR is a fold agent's decision,
+ *            whoever merged that PR; Decide for me and the queue on their own
+ *            are Mushi's policy.
+ *          - finalizeFixMerge and finalizeFixClosedUnmerged record through
+ *            record_fix_decision: a new decision inserts, a late one may only
+ *            improve the row, and a failing record never fails the merge.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { createFakeDb, findQueries } from './__stubs__/fake-query-recorder.ts'
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/_shared/team-notify.ts', () => ({ notifyTeamFixEvent: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/_shared/report-status-notify.ts', () => ({ notifyReportStatusTransition: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/_shared/integrations.ts', () => ({ resolveExternalIssue: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/_shared/product-events.ts', () => ({ emitProductEvent: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', () => ({ resolveLinkedSentryIssues: vi.fn(async () => undefined) }))
+
+import {
+  closeDecision,
+  deciderFromConsole,
+  deciderFromGithub,
+  mergeDecision,
+  recordFixDecision,
+} from '../../supabase/functions/_shared/fix-decisions.ts'
+import { finalizeFixClosedUnmerged, finalizeFixMerge } from '../../supabase/functions/_shared/fix-merge.ts'
+
+const ATTEMPT = {
+  id: 'fa-1',
+  project_id: 'proj-1',
+  report_id: 'rep-1',
+  agent: 'claude_code',
+  branch: 'bugfix/x',
+  commit_sha: 'abc1234',
+  pr_url: 'https://github.com/acme/app/pull/12',
+  pr_number: 12,
+  merged_at: null,
+}
+
+describe('deciderFromGithub', () => {
+  it("is Mushi's policy for Mushi's own App", () => {
+    expect(deciderFromGithub({ login: 'mushi-mushi[bot]', type: 'Bot' }, 'mushi-mushi')).toEqual({ kind: 'mushi_policy', evidence: 'mushi_app', login: 'mushi-mushi[bot]' })
+  })
+  it('is external for any other bot', () => {
+    expect(deciderFromGithub({ login: 'dependabot[bot]', type: 'Bot' }, 'mushi-mushi')).toMatchObject({ kind: 'external', evidence: 'github_bot' })
+    expect(deciderFromGithub({ login: 'cursor[bot]' }, null)).toMatchObject({ kind: 'external', evidence: 'github_bot' })
+  })
+  it('is a person by login only: weak evidence the baseline does not count alone', () => {
+    expect(deciderFromGithub({ login: 'someone', type: 'User' }, 'mushi-mushi')).toEqual({ kind: 'person', evidence: 'github_login', login: 'someone' })
+  })
+  it('is external with no evidence when GitHub named nobody', () => {
+    expect(deciderFromGithub(null, 'mushi-mushi')).toEqual({ kind: 'external', evidence: 'none' })
+    expect(deciderFromGithub({ login: '  ' }, 'mushi-mushi')).toEqual({ kind: 'external', evidence: 'none' })
+  })
+})
+
+describe('deciderFromConsole', () => {
+  it('is a person for a console session, and never for an automated one', () => {
+    expect(deciderFromConsole('u1', false)).toEqual({ kind: 'person', evidence: 'console_session', userId: 'u1' })
+    expect(deciderFromConsole('u1', true)).toEqual({ kind: 'external', evidence: 'console_automation', userId: 'u1' })
+  })
+})
+
+describe('mergeDecision', () => {
+  it('is a fold for a fix shipped inside another PR, even when a person merged that PR', () => {
+    const d = mergeDecision({ shippedVia: { number: 7, url: 'u' }, decider: deciderFromConsole('u1', false), source: 'release_train' })
+    expect(d).toEqual({ decision: 'folded', decider: { kind: 'fold_agent', evidence: 'fold_listing' }, source: 'release_scan' })
+  })
+  it("is Mushi's policy for the queue on its own, and the person's when they queued it", () => {
+    expect(mergeDecision({ source: 'merge_queue' }).decider).toEqual({ kind: 'mushi_policy', evidence: 'mushi_app' })
+    expect(mergeDecision({ source: 'merge_queue', actorUserId: 'u1' }).decider).toMatchObject({ kind: 'person', evidence: 'console_session' })
+  })
+  it('takes the caller\'s decider, and has no evidence for a sweep', () => {
+    expect(mergeDecision({ source: 'github_webhook', decider: { kind: 'person', evidence: 'github_login', login: 'x' } })).toMatchObject({ decision: 'merged', source: 'webhook', decider: { kind: 'person' } })
+    expect(mergeDecision({ source: 'ci_sync' })).toEqual({ decision: 'merged', decider: { kind: 'external', evidence: 'none' }, source: 'ci_sync' })
+  })
+})
+
+describe('closeDecision', () => {
+  it('is a fold when the PR was closed into a batch', () => {
+    expect(closeDecision({ source: 'webhook', foldedInto: { number: 9 }, decider: { kind: 'person', evidence: 'github_login' } })).toMatchObject({ decision: 'folded', decider: { kind: 'fold_agent' } })
+  })
+  it("is closed by policy when Mushi's App closed it, rejected when anyone else did", () => {
+    expect(closeDecision({ source: 'webhook', decider: { kind: 'mushi_policy', evidence: 'mushi_app' } }).decision).toBe('closed_by_policy')
+    expect(closeDecision({ source: 'webhook', decider: { kind: 'person', evidence: 'github_login' } }).decision).toBe('rejected')
+  })
+  it('is superseded by Mushi for a newer fix, and unattributed for a sweep', () => {
+    expect(closeDecision({ source: 'superseded' })).toEqual({ decision: 'superseded', decider: { kind: 'mushi_policy', evidence: 'mushi_app' }, source: 'supersede' })
+    expect(closeDecision({ source: 'ci_sync' })).toEqual({ decision: 'rejected', decider: { kind: 'external', evidence: 'none' }, source: 'ci_sync' })
+  })
+})
+
+describe('recordFixDecision', () => {
+  it('sends every field to record_fix_decision', async () => {
+    const { db, queries } = createFakeDb(() => ({ data: 'inserted' }))
+    const out = await recordFixDecision(db, 'fa-1', { decision: 'rejected', decider: { kind: 'person', evidence: 'github_login', login: 'x' }, source: 'webhook' }, { decidedAt: '2026-12-07T00:00:00Z', prNumber: 12 })
+    expect(out).toBe('inserted')
+    expect(findQueries(queries, 'record_fix_decision', 'rpc')[0]!.payload).toEqual({
+      p_fix_attempt_id: 'fa-1',
+      p_decision: 'rejected',
+      p_kind: 'person',
+      p_evidence: 'github_login',
+      p_source: 'webhook',
+      p_decided_at: '2026-12-07T00:00:00Z',
+      p_login: 'x',
+      p_user: null,
+      p_pr_number: 12,
+      p_upgrade_only: false,
+    })
+  })
+  it('never throws: an rpc error or a missing function is "not recorded"', async () => {
+    const { db } = createFakeDb(() => ({ data: null, error: { message: 'function public.record_fix_decision does not exist' } }))
+    await expect(recordFixDecision(db, 'fa-1', closeDecision({ source: 'ci_sync' }))).resolves.toBeNull()
+    await expect(recordFixDecision({}, 'fa-1', closeDecision({ source: 'ci_sync' }))).resolves.toBeNull()
+  })
+})
+
+function scripted(opts: { attemptUpdated: boolean }) {
+  return createFakeDb((q) => {
+    if (q.table === 'fix_attempts' && q.op === 'update') return { data: opts.attemptUpdated ? { id: ATTEMPT.id } : null }
+    if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixed', reporter_token_hash: null } }
+    if (q.op === 'rpc' && q.table === 'record_fix_decision') return { data: 'inserted' }
+    return { data: null }
+  })
+}
+
+const rpcArgs = (queries: ReturnType<typeof scripted>['queries']) =>
+  findQueries(queries, 'record_fix_decision', 'rpc').map((q) => q.payload as Record<string, unknown>)
+
+describe('the merge and close paths record who decided', () => {
+  it('a webhook merge records the merged_by account', async () => {
+    const { db, queries } = scripted({ attemptUpdated: true })
+    await finalizeFixMerge(db as never, ATTEMPT, {
+      prUrl: ATTEMPT.pr_url,
+      prNumber: 12,
+      source: 'github_webhook',
+      mergedAt: '2026-12-07T01:00:00Z',
+      decider: deciderFromGithub({ login: 'someone', type: 'User' }, 'mushi-mushi'),
+    })
+    expect(rpcArgs(queries)).toEqual([expect.objectContaining({ p_decision: 'merged', p_kind: 'person', p_evidence: 'github_login', p_login: 'someone', p_upgrade_only: false })])
+  })
+
+  it('a fold ship records the fold agent, never the person who merged the batch', async () => {
+    const { db, queries } = scripted({ attemptUpdated: true })
+    await finalizeFixMerge(db as never, ATTEMPT, {
+      prUrl: ATTEMPT.pr_url,
+      source: 'release_train',
+      shippedVia: { number: 40, url: 'https://github.com/acme/app/pull/40', evidence: 'commit' },
+      decider: deciderFromConsole('u1', false),
+    })
+    expect(rpcArgs(queries)).toEqual([expect.objectContaining({ p_decision: 'folded', p_kind: 'fold_agent', p_evidence: 'fold_listing', p_pr_number: 40 })])
+  })
+
+  it('a merge this path did not make (already merged) may only improve the row', async () => {
+    const { db, queries } = scripted({ attemptUpdated: false })
+    await finalizeFixMerge(db as never, { ...ATTEMPT, merged_at: '2026-12-06T00:00:00Z' }, { prUrl: ATTEMPT.pr_url, source: 'ci_sync' })
+    expect(rpcArgs(queries)).toEqual([expect.objectContaining({ p_decision: 'merged', p_kind: 'external', p_evidence: 'none', p_upgrade_only: true })])
+  })
+
+  it("a webhook close by Mushi's App records Mushi's policy", async () => {
+    const { db, queries } = scripted({ attemptUpdated: true })
+    await finalizeFixClosedUnmerged(db as never, ATTEMPT, {
+      prNumber: 12,
+      closedAt: '2026-12-07T02:00:00Z',
+      source: 'webhook',
+      decider: deciderFromGithub({ login: 'mushi-mushi[bot]', type: 'Bot' }, 'mushi-mushi'),
+    })
+    expect(rpcArgs(queries)).toEqual([expect.objectContaining({ p_decision: 'closed_by_policy', p_kind: 'mushi_policy', p_evidence: 'mushi_app', p_upgrade_only: false })])
+  })
+
+  it('a failing record never fails the merge', async () => {
+    const { db } = createFakeDb((q) => {
+      if (q.op === 'rpc') throw new Error('boom')
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
+      return { data: null }
+    })
+    await expect(finalizeFixMerge(db as never, ATTEMPT, { prUrl: ATTEMPT.pr_url, source: 'ci_sync' })).resolves.toMatchObject({ justMerged: true })
+  })
+})

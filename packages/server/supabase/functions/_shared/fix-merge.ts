@@ -37,6 +37,7 @@ import { closeReportPipelines } from './report-pipelines-close.ts';
 import { invokeSecurityCheck } from './security-check/invoke.ts';
 import { invokeAiScan } from './ai-scan/invoke.ts';
 import { forEachCombinedChild } from './fix-together-fanout.ts';
+import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -242,6 +243,8 @@ export async function finalizeFixMerge(
      * already copied the lead's merge onto it, so "just merged" is the lead's.
      */
     combinedLead?: { justMerged: boolean };
+    /** Who merged it, when the caller knows (the webhook's merged_by, the console user). ADR 0124. */
+    decider?: Decider | null;
   },
 ): Promise<{ justMerged: boolean; reportStatus: string | null }> {
   const nowDate = new Date();
@@ -279,6 +282,14 @@ export async function finalizeFixMerge(
   if (!justMerged && attempt.merged_at && !meta.shippedVia) {
     await db.from('fix_attempts').update({ pr_state: 'merged' }).eq('id', attempt.id);
   }
+
+  // Who decided (ADR 0124): a new merge or fold adds the row; a path that saw it
+  // late may only improve a row nobody could attribute. Never throws.
+  await recordFixDecision(db, attempt.id, mergeDecision(meta), {
+    decidedAt: shippedAt,
+    prNumber: meta.shippedVia?.number ?? meta.prNumber ?? attempt.pr_number ?? null,
+    upgradeOnly: !justMerged,
+  });
 
   if (justMerged && meta.shippedVia) {
     const { error: eventErr } = await db.from('fix_events').insert({
@@ -522,6 +533,12 @@ async function closeOneUnmerged(
   meta: CloseUnmergedMeta,
 ): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
   const result = await closeUnmergedBookkeeping(db, attempt, meta);
+  // Who decided (ADR 0124). A close this path did not make (already closed) may only improve the row.
+  await recordFixDecision(db, attempt.id, closeDecision({ source: meta.source, foldedInto: result.foldedInto, decider: meta.decider }), {
+    decidedAt: meta.closedAt ?? null,
+    prNumber: meta.prNumber ?? attempt.pr_number ?? null,
+    upgradeOnly: !result.justClosed,
+  });
   // Folded into a batch PR: the report stays in Fixing behind the batch.
   if (result.foldedInto) return result;
   // An agent said "already fixed" while this PR was open, so the report
@@ -550,6 +567,8 @@ export interface CloseUnmergedMeta {
   findFold?: () => Promise<{ number: number; url: string } | null>;
   /** Set on the call for a child of a combined fix (ADR 0111): the trigger already closed it, so "just closed" is the lead's. */
   combinedLead?: { justClosed: boolean };
+  /** Who closed it, when the caller knows (the webhook's sender, the console user). ADR 0124. */
+  decider?: Decider | null;
 }
 
 async function closeUnmergedBookkeeping(

@@ -38,6 +38,23 @@ export const UX_CAPTURES_MAX_RUN_PAGES = 200
  * Screens page shows the screen with its picture and this reason, never a score.
  */
 export const UX_NOT_CHECKED_NOTE = 'Not checked: '
+/**
+ * The note a screen closes with when the check's AI budget ran out before its turn (hhtp
+ * 2026-12-05: 1 screen held, 25 taken, 23 refused with a raw 402). mushi-ux upload writes
+ * it with the number of screens the budget covered; the Screens page offers "Score the
+ * rest", which holds more budget only when the person presses it.
+ */
+export const UX_BUDGET_NOT_SCORED_NOTE = 'Not scored: the AI budget held for this check covered '
+/** Pure: the whole note, for `covered` screens scored before the budget ran out. */
+export function budgetNotScoredNote(covered: number): string {
+  const n = Math.max(0, Math.floor(covered))
+  return `${UX_BUDGET_NOT_SCORED_NOTE}${n} screen${n === 1 ? '' : 's'}.`
+}
+
+/** A screen the check's AI budget ran out before (UX_BUDGET_NOT_SCORED_NOTE), never scored since. */
+export function isBudgetLeftSurface(p: { status: string; note: string | null }): boolean {
+  return p.status === 'blocked' && (p.note ?? '').startsWith(UX_BUDGET_NOT_SCORED_NOTE)
+}
 /** Bytes one screenshot may be; the client checks before it asks, the bucket enforces its own limit too. */
 export const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024
 /** ux_surfaces.facts is capped at 64 KB stored (ux_surfaces_facts_check); refuse well before it. */

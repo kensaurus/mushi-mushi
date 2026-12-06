@@ -51,4 +51,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2026-12-31',
   },
+  {
+    name: 'fix_pr_expectation_contract',
+    description: "Pull requests a Mushi fix opened say what they ask of you (the kind of change, its size and risk, about how long a review takes, and what Mushi did not check), at the end of their description and at the top of the Mushi check.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-05',
+  },
 ]

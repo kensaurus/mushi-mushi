@@ -40,21 +40,29 @@ const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, h
 
 function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
+  const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
-    listFiles: async () => ({ files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }),
+    listFiles: async (_t, _r, _n, range) => {
+      ranges.push(range)
+      return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true }
+    },
     readFile: async () => null,
     readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
     createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
     updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
   }
-  return { gh, calls }
+  return { gh, calls, ranges }
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
+    // ADR 0124: a database before the expectation migration refuses the column.
+    if (opts.noExpectationColumn && q.op === 'update' && 'expectation' in ((q.payload ?? {}) as Record<string, unknown>)) {
+      return { data: null, error: { message: 'column "expectation" does not exist' } }
+    }
     if (q.table === 'project_repos') {
       if (q.modifiers.includes('maybeSingle')) return { data: { github_app_installation_id: 7 } }
       return { data: [{ project_id: 'p1', created_at: '2026-01-01' }] }
@@ -115,6 +123,12 @@ describe('startPrCheck', () => {
     expect(calls[0]!.body).toMatchObject({ name: 'Mushi check', status: 'in_progress', head_sha: HEAD, external_id: 'chk-1' })
     expect(calls[1]!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
     expect(String(calls[1]!.body!.details_url)).toContain('#mushi-check-chk-1')
+  })
+
+  it("reads the change from the base branch as it is now, not the PR's stored base (hhtp #433)", async () => {
+    const { gh, ranges } = fakeGithub()
+    await startPrCheck(fakeDb().db, deps(gh), ev)
+    expect(ranges).toEqual([{ baseRef: 'master', headSha: HEAD }])
   })
 
   it('in ring 0 a migration that revokes what another table reads holds and names it; ring 1 has no such item (ADR 0122)', async () => {
@@ -408,5 +422,66 @@ describe('sweepPrChecks', () => {
       expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 1 })
       expect(d.row()).toMatchObject({ status: 'done', outcome: 'hold' })
     })
+  })
+})
+
+describe('the expectation contract (ADR 0124, show only)', () => {
+  const fix = { id: 'fix-9', branch: 'mushi/fix-9', pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1390' }
+
+  function withBodyWriter(gh: Github) {
+    const bodies: Array<string | null> = []
+    gh.writeFixPrBody = async (_inst, _repo, _n, edit) => {
+      const next = edit('Mushi report: 11111111-1111-4111-8111-111111111111\n\n## What broke\nIt broke.')
+      bodies.push(next)
+      return next === null ? 'unchanged' : 'written'
+    }
+    return bodies
+  }
+
+  it("in ring 0 a Mushi fix's PR gets the contract: stored, first in the check summary, appended to its body", async () => {
+    const d = fakeDb({ fix, ring: 0 })
+    const { gh, calls } = fakeGithub()
+    const bodies = withBodyWriter(gh)
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
+    const stored = findQueries(d.queries, 'pr_checks', 'update').map((q) => q.payload as Record<string, unknown>).find((p) => 'expectation' in p)
+    expect(stored?.expectation).toMatchObject({ version: 1, changeType: 'logic', risk: 'high', basis: 'size_and_risk' })
+    expect(findQueries(d.queries, 'fix_attempts', 'update').some((q) => 'expectation' in (q.payload as Record<string, unknown>))).toBe(true)
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]!.startsWith('Mushi report: 11111111-1111-4111-8111-111111111111\n')).toBe(true)
+    expect(bodies[0]).toContain('<!-- mushi:expectation -->')
+    const summary = String((calls.at(-1)!.body!.output as { summary: string }).summary)
+    expect(summary.startsWith('### What this pull request asks of you')).toBe(true)
+    expect(summary).toContain('**Not checked:**')
+    // Show only: the conclusion is what it was without the contract.
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+  })
+
+  it("outside ring 0 the contract is stored for the console, and GitHub shows nothing new", async () => {
+    const d = fakeDb({ fix, ring: 1 })
+    const { gh, calls } = fakeGithub()
+    const bodies = withBodyWriter(gh)
+    await startPrCheck(d.db, deps(gh), ev)
+    expect(findQueries(d.queries, 'fix_attempts', 'update').some((q) => 'expectation' in (q.payload as Record<string, unknown>))).toBe(true)
+    expect(bodies).toEqual([])
+    expect(String((calls.at(-1)!.body!.output as { summary: string }).summary)).not.toContain('asks of you')
+  })
+
+  it("a person's PR (no Mushi fix) gets no contract and its body is never touched, even in ring 0", async () => {
+    const d = fakeDb({ ring: 0 })
+    const { gh, calls } = fakeGithub()
+    const bodies = withBodyWriter(gh)
+    await startPrCheck(d.db, deps(gh), ev)
+    expect(bodies).toEqual([])
+    expect(findQueries(d.queries, 'pr_checks', 'update').some((q) => 'expectation' in (q.payload as Record<string, unknown>))).toBe(false)
+    expect(String((calls.at(-1)!.body!.output as { summary: string }).summary)).not.toContain('asks of you')
+  })
+
+  it('a database without the column (code deployed before its migration) still finishes and posts the check', async () => {
+    const d = fakeDb({ fix, ring: 0, noExpectationColumn: true })
+    const { gh, calls } = fakeGithub()
+    const [row] = await startPrCheck(d.db, deps(gh), ev)
+    expect(row).toMatchObject({ status: 'done', outcome: 'pass' })
+    expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
   })
 })

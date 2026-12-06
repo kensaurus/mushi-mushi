@@ -288,12 +288,25 @@ async function uploadShots(cfg: SyncConfig, runId: string, folder: string, key: 
   return names
 }
 
-/** The settled screenshot's 64-bit perceptual hash, or null when there is none or it cannot be read. Sent as shot_hash (ADR 0072). */
-export function settledShotHash(folder: string): string | null {
+/**
+ * The share of a phone picture's height left out of its hash at the top and at the bottom: the status
+ * bar (clock, battery; 24 to 52 dp) and the navigation bar (16 to 48 dp) of an 800 to 920 dp screen.
+ * @internal Exported for tests only.
+ */
+const PHONE_BAR_SHARE = 0.07
+
+/**
+ * The settled screenshot's 64-bit perceptual hash, or null when there is none or it cannot be read. Sent as
+ * shot_hash (ADR 0072). A phone capture (`phone`, else its folder has the screen's dump) is hashed without its system bars,
+ * so a clock that moved never makes one screen two, nor misses the score cache (2026-12-05).
+ */
+export function settledShotHash(folder: string, phone?: boolean): string | null {
   const file = join(folder, 'settled.png')
   if (!existsSync(file)) return null
   try {
-    return dHash(readFileSync(file))
+    // The upload says when it is a phone check: an app that never goes idle (an animation) leaves no dump to tell.
+    const isPhone = phone ?? (existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json')))
+    return dHash(readFileSync(file), isPhone ? PHONE_BAR_SHARE : 0)
   } catch {
     return null
   }

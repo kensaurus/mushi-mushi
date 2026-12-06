@@ -30,13 +30,40 @@ async function why(res: Response): Promise<string> {
   return `HTTP ${res.status}${body?.message ? `: ${body.message.slice(0, 160)}` : ''}`
 }
 
+/** GitHub's compare answer lists at most 300 files; at the cap the PR files list (paged) is used. */
+const COMPARE_FILE_CAP = 300
+
+/**
+ * Pure: the changed files from a GitHub compare (base...head) answer, or null when it cannot stand
+ * in for the full list (no files array, or GitHub's 300-file cap reached).
+ */
+export function filesFromCompare(
+  body: unknown,
+): { files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean } | null {
+  const files = (body as { files?: unknown } | null)?.files
+  if (!Array.isArray(files) || files.length >= COMPARE_FILE_CAP) return null
+  return {
+    files: files
+      .filter((f): f is { filename: string; status?: string; patch?: string } => typeof (f as { filename?: unknown })?.filename === 'string')
+      .map((f) => ({ filename: f.filename, status: typeof f.status === 'string' ? f.status : 'modified', patch: typeof f.patch === 'string' ? f.patch : null })),
+    complete: true,
+  }
+}
+
 export function liveGithub(): PrCheckGithub {
   return {
     async access(installationId, repo) {
       const a = await mintInstallationAccess(installationId, githubJobScope('pr_check', repo))
       return { token: a.token, canPostChecks: a.permissions?.checks === 'write' }
     },
-    async listFiles(token, repo, prNumber) {
+    async listFiles(token, repo, prNumber, range) {
+      if (range) {
+        const url = `${API}/repos/${repo}/compare/${encodeURIComponent(range.baseRef)}...${encodeURIComponent(range.headSha)}`
+        const res = await fetchWithTimeout(url, { headers: headers(token) }).catch(() => null)
+        const fromCompare = res?.ok ? filesFromCompare(await res.json().catch(() => null)) : null
+        await res?.body?.cancel().catch(() => {})
+        if (fromCompare) return fromCompare
+      }
       // 30 pages = GitHub's own cap of 3,000 files on this list.
       const r = await fetchPullRequestFiles(token, splitRepo(repo), prNumber, { maxPages: 30 })
       return r ? { files: r.files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })), complete: r.complete } : null
@@ -72,6 +99,18 @@ export function liveGithub(): PrCheckGithub {
       if (!res.ok) return { error: await why(res) }
       const j = (await res.json().catch(() => null)) as { id?: number } | null
       return typeof j?.id === 'number' ? { id: j.id } : { error: 'GitHub returned no check run id' }
+    },
+    async writeFixPrBody(installationId, repo, prNumber, edit) {
+      const a = await mintInstallationAccess(installationId, githubJobScope('fix_pr_body', repo))
+      const res = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { headers: headers(a.token) })
+      if (!res.ok) return 'refused'
+      const p = (await res.json().catch(() => null)) as { state?: string; body?: string | null } | null
+      // A closed PR's text is history: never rewrite it.
+      if (!p || p.state !== 'open') return 'unchanged'
+      const next = edit(typeof p.body === 'string' ? p.body : null)
+      if (next === null) return 'unchanged'
+      const w = await fetchWithTimeout(`${API}/repos/${repo}/pulls/${prNumber}`, { method: 'PATCH', headers: { ...headers(a.token), 'Content-Type': 'application/json' }, body: JSON.stringify({ body: next }) })
+      return w.ok ? 'written' : 'refused'
     },
     async updateCheck(token, repo, id, body) {
       // PATCH never takes head_sha.

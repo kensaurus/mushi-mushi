@@ -45,10 +45,13 @@ import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
+import { registerFixAttentionRoutes } from '../api/routes/fix-attention.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
+import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
+import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 
 ensureSentry('api-more')
 
@@ -90,6 +93,7 @@ registerCostsRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)
+registerFixAttentionRoutes(app)
 
 // The design CI push, portfolio resources and recipe drift: moved from api-ext at its upload budget (2026-12-05).
 registerRecipeIngestRoutes(app)
@@ -97,6 +101,11 @@ registerRecipeIngestRoutes(app)
 // Moved from api at its upload budget (2026-12-05): MCP usage and org keys, the in-app assistant.
 registerMcpAdminRoutes(app)
 registerSdkAssistantRoutes(app)
+// Screens' "Score the rest" (g17): more AI budget for a check whose budget ran out. api and api-loop are at their budgets.
+registerUxScorecardBudgetRoutes(app)
+// An organization's AI keys without an app, and removing another owner's dead key (lead, 2026-12-05).
+// Moved from api-loop when release 7 took it 242 B over its upload budget.
+registerOrgByokKeyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import {
   budgetHeadroom,
   chargeRunBudget,
+  extendRunBudget,
   freshEyesReserveUsd,
   refundRunBudget,
   releaseRunBudget,
@@ -77,6 +78,38 @@ describe('reserveRunBudget', () => {
       throw new Error('read failed')
     })
     expect(blind).toMatchObject({ ok: false, code: 'RUN_BUDGET_UNAVAILABLE', status: 503 })
+  })
+})
+
+describe('extendRunBudget (Score the rest, g17)', () => {
+  const db = (rpc: (fn: string, args: Record<string, unknown>) => unknown) => makeFakeDb({}, { rpc })
+
+  it('holds more for the run under the same lock and headroom rule, scorecard TTL', async () => {
+    const d = db(() => [{ ok: true, reservation_id: 'res1', held_elsewhere_usd: 0.5 }])
+    const r = await extendRunBudget(d as never, { projectId: P, uxRunId: RUN, usd: 1.23, now: NOW }, async () => state())
+    expect(r).toEqual({ ok: true, reservationId: 'res1', reservedUsd: 1.23 })
+    expect(d.rpcCalls[0]).toEqual({ fn: 'extend_llm_run_reservation', args: { p_project_id: P, p_ux_run_id: RUN, p_usd: 1.23, p_headroom_usd: 6, p_ttl_hours: 12 } })
+  })
+
+  it('refuses when the month cannot hold it, when it is spent, and when the budget cannot be read', async () => {
+    expect(await extendRunBudget(db(() => [{ ok: false, reservation_id: null, held_elsewhere_usd: 5.9 }]) as never, { projectId: P, uxRunId: RUN, usd: 1.23, now: NOW }, async () => state())).toMatchObject({ ok: false, code: 'RUN_BUDGET_RESERVED', status: 402 })
+    expect(await extendRunBudget(db(() => null) as never, { projectId: P, uxRunId: RUN, usd: 1.23, now: NOW }, async () => state({ spendUsd: 10, over: true }))).toMatchObject({ ok: false, code: 'LLM_BUDGET_EXCEEDED', status: 402 })
+    expect(
+      await extendRunBudget(db(() => null) as never, { projectId: P, uxRunId: RUN, usd: 1.23, now: NOW }, async () => {
+        throw new Error('read failed')
+      }),
+    ).toMatchObject({ ok: false, code: 'RUN_BUDGET_UNAVAILABLE', status: 503 })
+  })
+
+  it('the SQL reopens a released reservation on top of what the run charged, never past $50, never another app', () => {
+    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261206950000_extend_run_reservation.sql'), 'utf8')
+    expect(sql).toContain("pg_advisory_xact_lock(hashtextextended('llm_run_reservation:' || p_project_id::text, 0))")
+    expect(sql).toContain('SET reserved_usd = charged_usd + p_usd')
+    expect(sql).toContain("status = 'open'")
+    expect(sql).toContain('v_row.charged_usd + p_usd > 50')
+    expect(sql).toContain('v_row.project_id <> p_project_id')
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.extend_llm_run_reservation\([^)]*\) TO service_role/)
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.extend_llm_run_reservation\([^)]*\) FROM PUBLIC, anon, authenticated/)
   })
 })
 

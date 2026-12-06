@@ -527,6 +527,65 @@ export async function finishUploadReview(
   return { reviewed: total - errors.filter((e) => !e.startsWith('grouping') && !e.startsWith('closing')).length, errors }
 }
 
+/** @internal Exported for tests only. Pure: what "Score the rest" may hold, the most it can cost: one call a screen and the grouping (the server's scorecardReserveUsd). */
+export function scoreTheRestUsd(screens: number): number {
+  return Math.round((Math.max(1, screens) * 0.05 + 0.08) * 100) / 100
+}
+
+/**
+ * "Score the rest" (g17, hhtp 2026-12-05: the budget held for 1 screen, the capture took 25):
+ * only on the person's press, hold more AI budget for this check, review each screen its
+ * budget left out as the capture would have, group the causes again, and close the check
+ * from the pages the server holds (which gives back what was not used).
+ */
+export async function scoreTheRest(
+  projectId: string,
+  runId: string,
+  app: string,
+  onProgress: (p: UploadProgress) => void,
+): Promise<{ reviewed: number; errors: string[] }> {
+  const held = await apiFetchMutate<{ screens: number; reservedUsd: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/more-budget`, { method: 'POST', body: '{}' })
+  if (!held.ok) throw new Error(held.error?.message ?? 'More AI budget could not be held. Try again.')
+  const read = await apiFetch<{ run?: { started_at?: string } | null; rows?: Array<{ label?: string }>; unscored?: Array<{ label: string; status: string; budgetLeft?: boolean; facts?: unknown; shots?: string[] }> }>(
+    `/v1/admin/projects/${projectId}/ux-scorecard?run=${encodeURIComponent(runId)}`,
+  )
+  if (!read.ok) throw new Error(read.error?.message ?? 'The check could not be read. Try again.')
+  const waiting = (read.data?.unscored ?? []).filter((p) => p.budgetLeft && p.facts && p.shots?.length)
+  const labels = [...(read.data?.rows ?? []).map((r) => r.label ?? ''), ...waiting.map((p) => p.label)].filter(Boolean)
+  const total = waiting.length
+  const errors: string[] = []
+  let reviewed = 0
+  let done = 0
+  let next = 0
+  let spent = false
+  onProgress({ step: 'reviewing', done: 0, total })
+  const worker = async () => {
+    while (next < waiting.length && !spent) {
+      const p = waiting[next++]!
+      const ask = () =>
+        apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
+          method: 'POST',
+          body: JSON.stringify({ facts: p.facts, shots: p.shots, app, other_pages: labels.filter((l) => l !== p.label) }),
+        })
+      let r = await ask()
+      if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()
+      if (r.ok && r.data?.score) reviewed++
+      else if (r.error?.code === 'RUN_BUDGET_SPENT') spent = true
+      else errors.push(`${p.label}: ${r.error?.message ?? 'not reviewed'}`)
+      onProgress({ step: 'reviewing', done: ++done, total })
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  if (spent) errors.push(`${total - reviewed} screen(s) still not scored: the budget held for them ran out.`)
+  onProgress({ step: 'grouping', done: total, total })
+  const grouped = await apiFetchMutate<{ causes?: unknown[] }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' })
+  if (!grouped.ok) errors.push(`grouping: ${grouped.error?.message ?? 'failed'}`)
+  const closed = await closeUploadReview(projectId, runId, 'done', read.data?.run?.started_at, grouped.ok ? (grouped.data?.causes ?? []) : [], grouped.ok ? null : `Grouping did not finish: ${grouped.error?.message ?? 'failed'}`)
+  if (!closed.ok) errors.push(`closing: ${closed.message}`)
+  onProgress({ step: 'done', done: total, total })
+  return { reviewed, errors }
+}
+
 /** Stop a folder's review that lost its page: it closes with the screens already reviewed, and gives back the budget it held. */
 export async function stopUploadReview(projectId: string, runId: string, startedAt?: string): Promise<{ ok: boolean; message: string }> {
   return closeUploadReview(projectId, runId, 'stopped', startedAt, [], null)

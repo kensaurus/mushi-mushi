@@ -29,6 +29,16 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { finalizeFixClosedUnmerged, finalizeFixMerge, holdReportsFoldedLate } from '../_shared/fix-merge.ts';
+import { deciderFromGithub, mushiAppSlug, type GithubActor } from '../_shared/fix-decisions.ts';
+import {
+  fetchPullReviews,
+  recordAttention,
+  reviewCommentRow,
+  reviewRow,
+  reviewRowsFromList,
+  type GithubReview,
+  type GithubReviewComment,
+} from '../_shared/fix-attention.ts';
 import { mushiReportIds } from '../_shared/release-ship.ts';
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
@@ -422,9 +432,13 @@ type PullRequestStatePayload = {
     delivery_id?: string;
     head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
     base?: { ref?: string };
+    /** Who merged it (ADR 0124). */
+    merged_by?: GithubActor | null;
   };
   repository?: { full_name?: string; default_branch?: string };
   installation?: { id?: number };
+  /** Who acted: for `closed` without a merge, who closed it (ADR 0124). */
+  sender?: GithubActor | null;
 };
 
 /**
@@ -473,6 +487,66 @@ async function holdFoldedFromOpenPr(db: ReturnType<typeof getDb>, payload: PullR
     now: new Date(),
   });
   if (moved.length > 0) log.info('batch PR lists closed fixes: reports back in Fixing', { repo, pr: pr.number, moved: moved.length });
+}
+
+/**
+ * A fix PR was decided: record the reviews it got (ADR 0124). The fallback
+ * while the GitHub App does not send pull_request_review events; the rows are
+ * the same ones those events write, so both never double-count. Background,
+ * never throws.
+ */
+async function recordReviewsOnDecision(
+  db: ReturnType<typeof getDb>,
+  attempt: { id: string; project_id: string; pr_number?: number | null },
+  payload: PullRequestStatePayload,
+): Promise<void> {
+  const repo = repoFullName(payload.repository?.full_name ?? null);
+  const n = payload.pull_request?.number ?? attempt.pr_number ?? null;
+  if (!repo || !n) return;
+  const token = await resolveCiGithubToken(db, attempt.project_id, payload.installation?.id ?? null).catch(() => null);
+  if (!token) return;
+  const reviews = await fetchPullReviews((u, i) => fetch(u, i), token, repo, n);
+  await recordAttention(db, reviewRowsFromList(attempt, reviews, mushiAppSlug()));
+}
+
+/**
+ * `pull_request_review` (submitted / dismissed) and `pull_request_review_comment`
+ * (created) on a fix PR: one attention row each (ADR 0124). Actor kind only.
+ * A PR that is not a fix is ignored.
+ */
+async function handleReviewAttention(
+  event: 'pull_request_review' | 'pull_request_review_comment',
+  payload: {
+    action?: string;
+    review?: GithubReview;
+    comment?: GithubReviewComment;
+    pull_request?: { html_url?: string };
+  },
+): Promise<Response> {
+  const json = (body: Record<string, unknown>, status = 202) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const wanted = event === 'pull_request_review' ? ['submitted', 'dismissed'] : ['created'];
+  if (!wanted.includes(payload.action ?? '')) return json({ ok: true, ignored: `${event}.${payload.action ?? 'unknown'}` });
+  const rawPrUrl = payload.pull_request?.html_url;
+  if (!rawPrUrl) return json({ ok: true, ignored: 'no_pr_url' });
+  const prUrl = canonicalPrUrl(rawPrUrl) ?? rawPrUrl;
+  const db = getDb();
+  const { data: attempt } = await db
+    .from('fix_attempts')
+    .select('id, project_id')
+    .in('pr_url', [...new Set([prUrl, rawPrUrl])])
+    .is('combined_into', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!attempt) return json({ ok: true, ignored: 'pr_not_a_mushi_fix' });
+  const row =
+    event === 'pull_request_review'
+      ? reviewRow(attempt, payload.review ?? {}, mushiAppSlug())
+      : reviewCommentRow(attempt, payload.comment ?? {}, mushiAppSlug());
+  if (!row) return json({ ok: true, ignored: 'no_review_id' });
+  const recorded = await recordAttention(db, [row]);
+  return json({ ok: true, fix_attempt_id: attempt.id, recorded }, 200);
 }
 
 /** A fix PR closed without merging: did its change ship in a release PR? Background, never throws. */
@@ -624,6 +698,7 @@ async function handlePullRequestState(
       prNumber: payload.pull_request?.number ?? null,
       closedAt: payload.pull_request?.closed_at ?? null,
       source: 'webhook',
+      decider: deciderFromGithub(payload.sender, mushiAppSlug()),
       // Folded into a batch PR that lists the report? Then it stays in Fixing (F8).
       findFold: async () => {
         const token = await resolveCiGithubToken(db, closing.project_id, payload.installation?.id ?? null).catch(() => null);
@@ -631,6 +706,7 @@ async function handlePullRequestState(
       },
     });
     runInBackground(shipCheckClosedFixFromWebhook(db, attempt, payload), 'release-ship-check');
+    runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
     return new Response(
       JSON.stringify({ ok: true, fix_attempt_id: attempt.id, pr_state: newState, report_status: closed.reportStatus }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -655,6 +731,7 @@ async function handlePullRequestState(
   // If this is a merge, delegate to the existing billing handler so we still
   // record the `fixes_succeeded` usage_event.
   if (newState === 'merged') {
+    runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
     return await handleFixPrMerged(payload);
   }
 
@@ -969,7 +1046,7 @@ async function emitCommitEventsForPush(
  * write so GitHub doesn't retry the webhook for non-billing reasons.
  */
 async function handleFixPrMerged(payload: {
-  pull_request?: { html_url?: string; number?: number; merged_at?: string | null };
+  pull_request?: { html_url?: string; number?: number; merged_at?: string | null; merged_by?: GithubActor | null };
   repository?: { full_name?: string };
 }): Promise<Response> {
   const rawPrUrl = payload.pull_request?.html_url;
@@ -1006,6 +1083,7 @@ async function handleFixPrMerged(payload: {
     repository: payload.repository?.full_name,
     mergedAt: payload.pull_request?.merged_at ?? null,
     source: 'github_webhook',
+    decider: deciderFromGithub(payload.pull_request?.merged_by, mushiAppSlug()),
   });
 
   if (justMerged) {
@@ -2456,6 +2534,11 @@ app.post('/webhooks-github-indexer', async (c) => {
       );
     }
     return await handlePullRequestState(prPayload, deliveryId);
+  }
+
+  // Review attention on fix PRs (ADR 0124): delivered once the App subscribes to these events.
+  if (event === 'pull_request_review' || event === 'pull_request_review_comment') {
+    return await handleReviewAttention(event, JSON.parse(raw));
   }
 
   // check_run.*: emits ci_started / ci_resolved fix_events and keeps the

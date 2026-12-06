@@ -7,6 +7,7 @@
 
 import { apiFetch } from './supabase'
 import { mergeRefusalFrom, type MergeRefusal } from './mergeGates'
+import { automationField } from './automatedBrowser'
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 
@@ -36,6 +37,7 @@ export async function mergeFixAttempt(
       mergeMethod,
       ...(opts.override ? { override: true } : {}),
       ...(opts.overrideReason ? { overrideReason: opts.overrideReason } : {}),
+      ...automationField(),
     }),
   })
 

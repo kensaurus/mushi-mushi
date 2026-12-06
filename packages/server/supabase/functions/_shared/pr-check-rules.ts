@@ -714,6 +714,8 @@ export function prRuleHits(files: readonly PrCheckFile[]): PrRulesResult {
 
 /** Legal, terms, privacy and tax text: any change of it waits for the owner. */
 const LEGAL_PATH = /(^|\/)(legal|terms|tos|privacy|cookies?|eula|dpa|imprint|impressum|refunds?|subprocessors?|gdpr|tokushoho|tax|vat|gst)([-_./][^/]*)?(\/|$)/i
+/** Source code (as opposed to content): legal names on these files do not make them legal text. */
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rb|php|swift|kt|dart)$/i
 /** Plans, prices, entitlements and limits as configuration: a changed number there waits for the owner. */
 const PLAN_PATH = /(^|\/)(plans?|pricing|prices?|entitlements?|tiers?|billing|subscriptions?|quotas?|limits?|skus?)([-_.][^/]*)?\.(json|ya?ml|toml|[cm]?[jt]s)$|(^|\/)(pricing|plans|entitlements)\//i
 /** Copy people read: locale and message files, and the app's own content files. */
@@ -759,11 +761,16 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
   const out: FactChange[] = []
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
-    const legal = LEGAL_PATH.test(f.filename)
-    const plan = !legal && PLAN_PATH.test(f.filename)
-    const copy = !legal && !plan && COPY_PATH.test(f.filename)
-    const screen = !legal && !plan && !copy && isScreenCode(f.filename)
-    if (!legal && !plan && !copy && !screen) continue
+    // Legal wording lives in content files. A component or module whose name says "legal"
+    // (legal-section-nav.tsx) is code: an import or a prop there is not legal text (SBC #1442,
+    // 2026-12-05). Such code holds only when a number or fact that was there changes (a tax rate).
+    const legalPath = LEGAL_PATH.test(f.filename)
+    const legalCode = legalPath && CODE_FILE.test(f.filename)
+    const legal = legalPath && !legalCode
+    const plan = !legal && !legalCode && PLAN_PATH.test(f.filename)
+    const copy = !legal && !legalCode && !plan && COPY_PATH.test(f.filename)
+    const screen = !legal && !legalCode && !plan && !copy && isScreenCode(f.filename)
+    if (!legal && !legalCode && !plan && !copy && !screen) continue
     // Walk hunk by hunk: removed and added lines of one hunk are one edit.
     let n = 0
     let removed: string[] = []
@@ -774,7 +781,7 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
       const before = removed.filter((l) => !code(l))
       const after = added.filter((a) => !code(a.text))
       // In plan and limit configuration every number is a fact (`reports: 50`).
-      const read = (l: string) => (plan ? [...factsIn(l), ...(l.match(/\b\d[\d,._]*\b/g) ?? [])] : factsIn(l))
+      const read = (l: string) => (plan || legalCode ? [...factsIn(l), ...(l.match(/\b\d[\d,._]*\b/g) ?? [])] : factsIn(l))
       const factsBefore = before.flatMap(read)
       const factsAfter = after.flatMap((a) => read(a.text))
       const gone = factsBefore.filter((x) => !factsAfter.includes(x))
@@ -782,7 +789,9 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
       const textChanged = before.join('\n').trim() !== after.map((a) => a.text).join('\n').trim()
       const holds = legal
         ? textChanged
-        : plan || copy
+        : legalCode
+          ? gone.length > 0
+          : plan || copy
           ? gone.length > 0 || fresh.length > 0
           : copy
             ? gone.length > 0 || fresh.length > 0
@@ -796,7 +805,7 @@ export function factChanges(files: readonly PrCheckFile[]): FactChange[] {
           before: SHOWN(before.find((l) => read(l).length > 0) ?? before[0] ?? '(nothing)'),
           after: SHOWN(after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text ?? '(removed)'),
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
-          why: legal ? 'legal' : plan ? 'plan' : 'copy',
+          why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
         })
       }
       removed = []

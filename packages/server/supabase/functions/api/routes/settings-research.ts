@@ -63,6 +63,7 @@ import {
   type KeyOwner,
   type KeyScope,
 } from '../../_shared/byok-scope.ts';
+import { otherCopiesOfKey } from '../../_shared/byok-key-copies.ts';
 
 /**
  * The rows this project uses: its own keys, its organization's (ADR 0023)
@@ -3704,7 +3705,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     // What the console needs to offer "use for every app" (ADR 0023): the
     // organization's name, how many apps share its keys, and whether this
     // caller may add or move a shared key.
-    let sharing: { organizationName: string; appCount: number; canManage: boolean } | null = null;
+    let sharing: { organizationId: string; organizationName: string; appCount: number; canManage: boolean } | null = null;
     if (project.organization_id) {
       const [orgRes, appsRes] = await Promise.all([
         db.from('organizations').select('name').eq('id', project.organization_id).maybeSingle(),
@@ -3714,6 +3715,8 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           .eq('organization_id', project.organization_id),
       ]);
       sharing = {
+        // The organization's AI keys page (/organization/members?tab=keys) is linked by id.
+        organizationId: project.organization_id as string,
         organizationName: (orgRes.data?.name as string | undefined) ?? 'your organization',
         appCount: appsRes.count ?? 1,
         canManage: await canManageOrgKeys(c, db, project.organization_id as string),
@@ -4500,7 +4503,16 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       // drop the stored Health answer so Home re-checks it.
       await invalidateSetupGapsForKey(db, keyRow);
 
-      return c.json({ ok: true, data: { removed: true, keyId } });
+      // The same secret may still be saved elsewhere (another organization's
+      // row): say so, naming only places this person can see (byok-key-copies.ts).
+      const alsoSavedIn = await otherCopiesOfKey(
+        db,
+        keyRow.vault_secret_id,
+        keyId,
+        c.get('authMethod') === 'jwt' ? userId : null,
+      );
+
+      return c.json({ ok: true, data: { removed: true, keyId, alsoSavedIn } });
     },
   );
 

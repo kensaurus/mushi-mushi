@@ -366,6 +366,36 @@ describe('content facts (ADR 0116)', () => {
     expect(factChanges([edit('src/config/plans.ts', ['  free: { label: "Free" },'], ['  free: { label: "Starter" },'])])).toEqual([])
   })
 
+  it('a code file with a legal-sounding name is not legal text (SBC #1442: a new nav component)', () => {
+    const header = ['/**', ' * FILE: src/features/public-docs/components/legal-section-nav.tsx', ...Array.from({ length: 16 }, (_, i) => ` * line ${i}`), ' * Example: "プライバシーポリシーの目次".', ' */']
+    const body = [
+      'import { extractToc } from "../utils/extract-toc"',
+      '',
+      'interface LegalSectionNavProps {',
+      '  source: string',
+      '  /** Accessible name, e.g. "プライバシーポリシーの目次". */',
+      '  label: string',
+      '}',
+      '',
+      'export function LegalSectionNav({ source, label }: LegalSectionNavProps) {',
+      '  const items = extractToc(source, { minDepth: 2, maxDepth: 2 })',
+      '  return <nav aria-label={label}><p>目次</p>{items.length}</nav>',
+      '}',
+    ]
+    const lines = [...header, ...body]
+    const newFile = {
+      filename: 'src/features/public-docs/components/legal-section-nav.tsx',
+      head: null,
+      patch: [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n'),
+    }
+    expect(factChanges([newFile])).toEqual([])
+    // Legal wording in a content file still holds on any change, and a rate that changes in a
+    // legal-named module still holds.
+    expect(factChanges([edit('src/content/legal/privacy.mdx', ['We keep logs for a while.'], ['We keep logs for longer.'])])[0]).toMatchObject({ why: 'legal' })
+    expect(factChanges([edit('src/tax/rates.ts', ['export const VAT = 0.1'], ['export const VAT = 0.08'])])[0]).toMatchObject({ why: 'legal' })
+    expect(factChanges([edit('src/legal-section-nav.tsx', ['import { a } from "./a"'], ['import { a, b } from "./a"'])])).toEqual([])
+  })
+
   it('never reads tests or code comments as facts', () => {
     expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
     expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])

@@ -448,7 +448,8 @@ panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
 #### Mushi check on every pull request
 
 The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull
-requests** (under the quality gate) runs the same screen and design checks on
+requests** (its switch is on **Pull requests**, above the open pull requests; All attempts
+shows its mode with a link there) runs the same screen and design checks on
 **every** pull request of the app's repositories: yours, a teammate's, a
 release batch an agent wrote. It shows on GitHub as a check named
 **Mushi check** and on each row of **Pull requests**. It runs on Mushi Mushi's

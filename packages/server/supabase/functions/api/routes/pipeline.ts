@@ -68,7 +68,8 @@ import { roundHeadsFor } from './local-followups.ts';
 import { ciHeadState, FOLLOWUP_REASONS, type CiJobForRepair, type PriorFollowup } from '../../_shared/review-followup.ts';
 import { postTeamNote } from '../../_shared/reporter-comms.ts';
 import { RERUN_REFUSED_DEDUPE_PREFIX } from '../../_shared/ci-jobs.ts';
-import { closeFixPullRequest, closePullRequest } from '../../_shared/fix-close.ts';
+import { closeFixPullRequest, closePullRequest, commentOnPull } from '../../_shared/fix-close.ts';
+import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   buildDispatchers,
   buildPipeline,
@@ -139,6 +140,8 @@ export interface PipelineRouteDeps {
   updateBranch: (token: string, ref: GithubRepoRef, n: number, head: string | null) => Promise<boolean>;
   markReady: (token: string, ref: GithubRepoRef, n: number) => Promise<{ ok: boolean; alreadyReady: boolean; message?: string }>;
   closePull: (token: string, ref: GithubRepoRef, n: number) => Promise<boolean>;
+  /** Post a comment on the pull request; true when GitHub took it. */
+  commentOnPull: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>;
   runQueue: (projectId: string) => Promise<boolean>;
   now: () => Date;
   /** Live names of the checks that failed on a head. Null when the list cannot be read. */
@@ -154,6 +157,7 @@ export const defaultPipelineDeps: PipelineRouteDeps = {
   updateBranch: updatePullRequestBranch,
   markReady: markPullRequestReady,
   closePull: closePullRequest,
+  commentOnPull,
   failingCheckNames: fetchFailingCheckNames,
   runQueue: async (projectId) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -945,8 +949,10 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
 
   app.post('/v1/admin/pipeline/actions', jwtAuth, async (c: Ctx) => {
     const userId = c.get('userId') as string;
-    const body = (await c.req.json().catch(() => ({}))) as { action?: unknown; fixIds?: unknown; projectId?: unknown; reason?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { action?: unknown; fixIds?: unknown; projectId?: unknown; reason?: unknown; commentOnPr?: unknown };
     const action = PIPELINE_ACTIONS.find((x) => x === body.action);
+    // Opt-in (default off): Close also posts the reason on the pull request, where anyone who can see the repo reads it.
+    const commentOnPr = action === 'close' && body.commentOnPr === true;
     if (!action) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `action is one of ${PIPELINE_ACTIONS.join(', ')}.` } }, 400);
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 1000) : '';
     if ((action === 'close' || action === 'remove') && reason.length < 3) {
@@ -1022,13 +1028,15 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         actorId: userId,
         action: 'settings.updated' as const,
         resourceType: 'pipeline_action',
-        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined },
+        metadata: { action, fixIds: ((attempts ?? []) as AttemptForAction[]).filter((a) => a.project_id === p).map((a) => a.id), reason: reason || undefined, ...(commentOnPr ? { commentOnPr } : {}) },
       })));
       if (refused) return refused;
     }
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
     const author = 'Mushi console';
+    // Who closes (ADR 0124): this person, unless the console runs under browser automation.
+    const decider = deciderFromConsole(userId, (body as { automated?: unknown }).automated === true);
     for (const id of fixIds) {
       const a = ((attempts ?? []) as AttemptForAction[]).find((x) => x.id === id);
       if (!a) {
@@ -1045,7 +1053,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         continue;
       }
       try {
-        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache));
+        results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache, decider, commentOnPr));
       } catch (err) {
         plog.warn('pipeline action failed', { action, fixId: id, err: err instanceof Error ? err.message : String(err) });
         results.push({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' });
@@ -1207,6 +1215,11 @@ async function requeueClaims(c: Ctx, db: Db, userId: string, raw: unknown, now: 
   return c.json({ ok: true, data: { results } });
 }
 
+/** The comment Close posts on the pull request when asked: the reason, plainly, and where it came from. */
+export function closeCommentBody(reason: string): string {
+  return `Closed from Mushi Mushi without merging. Reason: ${reason.replace(/\s+/g, ' ').trim()}`.slice(0, 1200);
+}
+
 async function runAction(
   db: Db,
   deps: PipelineRouteDeps,
@@ -1216,6 +1229,8 @@ async function runAction(
   author: string,
   now: Date,
   cloudCache: CloudReadyCache = new Map(),
+  decider: Decider | null = null,
+  commentOnPr = false,
 ): Promise<ActionResult> {
   const pr = prRef(a);
   const url = a.pr_url;
@@ -1296,6 +1311,11 @@ async function runAction(
     return { id: a.id, ok: true, message: res.alreadyReady ? 'It was already ready for review.' : 'Ready for review; CI runs now.', url };
   }
   // close (the repo clean-up's close_prs runs the same helper, ADR 0051)
-  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console' }, () => deps.closePull(token, pr.ref, pr.n));
+  const closed = await closeFixPullRequest(db, { fix: a, prNumber: pr.n, reason, author, now, source: 'console', decider }, () => deps.closePull(token, pr.ref, pr.n));
+  if (closed.ok && commentOnPr) {
+    // Only after the close took; a comment GitHub refuses never undoes the close.
+    const posted = await deps.commentOnPull(token, pr.ref, pr.n, closeCommentBody(reason)).catch(() => false);
+    return { id: a.id, ...closed, message: posted ? `${closed.message} The reason is also on the pull request.` : `${closed.message} GitHub did not take the comment on the pull request.`, url };
+  }
   return { id: a.id, ...closed, url };
 }

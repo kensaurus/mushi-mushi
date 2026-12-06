@@ -41,6 +41,7 @@ import { MembersReadout } from '../components/members/MembersReadout'
 import { MembersSnapshotStrip } from '../components/members/MembersSnapshotStrip'
 import { OrgRoleGuideCard } from '../components/members/OrgRoleGuideCard'
 import { SeatBillingCallout } from '../components/members/SeatBillingCallout'
+import { OrgAiKeysPanel } from '../components/members/OrgAiKeysPanel'
 import { membersSeatCalloutHasNews, orgRoleDefinition } from '../lib/orgRoleGuide'
 import {
   EMPTY_MEMBERS_STATS,
@@ -194,6 +195,11 @@ const MEMBER_TABS: Array<{ id: MembersTabId; label: string; description: string 
     id: 'setup',
     label: 'Setup',
     description: 'Team name, plan tier, and upgrade path for multi-seat collaboration.',
+  },
+  {
+    id: 'keys',
+    label: 'AI keys',
+    description: "Keys shared by every app in the team, and its owners' keys for all their apps.",
   },
 ]
 
@@ -349,6 +355,8 @@ export function OrganizationSettingsPage() {
         count: stats.pendingInvites > 0 ? stats.pendingInvites : undefined,
       },
       { id: 'setup' as const, label: 'Setup' },
+      // Lead 2026-12-05: a team with no apps manages its shared AI keys here.
+      { id: 'keys' as const, label: 'AI keys' },
     ],
     [stats.memberCount, stats.pendingInvites],
   )
@@ -760,6 +768,8 @@ export function OrganizationSettingsPage() {
           taglineOverride="Teams ship with Studio and Enterprise. Upgrade to invite teammates, assign roles, and share every app."
         />
       )}
+
+      {activeTab === 'keys' && activeOrgId && <OrgAiKeysPanel orgId={activeOrgId} />}
 
       {activeTab === 'setup' && (
         <>
