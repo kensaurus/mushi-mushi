@@ -74,7 +74,7 @@ function SharedSourceCard({
   const busy = detailed ? syncingId === detailed.id || forceSyncingId === detailed.id : false
 
   return (
-    <SurfacePanel className="rounded-xl p-4 flex items-start gap-3" data-testid="skill-shared-source">
+    <SurfacePanel className="p-4 flex items-start gap-3" data-testid="skill-shared-source">
       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
         <p className="text-sm font-semibold text-fg break-all">
           {detailed ? (
