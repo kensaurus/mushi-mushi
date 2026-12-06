@@ -62,6 +62,11 @@ describe('what Mushi Mushi does in your repo', () => {
     expect(PAGE).toContain('opens as a **draft** pull request')
   })
 
+  it('is the page the console links from the Fixes setting', () => {
+    const panel = read(ROOT, 'apps', 'admin', 'src', 'components', 'settings', 'AutofixModePanel.tsx')
+    expect(panel).toContain("'/concepts/what-mushi-does-in-your-repo'")
+  })
+
   it('uses the console labels the settings panel shows', () => {
     const labels = read(ROOT, 'apps', 'admin', 'src', 'components', 'settings', 'autofixMode.ts')
     for (const label of ['Diagnose only', 'Draft a fix when I ask', 'Draft fixes for confident diagnoses']) {
