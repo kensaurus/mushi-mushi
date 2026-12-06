@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-same-answer-twice",
+      "date": "2026-12-08",
+      "title": "Mushi stops re-running a fix the coding agent already answered twice",
+      "summary": "When the coding agent opens no pull request twice in a row with the same answer, Mushi no longer sends the bug to it again on its own. A run that stopped for the machine or the account does not count as a try. For early-access apps, a bug the agent found nothing to change in, or whose code lives in another repository, closes with the agent's notes kept.",
+      "upgrade": {
+        "change": "Every app: after two identical no-PR answers in a row, lanes and automatic cloud fixes skip the bug; it stays in Needs you, and you can still queue it or press Fix. Early-access apps only (release flag verdict_auto_close, \"Get Mushi changes first\"): a not_actionable or wrong_repo answer closes the bug, with the agent's notes as a fix event; other apps keep it in Needs you until the flag reaches everyone. needs_human never closes, and \"already fixed\" still needs proof.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: those answers wait in Needs you again. Reopen a closed bug to send it again."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes: the same \"needs a person\" answer no longer comes back every week. The bug says Mushi will not run it again on its own."
+        },
+        {
+          "tone": "fix",
+          "text": "Fixes: an account out of usage, a weekly limit or a reaped run no longer counts as a failed try."
+        },
+        {
+          "tone": "feature",
+          "text": "Fixes: when the agent says the change is already live, the bug offers Close as fixed with its notes as the evidence."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-load-freeze-and-request-bucket",
       "date": "2026-12-08",
       "title": "A load freeze for test suites, and a brake on runaway request loops",
