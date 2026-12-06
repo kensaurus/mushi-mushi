@@ -15,6 +15,9 @@ interface ReportQaStoryRow {
   byok_provider: null
   enabled: boolean
   user_story_node_id: null
+  source: 'test_gen_from_report'
+  origin_report_id: string
+  generated_pr_url: string
 }
 
 export function reportQaStoryRow(input: {
@@ -38,5 +41,9 @@ export function reportQaStoryRow(input: {
     byok_provider: null,
     enabled: true,
     user_story_node_id: null,
+    // The link back: which report this story guards, and the draft PR that carries the spec.
+    source: 'test_gen_from_report',
+    origin_report_id: input.reportId,
+    generated_pr_url: input.prUrl,
   }
 }
