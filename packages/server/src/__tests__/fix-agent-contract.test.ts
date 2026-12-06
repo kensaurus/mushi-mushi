@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection } from '../../supabase/functions/_shared/fix-agent-contract.ts'
-import { composeFixPacket } from '../../supabase/functions/_shared/fix-packet.ts'
+import { composeFixPacket, fixPacketContextFromReport } from '../../supabase/functions/_shared/fix-packet.ts'
 import { PLAIN_WRITING_RULES } from '../../supabase/functions/_shared/plain-writing.ts'
 import { readFileSync as readSrc } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
@@ -59,6 +59,18 @@ describe('every fix agent gets the same task, once', () => {
       expect(packet).toContain(FIX_AGENT_CONTRACT)
     }
     expect(composeFixPacket(ctx as never, { maxTotalChars: 200 })).toContain('_[fix packet truncated at budget limit]_')
+  })
+
+  // The summary is a ~200-character clip; agents answered "the report is cut
+  // off mid-sentence" while the stored description was complete.
+  it("carries the reporter's full text inside the report fence, capped", () => {
+    const description = `${'The chart labels overlap on a narrow screen. '.repeat(12)}Done when: every label is readable at 320 px.`
+    const packet = composeFixPacket(fixPacketContextFromReport({ id: R, summary: 'The chart labels overlap on a narrow…', description }), { task: 'none' })
+    expect(packet).toContain('Done when: every label is readable at 320 px.')
+    expect(packet.indexOf('What the reporter wrote:')).toBeLessThan(packet.indexOf('</mushi_report>'))
+    const long = composeFixPacket({ ...ctx, description: 'x'.repeat(9_000) } as never, { task: 'none' })
+    expect(long).toContain(`${'x'.repeat(4_000)}…`)
+    expect(long).not.toContain('x'.repeat(4_001))
   })
 
   it('a local claim gets the packet with no task: its own prompt has one', () => {
