@@ -164,6 +164,7 @@ export const es: MushiLocale = {
       rateLimitedHint: 'Espera un minuto — encolamos el reporte y lo reintentaremos automáticamente.',
       quotaBlocked: 'No se pudo aceptar este reporte',
       quotaBlockedHint: 'La cuota o el plan del proyecto bloqueó el envío. Pide al dueño que revise Billing.',
+      keyRejectedHint: 'La clave de Mushi de esta app fue revocada o cambiada; tu reporte está guardado y se enviará cuando se corrija.',
       permanentFailed: 'No se pudo enviar este reporte',
       permanentFailedHint: 'El payload fue rechazado (a menudo por tamaño). Intenta con un texto más corto o sin captura.',
       retrying: 'En cola — reintentando',

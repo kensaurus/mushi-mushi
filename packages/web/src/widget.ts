@@ -2271,8 +2271,11 @@ export class MushiWidget {
       this.submitting = false;
       this.step = 'success';
       this.drafts = {};
+      // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
+      this.lastSubmitFailureKind = settled?.failureKind;
+      this.lastSubmitQueuedOffline = Boolean(settled?.queuedOffline);
       this.render();
-      this.announce(this.rc.ui.sent);
+      if (!settled?.failureKind) this.announce(this.rc.ui.sent);
       void outcomeP.then((outcome) => {
         if (this.step !== 'success' || !outcome) return;
         // A slow on-device check (e.g. a WASM classifier) can block after the receipt showed.

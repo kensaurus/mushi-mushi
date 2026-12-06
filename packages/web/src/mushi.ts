@@ -1776,17 +1776,30 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     } else {
       const code = result.error?.code ?? '';
       const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT');
-      const isAuth =
+      // A revoked or changed key (UW-KEY): the report is kept in the offline queue, which retries
+      // with a growing wait until the page has a valid key. It used to be dropped and shown as a
+      // quota or billing problem.
+      const isKeyRejected =
+        result.error?.status === 401 ||
         code === 'HTTP_401' ||
         code.includes('UNAUTHORIZED') ||
         code.includes('INVALID_API_KEY') ||
         code.includes('MISSING_API_KEY');
+      if (isKeyRejected) {
+        log.warn('Report rejected — the API key was revoked or changed; queued', { reportId: finalReport.id, error: result.error });
+        await offlineQueue.enqueue(finalReport);
+        emit('report:failed', { reportId: finalReport.id, error: result.error });
+        pendingScreenshot = null;
+        pendingElement = null;
+        pendingProactiveTrigger = null;
+        return { reportId: null, queuedOffline: true, failureKind: 'key_rejected' };
+      }
       const isQuota =
         code === 'HTTP_403' ||
         code.includes('QUOTA') ||
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
-      if (isAuth || isQuota) {
+      if (isQuota) {
         log.warn('Report rejected — credentials/quota', { reportId: finalReport.id, error: result.error });
         emit('report:failed', { reportId: finalReport.id, error: result.error });
         pendingScreenshot = null;

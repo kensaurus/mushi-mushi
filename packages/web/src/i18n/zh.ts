@@ -165,6 +165,7 @@ export const zh: MushiLocale = {
       rateLimitedHint: '请等待约一分钟。反馈已排队，会自动重新发送。',
       quotaBlocked: '这条反馈未被接收',
       quotaBlockedHint: '项目额度或套餐拒绝了它。请让应用管理员检查 Billing。',
+      keyRejectedHint: '此应用的 Mushi 密钥已被撤销或更换；你的报告已保存，修复后会自动发送。',
       permanentFailed: '反馈发送失败',
       permanentFailedHint: '内容被拒绝了（例如太大）。请缩短文字或不带截图再试一次。',
       retrying: '已排队 — 正在重试',

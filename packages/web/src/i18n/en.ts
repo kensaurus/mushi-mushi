@@ -164,6 +164,7 @@ export const en: MushiLocale = {
       rateLimitedHint: 'Wait about a minute — we queued this report and will retry automatically.',
       quotaBlocked: 'Could not accept this report',
       quotaBlockedHint: 'This project\'s quota or plan blocked the send. Ask the app owner to check Billing.',
+      keyRejectedHint: 'This app\'s Mushi key was revoked or changed; your report is saved and will be sent when it\'s fixed.',
       permanentFailed: 'Could not send this report',
       permanentFailedHint: 'The payload was rejected (often too large). Try again with a shorter note or without a screenshot.',
       retrying: 'Queued — retrying',
