@@ -37,11 +37,12 @@ afterEach(() => {
 })
 
 describe('CopyViewLinkButton', () => {
-  it('shows a visible "Copy link" label next to the icon', () => {
+  // Owner 2026-12-06: an icon button beside the title; its words are the name and the tooltip.
+  it('is an icon button named "Copy link to this ..." with no visible words', () => {
     act(() => root.render(createElement(CopyViewLinkButton)))
     const button = container.querySelector('button')
     expect(button?.getAttribute('aria-label')).toMatch(/^Copy link to this /)
-    expect(button?.textContent?.trim()).toBe('Copy link')
+    expect(button?.textContent?.trim()).toBe('')
   })
 
   // Whether the wider labelled button still fits a crowded header is a layout
@@ -68,12 +69,11 @@ describe('CopyViewLinkButton', () => {
     })
     expect(writeText).toHaveBeenCalledWith(filteredUrl)
     // Not confirmed until the clipboard write resolves.
-    expect(button.textContent?.trim()).toBe('Copy link')
+    expect(button.getAttribute('aria-label')).toMatch(/^Copy link to this /)
 
     await act(async () => {
       resolveWrite()
     })
-    expect(button.textContent?.trim()).toBe('Copied')
     expect(button.getAttribute('aria-label')).toBe('View link copied')
   })
 

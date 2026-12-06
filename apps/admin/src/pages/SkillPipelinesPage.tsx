@@ -297,6 +297,8 @@ export function SkillPipelinesPage() {
           `Sync skill sources from GitHub repos like ${DEFAULT_SKILL_SOURCE}`,
         ]}
         helpHowToUse="Pick Catalog to browse skills, Pipelines to watch runs, or Sources to sync repos. Start a handoff run from a skill card with a report ID."
+        // The longer guide sits in the help panel, never under the page (owner 2026-12-06).
+        helpExtra={<SkillsPipelineGuide topPriority={skillsStats.topPriority} stats={skillsStats} />}
       >
         {/* The snapshot strip carries the freshness; only show it here when the strip is hidden (fresh-eyes 2026-11-18: "now" twice). */}
         {projectId && (ux.hideSkillsSnapshot || skillsIdle(skillsStats)) ? (
@@ -398,8 +400,6 @@ export function SkillPipelinesPage() {
           )}
         </>
       )}
-
-      <SkillsPipelineGuide topPriority={skillsStats.topPriority} stats={skillsStats} />
     </div>
   )
 }

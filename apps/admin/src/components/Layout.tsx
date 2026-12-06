@@ -65,7 +65,6 @@ import { useFaviconBadge } from '../lib/favicon'
 import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
-import { RoutePageHelp } from './RoutePageHelp'
 import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass } from '../lib/appChrome'
 import { PAGE_SHELL_CLASS, pageLayoutWidthForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
@@ -1124,14 +1123,8 @@ export function Layout({ children }: { children: ReactNode }) {
               {!focusMode && <ProjectScopeNotice />}
               {children}
               {!focusMode && <DemoProjectHint />}
-              {/* Page help sits under the content: a newcomer reads the page
-                  first, the explanation second (audit 2026-10-20). */}
-              {/* mt-4: right after the content it touched the last cards (/checks, owner 2026-10-30). */}
-              {!focusMode && (
-                <div className="mt-4 empty:hidden">
-                  <RoutePageHelp />
-                </div>
-              )}
+              {/* No page help under the content (owner 2026-12-06): it lives in the header's
+                  "How this page works" panel, with the page's related pages. */}
               {/* Developer details (components/readout/ReadoutPanel) portal here, so they close every page. */}
               <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />
             </div>

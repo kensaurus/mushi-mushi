@@ -160,7 +160,7 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
         }
         const header = document.querySelector('[data-page-header]')!
         const copy = document.querySelector('button[aria-label^="Copy link to this"]') as HTMLElement
-        const label = copy.querySelector('span')!
+        const label = (copy.querySelector('svg') ?? copy) as unknown as HTMLElement
         const r = copy.getBoundingClientRect()
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
         const actions = [...header.querySelectorAll('button, a')]
@@ -187,11 +187,11 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
 
     expect(m.headerOverflowX, 'header scrolls sideways').toBeLessThanOrEqual(0)
 
-    // The labelled button: visible, whole, one line, a full 28px target.
-    expect(m.copyText).toBe('Copy link')
-    expect(m.copyClipped, 'label clipped inside the button').toBe(false)
+    // An icon button beside the title (owner 2026-12-06): no words, a full 28px target, the icon whole.
+    expect(m.copyText).toBe('')
+    expect(m.copyClipped, 'icon clipped inside the button').toBe(false)
     expect(m.copy.bottom - m.copy.top).toBeGreaterThanOrEqual(28)
-    expect(m.copy.right - m.copy.left).toBeGreaterThanOrEqual(m.copyLabel.right - m.copyLabel.left + 16)
+    expect(m.copy.right - m.copy.left).toBeGreaterThanOrEqual(28)
     expect(m.copy.left).toBeGreaterThanOrEqual(m.header.left - 0.5)
     expect(m.copy.right).toBeLessThanOrEqual(m.header.right + 0.5)
     expect(m.copyHitsSelf, 'something covers the copy-link button').toBe(true)

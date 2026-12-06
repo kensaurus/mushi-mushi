@@ -14,6 +14,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HelpPopover, PageHelpPopover } from './help-popover'
 import { isPageHelpRead } from '../../lib/pageHelpRead'
+import { askMushiPanel, useAskMushiPanel } from '../../lib/useAskMushiPanel'
 
 let container: HTMLDivElement
 let root: Root
@@ -91,6 +92,48 @@ describe('PageHelpPopover', () => {
     expect(text).toContain('A second model grades each diagnosis.')
     expect(isPageHelpRead('judge')).toBe(true)
     expect(trigger().querySelector('.bg-brand')).toBeNull()
+  })
+
+  // Owner 2026-12-06: one place for page help, a right-side panel with the guide and related pages.
+  it('opens the help panel with the sections, the page guide and the related pages', async () => {
+    await render(
+      createElement(PageHelpPopover, {
+        title: 'About agent skills',
+        whatIsIt: 'Run skills on bug reports.',
+        howToUse: 'Pick a skill.',
+        extra: createElement('p', null, 'How to run a skill on a bug'),
+        relatedLinks: [{ to: '/fixes', label: 'Fixes' }] as never,
+      }),
+      '/skills',
+    )
+    expect(document.querySelector('[data-testid="page-help-panel"]')).toBeNull()
+    await act(async () => trigger().click())
+    const panel = document.querySelector('[data-testid="page-help-panel"]')!
+    expect(panel.textContent).toContain('Run skills on bug reports.')
+    expect(panel.querySelector('[data-testid="page-help-panel-guide"]')?.textContent).toBe('How to run a skill on a bug')
+    expect(panel.querySelector('[data-testid="page-help-related"] a')?.getAttribute('href')).toBe('/fixes')
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('shares the right-hand slot with Ask Mushi: one panel at a time', async () => {
+    const Probe = () => createElement('span', { 'data-testid': 'ask-state' }, useAskMushiPanel().isOpen ? 'open' : 'closed')
+    const ask = () => document.querySelector('[data-testid="ask-state"]')!.textContent
+    askMushiPanel.open()
+    await render(createElement('div', null, createElement(PageHelpPopover, { title: 'T', whatIsIt: 'W', howToUse: 'H' }), createElement(Probe)), '/skills')
+    expect(ask()).toBe('open')
+    await act(async () => trigger().click())
+    // Opening help closes Ask Mushi.
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+    expect(ask()).toBe('closed')
+    await act(async () => {
+      askMushiPanel.open()
+    })
+    // Ask Mushi opening closes help (the drawer then plays its exit).
+    expect(ask()).toBe('open')
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    await act(async () => {
+      askMushiPanel.close()
+    })
   })
 })
 

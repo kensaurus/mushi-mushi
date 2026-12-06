@@ -17,11 +17,15 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { Drawer } from '../Drawer'
+import { relatedPageLinks } from './page-help'
+import { askMushiPanel, useAskMushiPanel } from '../../lib/useAskMushiPanel'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { HelpBulletList, HelpRichText } from '../HelpRichText'
 import { HelpSection } from '../HelpSection'
 import { isPageHelpRead, markPageHelpRead } from '../../lib/pageHelpRead'
-import { resolveFlowPath } from '../../lib/pageLinks'
+import { flowLinkBlurb, resolveFlowPath, type PageFlowLink } from '../../lib/pageLinks'
 import { CONFIG_HELP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces'
 import { AnchoredPopoverPanel, useAnchoredPopover } from './anchored-popover'
 
@@ -135,11 +139,24 @@ export function PageHelpSections({ whatIsIt, useCases, howToUse, columns = 1 }: 
   )
 }
 
-/** A page's registered help, opened from the header. Marks it read on open. */
-export function PageHelpPopover({ flowPath, ...content }: PageHelpContent & { flowPath?: string }) {
+/**
+ * A page's help, opened from "How this page works" in the header (owner 2026-12-06: one place for
+ * page help). It opens the right-side panel: What it is, When to use it, How to use it, the
+ * page's longer guide when it has one, and Related pages. Nothing about the page's help sits under
+ * its content any more. One right-side panel at a time: opening help closes Ask Mushi, and Ask
+ * Mushi opening closes help. Marks the help read on open.
+ */
+export function PageHelpPopover({
+  flowPath,
+  relatedLinks,
+  extra,
+  ...content
+}: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode }) {
   const { pathname } = useLocation()
   const routeKey = resolveFlowPath(flowPath ?? pathname)
   const [read, setRead] = useState(() => isPageHelpRead(routeKey))
+  const [open, setOpen] = useState(false)
+  const ask = useAskMushiPanel()
 
   useEffect(() => {
     setRead(isPageHelpRead(routeKey))
@@ -150,16 +167,67 @@ export function PageHelpPopover({ flowPath, ...content }: PageHelpContent & { fl
     return () => window.removeEventListener('mushi:pagehelp-read', onRead)
   }, [routeKey])
 
+  // Ask Mushi takes the same right-hand slot: when it opens, help closes.
+  useEffect(() => {
+    if (ask.isOpen) setOpen(false)
+  }, [ask.isOpen])
+
+  // A new page closes the help of the last one.
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname])
+
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next) {
+      askMushiPanel.close()
+      if (!read) markPageHelpRead(routeKey)
+    }
+  }
+  const related = relatedPageLinks(relatedLinks, flowPath, pathname)
+
   return (
-    <HelpPopover
-      title={content.title}
-      labelOnPhone
-      unread={!read}
-      onOpenChange={(open) => {
-        if (open && !read) markPageHelpRead(routeKey)
-      }}
-    >
-      <PageHelpSections {...content} />
-    </HelpPopover>
+    <>
+      <button
+        type="button"
+        aria-label="How this page works"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        data-testid="help-popover-trigger"
+        onClick={toggle}
+        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-current text-3xs font-semibold leading-none"
+        >
+          ?
+        </span>
+        <span className="whitespace-nowrap">How this page works</span>
+        {!read ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
+      </button>
+      <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>
+        <div className="space-y-4 text-xs text-fg-secondary text-pretty" data-testid="page-help-panel">
+          <PageHelpSections {...content} />
+          {extra ? <div data-testid="page-help-panel-guide">{extra}</div> : null}
+          {related.length > 0 ? (
+            <section aria-label="Related pages" data-testid="page-help-related">
+              <h3 className="mb-1.5 text-xs font-semibold text-fg">Related pages</h3>
+              <ul className="space-y-1.5">
+                {related.map((l) => (
+                  <li key={l.to}>
+                    <Link to={l.to} onClick={() => setOpen(false)} className={`text-sm font-medium ${LINK_ACCENT}`}>
+                      {l.label}
+                    </Link>
+                    {flowLinkBlurb(l) ? <p className="text-2xs text-fg-muted">{flowLinkBlurb(l)}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      </Drawer>
+    </>
   )
 }

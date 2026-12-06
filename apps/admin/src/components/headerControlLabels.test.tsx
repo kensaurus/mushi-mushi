@@ -74,7 +74,6 @@ vi.mock('./HotkeysModal', () => ({ HotkeysModal: () => null }))
 vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
 vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
-vi.mock('./RoutePageHelp', () => ({ RoutePageHelp: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
 import { Layout } from './Layout'
@@ -200,7 +199,7 @@ describe('Docs and Code size page headers', () => {
     expect(trigger!.getAttribute('aria-label')).toContain('How this page works')
   })
 
-  it('shows the Code size help action and the filtered copy action in words', () => {
+  it('shows the Code size help action in words and the filtered copy action by name', () => {
     window.history.replaceState(null, '', '/health?view=code')
     render(
       createElement(
@@ -222,11 +221,9 @@ describe('Docs and Code size page headers', () => {
 
     const copy = container.querySelector<HTMLButtonElement>('button[aria-label^="Copy link"]')
     expect(copy).not.toBeNull()
-    expect(copy!.textContent?.trim()).toBe('Copy link')
+    // An icon button beside the title since 2026-12-06 (owner): its words are the name and tooltip.
+    expect(copy!.textContent?.trim()).toBe('')
     expect(copy!.getAttribute('aria-label')).toBe('Copy link to this filtered view')
-    expect(copy!.getAttribute('aria-label')).toContain('Copy link')
-    const copyWord = [...copy!.querySelectorAll('span')].find((el) => el.textContent?.trim() === 'Copy link')
-    expect(copyWord!.className.split(/\s+/)).not.toContain('hidden')
   })
 })
 

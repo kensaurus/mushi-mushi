@@ -1,6 +1,6 @@
 /**
  * Pages register their help ("How this page works") here. The page header
- * shows it as a popover at its right edge; Layout's <RoutePageHelp /> shows
+ * opens it in the help panel (2026-12-06; nothing renders it under the page). Layout's old <RoutePageHelp /> showed
  * it expanded under the content only while the page is empty (a
  * <PageFirstStep> is on screen) or the user keeps tips open.
  */
@@ -64,13 +64,9 @@ export function usePageHelpRegister(): (props: PageHelpRegistration | null) => v
   return ctx.register
 }
 
-export function usePageHelpRegistration(): PageHelpRegistration | null {
-  return useContext(PageHelpContext)?.registration ?? null
-}
-
 /**
  * True while the page shows a first-step (empty) card.
- * @internal Read by tests; RoutePageHelp stopped expanding on empty pages (2026-11-18).
+ * @internal Read by tests; the old under-page help stopped expanding on empty pages (2026-11-18).
  */
 export function usePageIsEmpty(): boolean {
   return useContext(PageHelpContext)?.empty ?? false

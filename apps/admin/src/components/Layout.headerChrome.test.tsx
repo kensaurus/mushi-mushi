@@ -76,7 +76,6 @@ vi.mock('./PlanBadge', () => ({ PlanBadge: () => null }))
 vi.mock('./PrivacyPostureBadge', () => ({ PrivacyPostureBadge: () => null }))
 vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
-vi.mock('./RoutePageHelp', () => ({ RoutePageHelp: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
 import { Layout } from './Layout'
