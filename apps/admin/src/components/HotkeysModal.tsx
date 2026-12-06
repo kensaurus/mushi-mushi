@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Modal } from './Modal'
 import { Kbd } from './ui'
+import { LINK_ACCENT } from '../lib/chipTone'
 
 interface Shortcut {
   /** One or more keys pressed together or in sequence. Strings get rendered
@@ -86,15 +87,6 @@ const GROUPS: ShortcutGroup[] = [
       { keys: ['←', '→'], desc: 'Navigate the fix-branch graph', hint: 'Use Arrow keys inside the git graph to walk nodes.', tags: ['fixes', 'navigation'] },
     ],
   },
-  {
-    id: 'tips',
-    title: 'Tips · gotchas',
-    items: [
-      { keys: [], desc: 'Most shortcuts pause inside input fields so typing stays unambiguous.' },
-      { keys: [], desc: `${MOD}+K, ${MOD}+J, and ${MOD}+Shift+I are always available — even while you are typing in a search box.` },
-      { keys: [], desc: 'The cheatsheet promotes the page-relevant section to the top — pages without dedicated shortcuts just see the global set.' },
-    ],
-  },
 ]
 
 interface Props {
@@ -161,7 +153,9 @@ export function HotkeysModal({ open, onClose }: Props) {
   const visibleShortcuts = filteredGroups.reduce((n, g) => n + g.items.length, 0)
 
   return (
-    <Modal open={open} size="md" title="Keyboard shortcuts" onClose={onClose}>
+    // A compact cheatsheet (owner 2026-12-06): "action → keys" in two columns under group headings,
+    // no descriptions under rows, no row borders; a row's longer note is its tooltip.
+    <Modal open={open} size="lg" title="Keyboard shortcuts" onClose={onClose}>
       <div className="space-y-3 text-xs">
         {/* Search + summary strip — always at the top of the modal so the
             operator can immediately type-to-filter without scrolling. */}
@@ -177,127 +171,62 @@ export function HotkeysModal({ open, onClose }: Props) {
               className="w-full bg-surface-raised border border-edge-subtle rounded-sm px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40"
             />
           </label>
-          <div className="flex items-center justify-between text-2xs text-fg-muted">
-            <span>
-              {search.trim()
-                ? `${visibleShortcuts} of ${totalShortcuts} shortcuts`
-                : `${totalShortcuts} shortcuts across ${GROUPS.length} categories`}
-            </span>
-            {currentGroupId && (
-              <span className="flex items-center gap-1.5">
-                <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand" />
-                Showing this page first
-              </span>
-            )}
-          </div>
+          {search.trim() ? (
+            <p className="text-2xs text-fg-muted">
+              {visibleShortcuts} of {totalShortcuts} shortcuts
+            </p>
+          ) : null}
         </div>
 
         {filteredGroups.length === 0 && (
-          <div className="rounded-sm border border-dashed border-edge bg-surface-raised/30 px-3 py-4 text-center">
-            <p className="text-xs text-fg-muted">
-              Nothing matches <span className="font-mono text-fg-secondary">{search}</span>.
-            </p>
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="mt-2 text-2xs text-accent-foreground hover:text-accent motion-safe:transition-opacity"
-            >
+          <p className="text-xs text-fg-muted">
+            Nothing matches &ldquo;{search}&rdquo;.{' '}
+            <button type="button" onClick={() => setSearch('')} className={LINK_ACCENT}>
               Clear search
             </button>
-          </div>
+          </p>
         )}
 
-        {filteredGroups.map((group) => {
-          const isCurrent = group.id === currentGroupId
-          const keyedCount = group.items.filter((i) => i.keys.length > 0).length
-          return (
-            <Group
-              key={group.id}
-              title={isCurrent ? `On this page — ${group.title}` : group.title}
-              hint={group.hint}
-              highlighted={isCurrent}
-              count={keyedCount}
-            >
-              <dl
-                className={`divide-y divide-edge/40 rounded-sm border bg-surface-raised/40 ${
-                  isCurrent ? 'border-brand/40' : 'border-edge/40'
-                }`}
-              >
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2" data-testid="hotkeys-groups">
+          {filteredGroups.map((group) => (
+            <Group key={group.id} title={group.id === currentGroupId ? `On this page: ${group.title}` : group.title} highlighted={group.id === currentGroupId}>
+              <dl>
                 {group.items.map((item, idx) => (
                   <ShortcutRow key={`${group.id}-${idx}`} item={item} highlight={search.trim()} />
                 ))}
               </dl>
             </Group>
-          )
-        })}
-
-        <p className="text-2xs text-fg-muted">
-          Missing a shortcut you'd like? Open an issue in <code className="font-mono">mushi-mushi</code> and tell us what
-          would save you keystrokes.
-        </p>
+          ))}
+        </div>
       </div>
     </Modal>
   )
 }
 
-function Group({
-  title,
-  hint,
-  highlighted,
-  count,
-  children,
-}: {
-  title: string
-  hint?: string
-  highlighted?: boolean
-  count?: number
-  children: ReactNode
-}) {
+function Group({ title, highlighted, children }: { title: string; highlighted?: boolean; children: ReactNode }) {
   return (
     <section>
-      <header className="mb-1.5 flex items-baseline gap-2">
-        <h3
-          className={`text-2xs font-semibold uppercase tracking-wider ${
-            highlighted ? 'text-brand' : 'text-fg-secondary'
-          }`}
-        >
-          {title}
-        </h3>
-        {typeof count === 'number' && count > 0 && (
-          <span className="text-3xs text-fg-faint tabular-nums" aria-label={`${count} shortcut${count === 1 ? '' : 's'}`}>
-            {count}
-          </span>
-        )}
-        {hint && <p className="text-2xs text-fg-muted">{hint}</p>}
-      </header>
+      <h3 className={`mb-1 text-2xs font-semibold ${highlighted ? 'text-brand' : 'text-fg-secondary'}`}>{title}</h3>
       {children}
     </section>
   )
 }
 
+/** One line: the action, then its keys. A longer note is the row's tooltip, never a second line. */
 function ShortcutRow({ item, highlight }: { item: Shortcut; highlight?: string }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-2.5 py-1.5 motion-safe:transition-opacity hover:bg-surface-overlay/40 rounded-sm">
-      <div className="min-w-0 flex-1">
-        <div className="text-fg">
-          <HighlightedText text={item.desc} match={highlight} />
-        </div>
-        {item.hint && (
-          <div className="text-2xs text-fg-muted mt-0.5">
-            <HighlightedText text={item.hint} match={highlight} />
-          </div>
-        )}
-      </div>
-      {item.keys.length > 0 && (
-        <div className="flex items-center gap-1 shrink-0">
-          {item.keys.map((k, i) => (
-            <span key={`${k}-${i}`} className="flex items-center gap-1">
-              {i > 0 && <span className="text-2xs text-fg-muted" aria-hidden>+</span>}
-              <Kbd>{k}</Kbd>
-            </span>
-          ))}
-        </div>
-      )}
+    <div className="flex items-center justify-between gap-3 py-1" title={item.hint} data-testid="hotkey-row">
+      <dt className="min-w-0 text-fg">
+        <HighlightedText text={item.desc} match={highlight} />
+      </dt>
+      <dd className="flex shrink-0 items-center gap-1">
+        {item.keys.map((k, i) => (
+          <span key={`${k}-${i}`} className="flex items-center gap-1">
+            {i > 0 && <span className="text-2xs text-fg-muted" aria-hidden>+</span>}
+            <Kbd>{k}</Kbd>
+          </span>
+        ))}
+      </dd>
     </div>
   )
 }
