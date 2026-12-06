@@ -1,0 +1,48 @@
+/**
+ * FILE: apps/admin/src/lib/overlayRules.ts
+ * PURPOSE: The rules every header overlay keeps, checked on a rendered panel (owner 2026-12-06:
+ *          popovers read as boxes inside boxes, with scroll inside scroll and terminal type).
+ *
+ *   - one surface: nothing inside the panel draws a full border (a card inside the card);
+ *   - no scroll inside the panel: the page or the drawer scrolls, never a box in it;
+ *   - mono only for code: `font-mono` only on <code>, <kbd>, <pre> or <samp>;
+ *   - a popover is at most 360 px wide (a drawer or modal passes `maxWidthPx: null`).
+ *
+ * Test-only (excluded from knip's production project, like comprehension.ts).
+ */
+
+const FULL_BORDER = /^border(-\d+)?$/
+const INNER_SCROLL = /^(overflow|overflow-y|overflow-x)-(auto|scroll)$/
+const CODE_TAGS = new Set(['CODE', 'KBD', 'PRE', 'SAMP'])
+
+/** Tailwind width classes to px: `w-[22.5rem]`, `w-[360px]`, `w-80`. Null when there is none. */
+function widthPx(classes: string[]): number | null {
+  for (const c of classes) {
+    const arbitrary = /^w-\[(\d+(?:\.\d+)?)(rem|px)\]$/.exec(c)
+    if (arbitrary) return Number(arbitrary[1]) * (arbitrary[2] === 'rem' ? 16 : 1)
+    const scale = /^w-(\d+(?:\.\d+)?)$/.exec(c)
+    if (scale) return Number(scale[1]) * 4
+  }
+  return null
+}
+
+const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+/** Every break of the overlay rules, as readable lines; [] when the panel keeps them. */
+export function overlayProblems(panel: Element, opts: { maxWidthPx?: number | null } = {}): string[] {
+  const out: string[] = []
+  const max = opts.maxWidthPx === undefined ? 360 : opts.maxWidthPx
+  if (max !== null) {
+    const w = widthPx(classesOf(panel))
+    if (w === null) out.push('panel: no fixed width')
+    else if (w > max) out.push(`panel: ${w}px wide (max ${max})`)
+  }
+  for (const el of panel.querySelectorAll('*')) {
+    const cls = classesOf(el)
+    const name = `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 30)}"`
+    if (cls.some((c) => FULL_BORDER.test(c))) out.push(`box inside the panel: ${name}`)
+    if (cls.some((c) => INNER_SCROLL.test(c))) out.push(`scroll inside the panel: ${name}`)
+    if (cls.includes('font-mono') && !CODE_TAGS.has(el.tagName)) out.push(`mono outside code: ${name}`)
+  }
+  return out
+}

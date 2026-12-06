@@ -25,7 +25,6 @@
   "components/SdkNativeConnectivityCard.tsx": 3,
   "components/SdkVersionBadge.tsx": 5,
   "components/SidebarBrandToggles.tsx": 1,
-  "components/VersionBadge.tsx": 1,
   "components/audit/AuditTrailPanels.tsx": 2,
   "components/billing/BillingSupportPanel.tsx": 2,
   "components/billing/PlanComparisonTable.tsx": 6,

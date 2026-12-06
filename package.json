@@ -319,7 +319,9 @@
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",
           "!src/lib/comprehension.ts!",
-          "!src/lib/comprehensionRules.ts!"
+          "!src/lib/comprehensionRules.ts!",
+          "!src/lib/actionBudget.ts!",
+          "!src/lib/overlayRules.ts!"
         ]
       },
       "apps/docs": {

@@ -75,6 +75,7 @@ let container: HTMLDivElement
 const whatsNew = {
   entries: [],
   hasUnread: false,
+  unreadCount: 0,
   open: false,
   openPanel: () => {},
   closePanel: () => {},
