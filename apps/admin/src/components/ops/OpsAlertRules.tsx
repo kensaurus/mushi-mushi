@@ -61,7 +61,9 @@ export function rulesSummary(r: Rules): string {
     r.warnDelivery === 'digest' ? `warnings in a digest at ${hh(r.digestHour)}` : 'warnings posted at once',
   ]
   if (r.quietStartHour != null && r.quietEndHour != null && r.quietStartHour !== r.quietEndHour) parts.push(`quiet ${hh(r.quietStartHour)}–${hh(r.quietEndHour)}`)
-  parts.push(r.escalateAfterMin ? `unacknowledged urgent alerts escalate after ${r.escalateAfterMin} min` : 'no escalation')
+  // G3 (2026-12-06): the line said when, not to whom.
+  const to = r.escalateTo === 'channel' ? '@channel' : r.escalateTo && r.escalateTo !== 'here' ? 'a person' : '@here'
+  parts.push(r.escalateAfterMin ? `unacknowledged urgent alerts escalate to ${to} after ${r.escalateAfterMin} min` : 'no escalation')
   parts.push(r.reopenWindowMin > 0 ? `an alert back within ${reopenWords(r.reopenWindowMin)} of resolving reopens its message` : 'an alert that comes back is a new message')
   return `${parts.join(' · ')} (${r.timezone})`
 }
