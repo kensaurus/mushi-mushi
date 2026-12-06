@@ -9,8 +9,11 @@
  *          (a new server value, a typo, `"constructor"`) renders as unknown —
  *          never as ok, and `unknown` never uses a green tone.
  *
- *          Labels are plain English ("Needs attention", "Not checked yet",
- *          "Not set up"); the state ids stay as the server sends them.
+ *          Labels are the console's check words (lib/statusWords.ts, consistency
+ *          pass 2026-12-06): OK, Needs you, Not checked. The card's description
+ *          and its time line say which kind of "Not checked" (never ran, old,
+ *          not set up, the check did not finish); the state ids stay as the
+ *          server sends them.
  *          An element can never read OK without a check time
  *          (`orderedRecipeElements`), and an unknown element that WAS checked
  *          reads "Not confirmed", never "Not checked yet" next to "Checked 3
@@ -54,7 +57,7 @@ const OK: ElementStateMeta = {
 
 const DRIFT: ElementStateMeta = {
   state: 'drift',
-  label: 'Needs attention',
+  label: 'Needs you',
   tone: 'warn',
   glyph: 'triangle',
   description: 'Something here does not match what your app expects. The card says what and how to fix it.',
@@ -63,7 +66,7 @@ const DRIFT: ElementStateMeta = {
 
 const UNKNOWN: ElementStateMeta = {
   state: 'unknown',
-  label: 'Not checked yet',
+  label: 'Not checked',
   tone: 'neutral',
   glyph: 'question',
   description: 'Mushi Mushi has not checked this yet, so it is not a pass.',
@@ -73,13 +76,13 @@ const UNKNOWN: ElementStateMeta = {
 /** `unknown` for an element that WAS checked: the result is old or could not decide. */
 const UNCONFIRMED: ElementStateMeta = {
   ...UNKNOWN,
-  label: 'Not confirmed',
+  label: 'Not checked',
   description: 'Checked, but the result is out of date or could not decide. Not a pass.',
 }
 
 const NOT_CONNECTED: ElementStateMeta = {
   state: 'not_connected',
-  label: 'Not set up',
+  label: 'Not checked',
   tone: 'neutral',
   glyph: 'ring',
   description: 'Not set up yet. It is optional; the card says how to set it up.',
@@ -88,7 +91,7 @@ const NOT_CONNECTED: ElementStateMeta = {
 
 const ERROR: ElementStateMeta = {
   state: 'error',
-  label: 'Check failed',
+  label: 'Not checked',
   tone: 'danger',
   glyph: 'cross',
   description: 'The last check could not finish, so Mushi Mushi cannot say if this works.',
@@ -192,14 +195,14 @@ const FALLBACK_LABEL: Record<RecipeElementKey, string> = {
   integrations: 'Connected tools',
 }
 
-const NOT_CHECKED_REASON = 'Not checked yet, so this is not a pass.'
+const NOT_CHECKED_REASON = 'It never ran, so this is not a pass.'
 
 /**
  * The 8 elements in canonical lane order. A key the server left out renders
  * as an `unknown` placeholder card instead of disappearing (or turning green).
  * Every view (cards, list, header, diagram edges) reads elements through
  * here, so this is where "OK but never checked" is refused: an `ok` with no
- * check time becomes "Not checked yet" (the server applies the same rule).
+ * check time becomes "Not checked" (the server applies the same rule).
  */
 export function orderedRecipeElements(
   elements: Partial<Record<RecipeElementKey, RecipeElementSummary>> | null | undefined,
@@ -243,7 +246,7 @@ export function describeLastChecked(
       case 'not_connected':
         return { text: 'Nothing to check until it is set up', title: undefined }
       default:
-        return { text: 'Not checked yet', title: undefined }
+        return { text: 'Never ran', title: undefined }
     }
   }
   const d = new Date(iso)

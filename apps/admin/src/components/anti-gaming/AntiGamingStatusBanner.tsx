@@ -45,7 +45,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
         <div className="flex min-w-0 items-start gap-2">
           <StatusGlyph tone="off" className="mt-0.5 shrink-0" />
           <div className="min-w-0 space-y-0.5">
-            <p className="text-xs font-medium text-fg-secondary">Not checked yet</p>
+            <p className="text-xs font-medium text-fg-secondary">Not checked</p>
             <p className="text-2xs text-fg-muted">
               {reports > 0
                 ? `${reports} report${reports === 1 ? '' : 's'} arrived, but none came from a tracked device. Devices are tracked once reports come through the SDK.`

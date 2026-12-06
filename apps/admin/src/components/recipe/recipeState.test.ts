@@ -25,22 +25,22 @@ import {
 describe('elementStateMeta', () => {
   it('maps each of the five states to its own plain-English label, glyph and tone', () => {
     expect(elementStateMeta('ok')).toMatchObject({ state: 'ok', label: 'OK', glyph: 'check', tone: 'ok' })
-    expect(elementStateMeta('drift')).toMatchObject({ state: 'drift', label: 'Needs attention', glyph: 'triangle', tone: 'warn' })
-    expect(elementStateMeta('unknown')).toMatchObject({ state: 'unknown', label: 'Not checked yet', glyph: 'question', tone: 'neutral' })
+    expect(elementStateMeta('drift')).toMatchObject({ state: 'drift', label: 'Needs you', glyph: 'triangle', tone: 'warn' })
+    expect(elementStateMeta('unknown')).toMatchObject({ state: 'unknown', label: 'Not checked', glyph: 'question', tone: 'neutral' })
     expect(elementStateMeta('not_connected')).toMatchObject({
       state: 'not_connected',
-      label: 'Not set up',
+      label: 'Not checked',
       glyph: 'ring',
       tone: 'neutral',
     })
-    expect(elementStateMeta('error')).toMatchObject({ state: 'error', label: 'Check failed', glyph: 'cross', tone: 'danger' })
+    expect(elementStateMeta('error')).toMatchObject({ state: 'error', label: 'Not checked', glyph: 'cross', tone: 'danger' })
   })
 
-  it('an unknown element that WAS checked reads "Not confirmed", never "Not checked yet" beside a check time', () => {
-    expect(elementStateMeta('unknown', '2026-10-01T00:00:00Z')).toMatchObject({ state: 'unknown', label: 'Not confirmed', tone: 'neutral' })
-    expect(elementStateMeta('unknown', null).label).toBe('Not checked yet')
+  it('an unknown element that WAS checked reads "Not checked" with its own description (old or undecided)', () => {
+    expect(elementStateMeta('unknown', '2026-10-01T00:00:00Z')).toMatchObject({ state: 'unknown', label: 'Not checked', tone: 'neutral', description: 'Checked, but the result is out of date or could not decide. Not a pass.' })
+    expect(elementStateMeta('unknown', null).label).toBe('Not checked')
     // Only unknown changes: a check time never turns another state's label.
-    expect(elementStateMeta('drift', '2026-10-01T00:00:00Z').label).toBe('Needs attention')
+    expect(elementStateMeta('drift', '2026-10-01T00:00:00Z').label).toBe('Needs you')
     expect(elementStateMeta('ok', '2026-10-01T00:00:00Z').label).toBe('OK')
   })
 
@@ -60,7 +60,7 @@ describe('elementStateMeta', () => {
     (raw) => {
       const meta = elementStateMeta(raw)
       expect(meta.state).toBe('unknown')
-      expect(meta.label).toBe('Not checked yet')
+      expect(meta.label).toBe('Not checked')
       expect(meta.tone).not.toMatch(/^ok/)
     },
   )
@@ -99,12 +99,12 @@ describe('orderedRecipeElements', () => {
     key: 'env' as const, label: 'Environment variables', lane: 'runtime' as const, state: state as 'ok', reason: 'All 2 required variables are set in GitHub.', lastCheckedAt, facts: {}, findingsCount: 0, links: [],
   })
 
-  it('never passes "OK" through without a check time: it becomes "Not checked yet" (the "Env names OK · Never checked" bug)', () => {
+  it('never passes "OK" through without a check time: it becomes "Not checked" (the "Env names OK · Never checked" bug)', () => {
     const [env] = orderedRecipeElements({ env: el('ok', null) }).filter((e) => e.key === 'env')
     expect(env.state).toBe('unknown')
-    expect(env.reason).toBe('Not checked yet, so this is not a pass.')
-    expect(elementStateMeta(env.state, env.lastCheckedAt).label).toBe('Not checked yet')
-    expect(describeLastChecked(env.lastCheckedAt, () => 'x').text).toBe('Not checked yet')
+    expect(env.reason).toBe('It never ran, so this is not a pass.')
+    expect(elementStateMeta(env.state, env.lastCheckedAt).label).toBe('Not checked')
+    expect(describeLastChecked(env.lastCheckedAt, () => 'x').text).toBe('Never ran')
   })
 
   it('keeps a checked OK, and the worst state never reads OK above an unchecked card', () => {
@@ -164,15 +164,15 @@ describe('factLabel', () => {
 
 describe('describeLastChecked', () => {
   const fmt = () => 'some time ago'
-  it('says "Not checked yet" for null instead of formatting the epoch', () => {
-    expect(describeLastChecked(null, fmt).text).toBe('Not checked yet')
+  it('says "Never ran" for null instead of formatting the epoch', () => {
+    expect(describeLastChecked(null, fmt).text).toBe('Never ran')
   })
   it('with no stamp, follows the state: a failed or problem element never reads "Not checked yet"', () => {
     expect(describeLastChecked(null, fmt, 'error').text).toBe('Last check did not finish')
     expect(describeLastChecked(null, fmt, 'drift').text).toBe('Check time not recorded')
     expect(describeLastChecked(null, fmt, 'not_connected').text).toBe('Nothing to check until it is set up')
-    expect(describeLastChecked(null, fmt, 'unknown').text).toBe('Not checked yet')
-    expect(describeLastChecked(null, fmt, 'mystery').text).toBe('Not checked yet')
+    expect(describeLastChecked(null, fmt, 'unknown').text).toBe('Never ran')
+    expect(describeLastChecked(null, fmt, 'mystery').text).toBe('Never ran')
   })
   it('does not format an unparseable stamp', () => {
     expect(describeLastChecked('not-a-date', fmt).text).toBe('Check time unknown')
