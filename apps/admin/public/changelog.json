@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-mushi-check-false-alarms",
+      "date": "2026-12-09",
+      "title": "Fewer false holds from the Mushi check",
+      "summary": "Five holds the Mushi check gave on a release that were not real problems no longer fire, and each still fires on the real thing.",
+      "upgrade": {
+        "change": "Design rules: a control removed whole, or a name on a plain div or span wrapper, is not a lost screen-reader name. Destructive actions: SQL words inside a pattern handed to RegExp are not SQL that runs. Content facts: class names and comments in code are not facts. Policies: grants only to the service role, and changes to objects the same pull request creates, need no scan; a scan made before policy references were recorded says so instead of 'no scan'.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: each rule still holds the real case (a name taken off a kept button, SQL sent to the database, a changed price, a revoke from signed-in users on an existing table)."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Mushi check, Design rules: removing a whole control, or a name on a plain wrapper, is no longer read as a lost screen-reader name."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check, Destructive actions and Content facts: SQL words in a RegExp pattern, class names and code comments no longer hold a pull request."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check, Policies: service-role grants and objects new in the pull request pass; an old scan without policy references is named as such."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-image-probe-shapes",
       "date": "2026-12-09",
       "title": "The image probe sees every way a reply can show an image",
