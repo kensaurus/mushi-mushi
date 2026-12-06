@@ -165,8 +165,9 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
   return (
     <li className="py-1.5" data-testid="fixes-queue-row" data-state={state.state}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
-        {/* A fixed column, so the titles line up and the state reads down the list. */}
-        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-24">
+        {/* A fixed column as wide as the widest label ("Writing the fix"), so every title starts at
+            the same x at 1024+ (lead 2026-12-06); on a phone the label sits on its own line. */}
+        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold max-sm:basis-full sm:w-30">
           {queueRowLabel(state)}
         </Badge>
         {/* Up to two lines, the whole title on hover; never cut to one line beside the buttons (Screens check 2026-12-05). */}
@@ -187,7 +188,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
           )}
         </div>
       </div>
-      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-27">
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-33">
         {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
         <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
           {state.line}
@@ -210,7 +211,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         ) : null}
       </div>
       {open && row.attempt ? (
-        <div id={detailId} className="pb-1 sm:pl-27">
+        <div id={detailId} className="pb-1 sm:pl-33">
           <ProposedFix attempt={row.attempt} bare />
         </div>
       ) : null}
