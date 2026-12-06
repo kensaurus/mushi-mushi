@@ -238,7 +238,7 @@ export async function detectRegression(
       .eq('id', match.report_id)
       .single()
 
-    if (CLOSED_AS_FIXED.includes(report?.status) && report.report_group_id) {
+    if (report && CLOSED_AS_FIXED.includes(report.status) && report.report_group_id) {
       await db.from('reports').update({ regressed_at: new Date().toISOString() }).eq('id', reportId)
       // The declared edge: this report's group is a regression of the fixed one (createEdge
       // updates an existing edge, so a repeat detection writes no second row).
