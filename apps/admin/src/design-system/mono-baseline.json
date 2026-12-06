@@ -12,7 +12,6 @@
   "components/FixProgressStream.tsx": 2,
   "components/FunnelBuilder.tsx": 2,
   "components/OperationChip.tsx": 1,
-  "components/OrgSwitcher.tsx": 1,
   "components/PageHero.tsx": 1,
   "components/PageLoadError.tsx": 1,
   "components/PlanBadge.tsx": 1,

@@ -73,6 +73,12 @@ export function orgPillLabel(org: OrganizationSummary, mode: InstanceMode = chec
   return PLAN_NAMES[org.plan_id] ?? org.plan_id
 }
 
+/** "owner" → "Owner": a role is a word in a sentence, not a code. */
+function roleWord(role: string): string {
+  if (!role) return 'Member'
+  return role.charAt(0).toUpperCase() + role.slice(1)
+}
+
 export function OrgSwitcher() {
   const orgsQuery = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', {
     scope: 'none',
@@ -130,13 +136,23 @@ export function OrgSwitcher() {
     setActiveOrgIdSnapshot(data.organizations[0].id)
   }, [loading, data, searchParams])
 
+  // Outside click closes; Esc closes and gives focus back to the chip (owner 2026-12-06, overlays).
   useEffect(() => {
     if (!open) return
     function onClick(event: MouseEvent) {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
     }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      containerRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')?.focus()
+    }
     document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   // Auto-focus inline name input when "+ New team" is clicked. Defer to
@@ -291,10 +307,13 @@ export function OrgSwitcher() {
         aria-expanded={open}
       />
       {open && (
+        // One plain surface (owner 2026-12-06): the panel is the one scroller, role and plan are
+        // ordinary muted text, the footer links are not a tinted band.
         <div
-          className={`${headerDropdownPanelClass} w-72`}
+          className={`${headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100vh-5rem))] overflow-y-auto`}
+          data-testid="org-switcher-panel"
         >
-          <ul role="listbox" className="max-h-72 overflow-y-auto">
+          <ul role="listbox" aria-label="Your teams">
             {orgs.map((org) => (
               <li key={org.id}>
                 <button
@@ -308,8 +327,8 @@ export function OrgSwitcher() {
                 >
                   <span className="min-w-0">
                     <span className="block truncate">{org.name}</span>
-                    <span className="block truncate text-3xs font-mono text-fg-faint">
-                      {org.role} · {orgPillLabel(org)}
+                    <span className="block truncate text-3xs text-fg-muted" data-testid="org-switcher-meta">
+                      {roleWord(org.role)} · {orgPillLabel(org)}
                     </span>
                   </span>
                   {org.id === active.id && <span className="text-2xs text-brand">✓</span>}
@@ -317,7 +336,7 @@ export function OrgSwitcher() {
               </li>
             ))}
           </ul>
-          <div className="border-t border-edge-subtle bg-surface-raised/60">
+          <div className="sticky bottom-0 border-t border-edge-subtle bg-surface-raised">
             {/* "View team page" — shortcut into the org's members/settings
                 surface so users don't have to hunt through the sidebar after
                 opening this switcher. Closes the dropdown on click so the
