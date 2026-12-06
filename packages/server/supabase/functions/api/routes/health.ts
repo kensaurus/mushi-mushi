@@ -9,6 +9,7 @@ import { logAudit } from '../../_shared/audit.ts';
 import { triggerClassification } from '../helpers.ts';
 import { recoverStranded, recoverSummary } from '../queue-actions.ts';
 import { loadScheduledJobs, scheduledJobCounts } from '../../_shared/scheduled-jobs.ts';
+import { isOperatorUser } from '../../_shared/operator-gate.ts';
 
 export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -485,12 +486,19 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     // is ~40 minutes — judge-batch (nightly), intelligence-report (weekly)
     // and data-retention (daily) never made it in and the console reported
     // all three as "never run" while they ran on schedule.
-    const [{ data: latestRows }, { data: runs }, jobs] = await Promise.all([
+    // Scheduled jobs run for every app. Only the platform operator gets the run rows (with their
+    // messages and metadata) and the job catalog; anyone else gets each job's health from the
+    // columns that make it (the console then lists its known jobs from byJob).
+    const operator = isOperatorUser(c.get('userId') as string | undefined);
+    const [{ data: latestRows }, { data: runs }, jobs, { data: recentRows }] = await Promise.all([
       db.from('cron_runs_latest').select('job_name, status, started_at'),
-      db.from('cron_runs').select('*').order('started_at', { ascending: false }).limit(100),
+      db.from('cron_runs').select('job_name, status, started_at, duration_ms').order('started_at', { ascending: false }).limit(100),
       // Every scheduled job in the pg_cron catalog with one status word, its last run and the
       // reason (_shared/scheduled-jobs.ts). null = the catalog could not be read.
-      loadScheduledJobs(db),
+      operator ? loadScheduledJobs(db) : Promise.resolve(undefined),
+      operator
+        ? db.from('cron_runs').select('*').order('started_at', { ascending: false }).limit(30)
+        : Promise.resolve({ data: null }),
     ]);
 
     const byJob: Record<
@@ -584,7 +592,8 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       }
     }
 
-    return c.json({ ok: true, data: { byJob, jobs, recent: rowsOrEmpty.slice(0, 30) } });
+    if (!operator) return c.json({ ok: true, data: { byJob } });
+    return c.json({ ok: true, data: { byJob, jobs, recent: recentRows ?? [] } });
   });
 
   // Wave T.5.8a: unified chart-annotation feed. Reads the admin_chart_events
