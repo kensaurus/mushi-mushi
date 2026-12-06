@@ -7,12 +7,11 @@ was deleted; every remaining finding is the A2 register or debt to pay down.
 
 | Mode | Command | Error-level issues | CI threshold |
 |---|---|---:|---|
-| production | `pnpm exec knip --production --reporter json` | **36** | `--max-issues 36` |
-| default | `pnpm exec knip --reporter json` | **25** | `--max-issues 25 --treat-config-hints-as-errors` |
+| production | `pnpm exec knip --production --reporter json` | **35** | `--max-issues 35` |
+| default | `pnpm exec knip --reporter json` | **24** | `--max-issues 24 --treat-config-hints-as-errors` |
 
-> **Re-measured 2026-12-06 (console housekeeping): 36 production / 25 default** (ceilings 40 → 36 and
-> 29 → 25). Measured as the difference between origin/master 7102c6b20 and the housekeeping branch on the
-> overseas PC (knip JSON reporter, both trees): four unimported admin components deleted (PageHelpPanel,
+> **Re-measured 2026-12-06 (console housekeeping): 35 production / 24 default** (ceilings 40 → 35 and
+> 29 → 24; 34 and 23 fail). Measured on the overseas PC on the housekeeping branch (on origin/master 7102c6b20): four unimported admin components deleted (PageHelpPanel,
 > PageSection, MotionOverlay, MotionSegmentedControl); the new route-view helpers are tagged @internal. The
 > JSON snapshots in this folder were not regenerated.
 
