@@ -727,7 +727,9 @@ describe('waiting reports by cause', () => {
     const stages = run({ reports: [rep('r1', 'classified')], attempts: [failed], reviews: [] })
     expect(group(stages, 'agent_failed_person')?.group.count).toBe(1)
     expect(group(stages, 'no_fix_old')).toBeNull()
-    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(1)
+    // Counted once: as a failed fix run (J8b), not stuck, and not again as waiting.
+    expect(stages.reduce((n, s) => n + s.stuck + (s.failed ?? 0), 0)).toBe(1)
+    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(0)
   })
 
   it('open revert PRs Mushi opened are their own stuck group, one item per PR, with Close them', () => {
