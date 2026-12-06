@@ -1137,7 +1137,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
 
     // apiKeyId lets the success panel rotate exactly this key (QA #31).
     return c.json(
-      { ok: true, data: { id: data.id, slug: data.slug, apiKey: autoKey, keyPrefix: autoKeyPrefix, apiKeyId: autoKeyId } },
+      // organizationId (UW-3, 2026-12-06): the team the app was made in, so the console files it there at
+      // once instead of finding it missing from a directory read made before it existed.
+      { ok: true, data: { id: data.id, slug: data.slug, apiKey: autoKey, keyPrefix: autoKeyPrefix, apiKeyId: autoKeyId, organizationId } },
       201,
     );
   });
