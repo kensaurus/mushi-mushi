@@ -173,6 +173,12 @@ export interface Project {
     delta: number
     direction: 'up' | 'down' | 'flat'
   }
+  /** Store titles last seen in the daily icon lookup (ADR 0126). Absent on older servers. */
+  store_names?: { app_store?: string; google_play?: string }
+  /** Short store names that differ from `name`, Google Play first. */
+  store_name_suggestions?: string[]
+  /** When true, a changed store title renames this app to its short form. */
+  name_follows_store?: boolean
 }
 
 /**

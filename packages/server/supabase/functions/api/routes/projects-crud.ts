@@ -13,7 +13,6 @@ import {
 } from '../../_shared/sdk-observation.ts';
 import { ensureRepoDeclaredSdkObservation } from '../../_shared/sdk-repo-scan.ts';
 import { apiKeyAuth, jwtAuth } from '../../_shared/auth.ts';
-import { logAudit } from '../../_shared/audit.ts';
 import { logAuditRequired, requireAudit } from '../../_shared/audit-required.ts';
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { dbError, enumerateAccessibleProjectIds } from '../shared.ts';
@@ -25,6 +24,8 @@ import { SAMPLE_REPORT_OR_FILTER, seedSampleReport } from '../../_shared/sample-
 import { failedFixPreviews, loadRecentFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { openBugsQuery, openCriticalByProject } from '../../_shared/open-bugs.ts';
 import { projectCapabilities } from '../../_shared/project-capabilities.ts';
+import { updateProjectNaming, type NamingChange } from '../../_shared/project-naming.ts';
+import { PROJECT_NAME_MAX, readStoreNames, storeNameSuggestions, storeTitles } from '../../_shared/store-name.ts';
 import { freshestHeartbeat, isSdkKey, loadProjectCounts } from '../../_shared/setup-signals.ts';
 
 /**
@@ -49,6 +50,12 @@ async function countReportsPerProject(
     }),
   );
   return Object.fromEntries(entries);
+}
+
+/** The store-name fields of a projects-list row (ADR 0126). */
+function storeNameFields(name: string | null, raw: unknown) {
+  const names = readStoreNames(raw);
+  return { store_names: storeTitles(names), store_name_suggestions: storeNameSuggestions(name, names) };
 }
 
 /** The repo-declared SDK scan on the projects list runs at most this often per app and worker. */
@@ -102,7 +109,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // ProjectsPage had no way to show "this project is on Pro, EU".
         // Boost shipped 2026-05-07 along with the repo + codebase joins
         // below.
-        .select('id, name, slug, created_at, organization_id, owner_id, plan_tier, data_residency_region, icon_url')
+        .select('id, name, slug, created_at, organization_id, owner_id, plan_tier, data_residency_region, icon_url, store_names, name_follows_store')
         .in('id', accessibleIds)
         .order('created_at', { ascending: false }),
       db
@@ -131,6 +138,10 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         (p as { data_residency_region?: string | null }).data_residency_region ?? null,
       // The app's store icon for the switcher (_shared/app-icon.ts); null when none is known.
       icon_url: (p as { icon_url?: string | null }).icon_url ?? null,
+      // The store titles last seen in the icon lookup (_shared/store-name.ts, ADR 0126): full titles
+      // by store, the short names that differ from this name, and whether the name follows them.
+      ...storeNameFields(p.name, (p as { store_names?: unknown }).store_names),
+      name_follows_store: (p as { name_follows_store?: boolean | null }).name_follows_store === true,
       // null for legacy owned-but-not-in-org rows; FE treats that as 'owner'.
       organization_role: p.organization_id ? roleByOrg.get(p.organization_id) ?? null : null,
     }));
@@ -1131,8 +1142,11 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     );
   });
 
-  // Rename a project. Owner and admin in the project's org can change the
-  // display name; legacy ownerless-org projects fall back to `owner_id`.
+  // Rename a project, or switch "Follow the store name" (ADR 0126). Owner and
+  // admin in the project's org can change either; legacy ownerless-org
+  // projects fall back to `owner_id`. Body: `{ name?, nameFollowsStore? }`,
+  // at least one. Both go through updateProjectNaming, the one write path
+  // the store-name follow in _shared/app-icon.ts also uses.
   // Slug is NOT mutable here on purpose — it shows up in shareable Reports
   // / Settings deep-links, in the X-API-Key auth flow's audit trail, and
   // in the type-the-slug delete confirmation. A cosmetic rename should
@@ -1150,18 +1164,37 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
-    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (name.length < 1 || name.length > 120) {
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; nameFollowsStore?: unknown };
+    const change: NamingChange = {};
+    if (body.name !== undefined) {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (name.length < 1 || name.length > PROJECT_NAME_MAX) {
+        return c.json(
+          { ok: false, error: { code: 'BAD_NAME', message: `Name must be 1-${PROJECT_NAME_MAX} characters.` } },
+          400,
+        );
+      }
+      change.name = name;
+    }
+    if (body.nameFollowsStore !== undefined) {
+      if (typeof body.nameFollowsStore !== 'boolean') {
+        return c.json(
+          { ok: false, error: { code: 'BAD_NAME_FOLLOWS_STORE', message: 'nameFollowsStore must be true or false.' } },
+          400,
+        );
+      }
+      change.nameFollowsStore = body.nameFollowsStore;
+    }
+    if (change.name === undefined && change.nameFollowsStore === undefined) {
       return c.json(
-        { ok: false, error: { code: 'BAD_NAME', message: 'Name must be 1-120 characters.' } },
+        { ok: false, error: { code: 'BAD_NAME', message: 'Send a name (1-120 characters) or nameFollowsStore.' } },
         400,
       );
     }
 
     const { data: project, error: projectErr } = await db
       .from('projects')
-      .select('id, name, slug, organization_id, owner_id')
+      .select('id, name, slug, organization_id, owner_id, name_follows_store')
       .eq('id', projectId)
       .maybeSingle();
     if (projectErr) return dbError(c, projectErr);
@@ -1172,12 +1205,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // Same authz tiers as DELETE: org owner/admin OR legacy direct owner.
     let allowed = false;
     if (project.organization_id) {
-      const { data: membership } = await db
+      const { data: membership, error: memberErr } = await db
         .from('organization_members')
         .select('role')
         .eq('organization_id', project.organization_id)
         .eq('user_id', userId)
         .maybeSingle();
+      // A failed read is a 500, not a 403.
+      if (memberErr) return dbError(c, memberErr);
       const role = membership?.role ?? null;
       allowed = role === 'owner' || role === 'admin';
     } else if (project.owner_id === userId) {
@@ -1196,20 +1231,18 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
-    const { data: updated, error: updateErr } = await db
-      .from('projects')
-      .update({ name, updated_at: new Date().toISOString() })
-      .eq('id', projectId)
-      .select('id, name, slug')
-      .single();
+    const { project: updated, error: updateErr } = await updateProjectNaming(db, {
+      projectId,
+      previous: {
+        name: project.name,
+        nameFollowsStore: (project as { name_follows_store?: boolean | null }).name_follows_store === true,
+      },
+      change,
+      actorId: userId,
+    });
     if (updateErr || !updated) {
       return dbError(c, updateErr ?? { message: 'project_update_failed' });
     }
-
-    await logAudit(db, projectId, userId, 'settings.updated', 'project', projectId, {
-      previousName: project.name,
-      name,
-    }).catch(() => {});
 
     return c.json({ ok: true, data: { project: updated } });
   });

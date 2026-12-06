@@ -5,6 +5,9 @@
  *          (ProjectsPage inline rename, future Settings affordance) shares
  *          the same toast / error vocabulary.
  *
+ *          Also switches "Follow the store name" (ADR 0126) through the
+ *          same route with `{ nameFollowsStore }`.
+ *
  *          Posts to `PATCH /v1/admin/projects/:id`. The server enforces
  *          owner/admin authz; we don't pre-check on the client because
  *          the visible "Rename" button is already gated on the row's
@@ -19,6 +22,7 @@ interface UpdatedProject {
   id: string
   name: string
   slug: string
+  name_follows_store?: boolean
 }
 
 interface Options {
@@ -58,5 +62,36 @@ export function useUpdateProject({ onUpdated }: Options = {}) {
     [toast, onUpdated],
   )
 
-  return { update, updating }
+  const setFollowsStore = useCallback(
+    async (projectId: string, follows: boolean): Promise<UpdatedProject | null> => {
+      if (!projectId) return null
+      setUpdating(true)
+      try {
+        const res = await apiFetch<{ project: UpdatedProject }>(
+          `/v1/admin/projects/${projectId}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ nameFollowsStore: follows }),
+          },
+        )
+        if (!res.ok || !res.data?.project) {
+          throw new Error(res.error?.message ?? 'Update failed')
+        }
+        toast.success(
+          follows ? 'Following the store name' : 'Not following the store name',
+          follows ? 'The name changes the next time a store title changes.' : 'The name changes only when you rename it.',
+        )
+        onUpdated?.(res.data.project)
+        return res.data.project
+      } catch (err) {
+        toast.error('Failed to change the setting', err instanceof Error ? err.message : String(err))
+        return null
+      } finally {
+        setUpdating(false)
+      }
+    },
+    [toast, onUpdated],
+  )
+
+  return { update, setFollowsStore, updating }
 }

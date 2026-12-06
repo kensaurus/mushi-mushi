@@ -21,6 +21,7 @@ import {
 import { MigrationsInProgressCard } from '../migrations/MigrationsInProgressCard'
 import { ProjectFolderTabRail } from './ProjectFolderTabRail'
 import { ProjectBottleneckCard } from './ProjectBottleneckCard'
+import { ProjectStoreName } from './ProjectStoreName'
 import { RevealedKeyCard } from '../RevealedKeyCard'
 import { SdkInstallCard } from '../SdkInstallCard'
 import { clientSnippetKey } from '../../lib/projectKeys'
@@ -267,6 +268,8 @@ export function ProjectsListPanel({
                 {/* No "Auto-fix stopped on N reports" chip here: the same sentence heads the
                     callout just below, with its one button (owner, 2026-12-04). */}
               </div>
+              {/* The store's name for this app, with "Use <name>" and "Follow the store name" (ADR 0126). */}
+              {renamingId !== project.id && <ProjectStoreName project={project} onChanged={onReload} />}
             </div>
             {/* One main action (open this app's bugs), Settings beside it, the rest under More: seven
                 controls and a select wrapped to four rows at 390 (owner, 2026-12-04). */}
