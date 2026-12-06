@@ -87,6 +87,19 @@ describe('mergeDecision', () => {
 describe('closeDecision', () => {
   it('is a fold when the PR was closed into a batch', () => {
     expect(closeDecision({ source: 'webhook', foldedInto: { number: 9 }, decider: { kind: 'person', evidence: 'github_login' } })).toMatchObject({ decision: 'folded', decider: { kind: 'fold_agent' } })
+    expect(closeDecision({ source: 'ci_sync', foldedInto: { number: 9 } })).toMatchObject({ decision: 'folded', decider: { kind: 'fold_agent', evidence: 'fold_listing' } })
+  })
+  // The trust numbers count a person's decisions: a console "Folded into #N" is the person's.
+  it('is the console user\'s fold when they closed it as folded in the console; an automated console stays external', () => {
+    expect(closeDecision({ source: 'console', foldedInto: { number: 9 }, decider: deciderFromConsole('user-7', false) })).toEqual({
+      decision: 'folded',
+      decider: { kind: 'person', evidence: 'console_session', userId: 'user-7' },
+      source: 'console',
+    })
+    expect(closeDecision({ source: 'console', foldedInto: { number: 9 }, decider: deciderFromConsole('user-7', true) })).toMatchObject({
+      decision: 'folded',
+      decider: { kind: 'external', evidence: 'console_automation', userId: 'user-7' },
+    })
   })
   it("is closed by policy when Mushi's App closed it, rejected when anyone else did", () => {
     expect(closeDecision({ source: 'webhook', decider: { kind: 'mushi_policy', evidence: 'mushi_app' } }).decision).toBe('closed_by_policy')
