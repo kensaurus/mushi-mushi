@@ -10,7 +10,8 @@ import type { BadgeTone } from './layout'
 // live walk 2026-12-01); desktop keeps the compact chip. The touch bump is sm-and-up
 // only, so it never competes with the phone floor on the same property.
 const TRIGGER_BASE =
-  'inline-flex min-h-6 sm:pointer-coarse:min-h-8 max-sm:min-h-10 max-sm:min-w-10 max-w-full items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised/60 px-1.5 py-1 text-2xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 xl:gap-1.5 xl:px-2'
+  // A text trigger with a chevron, no pill border (owner 2026-12-06: no boxes in the header's top row).
+  'inline-flex min-h-6 sm:pointer-coarse:min-h-8 max-sm:min-h-10 max-sm:min-w-10 max-w-full items-center gap-1 rounded-sm px-1.5 py-1 text-2xs text-fg-secondary hover:bg-surface-overlay hover:text-fg aria-expanded:bg-surface-overlay aria-expanded:text-fg motion-safe:transition-opacity min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 xl:gap-1.5 xl:px-2'
 
 export interface HeaderContextChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Uppercase kicker label, e.g. "Team" or "Project". */
@@ -66,7 +67,7 @@ export function HeaderContextChip({
     title ?? (kicker && typeof label === 'string' ? `${kicker}: ${label}` : undefined)
   const variantClass =
     variant === 'accent'
-      ? 'bg-brand/12 text-brand border border-brand/28 hover:bg-brand-subtle'
+      ? 'text-brand hover:bg-brand-subtle'
       : ''
   return (
     <button

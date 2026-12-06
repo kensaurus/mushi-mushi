@@ -6,10 +6,8 @@
  * word was "Search" while its accessible name was "Open command palette".
  * The page-help control was only a "?" below 640px.
  *
- * Words show from 1400px (so at the 1440px scorecard width). Below that the
- * buttons stay 32px: at 1280px "Checks › Mushi Mushi health" plus the words
- * wrapped the header to two rows (measured 2026-12-05), and a 768px window
- * with the 240px sidebar open still needs room for the team and app names.
+ * 2026-12-06 (owner): Activity and Ask Mushi are icon-only, borderless, 32px; their
+ * names are the accessible name and the tooltip. Search keeps its word from xl.
  * jsdom cannot measure clipping; the class contract is what this file checks.
  */
 
@@ -142,24 +140,28 @@ function expectXlActionWord(button: HTMLElement, word: string, bp = 'min-[1400px
 }
 
 describe('desktop header actions', () => {
-  it('names Activity, Shortcuts, Ask Mushi and Search with the word a person sees', () => {
+  // Owner 2026-12-06 (supersedes the 1400px words of 2026-12-05): the header utilities are icon
+  // buttons with no box and no visible words; the name is the accessible name and the tooltip.
+  // Shortcuts left the header (it stays on "?", the palette and Help). Search keeps its word.
+  it('names Activity and Ask Mushi for screen readers with no visible words, and Search with its word', () => {
     render(createElement(MemoryRouter, { initialEntries: ['/docs-bridge'] }, createElement(Layout, null, createElement('div'))))
     const header = container.querySelector('header.chrome-top-row')
     expect(header).not.toBeNull()
-    const toolbar = header!.querySelector('[aria-label="Toolbar"]')
-    expect(toolbar).not.toBeNull()
+    expect(header!.querySelector('[aria-label="Toolbar"]')).toBeNull()
 
-    const buttons = [...toolbar!.querySelectorAll('button')]
+    const buttons = [...header!.querySelectorAll('button')]
     const activity = buttons.find((b) => (b.getAttribute('aria-label') ?? '').toLowerCase().includes('activity'))
     const shortcuts = buttons.find((b) => (b.getAttribute('aria-label') ?? '').toLowerCase().includes('shortcut'))
-    const ask = toolbar!.querySelector<HTMLButtonElement>('[data-tour-id="ask-mushi-launcher"]')
+    const ask = header!.querySelector<HTMLButtonElement>('[data-tour-id="ask-mushi-launcher"]')
 
     expect(activity, 'activity control').toBeTruthy()
-    expect(shortcuts, 'shortcuts control').toBeTruthy()
+    expect(shortcuts, 'no shortcuts control in the header').toBeUndefined()
     expect(ask, 'ask control').toBeTruthy()
-    expectXlActionWord(activity!, 'Activity')
-    expectXlActionWord(shortcuts!, 'Shortcuts')
-    expectXlActionWord(ask!, 'Ask Mushi')
+    for (const [button, name] of [[activity!, 'Activity'], [ask!, 'Ask Mushi']] as const) {
+      expect(button.getAttribute('aria-label')).toBe(name)
+      expect((button.textContent ?? '').trim(), `${name} shows no words`).toBe('')
+      expect(button.className.split(/\s+/), `${name} stays 32px`).toContain('w-8')
+    }
 
     const search = [...header!.querySelectorAll('button')].find((b) =>
       [...b.querySelectorAll('span')].some((s) => s.textContent?.trim() === 'Search'),

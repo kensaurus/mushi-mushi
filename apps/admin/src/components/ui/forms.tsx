@@ -184,7 +184,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *               not success: use `intent="triage"` (amber).
    *  - `fix` / `triage`: the intent fills; prefer the `intent` prop.
    */
-  variant?: 'primary' | 'accent' | 'ghost' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
+  variant?: 'primary' | 'accent' | 'ghost' | 'invisible' | 'link' | 'linkAccent' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
   /**
    * What the action does, mapped to one colour console-wide
    * (lib/actionIntent.ts): `fix` red, `triage` amber, `primary` brand,
@@ -249,6 +249,11 @@ const BTN_VARIANTS = {
     'bg-accent bg-(image:--gradient-accent) text-fg-on-accent',
   ghost:
     'border border-edge text-fg-secondary hover:bg-surface-overlay hover:text-fg hover:border-fg-muted',
+  // A toolbar icon button with no box (owner 2026-12-06: the header's bordered pills read as AI slop;
+  // Primer's "invisible" IconButton, Atlassian top-nav items). Its open state is the panel it opens:
+  // aria-expanded or aria-pressed paints the same fill as hover.
+  invisible:
+    'text-fg-muted hover:bg-surface-overlay hover:text-fg aria-expanded:bg-surface-overlay aria-expanded:text-fg aria-pressed:bg-surface-overlay aria-pressed:text-fg',
   // A secondary action as text (ADR 0099: one primary per section, the rest are links).
   link:
     'text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg hover:decoration-fg-muted px-0!',
