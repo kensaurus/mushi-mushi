@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-dependency-pr-rescan",
+      "date": "2026-12-11",
+      "title": "A merged dependency update checks for known holes again",
+      "summary": "When a pull request that changed a lockfile or a dependency manifest is merged into your default branch, such as a Dependabot bump, Mushi checks the repo for known vulnerabilities again right away, instead of at the next daily check.",
+      "upgrade": {
+        "change": "A merged pull request into the default branch that changed package-lock.json, pnpm-lock.yaml, yarn.lock, composer.lock, poetry.lock, uv.lock, go.sum, a requirements file or their manifests starts one vulnerability check for each app on that repo. It reads only package names and versions, as the daily check does. While Mushi is under a load freeze it waits for the daily check.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off: it is the same read-only check that runs every day, run once more after the merge."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "A merged Dependabot or dependency PR re-checks for known vulnerabilities at once."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-sample-data-close",
       "date": "2026-12-11",
       "title": "Close a sample report as \"Sample data\"",
