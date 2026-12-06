@@ -47,6 +47,7 @@ import { apiFetch } from '../lib/supabase'
 import { Card, SurfacePanel, HelpBanner, SegmentedControl, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Drawer } from '../components/Drawer'
@@ -196,6 +197,18 @@ function BugTitle({
   )
 }
 
+/**
+ * @internal Exported for tests. The query for a tab: the tab, and the other params a tab keeps
+ * (a skill only on Catalog, a run only on Runs). One rule for the tab links and setTab.
+ */
+export function skillsTabSearch(prev: URLSearchParams, t: Tab): string {
+  const next = new URLSearchParams(prev)
+  next.set('tab', t)
+  if (t !== 'catalog') next.delete('skill')
+  if (t !== 'pipelines') next.delete('run')
+  return next.toString()
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export function SkillPipelinesPage() {
@@ -211,10 +224,7 @@ export function SkillPipelinesPage() {
 
   const setTab = (t: Tab, extra?: Record<string, string | undefined>) =>
     setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('tab', t)
-      if (t !== 'catalog') next.delete('skill')
-      if (t !== 'pipelines') next.delete('run')
+      const next = new URLSearchParams(skillsTabSearch(prev, t))
       if (extra) {
         for (const [k, v] of Object.entries(extra)) {
           if (v) next.set(k, v)
@@ -331,28 +341,27 @@ export function SkillPipelinesPage() {
         ]}
       />
 
-      {/* First: what is running on this app, and the one way to start more. */}
-      {projectId ? (
+      {/* Plain underline tabs, like the rest of the console (owner 2026-12-06: no bordered box). */}
+      {!ux.hideTabs && (
+        <TabbedSubNav
+          ariaLabel="Skill pipelines sections"
+          tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
+            to: `/skills?${skillsTabSearch(searchParams, t)}`,
+            label: TAB_META[t].label,
+            match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
+          }))}
+        />
+      )}
+
+      {/* What is running on this app and the one way to start more: on Catalog and Runs, where
+          skills are picked and runs watched; not above Sources (owner 2026-12-06). */}
+      {projectId && tab !== 'sources' ? (
         <SkillsRunningNow
           projectId={projectId}
           hideWhenEmpty={tab === 'pipelines'}
           onRunOnBug={() => setTab('catalog', { skill: 'workflow-fix-and-ship' })}
         />
       ) : null}
-
-      {!ux.hideTabs && (
-        <SegmentedControl<Tab>
-          size="sm"
-          scrollable
-          ariaLabel="Skill pipelines sections"
-          value={tab}
-          onChange={(t) => setTab(t)}
-          options={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
-            id: t,
-            label: TAB_META[t].label,
-          }))}
-        />
-      )}
 
       {!projectId ? (
         <Card className="p-6 border-dashed border-edge">
@@ -1669,10 +1678,11 @@ function SourcesTab({
                 <p className="text-2xs text-danger">{src.last_sync_error}</p>
               )}
             </div>
-            <div className="flex flex-col gap-1 flex-shrink-0">
+            {/* One row of borderless actions (owner 2026-12-06), not a stack of boxes. */}
+            <div className="flex flex-wrap items-center gap-1 flex-shrink-0" data-testid="skill-source-actions">
               <Btn
                 type="button"
-                variant="ghost"
+                variant="invisible"
                 size="sm"
                 onClick={() => syncSource(src.id, false)}
                 disabled={syncingId === src.id || forceSyncingId === src.id}
@@ -1681,7 +1691,7 @@ function SourcesTab({
               </Btn>
               <Btn
                 type="button"
-                variant="ghost"
+                variant="invisible"
                 size="sm"
                 onClick={() => syncSource(src.id, true)}
                 disabled={syncingId === src.id || forceSyncingId === src.id}
@@ -1692,7 +1702,7 @@ function SourcesTab({
               </Btn>
               <Btn
                 type="button"
-                variant="ghost"
+                variant="invisible"
                 size="sm"
                 onClick={() => setRemoveTarget(src)}
                 disabled={removing || syncingId === src.id || forceSyncingId === src.id}

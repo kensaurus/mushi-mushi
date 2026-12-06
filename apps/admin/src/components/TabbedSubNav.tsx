@@ -42,7 +42,7 @@ interface TabbedSubNavTab {
   /** Optional custom match function — called with the react-router Location
    *  object. Defaults to exact pathname match + hash (if the `to` includes
    *  one); most consumers can leave it unset. */
-  match?: (location: { pathname: string; hash: string }) => boolean
+  match?: (location: { pathname: string; hash: string; search: string }) => boolean
 }
 
 export interface TabbedSubNavProps {
@@ -71,6 +71,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing }: TabbedSubNavProps) {
           const isActive = (tab.match ?? defaultMatch(tab.to))({
             pathname: location.pathname,
             hash: location.hash,
+            search: location.search,
           })
           return (
             <li key={tab.to} role="presentation" className="shrink-0">
