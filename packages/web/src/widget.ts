@@ -2013,7 +2013,14 @@ export class MushiWidget {
       if (input) input.value = '';
       void this.sendAssistantMessage(value);
     });
-    panel.addEventListener('keydown', (e) => this.onKeydown(e));
+    // A keystroke in the panel is composed, so it would leave the shadow root retargeted to the
+    // host <div>: the host app's "is the user typing in a field?" check then fails and its own
+    // shortcuts fire (typing "500" switched the page and dropped the "5", 2026-12-06). The panel
+    // is a modal dialog, so its keys stay in it. The widget's handler runs first; capture-phase
+    // listeners (Point at it's Escape) still see every key.
+    panel.addEventListener('keydown', (e) => { this.onKeydown(e); e.stopPropagation(); });
+    panel.addEventListener('keypress', (e) => e.stopPropagation());
+    panel.addEventListener('keyup', (e) => e.stopPropagation());
   }
 
   private onKeydown(e: KeyboardEvent): void {
