@@ -349,6 +349,8 @@ export interface Station {
   count: number
   /** Of `count`, stuck (needs a person or is waiting too long). */
   stuck: number
+  /** Of `count`, fix runs that failed: not stuck work (J8b). */
+  failed: number
 }
 
 /** The pipeline stages each station adds up, in the pipeline's own order. */
@@ -368,14 +370,25 @@ const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> 
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
-export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck'>[]): Station[] {
+/**
+ * `noLiveSite`: the owner said the app has no live site (projects.no_live_site, J7). Nothing is ever
+ * deployed, so "Merged, not deployed yet" would count every merged fix as waiting for a deploy that
+ * never comes (F4). The deploy step is then not a step: one "Fixes merged" station, never stuck.
+ */
+export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed'>[], opts: { noLiveSite?: boolean } = {}): Station[] {
   const byId = new Map(stages.map((s) => [s.id as string, s]))
-  return STATION_STAGES.map((st) => ({
+  const stations = STATION_STAGES.map((st) => ({
     id: st.id,
     label: st.label,
     count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
     stuck: st.stages.reduce((n, id) => n + (byId.get(id)?.stuck ?? 0), 0),
+    failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
   }))
+  if (!opts.noLiveSite) return stations
+  const deployed = stations.find((s) => s.id === 'deployed')?.count ?? 0
+  return stations
+    .filter((s) => s.id !== 'deployed')
+    .map((s) => (s.id === 'merged' ? { ...s, label: 'Fixes merged (no live site)', count: s.count + deployed, stuck: 0, failed: 0 } : s))
 }
 
 export interface TrainRowLite {
@@ -469,6 +482,8 @@ export interface NeedsYouInput {
   /** Pending, unexpired approval requests (ADR 0088) the caller may decide. */
   approvalsWaiting?: number | null
   /** A fixer still runs on request (J5): no "automatic fixes are stopped" row while one does. */
+  /** The app has no live site (projects.no_live_site, J7): a merged fix is never waiting for a deploy (F4). */
+  noLiveSite?: boolean
   fixerOnRequest?: boolean
   /** Repo clean-up requests (connector actions) waiting for an owner's or admin's OK. */
   cleanupWaiting?: number | null
@@ -566,7 +581,9 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const shown = new Set((input.fixFirst ?? []).map((f) => f.id))
   for (const stage of input.pipeline ?? []) {
     for (const g of stage.groups) {
-      if (g.tone !== 'stuck' || g.count === 0) continue
+      // A failed fix run needs a person too (J8b: its own tone, not stuck work).
+      if ((g.tone !== 'stuck' && g.tone !== 'failed') || g.count === 0) continue
+      if (g.id === 'not_deployed' && input.noLiveSite) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       // A live outage names each key and its repair. The pipeline group link

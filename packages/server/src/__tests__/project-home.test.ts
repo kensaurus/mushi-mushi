@@ -229,6 +229,23 @@ describe('release', () => {
     expect(stationStuck).toBe(stages.reduce((n, s) => n + s.stuck, 0))
   })
 
+  // F4 (user-walk 2026-12-06): an app with no live site never deploys, so nothing waits for a deploy.
+  it('an app with no live site has no deploy step: one Fixes merged station, never stuck', () => {
+    const stages = [stage('pr', 1, 0), stage('merged', 1, 1), stage('deployed', 2, 0)]
+    expect(buildStations(stages).map((s) => [s.id, s.count, s.stuck])).toEqual([
+      ['waiting', 0, 0], ['fix', 1, 0], ['ci', 0, 0], ['train', 0, 0], ['merged', 1, 1], ['deployed', 2, 0],
+    ])
+    const none = buildStations(stages, { noLiveSite: true })
+    expect(none.map((s) => s.id)).not.toContain('deployed')
+    expect(none.find((s) => s.id === 'merged')).toMatchObject({ label: 'Fixes merged (no live site)', count: 3, stuck: 0 })
+    expect(none.some((s) => /not deployed/i.test(s.label))).toBe(false)
+  })
+
+  it('J8b: a station counts failed fix runs apart from stuck ones', () => {
+    const pr = { ...stage('pr', 3, 1), failed: 2 } as PipelineStage
+    expect(buildStations([pr]).find((s) => s.id === 'fix')).toMatchObject({ count: 3, stuck: 1, failed: 2 })
+  })
+
   it('prefers the train on the tracks, else the latest', () => {
     const t = (state: string, createdAt: string) => ({ state, prNumber: 1, members: 3, createdAt, repo: 'o/r' })
     expect(currentTrain([t('merged', ago(H)), t('testing', ago(3 * H))])).toMatchObject({ state: 'testing', active: true })
@@ -272,6 +289,18 @@ describe('buildNeedsYou', () => {
     expect(hold.text).toBe('45 PRs: the review says do not merge; you decide.')
     expect(hold.action.to).toBe('/pipeline?project=p1&group=hold')
     expect(items.find((i) => i.id === 'critical_waiting')!.action.to).toBe('/reports?status=open&severity=critical')
+  })
+
+  it('F4 and J8b: no "merged, not deployed" ask for an app with no live site; a failed fix run is still asked', () => {
+    const pipeline = [
+      stage('merged', 2, 2, [group('not_deployed', '2 fixes: merged, not deployed after a day', 2)]),
+      stage('pr', 1, 0, [group('agent_failed_person', '1 report: the agent says a person must do it, no PR opened', 1, 'failed' as never)]),
+    ]
+    const base = { projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null }
+    expect(buildNeedsYou(base).map((i) => i.id)).toEqual(expect.arrayContaining(['pipeline_not_deployed', 'pipeline_agent_failed_person']))
+    const none = buildNeedsYou({ ...base, noLiveSite: true }).map((i) => i.id)
+    expect(none).not.toContain('pipeline_not_deployed')
+    expect(none).toContain('pipeline_agent_failed_person')
   })
 
   it('never lists a moving group, and asks for the SDK when it is not connected', () => {

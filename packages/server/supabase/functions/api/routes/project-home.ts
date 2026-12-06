@@ -726,7 +726,7 @@ export async function readProjectHome(
     const p = pipeline.value
     const trains = p.trains.flatMap((t) => t.trains.map((x) => ({ state: x.state, prNumber: x.prNumber, members: x.members, createdAt: x.createdAt, repo: t.repo })))
     const data = {
-      stations: buildStations(p.stages),
+      stations: buildStations(p.stages, { noLiveSite: await noLiveSiteP }),
       train: currentTrain(trains),
       lastDeploy,
       lastSeen,
@@ -760,6 +760,7 @@ export async function readProjectHome(
     placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
     safetyStops: safetyStops.ok ? safetyStops.value : null,
     fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
+    noLiveSite: await noLiveSiteP,
   })
   // The live row names each key and its repair. The stored check would repeat it.
   const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)

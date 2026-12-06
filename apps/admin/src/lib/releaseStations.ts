@@ -17,6 +17,8 @@ export interface ReleaseStation {
   count: number
   /** Of `count`, stuck (needs a person or is waiting too long). */
   stuck: number
+  /** Of `count`, fix runs that failed: not stuck work (J8b). Absent from an older server. */
+  failed?: number
 }
 
 export interface ReleaseTrainNow {
@@ -40,13 +42,14 @@ const STATION_STAGES: Array<{ id: ReleaseStationId; label: string; stages: strin
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
-export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck'>[]): ReleaseStation[] {
+export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed'>[]): ReleaseStation[] {
   const byId = new Map(stages.map((s) => [s.id as string, s]))
   return STATION_STAGES.map((st) => ({
     id: st.id,
     label: st.label,
     count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
     stuck: st.stages.reduce((n, id) => n + (byId.get(id)?.stuck ?? 0), 0),
+    failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
   }))
 }
 
