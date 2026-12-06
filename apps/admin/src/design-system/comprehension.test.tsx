@@ -115,6 +115,9 @@ const COVERED_PAGE_TESTS = [
   'components/home/HomeSections.test.tsx',
   'components/pipeline/WorkersPanel.test.tsx',
   'components/gates/GateFindingsSection.test.tsx',
+  'pages/firstScreens.render.test.tsx',
+  'pages/McpAuthPage.test.tsx',
+  'components/ops/OpsAlertRules.test.tsx',
 ] as const
 
 describe('comprehension ratchet', () => {
