@@ -34,12 +34,10 @@ describe('every page has a place in the sidebar', () => {
     const groups = morePages(EVERYONE, NONE)
     const verify = groups.find((g) => g.sectionId === 'check')!
     const checkKids = verify.children['/checks']!.flatMap((g) => g.entries.map((e) => e.path))
-    for (const p of ['/qa-coverage', '/recipe', '/health', '/lessons']) expect(checkKids, p).toContain(p)
-    // CI runners, First-time user test, Full-stack audit and Content checks are Labs that stay hidden while off.
-    for (const p of ['/ci', '/first-user-test', '/fullstack-audit', '/content']) expect(checkKids, p).not.toContain(p)
-    expect(verify.children['/checks']!.map((g) => g.title)).toEqual(['Your app', 'Mushi Mushi itself'])
+    for (const p of ['/ci', '/qa-coverage', '/first-user-test', '/health', '/lessons']) expect(checkKids, p).toContain(p)
+    expect(verify.children['/checks']!.map((g) => g.title)).toEqual(['Your app', 'Builds & tests (CI)', 'Mushi Mushi itself'])
     // A sub-page is listed once, under its page, not again as a top row.
-    expect(verify.entries.map((e) => e.path)).not.toContain('/qa-coverage')
+    expect(verify.entries.map((e) => e.path)).not.toContain('/ci')
     const ship = groups.find((g) => g.sectionId === 'act')!
     expect(ship.children['/portfolio']!.flatMap((g) => g.entries.map((e) => e.path))).toEqual(['/projects'])
   })
@@ -59,7 +57,6 @@ describe('every page has a place in the sidebar', () => {
   it('leaves operator sub-pages out for a builder', () => {
     const more = morePaths(USER)
     expect(more.has('/qa-coverage')).toBe(true)
-    expect(more.has('/first-user-test')).toBe(false)
     for (const p of ['/ci', '/health', '/judge']) expect(more.has(p), p).toBe(false)
   })
 
@@ -155,10 +152,9 @@ describe('More pages', () => {
 describe('Labs that stay hidden while off (housekeeping 2026-12-06)', () => {
   const hidden = LAB_FEATURES.filter((f) => f.hiddenWhenOff)
 
-  it('hides the ten low-use pages while their Lab is off, for every viewer', () => {
-    expect(hidden.map((f) => f.id).sort()).toEqual(
-      ['ci-runners', 'code-map', 'content-checks', 'first-user-test', 'fullstack-audit', 'improvement-runs', 'research', 'spam-abuse', 'tester-rewards', 'voice-reports'],
-    )
+  it('hides the pages with no use in 60+ days while their Lab is off, for every viewer', () => {
+    // Only pages with no use and no count that asks for a person: a hidden page can't show a sidebar badge.
+    expect(hidden.map((f) => f.id).sort()).toEqual(['improvement-runs', 'voice-reports'])
     for (const viewer of [EVERYONE, USER]) {
       const more = morePaths(viewer)
       for (const f of hidden) for (const p of f.paths) expect(more.has(p), p).toBe(false)
@@ -170,8 +166,9 @@ describe('Labs that stay hidden while off (housekeeping 2026-12-06)', () => {
   })
 
   it('a pinned hidden Lab shows in the Labs group, not under More pages', () => {
-    const research = LAB_FEATURES.find((f) => f.id === 'research')!
-    expect(morePaths(EVERYONE, new Set([research.id])).has('/research')).toBe(false)
+    const voice = LAB_FEATURES.find((f) => f.id === 'voice-reports')!
+    expect(morePaths(EVERYONE, new Set([voice.id])).has('/voice')).toBe(false)
+    expect(morePaths(EVERYONE).has('/voice')).toBe(false)
   })
 
   it('keeps the retired pages out of the registry and the Labs', () => {

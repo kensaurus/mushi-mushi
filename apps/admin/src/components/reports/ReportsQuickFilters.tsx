@@ -22,7 +22,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useActiveProjectSignal } from '../../lib/activeProject'
-import { useActiveProjectId } from '../ProjectSwitcher'
 import { useRealtimeReload } from '../../lib/realtime'
 import { FilterChip } from '../ui'
 import { FilterChipCell, FilterChipRail } from '../FilterChipRail'
@@ -66,8 +65,8 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
     void load()
   }, [load])
 
-  const activeProjectId = useActiveProjectId()
-  useRealtimeReload(['reports'], load, { debounceMs: 1000, projectId: scope === 'project' ? activeProjectId : null })
+  // useActiveProjectSignal is the open app's id ('' when none), with no router needed.
+  useRealtimeReload(['reports'], load, { debounceMs: 1000, projectId: scope === 'project' ? activeProjectSignal || null : null })
 
   const sevScope = severityChipScope(status, stats)
 

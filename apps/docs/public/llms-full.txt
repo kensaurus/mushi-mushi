@@ -22903,7 +22903,7 @@ description: The Spam & abuse page in Mushi Mushi lists devices that send report
 
 # Spam & abuse
 
-**Route:** `/anti-gaming` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; the page was called Anti-gaming before October 2026)
+**Route:** `/anti-gaming` (sidebar: **Spam & abuse**, under Bugs; the page was called Anti-gaming before October 2026)
 
 Mushi Mushi tracks every device that sends reports to your project and flags the ones
 whose pattern looks like abuse: many reporter accounts behind one device, or one reporter
@@ -23447,7 +23447,7 @@ robots:
 
 # CI runners
 
-**Route:** `/ci` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar and on the Checks grid)
+**Route:** `/ci` (sidebar: Checks › CI runners. CI runners is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar and on the Checks grid)
 
 Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why a fix takes as long as it does to land. **This app** follows the app you have open. **All apps** reads every project you can see.
 
@@ -24103,7 +24103,7 @@ description: The Content checks page in the Mushi Mushi console queues low-scori
 
 # Content checks
 
-**Route:** `/content` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/content` (sidebar: **Content checks**, under Verify)
 
 When your app has never sent anything, the page is one first step: **Copy the
 request** copies a ready `curl` call to `POST /v1/content-quality` (put your
@@ -24884,7 +24884,7 @@ description: The Code map page in the Mushi Mushi console is a visual, searchabl
 
 # Code map
 
-**Route:** `/explore` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; also called Codebase Atlas)
+**Route:** `/explore` (sidebar: More pages → Fix → Code map; also called Codebase Atlas. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
 
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
@@ -26013,7 +26013,7 @@ robots:
 
 # Full-stack audit
 
-**Route:** `/fullstack-audit` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/fullstack-audit` (sidebar: Checks › Full-stack audit)
 
 The Full-stack audit reads your app's Supabase backend and every Mushi Mushi check in one pass.
 
@@ -30342,7 +30342,7 @@ robots:
 
 # Research
 
-**Route:** `/research` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/research` (a Lab: under **More pages** in the sidebar unless you keep it there)
 
 Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and
@@ -30424,7 +30424,7 @@ description: Set up Mushi Mushi tester rewards from the console, with points for
 
 # Tester rewards
 
-**Route:** `/rewards` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/rewards` (sidebar: **Account → Tester rewards**)
 
 Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in

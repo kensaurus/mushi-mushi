@@ -164,9 +164,12 @@ mostly buries the pages people do open.
 - A Lab can be marked `hiddenWhenOff` (`lib/labs.ts`). While it is off, its
   page has no row in the sidebar, not even under More pages. It still opens
   by URL, from ⌘K and from Settings › Labs.
-- Ten pages start that way: Voice reports, Spam & abuse, CI runners, Code map,
-  Improvement runs, Research, Tester rewards, Content checks, Full-stack audit
-  and First-time user test (with Personas).
+- Two pages start that way: Voice reports (no session since 2026-09-12) and
+  Improvement runs (no run since 2026-10-07). Only a page with no recent use
+  and no count that asks for a person qualifies, because a page with no row
+  can't show its sidebar count. Spam & abuse (flagged devices), CI runners,
+  Code map, Research and Tester rewards stay listed for that reason or because
+  they are still used.
 - Experiments, Plugins and Feature requests left the registry and the Labs.
   Their pages still open at their old URLs for one release. After that their
   code goes and the URLs redirect.
