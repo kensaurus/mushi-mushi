@@ -39,6 +39,7 @@ import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
+import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
@@ -84,6 +85,8 @@ registerAiScanRoutes(app)
 registerAiProbeRoutes(app)
 // The quality gate and rollback for AI-made fixes and releases (ADR 0102): api-ext was at its upload budget.
 registerQualityGateRoutes(app)
+// Bug guards (ADR 0129): coverage, a report's guards, retire one, the guard policy.
+registerBugGuardRoutes(app)
 // Fix selected together (ADR 0111): several findings, one pull request.
 registerFixTogetherRoutes(app)
 
