@@ -104,7 +104,7 @@ function stoppedReasons(fixes: FixAttempt[], agentsOut: boolean, pipelineHref: s
       const repeats = RETRY_REPEATS.has(cause)
       // needs_human is never retryable for automation (the same agent repeats); a person may send it to another.
       const retryable = repeats || keyFix ? [] : cause === RETRY_WITH_ANOTHER ? list : list.filter((f) => f.retryable === true)
-      const step = retryable.length === 0 ? nextStep(cause, pipelineHref) : null
+      const step = retryable.length === 0 || cause === RETRY_WITH_ANOTHER ? nextStep(cause, pipelineHref) : null
       const noRetry =
         cause === AGENT_OUT_OF_USAGE_BUCKET && agentsOut
           ? "A retry goes to the same account, which is out of credits. Fix them with Claude Code on your own computer, or wait until the credits come back."
@@ -264,7 +264,7 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
             >
               {r.label}
             </button>
-            {r.retryable.length > 0 ? (
+            {r.retryable.length > 0 && (
               <Btn
                 size="sm"
                 variant="ghost"
@@ -275,7 +275,9 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
               >
                 {r.otherAgent ? `Retry ${r.retryable.length} with another agent` : `Retry ${r.retryable.length}`}
               </Btn>
-            ) : (
+            )}
+            {/* A needs-a-person stop keeps its guidance beside the retry with another agent. */}
+            {(r.retryable.length === 0 || r.otherAgent) && (
               <span className="basis-full pl-24 text-2xs text-fg-muted sm:basis-auto sm:pl-0" data-testid={`fixes-stopped-${r.cause}-no-retry`}>
                 {r.noRetry}
                 {r.fix && (

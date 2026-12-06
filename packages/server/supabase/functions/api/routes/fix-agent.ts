@@ -71,13 +71,15 @@ export function registerFixAgentRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     const agent = body.agent
     const { data: before } = await db.from('project_settings').select('autofix_agent').eq('project_id', projectId).maybeSingle()
+    // Read the old value before writing: a client may hand back the row it then updates.
+    const from = (before as { autofix_agent?: string | null } | null)?.autofix_agent ?? null
     const { error } = await db.from('project_settings').upsert({ project_id: projectId, autofix_agent: agent }, { onConflict: 'project_id' })
     if (error) return dbError(c, error)
     const via = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
     await deps
       .logAudit(db, projectId, userId, 'settings.updated', 'fix_agent', projectId, {
         action: 'fix_agent.set',
-        from: (before as { autofix_agent?: string | null } | null)?.autofix_agent ?? null,
+        from,
         to: agent,
         via,
       })

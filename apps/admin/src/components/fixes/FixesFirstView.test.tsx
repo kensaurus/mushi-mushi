@@ -135,6 +135,8 @@ describe('FixesFirstView', () => {
     await render([human, done], null)
     const retry = container.querySelector('[data-testid="fixes-stopped-needs_human-retry"]')
     expect(retry?.textContent).toBe('Retry 1 with another agent')
+    // The person's own options stay beside it.
+    expect(container.querySelector('[data-testid="fixes-stopped-needs_human-no-retry"]')?.textContent).toContain('a person must decide')
     expect(container.querySelector('[data-testid="fixes-stopped-already_fixed-retry"]')).toBeNull()
     expect(otherRetryAgent(['claude_code'])).toBe('cursor_cloud')
     expect(otherRetryAgent(['cursor_cloud'])).toBe('claude_code')

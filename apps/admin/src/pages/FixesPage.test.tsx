@@ -548,7 +548,8 @@ describe('FixesPage', () => {
       await openAutomation()
       const timeout = document.querySelector('[data-testid="fixes-stopped-sandbox_timeout"]')!
       expect(timeout.textContent).toContain('Ran out of time')
-      expect(document.querySelector('[data-testid="fixes-stopped-needs_human-retry"]')).toBeNull()
+      // A needs-a-person stop is not retried as-is; it may go to another agent (user-walk 2026-12-06).
+      expect(document.querySelector('[data-testid="fixes-stopped-needs_human-retry"]')!.textContent).toBe('Retry 1 with another agent')
       // Each cause says what to do instead, in its own words (not one shared "not a code change").
       expect(document.querySelector('[data-testid="fixes-stopped-needs_human-no-retry"]')!.textContent).toContain('a person must decide')
       click(document.querySelector('[data-testid="fixes-stopped-sandbox_timeout-retry"]'))
