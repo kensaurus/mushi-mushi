@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-pr-ask-for-changes",
+      "date": "2026-12-07",
+      "title": "Ask for changes from the Pull requests list",
+      "summary": "Each open Mushi fix pull request in Fixes › Pull requests has \"Ask for changes\" beside Merge. It opens the same dialog as the fix panel: write what to change, and Mushi closes the pull request and does the fix again with your words.",
+      "upgrade": {
+        "change": "No API change: the button uses the existing redo call (POST /v1/admin/projects/:id/fixes/redo). It shows only on a pull request a Mushi fix opened, and not after the pull request merges.",
+        "default": "unchanged",
+        "turnOff": "Leave it: nothing changes until you press it, and Merge works as before."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Fixes › Pull requests: \"Ask for changes\" next to Merge on Mushi fix pull requests."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-no-live-site-release",
       "date": "2026-12-07",
       "title": "An app with no live site ends at Merged on Fixes too",
