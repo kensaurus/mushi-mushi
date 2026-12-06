@@ -122,4 +122,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'outside_fix_pr_adopt',
+    description: `A pull request someone opens themselves (from Copy fix prompt, or by hand) in the same repository, with the line "Mushi report: <id>" for an open report that has no fix running, becomes that report's fix: Mushi follows its checks and merge and marks the report fixed when it ships.`,
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
 ]

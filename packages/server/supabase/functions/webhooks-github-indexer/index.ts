@@ -41,6 +41,7 @@ import {
   type GithubReviewComment,
 } from '../_shared/fix-attention.ts';
 import { mushiReportIds } from '../_shared/release-ship.ts';
+import { adoptOutsideFixPr, type OutsidePrPayload } from '../_shared/outside-fix-pr.ts';
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
@@ -607,7 +608,16 @@ async function handlePullRequestState(
     const repoProjectIds = headRef && isOpening ? await projectIdsForRepo(db, payload.repository?.full_name) : [];
     const cloudAttempt =
       headRef && repoProjectIds.length > 0 ? await matchCloudAttemptByHeadRef(db, headRef, repoProjectIds) : null;
-    if (!cloudAttempt) {
+    // A person's own PR that names a report with no fix running becomes its fix (outside-fix-pr.ts,
+    // ring 0 first). It then follows the same bookkeeping as a Mushi fix PR below.
+    const outside =
+      !cloudAttempt && (isOpening || payload.action === 'edited')
+        ? await adoptOutsideFixPr(db as never, payload as OutsidePrPayload, (name) => projectIdsForRepo(db, name)).catch((err) => {
+          log.warn('outside fix PR adoption failed', { prUrl, err: String(err).slice(0, 200) });
+          return null;
+        })
+        : null;
+    if (!cloudAttempt && !outside?.adopted.length) {
       // Not a fix: perhaps a batch opened after the fix PRs it folds closed.
       if (isOpening || payload.action === 'edited') runInBackground(holdFoldedFromOpenPr(db, payload), 'late-fold');
       return new Response(
@@ -615,24 +625,29 @@ async function handlePullRequestState(
         { status: 202, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    const applied = await applyCloudAgentOutcome(
-      db,
-      {
-        attemptId: cloudAttempt.id,
-        projectId: cloudAttempt.project_id,
-        reportId: cloudAttempt.report_id,
+    if (outside?.adopted.length) log.info('outside fix PR adopted', { prUrl, adopted: outside.adopted, skipped: outside.skipped });
+    const applied = cloudAttempt
+      ? await applyCloudAgentOutcome(
+        db,
+        {
+          attemptId: cloudAttempt.id,
+          projectId: cloudAttempt.project_id,
+          reportId: cloudAttempt.report_id,
+          agent: cloudAttempt.agent,
+        },
+        { kind: 'pr_opened', prUrl, branch: headRef },
+      )
+      : { applied: true };
+    if (cloudAttempt) {
+      log.info('cloud-agent PR matched by head ref', {
+        fixAttemptId: cloudAttempt.id,
         agent: cloudAttempt.agent,
-      },
-      { kind: 'pr_opened', prUrl, branch: headRef },
-    );
-    log.info('cloud-agent PR matched by head ref', {
-      fixAttemptId: cloudAttempt.id,
-      agent: cloudAttempt.agent,
-      headRef,
-      prUrl,
-      applied: applied.applied,
-      reason: applied.reason ?? null,
-    });
+        headRef,
+        prUrl,
+        applied: applied.applied,
+        reason: applied.reason ?? null,
+      });
+    }
     // Re-read by pr_url so the pr_state bookkeeping below runs on the row
     // that now owns this PR (ours, or the one that won the race).
     const reread = await db
