@@ -297,6 +297,9 @@ export function PlanComparisonTable({
         </span>
       </header>
 
+      {/* Each plan needs 8rem, so on a phone the table scrolls sideways inside its card instead of
+          running past the page (consistency pass 2026-12-06: +222 px at 390). */}
+      <div className="overflow-x-auto overscroll-x-contain" data-testid="plan-comparison-scroll">
       <div
         role="table"
         aria-label="Plan comparison"
@@ -383,6 +386,7 @@ export function PlanComparisonTable({
         {GROUPS.map((group, gi) => (
           <FeatureGroupRows key={group.title} group={group} plans={sorted} currentPlanId={currentPlanId} isLast={gi === GROUPS.length - 1} />
         ))}
+      </div>
       </div>
     </section>
   )
