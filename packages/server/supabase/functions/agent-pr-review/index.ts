@@ -101,6 +101,7 @@ import {
   buildReviewPrompt,
   ciPromptText,
   describeCi,
+  failedRequestLines,
   formatReviewComment,
   normalizeReview,
   REVIEW_RUN_STALE_MS,
@@ -153,7 +154,7 @@ const BACKFILL_MAX_PAGES = 10
 
 const ATTEMPT_COLUMNS =
   'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, branch, branch_name, repo_id, check_run_status, check_run_conclusion, ci_infra, review_passed'
-const REPORT_COLUMNS = 'id, summary, description, category, severity, component, reproduction_steps, stage2_analysis'
+const REPORT_COLUMNS = 'id, summary, description, category, severity, component, reproduction_steps, stage2_analysis, network_logs'
 const QUEUE_COLUMNS = 'id, fix_attempt_id, project_id, report_id, attempts, comment_id'
 
 interface QueueRow {
@@ -726,6 +727,7 @@ function reportContext(report: Record<string, unknown> | null) {
     reproductionSteps: Array.isArray(steps) ? steps.map(String) : null,
     rootCause: typeof s2.rootCause === 'string' ? s2.rootCause : null,
     suggestedFix: typeof s2.suggestedFix === 'string' ? s2.suggestedFix : null,
+    failedRequests: failedRequestLines(report?.network_logs),
   }
 }
 
