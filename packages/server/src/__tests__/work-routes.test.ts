@@ -437,6 +437,20 @@ describe('POST /v1/worker/claim', () => {
     expect(second.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(3) } })
   })
 
+  // r7.2: the same "needs a person" answer every week, 6 to 9 runs per report (2026-12-05).
+  it('never picks a report on its own after the agent gave the same no-PR answer twice; a person can still queue it', async () => {
+    const verdict = (id: string, at: string) => ({ id, report_id: R(1), project_id: P1, status: 'failed', agent: 'cursor_cloud', failure_category: 'needs_human', pr_url: null, pr_state: null, merged_at: null, error: 'Agent needs a person: only the owner can change this setting.', created_at: at })
+    const s = await registered({
+      reports: [report(1, { severity: 'critical' }), report(2)],
+      fix_attempts: [verdict('f1', '2026-10-01T10:00:00Z'), verdict('f2', '2026-10-09T10:00:00Z')],
+    })
+    const ranked = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(ranked.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneB, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   it('leaves a queued report queued while a cloud agent runs on it', async () => {
     const s = await registered({
       reports: [report(1), report(2)],
