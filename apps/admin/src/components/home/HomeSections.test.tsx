@@ -357,7 +357,8 @@ describe('ReleaseCard', () => {
       { id: 'deployed' as const, label: 'Fixes deployed', count: 1, stuck: 0 },
     ]
     await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
-    expect(byTestId('home-release-stuck')!.textContent).toContain('60 in progress, 55 stuck.')
+    // J8b: the 3 bugs only waiting for a fix are not in progress; the 9 stuck waiting ones are.
+    expect(byTestId('home-release-stuck')!.textContent).toContain('57 in progress, 55 stuck.')
     expect(byTestId('home-release-scope')).toBeNull()
     expect(text()).not.toContain('The stations follow')
   })
@@ -368,10 +369,17 @@ describe('ReleaseCard', () => {
     const stations = [{ id: 'waiting' as const, label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix' as const, label: 'Being written or reviewed', count: 6, stuck: 16 }, ...release().stations.slice(2).map((s) => ({ ...s, stuck: 0 }))]
     await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
     // Where it is stuck is each station's own "N stuck" below, not a second list in the line (2026-12-05).
-    expect(byTestId('home-release-stuck')!.textContent).toContain('62 in progress, 27 stuck.')
+    // J8b: of the 54 waiting for a fix, only the 11 stuck ones were started.
+    expect(byTestId('home-release-stuck')!.textContent).toContain('27 stuck.')
     expect(byTestId('home-release-stuck')!.textContent).not.toContain('waiting for a fix')
     expect(comprehensionProblems(document.body)).toEqual([])
     expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
+  })
+
+  // J8b (user-walk 2026-12-06): 7 bugs nobody asked to fix read as "8 in progress".
+  it('does not count bugs waiting for a fix as in progress', () => {
+    const stations = release().stations.map((s) => ({ ...s, count: s.id === 'waiting' ? 7 : s.id === 'fix' ? 2 : 0, stuck: s.id === 'fix' ? 1 : 0 }))
+    expect(releaseStuckLine(stations)).toBe('2 in progress, 1 stuck.')
   })
 
   it('says only the total when everything in progress is stuck', () => {

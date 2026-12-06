@@ -1,0 +1,86 @@
+/**
+ * FILE: apps/admin/src/components/settings/FixAgentChoice.tsx
+ * PURPOSE: Who writes this app's fixes (project_settings.autofix_agent): Mushi Mushi's fixer,
+ *          Cursor or GitHub's coding agent. One control, used on Settings → General → Fixes and
+ *          on Spend credits.
+ *
+ *          GET /v1/admin/projects/:id/fix-agent   agent, can_change, cursor_key
+ *          PUT /v1/admin/projects/:id/fix-agent   { agent }  (owner or admin, audited)
+ *
+ *          user-walk 2026-12-06: nothing in the console set this, so an app with a working
+ *          Cursor key stayed on Mushi Mushi's fixer, and switching took a database edit. Start a
+ *          fix and Answer and try again run the chosen agent; a Retry can still pick its own.
+ *          Local workers are not chosen here: they take an app's reports through their lanes.
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+import { apiFetch } from '../../lib/supabase'
+import { useToast } from '../../lib/toast'
+import { SegmentedControl } from '../ui'
+
+type FixAgent = 'claude_code' | 'cursor_cloud' | 'github_cloud_agent'
+
+interface FixAgentState {
+  agent: string
+  can_change?: boolean
+  cursor_key?: boolean
+}
+
+const OPTIONS: ReadonlyArray<{ id: FixAgent; label: string }> = [
+  { id: 'claude_code', label: "Mushi Mushi's fixer" },
+  { id: 'cursor_cloud', label: 'Cursor' },
+  { id: 'github_cloud_agent', label: "GitHub's agent" },
+]
+
+const isFixAgent = (v: unknown): v is FixAgent => OPTIONS.some((o) => o.id === v)
+
+export function FixAgentChoice({ projectId }: { projectId: string }) {
+  const toast = useToast()
+  const [state, setState] = useState<FixAgentState | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    const res = await apiFetch<FixAgentState>(`/v1/admin/projects/${projectId}/fix-agent`)
+    if (res.ok && res.data) setState(res.data)
+  }, [projectId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function choose(next: FixAgent) {
+    if (!state || saving || next === state.agent) return
+    const previous = state
+    setState({ ...state, agent: next })
+    setSaving(true)
+    const res = await apiFetch(`/v1/admin/projects/${projectId}/fix-agent`, { method: 'PUT', body: JSON.stringify({ agent: next }) })
+    setSaving(false)
+    if (!res.ok) {
+      setState(previous)
+      toast.error('Not saved', res.error?.code === 'FORBIDDEN' ? 'Only a project owner or admin can change this.' : res.error?.message)
+      return
+    }
+    toast.success('Saved', `${OPTIONS.find((o) => o.id === next)!.label} writes this app's fixes from now on.`)
+  }
+
+  if (!state) return null
+  const value = isFixAgent(state.agent) ? state.agent : ('' as FixAgent)
+  return (
+    <div className="space-y-1" data-testid="fix-agent-choice">
+      <SegmentedControl<FixAgent>
+        ariaLabel="Who writes this app's fixes"
+        value={value}
+        options={OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+        onChange={(next) => void choose(next)}
+        disabled={state.can_change !== true || saving}
+        wrap
+      />
+      {value === 'cursor_cloud' && state.cursor_key !== true && (
+        <p className="text-xs text-fg-muted" data-testid="fix-agent-no-cursor-key">
+          This app has no Cursor key yet, so a Cursor fix cannot start. Add one in Settings, AI keys.
+        </p>
+      )}
+      {state.can_change !== true && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
+    </div>
+  )
+}

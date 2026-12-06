@@ -240,3 +240,38 @@ describe('Home: Fix these first, then Needs you', () => {
     expect(buildNeedsYou({ projectId: P, health: [], criticalWaiting: 0, pipeline: stages, sdk: null }).map((n) => n.id)).toEqual(['pipeline_fix_first'])
   })
 })
+
+// J5 (user-walk 2026-12-06): Home said "automatic fixes are stopped" while Spend credits said
+// the app can be fixed now, when you ask. With a fixer on request it is a quiet line, not an alert.
+describe('a fixer on request is not a stopped-fixes alert', () => {
+  it('auto-fix on, no Cursor key, a fixer on request: ok, one quiet line', () => {
+    const gap = autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 0 } }, fixerOnRequest: true })
+    expect(gap.status).toBe('ok')
+    expect(gap.summary).toBe('Fixes run when you press Fix it. Add a Cursor key for automatic fixes.')
+    expect(gap.summary).not.toMatch(/stopped/)
+  })
+
+  // F1: the app has a Cursor key (its own, verified) that is not set to start fixes on its own.
+  it('with a Cursor key that only fixes when asked, it never says to add a key', () => {
+    const gap = autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 1 } }, fixerOnRequest: true })
+    expect(gap.status).toBe('ok')
+    expect(gap.summary).not.toMatch(/Add a Cursor key|No Cursor key/)
+    expect(gap.summary).toMatch(/on your Cursor key/)
+  })
+
+  it('still an alert when nothing can fix', () => {
+    expect(autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 0 } }, fixerOnRequest: false }).status).toBe('gap')
+  })
+
+  it('Home Needs you has no "Fix keys" row for the stuck no-agent group while a fixer runs on request', () => {
+    const stages = [
+      {
+        id: 'do',
+        groups: [{ id: 'autofix_no_agent', tone: 'stuck', count: 1, label: 'No agent', items: [{ projectId: P, lastError: 'No Cursor key can start fixes.', repairs: ['Add a key'] }] }],
+      },
+    ] as unknown as PipelineStage[]
+    const base = { projectId: P, health: [], criticalWaiting: null, pipeline: stages, sdk: null }
+    expect(buildNeedsYou(base).some((i) => i.action.label === 'Fix keys')).toBe(true)
+    expect(buildNeedsYou({ ...base, fixerOnRequest: true }).some((i) => i.action.label === 'Fix keys')).toBe(false)
+  })
+})

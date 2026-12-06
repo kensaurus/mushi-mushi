@@ -37,6 +37,7 @@ import { personOnly, putOffUntil } from './security-check/later.ts'
 import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
+import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -478,6 +479,8 @@ export function decideAutomaticFixGate(input: {
   const later = putOffUntil(input.report.custom_metadata ?? null, input.now ?? new Date())
   if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on Security.` }
   // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
+  // A person marked this bug as waiting on the owner (waiting-on-owner.ts): no automatic retries.
+  if (waitingOnOwner(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: WAITING_ON_OWNER_REASON }
   if (personOnly(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)

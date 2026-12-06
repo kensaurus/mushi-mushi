@@ -71,5 +71,8 @@ export function CostSnapshotStrip({
       to: costLinks.keySource,
     },
   ])
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.totalSpendUsd > 0 || stats.operationsCount > 0 || stats.modelsCount > 0)) return null
   return <StatLineSection title={sectionTitle} items={items} freshness={{ at: fetchedAt, isValidating }} data-testid="cost-snapshot" />
 }

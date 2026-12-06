@@ -11,7 +11,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { RelativeTime, Section, Skeleton } from '../ui'
+import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
 import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
@@ -37,8 +37,12 @@ export function releaseIsEmpty(r: Pick<HomeRelease, 'stations' | 'train'>): bool
   return !r.train && r.stations.every((s) => s.count === 0 && s.stuck === 0)
 }
 
-/** The stations before a merge: the work still on its way. */
-const IN_PROGRESS: ReadonlySet<string> = new Set(['waiting', 'fix', 'ci', 'train'])
+/**
+ * The stations before a merge where work has started. "Waiting for a fix" is not in progress:
+ * nobody asked for a fix yet (J8b, user-walk 2026-12-06: "8 in progress, 1 stuck" counted 7 bugs
+ * that only waited). Its stuck items still show on its own station.
+ */
+const IN_PROGRESS: ReadonlySet<string> = new Set(['fix', 'ci', 'train'])
 
 /**
  * @internal Exported for tests.
@@ -55,7 +59,11 @@ export function releaseStuckLine(stations: HomeRelease['stations']): string | nu
   const stuck = stations.filter((s) => s.stuck > 0)
   const total = stuck.reduce((n, s) => n + s.stuck, 0)
   if (total === 0) return null
-  const inProgress = stations.filter((s) => IN_PROGRESS.has(s.id)).reduce((n, s) => n + s.count, 0)
+  // In progress: the started stations, plus the waiting bugs whose fix was tried and stuck (a fix
+  // that could not start). A bug only waiting, never asked for, is not in progress (J8b).
+  const inProgress =
+    stations.filter((s) => IN_PROGRESS.has(s.id)).reduce((n, s) => n + s.count, 0) +
+    stations.filter((s) => !IN_PROGRESS.has(s.id) && s.id === 'waiting').reduce((n, s) => n + s.stuck, 0)
   const lead = inProgress > total ? `${inProgress} in progress, ${total} stuck` : `${total} stuck`
   return `${lead}.`
 }
@@ -149,14 +157,3 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
   )
 }
 
-export function ReleaseSkeleton() {
-  return (
-    <Section title="Release">
-      <div className="space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-3 w-2/3" />
-        <Skeleton className="h-3 w-full" />
-      </div>
-    </Section>
-  )
-}

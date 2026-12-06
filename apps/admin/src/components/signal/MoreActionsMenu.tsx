@@ -8,7 +8,6 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { IconChevronDown } from '../icons'
 
 interface MoreAction {
   key: string
@@ -50,6 +49,8 @@ export function MoreActionsMenu({ actions, label, testId }: { actions: readonly 
 
   if (actions.length === 0) return null
   const busy = actions.some((a) => a.busy)
+  // Destructive items last (owner 2026-12-06, button hierarchy): red ink at the bottom of the menu.
+  const ordered = [...actions.filter((a) => !a.danger), ...actions.filter((a) => a.danger)]
   return (
     <span ref={box} className="relative inline-flex">
       <button
@@ -59,15 +60,15 @@ export function MoreActionsMenu({ actions, label, testId }: { actions: readonly 
         aria-expanded={open}
         aria-label={`${label}: ${actions.length} more ${actions.length === 1 ? 'action' : 'actions'}`}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 max-sm:h-10 items-center gap-0.5 rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+        // A borderless ⋯ (owner 2026-12-06): the row's one visible action leads; the rest wait here.
+        className="inline-flex h-8 min-w-8 max-sm:h-10 max-sm:min-w-10 items-center justify-center rounded-sm px-1.5 text-sm font-semibold text-fg-muted hover:bg-surface-overlay hover:text-fg aria-expanded:bg-surface-overlay aria-expanded:text-fg focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
         data-testid={testId}
       >
-        {busy ? 'Working…' : 'More'}
-        <IconChevronDown size={12} className={`motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
+        {busy ? <span className="text-2xs">Working…</span> : <span aria-hidden="true">⋯</span>}
       </button>
       {open && (
         <ul role="menu" aria-label={`${label}: more actions`} className="ci-rise absolute top-full right-0 z-20 mt-1 min-w-44 rounded-sm border border-edge bg-surface-root py-1 shadow-raised">
-          {actions.map((a) => (
+          {ordered.map((a) => (
             <li key={a.key} role="none">
               <button
                 type="button"

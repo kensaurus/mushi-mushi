@@ -96,6 +96,28 @@ describe('finalizeFixMerge', () => {
     expect(written).toBeGreaterThanOrEqual(before)
     expect(written).toBeLessThanOrEqual(Date.now())
   })
+
+  // 2026-12-06: three reports were closed with fixed_at and nothing that said how or by which PR.
+  it('a close says how and by which PR: the release that shipped it, or the fix PR itself', async () => {
+    const open = () =>
+      createFakeDb((q) => {
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', reporter_token_hash: null } }
+        return { data: null }
+      })
+    const closeOf = (queries: ReturnType<typeof open>['queries']) =>
+      findQueries(queries, 'reports', 'update').map((q) => q.payload as Record<string, unknown>).find((p) => p.status === 'fixed')
+    const viaRelease = open()
+    await finalizeFixMerge(viaRelease.db as never, ATTEMPT, {
+      prUrl: ATTEMPT.pr_url,
+      prNumber: 12,
+      shippedVia: { number: 40, url: 'https://github.com/acme/app/pull/40', evidence: 'commit' },
+    })
+    expect(closeOf(viaRelease.queries)).toMatchObject({ closed_via: 'automatic', fix_pr_url: 'https://github.com/acme/app/pull/40', fix_branch: 'bugfix/x' })
+    const byPerson = open()
+    await finalizeFixMerge(byPerson.db as never, ATTEMPT, { prUrl: ATTEMPT.pr_url, prNumber: 12, actorUserId: 'user-1' })
+    expect(closeOf(byPerson.queries)).toMatchObject({ closed_via: 'person', fix_pr_url: ATTEMPT.pr_url })
+  })
 })
 
 describe('mergeGithubPullRequest', () => {

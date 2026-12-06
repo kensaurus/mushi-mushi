@@ -774,7 +774,7 @@ export function CompliancePage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

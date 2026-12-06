@@ -1,5 +1,5 @@
 /**
- * Plain-language Skill Pipelines guide — handoff vs cloud, catalog, sources.
+ * Plain-language Skill Pipelines modes: handoff vs cloud (the /skills help panel's modes list).
  */
 
 export interface SkillModeDefinition {
@@ -26,6 +26,3 @@ export const SKILL_MODE_DEFINITIONS: SkillModeDefinition[] = [
     requires: 'Cursor API key in Settings + GitHub repo connected.',
   },
 ]
-
-export const SKILLS_EXPLAINER_SUMMARY =
-  'Skills are reusable agent workflows (from kenji skills or your own repos). Attach one to a bug report to get a step-by-step pipeline — browse the catalog, start a run, and check in each step as it completes.'

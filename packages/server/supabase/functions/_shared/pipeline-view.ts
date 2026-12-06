@@ -78,7 +78,11 @@ export type PipelineAction =
   /** Undo of keep_fix: held for a person again. Item ids are fix_regressions ids. */
   | 'unkeep_fix'
 
-export type GroupTone = 'stuck' | 'moving' | 'done'
+/**
+ * `failed`: a fix run ended without a PR (an agent error or verdict, AGENT_FAILED_GROUPS). It needs a
+ * person like `stuck`, but it is not work waiting with no progress, so it is not counted as stuck (J8b).
+ */
+export type GroupTone = 'stuck' | 'failed' | 'moving' | 'done'
 
 export interface PipelineItem {
   /** Fix attempt id, report id (reported/triaged) or deploy id. */
@@ -144,6 +148,8 @@ export interface PipelineStage {
   label: string
   count: number
   stuck: number
+  /** Of `count`, fix runs that failed (tone `failed`): not stuck work (J8b). */
+  failed?: number
   oldestAt: string | null
   groups: PipelineGroup[]
 }
@@ -809,7 +815,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         // The agent's own verdict is an answer a re-run repeats; an error is not (fix-report-truth.ts).
         const kind = agentFailureKind(a.failure_category)
         if (a.report_id) inAgentGroup.add(a.report_id)
-        groups.add(AGENT_FAILED_GROUPS[kind].id, { stage: 'pr', tone: 'stuck', noun: REPORT, text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }, itemOf(a, a.completed_at ?? a.created_at, { lastError: clip(a.error) }))
+        groups.add(AGENT_FAILED_GROUPS[kind].id, { stage: 'pr', tone: 'failed', noun: REPORT, text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }, itemOf(a, a.completed_at ?? a.created_at, { lastError: clip(a.error) }))
       }
       continue
     }
@@ -1135,7 +1141,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   return PIPELINE_STAGES.map((s) => {
     const mine = all
       .filter((g) => g.stage === s.id)
-      .sort((a, b) => Number(b.tone === 'stuck') - Number(a.tone === 'stuck') || b.count - a.count)
+      .sort((a, b) => toneRank(b.tone) - toneRank(a.tone) || b.count - a.count)
     const stuckGroups = mine.filter((g) => g.tone === 'stuck')
     const oldest = mine.filter((g) => g.tone !== 'done').map((g) => g.oldestAt).filter((x): x is string => !!x).sort()[0] ?? null
     return {
@@ -1144,10 +1150,16 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       // Reports an expiry set aside are listed (with Undo), not counted as in the stage.
       count: mine.reduce((n, g) => n + (g.id === 'expired' ? 0 : g.count), 0),
       stuck: stuckGroups.reduce((n, g) => n + g.count, 0),
+      failed: mine.filter((g) => g.tone === 'failed').reduce((n, g) => n + g.count, 0),
       oldestAt: oldest,
       groups: mine,
     }
   })
+}
+
+/** Groups that need a person first: stuck, then failed runs, then the rest. */
+function toneRank(t: GroupTone): number {
+  return t === 'stuck' ? 2 : t === 'failed' ? 1 : 0
 }
 
 // ── Who opens fixes ─────────────────────────────────────────────────────────
@@ -1401,7 +1413,7 @@ export function tagRootCauses(stages: PipelineStage[], problems: ReadonlyMap<str
     ...s,
     groups: s.groups.map((g) => {
       const checkId = ROOT_CAUSE_OF_GROUP[g.id]
-      if (!checkId || g.tone !== 'stuck' || g.items.length === 0) return g
+      if (!checkId || (g.tone !== 'stuck' && g.tone !== 'failed') || g.items.length === 0) return g
       const explained = g.items.every((i) => problems.get(i.projectId)?.has(checkId))
       return explained ? { ...g, rootCause: { checkId, count: g.count } } : g
     }),

@@ -94,8 +94,19 @@ describe('how a dismiss happened (reports.closed_via)', () => {
     expect(closeVia('expiry')).toBe('person')
   })
 
+  // r9 (lead 2026-12-06): an agent's browser read navigator.webdriver false and its closes counted
+  // as a person's. A declared or headless console close is an agent's, never a person's.
+  it('a close from a console that declares automation or runs headless is an agent close', () => {
+    const plain = { declared: false, reported: { webdriver: false, headless: false }, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0' }
+    expect(closeVia(undefined, plain)).toBe('person')
+    expect(closeVia(undefined, { ...plain, userAgent: 'Mozilla/5.0 HeadlessChrome/131.0' })).toBe('agent')
+    expect(closeVia(undefined, { ...plain, reported: { webdriver: false, headless: true } })).toBe('agent')
+    expect(closeVia(undefined, { ...plain, declared: true })).toBe('agent')
+    expect(closeVia('bulk', { ...plain, declared: true })).toBe('bulk')
+  })
+
   it('the PATCH route records it on a dismiss, the bulk route always says bulk', () => {
-    expect(REPORTS).toContain("if (updates.status === 'dismissed') updates.closed_via = closeVia(body.via);")
+    expect(REPORTS).toContain("updates.closed_via = closeVia(body.via, c.get('authMethod') === 'jwt' ? consoleSignalsOf(body, c.req.header('User-Agent')) : null);")
     expect(routeBody("app.post('/v1/admin/reports/bulk'", 12000)).toContain("if (updates.status === 'dismissed') updates.closed_via = 'bulk';")
   })
 })

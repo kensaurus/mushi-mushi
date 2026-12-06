@@ -489,6 +489,14 @@ export function refreshNavCounts(): void {
  * realtime. Every other caller only reads the shared snapshot, so a second
  * reader never starts a second request set.
  */
+/**
+ * The shared counts as they stand, without loading or subscribing to realtime: for a surface
+ * (the app switcher) that only reads what Layout's live instance already fetched.
+ */
+export function useNavCountsSnapshot(): NavCounts {
+  return useSyncExternalStore(subscribe, () => snapshot, () => INITIAL)
+}
+
 export function useNavCounts(
   opts: { live?: boolean; slices?: readonly string[] | null } = {},
 ): NavCounts {

@@ -61,7 +61,7 @@ export function McpCatalogPanel({
 
   return (
     <div className="space-y-4" data-dav-anchor="mcp:verify">
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={catalogTab}
         onChange={onCatalogTab}
         options={catalogOptions}

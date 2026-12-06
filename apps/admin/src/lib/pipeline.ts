@@ -16,7 +16,8 @@ import { closeNoteField } from './closeReasons'
 import { automationField } from './automatedBrowser'
 
 type PipelineStageId = 'reported' | 'triaged' | 'pr' | 'review' | 'ci' | 'train' | 'merged' | 'deployed'
-type GroupTone = 'stuck' | 'moving' | 'done'
+/** `failed`: a fix run that ended without a PR; needs a person, but it is not stuck work (J8b). */
+type GroupTone = 'stuck' | 'failed' | 'moving' | 'done'
 export type PipelineAction =
   | 're_review'
   | 'rerun_ci'
@@ -92,6 +93,8 @@ export interface PipelineStage {
   label: string
   count: number
   stuck: number
+  /** Of `count`, fix runs that failed (J8b); absent from an older server. */
+  failed?: number
   oldestAt: string | null
   groups: PipelineGroup[]
 }

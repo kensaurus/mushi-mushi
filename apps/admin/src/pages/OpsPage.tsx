@@ -159,7 +159,7 @@ export function OpsPage() {
       <PageHeaderBar
         title="Ops"
         icon={<IconBell />}
-        description="Payments, releases and alerts from every app, whichever app is selected, in one place and in your team's Slack."
+        description="Payments, releases and alerts from every app, in one place and in your team's Slack."
         helpTitle="About Ops"
         helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which replies in threads and answers a slash command."
         helpHowToUse="Start at the top: failures, then warnings, then the apps that never reported (hatched). Acknowledge an event here or in Slack; both show it as seen."

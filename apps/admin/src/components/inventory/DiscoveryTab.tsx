@@ -95,7 +95,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
   useRealtimeReload(['inventory_proposals', 'discovery_events'], () => {
     proposals.reload()
     discovery.reload()
-  }, { debounceMs: 800, enabled: true })
+  }, { debounceMs: 800, enabled: true, projectId })
 
   const generate = async () => {
     setGenerating(true)

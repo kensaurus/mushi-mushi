@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-06T00:32:45.821Z",
+  "generatedAt": "2026-12-06T04:11:46.120Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -435,15 +435,6 @@
       "content_hash": "eaa5f5af2e3fc1496a0f667fd22f27b0d1e1cd79624861683b8ee3be3346e316"
     },
     {
-      "doc_path": "pages/experiments.md",
-      "section": "main",
-      "title": "Experiments",
-      "body": "# Experiments\n\nA/B experiments and feature flags.\n\nRoute: /experiments\nSection: Act\n\nKeywords: experiments, ab, a/b, flags, variants\n\nUse this page when the user asks about: experiments, ab, a/b, flags, variants",
-      "route_path": "/experiments",
-      "kind": "page",
-      "content_hash": "0eb0eb933cecd152e025bda2f643f9884e0624c324b01f260e403866d39511cb"
-    },
-    {
       "doc_path": "pages/research.md",
       "section": "main",
       "title": "Research",
@@ -489,15 +480,6 @@
       "content_hash": "e655a50824c10d1d7ddaea6272d83e9998c831f9e69920694771c4db50f2c845"
     },
     {
-      "doc_path": "pages/marketplace.md",
-      "section": "main",
-      "title": "Plugins",
-      "body": "# Plugins\n\nInstall plugins and ready-made templates for common flows.\n\nRoute: /marketplace\nSection: Workspace\n\nKeywords: marketplace, recipes, templates, install, plugins\n\nUse this page when the user asks about: marketplace, recipes, templates, install, plugins",
-      "route_path": "/marketplace",
-      "kind": "page",
-      "content_hash": "26e3d21fbdddd16e0abc3e9712fe0e381ef68e2f7f4343772ac62719999b100c"
-    },
-    {
       "doc_path": "pages/queue.md",
       "section": "main",
       "title": "Processing jobs",
@@ -541,15 +523,6 @@
       "route_path": "/feedback",
       "kind": "page",
       "content_hash": "55ca922711855d28545ed9f9d5bbeb44127515f7ae0519b4e874db33ab7a3007"
-    },
-    {
-      "doc_path": "pages/feature-board.md",
-      "section": "main",
-      "title": "Feature requests",
-      "body": "# Feature requests\n\nCommunity feature requests and votes.\n\nRoute: /feature-board\nSection: Workspace\n\nKeywords: feature board, features, roadmap, votes, board\n\nUse this page when the user asks about: feature board, features, roadmap, votes, board",
-      "route_path": "/feature-board",
-      "kind": "page",
-      "content_hash": "aee228cd1e13b3b92494a441bbbe1b2f5e87de312521f07b28720a98a1e0ba38"
     },
     {
       "doc_path": "pages/portfolio--view-apps.md",

@@ -12,7 +12,7 @@ robots:
 
 # Experiments
 
-**Route:** `/experiments` (a Lab: under **More pages** in the sidebar unless you keep it there)
+**Route:** `/experiments` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
 
 The Experiments page in Mushi Mushi lets you define A/B tests, launch them, collect results, and run
 statistical analysis (CUPED variance reduction + mSPRT sequential testing) to determine

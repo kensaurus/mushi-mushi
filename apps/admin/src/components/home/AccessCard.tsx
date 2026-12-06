@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, RelativeTime, Section, Skeleton, type BadgeTone } from '../ui'
+import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { groupHomeKeys } from '../../lib/homeView'
@@ -164,14 +164,3 @@ function Avatar({ name, url, role }: { name: string | null; url: string | null; 
   )
 }
 
-export function AccessSkeleton() {
-  return (
-    <Section title="Access and details">
-      <div className="space-y-2">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-4 w-full" />
-        ))}
-      </div>
-    </Section>
-  )
-}

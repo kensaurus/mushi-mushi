@@ -10,7 +10,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Badge, Section, Skeleton } from '../ui'
+import { Badge, Section } from '../ui'
 import { weekDelta, type HomeSection, type WeekRow } from '../../lib/projectHome'
 import { splitWeekRows } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
@@ -123,14 +123,3 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
   )
 }
 
-export function WeekSkeleton() {
-  return (
-    <Section title="This week vs last week">
-      <div className="space-y-2">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-5 w-full" />
-        ))}
-      </div>
-    </Section>
-  )
-}

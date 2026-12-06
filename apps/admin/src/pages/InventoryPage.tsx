@@ -553,7 +553,7 @@ export function InventoryPage() {
           set up (2026-11-18 sweep). They appear once there is something to
           show; the first step's links still open Discovery and the map file. */}
       {showInventoryTabs ? (
-      <SegmentedControl<Tab>
+      <SegmentedControl<Tab> appearance="tabs"
         size="sm"
         // Wraps onto a second row at 390 instead of scrolling "Out of sy" off the edge (2026-11-18).
         wrap

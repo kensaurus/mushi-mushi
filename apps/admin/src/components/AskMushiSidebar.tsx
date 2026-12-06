@@ -38,9 +38,9 @@ import { langfuseTraceUrl, RESOLVED_API_URL, RESOLVED_SUPABASE_ANON_KEY } from '
 import { debugLog, debugError } from '../lib/debug'
 import { Sentry } from '../lib/sentry'
 import { AskMushiComposer } from './AskMushiComposer'
-import { SLASH_COMMANDS, type SlashCommand } from '../lib/askMushiCommands'
+import { SLASH_COMMANDS, pageActionCommands, type SlashCommand } from '../lib/askMushiCommands'
 import { ClarifyChips } from './ClarifyChips'
-import { InlineProof, SignalChip } from './report-detail/ReportSurface'
+import { InlineProof } from './report-detail/ReportSurface'
 import { EmptySectionMessage } from './report-detail/ReportClassification'
 import {
   isAskMushiStreamingEnabled,
@@ -93,6 +93,8 @@ function buildContextPayload(activeCtx: PageContext | null) {
 export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadId }: Props) {
   const pageCtx = usePageContext()
   const activeCtx = pageCtx && pageCtx.route === route ? pageCtx : null
+  // The page's own actions live in the composer's "/" menu, not as a row of chips.
+  const pageCommands = useMemo(() => pageActionCommands(activeCtx?.actions ?? []), [activeCtx?.actions])
   const { resolved: appTheme } = useTheme()
   const shikiTheme = useMemo(() => askMushiShikiThemes(appTheme), [appTheme])
 
@@ -102,8 +104,6 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   const [threadId, setThreadId] = useState<string>(() => uuid())
   const [intentOverride, setIntentOverride] = useState<AskMushiIntent | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
-  // Bumped when a thread is deleted, so Resume recent never offers it again.
-  const [threadsVersion, setThreadsVersion] = useState(0)
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -353,8 +353,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
       if (eff.kind === 'local') {
         if (eff.action === 'clear') {
           startNewThread()
+        } else if (eff.action === 'history') {
+          setHistoryOpen(true)
         } else if (eff.action === 'help') {
-          const helpBody = SLASH_COMMANDS.map(
+          const helpBody = [...pageCommands, ...SLASH_COMMANDS].map(
             (c) => `- \`${c.command}\` — ${c.hint}`,
           ).join('\n')
           setMessages((prev) => [
@@ -368,13 +370,17 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         }
         return
       }
+      if (eff.kind === 'page') {
+        eff.run()
+        return
+      }
       if (eff.kind === 'prepend') {
         const composed = `${eff.text}\n\n${strippedInput.trim()}`.trim()
         if (eff.intent) setIntentOverride(eff.intent)
         void sendTurn(composed, eff.intent ?? 'default')
       }
     },
-    [sendTurn, startNewThread],
+    [sendTurn, startNewThread, pageCommands],
   )
 
   const onSubmit = useCallback(() => {
@@ -486,8 +492,6 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     void hydrateThread(seedThreadId)
   }, [open, seedThreadId, hydrateThread])
 
-  const title = activeCtx?.title ?? route
-
   return (
     <Drawer
       open={open}
@@ -496,12 +500,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
       dimmed={false}
       surface="ask-mushi"
       panelClassName="ask-mushi-terminal"
-      title={
-        <div className="flex items-center gap-2 min-w-0 ask-mushi-header-title">
-          <span className="shrink-0 font-mono tracking-tight">&gt; Ask Mushi</span>
-          <span className="text-2xs font-mono truncate">· {title}</span>
-        </div>
-      }
+      // "Ask Mushi ×" in the app's own type (owner 2026-12-06): no terminal prompt, no route.
+      title={<span className="ask-mushi-header-title">Ask Mushi</span>}
       headerAction={
         <div className="flex items-center gap-2">
           <Btn
@@ -530,46 +530,11 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
       }
       footer={
         <div>
-          {/* EU AI Act Art. 50: always visible, so a seeded or resumed
-              thread shows it with the first answer too. */}
-          <AiPanelNotice className="ask-mushi-empty-hint px-3 pt-2" />
-          {/* Persistent quick-actions strip — shown above the composer
-              while a chat is in progress so the page's contributed
-              actions stay one click away mid-conversation. */}
-          {activeCtx?.actions && activeCtx.actions.length > 0 && messages.length > 0 && (
-            <div className="ask-mushi-quick-actions">
-              <span className="ask-mushi-quick-actions__label">Page actions</span>
-              <div className="ask-mushi-quick-actions__row">
-                {activeCtx.actions.map((a) => (
-                  // mushi-ui: chrome icon button — Btn variant TBD (terminal quick-action chip row)
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={a.run}
-                    title={a.hint}
-                    className="ask-mushi-quick-action-btn"
-                  >
-                    {a.id.includes('reload') || a.id.includes('refresh') ? (
-                      <span className="ask-mushi-quick-action-btn__icon" aria-hidden>
-                        ↻
-                      </span>
-                    ) : null}
-                    <span>{a.label}</span>
-                    {a.shortcut && (
-                      <kbd className="ask-mushi-quick-action-btn__kbd">{a.shortcut}</kbd>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {messages.length > 0 && (
-            <InlineProof className="ask-mushi-thread-meta px-3 py-1 flex items-center gap-2 border-t border-edge/40 tabular-nums">
-              <span className="text-fg-secondary">This thread:</span>
-              <SignalChip tone="neutral">{(threadTotals.latency / 1000).toFixed(1)}s</SignalChip>
-              <SignalChip tone="neutral">{threadTotals.tokens.toLocaleString()} tok</SignalChip>
-              <SignalChip tone="brand">{formatLlmCost(threadTotals.cost)}</SignalChip>
-            </InlineProof>
+            <p className="ask-mushi-thread-meta px-3 py-1 text-3xs text-fg-muted tabular-nums" data-testid="ask-mushi-thread-meta">
+              This thread: {(threadTotals.latency / 1000).toFixed(1)}s · {threadTotals.tokens.toLocaleString()} tokens ·{' '}
+              {formatLlmCost(threadTotals.cost)}
+            </p>
           )}
           <form
             onSubmit={(e) => {
@@ -584,17 +549,21 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
               onSubmit={onSubmit}
               onSlashCommand={handleSlashCommand}
               disabled={pending}
-              placeholder={`Ask about ${title}…  /commands · @mention · Enter to send`}
+              placeholder="Ask a question, or type / for commands"
               mentionables={activeCtx?.mentionables}
+              pageCommands={pageCommands}
             />
-            <div className="flex justify-end gap-2 px-3 pb-2">
+            <div className="flex items-center justify-between gap-2 px-3 pb-2">
+              {/* EU AI Act Art. 50: always visible, one muted line under the composer. */}
+              <AiPanelNotice compact className="min-w-0 text-3xs leading-snug text-fg-muted" />
               {intentOverride && intentOverride !== 'default' && (
-                <span className="text-2xs text-brand">intent: {intentOverride}</span>
+                <span className="shrink-0 text-2xs text-brand">intent: {intentOverride}</span>
               )}
               <Btn
                 type="submit"
                 size="sm"
                 variant="primary"
+                className="shrink-0"
                 disabled={pending || input.trim().length === 0}
               >
                 {pending ? '…' : 'Send'}
@@ -612,28 +581,13 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             onPick={hydrateThread}
             onClose={() => setHistoryOpen(false)}
             onDeleted={(id) => {
-              setThreadsVersion((v) => v + 1)
               if (id === threadId) startNewThread()
             }}
           />
         )}
 
-        {activeCtx &&
-          messages.length === 0 &&
-          (activeCtx.summary ||
-            contextFilterChips(activeCtx.filters).length > 0 ||
-            activeCtx.selection) && <ContextStrip ctx={activeCtx} />}
-
         {messages.length === 0 && (
-          <EmptyPrompt
-            route={route}
-            ctx={activeCtx}
-            onSuggest={(t) => setInput(t)}
-            onSend={(t) => { void sendTurn(t) }}
-            onResumeThread={(id) => { void hydrateThread(id) }}
-            resuming={pending}
-            threadsVersion={threadsVersion}
-          />
+          <EmptyPrompt route={route} ctx={activeCtx} onSend={(t) => { void sendTurn(t) }} />
         )}
 
         {messages.map((m) => (
@@ -657,232 +611,48 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   )
 }
 
-function ContextStrip({ ctx }: { ctx: PageContext }) {
-  const chips = contextFilterChips(ctx.filters)
-  return (
-    <section aria-label="Page context sent with each message" className="ask-mushi-context-strip">
-      <p className="ask-mushi-context-strip__label">Page context</p>
-      {ctx.summary && (
-        <p className="ask-mushi-context-strip__summary">{ctx.summary}</p>
-      )}
-      {chips.length > 0 && (
-        <div className="ask-mushi-context-strip__chips">
-          {chips.map((c) => (
-            <span
-              key={`${c.key}:${c.value}`}
-              className="ask-mushi-context-chip font-mono"
-              title={`Filter: ${c.key} = ${c.value}`}
-            >
-              {c.key}: {c.value}
-            </span>
-          ))}
-        </div>
-      )}
-      {ctx.selection && (
-        <p className="ask-mushi-context-strip__focus">
-          <span className="ask-mushi-context-strip__focus-label">Focus</span>
-          <span>{ctx.selection.kind}</span>
-          <span className="ask-mushi-context-strip__focus-sep">·</span>
-          <span className="font-mono">{ctx.selection.label}</span>
-        </p>
-      )}
-    </section>
-  )
-}
-
 interface EmptyPromptProps {
   route: string
   ctx: PageContext | null
-  /** Populate the composer with a text prefix (slash commands — user may edit before sending). */
-  onSuggest: (t: string) => void
-  /** Send a message immediately without stopping at the composer (suggestion buttons). */
+  /** Send a suggested question at once. */
   onSend: (t: string) => void
-  /** Load a prior thread from the server (Resume recent). */
-  onResumeThread: (threadId: string) => void
-  resuming?: boolean
-  /** Changes when a thread is deleted: the recent list reloads. */
-  threadsVersion?: number
 }
 
-// Curated subset of slash commands surfaced as chips in the empty state.
-// Operators told us the slash registry is great when you remember it
-// exists and useless when you don't — chips solve the discoverability
-// half by showing the four most-used commands as one-click suggestions.
-const QUICK_SLASH_CHIPS: { command: string; label: string; hint: string }[] = [
-  { command: '/tldr', label: 'TL;DR', hint: 'One short paragraph. Cheap and fast.' },
-  { command: '/explain', label: 'Explain', hint: 'Walk me through what I am looking at.' },
-  { command: '/why-failed', label: 'Why failed?', hint: 'Diagnose the focused report or fix.' },
-  { command: '/draft-pr-summary', label: 'PR summary', hint: 'Draft a Markdown PR description.' },
-]
-
-function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming, threadsVersion = 0 }: EmptyPromptProps) {
-  const suggestions =
-    ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)
-  const actions = ctx?.actions ?? []
-
-  // Recent threads on this route, lazily fetched. Surfacing them in the
-  // empty state turns "open Ask Mushi → start typing → realise I asked
-  // this yesterday" into a single click resume.
-  const [recent, setRecent] = useState<AskMushiThreadSummary[] | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    void apiFetch<{ threads: AskMushiThreadSummary[] }>(
-      `/v1/admin/ask-mushi/threads?route=${encodeURIComponent(route)}&limit=3`,
-    ).then((res) => {
-      if (cancelled) return
-      if (res.ok && res.data?.threads) setRecent(res.data.threads.slice(0, 3))
-      else setRecent([])
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [route, threadsVersion])
-
+/**
+ * One short line and three questions as text buttons (owner 2026-12-06). Commands are found by
+ * typing "/", past chats with /history; what goes with each question is in the line's tooltip.
+ */
+function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
+  const suggestions = (ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)).slice(0, 3)
+  const sent = [
+    ctx?.summary,
+    ...contextFilterChips(ctx?.filters).map((c) => `${c.key}: ${c.value}`),
+    ctx?.selection ? `${ctx.selection.kind} ${ctx.selection.label}` : null,
+  ].filter(Boolean)
   return (
-    <div className="space-y-4">
-      {/* Friendly intro — terser than before so the eye reaches the
-          actionable chips and suggestions sooner. */}
-      <div className="flex items-start gap-2.5">
-        <span
-          aria-hidden
-          className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-md border font-mono text-xs leading-none"
-          style={{
-            borderColor: 'var(--am-accent-cyan)',
-            color: 'var(--am-accent-cyan)',
-            background: 'color-mix(in oklch, var(--am-accent-cyan) 12%, transparent)',
-          }}
-        >
-          &gt;
-        </span>
-        <div className="min-w-0">
-          <p className="ask-mushi-empty-intro text-sm font-medium leading-snug">
-            Ask Mushi about{' '}
-            {ctx?.title ? (
-              <span className="text-[var(--am-accent-cyan)]">{ctx.title}</span>
-            ) : (
-              <code className="font-mono">{route}</code>
-            )}
-            .
-          </p>
-          <p className="ask-mushi-empty-hint mt-1.5">
-            The assistant sees your filters, focus, and the page&apos;s quick
-            actions. Use <code className="font-mono text-[var(--am-accent-green)]">/commands</code>{' '}
-            and <code className="font-mono text-[var(--am-accent-green)]">@mentions</code> in the
-            composer to steer the answer.
-          </p>
-        </div>
-      </div>
-
-      {/* Quick slash-command chips — discoverability surface for the
-          slash registry. Clicking a chip seeds the composer with the
-          slash token so the user can finish the prompt or hit Enter. */}
-      <section aria-label="Quick commands">
-        <p className="ask-mushi-section-label">Try a command</p>
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_SLASH_CHIPS.map((c) => (
-            // mushi-ui: chrome icon button — Btn variant TBD (terminal slash-command chip)
+    <div className="space-y-2" data-testid="ask-mushi-empty">
+      <p
+        className="text-sm text-fg"
+        title={sent.length > 0 ? `Sent with each question: ${sent.join(' · ')}` : undefined}
+      >
+        Ask about {ctx?.title ?? 'this page'}.
+      </p>
+      <ul aria-label="Suggested questions" className="space-y-1">
+        {suggestions.map((q) => (
+          <li key={q}>
+            {/* Clickable at rest (lead 2026-12-06): an arrow, a pointer, a hover fill; no box. */}
             <button
-              key={c.command}
               type="button"
-              onClick={() => onSuggest(`${c.command} `)}
-              title={c.hint}
-              className="ask-mushi-slash-chip"
+              onClick={() => onSend(q)}
+              data-testid="ask-mushi-suggestion"
+              className="flex w-full max-sm:min-h-10 cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
-              <span className="ask-mushi-slash-chip__cmd">{c.command}</span>
-              <span className="opacity-60">·</span>
-              <span>{c.label}</span>
+              <span aria-hidden className="text-accent-foreground">→</span>
+              <span className="min-w-0">{q}</span>
             </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Page-aware suggestions — clicking sends immediately so the
-          operator gets a response without an extra Enter press. */}
-      <section aria-label="Suggested questions">
-        <p className="ask-mushi-section-label">Ask about this page</p>
-        <div className="space-y-1.5">
-          {suggestions.map((s) => (
-            // mushi-ui: chrome icon button — Btn variant TBD (full-width suggest row)
-            <button
-              key={s}
-              type="button"
-              onClick={() => onSend(s)}
-              className="ask-mushi-suggest-btn"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {actions.length > 0 && (
-        <section aria-label="Quick actions on this page" className="ask-mushi-resume-section">
-          <p className="ask-mushi-section-label">Page actions</p>
-          <div className="ask-mushi-quick-actions__row">
-            {actions.map((a) => (
-              // mushi-ui: chrome icon button — Btn variant TBD (terminal page-action chip)
-              <button
-                key={a.id}
-                type="button"
-                onClick={a.run}
-                title={a.hint}
-                className="ask-mushi-quick-action-btn"
-              >
-                {a.id.includes('reload') || a.id.includes('refresh') ? (
-                  <span className="ask-mushi-quick-action-btn__icon" aria-hidden>
-                    ↻
-                  </span>
-                ) : null}
-                <span>{a.label}</span>
-                {a.shortcut && (
-                  <kbd className="ask-mushi-quick-action-btn__kbd">{a.shortcut}</kbd>
-                )}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Recent threads — subtle list at the bottom. Empty array stays
-          quiet (no header), null = still loading (we skip rendering for
-          one tick to avoid layout flash). */}
-      {recent && recent.length > 0 && (
-        <section aria-label="Recent threads on this page" className="ask-mushi-resume-section">
-          <p className="ask-mushi-section-label">Resume recent</p>
-          <ul className="space-y-1.5">
-            {recent.map((t) => (
-              <li key={t.threadId}>
-                {/* mushi-ui: chrome icon button — Btn variant TBD (resume thread list row) */}
-                <button
-                  type="button"
-                  disabled={resuming}
-                  onClick={() => onResumeThread(t.threadId)}
-                  className="ask-mushi-resume-btn w-full text-left rounded-sm px-2.5 py-2 motion-safe:transition-opacity disabled:opacity-50"
-                  title={`Reopen ${t.title || '(empty thread)'}`}
-                >
-                  <div className="ask-mushi-resume-btn__title truncate">
-                    {formatThreadTitle(t.title)}
-                  </div>
-                  <div className="ask-mushi-resume-btn__meta flex flex-wrap items-center gap-1.5 font-mono mt-1">
-                    <span>{consoleDate(t.lastAt, { time: true })}</span>
-                    <span className="opacity-60">·</span>
-                    <span>{t.messageCount} msg</span>
-                    {t.totalCostUsd > 0 && (
-                      <>
-                        <span className="opacity-60">·</span>
-                        <span className="ask-mushi-resume-btn__cost">{formatLlmCost(t.totalCostUsd)}</span>
-                      </>
-                    )}
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="ask-mushi-resume-hint mt-1.5">
-            Or use <strong>History</strong> in the header for older threads.
-          </p>
-        </section>
-      )}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -1108,7 +878,7 @@ function HistoryPopover({
                 }`}
               >
                 <div className="ask-mushi-resume-btn__title truncate">{formatThreadTitle(t.title)}</div>
-                <div className="ask-mushi-resume-btn__meta flex flex-wrap gap-1 font-mono mt-0.5">
+                <div className="ask-mushi-resume-btn__meta flex flex-wrap gap-1 tabular-nums mt-0.5">
                   <span>{consoleDate(t.lastAt, { time: true })}</span>
                   <span className="opacity-60">·</span>
                   <span>{t.messageCount} msg</span>

@@ -24,6 +24,9 @@ interface Props {
 export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, statLabels, onTab }: Props) {
   const action = notificationsStatusAction(stats)
   const sentence = notificationsStatusSentence(stats, stats.lastNotificationAt ? formatRelative(stats.lastNotificationAt) : null)
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.last24h > 0 || stats.unread > 0 || stats.lastNotificationAt != null || !stats.notificationsEnabled)) return null
   return (
     <PageStatus
       ariaLabel="Reporter updates status"

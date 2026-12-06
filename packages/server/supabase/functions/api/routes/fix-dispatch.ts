@@ -51,6 +51,7 @@ import { runInBackground } from '../../_shared/background.ts';
 import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { parsePersonAnswer } from '../../_shared/person-answer.ts';
+import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -113,6 +114,11 @@ export interface FixDispatchRequest {
   approvalId?: string | null;
   /** How a person confirmed a key's dispatch without the console. */
   confirmedVia?: 'mcp_elicitation' | null;
+  /**
+   * A console session's decider (fix-decisions.ts deciderFromConsoleSignals, r9): kept on the job
+   * when it is not a person (declared automation, or a headless or driver browser).
+   */
+  consoleDecider?: Decider | null;
 }
 
 /**
@@ -484,6 +490,8 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
           ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
           : {}),
         ...(answer.text ? { person_answer: { text: answer.text, at: new Date().toISOString(), by: userId } } : {}),
+        // r9: a Fix it from an automated console is never recorded as a person's.
+        ...(req.consoleDecider && req.consoleDecider.kind !== 'person' ? { decided_by: { kind: req.consoleDecider.kind, evidence: req.consoleDecider.evidence } } : {}),
       },
     })
     .select('id, status, created_at')
@@ -602,6 +610,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         mode,
         confirmedVia,
         key: { id: keyId, prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null, via: c.req.header('X-Mushi-Client') ?? null },
+        consoleDecider: c.get('authMethod') === 'jwt' ? deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent'))) : null,
       });
     } catch (err) {
       // Temporary: the dispatch endpoint was returning 500 via the Hono

@@ -419,7 +419,7 @@ export function QueryPage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

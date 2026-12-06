@@ -191,6 +191,7 @@ export function GraphPage() {
   useRealtimeReload(['graph_nodes', 'graph_edges', 'reports'], reloadGraph, {
     debounceMs: 1500,
     enabled: stats.hasAnyProject,
+    projectId: activeProjectId,
   })
 
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null)
@@ -696,7 +697,7 @@ export function GraphPage() {
       {activeTab !== 'backend' && <BugClusterList />}
 
       {!ux.hideTabs && (
-        <SegmentedControl<GraphTabId>
+        <SegmentedControl<GraphTabId> appearance="tabs"
           size="sm"
           scrollable
           ariaLabel="Graph sections"

@@ -596,6 +596,100 @@ function textNamesGivenBack(patch: string): number {
   return total
 }
 
+/** One JSX/HTML element met in a run of removed or added lines. */
+interface RunElement {
+  tag: string
+  names: number
+  role: boolean
+  /** Opened and closed inside the same run: the whole element went (or came) at once. */
+  whole: boolean
+}
+
+const OPEN_TAG = /<([A-Za-z][\w.]*)\b/g
+
+/**
+ * Pure: the elements of one run of consecutive removed (or added) lines, with the screen-reader
+ * names (aria-label / aria-labelledby / alt) written on each. A name belongs to the innermost
+ * element still open on its line. An element whose opening and closing are both in the run is
+ * `whole`; one left open when the run ends is not (its other lines were kept).
+ */
+function runElements(lines: readonly string[]): { elements: RunElement[]; loose: number } {
+  const elements: RunElement[] = []
+  const stack: RunElement[] = []
+  let loose = 0
+  for (const line of lines) {
+    // Walk the line's tags in order: openings, names, self-closings and closings.
+    const events: Array<{ at: number; kind: 'open' | 'close' | 'self' | 'name' | 'role'; tag?: string }> = []
+    // A `<` right after a name or a bracket is a TypeScript generic (`useState<string>`), not a tag.
+    for (const m of line.matchAll(OPEN_TAG)) if (!/[\w)\].]/.test(line[m.index! - 1] ?? '')) events.push({ at: m.index!, kind: 'open', tag: m[1]! })
+    for (const m of line.matchAll(/<\/([A-Za-z][\w.]*)\s*>/g)) events.push({ at: m.index!, kind: 'close', tag: m[1]! })
+    for (const m of line.matchAll(/\/>/g)) events.push({ at: m.index!, kind: 'self' })
+    for (const m of line.matchAll(A11Y_ATTR)) events.push({ at: m.index!, kind: 'name' })
+    for (const m of line.matchAll(/\brole=/g)) events.push({ at: m.index!, kind: 'role' })
+    events.sort((a, b) => a.at - b.at)
+    for (const e of events) {
+      if (e.kind === 'open') {
+        const el: RunElement = { tag: e.tag!, names: 0, role: false, whole: false }
+        elements.push(el)
+        stack.push(el)
+      } else if (e.kind === 'name') {
+        const top = stack[stack.length - 1]
+        if (top) top.names++
+        else loose++
+      } else if (e.kind === 'role') {
+        const top = stack[stack.length - 1]
+        if (top) top.role = true
+      } else if (e.kind === 'self') {
+        const top = stack.pop()
+        if (top) top.whole = true
+      } else {
+        const i = stack.map((s) => s.tag).lastIndexOf(e.tag!)
+        if (i >= 0) {
+          stack[i]!.whole = true
+          stack.length = i
+        }
+      }
+    }
+  }
+  return { elements, loose }
+}
+
+/** The runs of consecutive lines starting with `sign` in a patch. */
+function runsOf(patch: string, sign: '+' | '-'): string[][] {
+  const runs: string[][] = []
+  let cur: string[] = []
+  for (const raw of patch.split('\n')) {
+    if (raw.startsWith(sign) && !raw.startsWith(sign.repeat(3))) cur.push(raw.slice(1))
+    else if (cur.length) { runs.push(cur); cur = [] }
+  }
+  if (cur.length) runs.push(cur)
+  return runs
+}
+
+/** A name on a `<div>` or `<span>` with no role names nothing a screen reader announces. */
+const ROLELESS = (e: RunElement) => /^(div|span)$/i.test(e.tag) && !e.role
+
+/**
+ * Pure: names that are not a lost screen-reader name (release 8's check, sieve S-r8-1). A name on
+ * a role-less div or span (removed or added) means nothing to a screen reader, and a named
+ * element removed whole goes with its control, unless the file adds an unnamed element of the
+ * same tag (that may be the same control without its name).
+ * @internal Exported for tests.
+ */
+export function namesNotLost(patch: string): { removedExcused: number; addedMeaningless: number } {
+  const removed = runsOf(patch, '-').map(runElements)
+  const added = runsOf(patch, '+').map(runElements)
+  const addedEls = added.flatMap((r) => r.elements)
+  const unnamedAdded = new Set(addedEls.filter((e) => e.names === 0).map((e) => e.tag))
+  let removedExcused = 0
+  for (const e of removed.flatMap((r) => r.elements)) {
+    if (e.names === 0) continue
+    if (ROLELESS(e) || (e.whole && !unnamedAdded.has(e.tag))) removedExcused += e.names
+  }
+  const addedMeaningless = addedEls.filter(ROLELESS).reduce((n, e) => n + e.names, 0)
+  return { removedExcused, addedMeaningless }
+}
+
 function cut(line: string): string {
   const t = line.trim()
   return t.length > 160 ? `${t.slice(0, 159)}…` : t
@@ -622,7 +716,9 @@ export function designRuleHits(files: readonly ChangedFile[], policy: Pick<Quali
     // control's child in the same hunk is a name too, and a better one (WCAG 2.5.3, label in name):
     // `aria-label={t('nav.menu')}` replaced by `<span>{t('nav.menu')}</span>` (tsumagoi #1517).
     const count = (lines: string[]) => lines.reduce((n, l) => n + (l.match(A11Y_ATTR)?.length ?? 0), 0)
-    const lost = count(removed) - count(added) - textNamesGivenBack(f.patch)
+    // A control removed whole, and a name on a role-less wrapper, lose no name (sieve S-r8-1).
+    const notLost = namesNotLost(f.patch)
+    const lost = count(removed) - notLost.removedExcused - (count(added) - notLost.addedMeaningless) - textNamesGivenBack(f.patch)
     if (lost > 0 && CODE_UI.test(f.filename)) {
       const example = removed.find((l) => A11Y_ONE.test(l)) ?? ''
       hits.push({ rule: 'a11y-name-removed', severity: 'error', file: f.filename, line: cut(example), message: `Removes ${lost} screen-reader ${lost === 1 ? 'name' : 'names'} (aria-label or alt) without a replacement.` })

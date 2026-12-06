@@ -85,10 +85,15 @@ import {
 } from '../../_shared/home-thumbnail.ts'
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
+import { canApprove } from '../../_shared/approvals.ts'
+import { isLocalDevUrl } from '../../_shared/report-origin.ts'
+import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
+import { PLACEMENT_ACTIONS } from '../../_shared/ci-placement.ts'
 import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
 import { tagRootCauses } from '../../_shared/pipeline-view.ts'
+import { readFixerOnRequest } from '../../_shared/fix-availability.ts'
 import { readWorkerFlags } from './work-status.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
@@ -270,6 +275,11 @@ export async function readProjectHome(
   // uses, so no section waits behind another section's slow read.
 
   // Reads several sections share.
+  // J7: its own read, so Home still loads if the column is not there yet (code before migration).
+  const noLiveSiteP = db.from('projects').select('no_live_site').eq('id', id).maybeSingle().then(
+    (r) => !r.error && (r.data as { no_live_site?: boolean } | null)?.no_live_site === true,
+    () => false,
+  )
   const keysP = timed('keys', settle(
     rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
   ))
@@ -331,6 +341,8 @@ export async function readProjectHome(
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
+  // J5: a fix still runs when someone presses Fix it (the rule Spend credits uses too).
+  const fixerOnRequestP = settle(within(readFixerOnRequest(db, id), 'fix availability', depMs))
   // Open automatic safety stops (ADR 0092): Needs you's first row.
   const safetyStopsP = settle(
     rows<{ id: string; scope: string; message: string }>(
@@ -341,6 +353,18 @@ export async function readProjectHome(
   const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
   // Lessons no owner or admin has approved yet reach no agent (ADR 0089 §11).
   // Only the people who can approve them are told.
+  // ADR 0088: a key's merge or fix request waits for a member's OK. Home's Needs you says so
+  // (P1.9); it had nowhere to land but /approvals. Expired ones never run, so they are not counted.
+  const approvalsWaitingP = canApprove(role)
+    ? settle(count('approvals', db.from('approvals').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('status', 'pending').gt('expires_at', new Date().toISOString())))
+    : null
+  // F7: the other queues where a key asked and a person decides (connector actions, ADR 0051):
+  // repo clean-ups (Pull requests) and CI runner changes (CI). Owners and admins approve them.
+  const ownerOrAdmin = role === 'owner' || role === 'admin'
+  const pendingActions = (actions: readonly string[]) =>
+    settle(count('connector_actions', db.from('connector_actions').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('status', 'pending_approval').in('action', [...actions])))
+  const cleanupWaitingP = ownerOrAdmin ? pendingActions(HOUSEKEEPING_ACTIONS) : null
+  const placementWaitingP = ownerOrAdmin ? pendingActions(PLACEMENT_ACTIONS) : null
   const lessonsWaitingP = role === 'owner' || role === 'admin'
     ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
     : null
@@ -353,7 +377,7 @@ export async function readProjectHome(
   // ── Health ──
   const healthSignalsP = timed('health', Promise.all<HealthSignal>([
     (async () => {
-      const [watch, broken, latencies] = await Promise.all([watchP, brokenP, latenciesP])
+      const [watch, broken, latencies, keyRows, noLiveSite] = await Promise.all([watchP, brokenP, latenciesP, keysP, noLiveSiteP])
       if (!watch.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, watch.error)
       if (!broken.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, broken.error)
       return siteSignal({
@@ -361,6 +385,8 @@ export async function readProjectHome(
         brokenPages: broken.value.length,
         medianLatencyMs: median(latencies.map((r) => r.latency_ms).filter((x): x is number => typeof x === 'number')),
         now,
+        noLiveSite,
+        looksLocal: keyRows.ok && looksLocalApp(keyRows.value.map((k) => k.last_seen_origin)),
       })
     })().catch((e) => errorSignal('site', 'Site up', SITE_WATCH_HREF, e)),
     (async () => {
@@ -384,7 +410,17 @@ export async function readProjectHome(
         keysP,
       ])
       const sdkSeen = keys.ok && !!latestSeen(keys.value.filter((k) => isSdkKey(k.scopes)))
-      return errorsSignal({ today: todayCount, yesterday: yesterdayCount, criticalToday, everConnected: ever > 0 || sdkSeen, latestAt: latest?.created_at ?? null, sdkHref, fromUsersToday, sdkSeen })
+      return errorsSignal({
+        today: todayCount,
+        yesterday: yesterdayCount,
+        criticalToday,
+        everConnected: ever > 0 || sdkSeen,
+        latestAt: latest?.created_at ?? null,
+        sdkHref,
+        fromUsersToday,
+        sdkSeen,
+        historyDays: Number.isFinite(Date.parse(project.created_at)) ? Math.max(0, (now.getTime() - Date.parse(project.created_at)) / DAY) : undefined,
+      })
     })().catch((e) => errorSignal('errors', 'Errors today', '/reports?days=1', e)),
     (async () => {
       const keys = await keysP
@@ -606,10 +642,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting, cleanupWaiting, placementWaiting] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP, cleanupWaitingP, placementWaitingP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -629,7 +665,9 @@ export async function readProjectHome(
     canRefresh: thumb.ok && ownKey && !!liveUrl,
     reason: !thumb.ok
       ? 'Screenshots are not set up on this server yet.'
-      : !liveUrl
+      : !liveUrl && (await noLiveSiteP)
+        ? 'No live site, so no screenshot.'
+        : !liveUrl
         ? 'Add your live site address to take a screenshot.'
         : !ownKey
           ? 'Add a Firecrawl key in Settings to take a screenshot.'
@@ -688,7 +726,7 @@ export async function readProjectHome(
     const p = pipeline.value
     const trains = p.trains.flatMap((t) => t.trains.map((x) => ({ state: x.state, prNumber: x.prNumber, members: x.members, createdAt: x.createdAt, repo: t.repo })))
     const data = {
-      stations: buildStations(p.stages),
+      stations: buildStations(p.stages, { noLiveSite: await noLiveSiteP }),
       train: currentTrain(trains),
       lastDeploy,
       lastSeen,
@@ -706,6 +744,7 @@ export async function readProjectHome(
   const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
   const sdkFreshness = access.ok ? access.value.sdk : null
   const safetyStops = await safetyStopsP
+  const fixerOnRequest = await fixerOnRequestP
   const needsYouItems = buildNeedsYou({
     projectId: id,
     health,
@@ -716,7 +755,12 @@ export async function readProjectHome(
     fixFirst: fixFirstItems,
     fixQueue: fixQueue?.ok ? fixQueue.value : null,
     lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+    approvalsWaiting: approvalsWaiting?.ok ? approvalsWaiting.value : null,
+    cleanupWaiting: cleanupWaiting?.ok ? cleanupWaiting.value : null,
+    placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
     safetyStops: safetyStops.ok ? safetyStops.value : null,
+    fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
+    noLiveSite: await noLiveSiteP,
   })
   // The live row names each key and its repair. The stored check would repeat it.
   const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
@@ -753,6 +797,12 @@ export async function readProjectHome(
   }
 }
 
+/** Every SDK check-in that has an origin came from a local address (J7's suggestion, never a decision). */
+function looksLocalApp(origins: ReadonlyArray<string | null | undefined>): boolean {
+  const seen = origins.filter((o): o is string => typeof o === 'string' && o.length > 0)
+  return seen.length > 0 && seen.every((o) => isLocalDevUrl(o))
+}
+
 async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: string } | { response: Response }> {
   const parsed = parseUuidParam(c)
   if (!parsed.ok) return { response: parsed.error }
@@ -784,6 +834,20 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
       hlog.warn('home: slow', { projectId: p.project.id, totalMs: total, slowest: slowest?.[0] ?? null, sections: timings })
     }
     return c.json({ ok: true, data })
+  })
+
+  // J7: the owner says this app has (or has not) a live site. Members who can change the app may.
+  app.post('/v1/admin/projects/:id/home/live-site', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const p = await projectFor(c, db)
+    if ('response' in p) return p.response
+    if (p.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot change the app.' } }, 403)
+    const body = (await c.req.json().catch(() => null)) as { noLiveSite?: unknown } | null
+    if (typeof body?.noLiveSite !== 'boolean') return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'noLiveSite must be true or false.' } }, 400)
+    const { error } = await db.from('projects').update({ no_live_site: body.noLiveSite }).eq('id', p.project.id)
+    if (error) return dbError(c, error)
+    await logAudit(db, p.project.id, c.get('userId') as string, 'settings.updated', 'project_live_site', p.project.id, { noLiveSite: body.noLiveSite }).catch(() => {})
+    return c.json({ ok: true, data: { noLiveSite: body.noLiveSite } })
   })
 
   app.post('/v1/admin/projects/:id/home/thumbnail', jwtAuth, async (c: Ctx) => {

@@ -37,7 +37,7 @@ import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { fixQueueHeadline, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { fixQueueHeadline, queueRowLabel, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
@@ -58,6 +58,8 @@ export function FixesQueuePage() {
   const { channelState } = useRealtimeReload(['fix_attempts', 'fix_events', 'fix_dispatch_jobs', 'reports'], reload, {
     debounceMs: 1000,
     enabled: Boolean(projectId),
+    // Only this app's rows (P1.10).
+    projectId,
   })
 
   const headline = data ? fixQueueHeadline(data.counts) : null
@@ -81,11 +83,13 @@ export function FixesQueuePage() {
       <PageHeaderBar
         title="Fixes"
         projectScope={projectName}
-        purpose="Fixes that need you come first. On each row, the first button is the usual next step."
+        purpose="Fixes that need you come first."
+        // No "Fix" section chip: the sidebar already says where you are (lead review 2026-12-06).
+        contextChip={null}
         helpTitle="About fixes"
         helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
         helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
-        helpHowToUse="Work down the list. On each row the first button is the usual next step; a row where the coding agent answered also offers the other ways to settle it. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
+        helpHowToUse="Work down the list. Each row shows its usual next step; ⋯ holds the other ways to settle it. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
       </PageHeaderBar>
@@ -161,9 +165,10 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
   return (
     <li className="py-1.5" data-testid="fixes-queue-row" data-state={state.state}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
-        {/* A fixed column, so the titles line up and the state reads down the list. */}
-        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-24">
-          {state.label}
+        {/* A fixed column as wide as the widest label ("Writing the fix"), so every title starts at
+            the same x at 1024+ (lead 2026-12-06); on a phone the label sits on its own line. */}
+        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold max-sm:basis-full sm:w-30">
+          {queueRowLabel(state)}
         </Badge>
         {/* Up to two lines, the whole title on hover; never cut to one line beside the buttons (Screens check 2026-12-05). */}
         <Link
@@ -183,7 +188,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
           )}
         </div>
       </div>
-      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-27">
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-33">
         {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
         <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
           {state.line}
@@ -206,7 +211,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         ) : null}
       </div>
       {open && row.attempt ? (
-        <div id={detailId} className="pb-1 sm:pl-27">
+        <div id={detailId} className="pb-1 sm:pl-33">
           <ProposedFix attempt={row.attempt} bare />
         </div>
       ) : null}

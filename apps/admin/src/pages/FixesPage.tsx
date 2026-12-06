@@ -48,6 +48,7 @@ import { failureCause, fixCauseLabel, fixReportLabel, needsAttention, retryCandi
 import {
   RETRY_AGENT_OPTIONS,
   commonRetryAgent,
+  otherRetryAgent,
   retryAgentFor,
   retryDispatchBody,
   type RetryAgent,
@@ -350,10 +351,11 @@ export function FixesPage() {
   // We debounce because a single PR merge commonly emits 3–4 events within
   // the same second — collapsing them into one refresh keeps the list
   // stable for users who are reading while things land.
+  // Only this app's rows (P1.10): unscoped, it woke on every project's fix events.
   const { channelState } = useRealtimeReload(['fix_attempts', 'fix_events', 'fix_dispatch_jobs'], () => {
     if (cancelledRef.current) return
     void loadFixes()
-  })
+  }, { projectId: activeProjectId, enabled: Boolean(activeProjectId) })
 
   // Lazily fetch the per-fix PDCA timeline only once a card is expanded.
   // Cached by fix.id so re-opening is instant; refetched if status flips so
@@ -1115,7 +1117,7 @@ export function FixesPage() {
                   stoppedTotal={fixesStats.failed}
                   busy={bulkBusy || retryingAll}
                   onShowCause={reviewFailedCause}
-                  onRetry={(list, label) => setRetryRequest({ kind: 'list', fixes: list, label, agent: commonRetryAgent(list.map((f) => f.agent)) })}
+                  onRetry={(list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })}
                   agentsOut={agentCredits.state?.out === true}
                 />
               )}

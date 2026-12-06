@@ -460,6 +460,17 @@ describe('POST /v1/worker/claim', () => {
     expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
   })
 
+  // Lost-bugs gap 12 (2026-12-06): a bug that waits on the owner is not retried on its own.
+  it('never picks a report a person marked as waiting on the owner; a person can still queue it', async () => {
+    const held = { custom_metadata: { waiting_on_owner: { since: '2026-12-06T00:00:00Z', by: 'u1', reason: 'owner-only step' } } }
+    const s = await registered({ reports: [report(1, { severity: 'critical', ...held }), report(2)] })
+    const ranked = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(ranked.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneB, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   it('leaves a queued report queued while a cloud agent runs on it', async () => {
     const s = await registered({
       reports: [report(1), report(2)],

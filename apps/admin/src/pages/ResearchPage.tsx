@@ -130,7 +130,7 @@ export function ResearchPage() {
     loadHistory()
   }, [reloadStats, loadHistory])
 
-  useRealtimeReload(['research_sessions', 'research_snippets'], reloadAll)
+  useRealtimeReload(['research_sessions', 'research_snippets'], reloadAll, { projectId: activeProjectId })
 
   const setActiveTab = useCallback(
     (tab: ResearchTabId) => {
@@ -332,7 +332,7 @@ export function ResearchPage() {
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
       {!ux.hideTabs && (
-      <SegmentedControl<ResearchTabId>
+      <SegmentedControl<ResearchTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Research sections"

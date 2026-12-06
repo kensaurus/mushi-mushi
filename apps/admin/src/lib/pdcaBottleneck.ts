@@ -1,19 +1,11 @@
 /**
  * FILE: apps/admin/src/lib/pdcaBottleneck.ts
  * PURPOSE: Shared PDCA bottleneck chip tokens, human copy, and deep links used
- *          by ProjectsPage, ProjectSwitcher, and header status chrome.
+ *          by ProjectsPage and header status chrome.
  */
 
 import type { PdcaStageId } from './pdca'
-import { CHIP_TONE } from './chipTone'
 import { stoppedTitle } from './countDefinitions'
-
-export const PDCA_BOTTLENECK_TONE: Record<PdcaStageId, string> = {
-  plan: CHIP_TONE.info,
-  do: CHIP_TONE.warn,
-  check: CHIP_TONE.warn,
-  act: CHIP_TONE.danger,
-}
 
 const PDCA_BOTTLENECK_DEEP_LINK: Record<PdcaStageId, string> = {
   plan: '/reports?status=new',

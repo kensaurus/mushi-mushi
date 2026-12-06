@@ -370,6 +370,63 @@ describe('Home control budget (ADR 0069)', () => {
     expect(container.querySelector('#home-needs-you')!.tagName).toBe('DIV')
   })
 
+  // P1.9 (2026-12-06): loading drew eight card skeletons, though ADR 0069 hides a card with no data.
+  it('loads with two skeletons only: Needs you and the app card', async () => {
+    await mountHome(null, setupFor(true, 40))
+    const skeleton = byTestId('home-skeleton')!
+    expect(skeleton).not.toBeNull()
+    expect(skeleton.children).toHaveLength(2)
+    expect(skeleton.children[1]!.children).toHaveLength(1)
+  })
+
+  // P1.9: an API key's merge or fix request (ADR 0088) waited only on /approvals.
+  it('lists approval requests that wait for an OK in Needs you, with a link to Approvals', async () => {
+    await mountHome(
+      {
+        ...ESTABLISHED_HOME,
+        needsYou: section([
+          { id: 'approvals_waiting', impact: 72, count: 1, text: '1 request from an agent or script waits for your OK.', action: { label: 'Review requests', to: `/approvals?project=${PROJECT}` } },
+        ]),
+      },
+      setupFor(true, 40),
+    )
+    const needs = container.querySelector('#home-needs-you')!
+    expect(needs.textContent).toContain('1 request from an agent or script waits for your OK.')
+    expect([...needs.querySelectorAll('a')].some((a) => a.getAttribute('href')?.startsWith('/approvals'))).toBe(true)
+  })
+
+  // J7 (user-walk 2026-12-06): a local app was told to turn on the live-site watch.
+  it('an app marked as having no live site shows the site light as not applicable, no watch nag', async () => {
+    const health = ESTABLISHED_HOME.health.data.map((h) =>
+      h.id === 'site'
+        ? { ...h, status: 'ok', light: 'off', headline: 'Not applicable', detail: 'This app has no live site (your choice).', at: null, connect: null, liveSite: 'none' }
+        : h,
+    )
+    await mountHome({ ...ESTABLISHED_HOME, health: section(health) }, setupFor(true, 40))
+    const site = byTestId('home-health-site')!
+    expect(site.textContent).toContain('Not applicable')
+    expect(site.textContent).not.toContain('Turn on the live-site watch')
+    expect(byTestId('home-health-site-choice')?.textContent).toBe('It has a live site')
+  })
+
+  it('only suggests "No live site" for a local-looking app, and saves the choice on a click', async () => {
+    const { apiFetchMutate } = await import('../lib/supabase')
+    vi.mocked(apiFetchMutate).mockResolvedValue({ ok: true, data: { noLiveSite: true } } as never)
+    const health = ESTABLISHED_HOME.health.data.map((h) =>
+      h.id === 'site'
+        ? { ...h, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Looks like a local app. Mark it as having no live site?', at: null, connect: { label: 'Turn on the live-site watch', to: '/inventory?tab=discovery#site-watch' }, liveSite: 'suggest' }
+        : h,
+    )
+    await mountHome({ ...ESTABLISHED_HOME, health: section(health) }, setupFor(true, 40))
+    const choice = byTestId('home-health-site-choice') as HTMLButtonElement
+    expect(choice.textContent).toBe('No live site')
+    await act(async () => choice.click())
+    expect(vi.mocked(apiFetchMutate).mock.calls.at(-1)).toEqual([
+      `/v1/admin/projects/${PROJECT}/home/live-site`,
+      { method: 'POST', body: JSON.stringify({ noLiveSite: true }) },
+    ])
+  })
+
   it('opens an old Home view link under Apps', async () => {
     state.home = ESTABLISHED_HOME
     state.setup = setupFor(true, 40)

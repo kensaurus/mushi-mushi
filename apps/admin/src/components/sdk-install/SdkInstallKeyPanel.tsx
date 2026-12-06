@@ -1,3 +1,4 @@
+import type { ProjectMushiEnvVars } from '../../lib/projectMushiEnv'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../components/ui'
@@ -50,6 +51,7 @@ export function SdkInstallKeyPanel({
   onError,
   onKeyMade,
   flat = false,
+  sdkEnv,
 }: {
   projectId: string
   projectSlug?: string | null
@@ -61,9 +63,13 @@ export function SdkInstallKeyPanel({
   onKeyMade?: () => void
   /** Inside a card already: draw rows, not nested cards. */
   flat?: boolean
+  /** The env names the chosen install method reads; null when its snippet holds the values (UW-6). */
+  sdkEnv?: ProjectMushiEnvVars | null
 }) {
   const Box = flat ? FlatBox : Card
   const [fetchedKeys, setFetchedKeys] = useState<SdkHealthApiKey[]>([])
+  // UW-6: "No key yet" flashed while the key list was still loading. Say it only once it has read.
+  const [keysRead, setKeysRead] = useState(false)
   const [minting, setMinting] = useState(false)
   const [rotatedKey, setRotatedKey] = useState<string | null>(null)
   const [rotatedScopes, setRotatedScopes] = useState<string[]>(['report:write'])
@@ -85,7 +91,10 @@ export function SdkInstallKeyPanel({
     void apiFetch<{ projects: Array<{ id: string; api_keys: SdkHealthApiKey[] }> }>(
       '/v1/admin/projects',
     ).then((res) => {
-      if (cancelled || !res.ok || !res.data) return
+      if (cancelled) return
+      // A failed read still ends the wait, so "Make a key" is never hidden for good.
+      setKeysRead(true)
+      if (!res.ok || !res.data) return
       // `/v1/admin/projects` keys each row by internal `id` (no `project_id`
       // field); `projectId` passed into this card is that same internal UUID.
       const row = res.data.projects.find((p) => p.id === projectId)
@@ -307,7 +316,7 @@ export function SdkInstallKeyPanel({
         </Box>
       )}
 
-      {!apiKey && activeKeys.length === 0 && (
+      {!apiKey && activeKeys.length === 0 && keysRead && (
         <Box className={flat ? 'flex flex-wrap items-center justify-between gap-2' : 'px-3 py-2.5 flex flex-wrap items-center justify-between gap-2'}>
           <span className="text-2xs text-fg-secondary">
             No key yet. Make one and it fills into the snippet below.
@@ -396,6 +405,7 @@ export function SdkInstallKeyPanel({
           projectSlug={projectSlug}
           apiKey={rotatedKey}
           scopes={rotatedScopes}
+          sdkEnv={sdkEnv}
           onDismiss={() => setRotatedKey(null)}
         />
       )}

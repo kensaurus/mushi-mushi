@@ -47,6 +47,9 @@ import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
+import { diagnoseAgainOffer, indexedAtDiagnosis, readIndexedFiles } from '../../_shared/diagnose-again.ts';
+import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
+import { parseWaitingOnOwnerUpdate, withWaitingOnOwner } from '../../_shared/waiting-on-owner.ts';
 import {
   REPORT_KINDS,
   isReportKind,
@@ -1299,10 +1302,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // J3: offer "Diagnose again" when the code index grew a lot since the diagnosis. Read only when
+    // Stage 2 recorded the count (one single-row read).
+    const diagnose_again = indexedAtDiagnosis(data.stage2_analysis) == null
+      ? null
+      : diagnoseAgainOffer(data.stage2_analysis, await readIndexedFiles(db, data.project_id as string));
+
     return c.json({
       ok: true,
       data: {
         ...data,
+        diagnose_again,
         // Re-sign screenshot URL when the original signed URL is stale/missing
         // but the storage path is present (e.g. old reports whose signed URL
         // expired, or reports where upload succeeded but the URL write failed).
@@ -1741,7 +1751,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       updates.closed_reason = null;
     }
     // How it was closed: one at a time by a person, or a bulk button or an agent looping here.
-    if (updates.status === 'dismissed') updates.closed_via = closeVia(body.via);
+    if (updates.status === 'dismissed') {
+      updates.closed_via = closeVia(body.via, c.get('authMethod') === 'jwt' ? consoleSignalsOf(body, c.req.header('User-Agent')) : null);
+    }
     // Reopening by hand records when, as an alert or a reporter reply does;
     // the console's regression chain reads it.
     if (updates.status === 'reopened') {
@@ -1756,7 +1768,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       updates.fixed_at = null;
     }
 
-    if (Object.keys(updates).length === 0 && !reporterMessage && !teamNote) {
+    // "Waiting on the owner" (waiting-on-owner.ts): set with an optional reason, or cleared.
+    const waitingChange = parseWaitingOnOwnerUpdate(body.waiting_on_owner);
+    if (waitingChange === 'invalid') {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'waiting_on_owner is null, true or { reason } (at most 1000 chars)' } }, 400);
+    }
+
+    if (Object.keys(updates).length === 0 && !reporterMessage && !teamNote && !waitingChange) {
       return c.json(
         { ok: false, error: { code: 'NO_FIELDS', message: 'No valid fields to update' } },
         400,
@@ -1766,7 +1784,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Fetch report before update for reputation tracking
     const { data: report } = await db
       .from('reports')
-      .select('project_id, reporter_token_hash, status, report_group_id, source')
+      .select('project_id, reporter_token_hash, status, report_group_id, source, custom_metadata')
       .eq('id', reportId)
       .in('project_id', projectIds)
       .single();
@@ -1776,6 +1794,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!patchAccess.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     const patchViewer = denyViewerWrite(c, patchAccess.role, 'change a report');
     if (patchViewer) return patchViewer;
+    if (waitingChange) {
+      updates.custom_metadata = withWaitingOnOwner((report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata, waitingChange, userId ?? null, new Date().toISOString());
+    }
     // The status before this change, read once (the stop-on-close below compares against it).
     const statusBefore = (report as { status?: string | null } | null)?.status ?? null;
 

@@ -46,6 +46,15 @@ export function commonRetryAgent(storedAgents: ReadonlyArray<string | null | und
   return picks.size === 1 ? [...picks][0]! : 'auto'
 }
 
+/**
+ * The other agent for a retry after "needs a person": the same agent gives the same answer, so the
+ * dialog starts on the other one (Mushi Mushi's fixer and Cursor). Mixed or unknown: the project default.
+ */
+export function otherRetryAgent(storedAgents: ReadonlyArray<string | null | undefined>): RetryAgent {
+  const common = commonRetryAgent(storedAgents)
+  return common === 'claude_code' ? 'cursor_cloud' : common === 'cursor_cloud' ? 'claude_code' : 'auto'
+}
+
 /** The dispatch body for a retry; 'auto' sends no override. */
 export function retryDispatchBody(reportId: string, projectId: string | null, agent: RetryAgent): string {
   return JSON.stringify({ reportId, projectId, ...(agent !== 'auto' ? { agentOverride: agent } : {}) })

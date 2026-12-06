@@ -56,10 +56,12 @@ function fakeDb() {
 
 type Routes = typeof import('../../supabase/functions/api/routes/queue.ts')
 let routes: Routes
+let resetFreezeCache: () => void = () => {}
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
   routes = await import('../../supabase/functions/api/routes/queue.ts')
+  resetFreezeCache = (await import('../../supabase/functions/_shared/health-signals.ts')).resetHealthSignalsCache
 })
 
 beforeEach(() => {
@@ -67,6 +69,7 @@ beforeEach(() => {
   tables = {}
   tablesRead.length = 0
   currentDb = fakeDb()
+  resetFreezeCache()
 })
 
 type Handler = (c: Ctx, next?: () => Promise<void>) => Promise<unknown> | unknown
@@ -169,5 +172,27 @@ describe('POST /v1/admin/queue/flush-queued', () => {
   it('flushes for a project owner', async () => {
     const res = await call('post', '/v1/admin/queue/flush-queued', {})
     expect(res.body.ok).toBe(true)
+  })
+
+  // G-1: re-running diagnosis for many reports at once is refused under the platform load freeze.
+  it('is refused under the load freeze: no report is read or re-run', async () => {
+    tables['automation_switches:single'] = { data: { load_frozen: true }, error: null }
+    const res = await call('post', '/v1/admin/queue/flush-queued', {})
+    expect(res.status).toBe(423)
+    expect(res.body.error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi is under a load freeze/) })
+    expect(tablesRead).not.toContain('reports')
+  })
+})
+
+describe('POST /v1/admin/queue/recover under the load freeze', () => {
+  it('is refused while frozen and runs once the freeze is lifted', async () => {
+    tables['automation_switches:single'] = { data: { load_frozen: true }, error: null }
+    const frozen = await call('post', '/v1/admin/queue/recover', {})
+    expect(frozen.status).toBe(423)
+    expect(tablesRead).not.toContain('reports')
+    resetFreezeCache()
+    tables['automation_switches:single'] = { data: { load_frozen: false }, error: null }
+    const lifted = await call('post', '/v1/admin/queue/recover', {})
+    expect(lifted.body.ok).toBe(true)
   })
 })

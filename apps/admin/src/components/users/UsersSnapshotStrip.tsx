@@ -60,6 +60,9 @@ export function UsersSnapshotStrip({
   // with no data is unavailable, so a stuck request cannot keep reading as "Loading…".
   const pending = !stats && !error && (loading || Boolean(isValidating))
   const items = useStatLineItems(stats ? loadedTiles(stats) : pending ? LOADING_TILES : UNAVAILABLE_TILES)
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (stats && !(stats.total_users > 0 || stats.signups_last_30d > 0 || stats.paid_users > 0 || stats.mrr_usd > 0)) return null
   return <StatLineSection title={sectionTitle} items={items} freshness={{ at: fetchedAt, isValidating }} data-testid="users-snapshot" />
 }
 

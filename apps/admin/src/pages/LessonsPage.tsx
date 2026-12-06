@@ -951,7 +951,7 @@ export function LessonsPage() {
       />
 
       {!ux.hideTabs && (
-      <SegmentedControl<LessonsTabId>
+      <SegmentedControl<LessonsTabId> appearance="tabs"
         size="sm"
         ariaLabel="Lessons sections"
         value={activeTab}

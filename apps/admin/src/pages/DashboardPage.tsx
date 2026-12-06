@@ -36,14 +36,14 @@ import { ConnectionsAttentionLink } from '../components/connections/ConnectionsV
 import { FirstReportHero } from '../components/dashboard/FirstReportHero'
 import { QuotaBanner } from '../components/dashboard/QuotaBanner'
 import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
-import { HealthStrip, HealthStripSkeleton } from '../components/home/HealthStrip'
+import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
-import { ReleaseCard, ReleaseSkeleton } from '../components/home/ReleaseCard'
-import { SitemapCard, SitemapSkeleton } from '../components/home/SitemapCard'
-import { WeekCard, WeekSkeleton } from '../components/home/WeekCard'
-import { ActivityCard, ActivitySkeleton } from '../components/home/ActivityCard'
-import { AccessCard, AccessSkeleton } from '../components/home/AccessCard'
+import { ReleaseCard } from '../components/home/ReleaseCard'
+import { SitemapCard } from '../components/home/SitemapCard'
+import { WeekCard } from '../components/home/WeekCard'
+import { ActivityCard } from '../components/home/ActivityCard'
+import { AccessCard } from '../components/home/AccessCard'
 import { ScreensCard } from '../components/home/ScreensCard'
 import { HowThisWorks } from '../components/home/HowThisWorks'
 import { ActivationChecklist } from '../components/home/ActivationChecklist'
@@ -264,6 +264,8 @@ function HomeToday() {
                 section={health ?? data.health}
                 hideSetupConnect={sdkStepOpen}
                 reportsDaily={data.week?.status === 'ok' ? (data.week.data ?? []).find((r) => r.id === 'reports')?.daily ?? null : null}
+                projectId={activeProjectId}
+                onChanged={reload}
               />
             </div>
           </div>
@@ -303,27 +305,17 @@ function HomeToday() {
   )
 }
 
+/**
+ * Loading Home: Needs you and the app card only (P1.9; ADR 0069 hides a card with no data, so
+ * eight grey cards promised six that often never came).
+ */
 function HomeSkeleton() {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading Home">
+    <div className="space-y-3" aria-busy="true" aria-label="Loading Home" data-testid="home-skeleton">
       <NeedsYouSkeleton />
       <div className="grid gap-3 lg:grid-cols-12 [&>*]:min-w-0">
         <div className="lg:col-span-5">
           <AppCardSkeleton />
-        </div>
-        <div className="lg:col-span-7">
-          <HealthStripSkeleton />
-        </div>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <div className="space-y-3">
-          <ReleaseSkeleton />
-          <SitemapSkeleton />
-          <WeekSkeleton />
-        </div>
-        <div className="space-y-3">
-          <AccessSkeleton />
-          <ActivitySkeleton />
         </div>
       </div>
     </div>

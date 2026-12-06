@@ -26,7 +26,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadQualityPolicy } from '../../_shared/quality-gate-db.ts'
 import { checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
 import { mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
-import { PR_CHECK_NAME } from '../../_shared/pr-check.ts'
+import { PR_CHECK_NAME, policiesCoverage, screensCoverage } from '../../_shared/pr-check.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { requiredChecks } from '../../_shared/github-pr-checks.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
@@ -145,6 +145,9 @@ export function registerPrCheckRoutes(app: Hono<{ Variables: Variables }>): void
           overrideBy: r.override_by ? who.get(r.override_by) ?? 'a member' : null,
         })),
         setup,
+        // ADR 0116 Block promotion: how often screens and policies were really checked, so a setup gap stays visible.
+        screensCoverage: screensCoverage(rows as never),
+        policiesCoverage: policiesCoverage(rows as never),
       },
     })
   })

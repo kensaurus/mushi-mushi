@@ -211,6 +211,14 @@ export function humanizeApiError(
         code,
         raw,
       }
+    case 'LOAD_FROZEN':
+      return {
+        title: 'Paused while Mushi is under a load freeze.',
+        hint: 'Scans, checks, re-indexing and bulk re-runs start again when the Mushi operator lifts the freeze. Nothing was started.',
+        severity: 'soft',
+        code,
+        raw,
+      }
     case 'QUOTA_EXCEEDED':
     case 'FEATURE_NOT_IN_PLAN':
     case 'PLAN_UPGRADE_REQUIRED':

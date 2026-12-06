@@ -8,7 +8,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Badge, Section, Skeleton } from '../ui'
+import { Badge, Section } from '../ui'
 import type { HomeSection, HomeSitemap, SitemapNode } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { VISIT_NAMES } from '../../lib/numberNames'
@@ -94,14 +94,3 @@ function PageRow({ page: p }: { page: SitemapNode }) {
   )
 }
 
-export function SitemapSkeleton() {
-  return (
-    <Section title="Pages">
-      <div className="space-y-1.5">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-4 w-full" />
-        ))}
-      </div>
-    </Section>
-  )
-}

@@ -146,14 +146,58 @@ function changeOf(stmt: string, file: string): PrivilegeChange[] {
   return out
 }
 
-/** What the pull request's SQL files change in permissions, policies, functions and views. */
-export function privilegeChanges(files: ReadonlyArray<{ filename: string; patch: string | null }>): PrivilegeChange[] {
-  const out: PrivilegeChange[] = []
-  for (const f of files) {
-    if (!MIGRATION_FILE.test(f.filename) || !f.patch) continue
-    for (const s of statements(addedText(f.patch))) out.push(...changeOf(s, f.filename))
+/** A grant whose every grantee is the service role: it bypasses row level security already. */
+function serviceRoleGrant(stmt: string): boolean {
+  const m = /^grant\b.*\bto\s+(.+?)(?:\s+with\s+grant\s+option)?$/.exec(stmt)
+  if (!m) return false
+  const grantees = m[1]!.split(',').map((g) => g.trim().replace(/"/g, ''))
+  return grantees.length > 0 && grantees.every((g) => g === 'service_role')
+}
+
+/** Objects the pull request creates new (`create table x`, not `or replace` or `if not exists`). */
+function createdObjects(stmts: readonly string[]): Set<string> {
+  const id = IDENT.toLowerCase()
+  const out = new Set<string>()
+  for (const st of stmts) {
+    const t = new RegExp(`^create (?:unlogged )?table (${id})\\b`).exec(st)
+    if (t && !/^create (?:unlogged )?table if not exists/.test(st)) out.add(bare(t[1]!))
+    const fn = new RegExp(`^create function (${id})\\s*\\(`).exec(st)
+    if (fn) out.add(`${bare(fn[1]!)}()`)
+    const v = new RegExp(`^create (?:materialized )?view (${id})\\b`).exec(st)
+    if (v) out.add(bare(v[1]!))
   }
   return out
+}
+
+/**
+ * What the pull request's SQL files change in permissions, policies, functions and views, and how
+ * many statements need no scan (sieve S-r8-4): a grant only to the service role, and any change to
+ * an object the same pull request creates new, which no existing policy can read yet. A revoke from
+ * a signed-in role still counts: that is the 2026-12-03 incident this item exists for.
+ */
+export function privilegeReview(files: ReadonlyArray<{ filename: string; patch: string | null }>): { changes: PrivilegeChange[]; excused: number } {
+  const changes: PrivilegeChange[] = []
+  let excused = 0
+  const stmts: Array<{ s: string; file: string }> = []
+  for (const f of files) {
+    if (!MIGRATION_FILE.test(f.filename) || !f.patch) continue
+    for (const s of statements(addedText(f.patch))) stmts.push({ s, file: f.filename })
+  }
+  const fresh = createdObjects(stmts.map((x) => x.s))
+  for (const { s, file } of stmts) {
+    const found = changeOf(s, file)
+    if (found.length === 0) continue
+    if (serviceRoleGrant(s)) { excused++; continue }
+    const kept = found.filter((c) => !fresh.has(c.object))
+    if (kept.length < found.length) excused++
+    changes.push(...kept)
+  }
+  return { changes, excused }
+}
+
+/** What the pull request's SQL files change in permissions, policies, functions and views. */
+export function privilegeChanges(files: ReadonlyArray<{ filename: string; patch: string | null }>): PrivilegeChange[] {
+  return privilegeReview(files).changes
 }
 
 /**
@@ -200,8 +244,17 @@ export function blastRadiusItem(
   files: ReadonlyArray<{ filename: string; patch: string | null }>,
   scan: PolicyScan | null,
   now: Date,
+  opts: { scanWithoutRefsAt?: string | null } = {},
 ): BlastRadiusItem {
-  const changes = privilegeChanges(files)
+  const { changes, excused } = privilegeReview(files)
+  if (changes.length === 0 && excused > 0) {
+    return {
+      status: 'pass',
+      label: 'Policies: nothing an existing policy reads',
+      detail: 'Its permission changes are grants to the service role or touch objects this pull request creates, so no existing policy can read them.',
+      evidence: { excused },
+    }
+  }
   if (changes.length === 0) {
     return { status: 'not_needed', label: 'Policies: no permission change', detail: 'No SQL file grants, revokes or changes a policy, row level security, a function or a view.' }
   }
@@ -209,6 +262,16 @@ export function blastRadiusItem(
   const what = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
   const evidence: Record<string, unknown> = { changes: changes.slice(0, 30) }
   const fresh = scan && now.getTime() - Date.parse(scan.scannedAt) <= POLICY_SCAN_MAX_AGE_DAYS * 24 * 3600_000
+  // A scan from before policy references were recorded is a scan, not a missing one (sieve S-r8-5).
+  const withoutRefs = !scan && opts.scanWithoutRefsAt && now.getTime() - Date.parse(opts.scanWithoutRefsAt) <= POLICY_SCAN_MAX_AGE_DAYS * 24 * 3600_000
+  if (withoutRefs) {
+    return {
+      status: 'not_checked',
+      label: 'Policies: not checked',
+      detail: `It changes permissions on ${what}. The last Security scan of your database (${opts.scanWithoutRefsAt!.slice(0, 10)}) was made before Mushi recorded which tables each policy reads. Run the Supabase data check again (Security › Scan now, with Supabase connected), then Check again.`,
+      evidence: { ...evidence, scannedAt: null, scanWithoutRefsAt: opts.scanWithoutRefsAt },
+    }
+  }
   if (!scan || !fresh) {
     return {
       status: 'not_checked',
