@@ -355,7 +355,7 @@ export function RepoPage() {
   // fires (PR opened / CI result), or a new project_repo is linked. One
   // debounced reload across all three keeps branch rows fresh without the
   // cost of constant polling.
-  useRealtimeReload(['fix_attempts', 'fix_events', 'project_repos'], reload)
+  useRealtimeReload(['fix_attempts', 'fix_events', 'project_repos'], reload, { projectId: activeProjectId, enabled: Boolean(activeProjectId) })
 
   const filteredBranches = useMemo(() => {
     if (!overview) return []

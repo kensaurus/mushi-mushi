@@ -242,7 +242,14 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
   // minute. Every fix_events write reloaded it within 400 ms, open or not;
   // with agents running that was /repo/activity about 7 times a minute per
   // open console (715 calls in 100 minutes, 2026-10-31). Open stays live.
-  useRealtimeReload(['fix_events', 'fix_attempts'], load, open ? { debounceMs: 400 } : { debounceMs: CLOSED_FEED_RELOAD_MS, maxWaitMs: CLOSED_FEED_RELOAD_MS })
+  // Only this app's rows (P1.10, 2026-12-06): every console listened to every project's fix rows.
+  useRealtimeReload(
+    ['fix_events', 'fix_attempts'],
+    load,
+    open
+      ? { debounceMs: 400, projectId: activeProjectId, enabled: Boolean(activeProjectId) }
+      : { debounceMs: CLOSED_FEED_RELOAD_MS, maxWaitMs: CLOSED_FEED_RELOAD_MS, projectId: activeProjectId, enabled: Boolean(activeProjectId) },
+  )
 
   // Notify the trigger + mark everything seen when the drawer opens.
   //

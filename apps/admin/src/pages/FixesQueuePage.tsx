@@ -58,6 +58,8 @@ export function FixesQueuePage() {
   const { channelState } = useRealtimeReload(['fix_attempts', 'fix_events', 'fix_dispatch_jobs', 'reports'], reload, {
     debounceMs: 1000,
     enabled: Boolean(projectId),
+    // Only this app's rows (P1.10).
+    projectId,
   })
 
   const headline = data ? fixQueueHeadline(data.counts) : null
