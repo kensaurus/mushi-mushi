@@ -69,6 +69,11 @@ export interface ActivationSteps {
   complete: boolean
   /** The first open step, in order, or null when complete. */
   next: ActivationStepId | null
+  /**
+   * While A2 is open: how many bug-button reports the account has, all of them its own (local
+   * dev, a member, the sample), so the step can say why they do not count (J6). Absent when 0.
+   */
+  a2OwnReports?: number
 }
 
 function metaSource(row: Pick<StepReportRow, 'custom_metadata'>): string | null {
