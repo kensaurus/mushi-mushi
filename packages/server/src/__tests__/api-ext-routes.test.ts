@@ -127,7 +127,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // work.ts (with work-status and work-collapse) under the /v1/worker/* and /v1/admin/work/* forwards,
   // from api-loop (api-ext before 2026-12-02).
   // Release 8: + POST /v1/admin/work/hosts/:id/unsandboxed (the owner's audited decision on a sandbox-off machine).
-  { file: 'work', register: 'registerWorkRoutes', count: 16 },
+  // Release 9: + POST /v1/worker/infer/:id/result (a local model's shadow answer, local models P0).
+  { file: 'work', register: 'registerWorkRoutes', count: 17 },
+  // Release 9 (local models P0): the Costs page's AI stage table and shadow policy, under the /v1/admin/costs/* forward.
+  { file: 'ai-stages', register: 'registerAiStageRoutes', count: 2 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
   { file: 'migration-progress', register: 'registerMigrationProgressRoutes', count: 3 },
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an

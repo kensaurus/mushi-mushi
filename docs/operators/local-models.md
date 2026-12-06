@@ -45,12 +45,12 @@ delegation).
 ## Upgrade order
 
 1. Apply the migrations (all additive):
-   - `20261208300000_llm_invocations_local_runs.sql`: nullable columns on
+   - `20261209300000_llm_invocations_local_runs.sql`: nullable columns on
      `llm_invocations`; constraints are `NOT VALID`, so no table scan.
-   - `20261208300100_local_model_shadow.sql`: `project_settings.ai_task_policies`
+   - `20261209300100_local_model_shadow.sql`: `project_settings.ai_task_policies`
      (default `{}`), `ai_infer_jobs`, `ai_shadow_results`, `model_registry`,
      `ai_stage_summary()`.
-   - `20261208300200_model_registry_sync_cron.sql`: the daily schedule.
+   - `20261209300200_model_registry_sync_cron.sql`: the daily schedule.
 2. Deploy the edge functions in the usual order (`api-more` before `api`). The
    new columns are written only when set, so a function deployed before the
    migration keeps writing rows.

@@ -75,17 +75,19 @@ describe('a call served by the operator\'s own model server', () => {
     })
   })
 
-  it('keeps the served id the server reports (servedModel)', async () => {
+  it('records the served id when the call went through withLlmUsage and the server reported it', async () => {
     const m = await load(SELF_HOST)
-    expect(m.servedModel({ response: { modelId: 'qwen3:8b' } }, 'gpt-6-luna')).toBe('qwen3:8b')
+    const { db, rows } = captureDb()
+    await m.recordLlmUsage(db as never, { functionName: 'judge-batch', stage: 'judge', model: 'gpt-6-luna', keySource: 'env' },
+      { result: { response: { modelId: 'qwen3:8b' }, usage: { promptTokens: 10, completionTokens: 10 } } })
+    expect(rows[0]).toMatchObject({ used_model: 'qwen3:8b', provider: 'local', cost_usd: 0 })
   })
 
   it('never charges a local call to the monthly budget', async () => {
     const m = await load(SELF_HOST)
-    expect(m.providerForModel('qwen3:8b')).toBe('local')
-    await expect(m.priceLlmCall({ model: 'qwen3:8b', inputTokens: 1_000_000, outputTokens: 0 }))
+    await expect(m.priceLlmCall({ model: 'qwen3:8b', provider: 'local', inputTokens: 1_000_000, outputTokens: 0 }))
       .resolves.toMatchObject({ costUsd: 0, source: 'local', unpricedReason: null })
-    await expect(m.budgetEstimateUsd({ model: 'qwen3:8b', inputTokens: 1_000_000, outputTokens: 0 })).resolves.toBe(0)
+    await expect(m.budgetEstimateUsd({ model: 'qwen3:8b', provider: 'local', inputTokens: 1_000_000, outputTokens: 0 })).resolves.toBe(0)
   })
 
   it('records a renamed embedding call as the local embedding model', async () => {
@@ -105,7 +107,6 @@ describe('what stays as it was', () => {
       { result: { usage: { promptTokens: 10, completionTokens: 10 } } })
     expect(rows[0]).toMatchObject({ used_model: 'qwen3:8b', cost_usd: null })
     expect(rows[0]).not.toHaveProperty('provider')
-    expect(m.providerForModel('qwen3:8b')).toBe('unknown')
   })
 
   it('a BYOK call is never counted as local, even on a self-host with the switch on', async () => {

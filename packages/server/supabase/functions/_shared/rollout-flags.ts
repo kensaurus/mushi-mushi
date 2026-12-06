@@ -152,7 +152,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'local_model_shadow',
-    description: "For the small AI tasks you chose under Costs, your own Mushi worker also runs a local model on the same input after the cloud model has decided, so you can see how often they agree. The local answer is never used, and security reports and critical or high ones are never sent.",
+    description: 'Your worker tries a local model on a small AI task you picked, to compare only.',
     // Needs both the ring and a per-app policy (project_settings.ai_task_policies); an empty policy runs nothing.
     stage: 'ring0',
     added: '2026-12-06',

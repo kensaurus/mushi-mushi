@@ -7,7 +7,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
 import { LOCAL_PROVIDER, normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
-import { operatorServedModel } from './openai-model-id.ts'
+import { isOperatorLocalModel, operatorServedModel } from './openai-model-id.ts'
 import { otlpSpan, setGenAiAttributes, type GenAiProvider } from './otlp-exporter.ts'
 
 const log = rootLog.child('telemetry')
@@ -158,10 +158,10 @@ export interface LlmInvocationRecord {
    * Self-host calls the operator renamed are worked out here (`resolveServedRecord`).
    */
   provider?: string | null
-  /** Where the call ran. Null on rows from callers that predate it (cloud). */
-  execution?: 'cloud' | 'worker' | 'selfhost' | null
-  /** `shadow`: a comparison run whose output decided nothing. */
-  runMode?: 'primary' | 'shadow' | 'fallback' | null
+  /** Where the call ran (cloud, worker or selfhost; the column's check holds the list). Null = cloud. */
+  execution?: string | null
+  /** primary, shadow or fallback; `shadow` is a comparison run whose output decided nothing. */
+  runMode?: string | null
   /** The work_hosts row of the worker that ran it. */
   hostId?: string | null
   /** The local model server's digest of the weights that answered (Ollama `digest`). */
@@ -179,15 +179,11 @@ export interface LlmInvocationRecord {
  * environment.
  */
 function resolveServedRecord(rec: LlmInvocationRecord): LlmInvocationRecord {
-  if (rec.provider) return rec
-  const served = operatorServedModel(rec.usedModel)
+  const served = rec.provider ? null : operatorServedModel(rec.usedModel)
   if (!served) return rec
-  const local = rec.keySource !== 'byok' && providerForModel(served) === LOCAL_PROVIDER
-  return {
-    ...rec,
-    usedModel: served,
-    ...(local ? { provider: LOCAL_PROVIDER, execution: rec.execution ?? 'selfhost' } : {}),
-  }
+  return rec.keySource !== 'byok' && isOperatorLocalModel(served)
+    ? { ...rec, usedModel: served, provider: LOCAL_PROVIDER, execution: 'selfhost' }
+    : { ...rec, usedModel: served }
 }
 
 /**
@@ -307,8 +303,8 @@ function writeInvocation(
   // because most callers invoke this as `void logLlmInvocation(...)`.
   // Disabled entirely unless MUSHI_HOSTED_LLM_BILLING is set — see
   // `_shared/hosted-llm-billing.README.md`.
-  // A local call (the caller's own hardware) never paid a provider, so never debits.
-  if (rec.status === 'success' && rec.keySource === 'env' && rec.projectId && !rec.skipHostedBilling && cost.source !== LOCAL_PROVIDER) {
+  // A local call (the caller's own hardware, provider set) never paid a provider, so never debits.
+  if (rec.status === 'success' && rec.keySource === 'env' && rec.projectId && !rec.skipHostedBilling && !rec.provider) {
     // Imported lazily: the billing chain reaches Deno-only globals, and
     // Node-side vitest suites import this module transitively (via
     // status-reconciler). A static import breaks their collection with
@@ -398,13 +394,9 @@ function writeInvocation(
     langfuse_trace_id: rec.langfuseTraceId ?? null,
     cache_creation_input_tokens: rec.cacheCreationInputTokens ?? null,
     cache_read_input_tokens: rec.cacheReadInputTokens ?? null,
-    // Written only when set, so rows from a function deployed before the
-    // migration (20261206800000) are never rejected for an unknown column.
-    ...(rec.provider ? { provider: rec.provider } : {}),
-    ...(rec.execution ? { execution: rec.execution } : {}),
-    ...(rec.runMode ? { run_mode: rec.runMode } : {}),
-    ...(rec.hostId ? { host_id: rec.hostId } : {}),
-    ...(rec.modelDigest ? { model_digest: rec.modelDigest.slice(0, 100) } : {}),
+    // Only a local call writes these (migration 20261209300000), so every other
+    // row stays exactly as before and is never refused for an unknown column.
+    ...(rec.provider ? { provider: rec.provider, execution: rec.execution, run_mode: rec.runMode, host_id: rec.hostId, model_digest: rec.modelDigest?.slice(0, 100) } : {}),
   }).then(
     ({ error }) => {
       if (error) {
