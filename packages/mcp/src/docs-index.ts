@@ -1974,8 +1974,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/mcp-tools",
     markdown: "sdks/mcp-tools.md",
     keywords: ["sdks", "mcp-tools", "mcp", "tools", "reference"],
-    headings: ["Read tools (mcp:read)", "Write tools (mcp:write)", "Resources", "Prompts"],
-    excerpt: "Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its read or write scope, from the catalog.",
+    headings: ["triage toolset", "fixes toolset", "inventory toolset", "setup toolset", "qa toolset", "skills toolset", "rewards toolset", "admin toolset"],
+    excerpt: "Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its parameters, scope and hints.",
   },
   {
     title: "Next.js App Router + CSP",

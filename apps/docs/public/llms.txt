@@ -35,7 +35,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [mushi-mushi/node](https://kensaur.us/mushi-mushi/docs/sdks/node): Send Node server errors to Mushi Mushi with mushi-mushi/node. Express, Fastify and Hono handlers tag each report with request method, URL and trace context.
 - [@mushi-mushi/cli](https://kensaur.us/mushi-mushi/docs/sdks/cli): Reference for @mushi-mushi/cli, the Mushi Mushi CLI. Log in, connect a project, run doctor, list reports, dispatch agent fixes and merge their pull requests.
 - [@mushi-mushi/mcp](https://kensaur.us/mushi-mushi/docs/sdks/mcp): Reference for @mushi-mushi/mcp, the Mushi Mushi MCP server for Cursor, Claude Code, VS Code and Windsurf. stdio and hosted HTTP transports, scopes and setup.
-- [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools): Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its read or write scope, from the catalog.
+- [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools): Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its parameters, scope and hints.
 
 ## API reference
 
@@ -261,7 +261,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [mushi-mushi (launcher)](https://kensaur.us/mushi-mushi/docs/sdks/launcher): npx mushi-mushi signs you in, installs Mushi Mushi, writes your project ID and key to .env.local and shows the code to add. Plus flags and troubleshooting.
 - [Bug report MCP server for Cursor & Claude Code](https://kensaur.us/mushi-mushi/docs/sdks/mcp): Reference for @mushi-mushi/mcp, the Mushi Mushi MCP server for Cursor, Claude Code, VS Code and Windsurf. stdio and hosted HTTP transports, scopes and setup.
 - [@mushi-mushi/mcp-ci](https://kensaur.us/mushi-mushi/docs/sdks/mcp-ci): @mushi-mushi/mcp-ci is the Mushi Mushi GitHub Action: fail a PR while reports await triage, dispatch a fix, run pre-release gates and refresh crawler sign-in.
-- [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools): Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its read or write scope, from the catalog.
+- [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools): Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its parameters, scope and hints.
 - [Next.js App Router + CSP](https://kensaur.us/mushi-mushi/docs/sdks/nextjs-app-router-csp): Mount Mushi Mushi in a Next.js App Router client component and allow its endpoints in your Content-Security-Policy, with a copy-paste CSP allowlist.
 - [Next.js static export](https://kensaur.us/mushi-mushi/docs/sdks/nextjs-static-export): Mushi Mushi in a Next.js static export. Put public env vars in NEXT_PUBLIC_*, init client-side only, and set runtimeConfig false only for a fully offline site.
 - [Node.js server error reporting SDK](https://kensaur.us/mushi-mushi/docs/sdks/node): Send Node server errors to Mushi Mushi with mushi-mushi/node. Express, Fastify and Hono handlers tag each report with request method, URL and trace context.

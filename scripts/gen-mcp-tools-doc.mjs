@@ -121,7 +121,7 @@ function hintsCell(a) {
   if (a.readOnlyHint === true) words.push('read-only')
   if (a.destructiveHint === true) words.push('destructive')
   if (a.idempotentHint === true) words.push('idempotent')
-  if (a.openWorldHint === true) words.push('reaches outside Mushi Mushi')
+  if (a.openWorldHint === true) words.push('open world')
   return words.join(', ') || '—'
 }
 
