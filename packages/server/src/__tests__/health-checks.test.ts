@@ -251,6 +251,14 @@ describe('a fixer on request is not a stopped-fixes alert', () => {
     expect(gap.summary).not.toMatch(/stopped/)
   })
 
+  // F1: the app has a Cursor key (its own, verified) that is not set to start fixes on its own.
+  it('with a Cursor key that only fixes when asked, it never says to add a key', () => {
+    const gap = autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 1 } }, fixerOnRequest: true })
+    expect(gap.status).toBe('ok')
+    expect(gap.summary).not.toMatch(/Add a Cursor key|No Cursor key/)
+    expect(gap.summary).toMatch(/on your Cursor key/)
+  })
+
   it('still an alert when nothing can fix', () => {
     expect(autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 0 } }, fixerOnRequest: false }).status).toBe('gap')
   })

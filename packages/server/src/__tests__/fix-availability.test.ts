@@ -43,6 +43,23 @@ describe('readFixerOnRequest', () => {
     expect(await readFixerOnRequest(noRepo as never, P)).toBe(false)
   })
 
+  // F1 (user-walk 2026-12-06): Home said "No Cursor key can start fixes" right after Cursor fixed a
+  // report on the app's own verified key (AI keys, not set to start fixes on its own).
+  it('a Cursor agent with an active key that serves the app runs on request; an exhausted or other key does not', async () => {
+    const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+    const repos = [{ project_id: P, repo_url: 'https://github.com/example/app' }]
+    const projects = [{ id: P, organization_id: 'org-1', owner_id: 'owner-1' }]
+    const own = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', exhausted_until: null, spend_down_enabled: false }] })
+    expect(await readFixerOnRequest(own as never, P)).toBe(true)
+    const team = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: null, organization_id: 'org-1', owner_user_id: null, status: 'active', exhausted_until: null }] })
+    expect(await readFixerOnRequest(team as never, P)).toBe(true)
+    const other = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: 'another-app', organization_id: null, owner_user_id: null, status: 'active', exhausted_until: null }] })
+    expect(await readFixerOnRequest(other as never, P)).toBe(false)
+    const exhausted = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', exhausted_until: '2999-01-01T00:00:00Z' }] })
+    expect(await readFixerOnRequest(exhausted as never, P)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, true)).toBe(true)
+  })
+
   it('a failed read is unknown (undefined), never a guess', async () => {
     const failing = makeFakeDb({ project_settings: [], project_repos: [] }, { failRead: (t) => (t === 'project_repos' ? 'timeout' : null) })
     expect(await readFixerOnRequest(failing as never, P)).toBeUndefined()

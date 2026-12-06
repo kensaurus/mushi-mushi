@@ -235,7 +235,7 @@ export function registerWhoFixesRoutes(app: Hono<{ Variables: Variables }>): voi
           name: p.name,
           mode: effectiveAutofixMode(s),
           hasRepo: !!repoUrl,
-          fixerOnRequest: fixerRunsOnRequest(s, !!repoUrl),
+          fixerOnRequest: fixerRunsOnRequest(s, !!repoUrl, !!cursorFixer),
           cloudAgent: CLOUD_AGENTS.has(agent) ? (agent as AppView['cloudAgent']) : agent === 'rest_fix_worker' || agent === 'llm' ? 'claude_code' : 'other',
           cursor,
           cursorFixer,

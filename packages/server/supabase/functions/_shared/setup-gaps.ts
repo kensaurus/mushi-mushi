@@ -329,7 +329,10 @@ export function autofixKeyGap(input: DispatchInput): SetupGap {
     return {
       ...base,
       status: 'ok',
-      summary: 'Fixes run when you press Fix it. Add a Cursor key for automatic fixes.',
+      // F1: the app has a Cursor key that starts fixes when asked, only not automatically.
+      summary: d.server.offKeys > 0
+        ? 'Fixes run when you press Fix it, on your Cursor key. For automatic fixes, let that key start them on Spend credits.'
+        : 'Fixes run when you press Fix it. Add a Cursor key for automatic fixes.',
     }
   }
   if (d.server.agentKeys === 0) {
