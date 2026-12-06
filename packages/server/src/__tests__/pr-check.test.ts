@@ -399,5 +399,8 @@ describe('content facts: copy deleted with its file is noted, not held', () => {
     // Beside a real change, the note names panels too.
     const kept: PrCheckFile = { filename: 'src/pages/Health.tsx', status: 'modified', head: null, patch: '@@ -1,1 +1,1 @@\n-  <p>Error rate above 5%</p>\n+  <p>Error rate above the limit</p>' }
     expect(facts([kept, cut]).detail).toContain('went with panels this change removes whole')
+    // Extracted into a new component with 30 days made 7 on the way: held.
+    const extracted: PrCheckFile = { filename: 'apps/admin/src/components/portfolio/SpendPanel.tsx', status: 'added', head: null, patch: [`@@ -0,0 +1,${panel.length} @@`, ...panel.map((l) => `+${l.replace('30 days', '7 days')}`)].join('\n') }
+    expect(facts([cut, extracted])).toMatchObject({ status: 'fail', label: 'Content facts: 1 changed' })
   })
 })

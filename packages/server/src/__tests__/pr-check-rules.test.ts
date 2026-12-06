@@ -656,6 +656,25 @@ describe('content facts (ADR 0116)', () => {
         expect(replaced!.deletedBlock).toBeUndefined()
       })
 
+      // The panel extracted into its own component with its number changed on the way: the same
+      // words with another fact, written elsewhere in the change. An edit, not a removal.
+      it('a panel or file moved elsewhere with a fact changed still holds; moved as it was, a note', () => {
+        const added = (filename: string, lines: string[]) => ({ filename, head: null, status: 'added', patch: [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n') })
+        const tile = 'apps/admin/src/components/portfolio/PortfolioCardTile.tsx'
+        const ofTile = (changes: ReturnType<typeof factChanges>) => changes.find((c) => c.file === tile)
+        // Restyled on the way too: markup is not wording.
+        const movedEdited = ofTile(factChanges([cut(tile, spendPanel), added('apps/admin/src/components/portfolio/SpendPanel.tsx', spendPanel.map((l) => l.replace('30 days', '7 days').replace('<dt>', '<dt className="font-medium">')))]))
+        expect(movedEdited).toMatchObject({ facts: { removed: ['30days'] } })
+        expect(movedEdited!.deletedBlock).toBeUndefined()
+        expect(ofTile(factChanges([cut(tile, spendPanel), added('apps/admin/src/components/portfolio/SpendPanel.tsx', spendPanel)]))).toMatchObject({ deletedBlock: true })
+        // A file deleted whole and written back under another name with a changed number is the same.
+        const gone = { filename: 'src/components/StageDrawer.tsx', head: null, status: 'removed', patch: '@@ -1,1 +0,0 @@\n-  <p>Wait 14 days.</p>' }
+        const drawer = (line: string) => factChanges([gone, added('src/components/Drawer.tsx', [line])]).find((c) => c.file === gone.filename)
+        expect(drawer('  <p>Wait 7 days.</p>')).toBeDefined()
+        expect(drawer('  <p>Wait 7 days.</p>')!.deletedFile).toBeUndefined()
+        expect(drawer('  <p>Wait 14 days.</p>')).toMatchObject({ deletedFile: true })
+      })
+
       it('a cut that is not whole JSX still holds: half a block, one line, data rows, a locale block', () => {
         // The opening of the list goes but its close stays: the block is kept, its rows changed.
         expect(factChanges([cut('src/pages/Tile.tsx', spendPanel.slice(0, 4))])[0]!.deletedBlock).toBeUndefined()

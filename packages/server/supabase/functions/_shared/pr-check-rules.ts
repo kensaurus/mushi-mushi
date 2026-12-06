@@ -981,6 +981,12 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   // A sentence the change leaves in place elsewhere (an unchanged locale line) still says the fact:
   // removing a hard-coded copy of it loses nothing (yen-yen #692).
   const keptKeys = new Set<string>()
+  // Each added line's words with its numbers masked, and the facts it carries: a line removed with
+  // its panel or file but written back elsewhere in the same words with another fact was edited on
+  // the way (a panel extracted into a component, 30 days made 7), never only removed.
+  const masked = (l: string) => wordsOf(l).replace(/\d[\d,.:/]*/g, '#').toLowerCase().replace(/\s+/g, ' ').trim()
+  const factsOfLine = (l: string) => factsIn(withoutStyling(withoutClassStrings(l))).join('|')
+  const addedByMask = new Map<string, Set<string>>()
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
     for (const raw of f.patch.split('\n')) {
@@ -989,6 +995,10 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       if (raw.startsWith(' ')) { for (const k of movableKeys(text)) if (k.startsWith('s:')) keptKeys.add(k); continue }
       const side = raw.startsWith('-') ? 'removed' : raw.startsWith('+') ? 'added' : null
       if (!side) continue
+      if (side === 'added' && /\d/.test(text)) {
+        const m = masked(text)
+        addedByMask.set(m, (addedByMask.get(m) ?? new Set<string>()).add(factsOfLine(text)))
+      }
       if (norm(text).length >= 12) (side === 'removed' ? removedLines : addedLines).add(norm(text))
       for (const k of movableKeys(text)) {
         ;(side === 'removed' ? removedKeys : addedKeys).add(k)
@@ -1000,6 +1010,13 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   const movedFacts = (line: string, facts: readonly string[], other: ReadonlySet<string>): Set<string> => {
     const keys = movableKeys(line).filter((k) => other.has(k))
     return new Set(facts.filter((x) => keys.some((k) => k.includes(x))))
+  }
+  /** A removed line with a fact, written back elsewhere in the change in the same words with another fact. */
+  const rewrittenElsewhere = (line: string) => {
+    const own = factsOfLine(line)
+    if (own === '') return false
+    const written = addedByMask.get(masked(line))
+    return written !== undefined && [...written].some((x) => x !== own)
   }
   const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
   for (const f of files) {
@@ -1091,6 +1108,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
             // Screen code: only a fact that was there and is now different.
             : gone.length > 0
       if (holds) {
+        // Gone with its panel or file only when no line of it was written back elsewhere with another fact.
+        const rewritten = removed.some((r) => rewrittenElsewhere(r.text))
         // The example shown is the strongest pair: the line that lost the most facts, and the added
         // line that carries a new fact or shares the most words with it, never an unrelated line.
         const lost = (l: string) => read(l).filter((x) => gone.includes(x)).length
@@ -1111,9 +1130,9 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
-          ...(!legal && !legalCode && !plan && deletedWhole ? { deletedFile: true } : {}),
+          ...(!legal && !legalCode && !plan && deletedWhole && !rewritten ? { deletedFile: true } : {}),
           // A panel removed whole from a screen file the change keeps, nothing written in its place (#1411).
-          ...(screen && codeFile && !deletedWhole && added.every((a) => a.text.trim() === '') && wholeJsxBlock(removed.map((r) => r.text)) ? { deletedBlock: true } : {}),
+          ...(screen && codeFile && !deletedWhole && !rewritten && added.every((a) => a.text.trim() === '') && wholeJsxBlock(removed.map((r) => r.text)) ? { deletedBlock: true } : {}),
         })
       }
       removed = []

@@ -6,9 +6,9 @@
       "title": "Mushi's check: fewer wrong holds on copy and folded fixes, and a new major action version is held",
       "summary": "A second independent look at Mushi check's holds found content facts right 11 of 15 times and folded fixes 4 of 9. The wrong shapes are fixed, and an action bumped to a new major version is held for a person.",
       "upgrade": {
-        "change": "Every app: a plural form's own number (\"1件\", \"1 time\"), a digit inside a name (FSRS-6), a unit word put on the same number, a style value given as an expression and a local variable in a plan-named file are no longer content facts. Folded fixes: the AI review counted is the one on the fix this pull request ships, not an older attempt; a resolution named by the member's pull request number counts; a draft fold this one points to is read for its resolutions. Apps that chose \"Get Mushi changes first\": a pinned action bumped to a new major version is held, not shown as a note; copy inside a panel or component removed whole from a screen file the pull request keeps is listed as a note, like copy in a file deleted whole, and a fact edited in a panel that stays still holds.",
+        "change": "Every app: a plural form's own number (\"1件\", \"1 time\"), a digit inside a name (FSRS-6), a unit word put on the same number, a style value given as an expression and a local variable in a plan-named file are no longer content facts. Folded fixes: the AI review counted is the one on the fix this pull request ships, not an older attempt; a resolution named by the member's pull request number counts; a draft fold this one points to is read for its resolutions. Apps that chose \"Get Mushi changes first\": a pinned action bumped to a new major version is held, not shown as a note.",
         "default": "safer",
-        "turnOff": "Nothing to turn off for the fixes. The major-version hold and the panel note only apply to apps on early changes: set the app back from \"Get Mushi changes first\" in Settings to hold copy in a removed panel as before."
+        "turnOff": "Nothing to turn off: these fix wrong findings, and the major-version hold only applies to apps on early changes."
       },
       "highlights": [
         {
@@ -22,10 +22,6 @@
         {
           "tone": "fix",
           "text": "CI and workflows (ci_config): a pinned action bumped to a new major version is held, not a note."
-        },
-        {
-          "tone": "feature",
-          "text": "Content facts: copy in a panel removed whole from a kept screen file is noted, not held (early changes)."
         }
       ]
     },
@@ -141,9 +137,9 @@
       "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",
       "summary": "Three more of Mushi check's wrong findings, found on a release pull request, are fixed: CSS positions and transforms were read as facts in the copy, a section's screen-reader name was reported lost when the heading it named went too, and two new migrations were left unchecked because GitHub sent no diff for them.",
       "upgrade": {
-        "change": "Every app: positions, sizes, transforms and SVG geometry (left: '80%', offset=\"0%\", translate(-50%)) are no longer content facts; an aria-labelledby removed together with the element it points to is no longer a lost name; a new file GitHub lists without its diff is read whole at the pull request's head and checked, instead of Not checked. Apps that chose \"Get Mushi changes first\": copy inside a screen or copy file the pull request deletes whole (a feature removed) is listed as a note, not held; legal and plan files deleted whole still hold.",
+        "change": "Every app: positions, sizes, transforms and SVG geometry (left: '80%', offset=\"0%\", translate(-50%)) are no longer content facts; an aria-labelledby removed together with the element it points to is no longer a lost name; a new file GitHub lists without its diff is read whole at the pull request's head and checked, instead of Not checked. Apps that chose \"Get Mushi changes first\": copy inside a screen or copy file the pull request deletes whole (a feature removed) is listed as a note, not held, and so is copy inside a panel or component removed whole from a screen file the pull request keeps. A fact edited on the way, in a panel that stays or written back elsewhere with another number, still holds, as do legal and plan files deleted whole.",
         "default": "opt-in",
-        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to hold copy in deleted files as before. The other three are fixes of wrong findings and stay on."
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to hold copy in deleted files and removed panels as before. The other three are fixes of wrong findings and stay on."
       },
       "highlights": [
         {
@@ -160,7 +156,7 @@
         },
         {
           "tone": "feature",
-          "text": "Content facts: copy in a file the change deletes whole is noted, not held (early changes)."
+          "text": "Content facts: copy in a file deleted whole, or in a panel removed whole from a kept screen file, is noted, not held (early changes)."
         }
       ]
     },
