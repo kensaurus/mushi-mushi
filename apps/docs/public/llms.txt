@@ -37,6 +37,13 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [@mushi-mushi/mcp](https://kensaur.us/mushi-mushi/docs/sdks/mcp): Reference for @mushi-mushi/mcp, the Mushi Mushi MCP server for Cursor, Claude Code, VS Code and Windsurf. stdio and hosted HTTP transports, scopes and setup.
 - [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools): Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its read or write scope, from the catalog.
 
+## API reference
+
+- [REST API reference](https://kensaur.us/mushi-mushi/docs/reference/rest-api): Every REST route an API key can call, generated from the server code, with the stable OpenAPI contract and what each other route is.
+- [OpenAPI contract (openapi.json)](https://kensaur.us/mushi-mushi/docs/openapi.json): the stable REST operations, OpenAPI 3.1
+- [Every external REST route (api-routes.json)](https://kensaur.us/mushi-mushi/docs/api-routes.json): method, path, auth and status of each route an API key can call
+- [Every MCP tool (mcp-tools.json)](https://kensaur.us/mushi-mushi/docs/mcp-tools.json): name, scope, toolset, hints and input schema of each tool
+
 ## All pages
 
 - [Mushi Mushi: the bug button for apps built with AI](https://kensaur.us/mushi-mushi/docs): The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
@@ -233,6 +240,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Set up Mushi Mushi for a team](https://kensaur.us/mushi-mushi/docs/quickstart/team-setup): A checklist for a small dev team adopting Mushi Mushi, from sign-up to a weekly routine. Each step says what to do, where, and how to check it.
 - [Bug report widget for Vue 3](https://kensaur.us/mushi-mushi/docs/quickstart/vue): Free, open-source bug report widget for Vue 3: install mushi-mushi and register MushiPlugin with your project ID and public API key in main.ts.
 - [Bug report widget for vanilla JavaScript](https://kensaur.us/mushi-mushi/docs/quickstart/web): Free, open-source bug report widget for any website, no framework needed: install mushi-mushi or paste one script tag, then add your project key.
+- [REST API reference](https://kensaur.us/mushi-mushi/docs/reference/rest-api): Every REST route an API key can call, generated from the server code, with the stable OpenAPI contract and what each other route is.
 - [Roadmap](https://kensaur.us/mushi-mushi/docs/roadmap): Where Mushi Mushi is headed. Upcoming SDK platforms, agent-fix safety and console features, updated as work lands.
 - [SDK reference](https://kensaur.us/mushi-mushi/docs/sdks): Bug-reporting SDKs for React, Vue, Svelte, Angular, React Native, Capacitor and Node, installed by npx mushi-mushi, plus preview iOS, Android and Flutter SDKs.
 - [@mushi-mushi/adapters](https://kensaur.us/mushi-mushi/docs/sdks/adapters): Turn Sentry, Datadog, Bugsnag and other monitoring webhooks into Mushi Mushi reports with @mushi-mushi/adapters, in the same queue as user reports.
