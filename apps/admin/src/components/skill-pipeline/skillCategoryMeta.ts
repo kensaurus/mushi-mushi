@@ -142,6 +142,43 @@ const SKILL_CATEGORY_META: Record<string, SkillCategoryMeta> = {
     badgeClass: 'bg-surface-overlay text-fg-secondary',
     accentClass: 'border-l-edge-subtle',
   },
+  // The families below come from the pack's own index (skill-sync reads
+  // docs/SKILLS.md); before that they were all "Other" or a bare prefix.
+  plan: {
+    label: 'Plan',
+    hint: 'Audit first, change only after you approve the plan',
+    Icon: IconNote,
+    badgeClass: 'bg-surface-overlay text-fg-secondary',
+    accentClass: 'border-l-edge-subtle',
+  },
+  housekeep: {
+    label: 'Housekeeping',
+    hint: 'Consolidate or clear one drifted register',
+    Icon: IconStorage,
+    badgeClass: 'bg-surface-overlay text-fg-secondary',
+    accentClass: 'border-l-edge-subtle',
+  },
+  thirdparty: {
+    label: 'Third-party',
+    hint: 'Skills maintained upstream and vendored into the pack',
+    Icon: IconExport,
+    badgeClass: 'bg-surface-overlay text-fg-secondary',
+    accentClass: 'border-l-edge-subtle',
+  },
+  core: {
+    label: 'Core',
+    hint: 'Close everything, burndown, research, handoff',
+    Icon: IconBolt,
+    badgeClass: `${CHIP_TONE.brand}`,
+    accentClass: 'border-l-brand/50',
+  },
+  cursor: {
+    label: 'Cursor IDE',
+    hint: 'Canvas, hooks, rules, PR splitter and CLI helpers for Cursor',
+    Icon: IconTerminal,
+    badgeClass: 'bg-surface-overlay text-fg-secondary',
+    accentClass: 'border-l-edge-subtle',
+  },
   other: {
     label: 'Other',
     hint: 'Uncategorized skills from synced sources',
