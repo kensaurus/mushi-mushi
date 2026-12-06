@@ -58,9 +58,9 @@ describe('shell chrome static contract', () => {
     expect(css).toMatch(/@layer components\s*\{[^}]*\.chrome-top-row\s*\{/)
   })
 
-  it('sidebar micro labels use text-2xs floor', () => {
+  // The word-label class went with the sidebar's mode row (DC2, 2026-12-06); the floor still holds.
+  it('sidebar micro chrome stays above the text-3xs floor', () => {
     const micro = readFileSync(resolve(root, 'components/sidebar/SidebarMicroChrome.ts'), 'utf8')
-    expect(micro).toContain('text-2xs')
     expect(micro).not.toContain('text-3xs')
   })
 
