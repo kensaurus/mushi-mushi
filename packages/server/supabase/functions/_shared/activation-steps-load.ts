@@ -89,8 +89,11 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
   if (outsideFilter) outsideQ = outsideQ.or(outsideFilter)
 
   // A1 by the free check of the account's own site (claimedCheck.ts): the
-  // console's own_check_viewed event, only from Mushi's own project so no
-  // other app's SDK can stamp it. Index product_events_project_name_ts.
+  // console's own_check_viewed event, read only from Mushi's own project so a
+  // customer app's SDK cannot stamp it. It is a measurement signal, not proof:
+  // the console's own ingest key is public, so someone who knows a project id
+  // could send it. It changes only that account's First steps line and the
+  // operator's median, never access. Index product_events_project_name_ts.
   const selfId = selfProjectId()
   const checkViewed = selfId
     ? db
