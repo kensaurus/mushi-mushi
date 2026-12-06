@@ -27,7 +27,7 @@ import { tagLangfuseTrace } from '../_shared/sentry.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
-import { timelineSteps } from '../_shared/bug-guards.ts'
+import { timelineSteps } from '../_shared/repro-timeline.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void

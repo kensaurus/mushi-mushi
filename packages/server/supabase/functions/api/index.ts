@@ -35,7 +35,6 @@ import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
-import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
@@ -803,7 +802,15 @@ forwardToApiMore([
 forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
-registerAnomaliesRoutes(app);
+// Anomalies and metric series (anomalies.ts): served by api-more (api upload budget, release 12,
+// 2026-12-07, to make room for ADR 0129). Every path the group mounts, its sub-routers included.
+forwardToApiMore([
+  '/v1/admin/anomalies',
+  '/v1/admin/anomalies/stats',
+  '/v1/admin/anomalies/detect',
+  '/v1/admin/anomalies/:id',
+  '/v1/admin/metric-series',
+]);
 // Automatic safety stops and kill switches (ADR 0092): safety.ts is served by
 // api-loop (api size budget, 2026-12-02). The stops themselves are read in
 // _shared/safety-stops.ts, which every gated path here still imports.

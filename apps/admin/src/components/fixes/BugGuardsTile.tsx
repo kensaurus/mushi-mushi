@@ -17,7 +17,8 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
   const [policy, setPolicy] = useState<GuardPolicy | null>(null)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
-  if (!projectId || !data) return null
+  // A read that has not landed, or an answer of another shape (an older server): nothing to show.
+  if (!projectId || !data?.coverage) return null
   const c = data.coverage
   const chosen = policy ?? data.policy
   const save = async () => {

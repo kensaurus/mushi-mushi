@@ -28,7 +28,7 @@ import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { codeFenceFor, fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
-import { timelineSteps } from './bug-guards.ts'
+import { timelineSteps } from './repro-timeline.ts'
 
 export interface FixPacketFile {
   path: string

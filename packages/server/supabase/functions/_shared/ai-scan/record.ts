@@ -23,6 +23,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from './settings.ts'
+import { mergedFixOf } from '../bug-guards-ship.ts'
 import { log } from '../logger.ts'
 import {
   AI_RULE_IDS,
@@ -213,8 +214,13 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
     }
     const r = reportFields(f, input)
     if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
-      await db.from('reports').update({ description: r.description, environment: r.environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
-      out.push({ ...base, state: 'open' })
+      // ADR 0129 §4: a fix merged or shipped while the report stayed open: this scan still finds it.
+      const merged = mergedFixOf(prev.custom_metadata)
+      await db.from('reports').update({
+        description: r.description, environment: r.environment, updated_at: nowIso,
+        ...(merged ? { custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: input.origin, commitSha: input.commitSha } } } : {}),
+      }).eq('id', prev.id).eq('status', prev.status)
+      out.push({ ...base, state: merged ? 'merged_still_open' : 'open' })
       continue
     }
     if (prev && prev.status === 'dismissed') {

@@ -36,19 +36,16 @@ import {
   type LiveGuard,
   type ProofGateLike,
 } from './bug-guards.ts'
-import { REGRESSION_WATCH_MS } from './fix-verify.ts'
+import { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
 import { log as rootLog } from './logger.ts'
 import { parsePullRequestUrl } from './pr-substance.ts'
 import { releaseFlagOn } from './rollout.ts'
 
 const log = rootLog.child('bug-guards')
 
-export const BUG_GUARD_FLAGS = {
-  registry: 'bug_guard_registry',
-  prCheck: 'pr_check_bug_guards',
-  qualityGate: 'fix_guard_gate',
-  recurrence: 'guard_recurrence_link',
-} as const
+export { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
+export { recordRecurrence } from './bug-guards-recurrence.ts'
+import { recordRecurrence } from './bug-guards-recurrence.ts'
 
 /** The most live guards Mushi check reads for one repository. */
 export const MAX_LIVE_GUARDS = 500
@@ -103,6 +100,77 @@ export async function recordGuardsForShippedFix(db: SupabaseClient, attempt: Shi
     log.warn('Recording bug guards failed', { attemptId: attempt.id, err: String(err) })
     return 0
   }
+}
+
+/** How far back the fix-verifier tick looks for shipped fixes that have no guard yet. */
+export const GUARD_SWEEP_LOOKBACK_MS = 24 * 60 * 60_000
+/** The most shipped fixes one tick reads. */
+export const GUARD_SWEEP_MAX = 100
+
+/**
+ * fix-verifier's tick (ADR 0129 §1): the fixes shipped in the last day that have no guard yet get the
+ * guards their proof names. One bounded read per tick, inside a tick that already runs (no new cron),
+ * and every merge path is covered (the GitHub webhook, a console merge, ci-sync, a release ship), so
+ * the api function carries none of this code. Never throws.
+ */
+export async function recordShippedGuards(db: SupabaseClient, now = new Date()): Promise<{ checked: number; recorded: number }> {
+  const out = { checked: 0, recorded: 0 }
+  try {
+    const since = new Date(now.getTime() - GUARD_SWEEP_LOOKBACK_MS).toISOString()
+    const { data, error } = await db
+      .from('fix_attempts')
+      .select('id, project_id, report_id, pr_url')
+      .gte('shipped_at', since)
+      .not('report_id', 'is', null)
+      .order('shipped_at', { ascending: false })
+      .limit(GUARD_SWEEP_MAX)
+    if (error || !data || data.length === 0) return out
+    const attempts = data as ShippedAttempt[]
+    const { data: done } = await db.from('bug_guards').select('fix_attempt_id').in('fix_attempt_id', attempts.map((a) => a.id))
+    const have = new Set(((done ?? []) as Array<{ fix_attempt_id: string | null }>).map((g) => g.fix_attempt_id))
+    for (const a of attempts) {
+      if (have.has(a.id)) continue
+      out.checked++
+      out.recorded += await recordGuardsForShippedFix(db, a)
+    }
+  } catch (err) {
+    log.warn('The bug guard sweep failed', { err: String(err) })
+  }
+  return out
+}
+
+/** Sources whose reopen is deterministic: the same Sentry issue or CloudWatch alarm fired again. */
+const DETERMINISTIC_REOPEN_SOURCES = ['sentry', 'cloudwatch']
+
+/**
+ * fix-verifier's tick (ADR 0129 §4): the reports a Sentry issue or a CloudWatch alarm reopened in the
+ * last day (sentry-ingest / cloudwatch-ingest set status `reopened` and `regressed_at`) are recorded as
+ * recurrences: their guards turn lax_suspect and their shipped fix gets a `recurred_after_watch` row.
+ * Idempotent (only active guards change; one row per fix and signal), one bounded read per tick, and the
+ * ingest paths carry none of it. Never throws.
+ */
+export async function recordRecentRecurrences(db: SupabaseClient, now = new Date()): Promise<{ reports: number; lax: number; regressions: number }> {
+  const out = { reports: 0, lax: 0, regressions: 0 }
+  try {
+    const since = new Date(now.getTime() - GUARD_SWEEP_LOOKBACK_MS).toISOString()
+    const { data, error } = await db
+      .from('reports')
+      .select('id, project_id, source')
+      .eq('status', 'reopened')
+      .in('source', DETERMINISTIC_REOPEN_SOURCES)
+      .gte('regressed_at', since)
+      .limit(GUARD_SWEEP_MAX)
+    if (error || !data) return out
+    for (const r of data as Array<{ id: string; project_id: string; source: string }>) {
+      out.reports++
+      const res = await recordRecurrence(db, { projectId: r.project_id, reportId: r.id, signal: r.source, now })
+      out.lax += res.laxGuards
+      if (res.regression) out.regressions++
+    }
+  } catch (err) {
+    log.warn('The recurrence sweep failed', { err: String(err) })
+  }
+  return out
 }
 
 function repoOfPr(prUrl: string | null | undefined): string | null {
@@ -218,64 +286,6 @@ export async function retireGuard(
     return 0
   }
   return (data ?? []).length
-}
-
-/**
- * A report closed as fixed came back by a deterministic signal (Sentry, CloudWatch, a matching
- * error fingerprint). Its live guards turn lax_suspect: the bug returned while the test still
- * existed. Past the 72 h watch, its newest shipped fix gets one `recurred_after_watch` row
- * (inside the watch, fix-verifier's report_reopened signal already covers it). Never throws.
- */
-export async function recordRecurrence(
-  db: SupabaseClient,
-  input: { projectId: string; reportId: string; signal: string; now?: Date },
-): Promise<{ laxGuards: number; regression: boolean }> {
-  const out = { laxGuards: 0, regression: false }
-  try {
-    if (!(await releaseFlagOn(db, input.projectId, BUG_GUARD_FLAGS.recurrence))) return out
-    const now = input.now ?? new Date()
-    const iso = now.toISOString()
-    const { data: lax, error: laxErr } = await db
-      .from('bug_guards')
-      .update({ state: 'lax_suspect', lax_at: iso, updated_at: iso })
-      .eq('project_id', input.projectId)
-      .eq('report_id', input.reportId)
-      .eq('state', 'active')
-      .select('id')
-    if (laxErr && !isMissingRelation(laxErr)) log.warn('Marking guards lax failed', { reportId: input.reportId, err: laxErr.message })
-    out.laxGuards = (lax ?? []).length
-
-    const { data: gates } = await db
-      .from('fix_merge_gates')
-      .select('fix_attempt_id, merge_sha, merged_at')
-      .eq('report_id', input.reportId)
-      .not('merge_sha', 'is', null)
-      .order('merged_at', { ascending: false })
-      .limit(1)
-    const g = ((gates ?? []) as Array<{ fix_attempt_id: string; merge_sha: string; merged_at: string | null }>)[0]
-    if (!g || !g.merged_at) return out
-    if (now.getTime() - Date.parse(g.merged_at) < REGRESSION_WATCH_MS) return out
-    const { error: regErr } = await db.from('fix_regressions').upsert(
-      {
-        fix_attempt_id: g.fix_attempt_id,
-        project_id: input.projectId,
-        merge_sha: g.merge_sha,
-        signal: 'recurred_after_watch',
-        detail: `The bug came back after its fix shipped (${input.signal})${out.laxGuards > 0 ? `, while ${out.laxGuards} ${out.laxGuards === 1 ? 'guard' : 'guards'} still existed: ${out.laxGuards === 1 ? 'it looks' : 'they look'} too lax` : ''}.`,
-        evidence: { signal: input.signal, laxGuards: out.laxGuards, reportId: input.reportId },
-        revert_state: 'off',
-      },
-      { onConflict: 'fix_attempt_id,signal', ignoreDuplicates: true },
-    )
-    if (regErr) {
-      if (!isMissingRelation(regErr)) log.warn('Recording a recurrence failed', { reportId: input.reportId, err: regErr.message })
-      return out
-    }
-    out.regression = true
-  } catch (err) {
-    log.warn('Recurrence linking failed', { reportId: input.reportId, err: String(err) })
-  }
-  return out
 }
 
 /**

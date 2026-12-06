@@ -10,6 +10,7 @@ import type { getServiceClient } from '../db.ts'
 import { advisorRemediationUrl, severityRank, type SecSeverity } from './check.ts'
 import { laterActive, laterOf, type SecLater } from './later.ts'
 import { driftRemoveOf } from './drift.ts'
+import { mergedFixOf } from '../bug-guards-ship.ts'
 
 export { laterActive, laterOf, type SecLater }
 
@@ -58,6 +59,8 @@ export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata' 
   if (r.status === 'fixing' || r.status === 'in_progress') return 'fixing'
   if (r.status === 'dismissed') return r.closed_reason === 'working_as_intended' ? 'accepted' : 'dismissed'
   if (r.status === 'verified' || r.status === 'resolved') return 'closed'
+  // ADR 0129 §4: a fix merged or shipped while the finding stayed open reads as merged, as `fixed` did.
+  if (mergedFixOf(r.custom_metadata)) return meta.security_check?.live === 'still_open' ? 'merged_not_live' : 'merged_retest_pending'
   if (laterActive(laterOf(r.custom_metadata), now)) return 'later'
   return inFlight ? 'fixing' : 'open'
 }

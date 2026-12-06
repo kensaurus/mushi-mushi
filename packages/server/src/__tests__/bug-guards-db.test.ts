@@ -18,7 +18,9 @@ import {
   linkFingerprint,
   loadLiveGuards,
   recordGuardsForShippedFix,
+  recordRecentRecurrences,
   recordRecurrence,
+  recordShippedGuards,
   retireGuard,
 } from '../../supabase/functions/_shared/bug-guards-db.ts'
 
@@ -174,5 +176,30 @@ describe('guardCheckFor and guardSummary', () => {
     })
     const s = await guardSummary(db as never, P, 90, new Date('2026-12-07T00:00:00Z'))
     expect(s.coverage).toMatchObject({ shipped: 2, guarded: 1, byAssertion: 1, unguarded: 1 })
+  })
+})
+
+describe("fix-verifier's sweeps (every merge path, no api code)", () => {
+  it('recordShippedGuards: a fix shipped today with no guard gets its guards, once', async () => {
+    const db = seed({ fix_attempts: [{ id: A, project_id: P, report_id: R, shipped_at: '2026-12-06T23:00:00Z' }, { id: 'old', project_id: P, report_id: 'rep-old', shipped_at: '2026-11-01T00:00:00Z' }] })
+    const now = new Date('2026-12-07T01:00:00Z')
+    expect(await recordShippedGuards(db as never, now)).toEqual({ checked: 1, recorded: 1 })
+    expect(await recordShippedGuards(db as never, now)).toEqual({ checked: 0, recorded: 0 })
+    expect(db.table('bug_guards')).toHaveLength(1)
+  })
+
+  it('recordRecentRecurrences: a Sentry reopen marks the guard lax; a widget report is never read', async () => {
+    const live = { id: 'g1', project_id: P, report_id: R, repo: 'acme/web', test_path: 'src/draft.test.ts', test_name: '', state: 'active', reason_checked: true, source: 'ci_verify', proof_head_sha: 'bbbbbbb2' }
+    const db = seed({
+      bug_guards: [live, { ...live, id: 'g2', report_id: 'rep-w' }],
+      reports: [
+        { id: R, project_id: P, source: 'sentry', status: 'reopened', regressed_at: '2026-12-06T22:00:00Z' },
+        { id: 'rep-w', project_id: P, source: 'widget', status: 'reopened', regressed_at: '2026-12-06T22:00:00Z' },
+      ],
+    })
+    const res = await recordRecentRecurrences(db as never, new Date('2026-12-07T00:00:00Z'))
+    expect(res).toEqual({ reports: 1, lax: 1, regressions: 1 })
+    expect(db.table('bug_guards').map((g) => g.state)).toEqual(['lax_suspect', 'active'])
+    expect(db.table('fix_regressions')[0]).toMatchObject({ signal: 'recurred_after_watch', evidence: expect.objectContaining({ signal: 'sentry' }) })
   })
 })

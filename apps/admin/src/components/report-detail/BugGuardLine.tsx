@@ -15,7 +15,7 @@ export function BugGuardLine({ projectId, reportId }: { projectId: string | null
   const toast = useToast()
   const [retiring, setRetiring] = useState<string | null>(null)
   const [reason, setReason] = useState('')
-  if (!projectId || !data || data.guards.length === 0) return null
+  if (!projectId || !Array.isArray(data?.guards) || data.guards.length === 0) return null
   const retire = async (guardId: string) => {
     const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/guards/${guardId}/retire`, { method: 'POST', body: JSON.stringify({ reason, featureRemoved: true }) })
     if (!res.ok) {

@@ -26,7 +26,6 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
-import { recordRecurrence } from './bug-guards-db.ts';
 import { applyReportStatusTransition } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { reopenSentryLinks } from './sentry-resolve-back.ts';
@@ -408,8 +407,6 @@ export async function ingestSentryError(
         await reopenSentryLinks(db, projectId, linked.reportId, { inSentry: false }).catch((e: unknown) =>
           log.error('Reopening Sentry links failed', { reportId: linked.reportId, err: String(e) }),
         );
-        // ADR 0129 §4: the same Sentry issue firing again is a deterministic recurrence of the fixed bug.
-        await recordRecurrence(db as never, { projectId, reportId: linked.reportId, signal: 'sentry' });
         log.info('Sentry alert reopened a fixed report', {
           reportId: linked.reportId,
           sentryIssueId,

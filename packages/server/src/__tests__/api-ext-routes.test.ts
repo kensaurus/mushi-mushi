@@ -106,6 +106,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0129: bug guards (coverage, a report's guards, retire one, the guard policy).
   { file: 'bug-guards', register: 'registerBugGuardRoutes', count: 4 },
+  // Release 12 (2026-12-07): api within 21 KB of its budget; anomalies and metric series (sub-routers
+  // are forwarded path by path in api/index.ts; this count is the group's parent.get paths).
+  { file: 'anomalies', register: 'registerAnomaliesRoutes', count: 1 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   // ADR 0109: reading a Cursor key's usage meter on or off.

@@ -4,7 +4,7 @@
  */
 
 export type GuardPolicy = 'off' | 'warn' | 'require'
-export type GuardState = 'active' | 'lax_suspect' | 'retired'
+type GuardState = 'active' | 'lax_suspect' | 'retired'
 
 export interface GuardCoverage {
   shipped: number

@@ -49,6 +49,9 @@ describe('provenTests: a guard is never inferred', () => {
   })
 
   it('is null without a passing fail_to_pass gate, or with no test named', () => {
+    // A gate that ran and failed still lists its tests: those tests prove nothing (passes without the fix).
+    expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [{ id: 'fail_to_pass', status: 'fail', evidence: { verdict: 'passes_without_fix', tests: ['src/a.test.ts'] } }] }])).toBeNull()
+    expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [{ id: 'fail_to_pass', status: 'pending', evidence: { tests: ['src/a.test.ts'] } }] }])).toBeNull()
     expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [{ id: 'fail_to_pass', status: 'fail', evidence: { verdict: 'no_test', tests: [] } }] }])).toBeNull()
     expect(provenTests([{ head_sha: 'aaaaaaa1', gates: [proofGate([])] }])).toBeNull()
     expect(provenTests([{ head_sha: 'aaaaaaa1', gates: 'not an array' }])).toBeNull()

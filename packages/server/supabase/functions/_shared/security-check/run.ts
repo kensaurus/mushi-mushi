@@ -64,6 +64,7 @@ import {
   type StoragePolicyRow,
 } from './check.ts'
 import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, readAuthSettings, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
+import { mergedFixOf } from '../bug-guards-ship.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -789,8 +790,15 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const r = reportForSecFinding(f)
     if (prev && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
       // Fresh evidence and severity on the open report.
-      await db.from('reports').update({ severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
-      summaryFindings.push({ ...base, reportId: prev.id, state: 'open' })
+      // ADR 0129 §4: a fix merged or shipped while the report stayed open (it never says "fixed" over this
+      // scan): the live project still shows it, so it reads "merged, still open", as a fixed report did before.
+      const merged = mergedFixOf(prev.custom_metadata)
+      await db.from('reports').update({
+        severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso,
+        ...(merged ? { custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } } } : {}),
+      }).eq('id', prev.id).eq('status', prev.status)
+      if (merged) mergedStillOpen++
+      summaryFindings.push({ ...base, reportId: prev.id, state: merged ? 'merged_still_open' : 'open' })
       continue
     }
     // An advisor lint accepted for named targets that now names more: its report was dismissed by
