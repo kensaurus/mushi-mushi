@@ -15,11 +15,18 @@
  * refresh, which re-checks any icon older than ICON_FORCE_MIN_MS (owner,
  * 2026-11-17: lets-talk shipped a new App Store icon and the console kept
  * the old one for a week).
+ *
+ * The same lookups read each store's title into `projects.store_names`
+ * (owner, 2026-12-06, ADR 0126). A project with `name_follows_store` on is
+ * renamed to the short form of a title that changed; the first title seen
+ * is only recorded. Off by default: Mushi never renames an app on its own.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
 import { parseItunesLookup, parsePlayListing, type ProbeFetcher } from './radar/public-probes.ts'
+import { STORE_NAME_ACTOR, updateProjectNaming } from './project-naming.ts'
+import { followedStoreName, mergeStoreNames, readStoreNames, type StoreNames } from './store-name.ts'
 
 const log = rootLog.child('app-icon')
 
@@ -72,14 +79,22 @@ export function storeIdsFromSnapshots(rows: ReadonlyArray<{ kind: string; snapsh
 export const APP_STORE_STOREFRONTS = ['us', 'jp', ''] as const
 
 /**
- * The first store icon found: App Store ids first, then Play packages.
- * `complete` is false when a store could not be read (network error or a
- * 5xx/429), so "no icon" is not yet an answer.
+ * The first store icon found (App Store ids first, then Play packages), and
+ * each store's title as read in the same lookups (_shared/store-name.ts).
+ * Play is read even when the App Store gave the icon: its title is the
+ * canonical name, so an app with both stores costs one Play read a day.
+ * `complete` is about the icon only: false when no icon was found and a
+ * store could not be read (network error or a 5xx/429), so "no icon" is
+ * not yet an answer. A store missing from `names` was not read; its last
+ * title stays as it was.
  */
-export async function resolveStoreIcon(ids: StoreIds, fetcher: ProbeFetcher): Promise<{ icon: ResolvedIcon | null; complete: boolean }> {
+export async function resolveStoreListings(ids: StoreIds, fetcher: ProbeFetcher): Promise<{ icon: ResolvedIcon | null; complete: boolean; names: StoreNames }> {
   let complete = true
+  let appStoreIcon: ResolvedIcon | null = null
+  let playIcon: ResolvedIcon | null = null
+  const names: StoreNames = {}
   const transient = (status: number) => status === 429 || status >= 500
-  for (const id of ids.appleIds) {
+  appStore: for (const id of ids.appleIds) {
     // A lookup without `country` answers from a stale cache: on 2026-11-18 it still gave
     // lets-talk 1.3.2 and its old icon while the us and jp storefronts gave 1.4.0. Ask a
     // storefront first; the bare lookup is the last try for an app sold elsewhere.
@@ -87,8 +102,14 @@ export async function resolveStoreIcon(ids: StoreIds, fetcher: ProbeFetcher): Pr
       try {
         const res = await fetcher(`https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}${storefront ? `&country=${storefront}` : ''}`)
         if (transient(res.status)) complete = false
-        const url = res.status === 200 ? parseItunesLookup(res.text)?.iconUrl : null
-        if (isStoreIconUrl(url)) return { icon: { url, source: 'app_store' }, complete: true }
+        const listing = res.status === 200 ? parseItunesLookup(res.text) : null
+        // The storefront is kept with the title: a jp answer on a day us was down is another listing, not a rename.
+        if (listing && !names.app_store) names.app_store = { id, storefront, title: listing.name }
+        const iconUrl = listing?.iconUrl
+        if (isStoreIconUrl(iconUrl)) {
+          appStoreIcon = { url: iconUrl, source: 'app_store' }
+          break appStore
+        }
       } catch (err) {
         complete = false
         log.warn('App Store lookup failed', { appleId: id, storefront, err: String(err).slice(0, 160) })
@@ -99,14 +120,20 @@ export async function resolveStoreIcon(ids: StoreIds, fetcher: ProbeFetcher): Pr
     try {
       const res = await fetcher(`https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}&hl=en`)
       if (transient(res.status)) complete = false
-      const url = res.status === 200 ? parsePlayListing(res.text)?.iconUrl : null
-      if (isStoreIconUrl(url)) return { icon: { url, source: 'google_play' }, complete: true }
+      const listing = res.status === 200 ? parsePlayListing(res.text) : null
+      if (listing && !names.google_play) names.google_play = { id: pkg, title: listing.name }
+      const iconUrl = listing?.iconUrl
+      if (isStoreIconUrl(iconUrl)) {
+        playIcon = { url: iconUrl, source: 'google_play' }
+        break
+      }
     } catch (err) {
       complete = false
       log.warn('Google Play listing read failed', { package: pkg, err: String(err).slice(0, 160) })
     }
   }
-  return { icon: null, complete }
+  const icon = appStoreIcon ?? playIcon
+  return { icon, complete: icon ? true : complete, names }
 }
 
 /**
@@ -125,44 +152,81 @@ export function iconsDue(
 }
 
 /**
- * Look up and store the icon of each project in `projectIds`. Never throws:
- * an icon is cosmetic, so a failure is logged and the project keeps its old
- * value. icon_checked_at is stamped only when every store read for it
- * finished, so one outage does not hide an icon for a day. Returns the icon
- * now stored for each project it saved (null: no icon), so a forced refresh
- * can show it in the same response.
+ * Look up and store the icon and store titles of each project in
+ * `projectIds`, and rename a project that follows its store when a title
+ * changed. Never throws: an icon is cosmetic, so a failure is logged and the
+ * project keeps its old value. icon_checked_at is stamped only when every
+ * store read for it finished, so one outage does not hide an icon for a day.
+ * Returns the icon now stored for each project it saved (null: no icon), so
+ * a forced refresh can show it in the same response.
  */
 export async function refreshAppIcons(db: SupabaseClient, projectIds: readonly string[], fetcher: ProbeFetcher, now: Date): Promise<Map<string, string | null>> {
   const saved = new Map<string, string | null>()
   if (projectIds.length === 0) return saved
-  const { data, error } = await db
-    .from('connector_snapshots')
-    .select('project_id, kind, snapshot')
-    .in('project_id', projectIds as string[])
-    .eq('is_current', true)
-    .in('kind', ['app_store_connect', 'play_console'])
-  if (error) {
-    log.warn('connector snapshots unreadable; icons not refreshed', { err: error.message })
+  const [snapshots, projects] = await Promise.all([
+    db
+      .from('connector_snapshots')
+      .select('project_id, kind, snapshot')
+      .in('project_id', projectIds as string[])
+      .eq('is_current', true)
+      .in('kind', ['app_store_connect', 'play_console']),
+    db.from('projects').select('id, name, store_names, name_follows_store').in('id', projectIds as string[]),
+  ])
+  if (snapshots.error) {
+    log.warn('connector snapshots unreadable; icons not refreshed', { err: snapshots.error.message })
     return saved
   }
+  // Without the stored titles a change cannot be told from a first sighting: icons only.
+  if (projects.error) log.warn('project names unreadable; store names not refreshed', { err: projects.error.message })
   const byProject = new Map<string, Array<{ kind: string; snapshot: unknown }>>()
-  for (const row of (data ?? []) as Array<{ project_id: string; kind: string; snapshot: unknown }>) {
+  for (const row of (snapshots.data ?? []) as Array<{ project_id: string; kind: string; snapshot: unknown }>) {
     const list = byProject.get(row.project_id) ?? []
     list.push(row)
     byProject.set(row.project_id, list)
   }
+  const projectById = new Map<string, { name: string | null; store_names: unknown; name_follows_store: boolean | null }>()
+  for (const p of (projects.error ? [] : projects.data ?? []) as Array<{ id: string; name: string | null; store_names: unknown; name_follows_store: boolean | null }>) {
+    projectById.set(p.id, p)
+  }
   for (const projectId of projectIds) {
     const ids = storeIdsFromSnapshots(byProject.get(projectId) ?? [])
-    const { icon, complete } = await resolveStoreIcon(ids, fetcher)
-    // A store was unreachable and nothing was found: ask again next time.
-    if (!icon && !complete) continue
-    // No store ids, or no icon in any listing: record the check, keep no URL.
-    const patch = icon
-      ? { icon_url: icon.url, icon_source: icon.source, icon_checked_at: now.toISOString() }
-      : { icon_url: null, icon_source: null, icon_checked_at: now.toISOString() }
+    const { icon, complete, names } = await resolveStoreListings(ids, fetcher)
+    const patch: Record<string, unknown> = {}
+    // A store was unreachable and no icon was found: ask again next time.
+    // Otherwise record the check; no store ids, or no icon in any listing, keeps no URL.
+    if (icon || complete) {
+      Object.assign(patch, icon
+        ? { icon_url: icon.url, icon_source: icon.source, icon_checked_at: now.toISOString() }
+        : { icon_url: null, icon_source: null, icon_checked_at: now.toISOString() })
+    }
+    const project = projectById.get(projectId)
+    if (project) {
+      const update = mergeStoreNames(readStoreNames(project.store_names), names)
+      const follow = followedStoreName(project.name, project.name_follows_store === true, update)
+      let renamed = true
+      if (follow) {
+        const { error } = await updateProjectNaming(db, {
+          projectId,
+          previous: { name: project.name, nameFollowsStore: true },
+          change: { name: follow.name },
+          actorId: STORE_NAME_ACTOR.id,
+          actorContext: STORE_NAME_ACTOR.context,
+          store: { source: follow.source, title: follow.title },
+        })
+        if (error) {
+          renamed = false
+          log.warn('store name not followed', { projectId, err: error.message })
+        } else {
+          log.info('project renamed to follow its store', { projectId, store: follow.source })
+        }
+      }
+      // A failed rename keeps the old titles, so the change is seen again next time.
+      if (update.dirty && renamed) patch.store_names = update.names
+    }
+    if (Object.keys(patch).length === 0) continue
     const { error: upErr } = await db.from('projects').update(patch).eq('id', projectId)
     if (upErr) log.warn('icon not saved', { projectId, err: upErr.message })
-    else saved.set(projectId, patch.icon_url)
+    else if ('icon_url' in patch) saved.set(projectId, patch.icon_url as string | null)
   }
   return saved
 }
