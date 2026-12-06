@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import {
   CHECK_NEXT,
+  checkClaim,
   checkRows,
   checkTally,
   cleanLine,
@@ -104,6 +105,15 @@ describe('prompts for an AI builder', () => {
     expect(CHECK_NEXT.primary.href).toBe('/quickstart/lovable-bolt?src=check-result')
     expect(CHECK_NEXT.secondary.label).toBe('I use Cursor or Claude Code')
     expect(JSON.stringify(CHECK_NEXT)).not.toMatch(/install/i)
+  })
+
+  it('offers to keep watching the site: sign-up carries the report and says what is kept', () => {
+    const claim = checkClaim(ID)
+    expect(claim.href).toBe(`https://mushi.kensaur.us/signup?src=check-result&check=${ID}`)
+    expect(claim.ctaId).toBe('check_next_claim')
+    // D5: what is stored and for how long, in the line under the button.
+    expect(claim.privacy).toContain('deleted 90 days after the check')
+    expect(claim.privacy).toContain('only what any visitor of your site can see')
   })
 })
 
