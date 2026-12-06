@@ -48,3 +48,12 @@ describe('console diagnosis events', () => {
     expect(HABIT_EVENTS).not.toContain('diagnosis_viewed');
   });
 });
+
+describe('starting point (ADR 0128)', () => {
+  // The console emits it from the first-run question and from Change; Growth's change rate reads it.
+  it('starting_point_chosen is a console event that requires goal, from and suggested', () => {
+    expect(isValidEventName('starting_point_chosen')).toBe(true);
+    expect(MUSHI_EVENTS.starting_point_chosen.surface).toBe('console');
+    expect(MUSHI_EVENTS.starting_point_chosen.required).toEqual(['goal', 'from', 'suggested']);
+  });
+});

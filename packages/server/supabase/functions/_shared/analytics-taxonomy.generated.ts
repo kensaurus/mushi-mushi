@@ -126,6 +126,14 @@ export const MUSHI_EVENTS = {
       "surface"
     ]
   },
+  "starting_point_chosen": {
+    "surface": "console",
+    "required": [
+      "goal",
+      "from",
+      "suggested"
+    ]
+  },
   "project_created": {
     "surface": "server",
     "required": [
