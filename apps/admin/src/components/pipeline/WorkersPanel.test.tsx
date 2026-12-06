@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { laneTaking, moveWholeQueue, myLanesFor, putQueue, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, moveWholeQueue, myLanesFor, putQueue, queueStartLine, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -576,6 +576,7 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
     { kind: 'machine_not_ready', severity: 'danger', label: 'Lane cannot start', title: 'glot on alienware could not start' },
     { kind: 'lanes_waiting', severity: 'danger', label: 'Waiting for an agent space', title: '6 lanes on alienware have waited 3 h for an agent space' },
     { kind: 'gh_signed_out', severity: 'danger', label: 'GitHub sign-in', title: 'gh is not signed in on alienware', actions: [{ kind: 'copy_command', label: 'Sign in on the machine', command: 'gh auth login' }] },
+    { kind: 'capture_browser_missing', severity: 'danger', label: "Can't capture: browser missing", title: "Can't capture on alienware: browser missing", actions: [{ kind: 'copy_command', label: 'Install the browser', command: 'npx --yes --package @mushi-mushi/ux playwright install chromium-headless-shell' }] },
     { kind: 'machine_waiting', severity: 'warn', label: 'Machine waiting', title: 'alienware has taken nothing new for 20 min' },
     { kind: 'machine_busy', severity: 'warn', label: 'Machine overloaded', title: 'alienware is overloaded: load 37 on 16 cores' },
     {
@@ -1152,5 +1153,26 @@ describe('Who pays on a worker with several Cursor accounts (ADR 0109)', () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('worker-host-h1-who-pays-save')).toBeNull()
     expect(q('worker-host-h1-who-pays')!.textContent).toContain("Only the machine's owner changes the order and limits.")
+  })
+})
+
+describe('when a waiting queue starts (a lane is not dead between its checks)', () => {
+  it('an idle lane that takes reports says it starts at its next check, and when the machine last checked in', () => {
+    const data = fixture()
+    const lane = { ...data.lanes[0]!, active: [] }
+    const host0 = data.hosts[0]!
+    expect(queueStartLine(lane, host0, NOW)).toBe(
+      'It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in 1 min ago.',
+    )
+  })
+
+  it('says nothing while a run is going, or when the lane is not taking reports', () => {
+    const data = fixture()
+    const host0 = data.hosts[0]!
+    expect(queueStartLine(data.lanes[0]!, host0, NOW)).toBeNull()
+    const idle = { ...data.lanes[0]!, active: [] }
+    expect(queueStartLine({ ...idle, config: { ...idle.config, paused: true } }, host0, NOW)).toBeNull()
+    expect(queueStartLine(idle, { ...host0, online: false }, NOW)).toBeNull()
+    expect(queueStartLine({ ...idle, queue: [] }, host0, NOW)).toBeNull()
   })
 })

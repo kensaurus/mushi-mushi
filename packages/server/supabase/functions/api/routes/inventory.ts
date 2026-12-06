@@ -1833,7 +1833,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
           .maybeSingle(),
         db
           .from('qa_stories')
-          .select('*', { count: 'exact', head: true })
+          .select('id', { count: 'exact', head: true })
           .eq('project_id', projectId)
           // Match the map-runs meter: count TDD-engine generations
           // ('test_gen_from_story' + 'pdca'), not the non-existent 'tdd'.

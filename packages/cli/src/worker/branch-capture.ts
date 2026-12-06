@@ -26,6 +26,7 @@ import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import { prepareTarget, type Sandbox } from './sandbox.js'
 import type { BranchCaptureTarget } from './capture-protocol.js'
+import { browsersDirFor } from './capture-browser.js'
 
 /** @internal Exported for tests. The app's loopback port inside the sandbox (its own network: no clash with this computer's). */
 export const BRANCH_SERVE_PORT = 43117
@@ -134,7 +135,7 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
   const run = opts.run ?? runProc
   const base = opts.env ?? process.env
   const git = (args: string[]) => run('git', args, { cwd: opts.repoDir, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal })
-  const browsers = opts.browsersDir === undefined ? defaultBrowsersDir(base) : opts.browsersDir
+  const browsers = opts.browsersDir === undefined ? browsersDirFor(base) : opts.browsersDir
   const workRoot = join(homedir(), '.cache', 'mushi', 'work', `branch-${t.runId}`)
   const combined = mkdtempSync(join(tmpdir(), 'mushi-branch-capture-'))
   const trees: string[] = []
@@ -190,12 +191,4 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
     rmSync(workRoot, { recursive: true, force: true })
     rmSync(combined, { recursive: true, force: true })
   }
-}
-
-/** Playwright's browsers folder on this computer, or null (the capture then installs its own, slower). */
-function defaultBrowsersDir(env: NodeJS.ProcessEnv): string | null {
-  const set = env.PLAYWRIGHT_BROWSERS_PATH?.trim()
-  if (set && set !== '0' && existsSync(set)) return set
-  const d = join(homedir(), '.cache', 'ms-playwright')
-  return existsSync(d) ? d : null
 }

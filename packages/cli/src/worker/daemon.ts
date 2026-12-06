@@ -69,6 +69,7 @@ import { runBranchCaptureClaim } from './branch-capture.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
 import { createAccountRouter, type AccountRouter, type Choice, type Pool } from './cursor-accounts.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
+import { BROWSER_INSTALL_COMMAND, captureBrowserCheck, type CaptureBrowserCheck } from './capture-browser.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
 import {
   cleanLine,
@@ -183,6 +184,8 @@ export interface DaemonDeps {
   webCapture?: (t: WebCaptureTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Scores a fix's screens on its branch in the sandbox (ADR 0112). Only with the bubblewrap sandbox: the branch is AI-written code. */
   branchCapture?: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** The browser web and branch captures need (capture-browser.ts), read each heartbeat: the console says when it is missing. */
+  browserCheck?: () => CaptureBrowserCheck
   /** Where agents and repo code run (ADR 0087). Without one no run starts: each fails at once as the machine's. */
   sandbox?: Sandbox
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
@@ -475,10 +478,23 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           : {}),
         ...(c?.claude ? { claude: { result: c.claude.result, ageSec: age(c.claude.at), detail: cleanLine(c.claude.detail) ?? '' } } : {}),
         ...(c?.gh ? { gh: { result: c.gh.result, ageSec: age(c.gh.at), detail: cleanLine(c.gh.detail) ?? '' } } : {}),
+        // Web and fix-branch Screens captures need Playwright's Chromium on this machine (2026-12-05, overseas-ci).
+        ...browserReport(),
         ...(notReady.length ? { notReady } : {}),
       },
       // Which lane holds each agent space, and in which stage.
       slots: lanes.flatMap((l) => [...l.tracks.values()].map((t) => slotStatus(l.local.name, t, now))),
+    }
+  }
+
+  /** The capture browser check for the heartbeat; a check that throws sends nothing (missing is not failing). */
+  function browserReport(): { browser?: CaptureBrowserCheck } {
+    if (!deps.browserCheck) return {}
+    try {
+      const b = deps.browserCheck()
+      return { browser: { result: b.result, detail: cleanLine(b.detail) ?? '' } }
+    } catch {
+      return {}
     }
   }
 
@@ -1303,6 +1319,9 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   // Screens captures (ADR 0079): only with adb and an emulator this machine can start. Paths only, never a command line.
   const capture = findCaptureSetup(cfg.capture)
   process.stdout.write(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
+  // Web and fix-branch captures fail at once without Playwright's Chromium: say so at start, with the fix.
+  const browser = captureBrowserCheck()
+  if (browser.result === 'missing') process.stdout.write(`worker: web and fix-branch Screens captures will fail: ${browser.detail}. Install it as this user: ${BROWSER_INSTALL_COMMAND}\n`)
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
@@ -1375,6 +1394,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
     // A website's signed-in pages (ADR 0110) need the same mushi-ux a first-time user test does.
     webCapture: (t, o) => runWebCaptureClaim(t, { ...o, apiKey: key, endpoint }),
+    browserCheck: () => captureBrowserCheck(),
     // A fix's branch screens (ADR 0112): only inside bubblewrap, where the branch's code meets no secret.
     ...(sandbox?.state === 'bwrap' ? { branchCapture: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => runBranchCaptureClaim(t, { ...o, apiKey: key, endpoint, sandbox }) } : {}),
     ...(capture.ok

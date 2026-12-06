@@ -30,6 +30,7 @@ const KIND_LABEL: Record<string, string> = {
   lanes_waiting: 'Waiting for an agent space',
   account_check: 'Cursor account',
   gh_signed_out: 'GitHub sign-in',
+  capture_browser_missing: "Can't capture: browser missing",
   machine_waiting: 'Machine waiting',
   machine_busy: 'Machine overloaded',
   hook_failures: 'Git hooks failing',

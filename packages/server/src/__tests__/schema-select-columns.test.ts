@@ -350,6 +350,25 @@ describe('select parser', () => {
   })
 })
 
+/**
+ * Tables a select reads that are not in the snapshot, each with why that is fine (or why it
+ * is a known bug left for its own fix). Any other table outside the snapshot fails: until
+ * 2026-12-05 they were only logged, and a count from a table that does not exist (`fixes`
+ * in sync.ts, select('*') so no column to check) made GET /v1/sync/stats answer 500 every time.
+ */
+const OUTSIDE_SNAPSHOT: Record<string, string> = {
+  // information_schema.columns (the snapshot source) does not list materialized views.
+  intelligence_benchmarks_mv: 'materialized view',
+  qa_platform_rollup_24h: 'materialized view',
+  qa_story_coverage_24h: 'materialized view',
+  // Read with a client on the kensaurus-shared database, not this one (kensaurus-spine/price.ts).
+  kensaurus_model_prices: 'kensaurus-shared database',
+  // fine-tune.ts labelled_judge_only reads a table that does not exist; judge agreement lives in
+  // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
+  // the URL: it needs a project filter and a join or RPC, not a rename.
+  judge_results: 'missing table; labelled_judge_only needs a designed read',
+}
+
 describe('Edge Function selects name columns that exist', () => {
   it('every literal select column is in the public schema snapshot', () => {
     const known = knownColumns()
@@ -391,6 +410,13 @@ describe('Edge Function selects name columns that exist', () => {
         `${nonLiteral} non-literal selects not checked`,
     )
 
+    // A table outside the snapshot must be a known one: an unknown name is a table that does not exist.
+    expect(
+      [...skippedTables.keys()].filter((t) => !OUTSIDE_SNAPSHOT[t]).sort(),
+      'These selects read a table that is not in the public schema snapshot. Fix the table name, ' +
+        'or add it to OUTSIDE_SNAPSHOT with the reason (or refresh fixtures/public-columns.json).',
+    ).toEqual([])
+    expect(Object.keys(OUTSIDE_SNAPSHOT).filter((t) => !skippedTables.has(t)).sort()).toEqual([])
     // The scan must actually see the code, or a parser break would pass silently.
     expect(checked).toBeGreaterThan(500)
     // An allowlist entry that no longer matches anything is stale: remove it.

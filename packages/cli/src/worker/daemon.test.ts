@@ -556,6 +556,30 @@ describe('what the console sees of a run (ADR 0048 amendment 2026-10-28)', () =>
   })
 })
 
+describe("the capture browser in the heartbeat (overseas-ci, 2026-12-05)", () => {
+  it('says the browser is missing, so the console shows why web and branch captures fail', async () => {
+    const answer = ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG }], refused: [], renewed: [], lost: [] })
+    const { daemon, calls } = harness({
+      heartbeat: answer,
+      claim: [claimReply],
+      extra: { browserCheck: () => ({ result: 'missing', detail: 'no Chromium in the Playwright browsers folder' }) },
+    })
+    await daemon.tick()
+    const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[0]!.body as { status: { checks: Record<string, unknown> } }
+    expect(hb.status.checks.browser).toEqual({ result: 'missing', detail: 'no Chromium in the Playwright browsers folder' })
+  })
+
+  it('sends nothing when the worker takes no such captures, or the check throws', async () => {
+    const answer = ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG }], refused: [], renewed: [], lost: [] })
+    for (const extra of [{}, { browserCheck: () => { throw new Error('EACCES') } }]) {
+      const { daemon, calls } = harness({ heartbeat: answer, claim: [claimReply], extra })
+      await daemon.tick()
+      const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[0]!.body as { status: { checks: Record<string, unknown> } }
+      expect(hb.status.checks).not.toHaveProperty('browser')
+    }
+  })
+})
+
 describe('the machine readings behind the gate', () => {
   const proc = (code: number | null, stdout = '', stderr = '', timedOut = false) => ({ code, stdout, stderr, timedOut })
 

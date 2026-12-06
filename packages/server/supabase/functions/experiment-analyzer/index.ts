@@ -104,12 +104,12 @@ Deno.serve(
       variants.map(async (v) => {
         const { count: total } = await db
           .from('experiment_assignments')
-          .select('*', { count: 'exact', head: true })
+          .select('id', { count: 'exact', head: true })
           .eq('experiment_id', experimentId)
           .eq('variant_id', v.id)
         const { count: converted } = await db
           .from('experiment_assignments')
-          .select('*', { count: 'exact', head: true })
+          .select('id', { count: 'exact', head: true })
           .eq('experiment_id', experimentId)
           .eq('variant_id', v.id)
           .eq('converted', true)

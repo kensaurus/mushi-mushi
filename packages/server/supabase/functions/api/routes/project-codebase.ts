@@ -591,7 +591,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         .maybeSingle(),
       db
         .from('project_codebase_files')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact', head: true })
         .eq('project_id', projectId)
         .is('tombstoned_at', null),
       // The plan's coverage ceiling, live, so an upgrade shows at once (the
@@ -1058,7 +1058,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         }
         const { count: totalFiles } = await db
           .from('project_codebase_files')
-          .select('*', { count: 'exact', head: true })
+          .select('id', { count: 'exact', head: true })
           .eq('project_id', projectId)
           .is('tombstoned_at', null)
           .is('symbol_name', null)
@@ -1190,7 +1190,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     // Total distinct files (not symbols)
     const { count: totalFiles } = await db
       .from('project_codebase_files')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('project_id', projectId)
       .is('tombstoned_at', null)
       .is('symbol_name', null)
