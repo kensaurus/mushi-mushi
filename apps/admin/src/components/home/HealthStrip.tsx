@@ -8,7 +8,7 @@
 
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
-import { Btn, Card, PanelHeader, RelativeTime, Skeleton } from '../ui'
+import { Btn, Card, PanelHeader, RelativeTime } from '../ui'
 import { LIGHT_WORD, type HealthSignal, type HomeSection } from '../../lib/projectHome'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { healthDisplayTone } from '../../lib/homeView'
@@ -145,18 +145,3 @@ function HealthTile({ signal: server, daily }: { signal: HealthSignal; daily: re
   )
 }
 
-export function HealthStripSkeleton() {
-  return (
-    <Card>
-      <PanelHeader title="Health" uppercase={false} level="section" as="h2" />
-      <div className="divide-y divide-rule-subtle">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex min-h-8 items-center gap-3 py-1">
-            <Skeleton className="h-3 w-28" />
-            <Skeleton className="h-4 w-40" />
-          </div>
-        ))}
-      </div>
-    </Card>
-  )
-}

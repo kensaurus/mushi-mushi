@@ -11,7 +11,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { RelativeTime, Section, Skeleton } from '../ui'
+import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
 import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
@@ -149,14 +149,3 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
   )
 }
 
-export function ReleaseSkeleton() {
-  return (
-    <Section title="Release">
-      <div className="space-y-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-3 w-2/3" />
-        <Skeleton className="h-3 w-full" />
-      </div>
-    </Section>
-  )
-}

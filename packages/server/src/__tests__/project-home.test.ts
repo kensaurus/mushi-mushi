@@ -265,6 +265,14 @@ describe('buildNeedsYou', () => {
     expect(items[0]!.action.label).toBe('Set up the SDK')
   })
 
+  // P1.9 (console-housekeep, 2026-12-06): a key's merge or fix request waited only on /approvals.
+  it('lists approval requests waiting for an OK, above lessons, with a link to Approvals', () => {
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: null, pipeline: null, sdk: null, approvalsWaiting: 2, lessonsWaiting: 1 })
+    expect(items.map((i) => i.id)).toEqual(['approvals_waiting', 'lessons_waiting'])
+    expect(items[0]).toMatchObject({ count: 2, text: '2 requests from an agent or script wait for your OK.', action: { label: 'Review requests', to: '/approvals?project=p1' } })
+    expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: null, pipeline: null, sdk: null, approvalsWaiting: 0 })).toEqual([])
+  })
+
   it('ignores a signal whose read failed', () => {
     expect(buildNeedsYou({ projectId: 'p', health: [sig('site', 'bad', 'error')], criticalWaiting: null, pipeline: null, sdk: null })).toEqual([])
   })

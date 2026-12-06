@@ -85,6 +85,7 @@ import {
 } from '../../_shared/home-thumbnail.ts'
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
+import { canApprove } from '../../_shared/approvals.ts'
 import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
@@ -341,6 +342,11 @@ export async function readProjectHome(
   const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
   // Lessons no owner or admin has approved yet reach no agent (ADR 0089 §11).
   // Only the people who can approve them are told.
+  // ADR 0088: a key's merge or fix request waits for a member's OK. Home's Needs you says so
+  // (P1.9); it had nowhere to land but /approvals. Expired ones never run, so they are not counted.
+  const approvalsWaitingP = canApprove(role)
+    ? settle(count('approvals', db.from('approvals').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('status', 'pending').gt('expires_at', new Date().toISOString())))
+    : null
   const lessonsWaitingP = role === 'owner' || role === 'admin'
     ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
     : null
@@ -606,10 +612,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -716,6 +722,7 @@ export async function readProjectHome(
     fixFirst: fixFirstItems,
     fixQueue: fixQueue?.ok ? fixQueue.value : null,
     lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+    approvalsWaiting: approvalsWaiting?.ok ? approvalsWaiting.value : null,
     safetyStops: safetyStops.ok ? safetyStops.value : null,
   })
   // The live row names each key and its repair. The stored check would repeat it.

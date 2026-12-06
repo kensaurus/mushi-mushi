@@ -442,11 +442,18 @@ export interface NeedsYouInput {
    * read none of them. Counted only for owners and admins, who can approve.
    */
   lessonsWaiting?: number | null
+  /** Pending, unexpired approval requests (ADR 0088) the caller may decide. */
+  approvalsWaiting?: number | null
   /**
    * Open automatic safety stops (ADR 0092), oldest first. Always the first
    * row: nothing new starts until an owner or admin resets them.
    */
   safetyStops?: ReadonlyArray<{ id: string; scope: string; message: string }> | null
+}
+
+/** One sentence for approval requests waiting (ADR 0088). */
+export function approvalsWaitingSentence(n: number): string {
+  return `${plural(n, 'request')} from an agent or script ${n === 1 ? 'waits' : 'wait'} for your OK.`
 }
 
 /** One sentence for lessons waiting, the same on Home and the Lessons page. */
@@ -558,6 +565,16 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: workerImpact(f), text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+  }
+  if (input.approvalsWaiting && input.approvalsWaiting > 0) {
+    // Above lessons: an agent or a script is stopped until a person answers (ADR 0088).
+    items.push({
+      id: 'approvals_waiting',
+      impact: 72,
+      count: input.approvalsWaiting,
+      text: approvalsWaitingSentence(input.approvalsWaiting),
+      action: { label: 'Review requests', to: `/approvals?project=${encodeURIComponent(input.projectId)}` },
+    })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
     items.push({
