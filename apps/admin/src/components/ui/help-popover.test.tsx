@@ -80,8 +80,8 @@ describe('PageHelpPopover', () => {
         howToUse: 'Open a low grade to read why.',
       }),
     )
-    // Unread: the trigger carries the first-use dot.
-    expect(trigger().querySelector('.bg-brand')).not.toBeNull()
+    // Unread, but no dot on the trigger (owner 2026-12-06: it read as a stray mark).
+    expect(trigger().querySelector('.bg-brand')).toBeNull()
     expect(isPageHelpRead('judge')).toBe(false)
 
     await act(async () => trigger().click())

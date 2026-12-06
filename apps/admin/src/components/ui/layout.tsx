@@ -637,6 +637,9 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
     )
   }
   const dropped = channel === 'dropped'
+  // Nothing until there is a time to say (owner 2026-12-06): with no data it drew a lone dot and
+  // "—" beside "How this page works", which read as a stray glyph.
+  if (!at && !dropped) return null
   const dotClass = dropped
     ? 'bg-danger'
     : isValidating
@@ -683,7 +686,7 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
             </>
           )
         ) : (
-          isValidating ? 'Loading…' : '—'
+          'Awaiting first data'
         )}
       </span>
     </span>

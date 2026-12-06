@@ -24,7 +24,7 @@ import { askMushiPanel, useAskMushiPanel } from '../../lib/useAskMushiPanel'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { HelpBulletList, HelpRichText } from '../HelpRichText'
 import { HelpSection } from '../HelpSection'
-import { isPageHelpRead, markPageHelpRead } from '../../lib/pageHelpRead'
+import { markPageHelpRead } from '../../lib/pageHelpRead'
 import { flowLinkBlurb, resolveFlowPath, type PageFlowLink } from '../../lib/pageLinks'
 import { CONFIG_HELP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces'
 import { AnchoredPopoverPanel, useAnchoredPopover } from './anchored-popover'
@@ -173,7 +173,7 @@ export function PageHelpSections({ whatIsIt, useCases, howToUse, columns = 1, pl
  * page help). It opens the right-side panel: What it is, When to use it, How to use it, the
  * page's longer guide when it has one, and Related pages. Nothing about the page's help sits under
  * its content any more. One right-side panel at a time: opening help closes Ask Mushi, and Ask
- * Mushi opening closes help. Marks the help read on open.
+ * Mushi opening closes help. Marks the help read on open; the trigger draws no unread dot.
  */
 export function PageHelpPopover({
   flowPath,
@@ -183,18 +183,8 @@ export function PageHelpPopover({
 }: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode }) {
   const { pathname } = useLocation()
   const routeKey = resolveFlowPath(flowPath ?? pathname)
-  const [read, setRead] = useState(() => isPageHelpRead(routeKey))
   const [open, setOpen] = useState(false)
   const ask = useAskMushiPanel()
-
-  useEffect(() => {
-    setRead(isPageHelpRead(routeKey))
-    const onRead = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === routeKey) setRead(true)
-    }
-    window.addEventListener('mushi:pagehelp-read', onRead)
-    return () => window.removeEventListener('mushi:pagehelp-read', onRead)
-  }, [routeKey])
 
   // Ask Mushi takes the same right-hand slot: when it opens, help closes.
   useEffect(() => {
@@ -211,7 +201,7 @@ export function PageHelpPopover({
     setOpen(next)
     if (next) {
       askMushiPanel.close()
-      if (!read) markPageHelpRead(routeKey)
+      markPageHelpRead(routeKey)
     }
   }
   const related = relatedPageLinks(relatedLinks, flowPath, pathname)
@@ -234,8 +224,7 @@ export function PageHelpPopover({
           ?
         </span>
         <span className="whitespace-nowrap">How this page works</span>
-        {/* Inside the button: as the header's last item a dot past its edge scrolled the header 2 px. */}
-        {!read ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
+        {/* No unread dot (owner 2026-12-06): above "How this page works" it read as a stray mark. */}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>
         <div className="space-y-5 px-4 py-4 text-xs text-fg-secondary text-pretty" data-testid="page-help-panel">
