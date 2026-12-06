@@ -260,6 +260,13 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     expect(actionLabels(edit)).toEqual(['Open', 'Open in Mushi Mushi'])
     expect(edit.text).toBe('✅ glot.it: Production deploy failed (resolved)')
   })
+
+  // G2 (2026-12-06): "Still open · seen 5 times" lost its count once resolved.
+  it('a resolved parent keeps how often the incident was seen', () => {
+    const parent = row({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', title: 'Production deploy failed', slack_ts: '1.1', slack_channel: 'C1', repeat_count: 4 })
+    const edit = buildResolvedParent(parent, { title: 'Fixed by the next deploy', occurred_at: '2026-11-17T14:02:00Z' }, ctx)
+    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/ {2}· {2}seen 5 times$/)
+  })
 })
 
 describe('fingerprints and mutes', () => {

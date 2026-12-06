@@ -423,7 +423,9 @@ export function buildResolvedParent(parent: OpsEventRow, resolved: Pick<OpsEvent
   const openMs = Date.parse(resolved.occurred_at) - Date.parse(parent.occurred_at)
   const span = Number.isFinite(openMs) && openMs > 0 ? `  ·  open ${humanSpan(openMs)}` : ''
   const reopens = Math.max(0, parent.reopen_count ?? 0)
-  const back = reopens > 0 ? `  ·  came back ${reopens} ${reopens === 1 ? 'time' : 'times'}` : ''
+  // G2 (2026-12-06): a repeated incident kept its count once resolved ("seen 5 times").
+  const repeats = Math.max(0, parent.repeat_count ?? 0)
+  const back = reopens > 0 ? `  ·  came back ${reopens} ${reopens === 1 ? 'time' : 'times'}` : repeats > 0 ? `  ·  seen ${repeats + 1} times` : ''
   const line = `✅ Resolved: ${escapeMrkdwn(stripLeadingMark(resolved.title))}${when ? `  ·  ${when}` : ''}${span}${back}`
   const blocks = [...original.blocks]
   const headerAt = blocks.findIndex((b) => (b as { type?: string }).type === 'header')
