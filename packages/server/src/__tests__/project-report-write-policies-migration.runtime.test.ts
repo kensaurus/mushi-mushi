@@ -180,6 +180,18 @@ describe('migration 20261209180000_align_project_report_write_policies on Postgr
     }
   })
 
+  it('keeps the API path: the service role creates and renames projects and changes report status', async () => {
+    await db.exec('begin')
+    try {
+      await db.exec('set local role service_role')
+      expect((await db.query(insertProject(NEW_ID, OWNER_A, ORG_A))).affectedRows).toBe(1)
+      expect((await db.query(`update public.projects set name = 'renamed' where id = '${NEW_ID}'`)).affectedRows).toBe(1)
+      expect((await db.query(`update public.reports set status = 'fixed' where id = '${REPORT_B}'`)).affectedRows).toBe(1)
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   it('leaves anon no write', async () => {
     const out = await (async () => {
       await db.exec('begin')
